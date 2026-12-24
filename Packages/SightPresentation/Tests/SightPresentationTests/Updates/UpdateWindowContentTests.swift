@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightExplain
+@testable import SightPresentation
+import Testing
+
+/// What the update window says at each point of an update.
+struct UpdateWindowContentTests {
+    private typealias Fixture = UpdateFixtures
+
+    private static let toOffer: [UpdateModel.Event] = [
+        .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now),
+    ]
+    private static let toDownload = toOffer + [.agreed(mayReplace: true)]
+
+    private func content(
+        _ events: [UpdateModel.Event],
+        in start: UpdateModel = Fixture.model()
+    ) -> UpdateWindowContent? {
+        Fixture.run(events, in: start).model.windowContent(now: Fixture.now, formatter: Fixture.formatter)
+    }
+
+    @Test func `no window, no content`() {
+        #expect(content([.launched, .began]) == nil)
+    }
+
+    @Test func `while it asks`() {
+        #expect(content([.launched, .pressedUpdate]) == UpdateWindowContent(
+            headline: "Checking for a newer version…", progress: .unknown, actions: [.cancel]
+        ))
+    }
+
+    @Test func `with a newer version`() {
+        #expect(content(Self.toOffer) == UpdateWindowContent(
+            headline: "Version 1.0.1 is available.", detail: "You have version 1.0.0.", notes: Fixture.notes,
+            explanation: "Sight downloads it, then closes and opens again.", actions: [.updateAndReopen, .notNow]
+        ))
+    }
+
+    @Test func `an offer with no readable notes has no heading for them`() {
+        let bare = UpdateOffer(release: Fixture.next, notes: UpdateNotes(ObservedString(" \n\u{200B}")))
+        let shown = content([.launched, .pressedUpdate, .found(bare, date: Fixture.now)])
+        #expect(shown?.headline == "Version 1.0.1 is available.")
+        #expect(shown?.notes == nil)
+    }
+
+    /// Both numbers come from the network, so a whole that cannot be is not shown and makes no share.
+    @Test(arguments: [
+        Download(0, of: nil, detail: nil, progress: .unknown),
+        Download(0, of: 12_000_000, detail: nil, progress: .share(0)),
+        Download(3_000_000, of: 12_000_000, detail: "3.0 MB of 12 MB", progress: .share(0.25)),
+        Download(12_000_000, of: 12_000_000, detail: "12 MB of 12 MB", progress: .share(1)),
+        Download(3_000_000, of: nil, detail: "3.0 MB", progress: .unknown),
+        Download(3_000_000, of: 0, detail: "3.0 MB", progress: .unknown),
+        Download(3_000_000, of: -1, detail: "3.0 MB", progress: .unknown),
+        Download(3_000_000, of: 2_000_000, detail: "3.0 MB", progress: .unknown),
+        Download(-3, of: 12, detail: nil, progress: .unknown),
+    ])
+    func `while it downloads`(download: Download) {
+        #expect(content(Self.toDownload + [.progressed(download.stage)]) == UpdateWindowContent(
+            headline: "Downloading version 1.0.1.", detail: download.detail, progress: download.progress,
+            actions: [.cancel]
+        ))
+    }
+
+    /// How far a download is, and what the window says of it.
+    struct Download: Sendable {
+        let stage: UpdateStage
+        let detail: String?
+        let progress: UpdateWindowContent.Progress
+
+        init(_ received: Int64, of expected: Int64?, detail: String?, progress: UpdateWindowContent.Progress) {
+            stage = .downloading(received: received, expected: expected)
+            self.detail = detail
+            self.progress = progress
+        }
+    }
+
+    /// Nothing can be stopped any more, so nothing offers to.
+    @Test func `while it unpacks and installs`() {
+        #expect(content(Self.toDownload + [.progressed(.unpacking)]) == UpdateWindowContent(
+            headline: "Unpacking version 1.0.1.", progress: .unknown, actions: []
+        ))
+        #expect(content(Self.toDownload + [.progressed(.unpacking), .ready]) == UpdateWindowContent(
+            headline: "Installing version 1.0.1. Sight closes and opens again.", progress: .unknown, actions: []
+        ))
+    }
+
+    @Test func `with nothing newer`() {
+        #expect(content([.launched, .pressedUpdate, .nothingNewer(date: Fixture.now)]) == UpdateWindowContent(
+            headline: "Sight is up to date.", detail: "Version 1.0.0. Last checked today at 10:02.", actions: [.close]
+        ))
+    }
+
+    @Test func `a window left open tells of the next day's find`() {
+        let left = content([
+            .launched, .pressedUpdate, .nothingNewer(date: Fixture.yesterday), .ended, .began,
+            .found(Fixture.offer, date: Fixture.now), .ended,
+        ])
+        #expect(left == UpdateWindowContent(
+            headline: "Version 1.0.1 is available.", detail: "You have version 1.0.0.", actions: [.update, .close]
+        ))
+    }
+
+    @Test func `with no answer it says when the last one came`() {
+        let old = Fixture.model(answer: UpdateAnswer(date: Fixture.yesterday, newest: Fixture.running))
+        #expect(content([.launched, .pressedUpdate, .failed(.noAnswer)], in: old) == UpdateWindowContent(
+            headline: "Couldn't check.", detail: "Last checked yesterday at 09:02.", actions: [.tryAgain, .close]
+        ))
+        #expect(content([.launched, .pressedUpdate, .failed(.listNotSigned)]) == UpdateWindowContent(
+            headline: "The list of versions didn't carry Sight's signature, so it wasn't used.",
+            actions: [.tryAgain, .close]
+        ))
+    }
+
+    @Test(arguments: [
+        (UpdateFault.downloadFailed, "Couldn't download version 1.0.1.", [UpdateAction.tryAgain, .close]),
+        (
+            .downloadNotSigned,
+            "The download didn't carry Sight's signature, so it wasn't installed.",
+            [.tryAgain, .close]
+        ),
+        (.installFailed, "Couldn't install version 1.0.1.", [.tryAgain, .openDownloadPage, .close]),
+    ])
+    func `with an update that failed`(fault: UpdateFault, headline: String, actions: [UpdateAction]) {
+        #expect(content(Self.toDownload + [.failed(fault)]) == UpdateWindowContent(
+            headline: headline,
+            actions: actions
+        ))
+    }
+
+    @Test func `with an account that may not replace Sight`() {
+        #expect(content(Self.toOffer + [.agreed(mayReplace: false)]) == UpdateWindowContent(
+            headline: "This account can't replace Sight. An administrator can install the new version.",
+            actions: [.openDownloadPage, .close]
+        ))
+    }
+}

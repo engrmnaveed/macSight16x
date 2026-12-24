@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightExplain
+@testable import SightPresentation
+import Testing
+
+/// What Settings, the menus and Glance say about updates.
+struct UpdateLinesTests {
+    private typealias Fixture = UpdateFixtures
+
+    private func row(_ model: UpdateModel, now: Date = Fixture.now) -> UpdateLine {
+        model.settingsRow(now: now, formatter: Fixture.formatter)
+    }
+
+    private func answered(hoursAgo: Double, _ newest: UpdateRelease = Fixture.running) -> UpdateAnswer {
+        UpdateAnswer(date: Fixture.now.addingTimeInterval(-hoursAgo * 3600), newest: newest)
+    }
+
+    // MARK: - Settings
+
+    /// Copy guide §10, E1: the same words after the version.
+    @Test func `the row says what the copy guide says`() throws {
+        let rows = try CopyGuide.table(after: "## 10. Settings")
+        let caption = try #require(rows.first { $0[1].hasPrefix("Version") }?.last)
+        let line = row(Fixture.model(answer: answered(hoursAgo: 1)))
+        let action = try #require(line.action)
+        #expect(line.text == "Version 1.0.0. Up to date. Last checked today at 09:02.")
+        #expect("\(line.text) · \(action.title)" == "Version 1.0.0. \(caption)")
+        #expect(line.isEnabled)
+    }
+
+    @Test func `the switch has the copy guide's words`() throws {
+        let rows = try CopyGuide.table(after: "## 10. Settings")
+        #expect(rows.contains { $0[0] == "E1 General" && $0[1] == UpdateText.checkAutomatically })
+    }
+
+    @Test func `before any answer the row says so`() {
+        #expect(row(Fixture.model()).text == "Version 1.0.0. Not checked yet.")
+        #expect(row(Fixture.model()).action == .checkNow)
+    }
+
+    /// "Up to date" is about now. An old answer only says when it came.
+    @Test func `an answer of more than two days ago is dated and says no more`() {
+        #expect(row(Fixture.model(answer: answered(hoursAgo: 48))).text
+            == "Version 1.0.0. Up to date. Last checked Mar 10 at 10:02.")
+        #expect(row(Fixture.model(answer: answered(hoursAgo: 48.1))).text
+            == "Version 1.0.0. Last checked Mar 10 at 09:56.")
+    }
+
+    /// The clock was set back since. How old the answer is, nobody knows.
+    @Test func `an answer from the future is dated and says no more`() {
+        #expect(row(Fixture.model(answer: answered(hoursAgo: -3)))
+            .text == "Version 1.0.0. Last checked today at 13:02.")
+    }
+
+    @Test func `while it checks the row says so and cannot be pressed`() {
+        let line = row(Fixture.run([.launched, .pressedCheckNow], in: Fixture.model(answer: answered(hoursAgo: 1)))
+            .model)
+        #expect(line == UpdateLine(text: "Version 1.0.0. Checking…", action: .checkNow, isEnabled: false))
+    }
+
+    /// The press waits for the updater to end the last check. It must look taken.
+    @Test func `a press that waits its turn shows as a check`() {
+        let pressed = Fixture.run([.launched, .began, .nothingNewer(date: Fixture.now), .pressedCheckNow]).model
+        #expect(row(pressed).text == "Version 1.0.0. Checking…")
+    }
+
+    @Test func `with a newer version the row offers it`() {
+        let line = row(Fixture.model(answer: answered(hoursAgo: 25, Fixture.next)))
+        #expect(line == UpdateLine(
+            text: "Version 1.0.0. Version 1.0.1 is available.", action: .update, isEnabled: true
+        ))
+    }
+
+    @Test func `a check that failed is said with the last answer, and can be tried again`() {
+        let failed = Fixture.run(
+            [.launched, .began, .failed(.noAnswer), .ended], in: Fixture.model(answer: answered(hoursAgo: 25))
+        ).model
+        #expect(row(failed).text == "Version 1.0.0. Couldn't check. Last checked yesterday at 09:02.")
+        #expect(row(failed).action == .checkNow)
+        let never = Fixture.run([.launched, .began, .failed(.noAnswer), .ended]).model
+        #expect(row(never).text == "Version 1.0.0. Couldn't check.")
+    }
+
+    /// The window can be closed while an update goes on, so what became of it is also said in the row.
+    @Test(arguments: [
+        (UpdateFault.downloadFailed, "Couldn't download version 1.0.1.", UpdateAction.update),
+        (.installFailed, "Couldn't install version 1.0.1.", .update),
+        (
+            .accountMayNotReplace,
+            "This account can't replace Sight. An administrator can install the new version.",
+            .openDownloadPage
+        ),
+    ])
+    func `an update that failed is said in the row`(fault: UpdateFault, text: String, action: UpdateAction) {
+        let failed = Fixture.run([
+            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .agreed(mayReplace: true),
+            .failed(fault),
+        ]).model
+        #expect(row(failed) == UpdateLine(text: "Version 1.0.0. \(text)", action: action, isEnabled: true))
+    }
+
+    // MARK: - Copies that cannot be updated
+
+    @Test func `a copy built from source and one that was not moved say why`() {
+        let source = Fixture.model(Fixture.setup(hasAddress: false), answer: answered(hoursAgo: 1, Fixture.next))
+        #expect(row(source) == UpdateLine(
+            text: "Version 1.0.0. This copy was built from source. It doesn't check for updates.",
+            action: nil, isEnabled: false
+        ))
+        let unmoved = Fixture.model(Fixture.setup(isInApplications: false), answer: answered(hoursAgo: 1, Fixture.next))
+        #expect(row(unmoved) == UpdateLine(
+            text: "Version 1.0.0. Move Sight to Applications first.", action: nil, isEnabled: false
+        ))
+        for model in [source, unmoved] {
+            #expect(!model.hasSwitch)
+            #expect(model.menuLine == nil)
+            #expect(model.glanceLine == nil)
+        }
+    }
+
+    /// Demo mode shows samples, and none of them can be pressed.
+    @Test func `demo mode shows every line and lets none be pressed`() throws {
+        let demo = Fixture.model(
+            Fixture.setup(.demo, hasAddress: false), isTold: false, answer: answered(hoursAgo: 1, Fixture.next)
+        )
+        let lines = try [row(demo), #require(demo.menuLine), #require(demo.glanceLine)]
+        #expect(lines.map(\.text) == [
+            "Version 1.0.0. Version 1.0.1 is available.", "Update to version 1.0.1…", "Version 1.0.1 is available.",
+        ])
+        #expect(lines.allSatisfy { !$0.isEnabled })
+        #expect(demo.hasSwitch)
+    }
+
+    // MARK: - The menus and Glance
+
+    @Test func `the menus' line opens the window, with or without a newer version`() {
+        #expect(Fixture.model().menuLine == UpdateLine(text: "Check for updates…", action: .update, isEnabled: true))
+        #expect(Fixture.model(answer: answered(hoursAgo: 1, Fixture.next)).menuLine?.text == "Update to version 1.0.1…")
+    }
+
+    @Test func `there is a line in Glance only while a newer version is known`() {
+        #expect(Fixture.model().glanceLine == nil)
+        #expect(Fixture.model(answer: answered(hoursAgo: 1)).glanceLine == nil)
+        #expect(Fixture.model(answer: answered(hoursAgo: 1, Fixture.next)).glanceLine
+            == UpdateLine(text: "Version 1.0.1 is available.", action: .update, isEnabled: true))
+    }
+
+    @Test func `the menus' line comes with the first run left, or with the updater started in Settings`() {
+        let start = Fixture.model(isTold: false)
+        #expect(start.menuLine == nil)
+        #expect(Fixture.run([.told(isAutomatic: false)], in: start).model.menuLine != nil)
+        #expect(Fixture.run([.pressedCheckNow], in: start).model.menuLine != nil)
+    }
+}

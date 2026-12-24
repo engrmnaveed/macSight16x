@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightExplain
+@testable import SightPresentation
+
+/// The updater's reports as events, so that a run reads as one list.
+extension UpdateModel.Event {
+    static let began = Self.updater(.began)
+    static let ready = Self.updater(.ready)
+    static let ended = Self.updater(.ended)
+
+    static func nothingNewer(date: Date) -> Self {
+        .updater(.nothingNewer(date: date))
+    }
+
+    static func found(_ offer: UpdateOffer, date: Date) -> Self {
+        .updater(.found(offer, date: date))
+    }
+
+    static func failed(_ fault: UpdateFault) -> Self {
+        .updater(.failed(fault))
+    }
+
+    static func progressed(_ stage: UpdateStage) -> Self {
+        .updater(.progressed(stage))
+    }
+}
+
+/// Made-up releases, moments and copies of Sight for the update tests. No address stands here, and none is asked.
+enum UpdateFixtures {
+    static let running = release("1.0.0", 3)
+    static let next = release("1.0.1", 4)
+    static let later = release("1.0.2", 5)
+
+    /// 12 March 2026, 10:02 in UTC, and the day before at 09:02.
+    static let now = Date(timeIntervalSince1970: 1_773_309_720)
+    static let yesterday = now.addingTimeInterval(-25 * 3600)
+
+    static let notes = UpdateNotes(ObservedString("Names two more agents.\nMends a gap in the day's chart."))
+    static let offer = UpdateOffer(release: next, notes: notes)
+
+    /// A clock of 24 hours in US English, as the copy guide writes times.
+    static let formatter = SightFormatter(
+        locale: Locale(identifier: "en_US@hours=h23"), calendar: Calendar(identifier: .gregorian), timeZone: .gmt
+    )
+
+    static func release(_ version: String, _ build: Int) -> UpdateRelease {
+        UpdateRelease(version: version, build: String(build))! // A test's own fixed text.
+    }
+
+    /// A release that was downloaded and moved to Applications, unless told otherwise.
+    static func setup(
+        _ launch: UpdateSetup.Launch = .live, hasAddress: Bool = true, isInApplications: Bool = true
+    ) -> UpdateSetup {
+        UpdateSetup(
+            launch: launch, running: running, hasAddressAndKey: hasAddress, isInApplications: isInApplications
+        )
+    }
+
+    static func model(
+        _ setup: UpdateSetup = setup(), isTold: Bool = true, isAutomatic: Bool = true, answer: UpdateAnswer? = nil
+    ) -> UpdateModel {
+        UpdateModel(setup: setup, isTold: isTold, isAutomatic: isAutomatic, answer: answer)
+    }
+
+    /// A model that was launched and took these events, with every step it gave.
+    static func run(
+        _ events: [UpdateModel.Event], in start: UpdateModel = model()
+    ) -> (model: UpdateModel, steps: [UpdateModel.Step]) {
+        var model = start
+        let steps = events.flatMap { model.handle($0) }
+        return (model, steps)
+    }
+
+    /// Everything the lines and the window of a model say and offer.
+    static func offered(by model: UpdateModel) -> Set<UpdateAction> {
+        let lines = [model.settingsRow(now: now, formatter: formatter), model.glanceLine].compactMap { $0?.action }
+        let menu = model.menuLine == nil ? [] : [UpdateAction.update]
+        let window = model.windowContent(now: now, formatter: formatter)?.actions ?? []
+        return Set(lines + menu + window)
+    }
+}
