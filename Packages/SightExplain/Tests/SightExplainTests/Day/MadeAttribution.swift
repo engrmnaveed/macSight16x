@@ -31,7 +31,7 @@ extension MadeDay.Maker {
 
     /// Who signed it, which is known of the web views' program, and of the agent's: where a session of a program with
     /// no signature connects is never stored.
-    fileprivate var signing: FlowFact<SigningIdentity> {
+    var signing: FlowFact<SigningIdentity> {
         let (identifier, team): (String, String?)
         switch self {
         case .mail(webView: true): (identifier, team) = ("com.example.web-helper", nil)
