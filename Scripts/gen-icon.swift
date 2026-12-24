@@ -125,6 +125,10 @@ func iconJSON(ground: Paint, lit: Paint, unlit: Paint, mono: RGBA) throws -> Dat
     guard unlit.light.alpha == unlit.dark.alpha else {
         throw IconError(message: "cell-off has two opacities, and a layer has one for every look")
     }
+    // A fill is written as opaque, so an opacity given to any other color here would be lost without a word.
+    guard [ground.light, ground.dark, lit.light, lit.dark, mono].allSatisfy({ $0.alpha == 0xFF }) else {
+        throw IconError(message: "surface-0, cell-on or surface-1 is not opaque, and the icon would not show that")
+    }
     func fill(_ color: RGBA, appearance: String? = nil) -> [String: Any] {
         var entry: [String: Any] = ["value": ["solid": color.iconComposer]]
         entry["appearance"] = appearance
