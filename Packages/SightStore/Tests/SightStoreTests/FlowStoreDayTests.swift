@@ -53,7 +53,7 @@ struct FlowStoreDayTests {
         #expect(part.position == .changed(revision: 0))
         #expect(part.frame == FlowDayFrame(
             runs: [], longestIntervals: [:], gaps: [], unreadable: 0, earliestRun: nil,
-            sessions: FlowSessionPage(sessions: [], unreadable: 0, isCut: false), lastErased: nil
+            sessions: FlowSessionPage(sessions: [], unreadable: 0, isCut: false), lastErased: nil, clockAhead: 0
         ))
     }
 

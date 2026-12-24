@@ -28,6 +28,11 @@ public struct FlowDayFrame: Sendable, Hashable {
     /// When the connection history was last erased, on any day, or `nil` when it never was.
     public let lastErased: Date?
 
+    /// By how many seconds the Mac's clock was ahead of store time when the store last read it, less than zero where
+    /// it was behind, and nothing on an ordinary day. A time that is shown to a person has it added (store.md §7). It
+    /// is of the same moment as the rest: a correction changes it together with the times that are stored.
+    public let clockAhead: TimeInterval
+
     /// Makes the frame of a day.
     public init(
         runs: [FlowRunRecord],
@@ -36,7 +41,8 @@ public struct FlowDayFrame: Sendable, Hashable {
         unreadable: Int,
         earliestRun: Date?,
         sessions: FlowSessionPage,
-        lastErased: Date?
+        lastErased: Date?,
+        clockAhead: TimeInterval
     ) {
         self.runs = runs
         self.longestIntervals = longestIntervals
@@ -45,5 +51,6 @@ public struct FlowDayFrame: Sendable, Hashable {
         self.earliestRun = earliestRun
         self.sessions = sessions
         self.lastErased = lastErased
+        self.clockAhead = clockAhead
     }
 }
