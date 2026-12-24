@@ -10,7 +10,8 @@ import SightNet
 /// (`LedgerInputs`).
 ///
 /// **A connection is told of twice.** First as it was first seen, at its place in time, and then as it stands, at its
-/// latest sighting or its end. A day that is told at once then reads as one that was told minute by minute.
+/// latest sighting or its end. A day that is told at once then reads as one that was told minute by minute, but for
+/// what was known only after it was told (store.md §15.12).
 ///
 /// **In order, and never past what was read.** The store gives connections by when they were first seen, or by when
 /// they changed, and the pages want them by their latest moment. So a connection waits here until everything before
@@ -18,8 +19,8 @@ import SightNet
 ///
 /// **Nothing can be taken back.** When the store no longer has what was told, `take(_:)` gives `nil`, and the day is to
 /// be told again from its start, by another teller. That is so when a run, a gap or a connection has other times than
-/// it was told of with, when something new lies before what was told, and when where a connection went was told of and
-/// is not kept any more.
+/// it was told of with, when something new lies before what was told, when one that was told whole has changed, and
+/// when where a connection went was told of and may not be any more.
 ///
 /// Every time in here is the store's, as it is stored. What is told has the times of the Mac's clock (`DayClock`).
 struct DayTeller {
@@ -185,11 +186,10 @@ private extension DayTeller {
         let facts = record.facts
         let id = facts.connection
         guard !refused.contains(id) else { return true }
-        if let known = followed[id], known.hasBegun {
-            // Where a browser connected was told of and is cleared since: what was told has to go.
-            let isTakenBack = facts.isFarEndNotKept && !known.stored.facts.isFarEndNotKept
-            guard facts.firstSeen == known.stored.facts.firstSeen, !isTakenBack else { return false }
-        } else if followed[id] == nil {
+        let known = followed[id]
+        if let known, known.hasBegun {
+            guard facts.firstSeen == known.stored.facts.firstSeen else { return false }
+        } else if known == nil {
             // It was told whole, and has changed since.
             guard done[id] == nil else { return false }
             let isOfDay = facts.end.map { max($0.time, facts.firstSeen) >= book.start } ?? true
@@ -201,6 +201,10 @@ private extension DayTeller {
         }
         guard let run = runs[record.run]?.run, let stored = StoredConnection(record, of: run, names: names) else {
             return refuse(id)
+        }
+        // Where a browser connected was told of and may not be any more: what was told has to go.
+        if let known, known.hasBegun, stored.facts.isFarEndNotKept, !known.stored.facts.isFarEndNotKept {
+            return false
         }
         followed[id, default: Followed(stored: stored)].stored = stored
         return true

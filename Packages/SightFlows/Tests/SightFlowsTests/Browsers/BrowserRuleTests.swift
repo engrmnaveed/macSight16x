@@ -66,6 +66,7 @@ struct BrowserRuleTests {
             "the listed bundle, its program's path not known",
             actor: app(browser), path: .unknown(.notReported), expected: .browser
         ),
+        Case("a program elsewhere, whose actor is the listed bundle", actor: app(browser), expected: .browser),
         Case(
             "a bundle whose name begins like the listed one's",
             actor: app(browser + "2"), path: known(browser + "2" + inside), expected: .kept(.signature)
@@ -164,10 +165,21 @@ struct BrowserRuleTests {
         #expect(try !isKnown || Self.decision(test) == .browser)
     }
 
+    /// What the rule would not store today is not told of either, whoever it is told for, and a doubt that is only of
+    /// one answer takes nothing back.
+    @Test(arguments: cases + webViews) func `a stored connection's place is cleared where a browser may have made it`(
+        test: Case
+    ) throws {
+        let isCleared = test.expected == .browser || test.expected == .mayBeBrowser
+        #expect(try MadeProcess.browsers.clearsFarEnd(of: Self.attribution(test)) == isCleared)
+        guard test.expected != .kept(.session) else { return }
+        #expect(try MadeProcess.browsers.clearsFarEnd(of: Self.attribution(test, .mayHaveLostSession)) == isCleared)
+    }
+
     private static let browsersThemselves: Set = [
         "the listed bundle", "a helper inside the listed bundle, whose actor is the program",
-        "the listed bundle, its program's path not known", "a program with the listed signature",
-        "an app whose own program has the listed signature",
+        "the listed bundle, its program's path not known", "a program elsewhere, whose actor is the listed bundle",
+        "a program with the listed signature", "an app whose own program has the listed signature",
     ]
 
     /// The listed program connects by itself, inside an app, and for one.

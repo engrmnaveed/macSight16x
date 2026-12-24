@@ -25,7 +25,7 @@ struct StoredConnection {
         let clock: DayClock
     }
 
-    /// Its facts, as they are stored.
+    /// Its facts, as they are stored, or as they will be once the store has cleared where it went.
     let facts: FlowFacts
     /// The store's count of its changes.
     let revision: Int64
@@ -46,8 +46,13 @@ struct StoredConnection {
     ///   record is refused.
     /// - Its provider did not say where it went.
     /// - Its parts contradict each other.
-    init?(_ record: FlowRecord, of run: FlowRun, names: DayNames) {
-        guard run.allows(record.facts),
+    ///
+    /// One whose far end the store is to clear by the list of browsers in the names is read as if it had, before
+    /// anything is made of it (`../decisions.md` #98). Nothing after this knows that the store has the place still.
+    init?(_ stored: FlowRecord, of run: FlowRun, names: DayNames) {
+        let isToClear = !stored.facts.isFarEndNotKept && names.browsers.clearsFarEnd(of: stored.attribution)
+        guard let record = isToClear ? try? stored.farEndNotKept() : stored,
+              run.allows(record.facts),
               let subject = try? Subject.stored(record, names: names),
               let destination = try? Destination.stored(record, names: names),
               let firstContact = try? ConnectionActivity.FirstContact.stored(record, of: run)
@@ -130,6 +135,23 @@ struct StoredConnection {
             coverage: run.coverage,
             // `nil` would say that the source is told of every connection as it happens.
             interval: run.hasLooks ? reading.longestInterval ?? .zero : nil
+        )
+    }
+}
+
+private extension FlowRecord {
+    /// The record as the store has it once it has cleared where the connection went.
+    func farEndNotKept() throws(FlowValueRefusal) -> FlowRecord {
+        let facts = facts.farEndNotKept()
+        return try FlowRecord(
+            revision: revision,
+            run: run,
+            facts: facts,
+            actorID: actorID,
+            sessionID: sessionID,
+            attribution: attribution,
+            destination: facts.destination,
+            firstContact: FlowFirstContact(forActor: .unknown(.notKept), forMac: .unknown(.notKept))
         )
     }
 }

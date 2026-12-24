@@ -29,13 +29,19 @@ extension MadeDay.Maker {
         }
     }
 
-    /// Who signed it, which is known of the web views' program alone.
+    /// Who signed it, which is known of the web views' program, and of the agent's: where a session of a program with
+    /// no signature connects is never stored.
     fileprivate var signing: FlowFact<SigningIdentity> {
-        guard case .mail(webView: true) = self else { return .unknown(.notReported) }
+        let (identifier, team): (String, String?)
+        switch self {
+        case .mail(webView: true): (identifier, team) = ("com.example.web-helper", nil)
+        case .agent: (identifier, team) = ("com.example.agent", "EXAMPLETEAM")
+        case .program, .browser, .mail(webView: false): return .unknown(.notReported)
+        }
         return .known(SigningIdentity(
-            signingIdentifier: ObservedString("com.example.web-helper"),
-            teamIdentifier: nil,
-            isPlatformBinary: true,
+            signingIdentifier: ObservedString(identifier),
+            teamIdentifier: team.map { ObservedString($0) },
+            isPlatformBinary: team == nil,
             isAdHoc: false,
             validity: .anchoredToApple
         ))
@@ -79,7 +85,7 @@ extension FlowAttribution {
             ),
             actor: maker.actor,
             rootProgram: maker.session.map {
-                FlowRootProgram(session: $0, path: path, signing: .unknown(.notReported))
+                FlowRootProgram(session: $0, path: path, signing: maker.signing)
             },
             strength: strength,
             chainComplete: maker.session.map { _ in true },
