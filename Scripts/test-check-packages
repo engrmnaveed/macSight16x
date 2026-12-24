@@ -32,6 +32,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import signal
 import stat
 import subprocess
@@ -519,12 +520,17 @@ def held_numbers(out):
     return {int(number) for line in out.splitlines() if line.startswith("held: ") for number in line.split()[1:]}
 
 
+def expect_no_stranger(name, out):
+    """The script asked about or signaled a process, and none but those it started and what descends from them."""
+    expect(name, "asked: " in out and "asked about a stranger: " not in out, out)
+
+
 def expect_asked_only_its_own(name, out):
-    """The script asked for children, of processes it held alone, and neither asked about nor signaled a stranger."""
+    """The script asked for children too, and of processes it held alone."""
+    expect_no_stranger(name, out)
     asked = {int(line.split()[-1]) for line in out.splitlines() if line.startswith("asked: proc_listchildpids ")}
-    strangers = [line for line in out.splitlines() if line.startswith("asked about a stranger: ")]
-    expect(name, asked and asked <= held_numbers(out) and not strangers,
-           "asked {}, held {}, {}".format(sorted(asked), sorted(held_numbers(out)), strangers))
+    expect("those it asked for their children are those it held", asked and asked <= held_numbers(out),
+           "asked {}, held {}".format(sorted(asked), sorted(held_numbers(out))))
 
 
 def run_to_end(command, box, env):
@@ -680,6 +686,7 @@ def case_stopped_in_tests():
                 expect(" and ".join(ends) + " ended" + name, len(started) == 2 and all(
                     kind in each and none_left([each[kind]]) for each in started for kind in ends), str(started))
                 expect("it says that some may be left" + name, "may be left" in err, err)
+                expect_no_stranger("a script that is stopped asks about and signals none but its own" + name, out)
             end_left(numbers)
 
 
@@ -735,6 +742,9 @@ def case_given_up():
                "B: gave up after 0.01 minutes on its tests, and ended 3 processes of this package's run." in lines, out)
         expect("and on the other's build", "D: gave up after 0.01 minutes on its build, and ended 2 processes of this "
                "package's run." in lines, out)
+        firsts = [next(line for line in lines if owners(line) == [name]) for name in "BD"]
+        expect("that is the first thing said of each, above how long it took",
+               firsts[0].startswith("B: gave up") and firsts[1].startswith("D: gave up"), str(firsts))
         expect("both are marked as failed", "B: FAILED: its tests." in lines and "D: FAILED: its build." in lines, out)
         expect("the last lines of their logs are printed", "B | B test waits for what never comes" in lines
                and "D | D build waits for what never comes" in lines, out)
@@ -778,6 +788,7 @@ def case_given_up_unasked():
             expect("the package's results say that something may be left" + name,
                    "B: the system could not be asked for every process swift had started, so some may be left running."
                    in out.splitlines(), out)
+            expect_no_stranger("a script that gives up asks about and signals none but its own" + name, out)
             expect("the other package passes all the same" + name, "A: FAILED" not in out and "A: ✔ Test run" in out,
                    out)
             end_left(started.values())
@@ -953,7 +964,10 @@ USED = {
 
 def case_starts_nothing_else():
     # The two programs the script may start are swift and sysctl, for the swap in use, and this is a closed list: a
-    # third one fails, whatever it is, and so does another way to start one, to load a library or to get at a module.
+    # third one fails, and so does another of the ways to start one, to load a library or to get at a module that are
+    # known here. It holds against a careless change, not against a writer who means to get round it, who can: `os` can
+    # be reached through what is inside `re`, and what is called on a library kept under another name is on no list. The
+    # review of every change to the script is the other half.
     with open(SCRIPT, "r", encoding="utf-8") as handle:
         tree = ast.parse(handle.read())
     nodes = list(ast.walk(tree))
@@ -1021,9 +1035,11 @@ def case_parent_gone():
         folders = [box.package("A", pause=60)]
         command, env = box.command(folders)
         # A shell that starts it in the background and waits, as Scripts/check does, killed so that no trap runs.
-        quoted = " ".join("'{}'".format(part) for part in command)
-        shell = subprocess.Popen(["/bin/bash", "-c", quoted + " & wait"], cwd=folder, env=env,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        quoted = " ".join(shlex.quote(part) for part in driven(command, {}))
+        output = os.path.join(folder, "output")
+        with open(output, "wb") as handle:
+            shell = subprocess.Popen(["/bin/bash", "-c", quoted + " & wait"], cwd=folder, env=env, stdout=handle,
+                                     stderr=subprocess.STDOUT)
         started = []
         for _ in range(100):
             started = [event for event in box.events() if event[0] == "start"]
@@ -1040,6 +1056,15 @@ def case_parent_gone():
         expect("the stand-in was under way when the shell was killed", len(stand_ins) == 1, str(started))
         expect("the end of whatever started it stops it and the packages under way, within 15 seconds",
                stand_ins and not any(alive(pid) for pid in stand_ins), "still running: {}".format(stand_ins))
+        out = ""
+        for _ in range(600):
+            with open(output, "r", encoding="utf-8", errors="replace") as handle:
+                out = handle.read()
+            if "check-packages: stopped" in out:
+                break
+            time.sleep(0.1)
+        expect("it says that it was stopped", "check-packages: stopped" in out, out)
+        expect_no_stranger("a script whose parent has gone asks about and signals none but its own", out)
 
 
 def case_usage():
