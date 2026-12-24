@@ -205,6 +205,8 @@ This keeps the sentence true against a stray value. It is no defense against a p
 
 No cookie is taken or sent, and no answer is kept. So the marks that a server gives with an answer (`Set-Cookie`, `ETag`, `Last-Modified`) do not come back with the next request. The library asks through the stores that macOS keeps for the whole app and has no setting for them, so Sight sets the stores themselves: they hold for every request the app makes, and nothing in Sight needs a cookie or a kept answer.
 
+**A server can send Sight on to another one**, for the list and for a new version, and the library follows with the same headers; it has no setting against that. The download needs it, since GitHub hands a release's file on to another host of its own. It opens no way in: the list and the file must both still be signed, and macOS refuses an address with plain `http`. The next check asks the first address again.
+
 **What the test cannot see** is the encrypted connection itself, since the server on the same Mac speaks plain HTTP. macOS can pick up an earlier connection with a ticket that the server gave it, and a server can recognize that ticket for as long as macOS keeps it.
 
 ### 4.4 What is taken from an answer
