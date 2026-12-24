@@ -45,20 +45,20 @@ struct DemoHistoryLayoutTests {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
-    /// The time the store's source names in `label: KeptRecord.<kind>.time`, in seconds.
-    static func retention(_ label: String, in text: String) throws -> TimeInterval {
-        let pattern = try NSRegularExpression(pattern: label + #": KeptRecord\.(\w+)\.time"#)
+    /// The time of the kind that the store's source names in `let <name> = KeptRecord.<kind>`, in seconds.
+    static func retention(_ name: String, in text: String) throws -> TimeInterval {
+        let pattern = try NSRegularExpression(pattern: "let " + name + #" = KeptRecord\.(\w+)\n"#)
         let match = try #require(pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)))
-        let name = try #require(Range(match.range(at: 1), in: text).map { String(text[$0]) })
-        let kind = try #require(KeptRecord.allCases.first { name == "\($0)" })
+        let named = try #require(Range(match.range(at: 1), in: text).map { String(text[$0]) })
+        let kind = try #require(KeptRecord.allCases.first { named == "\($0)" })
         return TimeInterval(kind.time.components.seconds)
     }
 
     @Test func `its tiers are kept as long as the store keeps them`() throws {
         let text = try Self.storeSource("StoreRetention.swift")
-        #expect(try Self.retention("minutes", in: text) == DemoHistory.minuteRetention)
-        #expect(try Self.retention("quarterHours", in: text) == DemoHistory.quarterHourRetention)
-        #expect(try Self.retention("hours", in: text) == DemoHistory.hourRetention)
+        #expect(try Self.retention("minuteRecord", in: text) == DemoHistory.minuteRetention)
+        #expect(try Self.retention("quarterHourRecord", in: text) == DemoHistory.quarterHourRetention)
+        #expect(try Self.retention("hourRecord", in: text) == DemoHistory.hourRetention)
     }
 
     @Test func `one read returns as many buckets as the store's does`() throws {
