@@ -41,6 +41,9 @@ enum UpdateFixtures {
     static let notes = UpdateNotes(ObservedString("Names two more agents.\nMends a gap in the day's chart."))
     static let offer = UpdateOffer(release: next, notes: notes)
 
+    /// The same release, whose installation had begun in an earlier run.
+    static let readyOffer = UpdateOffer(release: next, notes: notes, isReady: true)
+
     /// A clock of 24 hours in US English, as the copy guide writes times.
     static let formatter = SightFormatter(
         locale: Locale(identifier: "en_US@hours=h23"), calendar: Calendar(identifier: .gregorian), timeZone: .gmt
@@ -74,10 +77,11 @@ enum UpdateFixtures {
         return (model, steps)
     }
 
-    /// Everything the lines and the window of a model say and offer.
+    /// Everything that can be pressed in the lines and the window of a model.
     static func offered(by model: UpdateModel) -> Set<UpdateAction> {
-        let lines = [model.settingsRow(now: now, formatter: formatter), model.glanceLine].compactMap { $0?.action }
-        let menu = model.menuLine == nil ? [] : [UpdateAction.update]
+        let lines = [model.settingsRow(now: now, formatter: formatter), model.glanceLine]
+            .compactMap { $0?.isEnabled == true ? $0?.action : nil }
+        let menu = model.menuLine?.isEnabled == true ? [UpdateAction.update] : []
         let window = model.windowContent(now: now, formatter: formatter)?.actions ?? []
         return Set(lines + menu + window)
     }

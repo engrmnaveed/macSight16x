@@ -16,6 +16,9 @@ struct UpdateWorld: Hashable {
         case checking
         /// It found a release and waits for `putOff` or `download`.
         case waitsForAnswer
+        /// It found a release that is ready since an earlier run, and waits for `installAndReopen` or `abandon`. Put
+        /// off, it would be installed when Sight quits.
+        case foundReady
         case downloading
         case unpacking
         /// It has the release unpacked and waits for `installAndReopen` or `abandon`.
@@ -37,6 +40,10 @@ struct UpdateWorld: Hashable {
     /// Whether the person agreed to the release that the updater is at, and did not stop it since.
     private(set) var hasAgreed = false
 
+    /// Whether the updater has to run once updates go on again: it was let go for the uninstall, or the person did
+    /// something meanwhile that starts it.
+    private var isOwedAStart = false
+
     private var wasLaunched = false
 
     init(_ model: UpdateModel) {
@@ -45,9 +52,11 @@ struct UpdateWorld: Hashable {
 
     // MARK: - What can happen
 
-    /// Everything that can happen next: what the person can press where it is shown, and what the updater can do.
+    /// Everything that can happen next: what the person can press where it is shown, what an uninstall asks for, and
+    /// what the updater can do.
     var moves: [Move] {
-        (wasLaunched ? personsEvents : [.launched]).map { Move(event: $0, updater: updater) } + updatersMoves
+        (wasLaunched ? personsEvents + uninstallsEvents : [.launched]).map { Move(event: $0, updater: updater) }
+            + updatersMoves
     }
 
     private var personsEvents: [UpdateModel.Event] {
@@ -56,7 +65,8 @@ struct UpdateWorld: Hashable {
             events += [.told(isAutomatic: true), .told(isAutomatic: false)]
         }
         let actions = UpdateFixtures.offered(by: model)
-        if !actions.isDisjoint(with: [.update, .tryAgain]) {
+        // A press that was under way when the uninstall began comes after it.
+        if !actions.isDisjoint(with: [.update, .tryAgain]) || model.isStopped {
             events.append(.pressedUpdate)
         }
         if actions.contains(.updateAndReopen) {
@@ -68,9 +78,13 @@ struct UpdateWorld: Hashable {
         return events + (model.window == nil ? [] : [.closedWindow])
     }
 
+    private var uninstallsEvents: [UpdateModel.Event] {
+        [model.isStopped ? .resumed : .stopped]
+    }
+
     private var updatersMoves: [Move] {
         switch updater {
-        case .notStarted, .waitsForAnswer, .waitsToInstall:
+        case .notStarted, .waitsForAnswer, .foundReady, .waitsToInstall:
             []
         case .idle:
             model.isAutomatic ? [Move(event: .began, updater: .checking)] : []
@@ -79,6 +93,8 @@ struct UpdateWorld: Hashable {
                 Move(event: .nothingNewer(date: UpdateFixtures.now), updater: .ending),
                 Move(event: .found(UpdateFixtures.offer, date: UpdateFixtures.now), updater: .waitsForAnswer),
                 Move(event: .found(Self.notNewer, date: UpdateFixtures.now), updater: .waitsForAnswer),
+                Move(event: .found(UpdateFixtures.readyOffer, date: UpdateFixtures.now), updater: .foundReady),
+                Move(event: .found(Self.readyNotNewer, date: UpdateFixtures.now), updater: .foundReady),
                 Move(event: .failed(.noAnswer), updater: .ending),
                 Move(event: .failed(.listNotSigned), updater: .ending),
                 Move(event: .ended, updater: .idle),
@@ -111,6 +127,9 @@ struct UpdateWorld: Hashable {
     }
 
     private static let notNewer = UpdateOffer(release: UpdateFixtures.running, notes: UpdateFixtures.notes)
+    private static let readyNotNewer = UpdateOffer(
+        release: UpdateFixtures.running, notes: UpdateFixtures.notes, isReady: true
+    )
 
     // MARK: - Making it happen
 
@@ -118,7 +137,7 @@ struct UpdateWorld: Hashable {
     mutating func make(_ move: Move) -> (steps: [UpdateModel.Step], faults: [String]) {
         updater = move.updater
         guard let event = move.event else { return ([], []) }
-        let before = model
+        let before = self
         wasLaunched = wasLaunched || event == .launched
         if event == .agreed(mayReplace: true) {
             hasAgreed = true
@@ -126,53 +145,68 @@ struct UpdateWorld: Hashable {
         if [.began, .ended].contains(event) {
             hasAgreed = false
         }
+        if model.isStopped, Self.startsByPress(event) {
+            isOwedAStart = true
+        }
         let steps = model.handle(event)
         var faults = steps.flatMap { step in
-            [take(step)].compactMap(\.self) + Self.rulesBroken(by: step, at: event, before: before)
+            [take(step)].compactMap(\.self) + before.rulesBroken(by: step, at: event)
         }
         faults += restFaults
-        return (steps, faults.map { "\($0): \(event) in \(before), steps \(steps)" })
+        // One that was still ending what it was at was never let go, and just goes on.
+        isOwedAStart = isOwedAStart && event != .resumed
+        return (steps, faults.map { "\($0): \(event) in \(before.model), steps \(steps)" })
     }
 
     /// The updater takes a step. Returns what is wrong when it cannot.
     private mutating func take(_ step: UpdateModel.Step) -> String? {
         switch (step, updater) {
-        case (.start, .notStarted): updater = .idle
+        case (.start, .notStarted): (updater, isOwedAStart) = (.idle, false)
+        case (.stop, .idle), (.stop, .checking): (updater, isOwedAStart) = (.notStarted, true)
         case (.check, .idle): (updater, hasAgreed) = (.checking, false)
-        case (.putOff, .waitsForAnswer), (.abandon, .waitsToInstall): updater = .ending
+        case (.putOff, .waitsForAnswer), (.abandon, .waitsToInstall), (.abandon, .foundReady): updater = .ending
         case (.download, .waitsForAnswer) where hasAgreed: updater = .downloading
         case (.cancel, .downloading): (updater, hasAgreed) = (.ending, false)
         // Too late: the updater goes on to `ready`, and has to be told there.
         case (.cancel, .unpacking): hasAgreed = false
-        case (.installAndReopen, .waitsToInstall) where hasAgreed: updater = .installing
+        case (.installAndReopen, .waitsToInstall) where hasAgreed, (.installAndReopen, .foundReady) where hasAgreed:
+            updater = .installing
         case (.setAutomatic, _), (.keep, _), (.showWindow, _), (.closeWindow, _), (.openDownloadPage, _): break
         default: return "the updater cannot take \(step) while it is at \(updater)"
         }
         return nil
     }
 
-    /// The rules about the person: what each step needs them to have done.
-    private static func rulesBroken(
-        by step: UpdateModel.Step, at event: UpdateModel.Event, before: UpdateModel
-    ) -> [String] {
+    /// The person's acts that start the updater: what they do beside the sentence about what a check sends.
+    private static func startsByPress(_ event: UpdateModel.Event) -> Bool {
+        [.told(isAutomatic: true), .turned(isAutomatic: true)].contains(event)
+    }
+
+    /// The rules about the person: what each step needs them to have done, seen from the moment before it.
+    private func rulesBroken(by step: UpdateModel.Step, at event: UpdateModel.Event) -> [String] {
         let isPressInSettings = [.pressedCheckNow, .turned(isAutomatic: true), .pressedUpdate].contains(event)
         let isAllowed = switch step {
         case .start:
-            before.setup.mayAsk && (isPressInSettings || event == .told(isAutomatic: true)
-                || (event == .launched && before.isTold && before.isAutomatic))
-        case .showWindow: event == .pressedUpdate
-        case .closeWindow: event == .closedWindow
+            model.setup.mayAsk && (event == .resumed ? isOwedAStart : !model.isStopped)
+                && (isPressInSettings || [.told(isAutomatic: true), .resumed].contains(event)
+                    || (event == .launched && model.isTold && model.isAutomatic))
+        case .stop: event == .stopped || (event == .ended && model.isStopped)
+        case .check: !model.isStopped
+        case .showWindow: event == .pressedUpdate && !model.isStopped
+        case .closeWindow: event == .closedWindow || event == .stopped
         case .download: event == .agreed(mayReplace: true)
+        case .installAndReopen: (event == .ready || event == .agreed(mayReplace: true)) && !model.isStopped
         case .openDownloadPage: event == .pressedDownloadPage
         default: true
         }
         return isAllowed ? [] : ["\(step) without its reason"]
     }
 
-    /// What may not be left behind once the steps are taken: nobody may be kept waiting.
+    /// What may not be left behind once the steps are taken: nobody may be kept waiting, and nothing may go on while
+    /// Sight is about to be removed.
     private var restFaults: [String] {
         var faults: [String] = []
-        if updater == .waitsForAnswer {
+        if updater == .waitsForAnswer || updater == .foundReady {
             guard case .offered = model.session, model.window == .live else { return ["a find with no answer"] }
         }
         if updater == .waitsToInstall {
@@ -187,6 +221,20 @@ struct UpdateWorld: Hashable {
         }
         if model.isWaiting, model.session != .ending {
             faults.append("a question that is never asked")
+        }
+        return faults + stopFaults
+    }
+
+    private var stopFaults: [String] {
+        guard model.isStopped else {
+            return isOwedAStart && updater == .notStarted ? ["updates that do not go on"] : []
+        }
+        var faults: [String] = []
+        if [.idle, .checking, .waitsForAnswer, .foundReady, .installing].contains(updater) {
+            faults.append("an updater that goes on while it should end")
+        }
+        if model.window != nil || !UpdateFixtures.offered(by: model).isEmpty {
+            faults.append("something to press while nothing may begin")
         }
         return faults
     }

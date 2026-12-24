@@ -150,6 +150,30 @@ struct UpdateModelTests {
         #expect(Fixture.run([.pressedDownloadPage], in: refused.model).steps == [.openDownloadPage])
     }
 
+    // MARK: - An update that an earlier run had begun to install
+
+    /// Put off, it would be installed when Sight quits, with nobody having agreed in this run.
+    @Test func `an update that is found ready is given up and never put off`() {
+        let day = Fixture.run([.launched, .began, .found(Fixture.readyOffer, date: Fixture.now)])
+        #expect(day.steps == [.start, .keep(Self.found), .abandon])
+        #expect(day.model.newer == Fixture.next)
+        let offered: [UpdateModel.Event] = [
+            .launched, .pressedUpdate, .found(Fixture.readyOffer, date: Fixture.now),
+        ]
+        #expect(Fixture.run(offered + [.closedWindow]).steps.suffix(2) == [.closeWindow, .abandon])
+        #expect(Fixture.run(offered + [.agreed(mayReplace: false)]).steps.last == .abandon)
+        #expect(Fixture.run(offered + [.stopped]).steps.suffix(2) == [.closeWindow, .abandon])
+    }
+
+    /// It is here already, so nothing is fetched and nothing is unpacked again.
+    @Test func `an update that is found ready is installed when the person agrees`() {
+        let agreed = Fixture.run([
+            .launched, .pressedUpdate, .found(Fixture.readyOffer, date: Fixture.now), .agreed(mayReplace: true),
+        ])
+        #expect(agreed.steps == [.start, .showWindow, .check, .keep(Self.found), .installAndReopen])
+        #expect(agreed.model.session == .working(Fixture.next, .installing))
+    }
+
     // MARK: - Stopping and faults
 
     @Test func `closing the window while it downloads stops the download`() {

@@ -24,6 +24,10 @@ public extension UpdateModel {
         case closedWindow
         /// The person pressed "Open the download page".
         case pressedDownloadPage
+        /// Sight is about to be removed: what is under way has to end, and nothing may begin.
+        case stopped
+        /// Sight stays after all, so updates go on as they were.
+        case resumed
         /// The updater said something.
         case updater(Report)
     }
@@ -50,22 +54,26 @@ public extension UpdateModel {
     /// Something for the app to do.
     enum Step: Sendable, Hashable {
         /// Start the updater. With automatic checks on it asks at once if the last check is a day old. It is given at
-        /// most once, and before any other step for the updater but `setAutomatic`.
+        /// most once until a `stop`, and before any other step for the updater but `setAutomatic`.
         case start
+        /// Let the updater go. It makes no check after this, a check it is at is given up with no answer and no
+        /// `ended`, and nothing about it is saved. A later `start` begins anew.
+        case stop
         /// Store whether the updater checks by itself. It can come before `start`.
         case setAutomatic(Bool)
         /// Ask the list of versions now.
         case check
-        /// Leave the release that was found for later. The updater must find it again at the next check.
+        /// Leave the release that was found for later. The updater must find it again at the next check. It is never
+        /// given for a release that is ready.
         case putOff
         /// Fetch the release that was found.
         case download
         /// Stop the download.
         case cancel
-        /// Install the release that is ready, and open Sight again.
+        /// Install the release that is ready, whether the updater just said so or found it ready, and open Sight again.
         case installAndReopen
-        /// Give up the release that is ready, so that it is not installed when Sight quits either. The updater must
-        /// find it again at the next check.
+        /// Give up the release that is ready, whether the updater just said so or found it ready, so that it is not
+        /// installed when Sight quits either. The updater must find it again at the next check.
         case abandon
         /// Keep this answer for the next run of the app.
         case keep(UpdateAnswer)

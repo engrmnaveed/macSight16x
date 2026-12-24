@@ -68,6 +68,12 @@ public struct UpdateModel: Sendable, Hashable {
     /// What the update window shows, or `nil` while it is closed.
     public private(set) var window: Window?
 
+    /// Whether everything about updates has to end because Sight is about to be removed. Presses do nothing then.
+    public private(set) var isStopped = false
+
+    /// Whether the updater is to be started when updates go on again: it was let go, or was asked for meanwhile.
+    private(set) var startsAgain = false
+
     /// Whether the person asked for a check that waits until the updater is done with the last one.
     private(set) var isWaiting = false
 
@@ -86,17 +92,41 @@ public struct UpdateModel: Sendable, Hashable {
         return newest
     }
 
+    /// Where an update is, as far as an uninstall needs to know. A check, and a release that is only offered, are
+    /// nothing that has to be cancelled.
+    public var uninstallStage: UninstallUpdateStage {
+        switch session {
+        case .none, .checking, .ending: .nothing
+        case let .offered(offer): offer.isReady ? .canBeCancelled : .nothing
+        case .working(_, .downloading), .working(_, .unpacking): .canBeCancelled
+        case .working(_, .installing): .beingInstalled
+        }
+    }
+
     /// Takes one event, and returns the steps to carry out, in this order.
     public mutating func handle(_ event: Event) -> [Step] {
         guard setup.mayAsk else { return [] }
         switch event {
         case .launched:
-            return isTold && isAutomatic ? start() : []
+            return isTold && isAutomatic && !isStopped ? start() : []
         case let .told(automatic):
             isTold = true
             return set(automatic)
         case let .turned(automatic):
             return set(automatic)
+        case .stopped:
+            return stopped()
+        case .resumed:
+            return resumed()
+        case let .updater(report):
+            return handle(report)
+        case .pressedCheckNow, .pressedUpdate, .agreed, .closedWindow, .pressedDownloadPage:
+            return isStopped ? [] : pressed(event)
+        }
+    }
+
+    private mutating func pressed(_ event: Event) -> [Step] {
+        switch event {
         case .pressedCheckNow:
             return start() + ask()
         case .pressedUpdate:
@@ -108,8 +138,8 @@ public struct UpdateModel: Sendable, Hashable {
             return closedWindow()
         case .pressedDownloadPage:
             return [.openDownloadPage]
-        case let .updater(report):
-            return handle(report)
+        case .launched, .told, .turned, .stopped, .resumed, .updater:
+            return []
         }
     }
 
@@ -139,7 +169,12 @@ public struct UpdateModel: Sendable, Hashable {
 
     // MARK: - Starting and asking
 
+    /// Starts the updater, once. While everything has to end it is started when updates go on.
     private mutating func start() -> [Step] {
+        guard !isStopped else {
+            startsAgain = true
+            return []
+        }
         guard !isStarted else { return [] }
         isStarted = true
         return [.start]
@@ -174,16 +209,22 @@ public struct UpdateModel: Sendable, Hashable {
     }
 
     private mutating func found(_ offer: UpdateOffer, date: Date) -> [Step] {
-        guard session == .checking else { return [.putOff] }
+        guard session == .checking else { return [Self.leaving(offer)] }
         guard offer.release.isNewer(than: setup.running) else {
-            return end(with: UpdateAnswer(date: date, newest: setup.running)) + [.putOff]
+            return end(with: UpdateAnswer(date: date, newest: setup.running)) + [Self.leaving(offer)]
         }
         let found = UpdateAnswer(date: date, newest: offer.release)
-        guard window == .live else { return end(with: found) + [.putOff] }
+        guard window == .live else { return end(with: found) + [Self.leaving(offer)] }
         session = .offered(offer)
         answer = found
         fault = nil
         return [.keep(found)]
+    }
+
+    /// Leaves a release that was found, so that it is not installed. One that is ready would be when Sight quits,
+    /// unless it is given up.
+    private static func leaving(_ offer: UpdateOffer) -> Step {
+        offer.isReady ? .abandon : .putOff
     }
 
     /// The check has its answer, and the updater is to end it. A window that is open shows the answer.
@@ -214,7 +255,11 @@ public struct UpdateModel: Sendable, Hashable {
         guard case let .offered(offer) = session, window == .live else { return [] }
         guard mayReplace else {
             failed(.accountMayNotReplace)
-            return [.putOff]
+            return [Self.leaving(offer)]
+        }
+        guard !offer.isReady else {
+            session = .working(offer.release, .installing)
+            return [.installAndReopen]
         }
         session = .working(offer.release, .downloading(received: 0, expected: nil))
         return [.download]
@@ -222,6 +267,10 @@ public struct UpdateModel: Sendable, Hashable {
 
     private mutating func ready() -> [Step] {
         guard case let .working(release, _) = session else { return [.abandon] }
+        guard !isStopped else {
+            session = .ending
+            return [.abandon]
+        }
         session = .working(release, .installing)
         return [.installAndReopen]
     }
@@ -232,9 +281,9 @@ public struct UpdateModel: Sendable, Hashable {
         isWaiting = false
         guard shown == .live else { return [.closeWindow] }
         switch session {
-        case .offered:
+        case let .offered(offer):
             session = .ending
-            return [.closeWindow, .putOff]
+            return [.closeWindow, Self.leaving(offer)]
         case .working(_, .downloading):
             session = .ending
             return [.closeWindow, .cancel]
@@ -250,8 +299,50 @@ public struct UpdateModel: Sendable, Hashable {
         case .none, .ending: break
         }
         session = .none
+        guard !isStopped else { return letGo() }
         guard isWaiting else { return [] }
         isWaiting = false
         return ask()
+    }
+
+    // MARK: - Ending everything for an uninstall
+
+    /// Ends what is under way, each stage in its own way, and lets the updater go once nothing is. An update that is
+    /// being installed cannot be cancelled: then nothing changes, and `isStopped` stays false.
+    private mutating func stopped() -> [Step] {
+        guard !isStopped, uninstallStage != .beingInstalled else { return [] }
+        isStopped = true
+        isWaiting = false
+        let closing: [Step] = window == nil ? [] : [.closeWindow]
+        window = nil
+        switch session {
+        case .none, .checking:
+            return closing + letGo()
+        case let .offered(offer):
+            session = .ending
+            return closing + [Self.leaving(offer)]
+        case .working(_, .downloading):
+            session = .ending
+            return closing + [.cancel]
+        case .working, .ending:
+            // Unpacking has no way back: `ready` or `ended` comes, and is answered then.
+            return closing
+        }
+    }
+
+    private mutating func letGo() -> [Step] {
+        session = .none
+        guard isStarted else { return [] }
+        isStarted = false
+        startsAgain = true
+        return [.stop]
+    }
+
+    private mutating func resumed() -> [Step] {
+        guard isStopped else { return [] }
+        isStopped = false
+        guard startsAgain else { return [] }
+        startsAgain = false
+        return start()
     }
 }

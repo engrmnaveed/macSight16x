@@ -12,7 +12,7 @@ public struct UpdateLine: Sendable, Hashable {
     /// What stands beside the words, or `nil` when there is nothing to press. In a menu the line itself is pressed.
     public let action: UpdateAction?
 
-    /// Whether it can be pressed now. In demo mode nothing about updates can.
+    /// Whether it can be pressed now. In demo mode, and while Sight is about to be removed, nothing about updates can.
     public let isEnabled: Bool
 
     /// Makes a line.
@@ -46,7 +46,7 @@ public extension UpdateModel {
     func settingsRow(now: Date, formatter: SightFormatter) -> UpdateLine {
         let version = UpdateText.version(setup.running)
         func line(_ text: String, _ action: UpdateAction?, isEnabled: Bool = true) -> UpdateLine {
-            UpdateLine(text: "\(version) \(text)", action: action, isEnabled: isEnabled && setup.mayAsk)
+            UpdateLine(text: "\(version) \(text)", action: action, isEnabled: isEnabled && takesPresses)
         }
         if let limit = setup.limit, setup.launch != .demo {
             return line(UpdateText.limit(limit), nil)
@@ -70,19 +70,23 @@ public extension UpdateModel {
     var menuLine: UpdateLine? {
         guard isOffered else { return nil }
         let text = newer.map { UpdateText.updateTo($0, from: setup.running) } ?? UpdateText.checkForUpdates
-        return UpdateLine(text: text, action: .update, isEnabled: setup.mayAsk)
+        return UpdateLine(text: text, action: .update, isEnabled: takesPresses)
     }
 
     /// The line at the foot of Glance: only while a newer version is known.
     var glanceLine: UpdateLine? {
         guard isOffered, let newer else { return nil }
         return UpdateLine(
-            text: UpdateText.isAvailable(newer, over: setup.running), action: .update, isEnabled: setup.mayAsk
+            text: UpdateText.isAvailable(newer, over: setup.running), action: .update, isEnabled: takesPresses
         )
     }
 
     private var isOffered: Bool {
-        setup.launch == .demo || (setup.mayAsk && (isTold || isStarted))
+        setup.launch == .demo || (setup.mayAsk && (isTold || isStarted || startsAgain))
+    }
+
+    private var takesPresses: Bool {
+        setup.mayAsk && !isStopped
     }
 
     /// What went wrong with the update itself, as against with a check for one.
