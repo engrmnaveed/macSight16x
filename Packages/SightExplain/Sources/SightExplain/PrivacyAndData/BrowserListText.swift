@@ -71,8 +71,11 @@ public enum BrowserListText {
 
     private enum Words {
         static let notKept = String(
-            localized: "Sight doesn't keep what browsers are connected to.",
-            comment: "Settings, Privacy and data: caption of the row of browsers, while the list is not known."
+            localized: "Sight doesn't keep what browsers are connected to, unless an agent opened them.",
+            comment: """
+            Settings, Privacy and data: caption of the row of browsers, while the list is not known. “Them” are the \
+            browsers.
+            """
         )
     }
 }
