@@ -18,12 +18,19 @@ extension MetricsStore {
     /// Writes a pull's minutes, gaps and progress in one transaction. A minute before the last seal goes straight to
     /// the sealed table. A minute is in both tables only when store time, after moving back, reaches minutes it had
     /// sealed; the recent row is then the newer reading, and sealing replaces the older one (store.md §3).
-    func write(_ batch: PullBatch, progress: StoreProgress) async throws(StoreError) -> Written {
+    ///
+    /// It writes nothing and returns `nil` where the vitals were erased since `stored` was read.
+    func write(
+        _ batch: PullBatch,
+        from stored: StoreProgress,
+        to progress: StoreProgress
+    ) async throws(StoreError) -> Written? {
         guard !database.isClosed else { throw .closed }
         let known = seriesIDs
         let sealedBefore = progress.movedThrough ?? Int64.min
         do {
             return try await database.pool.write { connection in
+                guard try stored.isStored(connection) else { return nil }
                 var resolver = SeriesResolver(known: known)
                 let recent = try connection.cachedStatement(sql: StoreSQL.recentReplace)
                 let sealed = try connection.cachedStatement(sql: StoreSQL.sealedReplace)

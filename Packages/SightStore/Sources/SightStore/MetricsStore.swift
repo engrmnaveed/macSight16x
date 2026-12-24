@@ -111,8 +111,8 @@ public actor MetricsStore {
         batch.gaps += storeGaps(stored: next.pulledThrough, window: window, fetches: fetches, now: time)
         next.pulledThrough = max(next.pulledThrough ?? closedThrough, closedThrough)
 
-        let written = try await write(batch, progress: next)
-        progress = next
+        let written = try await write(batch, from: stored, to: next)
+        guard reached(written == nil ? nil : next, from: stored), let written else { return }
         self.memory = memory
         previousReading = now
         seriesIDs.merge(written.added) { $1 }
@@ -160,9 +160,7 @@ public actor MetricsStore {
     private func settle(_ stored: StoreProgress, clock state: ClockState) async throws(StoreError) {
         var next = stored
         next.clock = state
-        let saved = next
-        try await transaction("clock") { connection in try saved.save(connection) }
-        progress = next
+        guard try await transaction("clock", from: stored, to: next, { _ in }) else { return }
         previousReading = nil
         memory = IntakeMemory()
     }
@@ -186,6 +184,27 @@ public actor MetricsStore {
         } catch {
             throw .writeFailed
         }
+    }
+
+    /// Takes in how a transaction that went out from `stored` ended: with `next` written, or with nothing (`nil`), as
+    /// the row no longer said that. Returns whether the store goes on from `next`. It does not where an erase was over
+    /// before this: that has set where the store stands.
+    func reached(_ next: StoreProgress?, from stored: StoreProgress) -> Bool {
+        guard progress == stored else { return false }
+        guard let next else {
+            startAfresh(from: nil)
+            return false
+        }
+        progress = next
+        return true
+    }
+
+    /// Forgets what the store knew of its rows. It goes on from a progress, or reads it again where that is `nil`.
+    func startAfresh(from progress: StoreProgress?) {
+        self.progress = progress
+        memory = IntakeMemory()
+        previousReading = nil
+        seriesIDs = [:]
     }
 
     /// The minutes to take, in store time: from the last pull's, less a minute to catch late readings, to the minute in
