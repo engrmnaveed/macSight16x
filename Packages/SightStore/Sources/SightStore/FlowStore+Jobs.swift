@@ -52,17 +52,15 @@ public extension FlowStore {
         try await retain(at: time, within: &transactions)
     }
 
-    /// Looks for what browsers' programs left under other actors, if that is due, and clears it (store.md §15.8). It
-    /// comes before anything else, so that no failure of the rest holds it back. Returns why it failed, if it did.
+    /// Looks for what browsers' programs left under other actors and in agents' sessions, if that is due, and clears it
+    /// (store.md §15.8). It comes before anything else, so that no failure of the rest holds it back. Returns why it
+    /// failed, if it did.
     private func clearProgramsIfDue(at time: Date, within transactions: inout Int) async -> FlowSinkError? {
         // While a list is still to be cleared by, or none was named, there is nothing to look for yet.
         guard jobs.clearing.isDue(at: time), farEnds.withLock({ !$0.isListOwed }) else { return nil }
         do {
-            if let cleared = try await clearPrograms() {
-                transactions -= 1
-                if cleared.isAnything {
-                    await followClearing()
-                }
+            if let cleared = try await clearPrograms(within: &transactions), cleared.isAnything {
+                await followClearing()
             }
             jobs.clearing.done(at: time)
             return nil

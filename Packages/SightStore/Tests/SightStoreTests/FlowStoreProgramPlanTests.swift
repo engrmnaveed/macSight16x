@@ -32,6 +32,8 @@ struct FlowStoreProgramPlanTests {
         for sql in [
             StoreSQL.scrubExtent, StoreSQL.scrubCandidates, StoreSQL.scrubUnrolled, StoreSQL.programFound,
             StoreSQL.actorPlaces, StoreSQL.actorContacts, StoreSQL.actorMinutesShort, StoreSQL.actorHoursShort,
+            StoreSQL.sessionsOfAgents, StoreSQL.sessionsLeft, StoreSQL.sessionFound, StoreSQL.sessionMinutesFound,
+            StoreSQL.sessionHoursFound, StoreSQL.sessionBound,
         ] {
             let sorts = try await Self.plan(of: sql).filter {
                 $0.contains("B-TREE FOR GROUP BY") || $0.contains("B-TREE FOR ORDER BY") || $0.contains("MERGE")
@@ -45,6 +47,26 @@ struct FlowStoreProgramPlanTests {
     @Test func `the search walks the processes and no connection`() async throws {
         for sql in [StoreSQL.programs, StoreSQL.programProcesses] {
             #expect(try await Self.walked(by: sql) == ["process"], "\(sql)")
+        }
+    }
+
+    /// No index holds a session's program either. The minutes and the hours have none by session: they are walked only
+    /// where the list has some session cleared, and a session's connections are found by it.
+    @Test func `the search for sessions walks them, and the minutes and the hours where there are some`() async throws {
+        for sql in [StoreSQL.sessionPrograms, StoreSQL.sessionsOfAgents] {
+            #expect(try await Self.walked(by: sql) == ["session"], "\(sql)")
+        }
+        #expect(try await Self.walked(by: StoreSQL.sessionsLeft) == ["flow_minute", "flow_hour"])
+    }
+
+    @Test func `the clearing of sessions walks the minutes and the hours once, and no connection`() async throws {
+        let statements: [(sql: String, walks: Set<String>)] = [
+            (StoreSQL.sessionFound, ["flow_progress"]), (StoreSQL.sessionMinutesFound, ["flow_minute"]),
+            (StoreSQL.sessionHoursFound, ["flow_hour"]), (StoreSQL.sessionBound, []), (StoreSQL.sessionFlows, []),
+            (StoreSQL.sessionMinuteTotals, []), (StoreSQL.sessionHourTotals, []),
+        ]
+        for statement in statements {
+            #expect(try await Self.walked(by: statement.sql) == statement.walks, "\(statement.sql)")
         }
     }
 

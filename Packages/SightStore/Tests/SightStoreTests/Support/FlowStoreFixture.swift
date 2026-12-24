@@ -174,4 +174,11 @@ extension FlowStore {
     func scrubFarEnds(of browsers: Set<ActorKey>) async throws(FlowSinkError) -> FlowScrubResult {
         try await scrubFarEnds(of: Made.list(browsers))
     }
+
+    /// The daily search alone, and the clearing of what it finds.
+    @discardableResult
+    func clearPrograms() async throws(FlowSinkError) -> Cleared? {
+        var transactions = Self.transactionsPerRun
+        return try await clearPrograms(within: &transactions)
+    }
 }

@@ -2,9 +2,9 @@
 
 import Foundation
 
-/// When the store next looks for what browsers' programs left under other actors (store.md §15.8): once in a UTC day,
-/// and after one that failed again and again, each time after a longer wait. It is kept in memory only: a start clears
-/// by the list first, which looks for the same.
+/// When the store next looks for what browsers' programs left under other actors and in agents' sessions (store.md
+/// §15.8): once in a UTC day, and after one that failed again and again, each time after a longer wait. It is kept in
+/// memory only: a start clears by the list first, which looks for the same.
 ///
 /// It is no step of the day's deletions. Were it one, a clearing that cannot succeed would hold those back, and what
 /// goes by its age is then the last thing that bounds how long a far end stays.

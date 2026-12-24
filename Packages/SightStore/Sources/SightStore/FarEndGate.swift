@@ -13,7 +13,8 @@ struct FarEndGate {
     enum Clearing: CaseIterable {
         /// The list that was named last: every connection of what it holds.
         case list
-        /// What the daily search found: a listed browser's programs that connected for another actor.
+        /// What the daily search found: a listed browser's programs that connected for another actor, or agents'
+        /// sessions that are a browser's by their program.
         case programs
     }
 
