@@ -152,12 +152,19 @@ struct UpdateWindowSourceTests {
             "windows.closed(.update)",
             "updates.handle(.closedWindow)",
         ], in: "UpdateWindowController.swift"))
+        // The window tells the controller, and closing it is more than taking it off the screen.
+        #expect(try App.holds(["window.delegate = self"], in: "UpdateWindowController.swift"))
+        #expect(try App.holds(["func close() {", "window?.close()", "}"], in: "UpdateWindowController.swift"))
     }
 
     /// AppKit sends a key that is held down again and again. A Return that was meant for "Try again" would go on to
     /// press what comes in its place. Only the keys that press nothing may go on.
     @Test func `a key that is held down presses nothing`() throws {
         for lines in [
+            [
+                "let window = UpdateWindow("
+                    + "contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)",
+            ],
             [
                 "override func sendEvent(_ event: NSEvent) {",
                 "guard !Self.isHeld(event) else { return }",
@@ -216,14 +223,18 @@ struct UpdateWindowSourceTests {
 
     // MARK: Quitting
 
-    /// A version that is ready is installed as Sight quits, unless it is given up first. The end of updates is not
-    /// waited for longer than the end of everything else.
-    @Test func `a quit ends what is under way about updates`() throws {
+    /// A version that is ready is installed as Sight quits, unless it is given up first. The quit waits for that, and
+    /// not longer than for the end of everything else.
+    @Test func `a quit ends what is under way about updates, and waits for it`() throws {
         #expect(try App.holds([
+            "Task {",
             "async let updatesEnd = updatesHandle.updates?.stopUpdates(within: Self.stopLimit)",
             "await wiring.stop(within: Self.stopLimit)",
             "_ = await updatesEnd",
             "NSApplication.shared.reply(toApplicationShouldTerminate: true)",
+            "}",
+            "return .terminateLater",
         ], in: "AppDelegate.swift"))
+        #expect(try App.holds(["private static let stopLimit: Duration = .seconds(2)"], in: "AppDelegate.swift"))
     }
 }

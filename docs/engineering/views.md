@@ -4370,6 +4370,8 @@ No frame draws it. It is our own and not the update library's, so that it says o
 
 **A quit ends updates first** (`applicationShouldTerminate`, [updates.md](updates.md) §4.5).
 
+**Who tells the updates what is a closed list** (`UpdateTellingSourceTests`), line by line, since one line more could start the updater with nobody told what a check sends. A line that is added goes on that list, by the rule of §19.1.
+
 **For the first run (M1-16):**
 
 - the app was started with the first run left before: `isTold: true` in `AppUpdates.ofTheApp`, which says `false` until then;
@@ -4382,7 +4384,7 @@ No frame draws it. It is our own and not the update library's, so that it says o
 
 **Tests.** `SightExplain`: `UpdateReleaseTests`, `UpdateMacOSTests` and `UpdateNotesTests` (shapes from a file or the network), `UpdateTextTests` (every line, word for word, and the words no line may have). `SightPresentation`: `UpdateModelTests`, `UpdateOfferTests` and `UpdateOutOfReachTests` (the runs a person meets), `UpdateLinesTests` and `UpdateWindowContentTests` (what each place says and offers, against the guide's rows), and `UpdateModelOrderTests`, which goes through every state the model can come to. It does so twice: joined with a made-up updater that takes only what the table of §19.1 says and offers a person only what is on the screen (`UpdateWorld`), and with any event at any time. In each state of the first kind it also compares the window with the row in Settings, on that day and once the answer is old. No rule above is held by an example alone. `UpdateStopTests` has the uninstall's table stage by stage, and `AppUpdatesTests` what joins the model with an updater. `UpdateSaidAnswerTests` has when VoiceOver says an answer. `UpdatePageTests` holds the pictures' words to those of the model. The library's own tests are in [updates.md](updates.md) §4.6.
 
-**The app's own part is read, not run**: no package's test can make the app's windows, so `UpdateWindowSourceTests` and `SettingsWindowSourceTests` (`SightPresentation`) read the app's sources for what §19.8 says: who makes the updates and what they are given, each act, each line, the held key, the offer that came before the person, and the quit.
+**The app's own part is read, not run**: no package's test can make the app's windows, so `UpdateWindowSourceTests`, `UpdateTellingSourceTests` and `SettingsWindowSourceTests` (`SightPresentation`) read the app's sources for what §19.8 says: who makes the updates and what they are given, who tells them what, each act, each line, the held key, the offer that came before the person, how the window closes, and the quit.
 
 `SightUI`: `TimedContentTests` (what a minute and a named moment change), `GeneralSettingsGeometryTests` and `GeneralSettingsAccessibilityTests` (the card), `UpdateWindowGeometryTests` (every number of §19.5), `UpdateWindowFillTests` (light, dark, Increase Contrast), `UpdateWindowAccessibilityTests` (what is read, in order; what each button, Return and Escape do; what is left when the headline changes), `GlanceUpdateTests`, `UpdateSourceTests` and `UpdateReferenceTests`: six pictures in light and dark. A picture draws nothing of a card that scrolls, so many notes are held by their numbers alone.
 

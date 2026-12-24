@@ -23,6 +23,11 @@ struct SettingsWindowSourceTests {
         try sources().filter { source in source.code.contains { $0.contains(text) } }.map(\.file)
     }
 
+    /// Every line of the app's code that is asked for, each after its file's name.
+    static func lines(where isMeant: (String) -> Bool) throws -> [String] {
+        try sources().flatMap { file, code in code.filter(isMeant).map { "\(file): \($0)" } }
+    }
+
     /// Whether lines stand in a file whole, in their order and once.
     static func holds(_ lines: [String], in file: String) throws -> Bool {
         let code = try HoldWindowSourceTests.code(file)
