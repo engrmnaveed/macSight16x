@@ -48,6 +48,7 @@ Rules:
 - Protection off: the whole mark is dimmed, with one slash across the whole mark. A slash through one 15 × 3 px row does not read.
 - Recording: a small solid dot beside the meter, in the template color. Color stays reserved for the signal.
 - Minimum size 16 px. Cells are 3 px with 1 px gaps at that size. Never rotate, skew, round into dots, or add a container shape.
+- **In the app icon** the mark sits on the platform's own icon shape, which is the ground macOS gives every icon and not a container of ours; at 16 px, in Finder's lists, its cells need not read one by one, since the menu bar meter is where the mark is read at that size. The icon has three looks: default is ink on paper (`cell-on` and `cell-off` on `surface-0`), dark is the same tokens' dark values, and mono is white, from which macOS makes the clear and tinted looks. `Scripts/gen-icon` draws it from `tokens.json`.
 - Drawn in every state on artboards A0 (the three directions considered, with direction c chosen) and A1 (the states) in `../handoff/`.
 
 ## 4. Color
