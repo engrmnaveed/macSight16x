@@ -5,7 +5,7 @@ import SightCore
 @testable import SightExplain
 import Testing
 
-/// Every sentence about updates, word for word: the maintainer reads them here, and `docs/engineering/views.md` §17
+/// Every sentence about updates, word for word: the maintainer reads them here, and `docs/engineering/views.md` §19
 /// lists them.
 struct UpdateTextTests {
     private static let running = release("1.0.0", 3)
@@ -26,20 +26,27 @@ struct UpdateTextTests {
 
     // MARK: - The sentence that stands under the switch
 
-    /// One text for the first run, Settings and the help page. Each word of it is a promise about what a check sends.
-    @Test func `the sentence under the switch says what a check sends, and that the server sees the address`() {
+    /// One text for the first run, Settings and the help page. Each word of it is a promise about what a check says.
+    @Test func `the sentence under the switch says what a check says, and that the server sees the address`() {
         #expect(
-            UpdateText.whatACheckSends == "Once a day. A check sends Sight's version and nothing else about this Mac. "
-                + "The server sees your internet address, as any server does."
+            UpdateText.whatACheckSends == "Once a day. A check says which version of Sight you have, and nothing else "
+                + "about this Mac. The server also sees your internet address, as any server does."
         )
         #expect(UpdateText.checkAutomatically == "Check for updates automatically")
     }
 
+    /// What nobody can keep from a server, on the help page right after the sentence above.
+    @Test func `the help page says what else the server learns`() {
+        #expect(UpdateText.whatElseTheServerSees
+            == "It also sees when a check came, and can tell roughly which version of macOS you have.")
+    }
+
     @Test func `what leaves this Mac names the host and ends with the same sentence`() {
-        let line = "Sight's version, to updates.example.com. The server sees your internet address, as any server does."
+        let end = "The server also sees your internet address, as any server does."
         #expect(UpdateText.updateChecks == "App update checks")
-        #expect(UpdateText.whatLeaves(host: "updates.example.com") == line)
-        #expect(UpdateText.whatACheckSends.hasSuffix("The server sees your internet address, as any server does."))
+        #expect(UpdateText.whatLeaves(host: "updates.example.com")
+            == "Sight's version, to updates.example.com. \(end)")
+        #expect(UpdateText.whatACheckSends.hasSuffix(end))
     }
 
     /// The host is read from the app's own file, which anyone can edit in a copy of their own.
@@ -117,7 +124,7 @@ struct UpdateTextTests {
     @Test func `the window's sentences`() {
         #expect(UpdateText.windowTitle == "Update \(SightProduct.name)")
         #expect(UpdateText.checkingForNewer == "Checking for a newer version…")
-        #expect(UpdateText.isUpToDate == "Sight is up to date.")
+        #expect(UpdateText.noNewerFound == "No newer version was found.")
         #expect(UpdateText.whatChanged == "What changed")
         #expect(UpdateText.whatHappens == "Sight downloads it, then closes and opens again.")
         #expect(UpdateText.downloading(Self.next, over: Self.running) == "Downloading version 1.0.1.")
@@ -145,20 +152,20 @@ struct UpdateTextTests {
             UpdateText.updateChecks, UpdateText.version(running), UpdateText.isAvailable(next, over: running),
             UpdateText.youHave(running, beside: next), UpdateText.lastChecked(now, now: now, formatter: formatter),
             UpdateText.upToDate, UpdateText.notChecked, UpdateText.checking, UpdateText.windowTitle,
-            UpdateText.checkingForNewer, UpdateText.isUpToDate, UpdateText.whatChanged, UpdateText.whatHappens,
+            UpdateText.checkingForNewer, UpdateText.noNewerFound, UpdateText.whatChanged, UpdateText.whatHappens,
             UpdateText.downloading(next, over: running), UpdateText.unpacking(next, over: running),
             UpdateText.installing(next, over: running), UpdateText.checkForUpdates,
-            UpdateText.updateTo(next, from: running),
+            UpdateText.updateTo(next, from: running), UpdateText.whatElseTheServerSees,
         ]
             + UpdateLimit.allCases.map(UpdateText.limit)
             + UpdateFault.allCases.map { UpdateText.fault($0, release: next, running: running) }
             + UpdateAction.allCases.map(\.title)
     }
 
-    /// The list people read and approve, `docs/engineering/views.md` §17.3, has each line as it is here.
+    /// The list people read and approve, `docs/engineering/views.md` §19.3, has each line as it is here.
     @Test func `every line is in the list of words`() throws {
         let views = try ConnectionRowNameTests.file("docs/engineering/views.md")
-        let start = try #require(views.range(of: "\n### 17.3 "), "views.md has no §17.3")
+        let start = try #require(views.range(of: "\n### 19.3 "), "views.md has no §19.3")
         let list = views[start.upperBound...].prefix { $0 != "#" }
         for line in Self.everyLine {
             #expect(list.contains(line.replacing("a.example", with: "{host}")), "\(line)")
@@ -167,13 +174,19 @@ struct UpdateTextTests {
 
     /// The copy guide's voice (§1): calm, no word of the system's, and nothing that sounds like macOS's own pane.
     @Test(arguments: [
-        "!", "warning", "alert", "danger", "secure", "safe", "protected", "allow", "grant", "authorize", "macOS",
+        "!", "warning", "alert", "danger", "secure", "safe", "protected", "allow", "grant", "authorize",
         "Software Update", "16xBrains", "please", "error", "failed",
     ])
     func `no line shouts, promises safety or sounds like the system`(word: String) {
         for line in Self.everyLine {
             #expect(line.range(of: word, options: .caseInsensitive) == nil, "\(line)")
         }
+    }
+
+    /// The help page alone names macOS, as something a server can tell.
+    @Test func `only the help page's line names macOS`() {
+        let lines = Self.everyLine.filter { $0.range(of: "macOS", options: .caseInsensitive) != nil }
+        #expect(lines == [UpdateText.whatElseTheServerSees])
     }
 
     @Test func `no line is empty, and each sentence starts with a capital`() {

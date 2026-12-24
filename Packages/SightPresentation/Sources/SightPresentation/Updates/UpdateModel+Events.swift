@@ -3,7 +3,7 @@
 import Foundation
 import SightExplain
 
-/// What the model of updates is told, and what it asks for. `docs/engineering/views.md` §17.1 has what an updater has
+/// What the model of updates is told, and what it asks for. `docs/engineering/views.md` §19.1 has what an updater has
 /// to keep to.
 public extension UpdateModel {
     /// Something that happened: in the app, by the person, or at the updater.

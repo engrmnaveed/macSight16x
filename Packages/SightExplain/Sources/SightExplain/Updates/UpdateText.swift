@@ -7,7 +7,7 @@ import SightCore
 /// update window and the help page. A sentence is written here once and nowhere else.
 ///
 /// Except for the words the copy guide has (§10, E1), all of them are proposals, listed in `docs/engineering/views.md`
-/// §17. None of them says that a check or an update is safe, or that Sight's own activity always shows the check.
+/// §19. None of them says that a check or an update is safe, or that Sight's own activity always shows the check.
 public enum UpdateText {
     // MARK: - What a check sends
 
@@ -19,17 +19,25 @@ public enum UpdateText {
 
     /// The sentence under that switch, and on the help page. Whoever changes what a check sends changes it here.
     ///
-    /// It is true only of a check that sends one fixed language, takes no cookies and names the app and its version
-    /// and nothing of the system. What the sentence is about is what Sight puts into the request.
+    /// It is true only of a check that sends one fixed language, takes no cookies, keeps no answer whose mark it would
+    /// send back, and names the app and its version and nothing of the system. The sentence is about what Sight puts
+    /// into the request: "says", and not "sends", since a server learns more from the connection
+    /// (`whatElseTheServerSees`).
     public static let whatACheckSends = String(
         localized: """
-        Once a day. A check sends \(SightProduct.shortName)'s version and nothing else about this Mac. \
+        Once a day. A check says which version of \(SightProduct.shortName) you have, and nothing else about this Mac. \
         \(serverSeesAddress)
         """,
         comment: """
         Under the switch for automatic update checks. The first argument is the product's short name, the second the \
         sentence about the internet address.
         """
+    )
+
+    /// On the help page alone, right after `whatACheckSends`: what the connection tells any server.
+    public static let whatElseTheServerSees = String(
+        localized: "It also sees when a check came, and can tell roughly which version of macOS you have.",
+        comment: "Help page, after the text about the update check. \"It\" is the server that is asked."
     )
 
     /// The name of the item about updates under "What leaves this Mac" (copy guide §10, E5).
@@ -54,7 +62,7 @@ public enum UpdateText {
     }
 
     private static let serverSeesAddress = String(
-        localized: "The server sees your internet address, as any server does.",
+        localized: "The server also sees your internet address, as any server does.",
         comment: "The end of the two texts that say what an update check sends."
     )
 
@@ -225,10 +233,11 @@ public enum UpdateText {
         comment: "Update window, while the app asks for a newer version."
     )
 
-    /// The window when nothing newer is out.
-    public static let isUpToDate = String(
-        localized: "\(SightProduct.shortName) is up to date.",
-        comment: "Update window: no newer version is out. The argument is the product's short name."
+    /// The window when the list of versions named nothing newer. Whoever runs the address can hold an update back, so
+    /// this says what was found and not what is out.
+    public static let noNewerFound = String(
+        localized: "No newer version was found.",
+        comment: "Update window: the check that was just made found no newer version."
     )
 
     /// Above the notes of the new version.

@@ -27,8 +27,14 @@ public struct UpdateLine: Sendable, Hashable {
 /// something needs the person, and an update does not.
 public extension UpdateModel {
     /// How long after an answer Sight says that it is up to date: two days, so that one missed daily check does not
-    /// change the line. An older answer is only dated.
+    /// change the line. An older answer is only dated. The update window keeps to the same.
     static let answerLasts: TimeInterval = 2 * 24 * 3600
+
+    /// Whether an answer is recent enough to say what it said, and not only when it came. A minute ahead is a clock
+    /// that was set; further ahead the answer's age is not known.
+    internal static func stillHolds(_ answer: UpdateAnswer, now: Date) -> Bool {
+        (-60 ... answerLasts).contains(now.timeIntervalSince(answer.date))
+    }
 
     /// Whether the switch for automatic checks and the sentence under it are shown (`UpdateText.whatACheckSends`). A
     /// copy that cannot be updated from inside has neither.
@@ -94,8 +100,6 @@ public extension UpdateModel {
             return [said, last].compactMap(\.self).joined(separator: " ")
         }
         guard let answer, let last else { return UpdateText.notChecked }
-        // A minute ahead is a clock that was set; further ahead the answer's age is not known.
-        let isRecent = (-60 ... Self.answerLasts).contains(now.timeIntervalSince(answer.date))
-        return isRecent ? "\(UpdateText.upToDate) \(last)" : last
+        return Self.stillHolds(answer, now: now) ? "\(UpdateText.upToDate) \(last)" : last
     }
 }
