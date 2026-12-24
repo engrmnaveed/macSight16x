@@ -11,7 +11,7 @@ import Testing
 
 /// The page of a day that only the sampling provider saw (views.md §15.2, §15.5), through the feed's own keeper: what
 /// it counts, what it says it cannot see, and whose processes it covers.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct NetworkSampledDayTests {
     /// The page of the sample day as one observer saw it, at a moment.

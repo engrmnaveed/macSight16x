@@ -168,7 +168,7 @@ struct ConnectionAttentionTests {
     }
 
     /// While it is being told, only the latest of what changed is told next.
-    @Test(.timeLimit(.minutes(10))) func `a slow listener is told one change at a time, the latest`() async {
+    @Test(.hangCeiling) func `a slow listener is told one change at a time, the latest`() async {
         let board = await AttentionBoardTests.board().board
         let gate = Gate()
         let listener = ToldOfConnections(heldAt: gate)
@@ -186,7 +186,7 @@ struct ConnectionAttentionTests {
         #expect(await listener.told == [true, false])
     }
 
-    @Test(.timeLimit(.minutes(10))) func `a listener that does not answer holds up neither the vitals nor the next`()
+    @Test(.hangCeiling) func `a listener that does not answer holds up neither the vitals nor the next`()
         async
     {
         let fixture = await AttentionBoardTests.board()

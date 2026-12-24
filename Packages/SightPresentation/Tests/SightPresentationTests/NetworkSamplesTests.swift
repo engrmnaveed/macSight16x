@@ -11,7 +11,7 @@ import Testing
 /// The samples B9 is drawn and read from, against the page the app makes of the same sample day, as whole values: every
 /// word, every reading, every mark. So a picture that is compared with the app cannot show what the app does not say
 /// (views.md §15.3).
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct NetworkSamplesTests {
     /// The page of the sample day at 10:02 in the samples' own clock and numbers.

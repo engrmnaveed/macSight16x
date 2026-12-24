@@ -10,7 +10,7 @@ import Testing
 
 /// What page a day becomes (F4; views.md §15.5): a list, an empty day in words that say no more than was seen, or that
 /// connections aren't visible; with the day's sentences, what does not show, and the Offline banner.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct NetworkDayPageTests {
     static let nothingYet = "Nothing yet."

@@ -8,7 +8,7 @@ import Testing
 
 /// What a list by program keeps and says of the programs that do not show in it (views.md §15.9), through the feed's
 /// own keeper.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct NetworkProgramFoldTests {
     typealias Programs = NetworkProgramsTests

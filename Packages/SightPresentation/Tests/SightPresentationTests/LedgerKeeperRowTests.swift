@@ -11,7 +11,7 @@ import Testing
 /// What a row kept from an earlier read may not bring with it (views.md §15.4): words of another time zone, what the
 /// source said before, or the number of a place that had left the list. And that a read which is never published
 /// leaves every place its own number.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct LedgerKeeperRowTests {
     /// A place first met by a read that was made and never published keeps the number it got there, and the next read

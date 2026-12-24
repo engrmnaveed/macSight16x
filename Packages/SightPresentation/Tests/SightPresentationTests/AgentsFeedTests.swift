@@ -14,7 +14,7 @@ import Testing
 /// actor, and never a read that something later made stale. `AgentsFeedLimitTests` holds what a source that is slow, or
 /// never answers, cannot do. A test waits for things to happen, never for time to pass, and has a limit, so that one
 /// waiting for what never comes fails.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct AgentsFeedTests {
     typealias Clock = ActivityFeedTests.Clock

@@ -12,7 +12,7 @@ import Testing
 /// What the Agents list says when its source is behind, or has stopped: every figure of connections is held against the
 /// moment the page was asked for, and the line under the rows says why each is the least there may have been (views.md
 /// §14.5, §15.1).
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct AgentsReadThroughTests {
     typealias Clock = ActivityFeedTests.Clock
