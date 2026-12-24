@@ -10,7 +10,7 @@ struct SubjectShownKindTests {
     @Test func `a subject shows the kind its name's words call it, wherever the ledger names it`() throws {
         let context = LedgerWords.context
         let cases = try InspectorActorTests.subjects()
-        #expect(cases.count { $0.kind != $0.subject.kind } == 3)
+        #expect(cases.count { $0.kind != $0.subject.kind } == 4)
         for named in cases {
             #expect(named.subject.shownKind == named.kind, "\(named)")
             let day = try Ledgers.day(of: LedgerSummarySampledTests.addresses(1, by: named.subject))

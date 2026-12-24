@@ -42,7 +42,12 @@ struct InspectorActorTests {
                 actor: "A program Sight couldn't identify", whose: "this program"
             ),
             Named(subject: Subjects.system(), kind: .system, actor: "macOS", whose: "macOS"),
-            // The words only say that it looks like part of macOS, so nothing beside them says that it is.
+            // The words only say that it looks like part of macOS, so nothing beside them says that it is. The first
+            // strength is what the resolver gives on a day of 1.0, where no process is seen to answer for itself.
+            Named(
+                subject: Subjects.system(strength: .incomplete), kind: .program,
+                actor: "Software that looks like part of macOS", whose: "this program"
+            ),
             Named(
                 subject: Subjects.system(strength: .remembered), kind: .program,
                 actor: "Software that looks like part of macOS", whose: "this program"
