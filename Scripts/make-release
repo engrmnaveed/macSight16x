@@ -22,12 +22,12 @@ The steps:
   1. the source clones the project's public repository into a new folder, over HTTPS and with none of the caller's git
                 settings, so that it builds what everybody can fetch and not what lies on this Mac. Refuses a tag that is
                 not there or is at another commit than the one given; a commit that is not on main; a tag that does not
-                name the version in that commit's project.yml; a build number that is not above that of every other tag
-                that begins with a v; a version in which more than project.yml's two numbers and the change log have
-                changed since its last candidate; a change log with no text for the version; and an app with no address
-                or no key for its updates. For a commit without a tag, the questions about a tag, the change log and the
-                updates are not asked. It also refuses to go on when it is not, byte for byte, that commit's own copy of
-                this script;
+                name the version in that commit's project.yml; a version or a build number that is not above those of
+                every other tag that begins with a v, and such a tag that names no version; a version in which more than
+                project.yml's two numbers and the change log have changed since its last candidate; a change log with no
+                text for the version; and an app with no address or no key for its updates. For a commit without a tag,
+                the questions about a tag, the change log and the updates are not asked. It also refuses to go on when it
+                is not, byte for byte, that commit's own copy of this script;
   2. the tools  refuses another Xcode than the one CI builds with. Fetches XcodeGen from the address CI fetches it from,
                 refuses it unless it has the same SHA-256, and runs that copy. Fetches each library that comes built, by
                 the address and the SHA-256 in the manifest that names it, and unpacks it to compare with;
@@ -40,11 +40,16 @@ The steps:
                 through settings and filters that can be set to say that nothing did;
   4. the app    takes the app out of the archive, takes the update library's two services out of it, which Sight does
                 not use, refuses a library in it that is not, file for file, the pinned archive's, and an app that does
-                not name the address and the key that step 1 read (or, without a tag, that names one), and writes
-                unsigned-files.txt, the list of every file with its SHA-256.
+                not name the address and the key that step 1 read (or, without a tag, that names one). Of a version's
+                app it then asks Scripts/check-update-key.swift too, on this finished app, and a no from it stops the run.
+                Nothing in the app is changed after that. Writes unsigned-files.txt, the list of every file with its
+                SHA-256.
 
-One exception, for building an old version again without a signature: a later version's tag, on a later commit of main,
-may have a higher build number. For a release there is none.
+What the pinned archives hold is digested as they are unpacked, before anything of the commit has run, and kept in memory:
+code that runs in the build could change a copy on the disk.
+
+One exception, for building an old version again without a signature: a later version's tag, on a later commit of main, is
+left out of that comparison. For a release there is none.
 
 Every folder it builds in is new. One thing that Xcode keeps lies in none of them: what it has read out of the packages'
 manifests, in a cache in the home folder of the account. Xcode goes by an entry there only for a manifest at the very
@@ -69,7 +74,10 @@ there, also when it is told to read no settings. Apple's tools are run by their 
 caller's PATH can put another in their place. No standard input. A session of its own, which the script ends whole when it
 is interrupted or when the tool takes longer than its limit.
 
-What it takes on trust: macOS, Python, and the Xcode at DEVELOPER_DIR, of which it asks only the version.
+What it takes on trust: macOS, Python, and the Xcode at DEVELOPER_DIR, of which it asks only the version. Two things more
+in the person's own account. git, swift and xcodebuild in /usr/bin find the real tool through a file in the account's
+folder for temporary files (xcrun_db). And Xcode reads the account's own folders although the home folder it is given is
+empty. docs/engineering/releasing.md §1 says what that can change and what holds it.
 
 It never opens the app. Needs Xcode, of the version CI uses, and the internet. If Xcode is not the selected developer
 directory, point DEVELOPER_DIR at it for this command only.
@@ -155,8 +163,10 @@ BUILT_CODE = re.compile(r'\.binaryTarget\(\s*name: "([A-Za-z0-9]+)",\s*url: "(ht
                         r'checksum: "([0-9a-f]{64})",?\s*\)')
 WARNING = re.compile(r"(^|: )warning: ", re.MULTILINE)
 TOTAL = re.compile(r"# To compare: ([0-9a-f]{64}(?: with assetutil [0-9.]{1,20})?)\n\Z")
-# What the list of the app's files says was left out of an asset catalog, in fixed words of Scripts/compare-builds.
-NOT_COMPARED = re.compile(r"^# (Not compared in the [ -~]{1,400})$", re.MULTILINE)
+# What the list of the app's files says was left out of an asset catalog, in fixed words of Scripts/compare-builds: every
+# line of the list that begins so, and what such a line must be to be repeated.
+NOT_COMPARED = re.compile(r"^# (Not compared.*)$", re.MULTILINE)
+FIXED_WORDS = re.compile(r"[ -~]{1,1000}")
 
 # The variables of the caller's environment that a tool is given, when they are set, and the ones it always gets: a fixed
 # PATH and language, no color, and none of the caller's git settings, neither for this script's calls nor for SwiftPM's.
@@ -500,30 +510,36 @@ def refuse_another_script(root, checkout):
     say("This script is that commit's own: yes")
 
 
-def refuse_reused_number(request, commit, number, checkout):
-    """Refuses a build number that is not above the one of every other tag that begins with a v, wherever its commit
-    stands: updates go by this number alone, so whoever has an app with a higher one is never offered this one. When an
-    old version is built again without a signature, a later version is left out, and only if its commit is a later one of
-    main too: a candidate on a later commit than its own version's is not."""
+def refuse_out_of_order(request, commit, number, checkout):
+    """Refuses a version, or a build number, that is not above those of every other tag that begins with a v, wherever its
+    commit stands. Updates go by the build number alone. So whoever has an app with a higher one is never offered this
+    one, and whoever has a later version with a lower one would be offered this older one. When an old version is built
+    again without a signature, a later version is left out, and only if its commit is a later one of main too: a candidate
+    on a later commit than its own version's is not."""
     left_out = False
     for tag in checkout.tags():
         if tag == request.tag or not tag.startswith("v"):
             continue
         other = checkout.commit_of("refs/tags/" + tag)
         place = place_of(tag)
-        if request.unsigned and place and place > place_of(request.tag) and other not in (None, commit) \
-                and checkout.is_ancestor(commit, other) and checkout.is_ancestor(other, MAIN):
-            left_out = True
-            continue
+        if place is None:
+            raise Failed("a tag that begins with a v names no version: it is written neither as v1.0.0 nor as v1.0.0-rc.1. "
+                         "Nobody can say what comes before what while it is there. Such a tag needs another name")
+        if place > place_of(request.tag):
+            if request.unsigned and other not in (None, commit) and checkout.is_ancestor(commit, other) \
+                    and checkout.is_ancestor(other, MAIN):
+                left_out = True
+                continue
+            raise Failed("a later version than this one has a tag already. Updates go by the build number, so whoever has "
+                         "the later version would be offered this older one. Give this one a version above every other")
         spec = checkout.file_at(other, "project.yml") if other else None
         its = shaped(setting(spec, "CURRENT_PROJECT_VERSION"), BUILD_NUMBER)
         if its is None:
-            raise Failed("the build number of another version's tag could not be read. Only versions may have a tag that "
-                         "begins with a v")
+            raise Failed("the build number of another version's tag could not be read. Look at where that tag points")
         if int(its) >= int(number):
             raise Failed("the build number is not above that of every other version's tag. Raise CURRENT_PROJECT_VERSION in "
                          "project.yml and make a new tag: updates go by this number")
-    say("The build number is above that of every {}: yes".format(
+    say("The version and the build number are above those of every {}: yes".format(
         "other version but the later ones" if left_out else "other version"))
 
 
@@ -577,7 +593,7 @@ def the_source(request, root, checkout):
             raise Failed("the tag does not name the version in project.yml. One of the two is wrong: mend it with a new "
                          "pull request and a new tag")
         say("The tag names the version in project.yml: yes")
-        refuse_reused_number(request, commit, number, checkout)
+        refuse_out_of_order(request, commit, number, checkout)
         refuse_untried_changes(request, commit, checkout)
         if not changes_text(checkout.read("CHANGELOG.md"), version):
             raise Failed("CHANGELOG.md has no text for this version. Write what a person will notice under a heading with "
@@ -863,11 +879,11 @@ def the_app(source, archive, checkout, xcodegen, libraries, unfinished, tools):
     refuse_other_updates(app, source, checkout, xcodegen, tools)
     text = tools.expect([sys.executable, "-I", os.path.join(checkout.folder, COMPARE_PLACE), "--list", app],
                         "the app's files could not be listed")
-    total = TOTAL.search(text)
-    if not total:
-        raise Failed("the list of the app's files is not complete")
+    total, not_compared = TOTAL.search(text), NOT_COMPARED.findall(text)
+    if not (total and all(FIXED_WORDS.fullmatch(line) for line in not_compared)):
+        raise Failed("the list of the app's files is not complete, or not written as this script knows it")
     write(os.path.join(unfinished, "unsigned-files.txt"), text)
-    return "\n".join([total.group(1), *NOT_COMPARED.findall(text)])
+    return "\n".join([total.group(1), *not_compared])
 
 
 def facts(request, source, tools):

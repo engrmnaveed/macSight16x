@@ -28,6 +28,7 @@ Exit status: 0 when every case passes, 1 when any fails.
 Uses only the Python 3 standard library, and git.
 """
 
+import ast
 import concurrent.futures
 import hashlib
 import json
@@ -783,8 +784,17 @@ def built_as_without(arguments):
     return look
 
 
-# A stand-in for Scripts/compare-builds, whose list says that something was not compared.
-LISTS_AN_ICON = "print('# made up\\n# Not compared in the made-up catalog: a made-up part.\\n# To compare: ' + '0' * 64)\n"
+def real_note():
+    """The line of Scripts/compare-builds itself that says what was not compared in the icon's catalog."""
+    for statement in ast.parse(read(os.path.join(HERE, "compare-builds"))).body:
+        if isinstance(statement, ast.Assign) and statement.targets[0].id == "NOTE":
+            return ast.literal_eval(statement.value)
+    raise ValueError("Scripts/compare-builds has no NOTE")
+
+
+def lists_an_icon(note):
+    """A stand-in for Scripts/compare-builds, whose list says that something was not compared."""
+    return "print({!r})\n".format("# made up\n{}\n# To compare: {}".format(note, "0" * 64))
 
 
 def script_cases():
@@ -813,7 +823,8 @@ def script_cases():
 def good_cases():
     return [
         Case("a tag and its commit", UNSIGNED, 0,
-             ["The tag is at the commit you gave: yes", "The build number is above that of every other version: yes",
+             ["The tag is at the commit you gave: yes",
+              "The version and the build number are above those of every other version: yes",
               "No candidate of this version was tagged before it.", "Building version 1.0.0, build 7, commit ",
               "The app names the address and the key for its updates: yes", "This is not a release: nothing is signed",
               ".build/releases/unsigned-v1.0.0"], look=good_run()),
@@ -843,9 +854,11 @@ def good_cases():
         Case("the caller's own build settings, for a tag", UNSIGNED, 0, look=built_as_without(UNSIGNED)),
         Case("the caller's own build settings, for a commit alone", ONLY_COMMIT, 0, look=built_as_without(ONLY_COMMIT)),
         Case("what the list says was not compared is said with its last line", UNSIGNED, 0,
-             "To compare with another machine's build: " + "0" * 64
-             + "\nNot compared in the made-up catalog: a made-up part.\n", files={"Scripts/compare-builds": LISTS_AN_ICON}),
-        Case("this repository's own files", ["--unsigned", "v9999.0.0", "version"], 0,
+             "To compare with another machine's build: {}\n{}\n".format("0" * 64, real_note()[2:]),
+             files={"Scripts/compare-builds": lists_an_icon(real_note())}),
+        Case("this repository's own files as they are, by their commit alone", ["--unsigned", "earlier"], 0,
+             "The files are still exactly the commit's: yes", real=True),
+        Case("this repository's own files, as a version", ["--unsigned", "v9999.0.0", "version"], 0,
              ["Building version 9999.0.0, build 999999999, commit ", "The files are still exactly the commit's: yes",
               "The app names the address and the key for its updates: yes"], real=True,
              tags={"v0.0.1": "earlier", "v9999.0.0": "version"}),
@@ -865,7 +878,7 @@ def source_cases():
             "v0.9.0": "earlier", "v1.0.0-rc.1": commit, "v1.0.0": "version"}, **how)
 
     not_above, unread, empty = "is not above", "could not read where the app's updates come from", "in project.yml is empty"
-    slip = "is not written as it must be"
+    slip, later = "is not written as it must be", "a later version than this one has a tag already"
     settings = spec()
     return [
         case("the repository cannot be fetched", "could not be fetched", plan={"fails": ["clone"]}),
@@ -896,13 +909,22 @@ def source_cases():
              tags=tagged(v0_9_0="earlier", v1_0_0="version") | {"v1.0.0-rc.1": "later"}),
         case("an earlier version with a higher number, on a later commit", not_above,
              tags=tagged(v0_9_0="earlier", v1_0_0="version", v0_9_9="later")),
-        case("a later version beside main", not_above,
-             tags=tagged(v0_9_0="earlier", v1_0_0="version", v1_1_0="beside")),
-        case("a tag that names no version, on a later commit", not_above,
-             tags=tagged(v0_9_0="earlier", v1_0_0="version") | {"vague": "later"}),
         case("an earlier tag whose number cannot be read", "could not be read", tags=tagged(v1_0_0="version"),
              before=lambda sandbox: (
-                 git(sandbox.origin, "tag", "vague", git(sandbox.origin, "rev-parse", "main:App").strip()))),
+                 git(sandbox.origin, "tag", "v0.9.0", git(sandbox.origin, "rev-parse", "main:App").strip()))),
+
+        # Each with a higher build number than the tag that was there before it.
+        case("an older version after a later one", later, tags=tagged(v1_0_0="version", v1_1_0="earlier")),
+        case("a later version beside main", later, tags=tagged(v0_9_0="earlier", v1_0_0="version", v1_1_0="beside")),
+        case("a candidate after its own version", later, arguments=["--unsigned", "v1.0.0-rc.2", "version"],
+             tags={"v1.0.0": "earlier", "v1.0.0-rc.2": "version"}),
+        case("a candidate after a later one of the same version", later, arguments=["--unsigned", "v1.0.0-rc.2", "version"],
+             tags={"v1.0.0-rc.10": "tried", "v1.0.0-rc.2": "version"}),
+        case("a version after a candidate of a later one", later, tags={"v1.1.0-rc.1": "earlier", "v1.0.0": "version"}),
+        case("a candidate's tag without its dot", "names no version", tags={"v1.0.0-rc1": "tried", "v1.0.0": "version"}),
+        case("a tag of another kind of candidate", "names no version", tags={
+            "v1.0.0-beta.1": "tried", "v1.0.0": "version"}),
+        case("a tag that begins with a v and is a word", "names no version", tags={"vague": "later", "v1.0.0": "version"}),
 
         after_candidate("a file changed since the last candidate", tried={"App/App.swift": "tried\n"}),
         after_candidate("a file added since the last candidate", files={"App/More.swift": "more\n"},
@@ -1076,6 +1098,8 @@ def build_cases():
         case("an app with a file that cannot be listed", "could not be listed", step=4, products={
             **APP, "Made Up.app/Contents/two\nlines": "made up"}),
         case("macOS does not say its version", "did not say its version", step=4, macos="nothing"),
+        Case("a list that says in other letters what was not compared", UNSIGNED, 1, "not written as this script knows it",
+             step=4, files={"Scripts/compare-builds": lists_an_icon("# Not compared in Apple\u2019s catalog: a part.")}),
     ]
 
 
@@ -1113,10 +1137,13 @@ def broken(cases):
                                            "{**given, "), good),
         ("the caller's build settings", ('PASSED_ON = ("USER", ', 'PASSED_ON = ("XCODE_XCCONFIG_FILE", "USER", '),
          "the caller's own build settings, for a commit alone"),
-        ("what was not compared kept to itself", (", *NOT_COMPARED.findall(text)", ""),
+        ("what was not compared kept to itself", ("total.group(1), *not_compared]", "total.group(1)]"),
          "what the list says was not compared is said with its last line"),
+        ("words of the list that cannot be repeated left out in silence", (
+            "all(FIXED_WORDS.fullmatch(line) for line in not_compared)", "True"),
+         "a list that says in other letters what was not compared"),
         ("the caller's git settings", ('    "GIT_CONFIG_GLOBAL": os.devnull,\n', ""), good),
-        ("the caller's PATH", ('"PATH": SYSTEM_PATH', '"PATH": os.environ["PATH"]'), good),
+        ("the caller's PATH", ('"PATH": SYSTEM_PATH,', '"PATH": os.environ["PATH"],'), good),
         ("tools found on the caller's PATH", ("GIT, CURL, UNZIP, XCODEBUILD, SWIFT, SW_VERS = (\n    SYSTEM + name",
                                               "GIT, CURL, UNZIP, XCODEBUILD, SWIFT, SW_VERS = (\n    "
                                               "shutil.which(name)"), good),
@@ -1136,9 +1163,18 @@ def broken(cases):
          "the build number of the earlier version"),
         ("numbers compared as text", ("int(its) >= int(number)", "its <= number"),
          "a build number below the earlier version's"),
-        ("every tag on a later commit left out", ("place and place > place_of(request.tag) and ", ""),
+        ("every tag on a later commit left out", ("        if place > place_of(request.tag):\n", "        if True:\n"),
          "a candidate of it with a higher number, on a later commit"),
-        ("a later version left out wherever it is", (" and checkout.is_ancestor(other, MAIN)", ""),
+        ("no look at a later version", (
+            "            raise Failed(\"a later version than this one", "            continue\n            raise Failed(\"a later "
+            "version than this one"), "an older version after a later one"),
+        ("only the three numbers of a later version", ("        if place > place_of(request.tag):\n",
+                                                       "        if place[0] > place_of(request.tag)[0]:\n"),
+         "a candidate after its own version"),
+        ("a tag that names no version let through", ("        if place is None:\n            raise",
+                                                     "        if place is None:\n            continue\n            raise"),
+         "a candidate's tag without its dot"),
+        ("a later version left out wherever it is", (" \\\n                    and checkout.is_ancestor(other, MAIN)", ""),
          "a later version beside main"),
         ("a candidate that comes after its version", ("int(found.group(2) or 0) or math.inf", "int(found.group(2) or 0)"),
          "a candidate built again after its version is out"),
@@ -1270,7 +1306,7 @@ def limit_problems():
 def release_is_not_excused():
     """For a release, a later version's tag counts as every other: only an old version that is built again without a
     signature may leave it out. A release cannot be made yet, so the refusal of step 0 is taken away here."""
-    return Case("", ["v1.0.0", "version"], 1, "is not above that of every other version's tag", step=1, look=not_built,
+    return Case("", ["v1.0.0", "version"], 1, "a later version than this one has a tag already", step=1, look=not_built,
                 tags={"v0.9.0": "earlier", "v1.0.0": "version", "v1.1.0": "later"}).problems(
         ("    if not request.unsigned:\n", "    if False:\n"))
 
