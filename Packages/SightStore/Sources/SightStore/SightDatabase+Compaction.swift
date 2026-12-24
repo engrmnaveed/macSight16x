@@ -42,7 +42,8 @@ extension SightDatabase {
     /// One for which the disk has too little room is not begun.
     ///
     /// When its task is cancelled the rebuild stops within moments and stays owed. The writer's connection then keeps
-    /// the rebuild's settings, so only a quit does that.
+    /// the rebuild's settings, so only a quit does that. Once the emptying of the WAL was called for, it is not
+    /// stopped.
     func compact(by rebuild: @escaping Rebuild, room: DiskRoom? = nil) async -> FlowCompaction {
         guard !isClosed else { return .failed(.notOpen) }
         let room = room ?? DiskRoom(at: url)
@@ -58,7 +59,7 @@ extension SightDatabase {
                 return true
             }
             guard isOwed else { return .notOwed }
-            return try await pool.barrierWriteWithoutTransaction { [self] connection in
+            return try await pool.alone { [self] connection in
                 guard try Self.truncateWAL(connection) else { return .failed(.busy) }
                 guard debt.withLock(\.isRebuilt) else { return .owed }
                 try connection.execute(sql: StoreSQL.compactionDone)
@@ -78,7 +79,7 @@ extension SightDatabase {
     /// compaction that is then owed does it.
     func emptyLog() async {
         do {
-            _ = try await pool.barrierWriteWithoutTransaction(Self.truncateWAL)
+            _ = try await pool.alone(Self.truncateWAL)
         } catch {
             Self.log.error("Could not empty the log (code \(Self.resultCode(error), privacy: .public))")
         }
@@ -86,14 +87,16 @@ extension SightDatabase {
 
     /// Runs a compaction that was still owed for what was cleared when Sight last stopped, before anything else has the
     /// database. One that cannot run leaves the mark, and does not keep the database from being used. One that is owed
-    /// for age alone waits.
+    /// for age alone waits. When its task is cancelled the rebuild stops within moments.
+    ///
+    /// Nothing can be reading yet, so the writer's connection is alone without asking for it.
     static func compactAtStart(
         _ pool: DatabasePool,
         by rebuild: @escaping Rebuild,
         room: DiskRoom
     ) async -> FlowCompaction {
         do {
-            return try await pool.barrierWriteWithoutTransaction { connection in
+            return try await pool.writeWithoutTransaction { connection in
                 switch try owedCompaction(connection) {
                 case nil: return .notOwed
                 case .aged: return .owed
@@ -129,8 +132,8 @@ extension SightDatabase {
     }
 
     /// Copies the WAL into the database and empties it, on the writer's connection with no read of this database in
-    /// progress (`barrierWriteWithoutTransaction`). Another process holding the file open can still keep it from
-    /// completing; it is tried twice. Returns whether it completed.
+    /// progress (`DatabasePool.alone(_:)`). Another process holding the file open can still keep it from completing; it
+    /// is tried twice. Returns whether it completed.
     static func truncateWAL(_ connection: Database) throws -> Bool {
         try connection.execute(sql: StoreSQL.shortBusyWait)
         defer { try? connection.execute(sql: StoreSQL.usualBusyWait) }

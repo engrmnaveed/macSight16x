@@ -26,10 +26,9 @@ public extension MetricsStore {
                 try connection.execute(sql: StoreSQL.eraseVitals)
                 try saved.save(connection)
             }
-            emptied = try await database.pool.barrierWriteWithoutTransaction { connection in
-                try connection.execute(sql: StoreSQL.vacuum)
-                return try SightDatabase.truncateWAL(connection)
-            }
+            // Reads go on meanwhile, and find no vitals: they are gone since the transaction above.
+            try await database.pool.writeWithoutTransaction { try $0.execute(sql: StoreSQL.vacuum) }
+            emptied = try await database.pool.alone(SightDatabase.truncateWAL)
         } catch {
             Self.log.error("Erasing vitals history failed (code \(SightDatabase.resultCode(error), privacy: .public))")
             throw .writeFailed
