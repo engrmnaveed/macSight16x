@@ -8,14 +8,17 @@ import SightCore
 /// It reads the session's own ledger (`LedgerScope.session`), as the session's page does, so the two agree. It is a
 /// shorter answer than the page's (`SessionFold`): the three places with the most data in both directions together,
 /// **whoever they are**. A place Sight does not recognize is therefore never put behind a service that carried less.
-/// Places that carried the same stand by their own bytes, so that no row moves by itself.
 ///
 /// One whose amount is not known comes after every one whose amount is, and among such places the one with the most
-/// connections comes first, then the one active last, then by their own bytes. Where connections are only sampled no
-/// place has an amount, and that is the whole order (the lead's ruling on piece 1 of M2-14).
+/// connections comes first, then the one active last. Where connections are only sampled no place has an amount, and
+/// that is the whole order (the lead's ruling on piece 1 of M2-14).
 ///
-/// What is not kept shows besides the three, since nothing else here says that Sight could not keep where a connection
-/// went.
+/// Of places that nothing of this tells apart, those Sight does not recognize come first, and then each stands by its
+/// own bytes, so that no row moves by itself. Ties are common where connections are only sampled: every one that the
+/// first look finds has that look's moment.
+///
+/// What is not kept shows besides the three, whatever it carried, and takes none of their rows, since nothing else
+/// here says that Sight could not keep where a connection went.
 public struct TopPlaces: Sendable, Equatable {
     /// How many places show, but for what is not kept.
     public static let most = 3
@@ -34,11 +37,12 @@ public struct TopPlaces: Sendable, Equatable {
     /// The top places of a session's ledger.
     public init(_ day: LedgerDay, context: SentenceContext) {
         let ordered = day.entries.map(Ranked.init).sorted(by: Ranked.comesFirst).map(\.entry)
-        let shown = ordered.prefix(Self.most) + ordered.dropFirst(Self.most).filter(\.place.isNotKept)
+        let first = Set(ordered.map(\.place).filter { !$0.isNotKept }.prefix(Self.most))
+        let shown = ordered.filter { $0.place.isNotKept || first.contains($0.place) }
         rows = shown.map { TopPlaceRow($0, context: context) }
         let hidden = ordered.count - shown.count
         more = hidden > 0 || !day.rest.isEmpty
-            ? Sentence(body: Self.more(SessionPlaces(day), shown: Array(shown), context.formatter))
+            ? Sentence(body: Self.more(SessionPlaces(day), shown: shown, context.formatter))
             : nil
         let isOlder = day.scope.life?.start.isBefore(day.start) ?? false
         period = isOlder && !shown.isEmpty
@@ -82,12 +86,20 @@ private struct Ranked {
     let entry: LedgerEntry
     /// What it carried both ways, or `nil` when that is not known.
     let amount: UInt64?
-    /// Orders places that nothing else tells apart, the same way every time.
+    /// Whether it is a host or an address that Sight does not recognize.
+    let isUnrecognized: Bool
+    /// Orders places that nothing else tells apart, the same way every time. It has services before hosts and those
+    /// before addresses, for the ledger's own limits, so it is asked last and never decides between a place that Sight
+    /// recognizes and one that it does not.
     let orderBytes: [UInt8]
 
     init(_ entry: LedgerEntry) {
         self.entry = entry
         amount = entry.bytes.total.number
+        isUnrecognized = switch entry.place.site {
+        case .host, .address: true
+        case .service, .thisMac, .thisMacPortNotKnown, .browsers, .notKept: false
+        }
         orderBytes = entry.place.orderBytes
     }
 
@@ -110,6 +122,7 @@ private struct Ranked {
         case (_?, _?):
             break
         }
+        guard one.isUnrecognized == other.isUnrecognized else { return one.isUnrecognized }
         return one.orderBytes.lexicographicallyPrecedes(other.orderBytes)
     }
 }
