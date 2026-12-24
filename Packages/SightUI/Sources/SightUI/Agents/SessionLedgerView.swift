@@ -108,8 +108,7 @@ struct SessionRowView: View {
         .padding(.vertical, SessionLayout.rowVertical)
         .frame(maxWidth: .infinity, minHeight: SessionLayout.rowHeight)
         .frameProbe("row.\(place)")
-        .accessibilityElement(children: .ignore)
-        .spoken(SessionSpoken.row(row))
+        .sessionElement(SessionSpoken.row(row))
     }
 
     /// The glyph and the destination. A status with no glyph keeps its space, so that names line up.

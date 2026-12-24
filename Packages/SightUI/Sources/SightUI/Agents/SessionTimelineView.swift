@@ -40,8 +40,7 @@ struct SessionTimelineView: View {
             }
             if case let .notWatched(words) = timeline.files {
                 SessionFilesLine(words: words)
-                    .accessibilityElement(children: .ignore)
-                    .spoken(SessionSpoken.files(timeline, formatter: formatter))
+                    .sessionElement(SessionSpoken.files(timeline, formatter: formatter))
             }
         }
         .padding(SessionLayout.timelinePadding)
@@ -67,8 +66,7 @@ struct SessionTimelineView: View {
                 SessionUnwatchedLane(name: SessionText.commands, height: height, words: words, probe: "commands")
             }
         }
-        .accessibilityElement(children: .ignore)
-        .spoken(SessionSpoken.commands(timeline.commands))
+        .sessionElement(SessionSpoken.commands(timeline.commands))
     }
 
     @ViewBuilder private func network(_ layout: SessionTimelineLayout) -> some View {
@@ -89,8 +87,7 @@ struct SessionTimelineView: View {
                 SessionUnwatchedLane(name: SessionText.network, height: height, words: words, probe: "network")
             }
         }
-        .accessibilityElement(children: .ignore)
-        .spoken(SessionSpoken.network(timeline, tallest: layout.network.tallest, formatter: formatter))
+        .sessionElement(SessionSpoken.network(timeline, tallest: layout.network.tallest, formatter: formatter))
     }
 
     /// The Files lane, while files are watched. While they are not, `SessionFilesLine` says so under the lanes.
@@ -101,9 +98,20 @@ struct SessionTimelineView: View {
                     .frame(width: laneWidth, alignment: .topLeading)
                     .frame(minHeight: SessionLayout.filesHeight, alignment: .topLeading)
             }
-            .accessibilityElement(children: .ignore)
-            .spoken(SessionSpoken.files(timeline, formatter: formatter))
+            .sessionElement(SessionSpoken.files(timeline, formatter: formatter))
         }
+    }
+}
+
+extension View {
+    /// Makes a lane or a row one element for VoiceOver, with a reading from `SessionSpoken`.
+    ///
+    /// It says that it is text: SwiftUI gives an element put together from parts no kind otherwise, and hands its value
+    /// on as the description of one (views.md §12.13, `SessionTreeTests`).
+    func sessionElement(_ reading: SpokenElement) -> some View {
+        accessibilityElement(children: .ignore)
+            .spoken(reading)
+            .accessibilityAddTraits(.isStaticText)
     }
 }
 
