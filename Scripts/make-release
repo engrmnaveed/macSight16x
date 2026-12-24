@@ -749,7 +749,9 @@ def the_build(source, checkout, xcodegen, libraries, work, tools):
     """Step 3. Gives the path of the archive."""
     changed = ("the checkout is not exactly the commit any more {}: a file was changed, added or removed. Nothing but this "
                "script may touch its folders while it runs. Start again")
-    tools.expect([program_of(xcodegen), "generate", "--quiet"], "XcodeGen could not make the project", cwd=checkout.folder)
+    # With --no-env no text of the project comes from the environment: XcodeGen would put a variable where one is named.
+    tools.expect([program_of(xcodegen), "generate", "--quiet", "--no-env"], "XcodeGen could not make the project",
+                 cwd=checkout.folder)
     if not checkout.is_exact():
         raise Failed(changed.format("before the build"))
     say("The files are exactly the commit's: yes")
