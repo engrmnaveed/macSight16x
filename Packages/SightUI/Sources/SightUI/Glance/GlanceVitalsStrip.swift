@@ -130,6 +130,16 @@ struct GlanceVitalsTileView: View {
     }
 }
 
+extension GlanceVitalsTileView {
+    /// What the system draws a tile's focus ring around, outside it: the tile less 4 on each side.
+    ///
+    /// The strip stands in a scroll view that is exactly as high as the tiles, and against Glance's edge, and both cut
+    /// what is drawn past them. Around the whole tile the ring would lose its top, its bottom and an outer side.
+    static var focusShape: some InsettableShape {
+        Rectangle().inset(by: SightSpacing.space1)
+    }
+}
+
 /// A tile as a button: `surface-3` under the pointer or while pressed, as the frame's hover.
 private struct VitalsTileButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -144,6 +154,7 @@ private struct VitalsTileButtonBody: View {
     var body: some View {
         configuration.label
             .background(isHovered || configuration.isPressed ? SightColor.surface3 : .clear)
+            .contentShape(.focusEffect, GlanceVitalsTileView.focusShape)
             .onHover { isHovered = $0 }
     }
 }

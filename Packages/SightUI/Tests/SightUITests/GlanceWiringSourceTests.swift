@@ -119,6 +119,13 @@ struct GlanceWiringSourceTests {
             }
             """,
         ]),
+        Wiring(what: "a tile's focus ring has its own shape, inside the tile", file: strip, blocks: [
+            """
+            configuration.label
+                .background(isHovered || configuration.isPressed ? SightColor.surface3 : .clear)
+                .contentShape(.focusEffect, GlanceVitalsTileView.focusShape)
+            """,
+        ]),
         Wiring(what: "the strip's footer opens the window", file: "Glance/GlanceRegions.swift", blocks: [
             """
             if let onOpenApp {

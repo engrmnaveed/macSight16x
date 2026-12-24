@@ -113,6 +113,15 @@ struct GlanceGeometryTests {
         expectRect(rects, "tile.2.sparkline", left: 241, width: 99, height: 12)
     }
 
+    /// The strip's scroll view is exactly as high as the tiles and cuts what is drawn past them, so the ring that the
+    /// system draws around this shape has 4 on every side. That it is whole on screen is for a person with full
+    /// keyboard access.
+    @Test func `a tile's focus ring is drawn around a shape inside the tile`() {
+        let tile = CGRect(x: 0, y: 0, width: 87, height: 76)
+        let ring = GlanceVitalsTileView.focusShape.path(in: tile).boundingRect
+        #expect(ring == tile.insetBy(dx: SightSpacing.space1, dy: SightSpacing.space1))
+    }
+
     /// The mode control and "Pause agents" are M3's; the view only has their places (A3).
     @Test func `the control slots take A3's places when they are filled`() {
         let view = GlanceVitalsView(
