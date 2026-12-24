@@ -75,8 +75,12 @@ struct FlowKeyPropertyTests {
             let remote = Self.fact(Self.endpoint(&random), &random)
             let local = Self.fact(Self.endpoint(&random), &random)
             let direction = Self.fact(Bool.random(using: &random) ? Direction.outbound : .inbound, &random)
-            let key = DestinationKey.farEnd(remote: remote, local: local, direction: direction)
-            #expect(key == Self.plainRule(remote: remote, local: local, direction: direction), "seed \(seed)")
+            let isInferred = Bool.random(using: &random)
+            let key = DestinationKey.farEnd(
+                remote: remote, local: local, direction: direction, directionIsInferred: isInferred
+            )
+            let plain = Self.plainRule(remote: remote, local: local, direction: direction, isInferred: isInferred)
+            #expect(key == plain, "seed \(seed)")
             guard case let .known(made) = key else { continue }
             #expect(try DestinationKey(bytes: made.bytes) == made, "seed \(seed)")
             if made.kind == .address {
@@ -93,7 +97,8 @@ struct FlowKeyPropertyTests {
     static func plainRule(
         remote: FlowFact<Endpoint>,
         local: FlowFact<Endpoint>,
-        direction: FlowFact<Direction>
+        direction: FlowFact<Direction>,
+        isInferred: Bool
     ) -> FlowFact<DestinationKey> {
         switch (remote, direction) {
         case (.unknown(.notKept), _):
@@ -101,7 +106,10 @@ struct FlowKeyPropertyTests {
         case let (.unknown(code), _):
             return .unknown(code)
         case let (.known(far), .known(.outbound)) where [.thisMacOnly, .unspecified].contains(far.address.addressClass):
-            return .known(.thisMac(port: far.port))
+            guard isInferred, (49152 ... 65535).contains(far.port), case let .known(near) = local,
+                  (1 ... 49151).contains(near.port)
+            else { return .known(.thisMac(port: far.port)) }
+            return .known(.thisMac(port: near.port))
         case let (.known(far), .known(.inbound)) where far.address.addressClass == .thisMacOnly:
             switch local {
             case let .known(near): return .known(.thisMac(port: near.port))
