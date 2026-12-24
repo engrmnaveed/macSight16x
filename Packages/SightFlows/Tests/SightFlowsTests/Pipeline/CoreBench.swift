@@ -46,6 +46,7 @@ struct CoreBench {
         browsers: BrowserList = MadeProcess.browsers,
         limits: FlowLimits = FlowLimits(),
         sink: SinkModel = SinkModel(),
+        appStarted: Double? = nil,
         at now: Double = 0
     ) {
         elapsed = .seconds(now)
@@ -58,6 +59,7 @@ struct CoreBench {
             browsers: browsers,
             agents: FlowAgents([(Fixture.agentKey, FlowAgent(kind: .agent, name: ObservedString("Example Agent")))]),
             limits: limits,
+            appStarted: appStarted.map(Fixture.time),
             at: FlowMoment(elapsed: .seconds(now), store: Fixture.time(now))
         )
     }
@@ -213,14 +215,15 @@ struct CoreBench {
         core.countUnsettled()
     }
 
-    /// Sight stops with no notice and starts again after a while, on the same store.
-    mutating func crash(for seconds: Double = 30) {
+    /// Sight stops with no notice and starts again after a while, on the same store, which may take some more to open.
+    mutating func crash(for seconds: Double = 30, opening: Double = 0) {
         var next = CoreBench(
             capabilities.values.sorted { $0.provider.rawValue < $1.provider.rawValue },
             browsers: core.browsers,
             limits: core.limits,
             sink: sink,
-            at: now + seconds
+            appStarted: now + seconds,
+            at: now + seconds + opening
         )
         next.processes = processes
         next.status = status

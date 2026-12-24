@@ -6,7 +6,7 @@ import Testing
 struct GapReasonTests {
     @Test func `the reasons have stable names`() {
         #expect(GapReason.allCases.map(\.rawValue) == [
-            "notRunning", "switchedOff", "fellBehind", "sourceFailed", "subscriberFellBehind",
+            "notRunning", "switchedOff", "fellBehind", "sourceFailed", "subscriberFellBehind", "notLooking",
         ])
     }
 

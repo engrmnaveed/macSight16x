@@ -2,6 +2,7 @@
 
 import Foundation
 import GRDB
+import SightCore
 @testable import SightFlows
 @testable import SightStore
 import Testing
@@ -18,7 +19,7 @@ struct StoreTimeKeeperTests {
         let clock = ManualStoreClock(wall: Made.time(5), monotonic: 1)
         let metrics = MetricsStore(database: flows.database, clock: clock)
         #expect(flows.database.storeTime == nil)
-        let pipeline = try await metrics.flowClock(elapsed: { .zero }, sleep: { _ in })
+        let pipeline = try await metrics.flowClock(appStarted: .zero, elapsed: { .zero }, sleep: { _ in })
         #expect(pipeline.storeTime() == Made.time(5))
         // The first run ever has nothing to protect.
         #expect(flows.database.storeTime == StoreMoment(time: Made.time(5), isSettled: true))
@@ -32,7 +33,7 @@ struct StoreTimeKeeperTests {
         let time = try await TimedStore.make(aheadBy: 3600)
         try await time.pass(minutes: 2)
         let life = time.flows.database.time.life
-        let again = try await time.metrics.flowClock(elapsed: { .zero }, sleep: { _ in })
+        let again = try await time.metrics.flowClock(appStarted: .zero, elapsed: { .zero }, sleep: { _ in })
         #expect(time.flows.database.time.life == life)
         #expect(again.storeTime() == time.pipeline.storeTime())
         time.setWall(aheadBy: 0)
@@ -56,7 +57,7 @@ struct StoreTimeKeeperTests {
             fixture.clock.advance(by: 1200)
             let store = try await fixture.reopened()
             if asks {
-                _ = try await store.flowClock(elapsed: { .zero }, sleep: { _ in })
+                _ = try await store.flowClock(appStarted: .zero, elapsed: { .zero }, sleep: { _ in })
             }
             let next = GeneratedProvider(clock: fixture.clock, metrics: [TestSource.cpu.metric])
             for _ in 0 ..< 40 {
@@ -112,11 +113,12 @@ struct StoreTimeKeeperTests {
         #expect(try await time.times("started", of: "flow_run") == [[0]])
         #expect(try await time.store.leftOpen() == before)
 
-        // A pipeline that begins again in the same run of the app ends it.
+        // A pipeline that begins again in the same run of the app ends it. Sight was running, and did not look.
         time.clock.advance(by: 20)
         bench = await time.bench(2)
         await bench.commit()
         #expect(try await time.times("start, finish", of: "flow_gap", where: "stream = 0") == [[180, 200]])
+        #expect(try await time.number("SELECT DISTINCT reason FROM flow_gap") == GapReason.notLooking.code)
         #expect(try await time.times("started, ended", of: "flow_run") == [[0, 180], [200, nil]])
         #expect(try await time.times("first_seen, last_seen, end_time", of: "flow")[0] == [0, 180, 200])
         #expect(bench.core.counts.writesFailed == 0)
@@ -209,7 +211,7 @@ struct StoreTimeKeeperTests {
         let metrics = MetricsStore(database: flows.database, clock: clock)
         let store = FlowStore(database: flows.database, clock: HandClock())
         try await store.scrubFarEnds(of: [])
-        let pipeline = try await metrics.flowClock(elapsed: { .zero }, sleep: { _ in })
+        let pipeline = try await metrics.flowClock(appStarted: .zero, elapsed: { .zero }, sleep: { _ in })
         let time = TimedStore(flows: flows, clock: clock, metrics: metrics, store: store, pipeline: pipeline)
         var bench = await time.bench(1)
         await bench.commit()

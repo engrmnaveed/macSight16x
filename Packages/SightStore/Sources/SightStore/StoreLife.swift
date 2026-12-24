@@ -13,10 +13,11 @@ struct StoreLife: Sendable, Equatable {
     /// of an earlier start that never settled (`StoreTimeCorrection`).
     static let clockStands: Double = 10 * 60
 
-    /// When it began, in the pipeline's time.
-    let began: Double
+    /// When it began, in the pipeline's time: at the first step of the clocks, or before it, when the app started
+    /// (`reachBack`).
+    private(set) var began: Double
 
-    /// When it began, by the monotonic clock.
+    /// When the first step of the clocks was taken, by the monotonic clock.
     private let start: Double
 
     /// Store time less the monotonic clock.
@@ -47,6 +48,11 @@ struct StoreLife: Sendable, Equatable {
         began = monotonic + anchor
         start = monotonic
         isSettled = state.isSettled
+    }
+
+    /// Begins at an earlier moment of the pipeline's time, from which on nothing was stored before this start.
+    mutating func reachBack(to moment: Double) {
+        began = min(began, moment)
     }
 
     /// Whether the clock has had time to be put right, at a moment of the monotonic clock.

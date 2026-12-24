@@ -60,7 +60,7 @@ struct FlowsSchemaCodeTests {
     ]
     static let inUse: [String: [Int]] = [
         "flow.transport": [0, 1, 2], "flow.host_source": [0, 1, 2], "flow_hour.class": [0, 1, 2, 3, 4],
-        "flow_coverage.state": [0, 1, 2], "flow_gap.reason": [0, 1, 2, 3, 4],
+        "flow_coverage.state": [0, 1, 2], "flow_gap.reason": [0, 1, 2, 3, 4, 5],
     ]
 
     /// Bit masks: every bit a CHECK accepts, and the bits in use. A run's name sources leave room for the host sources

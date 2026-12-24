@@ -113,7 +113,7 @@ extension FlowCore {
         leftovers = found
         let left = Set(found.runs.map(\.run.source)).sorted { $0.rawValue < $1.rawValue }
         for source in left where lanes[source] == nil {
-            effects += found.ending(source, at: moment.store, processes: sessions.source == source)
+            endLeftovers(of: source, at: moment.store)
         }
         let read = found.runs.filter { $0.run.source == sessions.source }.map(\.progress.readThrough).max()
         sessions.take(left: found.sessions, lastSeen: read)

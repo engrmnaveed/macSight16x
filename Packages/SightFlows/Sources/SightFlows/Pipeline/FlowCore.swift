@@ -55,6 +55,8 @@ struct FlowCore: Sendable {
 
     // Where the writing stands.
 
+    /// When Sight started, in the store's time.
+    let appStarted: Date
     /// Whether the store has yet to be told the list of browsers in use. Nothing is written before it has.
     var owesScrub = true
     /// How often in a row the store could not clear by the list in use.
@@ -81,7 +83,7 @@ struct FlowCore: Sendable {
 
     var counts = FlowCounts()
 
-    /// Makes a pipeline that has read nothing yet.
+    /// Makes a pipeline that has read nothing yet. Sight started with it where no earlier moment is given.
     init(
         sources: [ConnectionProviderID],
         sessions: ConnectionProviderID,
@@ -89,9 +91,11 @@ struct FlowCore: Sendable {
         browsers: BrowserList,
         agents: FlowAgents,
         limits: FlowLimits = FlowLimits(),
+        appStarted: Date? = nil,
         at moment: FlowMoment
     ) {
         self.limits = limits
+        self.appStarted = appStarted ?? moment.store
         joiner = FlowJoiner(personUserID: personUserID, agents: agents)
         self.browsers = browsers
         lanes = Dictionary(

@@ -883,6 +883,7 @@ Enforcement is a capability, not a provider. Everything in M3 that holds or stop
 | Reason | When |
 |---|---|
 | `notRunning` | The provider was not running |
+| `notLooking` | Sight had started and did not look yet, as while it opened its record ([store.md](store.md) §15.9). Only the flow pipeline gives it, at a start, and only where that took longer than Sight may go without a look |
 | `switchedOff` | The person turned it off |
 | `fellBehind` | It could not keep up and dropped records: a look that overran or hit a cap, a round of the fork watch that held a look past its time (§16.9), or the filter's journal overflowing (§5.3). The stream continues; no resync follows |
 | `sourceFailed` | What it reads from stopped answering: the filter crashed, or the connection to it was lost |

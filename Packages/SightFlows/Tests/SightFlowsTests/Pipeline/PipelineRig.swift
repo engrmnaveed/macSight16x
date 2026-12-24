@@ -38,6 +38,7 @@ final class RigClock: Sendable {
 
     var flowClock: FlowClock {
         FlowClock(
+            appStarted: Fixture.time(0),
             elapsed: { self.elapsed },
             storeTime: { Fixture.time(self.seconds) },
             sleep: { try await self.sleep(until: $0) }

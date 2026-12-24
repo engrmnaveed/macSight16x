@@ -9,10 +9,14 @@ extension MetricsStore {
     /// The time the pipeline runs by, which only the metrics store can start. Everything the pipeline hands the
     /// flow store is moved from it to store time there, so a correction of the clock after a start needs nothing of it.
     ///
-    /// The app makes the providers and the session feed after this. A sighting from before the clock began is taken for
-    /// one of an earlier start's, and no correction moves it. It gives the clock that waits are counted on: one that
-    /// never goes back and counts through sleep.
+    /// The app gives the clock that waits are counted on, one that never goes back and counts through sleep, and when
+    /// it started by that clock. It takes that moment before it opens the database, which can take minutes. From then
+    /// on to the first look the pipeline says that Sight was not looking, and not that it was not running.
+    ///
+    /// It makes the providers and the session feed after this. A sighting from before it started is taken for one of an
+    /// earlier start's, and no correction moves it.
     public func flowClock(
+        appStarted: Duration,
         elapsed: @escaping @Sendable () -> Duration,
         sleep: @escaping @Sendable (_ until: Duration) async throws -> Void
     ) async throws(StoreError) -> FlowClock {
@@ -23,8 +27,13 @@ extension MetricsStore {
             // Where it writes nothing, a pull or an erase has taken the first step meanwhile.
             _ = try await transaction("clock", from: stored, to: next) { _ in }
         }
-        guard database.time.life != nil else { throw .writeFailed }
+        // With the writer held, as every change of the store's time is made.
+        let started = try? await database.pool.write { [database] connection in
+            try database.time.appStarted(max(.zero, elapsed() - appStarted) / .seconds(1), in: connection)
+        }
+        guard let started else { throw .writeFailed }
         return FlowClock(
+            appStarted: started,
             elapsed: elapsed,
             storeTime: { [database, clock] in database.time.pipelineTime ?? clock.now().wall },
             sleep: sleep
