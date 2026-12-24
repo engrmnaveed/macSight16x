@@ -6,7 +6,7 @@ import SightCore
 import SightPresentation
 
 /// Sight among macOS's login items: the one file that reaches them, and the only one that imports `ServiceManagement`
-/// (docs/engineering/views.md §17.2; a test of the sources holds it).
+/// (docs/engineering/views.md §17.2; `Scripts/check-imports.swift` holds it).
 ///
 /// Only `LoginItemModel` calls it, and it asks for a change only when the person uses the switch. Neither call throws
 /// on: the model reads again and believes what macOS says then, since macOS calls an item that is already as asked for
