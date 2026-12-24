@@ -9,6 +9,9 @@ import Synchronization
 protocol ProcessUsageReader: Sendable {
     /// Reads every process it may, once.
     func read() async throws(SampleFailure) -> ProcessPass
+
+    /// Lets go of what it keeps of the processes read, which the next pass then looks up again. Returns at once.
+    func forget()
 }
 
 /// Reads the process list through `libproc`, off the shared pool, as the account Sight runs under.
@@ -47,5 +50,10 @@ final class LibprocProcessReader: ProcessUsageReader {
             guard let pass else { throw .readFailed }
             return pass
         }
+    }
+
+    func forget() {
+        // Not waited for while a pass is being made, which can hang: what it looks up is what runs now.
+        _ = cache.withLockIfAvailable { $0 = ProcessIdentityCache() }
     }
 }

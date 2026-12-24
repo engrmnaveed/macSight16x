@@ -34,7 +34,8 @@ public struct DemoVitalsInput: Sendable {
     }
 }
 
-/// The live per-process sampler as the wiring runs it: what the app reads, and the loop that keeps it reading.
+/// The live per-process sampler as the wiring runs it: what the app reads, the loop that keeps it reading, and how it
+/// lets go of what it read last.
 public struct LiveProcesses: Sendable {
     /// Where per-process figures are read.
     public let provider: any ProcessUsageProvider
@@ -42,10 +43,18 @@ public struct LiveProcesses: Sendable {
     /// Reads on schedule until its task is cancelled.
     public let run: @Sendable () async -> Void
 
-    /// Makes the pair.
-    public init(provider: any ProcessUsageProvider, run: @escaping @Sendable () async -> Void) {
+    /// Lets go of the newest pass, when everything is erased (`VitalsWiring.erase(_:)`).
+    public let forget: @Sendable () async -> Void
+
+    /// Makes the three.
+    public init(
+        provider: any ProcessUsageProvider,
+        run: @escaping @Sendable () async -> Void,
+        forget: @escaping @Sendable () async -> Void
+    ) {
         self.provider = provider
         self.run = run
+        self.forget = forget
     }
 }
 
@@ -90,6 +99,7 @@ public final class VitalsWiring {
     private let runSampler: (@Sendable () async -> Void)?
     private let eraseSampler: (@Sendable () async -> Void)?
     private let runProcesses: (@Sendable () async -> Void)?
+    private let forgetProcesses: (@Sendable () async -> Void)?
     private let storeSession: VitalsStoreSession?
     private var tasks: [Task<Void, Never>] = []
     private var processTask: Task<Void, Never>?
@@ -119,6 +129,7 @@ public final class VitalsWiring {
             runSampler = nil
             eraseSampler = nil
             runProcesses = nil
+            forgetProcesses = nil
             self.storeSession = nil
         } else {
             let sources = makeLiveSources()
@@ -133,6 +144,7 @@ public final class VitalsWiring {
             runSampler = { await sampler.run() }
             eraseSampler = { await sampler.eraseHistory() }
             runProcesses = live?.run
+            forgetProcesses = live?.forget
             self.storeSession = storeSession
         }
     }
@@ -154,7 +166,7 @@ public final class VitalsWiring {
     /// (docs/engineering/vitals/processes.md).
     public nonisolated static func liveProcesses() -> LiveProcesses? {
         let sampler = ProcessSampler<ContinuousClock>()
-        return LiveProcesses(provider: sampler, run: { await sampler.run() })
+        return LiveProcesses(provider: sampler, run: { await sampler.run() }, forget: { await sampler.forget() })
     }
 
     /// The sources the provider has: a screen draws a panel for each of them and none for any other
@@ -199,10 +211,12 @@ public final class VitalsWiring {
     ///
     /// `store` erases the store, and this gives back its answer. Once it has returned, and not before, the hour goes
     /// that the sampler holds (`VitalsSampler.eraseHistory()`), and with it what the meter, System and Glance had of
-    /// it, a System page out of sight too; the sampler goes on reading. The other way round, a page that reads both in
-    /// between would draw the stored day again, with nothing to tell it afterwards. A `store` that throws has erased
-    /// nothing (store.md §6), so nothing is erased here either. One that answers that old pages may remain in its
-    /// files has erased the rows, and the hour goes too.
+    /// it, a System page out of sight too; the sampler goes on reading. The per-process sampler's newest pass goes as
+    /// well: with neither the main window nor Glance open it can be hours old.
+    ///
+    /// The other way round, a page that reads both in between would draw the stored day again, with nothing to tell it
+    /// afterwards. A `store` that throws has erased nothing (store.md §6), so nothing is erased here either. One that
+    /// answers that old pages may remain in its files has erased the rows, and the hour goes too.
     ///
     /// Where the store did not open there is nothing to erase in it, and the hour is there all the same: the same
     /// door, with nothing to do for the store, `await wiring.erase {}`.
@@ -213,14 +227,16 @@ public final class VitalsWiring {
         _ store: () async throws(Failure) -> Answer
     ) async throws(Failure) -> Answer {
         let answer = try await store()
-        await eraseHour()
+        await eraseMemory()
         return answer
     }
 
-    /// Forgets the hour, and tells what was made here and keeps something of it. Called by the door alone.
-    private func eraseHour() async {
+    /// Forgets the hour and the newest per-process pass, and then tells what was made here and keeps something of them,
+    /// so that whatever reads again on being told finds neither. Called by the door alone.
+    private func eraseMemory() async {
         guard let eraseSampler else { return }
         await eraseSampler()
+        await forgetProcesses?()
         hourHolders.tellErased()
     }
 

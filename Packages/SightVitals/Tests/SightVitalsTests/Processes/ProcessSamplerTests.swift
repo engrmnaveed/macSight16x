@@ -130,6 +130,36 @@ struct ProcessSamplerTests {
         await second.value
     }
 
+    /// No screen that lists processes is open when the person erases what Sight has stored, so nothing would take the
+    /// place of the list of programs read the last time one was.
+    @Test func `told to forget, a sampler that does not run holds no pass`() async {
+        let clock = ManualClock()
+        let reader = ScriptedProcessReader.steady(clock: clock)
+        let (sampler, task) = start(reader, clock: clock)
+        await clock.waitForSleepers(until: [10])
+        task.cancel()
+        await task.value
+        #expect(await sampler.latest() != nil)
+        await sampler.forget()
+        #expect(await sampler.latest() == nil)
+        #expect(await !sampler.holdsAPass)
+        #expect(reader.timesForgotten == 1)
+    }
+
+    /// Told while a list can be open: the next pass comes when it would have, with its rates.
+    @Test func `told to forget, a sampler that runs goes on with the pass after`() async {
+        let clock = ManualClock()
+        let (sampler, task) = start(ScriptedProcessReader.steady(clock: clock), clock: clock)
+        await clock.waitForSleepers(until: [10])
+        await sampler.forget()
+        #expect(await sampler.latest() == nil)
+        clock.advance(to: 10)
+        await clock.waitForSleepers(until: [20])
+        #expect(await cpu(sampler) == .known(0.1))
+        task.cancel()
+        await task.value
+    }
+
     @Test func `a rule that does not read while nobody looks waits for someone to look`() async {
         let clock = ManualClock()
         let reader = ScriptedProcessReader.steady(clock: clock)

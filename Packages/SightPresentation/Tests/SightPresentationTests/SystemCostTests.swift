@@ -179,7 +179,9 @@ enum SystemCostRun {
         let store = FixtureHistory.known(0.4, through: Date.now.addingTimeInterval(-3600))
         return VitalsWiring(
             demo: nil,
-            makeLiveProcesses: { LiveProcesses(provider: processes, run: { await processes.run() }) },
+            makeLiveProcesses: {
+                LiveProcesses(provider: processes, run: { await processes.run() }, forget: {})
+            },
             storeSession: { _, history in
                 history.open(store)
                 while !Task.isCancelled {
