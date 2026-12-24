@@ -2,6 +2,7 @@
 
 import Foundation
 import SightCore
+import SightNet
 
 /// One program of a day shown by program, in words: its name, how many addresses it connected to and the newest of
 /// them, and when it was last seen connected (the lead's ruling R1 on M2-13; no frame draws it).
@@ -36,7 +37,7 @@ public struct ProgramRow: Sendable, Equatable {
     public let title: Sentence?
 
     /// The places it names, up to `placesOpened`, in the order of the list.
-    public let lines: [DestinationRow.Line]
+    public let lines: [Line]
 
     /// How many of `lines` show while the row is closed. All of them where it has nothing to open.
     public let linesWhenClosed: Int
@@ -62,7 +63,7 @@ public struct ProgramRow: Sendable, Equatable {
         kind = program.user.subject.kind
         name = Sentence(body: program.user.subject.actorPhrase(atStart: true, tool: nil, context: context))
         title = Self.title(program, formatter).map { Sentence(body: $0) }
-        lines = places.prefix(Self.placesOpened).map { DestinationRow.title(of: $0.destination, context) }
+        lines = places.prefix(Self.placesOpened).map { Line($0.destination, context) }
         linesWhenClosed = isShort ? places.count : Self.places - 1
         moreWhenClosed = isShort ? nil : Self.more(places.dropFirst(Self.places - 1), formatter)
         moreWhenOpened = Self.more(places.dropFirst(Self.placesOpened), formatter)
@@ -99,6 +100,32 @@ public struct ProgramRow: Sendable, Equatable {
         guard !program.places.isEmpty || !browsers.isEmpty else { return [LedgerKey.placeNotKept.text()] }
         let key = Plural.key(for: program.notKept, one: SessionKey.placeNotKept, other: .placesNotKept)
         return browsers + [key.text(formatter.count(program.notKept))]
+    }
+}
+
+public extension ProgramRow {
+    /// One place of a program: where it is, and of an address what its number alone says of it.
+    struct Line: Sendable, Hashable {
+        /// The address, or the host or the service it is.
+        public let place: DestinationRow.Line
+
+        /// "On a local network" or "On a private network" for an address of one (`InternetAddress.localNetwork`), and
+        /// `nil` for any other place. Whose network it is, and what is there, the number cannot say.
+        public let network: Sentence?
+
+        init(_ destination: Destination, _ context: SentenceContext) {
+            place = DestinationRow.title(of: destination, context)
+            network = Self.network(of: destination).map { Sentence(body: $0) }
+        }
+
+        private static func network(of destination: Destination) -> String? {
+            guard case let .address(address, _) = destination.naming else { return nil }
+            return switch address.localNetwork {
+            case .linkLocal: LedgerKey.onLocalNetwork.text()
+            case .privateUse: LedgerKey.onPrivateNetwork.text()
+            case nil: nil
+            }
+        }
     }
 }
 
@@ -139,6 +166,11 @@ private extension LedgerProgram.Place {
             false
         }
     }
+}
+
+extension ProgramRow.Line: PlaceholderPrinting {
+    /// A fixed placeholder. The host and the address are never printed.
+    public static let placeholder = "<program place>"
 }
 
 extension ProgramRow: PlaceholderPrinting {

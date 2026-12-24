@@ -12,15 +12,24 @@ extension NetworkProgramRow {
             actor: ActivityLine.Actor(row.kind),
             name: ActivityCellText(row.name),
             title: row.title?.text,
-            lines: row.lines.map { line in
-                let content = NetworkRow.Content(line.content)
-                return Line(text: NetworkRow.cell(line, style: content == .words ? .body : .data), content: content)
-            },
+            lines: row.lines.map(Line.init),
             linesWhenClosed: row.linesWhenClosed,
             moreWhenClosed: row.moreWhenClosed?.text,
             moreWhenOpened: row.moreWhenOpened?.text,
             notes: row.notes.map(\.text),
             lastSeen: row.lastSeen
+        )
+    }
+}
+
+extension NetworkProgramRow.Line {
+    /// One of the program's places, from its words: a host and an address in the data type.
+    init(_ line: ProgramRow.Line) {
+        let content = NetworkRow.Content(line.place.content)
+        self.init(
+            text: NetworkRow.cell(line.place, style: content == .words ? .body : .data),
+            content: content,
+            network: line.network?.text
         )
     }
 }

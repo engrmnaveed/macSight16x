@@ -31,6 +31,16 @@ struct NetworkProgramSpokenTests {
         ))
     }
 
+    @Test func `what an address says of itself is read after it`() {
+        let row = NetworkProgramReferenceTests.local
+        #expect(row.lines.map(NetworkSpoken.place) == [
+            "192.168.1.20, On a private network", "fe80:0000:0000:0000:1c2a:33ff:fe44:5566, On a local network",
+            "198.51.100.10",
+        ])
+        #expect(NetworkSpoken.program(row, isOpen: false).label == "Mail, Address 3 addresses, "
+            + row.lines.map(NetworkSpoken.place).joined(separator: ", ") + ", Last seen Now")
+    }
+
     @Test func `this Mac's row reads who used it`() throws {
         let row = try #require(NetworkSamples.programs.thisMac)
         #expect(NetworkSpoken.thisMac(row) == SpokenElement(

@@ -78,8 +78,8 @@ struct ProgramRowTests {
         #expect(row.title?.text == count.title)
         #expect(row.lines.count == count.lines && row.linesWhenClosed == count.closed)
         #expect(row.moreWhenClosed?.text == count.more && row.moreWhenOpened?.text == count.moreWhenOpened)
-        #expect(row.lines.allSatisfy { $0.content == .address })
-        #expect(row.lines.first?.sentence.text == "203.0.113.1")
+        #expect(row.lines.allSatisfy { $0.place.content == .address && $0.network == nil })
+        #expect(row.lines.first?.place.sentence.text == "203.0.113.1")
         #expect(row.notes.isEmpty && row.lastSeen == Self.morning)
     }
 
@@ -90,6 +90,28 @@ struct ProgramRowTests {
             + Sampled.addresses(count, by: Actors.app("app-b"))
         let rows = try Self.rows(records, limits: Ledgers.limits(users: 1)).rows
         #expect(rows.count == 1 && rows.first?.title?.text == title)
+    }
+
+    // MARK: A local network
+
+    /// The number alone says it, and by the one question the timeline's sentences ask, so that the two agree.
+    @Test(arguments: LocalAddressPhraseTests.local)
+    func `an address of a local network has that beside it`(_ place: LocalAddressPhraseTests.Case) throws {
+        let destination = try Places.address(place.address, .notCovered)
+        let row = try Self.only([Sampled.record(LedgerWords.claudeCode(), destination)])
+        let isLocal = place.phrase.hasPrefix("an address on a local network")
+        #expect(row.lines.map { $0.network?.text } == [isLocal ? "On a local network" : "On a private network"])
+        #expect(row.lines.first?.place.sentence.text == place.address.sentenceText)
+    }
+
+    @Test func `any other place has nothing beside it`() throws {
+        let program = try LedgerWords.claudeCode()
+        for address in LocalAddressPhraseTests.others {
+            let row = try Self.only([Sampled.record(program, Places.address(address, .notCovered))])
+            #expect(row.lines.count == 1 && row.lines.first?.network == nil, "\(address.sentenceText)")
+        }
+        let host = try Self.only([Sampled.record(program, Places.host("files.example"))])
+        #expect(host.lines.map(\.place.content) == [.host] && host.lines.first?.network == nil)
     }
 
     // MARK: Places that are not kept
