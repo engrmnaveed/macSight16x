@@ -7,9 +7,10 @@ Usage:
 
 Each app is made in a temporary folder from a copy of a system program, and signed ad hoc, which needs no identity and
 no keychain, or not signed at all. The test checks that an unsigned build passes, and that an app with an entitlement
-that Apple grants, with a profile, with no signature, or with such a thing in a bundle inside it, fails. The apps carry
-the project's own icon, compiled once by Xcode's `actool`; one that names no icon, or does not carry the one it names,
-fails too.
+that Apple grants, with a profile, with no signature, or with such a thing in a bundle or a loose program inside it,
+fails; and that the one entitlement allowed by name passes in its one program and nowhere else. The apps carry the
+project's own icon, compiled once by Xcode's `actool`; one that names no icon, or does not carry the one it names, fails
+too.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
@@ -30,6 +31,10 @@ ICON_NAME = "AppIcon"
 ICON = os.path.join(os.path.dirname(HERE), "App", ICON_NAME + ".icon")
 GET_TASK_ALLOW = "com.apple.security.get-task-allow"
 SYSTEM_EXTENSION = "com.apple.developer.system-extension.install"
+# The one program that may carry an entitlement of its publisher's, and that entitlement.
+AUTOUPDATE = "Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate"
+APPLICATION_IDENTIFIER = "com.apple.application-identifier"
+AUTOUPDATE_ENTITLEMENT = {APPLICATION_IDENTIFIER: "org.sparkle-project.Sparkle.Autoupdate"}
 
 failures = []
 # What every made-up app has unless its case says otherwise: the icon's name and the compiled catalog that holds it.
@@ -90,6 +95,72 @@ def make_bundle(path, identifier, entitlements=None, profile=False, sign=True, i
             raise RuntimeError("codesign could not sign the made-up app: " + result.stderr.decode(errors="replace"))
 
 
+def quietly(*command):
+    subprocess.run(command, capture_output=True, check=True)
+
+
+def make_program(path, entitlements=None, sign=True):
+    """A copy of a system program, signed ad hoc, with the entitlements given: each key with its value."""
+    shutil.copyfile(PROGRAM, path)
+    os.chmod(path, 0o755)
+    quietly("codesign", "--remove-signature", path)
+    if entitlements is not None:
+        with tempfile.NamedTemporaryFile(suffix=".plist") as handle:
+            plistlib.dump(entitlements, handle)
+            handle.flush()
+            quietly("codesign", "--force", "--sign", "-", "--entitlements", handle.name, path)
+    elif sign:
+        quietly("codesign", "--force", "--sign", "-", path)
+
+
+def add_program(app, place, entitlements=None, sign=True, processor=None):
+    """A loose program at a place inside an app that is already made: it is no bundle's own, and it is not marked as one
+    that can be started. With `processor`, only its half for that processor gets the entitlements."""
+    path = os.path.join(app, place)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if processor is None:
+        make_program(path, entitlements, sign)
+    else:
+        whole, half, rest = path + ".whole", path + ".half", path + ".rest"
+        make_program(whole, entitlements)
+        quietly("lipo", whole, "-thin", processor, "-output", half)
+        make_program(whole)
+        quietly("lipo", whole, "-remove", processor, "-output", rest)
+        quietly("lipo", "-create", half, rest, "-output", path)
+        for made in (whole, half, rest):
+            os.unlink(made)
+    os.chmod(path, 0o644)
+
+
+def make_framework(app, name, version):
+    """A framework with one program of its own, laid out as the system expects one, signed ad hoc."""
+    path = os.path.join(app, "Contents", "Frameworks", name + ".framework")
+    inside = os.path.join(path, "Versions", version)
+    os.makedirs(os.path.join(inside, "Resources"))
+    with open(os.path.join(inside, "Resources", "Info.plist"), "wb") as handle:
+        plistlib.dump({"CFBundleExecutable": name, "CFBundleIdentifier": "com.example." + name,
+                       "CFBundlePackageType": "FMWK"}, handle)
+    make_program(os.path.join(inside, name), sign=False)
+    os.symlink(version, os.path.join(path, "Versions", "Current"))
+    for linked in (name, "Resources"):
+        os.symlink(os.path.join("Versions", "Current", linked), os.path.join(path, linked))
+    quietly("codesign", "--force", "--sign", "-", path)
+
+
+def loose_case(name, wanted_status, place, includes=(), icon=ICON_NAME, **options):
+    """An app and a framework with nothing wrong but, perhaps, one loose program added after they were signed, or the
+    name of the app's icon. The check reads what each program carries, not whether the seals are whole."""
+    with tempfile.TemporaryDirectory() as folder:
+        app = os.path.join(folder, "Made Up.app")
+        make_bundle(app, "com.example.made-up", icon=icon, catalog=own_icon["catalog"])
+        make_framework(app, "Sparkle", "B")
+        add_program(app, place, **options)
+        status, output = run(app)
+    problems = ["exit {} instead of {}".format(status, wanted_status)] if status != wanted_status else []
+    problems += ["missing: " + text for text in includes if text not in output]
+    expect(name, not problems, "; ".join(problems) + " | " + output.strip().replace("\n", " | ")[:300])
+
+
 def run(app):
     result = subprocess.run([sys.executable, "-I", TOOL, app], capture_output=True)
     return result.returncode, result.stdout.decode(errors="replace") + result.stderr.decode(errors="replace")
@@ -144,7 +215,7 @@ def cases(damaged):
          nested={"entitlements": [SYSTEM_EXTENSION]})
     case("a bundle inside the app with a profile fails", 1,
          ["Contents/Library/Nested.app: no provisioning profile embedded: no"], nested={"profile": True})
-    case("a clean bundle inside the app passes, with no icon of its own", 0, ["2 bundle(s)"], nested={})
+    case("a clean bundle inside the app passes, with no icon of its own", 0, ["2 bundle(s)", "2 program(s)"], nested={})
 
     lacks_icon = ["the app: names an icon and carries it: no", "The app lacks its icon"]
     of_signing = ["is not the unsigned build"]
@@ -158,6 +229,39 @@ def cases(damaged):
          ["lacks its icon"], profile=True)
     case("an app with a profile and no icon fails for both", 1, lacks_icon + of_signing + ["1 answer(s) are no"],
          profile=True, icon=None)
+
+    refused = "no entitlement beyond the one Xcode adds to a Debug build: no"
+    tool = "Contents/Frameworks/Sparkle.framework/Versions/B/Tool"
+    loose_case("a clean loose program passes, and is counted", 0, tool,
+               [tool + ": signed ad hoc, by no identity: yes", "2 bundle(s)", "3 program(s)"])
+    loose_case("a loose program with an entitlement fails", 1, tool, [tool + ": " + refused],
+               entitlements={SYSTEM_EXTENSION: True})
+    loose_case("a loose program with no signature fails", 1, tool, [tool + ": signed ad hoc, by no identity: no"],
+               sign=False)
+    loose_case("a program among the resources, by an innocent name, fails", 1, "Contents/Resources/notes.txt",
+               ["Contents/Resources/notes.txt: " + refused], entitlements={SYSTEM_EXTENSION: True})
+    for processor in ("x86_64", "arm64e"):
+        loose_case("a program with an entitlement in its {} half alone fails".format(processor), 1, tool,
+                   [tool + ": " + refused], entitlements={SYSTEM_EXTENSION: True}, processor=processor)
+
+    loose_case("Sparkle's Autoupdate with its own entitlement passes, and is named", 0, AUTOUPDATE,
+               [AUTOUPDATE + ": no entitlement beyond its publisher's one, " + APPLICATION_IDENTIFIER + ": yes"],
+               entitlements=AUTOUPDATE_ENTITLEMENT)
+    loose_case("Sparkle's Autoupdate with another entitlement beside it fails", 1, AUTOUPDATE,
+               [AUTOUPDATE + ": no entitlement beyond its publisher's one"],
+               entitlements=dict(AUTOUPDATE_ENTITLEMENT, **{SYSTEM_EXTENSION: True}))
+    loose_case("Sparkle's Autoupdate with another value fails", 1, AUTOUPDATE,
+               entitlements={APPLICATION_IDENTIFIER: "com.example.made-up"})
+    loose_case("Sparkle's entitlement in another program fails", 1, tool, [tool + ": " + refused],
+               entitlements=AUTOUPDATE_ENTITLEMENT)
+    loose_case("Sparkle's entitlement in a program of that name elsewhere fails", 1, "Contents/MacOS/Autoupdate",
+               ["Contents/MacOS/Autoupdate: " + refused], entitlements=AUTOUPDATE_ENTITLEMENT)
+    case("Sparkle's entitlement in the app itself fails", 1, ["the app: " + refused],
+         entitlements=[APPLICATION_IDENTIFIER])
+    loose_case("a loose program with an entitlement and an app with no icon fail for both", 1, tool,
+               [tool + ": " + refused, "1 answer(s) are no"] + lacks_icon, icon=None,
+               entitlements={SYSTEM_EXTENSION: True})
+    loose_case("a clean loose program in an app with no icon fails for the icon", 1, tool, lacks_icon, icon=None)
 
     code, output = run(os.path.join(tempfile.gettempdir(), "there-is-no-app-here.app"))
     expect("a missing app exits 2", code == 2, output[:200])
