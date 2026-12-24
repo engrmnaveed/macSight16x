@@ -58,17 +58,24 @@ everything it started, says so where the package's results are printed ("gave up
 as failed, and goes on with the others, so that a run names every failure and ends by itself. A test's own time limit
 cannot do that: a test that blocks its thread does not end at it.
 
-Each limit is at least three times the longest that step took in 12 green builds on GitHub's runner on 23 December 2026.
-The longest build and the longest tests, in seconds, and the limit, in minutes:
-  SightPolicy 441, 1111: 56        SightUI 842, 1110: 56            SightActors 416, 772: 40
+But a test's own limit names the test that hangs, and this script names only the package. So each package's limit is at
+least five minutes above the highest limit of its tests, those left out that run only when asked for;
+Scripts/test-check-packages fails when it is not. A test's own limit also counts the time it stands in line behind the
+others, if the test waits at least once; one that only computes did not run out of its limit in line (known by trial,
+not from the test library's documentation).
+
+Each limit is also at least three times the longest that step took in 13 builds on GitHub's runner on 23 and 24 December
+2026. The longest build and the longest tests, in seconds, and the limit, in minutes:
+  SightPolicy 441, 1111: 56        SightUI 842, 1110: 65            SightActors 416, 772: 40
   SightPresentation 710, 202: 36   SightExplain 556, 446: 30        SightDemo 470, 386: 25
-  every other package 341 at the most: 20
+  SightStore 329, 401: 30          SightCapture 328, 198: 30
+  every other package 380 at the most: 20
 What the limits give: the job on GitHub ends at 90 minutes, and then says nothing. With those builds' times, three
-packages at a time and the order below, a run in which one package hangs ends after 70 minutes at the latest (SightUI,
-in its tests), and one in which two hang after 78. So on a machine as fast as that runner, a run with one or two
-packages that hang ends by itself and names them. What they do not give: with three that hang, a run can take 94
-minutes; and where every step takes 1.5 times as long, one that hangs can make it 89 and two more than 100. A limit
-that is raised, or an order that starts a long package late, adds to all of these.
+packages at a time and the order below, a run in which one package hangs ends after 80 minutes at the latest (SightUI,
+in its tests), and one in which two hang after 86. So on a machine as fast as that runner, the job's own limit still
+holds a run with one or two packages that hang: it ends by itself and names them. What they do not give: with three that
+hang, a run can take 104 minutes; and where every step takes 1.5 times as long, one that hangs can make it 98 and two
+110. A limit that is raised, or an order that starts a long package late, adds to all of these.
 
 Environment. swift gets every variable of this script's but those that hold the repository's path, such as PWD, and
 GITHUB_WORKSPACE on GitHub.
@@ -128,15 +135,17 @@ LONGEST_FIRST = (
     "SightIPC",
 )
 # How many minutes a package's build may take, and then its tests; "Limits" above says where the figures come from. A
-# package that is near its limit in a green build needs a longer one. Scripts/test-check-packages fails for a name that
-# is no package any more.
+# package that is near its limit in a green build needs a longer one, and so does one whose tests are given more time.
+# Scripts/test-check-packages fails for the second, and for a name that is no package any more.
 DEFAULT_LIMIT_MINUTES = 20
 LIMIT_MINUTES = {
     "SightPolicy": 56,
-    "SightUI": 56,
+    "SightUI": 65,
     "SightActors": 40,
     "SightPresentation": 36,
     "SightExplain": 30,
+    "SightStore": 30,
+    "SightCapture": 30,
     "SightDemo": 25,
 }
 # How often this script looks whether a step has ended or is over its limit, and how long it waits until it asks the

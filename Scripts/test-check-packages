@@ -1083,6 +1083,73 @@ def case_limits():
            module.DEFAULT_LIMIT_MINUTES not in module.LIMIT_MINUTES.values(), str(module.LIMIT_MINUTES))
 
 
+# How a suite or a test says that it runs only when somebody asks for it by a variable. No check does.
+ASKED_FOR = re.compile(r"\.enabled\(if:.*(SIGHT_[A-Z]+|[Mm]easure|fullRunRequested)", re.DOTALL)
+# What has a part in which time limits hold: a suite's or a test's traits, the end of a type, and a limit.
+LIMIT_PARTS = re.compile(r"@(?P<kind>Suite|Test)\(|^\}|\.timeLimit\((?:\.minutes\((?P<minutes>\d+)\))?", re.MULTILINE)
+
+
+def time_limits(text):
+    """The minutes of every time limit in a Swift file of tests, None for one that is not a plain number, without those
+    of the suites and tests that run only when asked for."""
+    found, suite_asked, traits_end, traits_asked = [], False, 0, False
+    for part in LIMIT_PARTS.finditer(text):
+        if part.group("kind"):
+            depth, traits_end = 1, part.end()
+            while depth and traits_end < len(text):
+                depth += {"(": 1, ")": -1}.get(text[traits_end], 0)
+                traits_end += 1
+            traits_asked = bool(ASKED_FOR.search(text[part.end():traits_end]))
+            if part.group("kind") == "Suite":
+                suite_asked = traits_asked
+        elif part.group() == "}":
+            suite_asked = False
+        elif not suite_asked and not (part.start() < traits_end and traits_asked):
+            found.append(int(part.group("minutes")) if part.group("minutes") else None)
+    return found
+
+
+TIME_LIMITS = """
+@Suite(.serialized, .enabled(if: environment["SIGHT_MEASURE"] == "made up"))
+struct Asked {
+    @Test(.timeLimit(.minutes(61))) func a() {}
+}
+struct Always {
+    @Test(.timeLimit(.minutes(1))) func a() {}
+    @Test(.enabled(if: Measure.asked == "made up"), .timeLimit(.minutes(62))) func b() {}
+    @Test(
+        .timeLimit(.minutes(2))
+    ) func c() {}
+}
+@Suite(.enabled(if: isThere), .timeLimit(.minutes(3))) struct There {}
+extension Trait where Self == TimeLimitTrait {
+    static var hangs: Self { .timeLimit(.minutes(4)) }
+}
+@Suite(.timeLimit(.minutes(most))) struct Most {}
+"""
+
+
+def case_limits_of_tests():
+    """A test's own limit names the test that hangs, so a package is given up on later, by five minutes or more."""
+    expect("the time limits of a file are read, but for those of tests that run only when asked for",
+           time_limits(TIME_LIMITS) == [1, 2, 3, 4, None], str(time_limits(TIME_LIMITS)))
+    module, root, read = script(), os.path.dirname(HERE), 0
+    for folder in sorted(glob.glob(os.path.join(root, "Packages", "*"))) + [
+            os.path.join(HERE, "probe"), os.path.join(HERE, "spikes", "s3-capture")]:
+        name, limits = os.path.basename(folder), []
+        for path in glob.glob(os.path.join(folder, "Tests", "**", "*.swift"), recursive=True):
+            with open(path, "r", encoding="utf-8") as handle:
+                limits += time_limits(handle.read())
+        read += len(limits)
+        expect("every time limit of {}'s tests is a plain number of minutes".format(name), None not in limits)
+        highest = max([limit for limit in limits if limit], default=0)
+        limit = module.LIMIT_MINUTES.get(name, module.DEFAULT_LIMIT_MINUTES)
+        expect("{} is given up on five minutes after its tests' own limits, or later".format(name),
+               limit >= highest + 5, "its tests have {} minutes, so it needs {} or more in LIMIT_MINUTES of "
+               "Scripts/check-packages, and has {}".format(highest, highest + 5, limit))
+    expect("there are time limits to compare with", read > 0)
+
+
 def without_times(out, name):
     """The lines printed for a package, with every time in them left out."""
     return [re.sub(r"\b(?:\d+m )?\d+ s\b", "TIME", line) for line in out.splitlines() if owners(line) == [name]]
@@ -1487,6 +1554,7 @@ def main():
     case_stopped(signal.SIGHUP, "SIGHUP")
     case_stopped_in_tests()
     case_limits()
+    case_limits_of_tests()
     case_given_up()
     case_given_up_unasked()
     case_each_looked_at()
