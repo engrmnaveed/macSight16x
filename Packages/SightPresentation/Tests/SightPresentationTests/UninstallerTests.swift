@@ -55,10 +55,21 @@ struct UninstallerTests {
         #expect(Self.ending(uninstaller) == .finished(app: .inTrash, record: .kept, leftovers: []))
     }
 
-    /// Where it can't be told whether something is owed, it counts as owed.
-    @Test(arguments: [Observed<Bool>.known(true), .unknown(.notReported)])
-    func `a record that is kept is first cleared of what was deleted, while Sight runs`(owed: Observed<Bool>) async {
-        let parts = ScriptedUninstall(Mac(owesDeletion: owed))
+    /// Kept, it could hold what the person deleted, and nobody can tell. Deleted, it does not matter.
+    @Test func `a record that did not open is not kept, and can be deleted`() async {
+        let kept = ScriptedUninstall(Mac(owesDeletion: .unknown(.notReported)))
+        #expect(await Self.ending(Self.run(kept, .keepData)) == .recordNotOpen)
+        #expect(kept.steps == [.stopUpdates, .resumeUpdates])
+        #expect(!kept.mac.isMissingSomething && kept.mac.opensAtLogin && kept.mac.isRunning)
+
+        let deleted = ScriptedUninstall(Mac(owesDeletion: .unknown(.notReported)))
+        #expect(await Self.ending(Self.run(deleted, .deleteData)) == .finished(
+            app: .inTrash, record: .deleted, leftovers: []
+        ))
+    }
+
+    @Test func `a record that is kept is first cleared of what was deleted, while Sight runs`() async {
+        let parts = ScriptedUninstall(Mac(owesDeletion: .known(true)))
         let uninstaller = await Self.run(parts, .keepData)
         #expect(parts.steps.prefix(4) == [.stopUpdates, .finishEarlierDeletion, .turnOffLoginItem, .stopEverything])
         #expect(parts.log.first { $0.step == .finishEarlierDeletion }?.after.isRunning == true)

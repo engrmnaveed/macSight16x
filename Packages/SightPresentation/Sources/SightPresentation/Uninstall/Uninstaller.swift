@@ -163,11 +163,15 @@ public final class Uninstaller {
     }
 
     /// Step 2: clears from a record that is kept what the person deleted earlier, since only a running Sight does, and
-    /// the file would hold it for good. Where it can't be told whether anything is owed, it counts as owed. Gives back
-    /// what ends the uninstall here, or `nil` to go on.
+    /// the file would hold it for good. A record that did not open can't be cleared, nor said to need no clearing, so
+    /// the uninstall stops. Gives back what ends the uninstall here, or `nil` to go on.
     private func clearKeptRecord(_ parts: any UninstallParts) async -> Preparation? {
-        guard await parts.isEarlierDeletionOwed() != .known(false) else {
-            return Task.isCancelled ? .cancelled : nil
+        let isOwed = await parts.isEarlierDeletionOwed()
+        guard !Task.isCancelled else { return .cancelled }
+        switch isOwed {
+        case .known(false): return nil
+        case .unknown: return .stopped(.recordNotOpen)
+        case .known(true): break
         }
         state = .preparing(.finishingEarlierDeletion)
         let isFinished = await parts.finishEarlierDeletion()
