@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""List every file of an app built without a signature, or compare two such builds.
+
+Usage:
+  python3 -I Scripts/compare-builds --list APP
+  python3 -I Scripts/compare-builds ONE OTHER
+
+The first prints a list. The second takes two of them, each a built app or a file that holds a list, and gives each file
+one of three answers:
+
+  - the same;
+  - the same but for a named part, one of those below;
+  - different, or in only one of the two.
+
+It exits with 0 when no file is different, 1 when one is, and 2 when it could not compare.
+
+Two builds of one commit are not the same file for file: the first two of these parts come out otherwise each time, even
+on one Mac, and the third on a Mac with another build of macOS. They are left out of a second SHA-256, and only they:
+
+  linker   in a program, the identifier the linker gives it (LC_UUID), blanked, and the ad hoc signature the linker puts
+           at its end, which covers that identifier. Everything else in the program counts.
+  order    in a compiled asset catalog (Assets.car), the order in which the names of the appearances (dark, high
+           contrast) were written, which is another at each run of Apple's compiler. The names and what each stands for
+           count, and so does every other byte.
+  macos    in an Info.plist, the build of macOS that made it (BuildMachineOSBuild), blanked.
+
+A file in which such a part is not where it is expected is compared whole.
+
+The list has a line for each file and each link, in the order of their paths: the SHA-256 of the file, the SHA-256 with
+the named part left out (the same one when nothing was), its size, what it is (file, executable or link; of a link, the
+SHA-256 is that of the path it points at), the name of the part left out or a dash, and its path. The last line is one
+SHA-256 over what is compared in all the others. Two builds in which no file is different have the same one, so two
+people can compare theirs by that line alone.
+
+What it does not say: that the builds are what the sources say. It does not look at a signature, and an empty folder is
+not in the list. The parts and how they are found come from builds of this app with Xcode 27.3, and the layout of the
+catalog's index from looking at those files: Apple does not document it. docs/engineering/releasing.md §3 has the
+measurements.
+
+Uses only the Python 3 standard library, and only reads.
+"""
+
+import sys
+
+if not sys.flags.isolated:
+    print("Scripts/compare-builds: run it as python3 -I Scripts/compare-builds", file=sys.stderr)
+    sys.exit(2)
+
+import hashlib
+import os
+import re
+import stat
+import struct
+
+USAGE = "usage: python3 -I Scripts/compare-builds --list APP | ONE OTHER"
+HEADING = "# Every file of an app built without a signature. Scripts/compare-builds says what each column is."
+TOTAL = "# To compare: "
+ROW = re.compile(r"([0-9a-f]{64})  ([0-9a-f]{64})  (\d{1,15})  (file|executable|link)  (-|linker|order|macos)  (.+)\Z")
+PARTS = {
+    "linker": "the linker's identifier and signature",
+    "order": "the order of the appearances' names",
+    "macos": "the build of macOS that made it",
+}
+# A list is short. Anything longer is not one.
+LIST_BYTES = 10_000_000
+
+
+class CouldNotRun(Exception):
+    pass
+
+
+def without_linker(data):
+    """A program without its LC_UUID and its signature, or None when it is not a program for one processor with both
+    where the linker puts them."""
+    if len(data) < 32 or data[:4] != b"\xcf\xfa\xed\xfe":
+        return None
+    count, size = struct.unpack_from("<II", data, 16)
+    end = 32 + size
+    if end > len(data):
+        return None
+    identifiers, signatures = [], []
+    at = 32
+    for _ in range(count):
+        if at + 8 > end:
+            return None
+        command, length = struct.unpack_from("<II", data, at)
+        if length < 8 or at + length > end:
+            return None
+        if command == 0x1B and length == 24:
+            identifiers.append(at + 8)
+        if command == 0x1D and length == 16:
+            signatures.append(struct.unpack_from("<II", data, at + 8))
+        at += length
+    if len(identifiers) != 1 or len(signatures) != 1:
+        return None
+    start, length = signatures[0]
+    if start < end or start + length != len(data):
+        return None
+    kept = bytearray(data[:start])
+    kept[identifiers[0]:identifiers[0] + 16] = bytes(16)
+    return bytes(kept)
+
+
+def without_order(data):
+    """A compiled asset catalog with the names of its appearances in the order of its own index, and not in the order
+    they were written, or None when it is not laid out as expected.
+
+    The file is a store of numbered blocks: a table gives each block's place and length, and the index named
+    APPEARANCEKEYS lists the names, sorted, each by the numbers of two blocks: what it stands for, and the name. Which
+    numbers and places the blocks got is what changes. So those numbers, the blocks and their entries in the table are
+    blanked where they stand, and what they held is added at the end, in the order of the index."""
+    try:
+        magic, version, _, table_at, _, names_at, _ = struct.unpack_from(">8sIIIIII", data, 0)
+        if magic != b"BOMStore" or version != 1:
+            return None
+        blocks = struct.unpack_from(">I", data, table_at)[0]
+
+        def place(number):
+            if not 0 < number < blocks:
+                raise ValueError
+            start, length = struct.unpack_from(">II", data, table_at + 4 + 8 * number)
+            if start + length > len(data):
+                raise ValueError
+            return start, length
+
+        found = []
+        at = names_at + 4
+        for _ in range(struct.unpack_from(">I", data, names_at)[0]):
+            number, length = struct.unpack_from(">IB", data, at)
+            if data[at + 5:at + 5 + length] == b"APPEARANCEKEYS":
+                found.append(number)
+            at += 5 + length
+        if len(found) != 1:
+            return None
+        start, _ = place(found[0])
+        tree, version, child, _, entries = struct.unpack_from(">4sIIII", data, start)
+        node, length = place(child)
+        leaf, count, after, before = struct.unpack_from(">HHII", data, node)
+        if (tree, version, leaf, after, before) != (b"tree", 1, 1, 0, 0) or count != entries or 12 + 8 * count > length:
+            return None
+        kept = bytearray(data)
+        held = []
+        for entry in range(count):
+            at = node + 12 + 8 * entry
+            for number in struct.unpack_from(">II", data, at):
+                start, length = place(number)
+                held.append(struct.pack(">I", length) + data[start:start + length])
+                kept[start:start + length] = bytes(length)
+                kept[table_at + 4 + 8 * number:table_at + 12 + 8 * number] = bytes(8)
+            kept[at:at + 8] = bytes(8)
+        return bytes(kept) + b"".join(held)
+    except (struct.error, ValueError):
+        return None
+
+
+MACOS_BUILD = re.compile(rb"(<key>BuildMachineOSBuild</key>\s*<string>)[0-9A-Za-z]{1,16}(</string>)")
+
+
+def without_macos(data):
+    """An Info.plist without the build of macOS that made it, or None when it does not say that once, as text."""
+    if not data.startswith(b"<?xml"):
+        return None
+    kept, count = MACOS_BUILD.subn(rb"\1\2", data)
+    return kept if count == 1 and data.count(b"BuildMachineOSBuild") == 1 else None
+
+
+def compared(path, data):
+    """The name of the part left out of a file, or a dash, and what is left."""
+    for name, applies, leave_out in (("linker", True, without_linker), ("order", path.endswith(".car"), without_order),
+                                     ("macos", os.path.basename(path) == "Info.plist", without_macos)):
+        kept = leave_out(data) if applies else None
+        if kept is not None:
+            return name, kept
+    return "-", data
+
+
+def rows_of_app(app):
+    """A row for every file and link in a built app, by path: [sha256, compared sha256, size, kind, part]. The paths
+    begin with the app's own name."""
+    app = os.path.abspath(app)
+    rows = {}
+
+    def fail(error):
+        raise error
+
+    for folder, folders, files in os.walk(app, onerror=fail):
+        links = [name for name in folders if os.path.islink(os.path.join(folder, name))]
+        for name in files + links:
+            path = os.path.join(folder, name)
+            shown = os.path.relpath(path, os.path.dirname(app))
+            if not shown.isprintable():
+                raise CouldNotRun("a file's name holds a character that cannot be printed")
+            mode = os.lstat(path).st_mode
+            if stat.S_ISLNK(mode):
+                kind, data = "link", os.fsencode(os.readlink(path))
+                part, kept = "-", data
+            elif stat.S_ISREG(mode):
+                kind = "executable" if mode & 0o111 else "file"
+                with open(path, "rb") as handle:
+                    data = handle.read()
+                part, kept = compared(shown, data)
+            else:
+                raise CouldNotRun("the app holds something that is neither a file, a folder nor a link")
+            rows[shown] = [hashlib.sha256(data).hexdigest(), hashlib.sha256(kept).hexdigest(), len(data), kind, part]
+    if not rows:
+        raise CouldNotRun("there is no file in the app")
+    return rows
+
+
+def total(rows):
+    """One SHA-256 over what is compared in every file: its path, what it is and its second SHA-256."""
+    digest = hashlib.sha256()
+    for path, (_, kept, _, kind, _) in sorted(rows.items()):
+        digest.update("{}  {}  {}\n".format(kept, kind, path).encode("utf-8"))
+    return digest.hexdigest()
+
+
+def text_of(rows):
+    lines = [HEADING]
+    lines += ["{}  {}  {}  {}  {}  {}".format(*row, path) for path, row in sorted(rows.items())]
+    return "\n".join([*lines, TOTAL + total(rows)]) + "\n"
+
+
+def rows_of_list(path):
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(LIST_BYTES + 1)
+        lines = data.decode("utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        raise CouldNotRun("a list could not be read") from None
+    rows = {}
+    if len(data) <= LIST_BYTES and len(lines) >= 3 and lines[0] == HEADING:
+        for line in lines[1:-1]:
+            match = ROW.match(line)
+            if not match or match.group(6) in rows or not match.group(6).isprintable():
+                break
+            rows[match.group(6)] = [match.group(1), match.group(2), int(match.group(3)), match.group(4), match.group(5)]
+        else:
+            if lines[-1] == TOTAL + total(rows):
+                return rows
+    raise CouldNotRun("a list is not one that this script wrote, or was changed or cut short since")
+
+
+def rows_of(path):
+    return rows_of_app(path) if os.path.isdir(path) else rows_of_list(path)
+
+
+def compare(one, other):
+    """Prints an answer for every file that is not the same in both, and how many there are of each kind. Gives whether
+    no file is different."""
+    same = named = different = 0
+    for path in sorted(set(one) | set(other)):
+        if path not in one or path not in other:
+            different += 1
+            print("different: {} is only in the {} build".format(path, "first" if path in one else "second"))
+            continue
+        first, second = one[path], other[path]
+        if first == second:
+            same += 1
+        elif (first[1], first[3], first[4]) == (second[1], second[3], second[4]) and first[4] != "-":
+            named += 1
+            print("the same but for {}: {}".format(PARTS[first[4]], path))
+        else:
+            different += 1
+            print("different: " + path)
+    print("{} files: {} the same, {} the same but for a named part, {} different.".format(
+        same + named + different, same, named, different))
+    return different == 0
+
+
+def main(arguments):
+    if len(arguments) != 2 or arguments[1].startswith("-") or (arguments[0].startswith("-")
+                                                               and arguments[0] != "--list"):
+        print(USAGE, file=sys.stderr)
+        return 2
+    try:
+        if arguments[0] == "--list":
+            if not os.path.isdir(arguments[1]) or os.path.islink(arguments[1]):
+                raise CouldNotRun("there is no app at the path given")
+            sys.stdout.write(text_of(rows_of_app(arguments[1])))
+            return 0
+        return 0 if compare(rows_of(arguments[0]), rows_of(arguments[1])) else 1
+    except CouldNotRun as failure:
+        print("Scripts/compare-builds: {}".format(failure), file=sys.stderr)
+        return 2
+    except OSError:
+        print("Scripts/compare-builds: a file could not be read", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
