@@ -316,25 +316,29 @@ def replaced(text, edit):
     return text.replace(old, new)
 
 
-def the_script(edit=None):
+def the_script(edits=()):
     """The script, with the digest of the made-up archive for XcodeGen's, the stand-ins' folder for the one of macOS's
-    tools, the Python that runs this test for the one its first line names, and one more change when there is one."""
+    tools, the Python that runs this test for the one its first line names, and with more changes when there are any."""
     text = read(os.path.join(HERE, "make-release"))
     text = replaced(text, ("#!/usr/bin/python3 -I\n# SPDX", "#!{} -I\n# SPDX".format(sys.executable)))
     digest = re.search(r'^XCODEGEN_SHA256 = "([0-9a-f]{64})"$', text, re.MULTILINE).group(1)
     text = replaced(text, (digest, hashlib.sha256(ZIP).hexdigest()))
     text = replaced(text, ('SYSTEM = "/usr/bin/"', "SYSTEM = {!r}".format(Sandbox.tools + "/")))
-    if edit:
+    for edit in edits:
         text = replaced(text, edit)
-        # A change that is no Python would be noticed for the wrong reason.
-        compile(text, "make-release", "exec")
+    # A change that is no Python would be noticed for the wrong reason.
+    compile(text, "make-release", "exec")
     return text
+
+
+# A release cannot be made yet. With this change step 0 lets it through, so that what step 1 asks of it can be tested.
+AS_A_RELEASE = ("\n    if not request.unsigned:\n        raise Failed(", "\n    if False:\n        raise Failed(")
 
 
 class Sandbox:
     """The made-up public repository, the caller's clone and the case's own part of the stand-ins, in a folder of their
     own. `files` changes the version to build before it is committed: a path, and its text or None. `tried` does the same
-    for its candidate alone, and `on_main` with a last commit on main, after the version. `edit` changes the script, in both
+    for its candidate alone, and `on_main` with a last commit on main, after the version. `edits` change the script, in both
     places. `real` puts this repository's own files there."""
 
     # The stand-ins, the same for every case.
@@ -342,14 +346,14 @@ class Sandbox:
     # The repositories of a case that changes none of them, made once and copied from then on: that is most of them.
     plain = None
 
-    def __init__(self, folder, files=None, edit=None, tags=None, tried=None, on_main=None, real=False):
+    def __init__(self, folder, files=None, edits=(), tags=None, tried=None, on_main=None, real=False):
         self.folder = folder = os.path.realpath(folder)
         self.origin, self.own = os.path.join(folder, "origin"), os.path.join(folder, "own")
         self.outside, self.planted = os.path.join(folder, "outside"), os.path.join(folder, "planted")
         self.home, self.stand_ins = os.path.join(folder, "home"), os.path.join(folder, "stand-ins")
         self.plan = {}
-        script = the_script(edit)
-        if self.plain and not files and not edit and not tried and not real:
+        script = the_script(edits)
+        if self.plain and not files and not edits and not tried and not real:
             shutil.copytree(self.plain.origin, self.origin)
             shutil.copytree(self.plain.outside, self.outside)
             self.pinned, self.not_pinned = self.plain.pinned, self.plain.not_pinned
@@ -562,17 +566,19 @@ class Sandbox:
 
 class Case:
     def __init__(self, name, arguments, code, says=(), step=None, plan=None, look=None, before=None, isolated=True,
-                 script=None, by_itself=False, **sandbox):
+                 script=None, by_itself=False, edits=(), **sandbox):
         """`says` are texts that must be printed. A refusal gives its `step`, and no finished folder may be there.
-        `look` gets the sandbox and what was printed, and gives what it finds wrong. `before` changes the sandbox."""
+        `look` gets the sandbox and what was printed, and gives what it finds wrong. `before` changes the sandbox, and
+        `edits` the script."""
         self.name, self.arguments, self.code, self.step = name, arguments, code, step
         self.says = [says] if isinstance(says, str) else list(says)
         self.plan, self.look, self.before = plan or {}, look, before
         self.isolated, self.script, self.by_itself, self.sandbox = isolated, script, by_itself, sandbox
+        self.edits = edits
 
     def problems(self, edit=None):
         with tempfile.TemporaryDirectory() as folder:
-            sandbox = Sandbox(folder, edit=edit, **self.sandbox)
+            sandbox = Sandbox(folder, edits=[*self.edits, *([edit] if edit else [])], **self.sandbox)
             if self.before:
                 self.before(sandbox)
             there = sandbox.folders("unsigned")
@@ -757,6 +763,7 @@ def not_unpacked(sandbox, said):
 
 UNSIGNED = ["--unsigned", "v1.0.0", "version"]
 ONLY_COMMIT = ["--unsigned", "version"]
+RELEASE = ["v1.0.0", "version"]
 APP_INFO = ('<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>SUFeedURL</key><string>'
             '$(SIGHT_UPDATE_FEED)</string><key>SUPublicEDKey</key><string>$(SIGHT_UPDATE_KEY)</string></dict></plist>\n')
 APP = {"Made Up.app/Contents/MacOS/Made Up": "program", "Made Up.app/Contents/Info.plist": APP_INFO}
@@ -917,6 +924,15 @@ def not_counting(*lines):
 # A tag that stops the version, and the line that takes it out of the way.
 MISTAKEN = {"v0.9.0": "earlier", "v1.0.0": "version", "v10.0.0": "earlier"}
 ITS_LINE = "v10.0.0 2026-12-24 Pushed by mistake for v1.0.0."
+# Where such a tag can stand with a build number that the version is not above: the commit, that number, and what has to be
+# changed in the repository for it.
+STANDS = {
+    "on a later commit, with a higher one": ("later", 9, {}),
+    "on the same commit": ("version", 7, {}),
+    "on a later commit beside main": ("beside", 7, {}),
+    "on the commit before it, with the same one": ("tried", 7, {"tried": {"project.yml": spec(number="7")}}),
+    "on a branch that left main before it, with a higher one": ("aside", 5, {"files": {"project.yml": spec(number="4")}}),
+}
 # Tags that git allows and a person may not see the oddity of, and how the list writes each.
 ODD_TAGS = {
     "v1.0.0\u00a0": "v1.0.0\\xc2\\xa0",           # a hard space at the end
@@ -979,26 +995,29 @@ def good_cases():
         Case("a version after its tenth candidate, which is a later one than the second", UNSIGNED, 0,
              "Since the last candidate only", tags={"v1.0.0-rc.2": "aside", "v1.0.0-rc.10": "tried", "v1.0.0": "version"}),
         Case("a version built again after a later one is out", UNSIGNED, 0,
-             "that of every other tag, but for those on this commit or a later one, where a release is refused: yes",
+             "that of every other tag, but for those of later versions on later commits, where a release is refused: yes",
              tags={"v0.9.0": "earlier", "v1.0.0": "version", "v1.1.0": "later"}),
         Case("a candidate built again after its version is out", ["--unsigned", "v1.0.0-rc.1", "tried"], 0,
-             "that of every other tag, but for those on this commit or a later one, where a release is refused: yes",
+             "that of every other tag, but for those of later versions on later commits, where a release is refused: yes",
              tags={"v1.0.0-rc.1": "tried", "v1.0.0": "version"}),
+        Case("a version built again after a later one and a mistaken tag on the list", UNSIGNED, 0,
+             "that of every other tag, but for those of later versions on later commits, where a release is refused, and for "
+             "those on the list that are not below it, where a release is refused: yes",
+             tags={**MISTAKEN, "v1.1.0": "later", "v10.0.0": "beside"}, on_main=not_counting(ITS_LINE)),
         Case("a mistaken later version on the list of tags that do not count", UNSIGNED, 0,
              ["Left out, since main lists it as a tag that does not count: v10.0.0 (2026-12-24: Pushed by mistake for "
-              "v1.0.0.)\n", "The build number of v10.0.0 counts all the same: 3.\n",
+              "v1.0.0.)\n", "The build number of v10.0.0 counts for a release all the same: 3.\n",
               "The version is above every other that counts, and the build number above that of every other tag: yes"],
              tags=MISTAKEN, on_main=not_counting(ITS_LINE), look=good_run(left_out=["earlier"])),
-        # A mistake made after a version was out must not keep anybody from building that version again.
+        # A mistake made after a version was out must not keep anybody from building that version again: its script stays as
+        # it is, and so does the tag.
         *[Case("a version built again, with a mistaken tag on the list " + where, UNSIGNED, 0,
-               ["The build number of v10.0.0 counts all the same: {}.\n".format(number),
-                "that of every other tag, but for those on this commit or a later one, where a release is refused: yes"],
-               tags={**MISTAKEN, "v10.0.0": commit}, on_main=not_counting(ITS_LINE))
-          for where, commit, number in (("on a later commit, with a higher build number", "later", 9),
-                                        ("on the same commit", "version", 7),
-                                        ("on a later commit beside main", "beside", 7))],
+               ["The build number of v10.0.0 counts for a release all the same: {}.\n".format(number),
+                "that of every other tag, but for those on the list that are not below it, where a release is refused: yes"],
+               tags={**MISTAKEN, "v10.0.0": commit}, on_main=not_counting(ITS_LINE), **how)
+          for where, (commit, number, how) in STANDS.items()],
         Case("a mistaken tag on the list that points at no commit", UNSIGNED, 0,
-             ["The build number of v10.0.0 counts all the same: none that this script can read.\n",
+             ["The build number of v10.0.0 counts for a release all the same: none that this script can read.\n",
               "that of every other tag, but for those whose number cannot be read: yes"],
              tags={"v0.9.0": "earlier", "v1.0.0": "version"}, on_main=not_counting(ITS_LINE), before=lambda sandbox: (
                  git(sandbox.origin, "tag", "v10.0.0", git(sandbox.origin, "rev-parse", "main:App").strip()))),
@@ -1012,7 +1031,8 @@ def good_cases():
              look=good_run(left_out=["tried", "tried"])),
         Case("mistaken tags of every odd kind on the list", UNSIGNED, 0,
              [line.format(its) for its in ODD_TAGS.values() for line in (
-                 "does not count: {} (2026-12-24: Made up.)\n", "The build number of {} counts all the same: 3.\n")],
+                 "does not count: {} (2026-12-24: Made up.)\n",
+                 "The build number of {} counts for a release all the same: 3.\n")],
              tags={"v0.9.0": "earlier", "v1.0.0": "version", **dict.fromkeys(ODD_TAGS, "earlier")},
              on_main=not_counting(*[its + " 2026-12-24 Made up." for its in ODD_TAGS.values()])),
         Case("a mistaken candidate on the list: the one before it is the last", UNSIGNED, 0,
@@ -1113,8 +1133,6 @@ def source_cases():
           for what, its, tags, listed, number, plan in (
               ("a later version", "v1.1.0", tagged(v1_0_0="version", v1_1_0="earlier"), None, "7", {}),
               ("a build number", "v0.9.0", tagged(v1_0_0="version", v0_9_0="earlier"), None, "3", {}),
-              ("a listed tag's build number", "v10.0.0", {"v1.0.0": "version", "v10.0.0": "earlier"},
-               not_counting(ITS_LINE), "3", {}),
               ("a listed tag with a published release", "v10.0.0", MISTAKEN, not_counting(ITS_LINE), "7",
                {"published": ["v10.0.0"]}))],
 
@@ -1124,9 +1142,16 @@ def source_cases():
         case("a list in the version's own commit, and not on main", later, tags=MISTAKEN, files=not_counting(ITS_LINE),
              on_main=not_counting()),
         case("no list on main", "main has no Config/tags-that-do-not-count.txt", on_main={LIST: None}),
-        *[case("a build number that is not above a listed tag's: " + what, "is not above that of a tag that does not count",
-               tags={"v1.0.0": "version", "v10.0.0": "earlier"}, on_main=not_counting(ITS_LINE),
-               files={"project.yml": spec(number=number)}) for what, number in (("the same", "3"), ("a lower one", "2"))],
+        # For a release a listed tag's build number counts wherever the tag stands, and so does a later version.
+        *[case("a release with a build number that is not above a listed tag's: " + what, [
+            "is not above that of a tag that does not count", "The tag in the way is v10.0.0, written as"],
+               arguments=RELEASE, edits=[AS_A_RELEASE], tags={**tags, "v1.0.0": "version", "v10.0.0": commit},
+               on_main=not_counting(ITS_LINE), **how) for what, commit, tags, how in (
+            ("the same", "earlier", {}, {"files": {"project.yml": spec(number="3")}}),
+            ("a lower one", "earlier", {}, {"files": {"project.yml": spec(number="2")}}),
+            *((where, commit, {"v0.9.0": "earlier"}, how) for where, (commit, _, how) in STANDS.items()))],
+        case("a release after a later version is out", later, arguments=RELEASE, edits=[AS_A_RELEASE],
+             tags=tagged(v0_9_0="earlier", v1_0_0="version", v1_1_0="later")),
         *[case("a line of the list: " + what, "a line that cannot be read", tags=MISTAKEN, on_main=not_counting(*lines))
           for what, *lines in (
               ("no reason", "v10.0.0 2026-12-24"),
@@ -1383,6 +1408,7 @@ def broken(cases):
     good = "a tag and its commit"
     exact = 'return contents(self.folder, digest=git_digest, left_out=(".git", PROJECT)) == self.files'
     unpacks = '    tools.expect([UNZIP, "-q", archive, "-d", folder], "made up")\n'
+    holds_a_release = "            if not request.unsigned:\n"
     return [
         ("a build that is signed", ('"CODE_SIGNING_ALLOWED=NO"', '"CODE_SIGNING_ALLOWED=YES"'), good),
         ("a build for this Mac", ('"generic/platform=macOS"', '"platform=macOS"'), good),
@@ -1418,19 +1444,22 @@ def broken(cases):
         ("numbers compared as text", ("        if int(its) >= int(number):", "        if its <= number:"),
          "a build number below the earlier version's"),
         ("the build number of a listed tag free too", ("        elif int(its) >= int(number):", "        elif False:"),
-         "a build number that is not above a listed tag's: a lower one"),
+         "a release with a build number that is not above a listed tag's: a lower one"),
         ("a listed tag's own build number let through", ("        elif int(its) >= int(number):",
                                                          "        elif int(its) > int(number):"),
-         "a build number that is not above a listed tag's: the same"),
-        ("a listed tag with a higher number excused wherever it is", (
-            "request.unsigned and checkout.is_ancestor(commit, other)", "request.unsigned"),
-         "a build number that is not above a listed tag's: a lower one"),
-        ("a listed tag with a higher number never excused", (
-            "request.unsigned and checkout.is_ancestor(commit, other)", "False"),
-         "a version built again, with a mistaken tag on the list on a later commit, with a higher build number"),
-        ("a listed tag with a higher number excused in silence", (
-            "+ IN_THE_WAY.format(tag))\n            but_for.add(ON_A_LATER_COMMIT)\n", "+ IN_THE_WAY.format(tag))\n"),
+         "a release with a build number that is not above a listed tag's: the same"),
+        ("a listed tag with a higher number excused for a release", (holds_a_release, "            if False:\n"),
+         "a release with a build number that is not above a listed tag's: a lower one"),
+        ("a listed tag with a higher number never excused", (holds_a_release, "            if True:\n"),
+         "a version built again, with a mistaken tag on the list on a later commit, with a higher one"),
+        ("a listed tag with a higher number excused on a later commit alone", (
+            holds_a_release, "            if not (request.unsigned and checkout.is_ancestor(commit, other)):\n"),
+         "a version built again, with a mistaken tag on the list on the commit before it, with the same one"),
+        ("a listed tag with a higher number excused in silence", ("            but_for.add(ON_THE_LIST)\n", ""),
          "a version built again, with a mistaken tag on the list on the same commit"),
+        ("a later version left out of a release", ("            if request.unsigned and other not in",
+                                                  "            if other not in"),
+         "a release after a later version is out"),
         ("a listed tag with no number passed over in silence", (
             "            but_for.add(\"those whose number cannot be read\")\n", "            pass\n"),
          "a mistaken tag on the list that points at no commit"),
@@ -1614,7 +1643,7 @@ def broken(cases):
 def left_running(edit):
     """An interrupted script that does not end its tool: the tool goes on, and can be seen to."""
     with tempfile.TemporaryDirectory() as folder:
-        sandbox = Sandbox(folder, edit=edit)
+        sandbox = Sandbox(folder, edits=[edit])
         sandbox.run(UNSIGNED, {"signal": [0, signal.SIGINT], "sleep": 3})
         try:
             # Bounded: the stand-in sleeps three seconds, and has as long again as a busy Mac may need.
@@ -1635,21 +1664,6 @@ def limit_problems():
     return problems
 
 
-def release_is_not_excused():
-    """For a release, a later version's tag counts as every other, and so does the build number of a tag on the list,
-    wherever it stands: only an old version that is built again without a signature may leave them out. A release cannot be
-    made yet, so the refusal of step 0 is taken away here."""
-    def refused(says, on_main, **tags):
-        return Case("", ["v1.0.0", "version"], 1, says, step=1, look=not_built, on_main=on_main,
-                    tags={"v0.9.0": "earlier", "v1.0.0": "version", **tags}).problems(
-            ("    if not request.unsigned:\n", "    if False:\n"))
-
-    listed = "is not above that of a tag that does not count"
-    return [*refused("a later version than this one has a tag already", None, **{"v1.1.0": "later"}),
-            *[problem for commit in ("later", "version", "beside")
-              for problem in refused(listed, not_counting(ITS_LINE), **{"v10.0.0": commit})]]
-
-
 def interrupted_at_the_end():
     """Ctrl-C right after the last act: the finished folder is there, so nothing may say that there is none."""
     last = "        os.rename(unfinished, finished)\n    except"
@@ -1662,7 +1676,7 @@ def nobody_reads():
     problems = []
     for edit, expected in ((None, True), (("    except BrokenPipeError:\n", "    except ZeroDivisionError:\n"), False)):
         with tempfile.TemporaryDirectory() as folder:
-            sandbox = Sandbox(folder, edit=edit)
+            sandbox = Sandbox(folder, edits=[edit] if edit else [])
             reads, writes = os.pipe()
             os.close(reads)
             code, _, err = sandbox.run(UNSIGNED, {}, out=writes)
@@ -1702,7 +1716,6 @@ def main():
     cases = [*script_cases(), *good_cases(), *source_cases(), *tool_cases(), *build_cases()]
     work = [(case.name, case.problems) for case in cases]
     work += [("as root", as_root), ("a tool that never comes back", limit_problems),
-             ("a release leaves out no later version", release_is_not_excused),
              ("interrupted right after the last act", interrupted_at_the_end),
              ("nobody reads what it prints", nobody_reads),
              ("the tools are the ones CI uses", pinned_as_in_ci)]

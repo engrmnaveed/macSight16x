@@ -26,11 +26,11 @@ The steps:
                 every other tag that begins with a v, and such a tag that names no version; a version in which more than
                 project.yml's two numbers, the change log and the list named below has changed since its last candidate;
                 a change log with no text for the version; and an app with no address or no key for its updates. A tag
-                that main lists in Config/tags-that-do-not-count.txt has no version here, and each time that is said; its
-                build number counts as every other does. One that is listed there is not built, and one with a published
-                release must not be listed. For a commit without a tag, the questions about a tag, the change log and the
-                updates are not asked. It also refuses to go on when it is not, byte for byte, that commit's own copy of
-                this script;
+                that main lists in Config/tags-that-do-not-count.txt has no version here, and each time that is said; for a
+                release its build number counts as every other does. One that is listed there is not built, and one with a
+                published release must not be listed. For a commit without a tag, the questions about a tag, the change
+                log and the updates are not asked. It also refuses to go on when it is not, byte for byte, that commit's
+                own copy of this script;
   2. the tools  refuses another Xcode than the one CI builds with. Fetches XcodeGen from the address CI fetches it from,
                 refuses it unless it has the same SHA-256, and runs that copy. Fetches each library that comes built, by
                 the address and the SHA-256 in the manifest that names it, and unpacks it to compare with;
@@ -54,8 +54,8 @@ What the pinned archives hold is digested as they are unpacked, before anything 
 code that runs in the build could change a copy on the disk.
 
 One exception, for building an old version again without a signature: a later version's tag on a later commit of main is
-left out of that comparison, and so is the build number of a listed tag on this commit or a later one. The script says so.
-For a release there is none.
+left out of that comparison, and so is the build number of every listed tag. The script says so. For a release there is
+none.
 
 Every folder it builds in is new. One thing that Xcode keeps lies in none of them: what it has read out of the packages'
 manifests, in a cache in the home folder of the account. Xcode goes by an entry there only for a manifest at the very
@@ -148,8 +148,9 @@ RELEASES = "https://api.github.com/repos/engrmnaveed/macSight16x/releases?per_pa
 RELEASE_PAGES = 10
 IN_THE_WAY = "The tag in the way is {}, written as " + NOT_COUNTED_PLACE + " writes it"
 MISTAKEN = IN_THE_WAY + ". If it was pushed by mistake, docs/engineering/releasing.md says what to do"
-# The tags that an unsigned build of an old version is not held to.
-ON_A_LATER_COMMIT = "those on this commit or a later one, where a release is refused"
+# The tags that an unsigned build is not held to, as an old version is built again after them.
+ON_A_LATER_COMMIT = "those of later versions on later commits, where a release is refused"
+ON_THE_LIST = "those on the list that are not below it, where a release is refused"
 # The tools a release is built with: the ones CI uses, set in .github/workflows/ci.yml. Scripts/test-make-release holds
 # the two files to each other. The build of Xcode is the one GitHub names for its image.
 XCODE_VERSION = "27.3"
@@ -643,14 +644,14 @@ def refuse_out_of_order(request, commit, number, tags, left_out, checkout):
     Updates go by the build number alone. So whoever has an app with a higher one is never offered this one, and whoever
     has a later version with a lower one would be offered this older one.
 
-    A tag that does not count has no version, and has a build number all the same: whether an app was made from it cannot be
-    known here, since a release that was deleted is not seen, and another number costs nothing. One whose number cannot be
-    read stops nothing, for its tag stays where it is, and no later version could be built.
+    A tag that does not count has no version, and for a release it has a build number all the same: whether an app was made
+    from it cannot be known here, since a release that was deleted is not seen, and another number costs nothing. One whose
+    number cannot be read stops nothing, for its tag stays where it is, and no later version could be built.
 
     When an old version is built again without a signature, a later version is left out, and only if its commit is a later
-    one of main too: a candidate on a later commit than its own version's is not. So is the number of a tag that does not
-    count, on this commit or on any that comes after it. Otherwise one mistake would keep everybody from building again
-    what is out already."""
+    one of main too: a candidate on a later commit than its own version's is not. The number of a tag that does not count is
+    only said then, wherever the tag stands. The script of a version that is out cannot be mended any more, and the tag
+    stays. So one mistake would keep everybody from building that version again, for good."""
     but_for = set()
     for tag, points_at in tags.items():
         if tag == request.tag or not tag.startswith("v"):
@@ -678,18 +679,19 @@ def refuse_out_of_order(request, commit, number, tags, left_out, checkout):
     for tag, points_at in left_out.items():
         other = checkout.commit_of(points_at)
         its = build_number_at(other, checkout)
-        say("The build number of {} counts all the same: {}.".format(tag, its or "none that this script can read"))
+        say("The build number of {} counts for a release all the same: {}.".format(
+            tag, its or "none that this script can read"))
         if its is None:
             but_for.add("those whose number cannot be read")
         elif int(its) >= int(number):
-            if not (request.unsigned and checkout.is_ancestor(commit, other)):
+            if not request.unsigned:
                 raise Failed("the build number is not above that of a tag that does not count. The list frees the version of "
                              "such a tag and never its build number: whoever has an app with a higher one is never offered "
                              "this one. Raise CURRENT_PROJECT_VERSION in project.yml above it, and make a new tag. "
                              + IN_THE_WAY.format(tag))
-            but_for.add(ON_A_LATER_COMMIT)
+            but_for.add(ON_THE_LIST)
     say("The version is above every other that counts, and the build number above that of every other tag{}: yes".format(
-        ", but for " + " and ".join(sorted(but_for)) if but_for else ""))
+        ", but for " + ", and for ".join(sorted(but_for)) if but_for else ""))
 
 
 def refuse_untried_changes(request, commit, tags, checkout):
