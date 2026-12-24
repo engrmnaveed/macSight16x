@@ -406,6 +406,8 @@ def info_cases():
         case("a key that cannot be printed", "(a name that cannot be printed) is a key", **{"two\nlines": "made up"}),
         Case("no Info.plist", ["info"], "there is no Info.plist", app={"Contents/Info.plist": None}),
         Case("an Info.plist that is none", ["info"], "cannot be read", app={"Contents/Info.plist": "made up"}),
+        Case("an Info.plist in Apple's other form", ["info"], "cannot be read as the text", app={
+            "Contents/Info.plist": plistlib.dumps(plistlib.loads(info()), fmt=plistlib.FMT_BINARY)}),
         Case("an Info.plist with a list in it", ["info"], "not a list of settings", app={
             "Contents/Info.plist": plistlib.dumps(["made up"])}),
         Case("another commit asked for", ["info"], "SightBuildCommit is not", commit="f" * 40),
@@ -763,6 +765,8 @@ def broken():
     return [
         ("keys that nothing sets let through", ("set(info) - set(source.info) - XCODES_KEYS", "set()"),
          "an exception to HTTPS"),
+        ("an Info.plist of either form read", ('app.data("Contents/Info.plist"), fmt=plistlib.FMT_XML)',
+                                               'app.data("Contents/Info.plist"))'), "an Info.plist in Apple's other form"),
         ("values compared without their kind", ("(type(info[key]), info[key]) != (type(value), value)", "info[key] != value"),
          "a number in a no's place"),
         ("the keys of every target taken", ('INFOPLIST_KEY_(\\w+):(.*)$", self.target()', 'INFOPLIST_KEY_(\\w+):(.*)$", self.spec'),

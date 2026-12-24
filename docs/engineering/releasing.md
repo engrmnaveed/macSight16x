@@ -153,7 +153,7 @@ Two different Macs have not been compared yet. Builds on two versions of macOS m
 
 | Question | What gets a no, for example |
 |---|---|
-| Its `Info.plist` says what the source says, and nothing else | Another version, build number, identifier, copyright line or commit; local changes; another icon, or one that is not in the app; a key that neither `App/Info.plist` nor `project.yml` sets, unless it is one Xcode always adds |
+| Its `Info.plist` says what the source says, and nothing else | Another version, build number, identifier, copyright line or commit; local changes; another icon, or one that is not in the app; a file in Apple's binary form, where a key that stands twice is read in two ways; a key that neither `App/Info.plist` nor `project.yml` sets, unless it is one Xcode always adds |
 | Its libraries are, file for file, the ones in the pinned archives | A byte changed, a file more, a file missing |
 | The one other program in it is the app's own, for Apple silicon alone | A second program, whatever its name, place or permissions; a script; a half for Intel; another oldest macOS than the one in `project.yml` |
 | It loads libraries from macOS and from inside the app alone | A folder of the Mac it was built on among the places it looks in, as a Debug build has; a load command that the script does not know, since one can name a library in a new way |
