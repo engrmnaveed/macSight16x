@@ -95,6 +95,8 @@ public final class VitalsWiring {
     /// What keeps the per-process sampler running: each main window's System feed and each Glance feed, while open.
     private var processOwners: Set<Int> = []
     private var processOwnersMade = 0
+    /// What was made here and keeps something of the sampler's hour: each main window's System feed.
+    private var hourHolders = HourHolders()
     private var isStopped = false
 
     /// Makes the wiring: demo mode's when `demo` is given, otherwise live, with sources from `makeLiveSources`, the
@@ -191,11 +193,13 @@ public final class VitalsWiring {
     }
 
     /// Forgets the hour that the sampler holds, and goes on reading (`VitalsSampler.eraseHistory()`); the meter, System
-    /// and Glance let go of what they had of it. It is the other half of an erase of the store, and is called once the
-    /// store has erased, so that a page that then reads both finds neither. In demo mode it does nothing: its hour is
-    /// made up.
+    /// and Glance let go of what they had of it, a System page out of sight too. It is the other half of an erase of
+    /// the store, and is called once the store has erased, so that a page that then reads both finds neither. In demo
+    /// mode it does nothing: its hour is made up.
     public func eraseHour() async {
-        await eraseSampler?()
+        guard let eraseSampler else { return }
+        await eraseSampler()
+        hourHolders.tellErased()
     }
 
     /// System's feed for a main window being made, from this wiring's provider, history and per-process provider. The
@@ -205,7 +209,7 @@ public final class VitalsWiring {
     public func makeSystemFeed(board: AttentionBoard, range: SystemRange) -> SystemFeed {
         let owner = newProcessOwner()
         holdProcesses(for: owner)
-        return SystemFeed(
+        let feed = SystemFeed(
             provider: provider,
             now: now,
             sources: { [weak self] in await self?.sources() ?? [] },
@@ -215,6 +219,8 @@ public final class VitalsWiring {
             range: range,
             onClose: { [weak self] in self?.releaseProcesses(for: owner) }
         )
+        hourHolders.add(feed)
+        return feed
     }
 
     /// Glance's feed, from this wiring's provider and per-process provider, claiming on `board`. The per-process

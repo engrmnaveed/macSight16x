@@ -117,6 +117,26 @@ struct HourErasedTests {
         #expect(SystemFeedStoreTests.usage(world)?.history.points.map(\.time) == since)
     }
 
+    /// The page is in sight again and draws what it kept, as its first new model is still to come: the sampler's table
+    /// is held, which the feed asks for before that.
+    @Test func `a page of System that is coming into sight at the erase draws nothing that it kept`() async {
+        let world = await SystemWorld.make()
+        await world.record(from: -3599)
+        await world.show()
+        world.feed.setPage(nil)
+        await world.provider.hold()
+        world.feed.setPage(.overview)
+        await world.provider.waitUntilHeld()
+        #expect(!Self.points(of: world.overview).isEmpty)
+        _ = await world.provider.eraseHistory()
+        world.feed.hourErased()
+        #expect(Self.points(of: world.overview).isEmpty)
+        await world.provider.release()
+        await world.feed.settle()
+        #expect(world.overview != nil)
+        #expect(Self.points(of: world.overview).isEmpty)
+    }
+
     // MARK: - Glance
 
     /// Glance takes no updates: it reads each second. New readings are in before the next build, so a read from the

@@ -18,7 +18,7 @@ import SightVitals
 /// (`take(_:)`). Moving to the other page starts again for that page, as coming into sight does: the page left builds
 /// nothing more and its model is let go, so coming back to it shows the empty content area until its first new model.
 /// Hidden, it withdraws its claim, stops listening and builds nothing, and keeps the model of the page last seen to
-/// show again; closed (`close()`), it lets go of everything.
+/// show again, unless the hour is erased meanwhile (`hourErased()`); closed (`close()`), it lets go of everything.
 ///
 /// **What it reads when.** The sampler's hour of each of the page's chart lines once when shown and whenever the
 /// charts are due, and what is new at each wakeup in between. The charts (`SystemChart`) are due, and the store asked
@@ -58,7 +58,7 @@ public final class SystemFeed {
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
 
     @ObservationIgnored private var sourceList: Set<MetricSourceID> = []
-    @ObservationIgnored private var wakeups = MeterWakeups(sources: SystemRoute.overview.wakeupSources, available: [])
+    @ObservationIgnored var wakeups = MeterWakeups(sources: SystemRoute.overview.wakeupSources, available: [])
     @ObservationIgnored private var tails = SystemTails()
     @ObservationIgnored let charts = SystemChartKeeper()
     @ObservationIgnored private var snapshot: ProcessSnapshot?
@@ -67,7 +67,7 @@ public final class SystemFeed {
     @ObservationIgnored private var lists: SystemProcessLists?
 
     @ObservationIgnored private var pending: Work = []
-    @ObservationIgnored private var isBeginning = false
+    @ObservationIgnored private(set) var isBeginning = false
     @ObservationIgnored private var isWorking = false
     @ObservationIgnored private var waiters: [(awaitsHistory: Bool, waiter: CheckedContinuation<Void, Never>)] = []
 
@@ -152,11 +152,7 @@ public final class SystemFeed {
     public func close() {
         setPage(nil)
         lastSeen = nil
-        overview = nil
-        cpuDetail = nil
-        tails = SystemTails()
-        snapshot = nil
-        lists = nil
+        letGoOfAll()
         onClose()
     }
 
@@ -252,34 +248,6 @@ public final class SystemFeed {
         }
     }
 
-    /// Takes one update from the sampler: a completed wakeup of the page's sources, a change of what a source it shows
-    /// can tell, or an erase of the hour, asks for a new model.
-    func take(_ update: VitalsUpdate) {
-        guard let shown = page?.sources else { return }
-        if wakeups.take(update) {
-            request(.newReadings)
-            return
-        }
-        switch update {
-        case let .capabilitiesChanged(source, _), let .factsChanged(source):
-            if shown.contains(source) {
-                request(.newReadings)
-            }
-        case let .sampled(sample):
-            // A source on its own rule makes a wakeup only when no source read every second can.
-            if wakeups.expected.isEmpty, shown.contains(sample.source) {
-                request(.newReadings)
-            }
-        case .missed:
-            break
-        case .historyErased:
-            // The hour again, and the charts from nothing, as when the page was first shown: what the store last
-            // answered is from before too.
-            charts.reset()
-            request(.charts)
-        }
-    }
-
     /// Lets go of a page's model, which the window then cannot draw: the person left that page.
     private func letGo(of page: SystemRoute) {
         switch page {
@@ -288,8 +256,17 @@ public final class SystemFeed {
         }
     }
 
+    /// Lets go of both pages' models and of everything read for them.
+    func letGoOfAll() {
+        overview = nil
+        cpuDetail = nil
+        tails = SystemTails()
+        snapshot = nil
+        lists = nil
+    }
+
     /// Asks for a round; refused while the page begins, before the source list is known, as begin asks for the first.
-    private func request(_ work: Work) {
+    func request(_ work: Work) {
         guard page != nil, !isBeginning else { return }
         pending.formUnion(work)
         guard !isWorking else { return }

@@ -1,6 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightVitals
+
 extension SystemFeed {
+    // MARK: - What the sampler tells it
+
+    /// Takes one update from the sampler: a completed wakeup of the page's sources, a change of what a source it shows
+    /// can tell, or an erase of the hour, asks for a new model.
+    func take(_ update: VitalsUpdate) {
+        guard let shown = page?.sources else { return }
+        if wakeups.take(update) {
+            request(.newReadings)
+            return
+        }
+        switch update {
+        case let .capabilitiesChanged(source, _), let .factsChanged(source):
+            if shown.contains(source) {
+                request(.newReadings)
+            }
+        case let .sampled(sample):
+            // A source on its own rule makes a wakeup only when no source read every second can.
+            if wakeups.expected.isEmpty, shown.contains(sample.source) {
+                request(.newReadings)
+            }
+        case .missed:
+            break
+        case .historyErased:
+            hourErased()
+        }
+    }
+
     /// What a round of the feed's work is asked for. Whatever it is, the round makes the lists from a pass that waits.
     struct Work: OptionSet, Sendable {
         let rawValue: Int
@@ -35,5 +64,21 @@ extension SystemFeed {
     /// Whether an answer of the store is awaited.
     var isReadingStore: Bool {
         charts.isReadingStore
+    }
+}
+
+// MARK: - The hour erased
+
+extension SystemFeed: HourHolder {
+    /// Takes that the hour was erased, from the sampler while a page can be seen and from the wiring always. A page
+    /// that shows a model of its own reads the hour again and has its charts from nothing, as when it was first shown:
+    /// what the store last answered is from before too. With no page in sight, or one whose first model is still to
+    /// come, all that was kept to show again goes, as on closing.
+    func hourErased() {
+        charts.reset()
+        if page == nil || isBeginning {
+            letGoOfAll()
+        }
+        request(.charts)
     }
 }
