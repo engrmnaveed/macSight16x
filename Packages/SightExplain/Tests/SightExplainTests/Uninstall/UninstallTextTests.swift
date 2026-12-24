@@ -9,7 +9,7 @@ struct UninstallTextTests {
     @Test func `the row says what goes and what the person decides`() {
         #expect(UninstallText.rowTitle == "Remove \(SightProduct.name) from this Mac")
         #expect(UninstallText.rowCaption == "Removes the app and its settings, and stops it opening at login. You "
-            + "choose whether what Sight recorded on this Mac is deleted too.")
+            + "choose whether what Sight recorded for this account is deleted too.")
         #expect(UninstallText.rowButton == "Uninstall \(SightProduct.name)…")
     }
 

@@ -17,8 +17,8 @@ public enum UninstallProgress: Sendable, Hashable, CaseIterable {
         switch self {
         case .cancellingUpdate:
             String(
-                localized: "Cancelling the update…",
-                comment: "While uninstalling: an app update that was under way is being cancelled."
+                localized: "Canceling the update…",
+                comment: "While uninstalling: an app update that was under way is being canceled."
             )
         case .finishingEarlierDeletion:
             String(

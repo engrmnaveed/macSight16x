@@ -7,8 +7,8 @@ import Testing
 /// The question before an uninstall, word for word: what goes, what the person decides, and what is said first where
 /// the app can't be moved.
 struct UninstallQuestionTests {
-    static let record = "What it recorded is yours to delete or keep: which programs connected where and when, this "
-        + "Mac's vitals, and your answers about programs."
+    static let record = "What it recorded is yours to delete or keep: which apps and agents connected where and when, "
+        + "and this Mac's vitals."
     static let settings = "Its settings are deleted, and it no longer opens at login."
 
     @Test func `the question says what goes, then what is the person's to decide`() {
@@ -44,7 +44,7 @@ struct UninstallQuestionTests {
         #expect(question.title == "Remove Sight's settings from this account?")
         #expect(question.lines == [line, Self.settings, Self.record])
         #expect(question.choices.map(\.label) == [
-            "Remove them, and delete the data", "Remove them, and keep the data", "Cancel",
+            "Remove the settings and delete the data", "Remove the settings and keep the data", "Cancel",
         ])
         #expect(question.choices[1].consequence == "It stays in your Library folder, and Sight finds it if you open it "
             + "again. Until then nothing in it is deleted, however old it gets.")

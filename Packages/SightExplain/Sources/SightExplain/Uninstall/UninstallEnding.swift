@@ -18,6 +18,11 @@ public enum UninstallEnding: Sendable, Hashable {
     /// Sight did not stop in time, so nothing was removed. `loginItemLeftOff` when opening at login had been on and
     /// could not be turned on again.
     case didNotStop(loginItemLeftOff: Bool)
+    /// The data was to be kept, and as Sight stopped, something in it was still to be cleared. Nothing was removed, and
+    /// the next start clears it. `loginItemLeftOff` as above.
+    case deletionStillOwed(loginItemLeftOff: Bool)
+    /// A second copy of Sight was opened while this one stopped. Nothing was removed. `loginItemLeftOff` as above.
+    case anotherCopyOpened(loginItemLeftOff: Bool)
     /// Some of what Sight recorded could not be deleted, so the app and its settings stay. `loginItemLeftOff` when
     /// opening at login had been on: the uninstall had turned it off by then.
     case recordLeft(loginItemLeftOff: Bool)
@@ -36,7 +41,7 @@ public enum UninstallEnding: Sendable, Hashable {
 
     /// Where what Sight recorded is after an uninstall that finished.
     public enum Record: Sendable, Hashable, CaseIterable {
-        /// Deleted, with its folder.
+        /// Deleted, with its folder, or with nothing left in it where the folder itself could not be removed.
         case deleted
         /// Deleted. Its folder stays, for it holds files that Sight did not make.
         case deletedButNotFolder
@@ -48,7 +53,7 @@ public enum UninstallEnding: Sendable, Hashable {
     public var hasStopped: Bool {
         switch self {
         case .updateUnderWay, .anotherCopyOpen, .earlierDeletionUnfinished, .recordNotOpen, .loginItemStillOn: false
-        case .didNotStop, .recordLeft, .finished: true
+        case .didNotStop, .deletionStillOwed, .anotherCopyOpened, .recordLeft, .finished: true
         }
     }
 }
