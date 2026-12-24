@@ -25,9 +25,11 @@ The steps:
                 name the version in that commit's project.yml; a version or a build number that is not above those of
                 every other tag that begins with a v, and such a tag that names no version; a version in which more than
                 project.yml's two numbers and the change log have changed since its last candidate; a change log with no
-                text for the version; and an app with no address or no key for its updates. For a commit without a tag,
-                the questions about a tag, the change log and the updates are not asked. It also refuses to go on when it
-                is not, byte for byte, that commit's own copy of this script;
+                text for the version; and an app with no address or no key for its updates. A tag that main lists in
+                Config/tags-that-do-not-count.txt is left out of all this, and each time that is said; one that is listed
+                there is not built, and one with a published release must not be listed. For a commit without a tag, the
+                questions about a tag, the change log and the updates are not asked. It also refuses to go on when it is
+                not, byte for byte, that commit's own copy of this script;
   2. the tools  refuses another Xcode than the one CI builds with. Fetches XcodeGen from the address CI fetches it from,
                 refuses it unless it has the same SHA-256, and runs that copy. Fetches each library that comes built, by
                 the address and the SHA-256 in the manifest that names it, and unpacks it to compare with;
@@ -64,8 +66,10 @@ final name, unsigned-v1.0.0, is the last act, once all it holds is on the disk. 
 there, and never mends one and goes on: after a refusal, the next run begins at step 1.
 
 What it prints. Fixed lines of its own, each a yes, and on a refusal one sentence that says at which step, what was
-expected and what to do. It never prints a word that a tool said, or a path outside the repository. What the tools said
-is in the work folder's log.txt, which only its owner can open, and which names folders of this Mac.
+expected and what to do. It never prints a word that a tool said, or a path outside the repository. Two kinds of words
+that are printed come from the project's own files: a line of the list of the app's files, and what main says of a tag
+that does not count, in plain characters. What the tools said is in the work folder's log.txt, which only its owner can
+open, and which names folders of this Mac.
 
 What a tool is given. An environment that starts empty and is made here (tool_environment), with nothing of the caller's
 but four names that say who and where they are. No other is left out by its name, so none can be forgotten. It matters
@@ -104,6 +108,7 @@ import binascii
 import contextlib
 import fcntl
 import hashlib
+import json
 import math
 import os
 import plistlib
@@ -128,6 +133,16 @@ OUTPUT_PLACE = ".build/releases"
 # The project's public address, and main as a clone of it has it.
 REPOSITORY = "https://github.com/engrmnaveed/macSight16x.git"
 MAIN = "refs/remotes/origin/main"
+# The tags that do not count, a file on main. A line of it is a tag, a day and a reason; the characters left out here are
+# the ones that git allows in no tag. The scripts of versions that are out go on reading that file, so neither its place
+# nor the way a line is written may change.
+NOT_COUNTED_PLACE = "Config/tags-that-do-not-count.txt"
+NOT_COUNTED = re.compile(r"(v[^ ~^:?*\[\\]*) +([0-9]{4}-[0-9]{2}-[0-9]{2}) +([^ ].*)")
+# Where GitHub lists the releases that are published, to everybody and without an account: a hundred to a page, and never
+# more than a thousand.
+RELEASES = "https://api.github.com/repos/engrmnaveed/macSight16x/releases?per_page=100&page="
+RELEASE_PAGES = 10
+MISTAKEN = "If that tag was pushed by mistake, docs/engineering/releasing.md says what to do"
 # The tools a release is built with: the ones CI uses, set in .github/workflows/ci.yml. Scripts/test-make-release holds
 # the two files to each other. The build of Xcode is the one GitHub names for its image.
 XCODE_VERSION = "27.3"
@@ -140,6 +155,9 @@ SYSTEM = "/usr/bin/"
 GIT, CURL, UNZIP, XCODEBUILD, SWIFT, SW_VERS = (
     SYSTEM + name for name in ("git", "curl", "unzip", "xcodebuild", "swift", "sw_vers"))
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+# -q first, so that curl does not read the caller's own settings.
+GET = (CURL, "-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https",
+       "--retry", "3")
 # The project XcodeGen writes into the checkout: the one thing there that is not the commit's and that the script allows.
 PROJECT = "Sight.xcodeproj"
 # What the app of a version's tag is built with, and no other: the switch in project.yml that gives App/Info.plist the
@@ -515,46 +533,115 @@ def refuse_another_script(root, checkout):
     say("This script is that commit's own: yes")
 
 
-def refuse_out_of_order(request, commit, number, checkout):
+def tags_that_do_not_count(checkout):
+    """The tags that do not count, each with its day and its reason. Read from main as it is now and not from the commit to
+    build: a tag may have been pushed by mistake after that commit, and it must not stop anybody from building it."""
+    text = checkout.file_at(MAIN, NOT_COUNTED_PLACE)
+    if text is None:
+        raise Failed("main has no {}, so nobody can say which tags count".format(NOT_COUNTED_PLACE))
+    listed = {}
+    for line in text.split("\n"):
+        if not line or line.startswith("#"):
+            continue
+        found = NOT_COUNTED.fullmatch(line) if line.isprintable() else None
+        if not found or not is_a_day(found.group(2)) or found.group(1) in listed:
+            raise Failed("{} on main has a line that cannot be read, or one tag twice. The file says how a line is "
+                         "written. Mend it with a new pull request".format(NOT_COUNTED_PLACE))
+        listed[found.group(1)] = found.group(2), found.group(3)
+    return listed
+
+
+def is_a_day(text):
+    try:
+        return bool(time.strptime(text, "%Y-%m-%d"))
+    except ValueError:
+        return False
+
+
+def published_tags(tools):
+    """The tags of the releases that GitHub shows to everybody, candidates among them. No answer, or one that is not a list
+    of releases, is a refusal: it must not pass for a list that a tag is not on. A page may hold fewer than it could, since
+    a draft is not shown, so only an empty one is the end."""
+    tags = set()
+    for page in range(1, RELEASE_PAGES + 1):
+        said = tools.expect([*GET, RELEASES + str(page)], "GitHub could not be asked whether a tag that does not count has "
+                            "a published release. Look at the internet connection and try again")
+        try:
+            releases = json.loads(said)
+        except ValueError:
+            releases = None
+        if not isinstance(releases, list) or not all(
+                isinstance(release, dict) and isinstance(release.get("tag_name"), str) for release in releases):
+            raise Failed("what GitHub answered about the published versions is not a list of releases. Try again later")
+        if not releases:
+            return tags
+        tags.update(release["tag_name"] for release in releases)
+    raise Failed("there are more releases than GitHub lists, so nobody can say whether a tag that does not count has one")
+
+
+def tags_that_count(request, checkout):
+    """Every tag but the ones that main lists as not counting. Each of those that is there is said, with its day and its
+    reason. None of them is built, and none is left out that has a published release: people may have that version."""
+    listed = tags_that_do_not_count(checkout)
+    if request.tag in listed:
+        raise Failed("this tag is on the list of those that do not count, {} on main, so nothing is built from it. Give "
+                     "the version another number and a new tag".format(NOT_COUNTED_PLACE))
+    tags = checkout.tags()
+    left_out = [tag for tag in tags if tag in listed]
+    if left_out and not published_tags(checkout.tools).isdisjoint(left_out):
+        raise Failed("a tag on the list of those that do not count has a published release. People may have that version, "
+                     "so its tag counts. Take it off the list, {} on main, and give the next version a number above "
+                     "it".format(NOT_COUNTED_PLACE))
+    for tag in left_out:
+        # These words are not the script's own but main's, reviewed there. In plain characters, whatever they hold.
+        its = "{} ({}: {})".format(tag, *listed[tag]).encode("ascii", "backslashreplace").decode("ascii")
+        say("Left out, since main lists it as a tag that does not count: " + its)
+    return [tag for tag in tags if tag not in listed]
+
+
+def refuse_out_of_order(request, commit, number, tags, checkout):
     """Refuses a version, or a build number, that is not above those of every other tag that begins with a v, wherever its
-    commit stands. Updates go by the build number alone. So whoever has an app with a higher one is never offered this
-    one, and whoever has a later version with a lower one would be offered this older one. When an old version is built
-    again without a signature, a later version is left out, and only if its commit is a later one of main too: a candidate
-    on a later commit than its own version's is not."""
+    commit stands. `tags` are the ones that count. Updates go by the build number alone. So whoever has an app with a
+    higher one is never offered this one, and whoever has a later version with a lower one would be offered this older one.
+    When an old version is built again without a signature, a later version is left out, and only if its commit is a later
+    one of main too: a candidate on a later commit than its own version's is not."""
     left_out = False
-    for tag in checkout.tags():
+    for tag in tags:
         if tag == request.tag or not tag.startswith("v"):
             continue
         other = checkout.commit_of("refs/tags/" + tag)
         place = place_of(tag)
         if place is None:
             raise Failed("a tag that begins with a v names no version: it is written neither as v1.0.0 nor as v1.0.0-rc.1. "
-                         "Nobody can say what comes before what while it is there. Such a tag needs another name")
+                         "Nobody can say what comes before what while it counts. " + MISTAKEN)
         if place > place_of(request.tag):
             if request.unsigned and other not in (None, commit) and checkout.is_ancestor(commit, other) \
                     and checkout.is_ancestor(other, MAIN):
                 left_out = True
                 continue
             raise Failed("a later version than this one has a tag already. Updates go by the build number, so whoever has "
-                         "the later version would be offered this older one. Give this one a version above every other")
+                         "the later version would be offered this older one. Give this one a version above every other. "
+                         + MISTAKEN)
         spec = checkout.file_at(other, "project.yml") if other else None
         its = shaped(setting(spec, "CURRENT_PROJECT_VERSION"), BUILD_NUMBER)
         if its is None:
-            raise Failed("the build number of another version's tag could not be read. Look at where that tag points")
+            raise Failed("the build number of another version's tag could not be read. Look at where that tag points. "
+                         + MISTAKEN)
         if int(its) >= int(number):
             raise Failed("the build number is not above that of every other version's tag. Raise CURRENT_PROJECT_VERSION in "
                          "project.yml and make a new tag: updates go by this number")
-    say("The version and the build number are above those of every {}: yes".format(
-        "other version but the later ones" if left_out else "other version"))
+    say("The version and the build number are above those of every other version that counts{}: yes".format(
+        ", but for the later ones" if left_out else ""))
 
 
-def refuse_untried_changes(request, commit, checkout):
+def refuse_untried_changes(request, commit, tags, checkout):
     """Refuses a version that is not its last candidate but for the two numbers in project.yml and the change log: what
-    people tried would not be what goes out. A candidate is not asked, and a version without one is said to have none."""
+    people tried would not be what goes out. `tags` are the ones that count. A candidate is not asked, and a version without
+    one is said to have none."""
     numbers, candidate = place_of(request.tag)
     if candidate != math.inf:
         return
-    places = [(place_of(tag), tag) for tag in checkout.tags() if place_of(tag)]
+    places = [(place_of(tag), tag) for tag in tags if place_of(tag)]
     tried = [(place, tag) for place, tag in places if place[0] == numbers and place[1] != math.inf]
     if not tried:
         say("No candidate of this version was tagged before it.")
@@ -598,8 +685,9 @@ def the_source(request, root, checkout):
             raise Failed("the tag does not name the version in project.yml. One of the two is wrong: mend it with a new "
                          "pull request and a new tag")
         say("The tag names the version in project.yml: yes")
-        refuse_out_of_order(request, commit, number, checkout)
-        refuse_untried_changes(request, commit, checkout)
+        tags = tags_that_count(request, checkout)
+        refuse_out_of_order(request, commit, number, tags, checkout)
+        refuse_untried_changes(request, commit, tags, checkout)
         if not changes_text(checkout.read("CHANGELOG.md"), version):
             raise Failed("CHANGELOG.md has no text for this version. Write what a person will notice under a heading with "
                          "its number")
@@ -642,10 +730,8 @@ def the_tools(work, tools):
 
 def fetch(what, address, sha256, archive, folder, tools):
     """Fetches an archive, and unpacks it only when it has the SHA-256 it is pinned by. Gives what was unpacked."""
-    # -q first, so that curl does not read the caller's own settings.
-    tools.expect([CURL, "-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir",
-                  "=https", "--retry", "3", "--output", archive, address],
-                 what + " could not be fetched. Look at the internet connection and try again", minutes=DOWNLOAD)
+    tools.expect([*GET, "--output", archive, address], what + " could not be fetched. Look at the internet connection and "
+                 "try again", minutes=DOWNLOAD)
     if digest_of(archive) != sha256:
         raise Failed(what + " is not the one that is pinned: the SHA-256 of what was fetched is another. Do not use it, "
                      "and say so in an issue")
