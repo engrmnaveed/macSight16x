@@ -114,6 +114,27 @@ struct MeterAgentsTests {
         #expect(display.shown.map(\.label) == ["16x Sight, demo mode, 2 agents and 1 bot running"])
     }
 
+    /// The label says what the meter shows. The count goes on being taken, so the row comes back with the one of now.
+    @Test func `with the agents' row off the label counts none, and with it on again it counts them`() {
+        let (presenter, display) = Self.presenter()
+        presenter.present(Self.readings(agents: Self.running(2)))
+        presenter.setRows([.cpu, .memory, .network])
+        for (second, agents) in [Self.running(3), .unknown(.notReported), Self.running(1, bots: 1)].enumerated() {
+            presenter.present(Self.readings(at: Fix.at(second + 1), agents: agents))
+        }
+        #expect(display.shown.map(\.label) == ["16x Sight, 2 agents running", "16x Sight, vitals only"])
+        presenter.setRows([.agents, .cpu, .memory, .network])
+        #expect(display.shown.last?.label == "16x Sight, 1 agent and 1 bot running")
+        #expect(display.shown.last?.image.picture.rows.first == 2)
+    }
+
+    @Test func `with the agents' row off from the start the label never counts one`() {
+        let (presenter, display) = Self.presenter(isDemo: true)
+        presenter.setRows([.memory])
+        presenter.present(Self.readings(agents: Self.running(2)))
+        #expect(display.shown.map(\.label) == ["16x Sight, demo mode"])
+    }
+
     // MARK: - The feed
 
     /// Lets the tasks the main actor has waiting run until `isDone`, or gives up.

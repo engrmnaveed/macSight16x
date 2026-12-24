@@ -5,6 +5,13 @@ import SightCore
 @testable import SightPresentation
 import SightUI
 
+extension MeterQuantizer {
+    /// The picture of every row for a set of readings, as the meter shows it until a person turns a row off.
+    mutating func picture(for readings: MeterReadings) -> MeterPicture {
+        MeterPicture(levels(for: readings), showing: MeterRow.allCases)
+    }
+}
+
 /// Readings as the meter receives them, made up for the tests: one point a second, each the newest of its metric.
 enum Meter {
     /// A whole minute, so a test can say which minute a read falls in.

@@ -7,16 +7,27 @@ import Testing
 /// The menu bar meter's pixels (spike S5 §1, §6): every picture drawn at 1× and 2×, standard and Increase Contrast,
 /// compared pixel by pixel with a grid built from the rules, not from the drawing code.
 struct MeterGlyphTests {
-    /// Every picture the four rows can make: five levels each, 625 in all.
-    static let everyPicture: [MeterPicture] = MeterPicture.levels.flatMap { cpu in
+    /// Every picture one, two, three and four rows can make: five levels each, 780 in all.
+    static let everyPicture: [MeterPicture] = (1 ... 4).flatMap { count in
+        everyLevels.filter { levels in MeterRow.allCases.dropFirst(count).allSatisfy { levels[$0] == 0 } }
+            .map { MeterPicture($0, showing: Array(MeterRow.allCases.prefix(count))) }
+    }
+
+    /// Every level of every row, 625 in all.
+    private static let everyLevels: [MeterLevels] = MeterPicture.levels.flatMap { cpu in
         MeterPicture.levels.flatMap { memory in
             MeterPicture.levels.flatMap { network in
-                MeterPicture.levels.map { MeterPicture(cpu: cpu, memory: memory, network: network, agents: $0) }
+                MeterPicture.levels.map { MeterLevels(cpu: cpu, memory: memory, network: network, agents: $0) }
             }
         }
     }
 
-    /// The device pixels each cell column (and row) covers, counted from the left (and the top), at each scale.
+    /// How far down the first row starts, in points, by how many rows are shown: each row that is off leaves 4 free,
+    /// half of them above, so the others stand in the middle.
+    static let pointsAbove = [4: 0, 3: 2, 2: 4, 1: 6]
+
+    /// The device pixels each cell column (and each of four rows) covers, counted from the left (and the top), at each
+    /// scale.
     ///
     /// The rules, written out: cells of 3 pt with 1 pt gaps, the inset on the pixel grid, 0 at 1× and one pixel at
     /// 2× (S5 §8, ask 1).
@@ -41,9 +52,9 @@ struct MeterGlyphTests {
         #expect(cells * parts.cell + (cells - 1) * parts.gap + 2 * parts.inset == SightSize.sizeBarGlyph)
     }
 
-    @Test func `there are 625 pictures, all different`() {
-        #expect(Self.everyPicture.count == 625)
-        #expect(Set(Self.everyPicture).count == 625)
+    @Test func `there are 780 pictures, all different`() {
+        #expect(Self.everyPicture.count == 780)
+        #expect(Set(Self.everyPicture).count == 780)
     }
 
     @Test(arguments: [1, 2], [false, true])
@@ -54,7 +65,7 @@ struct MeterGlyphTests {
             let expected = try Self.expected(picture, scale: scale, increasedContrast: increasedContrast)
             guard drawn != expected else { continue }
             mismatches += 1
-            // Name only the first few pictures that differ, so one broken rule does not print 625 failures.
+            // Name only the first few pictures that differ, so one broken rule does not print 780 failures.
             if mismatches <= 3 {
                 Issue.record("""
                 \(picture.rows) at \(scale)×, Increase Contrast \(increasedContrast), drew:
@@ -64,7 +75,7 @@ struct MeterGlyphTests {
                 """)
             }
         }
-        #expect(mismatches == 0, "\(mismatches) of 625 pictures differ from the rules")
+        #expect(mismatches == 0, "\(mismatches) of 780 pictures differ from the rules")
     }
 
     /// At 1× a cell is three pixels; a half-pixel edge would turn each into a grey smear over four (S5 §3.2).
@@ -119,6 +130,30 @@ struct MeterGlyphTests {
         ###.###.###.+++.
         ###.###.###.+++.
         ###.###.###.+++.
+        ................
+        """)
+    }
+
+    /// E2: a row that is off is gone, and the others keep their size and stand in the middle.
+    @Test func `the calm meter with memory off and the network first, at 1×`() throws {
+        let calm = MeterLevels(cpu: 1, memory: 2, network: 2, agents: 0)
+        let picture = MeterPicture(calm, showing: [.network, .cpu, .agents])
+        #expect(try Self.art(Self.alphas(of: picture, scale: 1, increasedContrast: false)) == """
+        ................
+        ................
+        ###.###.+++.+++.
+        ###.###.+++.+++.
+        ###.###.+++.+++.
+        ................
+        ###.+++.+++.+++.
+        ###.+++.+++.+++.
+        ###.+++.+++.+++.
+        ................
+        +++.+++.+++.+++.
+        +++.+++.+++.+++.
+        +++.+++.+++.+++.
+        ................
+        ................
         ................
         """)
     }
@@ -221,11 +256,13 @@ struct MeterGlyphTests {
     /// The alpha every pixel should have: lit, unlit or clear, from the cells' pixel ranges.
     static func expected(_ picture: MeterPicture, scale: Int, increasedContrast: Bool) throws -> [[UInt8]] {
         let ranges = try #require(cellPixels[scale])
+        let above = try #require(pointsAbove[picture.rows.count]) * scale
         let side = Int(SightSize.sizeBarGlyph) * scale
         let unlit = unlit(increasedContrast: increasedContrast)
         return (0 ..< side).map { top in
             (0 ..< side).map { left in
-                guard let row = ranges.firstIndex(where: { $0.contains(top) }),
+                guard let row = ranges.firstIndex(where: { $0.contains(top - above) }),
+                      picture.rows.indices.contains(row),
                       let column = ranges.firstIndex(where: { $0.contains(left) })
                 else { return 0 }
                 return column < picture.rows[row] ? lit : unlit
