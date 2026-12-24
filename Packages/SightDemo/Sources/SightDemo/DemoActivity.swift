@@ -44,6 +44,11 @@ public struct DemoActivity: Sendable {
     /// What watched the day's connections: what the inputs hold of them, and what a page may say of the day.
     public let observer: DemoObserver
 
+    /// Whether the day's connections are only those of the person's own processes, which is as its observer sees.
+    public var isOwnProcessesOnly: Bool {
+        observer.capabilities.scope == .sameUser
+    }
+
     /// Each change of the connection stream as an input, at the time the stream reported it, in the stream's order.
     private let changes: [Timed<BurstGrouper.Input>]
 

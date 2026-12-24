@@ -69,7 +69,7 @@ private struct NetworkCentered: View {
             DayNotes(notes: notes, isCentered: true)
                 .frame(maxWidth: NetworkLayout.stateTextWidth)
             if let covers {
-                NetworkCovers(scope: covers)
+                DayCovers(scope: covers)
             }
         }
         .padding(SightSpacing.space8)

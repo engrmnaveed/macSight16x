@@ -154,11 +154,8 @@ actor ActivityWording {
     func read(through moment: Date, depth: Depth, isOffline: Bool = false) -> Read {
         let day = group(source.inputs(moment))
         let bursts = day.bursts
-        let watermark = watermark ?? Watermark(
-            connections: .unknown(.notReported),
-            processes: .unknown(.notReported),
-            now: moment
-        )
+        let watermark = watermark
+            ?? Watermark(connections: .unknown(.notReported), processes: .unknown(.notReported), now: moment)
         let words = Words(watermark: watermark, depth: depth, verb: day.coverage.verb)
         var lines: [ActivityLine] = []
         var rows: [ActivityTableRow] = []
@@ -203,6 +200,7 @@ actor ActivityWording {
             depth: depth,
             gaps: gapLines(day.gaps, through: moment),
             notes: depth == .glance ? day.coverage.notes(of: bursts, context: context) : [],
+            covers: depth == .glance && source.isOwnProcessesOnly ? .yourProcesses : nil,
             mayHaveMissed: day.mayHaveMissed(by: moment),
             isOffline: isOffline
         )

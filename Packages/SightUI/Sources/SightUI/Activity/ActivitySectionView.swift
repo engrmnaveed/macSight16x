@@ -7,8 +7,8 @@ import SwiftUI
 /// Unavailable banner while Sight has no source of connections; otherwise the Offline banner while the Mac has no
 /// network path, the chips, and under them skeleton rows until the feed's first page, "Nothing yet." for an empty
 /// timeline at 1× or the table at 4× (B4). At 16×, which a later piece builds (P9) and Activity does not offer yet, it
-/// is the empty content area. What the page says once of what Sight may have missed stands under the chips, whatever
-/// is under it.
+/// is the empty content area. What the page says once of what Sight may have missed, and of whose processes it saw,
+/// stands under the chips, whatever is under it.
 ///
 /// While it is given `onRefresh`, which the app passes only while Activity can be seen, it asks the feed for a newer
 /// page once a minute, so the times and the lines that read against the time ("is talking to", "was last seen")
@@ -59,7 +59,7 @@ public struct ActivitySectionView: View {
                     }
                     ActivityChips(selection: $filter, counts: counts)
                     if case let .timeline(timeline) = page, timeline.depth == depth {
-                        DayNotes(notes: timeline.notes)
+                        ActivityDayWords(timeline: timeline)
                     }
                 }
                 .padding(ActivityLayout.aboveChips)
@@ -98,6 +98,23 @@ public struct ActivitySectionView: View {
             return timeline.counts
         }
         return nil
+    }
+}
+
+/// What the page says once of the whole day, over its lines: what Sight may have missed, then whose processes it saw.
+/// Without either it is nothing at all, and takes no room.
+struct ActivityDayWords: View {
+    let timeline: ActivityTimeline
+
+    var body: some View {
+        if !timeline.notes.isEmpty || timeline.covers != nil {
+            VStack(alignment: .leading, spacing: SightSpacing.space2) {
+                DayNotes(notes: timeline.notes)
+                if let covers = timeline.covers {
+                    DayCovers(scope: covers)
+                }
+            }
+        }
     }
 }
 

@@ -26,6 +26,10 @@ public struct ActivityTimeline: Sendable, Hashable {
     /// sentences. Given at 1× alone (views.md §13.8).
     public let notes: [String]
 
+    /// Whose processes the lines are of, where the source sees some and not others, and otherwise `nil`. Given at 1×
+    /// alone, as the notes are.
+    public let covers: ProcessList.Scope?
+
     /// Whether something can have happened that day and be missing from the lines: any of it was seen only at looks,
     /// or a gap in what Sight saw has begun, whether or not it has its line yet. Given at every depth. Such a day is
     /// never said to be told whole ("That's everything so far today.", `ActivityState.isComplete`).
@@ -45,6 +49,7 @@ public struct ActivityTimeline: Sendable, Hashable {
         depth: Depth,
         gaps: [ActivityGapLine] = [],
         notes: [String] = [],
+        covers: ProcessList.Scope? = nil,
         mayHaveMissed: Bool = false,
         isOffline: Bool = false
     ) {
@@ -52,6 +57,7 @@ public struct ActivityTimeline: Sendable, Hashable {
         self.rows = rows
         self.gaps = gaps
         self.notes = notes
+        self.covers = covers
         self.mayHaveMissed = mayHaveMissed
         self.now = now
         self.depth = depth

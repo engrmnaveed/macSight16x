@@ -166,7 +166,9 @@ import SwiftUI
             notes: [
                 "Sight looks every 5 seconds, so short connections can be missed.",
                 "Sight can't see lookups on this Mac, so it has no names for these addresses.",
-            ]
+            ],
+            covers: .yourProcesses,
+            mayHaveMissed: true
         )
     }
 
