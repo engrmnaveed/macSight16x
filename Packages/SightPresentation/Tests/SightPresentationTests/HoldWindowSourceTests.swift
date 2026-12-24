@@ -19,7 +19,7 @@ struct HoldWindowSourceTests {
     }
 
     /// The lines of code of a source of the app's.
-    private static func code(_ file: String) throws -> [String] {
+    static func code(_ file: String) throws -> [String] {
         try lines(String(contentsOf: ActivityDemoTests.root.appending(path: "App/\(file)"), encoding: .utf8))
     }
 
@@ -121,8 +121,8 @@ extension HoldWindowSourceTests {
     }
 
     static let wirings = [
-        begins, content, voice, reports, coming, visibility, delegate, second, drawing, events, clicks, turnEnds, stops,
-        level, place, changes, activation, glance, under,
+        begins, demo, content, voice, reports, coming, visibility, delegate, second, drawing, events, clicks, turnEnds,
+        stops, level, place, changes, activation, glance, under,
     ]
 
     // MARK: What it shows and says
