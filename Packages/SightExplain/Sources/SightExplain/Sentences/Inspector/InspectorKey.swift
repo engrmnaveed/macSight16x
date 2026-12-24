@@ -48,7 +48,7 @@ enum InspectorKey: WordsKey {
     case nameHidden
     /// "Sight couldn't see which site this connection goes to. It can only show the address." (copy guide §5).
     case nameHiddenWhy
-    /// "Names are not available until network visibility is turned on." (copy guide §5).
+    /// "Sight can't see lookups on this Mac, so it has no name for this address." (copy guide §5).
     case namesNotCoveredWhy
     /// "Name not shown", the host of another account's connection. Proposal (`../decisions.md` #62 a).
     case notShown
@@ -161,8 +161,8 @@ enum InspectorKey: WordsKey {
             )
         case .namesNotCoveredWhy:
             LocalizedStringResource(
-                "Names are not available until network visibility is turned on.",
-                comment: "Inspector (16×), under 'Not named yet'; and over a day's destinations that are all addresses."
+                "Sight can't see lookups on this Mac, so it has no name for this address.",
+                comment: "Inspector (16×), under 'Not named yet'; and over a day's destinations when there is one."
             )
         case .notShown:
             LocalizedStringResource("Name not shown", comment: "Inspector (16×), Host of another account's connection.")

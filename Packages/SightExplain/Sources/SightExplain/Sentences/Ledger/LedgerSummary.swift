@@ -17,7 +17,9 @@ import SightCore
 ///   #62 a). This Mac talked to those too, so on a day with any the sentence says what Sight saw, and a line says that
 ///   they are not in it. It names browsers only for a program Sight knows to be one.
 /// - "Services" is the guide's word for every place counted. Where each one is an address with no name, they are
-///   called addresses, since one service can be many of them.
+///   called addresses, since one service can be many of them. On a day whose source has no names at all
+///   (`LedgerCoverage.hasNoNames`) this Mac's own ports are not counted: it is a day of addresses, and none of them is
+///   one this Mac talked to (the lead's ruling R2 on M2-13).
 public struct LedgerSummary: Sendable, Hashable {
     /// The first sentence, or `nil` when there is nothing to count and Sight cannot say that there was nothing: the
     /// page then says its state (F4, "Connections aren't visible yet."), or shows the rows it has alone.
@@ -58,7 +60,7 @@ public struct LedgerSummary: Sendable, Hashable {
         self.init(
             headline: headline,
             stopped: nil,
-            notes: LedgerNotes.lines(day, isSampled: source == .sampled, erased: erased, context),
+            notes: LedgerNotes.lines(day, counting: 0, isSampled: source == .sampled, erased: erased, context),
             closing: isWhole ? .destinationsAppear : nil
         )
     }
@@ -70,7 +72,7 @@ public struct LedgerSummary: Sendable, Hashable {
         self.init(
             headline: counted.headline(isWhole: isWhole, since: erased, context.formatter),
             stopped: counted.stoppedSentence(context.formatter),
-            notes: LedgerNotes.lines(day, isSampled: false, erased: erased, context),
+            notes: LedgerNotes.lines(day, counting: counted.places, isSampled: false, erased: erased, context),
             closing: isWhole && counted.places == 1 ? .moreAppear : nil
         )
     }
@@ -83,7 +85,8 @@ public struct LedgerSummary: Sendable, Hashable {
     }
 }
 
-/// What a day's sentences count: the places of the person's own account that are kept, listed or not.
+/// What a day's sentences count: the places of the person's own account that are kept, listed or not, and of them, on a
+/// day whose source has no names, only those on the network.
 private struct Counted {
     let places: Int
     /// Whether there may be more places past those listed than were told apart.
@@ -95,10 +98,17 @@ private struct Counted {
     let isStoppedAtLeast: Bool
 
     init(_ day: LedgerDay) {
-        let listed = day.entries.filter { $0.account == .person && !$0.place.isNotKept }
+        let leavesOutThisMac = day.coverage.hasNoNames
+        let listed = day.entries.filter { entry in
+            entry.account == .person && !entry.place.isNotKept && !(leavesOutThisMac && entry.place.isThisMac)
+        }
         let rest = day.rest.filter { $0.account == .person }
-        places = rest.reduce(listed.count) { $0 + $1.places.number }
-        isAtLeast = rest.contains { !$0.places.isExact }
+        func counted(_ rest: LedgerRest) -> Int {
+            rest.places.number - (leavesOutThisMac ? rest.thisMacPorts : 0)
+        }
+        places = rest.reduce(listed.count) { $0 + counted($1) }
+        // A rest that is this Mac's ports alone says nothing of the places counted.
+        isAtLeast = rest.contains { !$0.places.isExact && counted($0) > 0 }
         // Services and named hosts are listed before addresses, so where every one listed is an address, those past
         // them are too.
         isAddresses = !listed.isEmpty && listed.allSatisfy(\.isAddressAlone)

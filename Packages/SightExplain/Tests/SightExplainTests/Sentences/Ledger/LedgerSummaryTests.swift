@@ -105,10 +105,7 @@ struct LedgerSummaryTests {
         var gaps: [Gap] = []
         var existence: Coverage = .exact
         var processes: Coverage = .exact
-        var names: Coverage = .exact
         var interval: Duration?
-        /// Whether the count stays a whole one.
-        var isWhole = false
         let notes: [String]
     }
 
@@ -158,11 +155,6 @@ struct LedgerSummaryTests {
             processes: .inferred,
             notes: []
         ),
-        Missed(
-            testDescription: "no names",
-            names: .unavailable, isWhole: true,
-            notes: ["Names are not available until network visibility is turned on."]
-        ),
     ]
 
     @Test(arguments: missed)
@@ -174,18 +166,12 @@ struct LedgerSummaryTests {
                 $0.firstSeen = 11000
                 $0.end = 11001
                 $0.interval = missed.interval
-                $0.coverage = Record.coverage(
-                    existence: missed.existence,
-                    processes: missed.processes,
-                    names: missed.names
-                )
+                $0.coverage = Record.coverage(existence: missed.existence, processes: missed.processes)
             }
         }
         let gaps = try missed.gaps.map { try LedgerWords.gap($0.from, $0.to, $0.reason) }
         let summary = try LedgerWords.summary(records, and: gaps)
-        #expect(summary.headline?.text == (missed.isWhole
-                ? "Today this Mac talked to 2 services."
-                : "Sight saw this Mac talk to 2 services today."))
+        #expect(summary.headline?.text == "Sight saw this Mac talk to 2 services today.")
         #expect(summary.notes.map(\.text) == missed.notes)
         #expect(summary.closing == nil)
     }

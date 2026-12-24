@@ -51,7 +51,7 @@ struct ReferenceLedger {
                     let mine = left.filter { $0.account == account }
                     return mine.isEmpty ? nil : try rest(
                         account,
-                        places: mine.count,
+                        places: mine,
                         counted.filter { mine.contains($0.place) }
                     )
                 },
@@ -129,12 +129,13 @@ struct ReferenceLedger {
         )
     }
 
-    private func rest(_ account: Subject.Account, places: Int, _ members: [History]) throws -> LedgerRest {
+    private func rest(_ account: Subject.Account, places: [LedgerPlace], _ members: [History]) throws -> LedgerRest {
         let areAll = areAll(members)
-        let told = min(places, limits.countedPlaces)
+        let told = min(places.count, limits.countedPlaces)
         return try LedgerRest(
             account: account,
-            places: areAll && told == places ? .exact(told) : .atLeast(told),
+            places: areAll && told == places.count ? .exact(told) : .atLeast(told),
+            thisMacPorts: min(places.count(where: isThisMac), told),
             connections: areAll ? .exact(members.count) : .atLeast(members.count),
             openConnections: members.count { $0.isOpen },
             bytes: LedgerBytes(sent: sum(\.sent, members), received: sum(\.received, members)),

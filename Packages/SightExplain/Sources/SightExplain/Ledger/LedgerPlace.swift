@@ -56,6 +56,14 @@ public struct LedgerPlace: Sendable, Hashable {
     var isNotKept: Bool {
         site == .browsers || site == .notKept
     }
+
+    /// Whether it is a port of this Mac, known or not.
+    var isThisMac: Bool {
+        switch site {
+        case .thisMac, .thisMacPortNotKnown: true
+        case .service, .host, .address, .browsers, .notKept: false
+        }
+    }
 }
 
 extension LedgerPlace {

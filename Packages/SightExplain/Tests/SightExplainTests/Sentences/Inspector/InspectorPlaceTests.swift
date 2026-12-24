@@ -33,7 +33,7 @@ struct InspectorPlaceTests {
     @Test func `where names are not covered the host is not named yet, and its category not known`() throws {
         let content = try Self.content(Places.address(.ipv4(198, 51, 100, 10), .notCovered))
         #expect(try content.lines(.host) == [
-            "Not named yet / Names are not available until network visibility is turned on.",
+            "Not named yet / Sight can't see lookups on this Mac, so it has no name for this address.",
         ])
         #expect(try content.lines(.category) == ["Not known"])
         #expect(try content.lines(.owner) == ["Not known"])

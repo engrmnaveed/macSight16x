@@ -47,7 +47,7 @@ enum LedgerSummaryKey: WordsKey {
     /// "1 address Sight doesn't recognize was stopped." Proposal.
     case addressStopped
 
-    // What the first leaves out, or may have missed. That there were no names is `InspectorKey.namesNotCoveredWhy`.
+    // What the first leaves out, or may have missed.
 
     /// "Sight wasn't running from 03:25 to 07:41, so any connections made then may not be counted.": one still open
     /// when it ran again is. Proposal.
@@ -76,6 +76,12 @@ enum LedgerSummaryKey: WordsKey {
     /// "More connections were open at once than Sight can follow, so some may not be counted yet.": each is once it
     /// ends. Proposal.
     case notFollowed
+    /// "Sight can't see lookups on this Mac, so it has no names for these addresses.": on a day no source of names saw.
+    /// Of one address it is the guide's own line, `InspectorKey.namesNotCoveredWhy`. Proposal (the lead's ruling R4).
+    case noNames
+    /// "Sight can't see yet how much each app sends or receives.": on a day no source of amounts saw. The words the
+    /// System section and Glance's network dropdown say already. Proposal (the lead's ruling R5).
+    case noAmounts
     /// "Sight doesn't keep where browsers connect, so those places aren't counted." Proposal (`../decisions.md` #98).
     case browsersNotCounted
     /// "Sight couldn't keep where some connections went, so those places aren't counted.": those of programs that could
@@ -211,6 +217,16 @@ enum LedgerSummaryKey: WordsKey {
             LocalizedStringResource(
                 "More connections were open at once than Sight can follow, so some may not be counted yet.",
                 comment: "Under the day's summary."
+            )
+        case .noNames:
+            LocalizedStringResource(
+                "Sight can't see lookups on this Mac, so it has no names for these addresses.",
+                comment: "Under the day's summary, when every destination is an address with no name."
+            )
+        case .noAmounts:
+            LocalizedStringResource(
+                "Sight can't see yet how much each app sends or receives.",
+                comment: "Under the day's summary, when no amount can be counted. The System section says it too."
             )
         case .browsersNotCounted:
             LocalizedStringResource(

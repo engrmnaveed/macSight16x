@@ -111,6 +111,19 @@ public struct LedgerCoverage: Sendable, Equatable {
             || time.mayHaveMissed(gaps: gaps, looks: looks, sightings: [])
     }
 
+    /// Whether no provider of the connections counted can name a far end, so that the day is one of addresses alone. By
+    /// what the providers cover and never by what the day holds, so that a day does not change from one kind to the
+    /// other with a row (the lead's ruling R3 on M2-13). False for a day with no connection, which says nothing of its
+    /// providers.
+    public var hasNoNames: Bool {
+        names == [.unavailable]
+    }
+
+    /// Whether no provider of the connections counted can say how much one carried. As `hasNoNames`.
+    public var hasNoAmounts: Bool {
+        bytes == [.unavailable]
+    }
+
     /// Whether a count of the connections, or of the places they went, may be said without "at least" or a line that
     /// says what was missed: the system told of every one, and of whose it was, and nothing in the time covered was
     /// missed or is still to be read. False for a day with no connection, which says nothing of its providers.
