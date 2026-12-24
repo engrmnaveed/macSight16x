@@ -65,7 +65,30 @@ struct SinkModelTests {
         Handed(kind: .agent, answered: otherCopy, stored: MadeSession.agentProgram, outcome: .taken),
     ]
 
-    @Test(arguments: handed + ofTwoPrograms)
+    /// An answer whose provider can never read a signature. By itself it is no browser's where the program's file is
+    /// not called like a listed one, so whoever hands the far end over does right. The row can know better, from a run
+    /// with another provider.
+    private static func unread(_ program: SessionRootProgram) -> SessionRootProgram {
+        SessionRootProgram(path: program.path, signing: .unknown(.notCovered))
+    }
+
+    private static let ofNoSignature = [
+        Handed(kind: .agent, answered: unread(MadeSession.agentProgram), outcome: .taken),
+        Handed(
+            kind: .agent, answered: unread(MadeSession.agentProgram), stored: MadeSession.agentProgram, outcome: .taken
+        ),
+        Handed(
+            kind: .agent, answered: unread(MadeSession.listedProgram), stored: MadeSession.listedProgram,
+            outcome: .leftOut
+        ),
+        // One the person added, in an app that opens web links: the answer says so by itself.
+        Handed(
+            kind: .toldOpener, answered: unread(MadeSession.openerProgram), stored: MadeSession.openerProgram,
+            outcome: .refused
+        ),
+    ]
+
+    @Test(arguments: handed + ofTwoPrograms + ofNoSignature)
     func `a far end is taken in a session only when it is known to be no browser's`(handed: Handed) throws {
         let sink = try Self.sink(handed.kind, stored: handed.stored)
         let facts = try Fixture.facts()
