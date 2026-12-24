@@ -40,7 +40,7 @@ struct BrowserListWordsTests {
 
     @Test func `the row counts the apps, and not what shows web pages inside others`() {
         let caption = { BrowserListText.rowCaption($0, formatter: Formats.formatter) }
-        let kept = "Sight doesn't keep what browsers are connected to."
+        let kept = "Sight doesn't keep what browsers are connected to, unless an agent opened them."
         #expect(caption([Self.browser(1), Self.browser(2), Self.webPages]) == "\(kept) It treats 2 apps as browsers.")
         #expect(caption([Self.browser(1), Self.webPages]) == "\(kept) It treats 1 app as a browser.")
         #expect(caption([Self.webPages]) == kept)

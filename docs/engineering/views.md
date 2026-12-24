@@ -4176,12 +4176,13 @@ Four rows by time and not by kind (`KeepingRow`), since a row for each kind woul
 | 30 days | “Each connection: which program, what it was connected to, and when. The folders agents worked in. When a program was first and last connected to a place, counted from the last time.” |
 | 31 days | “How many connections each program had, minute by minute, and what it was connected to.” |
 | 1 year | “How many connections each program had, hour by hour, with the service's name where Sight knows it and never an address. Agents' sessions. This Mac's vitals, by the hour after 31 days. When Sight was looking.” |
-| Never stored | “What browsers are connected to. Sight holds it in memory for 10 min after a connection ends.” |
+| Never stored | “What browsers are connected to, unless an agent opened them. Sight holds it in memory for up to 10 min after a connection ends.” |
 
 Under them: “Sight clears out what is past its time once a day, while it runs. If Sight is seldom open, things stay longer.”
 
 - **A new kind of record does not build before it has a place** (`KeptRecord.told`): in a row, in a row's sentence, or on the help page only. Two are only there: vitals by the minute, which are kept 48 hours, and where the program of a session is, which is kept 31 days.
 - **Every kind in a row has the row's time,** and a test fails when one gets another.
+- **What is never stored is said with its one exception.** A browser that an agent opens is part of the agent's session, and what it is connected to is kept as the agent's is (`../decisions.md` #98). The row says so, and so does the caption of the list of browsers (§20.4). "Up to" 10 minutes, since the oldest go first when there are too many, and all go when Sight quits.
 - 365 days is "1 year" (`SightFormatter.retention(_:)`). A time that was measured is never said in years.
 
 ### 20.3 Delete everything
@@ -4210,7 +4211,7 @@ Under them: “Sight clears out what is past its time once a day, while it runs.
 
 ### 20.4 The list of browsers
 
-One row on the page, “Browsers”, says how many apps Sight treats as browsers. The list is in a sheet (`BrowserRow`): each app, why it is there, and what is still to be cleared.
+One row on the page, “Browsers”, says: “Sight doesn't keep what browsers are connected to, unless an agent opened them. It treats 7 apps as browsers.” The list is in a sheet (`BrowserRow`): each app, why it is there, and what is still to be cleared.
 
 | Why it is there | Says | Can be taken off |
 |---|---|---|

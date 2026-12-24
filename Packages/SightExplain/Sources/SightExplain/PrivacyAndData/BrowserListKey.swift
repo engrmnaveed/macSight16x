@@ -5,9 +5,9 @@ import Foundation
 /// The words about the list of browsers that hold an app's name or a count (M6-16; `WordsKey` says how they are looked
 /// up). All are proposals. The rest of the list's words are `BrowserListText`'s.
 enum BrowserListKey: WordsKey {
-    /// "Sight doesn't keep what browsers are connected to. It treats 7 apps as browsers."
+    /// "Sight doesn't keep what browsers are connected to, unless an agent opened them. It treats 7 apps as browsers."
     case captionManyApps
-    /// "Sight doesn't keep what browsers are connected to. It treats 1 app as a browser."
+    /// "Sight doesn't keep what browsers are connected to, unless an agent opened them. It treats 1 app as a browser."
     case captionOneApp
 
     /// "Treat Orbit as a browser?"
@@ -45,11 +45,17 @@ enum BrowserListKey: WordsKey {
     private func caption(_ count: String) -> LocalizedStringResource {
         self == .captionOneApp
             ? LocalizedStringResource(
-                "Sight doesn't keep what browsers are connected to. It treats \(count) app as a browser.",
+                """
+                Sight doesn't keep what browsers are connected to, unless an agent opened them. It treats \(count) app \
+                as a browser.
+                """,
                 comment: "Settings, Privacy and data: caption of the row of browsers. The argument is the number 1."
             )
             : LocalizedStringResource(
-                "Sight doesn't keep what browsers are connected to. It treats \(count) apps as browsers.",
+                """
+                Sight doesn't keep what browsers are connected to, unless an agent opened them. It treats \(count) apps \
+                as browsers.
+                """,
                 comment: "Settings, Privacy and data: caption of the row of browsers. The argument is a number."
             )
     }
