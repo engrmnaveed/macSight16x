@@ -31,6 +31,12 @@ public protocol UninstallParts: AnyObject {
     /// It answers too where the store did not open, and where a link leads to nothing.
     func recordLink() -> UninstallRecordLink?
 
+    /// Whether the folder that the record's folder lies in can be looked into now. Where it can't, as with its disk
+    /// away, nothing of the record can be opened, seen or deleted, and `recordLink()` finds nothing.
+    ///
+    /// It says how things are as it is asked, and nothing of whether the store is open.
+    func isRecordWithinReach() -> Bool
+
     /// Whether the app can be moved to the Trash.
     func app() async -> UninstallApp
 

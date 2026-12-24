@@ -75,7 +75,7 @@ public struct UninstallNotice: Sendable, Hashable {
             self.init(title: Words.notYet, lines: [Words.updateUnderWay], buttons: [.ok])
         case .anotherCopyOpen:
             self.init(title: Words.notYet, lines: [Words.anotherCopyOpen], buttons: [.ok])
-        case .earlierDeletionUnfinished, .recordNotOpen, .recordIsLinked:
+        case .earlierDeletionUnfinished, .recordNotOpen, .recordOutOfReach, .recordIsLinked:
             self.init(title: Words.nothingRemoved, lines: Self.recordReason(ending), buttons: [.ok])
         case .linkedRecordNotOpen:
             self.init(
@@ -167,6 +167,7 @@ public struct UninstallNotice: Sendable, Hashable {
         case .recordNotOpen: [Words.recordNotOpen]
         case .linkedRecordNotOpen(.folder): [Words.linkedFolderNotOpen, Words.thisIsTheLink]
         case .linkedRecordNotOpen(.file): [Words.linkedFileNotOpen, Words.linkIsIn]
+        case .recordOutOfReach: [Words.recordOutOfReach]
         case .recordIsLinked(.folder): [Words.folderIsLinked]
         case .recordIsLinked(.file): [Words.fileIsLinked]
         default: []
@@ -269,10 +270,13 @@ private enum Words {
     )
     static let linkIsIn = String(
         localized: "The link is in this folder:",
-        comment: """
-        After why an uninstall stopped: a file of the app's database is a symbolic link. The path of the folder that \
-        it is in follows.
-        """
+        comment: "After why an uninstall stopped: a file of the database is a link. Its folder's path follows."
+    )
+    static let recordOutOfReach = String(
+        localized: """
+        Sight's data can't be reached now. If it is on another disk, connect it, open Sight again and try once more.
+        """,
+        comment: "Why an uninstall that keeps the data stopped: the folder above the data folder can't be opened."
     )
     static let folderIsLinked = String(
         localized: """

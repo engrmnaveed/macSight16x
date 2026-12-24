@@ -62,6 +62,24 @@ extension UninstallerTests {
             == .finished(app: .inTrash, record: .deleted, leftovers: []))
     }
 
+    /// As with a whole Library on a disk that is away: no link of Sight's own is there to be seen. Deleting can't work
+    /// then, so the words for a record that did not open, which offer it, are not shown.
+    @Test func `a record that is out of reach is not kept, and nothing offers to delete it`() async {
+        let parts = ScriptedUninstall(Mac(owesDeletion: .unknown(.notReported)))
+        parts.isWithinReach = false
+        let uninstaller = await Self.run(parts, .keepData)
+        #expect(Self.ending(uninstaller) == .recordOutOfReach)
+        #expect(parts.steps == [.stopUpdates, .resumeUpdates])
+        #expect(!parts.mac.isMissingSomething && parts.mac.opensAtLogin && parts.mac.isRunning)
+        #expect(uninstaller.allowsWindows)
+        uninstaller.closeNotice()
+        #expect(uninstaller.state == .idle)
+
+        // The disk is back and Sight has not been opened again. Now deleting can work, and the words may offer it.
+        parts.isWithinReach = true
+        #expect(await Self.ending(Self.run(parts, .keepData)) == .recordNotOpen)
+    }
+
     @Test func `a link that is made during a wait is seen before Sight begins to go`() async {
         let parts = ScriptedUninstall(Mac(update: .canBeCancelled))
         parts.during = {

@@ -17,7 +17,7 @@ final class ScriptedUninstall: UninstallParts {
 
     /// What an uninstall looks at, a case a call.
     enum Look: Sendable, Hashable, CaseIterable {
-        case updateStage, anotherCopy, recordLink, app, owedDeletion
+        case updateStage, anotherCopy, recordLink, recordReach, app, owedDeletion
     }
 
     /// A call of either kind.
@@ -62,6 +62,8 @@ final class ScriptedUninstall: UninstallParts {
     var hasAnotherCopy = false
     /// What of the record is a link. A record behind one is never deleted.
     var link: UninstallRecordLink?
+    /// Whether the folder above the record's can be looked into. A record that is out of reach is never deleted.
+    var isWithinReach = true
     /// Whether the record's folder holds a file of the person's own.
     var folderHoldsOthers = false
     var failing: Set<Step> = []
@@ -118,6 +120,10 @@ final class ScriptedUninstall: UninstallParts {
         look(.recordLink) { link }
     }
 
+    func isRecordWithinReach() -> Bool {
+        look(.recordReach) { isWithinReach }
+    }
+
     func app() async -> UninstallApp {
         look(.app) { place }
     }
@@ -170,7 +176,7 @@ final class ScriptedUninstall: UninstallParts {
     // MARK: Removing
 
     func deleteRecord() async -> UninstallRecordDeletion {
-        if link != nil {
+        if link != nil || !isWithinReach {
             failing.insert(.deleteRecord)
         }
         guard take(.deleteRecord, { $0.recordIsWhole = false }) else { return .failed }

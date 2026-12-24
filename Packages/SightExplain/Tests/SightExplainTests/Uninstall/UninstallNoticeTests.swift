@@ -29,6 +29,7 @@ struct UninstallNoticeTests {
     static let stopped: [UninstallEnding] = [
         .updateUnderWay, .anotherCopyOpen, .earlierDeletionUnfinished, .recordNotOpen, .loginItemStillOn,
         .linkedRecordNotOpen(.folder), .linkedRecordNotOpen(.file), .recordIsLinked(.folder), .recordIsLinked(.file),
+        .recordOutOfReach,
     ] + [false, true].flatMap { [
         .didNotStop(loginItemLeftOff: $0), .deletionStillOwed(loginItemLeftOff: $0),
         .anotherCopyOpened(loginItemLeftOff: $0), .recordLeft(loginItemLeftOff: $0),
@@ -67,6 +68,12 @@ struct UninstallNoticeTests {
             ending: .recordNotOpen,
             line: "Sight couldn't open its record, so it can't tell whether anything you deleted earlier is still in "
                 + "it. Quit Sight, open it again and try once more, or delete the data too."
+        ),
+        // It does not offer to delete the data: that can't work then.
+        Refusal(
+            ending: .recordOutOfReach,
+            line: "Sight's data can't be reached now. If it is on another disk, connect it, open Sight again and try "
+                + "once more."
         ),
         Refusal(
             ending: .recordIsLinked(.folder),
