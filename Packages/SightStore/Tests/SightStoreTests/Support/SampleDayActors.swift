@@ -17,6 +17,9 @@ struct SampleDayActors {
     /// The day's agents and its bot, by the names the store keeps of them.
     let agents: FlowAgents
 
+    /// The sessions of those, whenever they began.
+    let sessions: [SampleDaySession]
+
     private let answers: [ProcessKey: FlowAnswer]
 
     /// An actor's key and rule are the registry's where the registry lists it. The day's bot is on no registry, so its
@@ -25,6 +28,7 @@ struct SampleDayActors {
         var answers: [ProcessKey: FlowAnswer] = [:]
         var agents: [(key: AgentKey, agent: FlowAgent)] = []
         var browsers: [ObservedString] = []
+        var sessions: [SampleDaySession] = []
         for (row, actor) in zip(SampleDay.actorRows, scenario.actors) {
             guard let first = actor.processes.first else { continue }
             let entry = registry.entries.first { $0.key.rawValue == row.registryKey }
@@ -53,8 +57,15 @@ struct SampleDayActors {
             for record in records {
                 answers[record.key] = Self.answer(for: record, of: who, from: root)
             }
+            if case let .session(session) = who, let root {
+                let program = Self.program(of: root)
+                sessions += [
+                    SampleDaySession(session, program, project: row.project, midnight: scenario.dayStart),
+                ].compactMap(\.self)
+            }
         }
         self.answers = answers
+        self.sessions = sessions
         self.agents = FlowAgents(agents)
         self.browsers = BrowserList(bundlePaths: browsers, signatures: [])
     }
@@ -74,7 +85,7 @@ struct SampleDayActors {
         var program: SessionRootProgram?
         var records = [process]
         if case .session = who, let root {
-            program = SessionRootProgram(path: root.executablePath, signing: .known(Made.rootSigning))
+            program = Self.program(of: root)
             records += root.key == process.key ? [] : [root]
         }
         let answer = SessionAttribution.answered(ProcessAnswer(
@@ -90,6 +101,11 @@ struct SampleDayActors {
             rootProgram: program
         ))
         return FlowAnswer(answer, records, answer, of: process.key)
+    }
+
+    /// The program a session was recognized by, as its first process ran it.
+    private static func program(of root: ObservedProcess) -> SessionRootProgram {
+        SessionRootProgram(path: root.executablePath, signing: .known(Made.rootSigning))
     }
 
     /// A process of the day as the sampling provider has it, which demo mode does not say where it is or who signed it.

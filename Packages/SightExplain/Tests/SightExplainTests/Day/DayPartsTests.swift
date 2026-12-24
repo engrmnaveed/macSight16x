@@ -8,8 +8,7 @@ import SightCore
 import SightNet
 import Testing
 
-/// What a day says beside its connections: what its sources can know, its gaps, the sessions that began, and by which
-/// names it is told.
+/// What a day says beside its connections: what its sources can know, its gaps, and by which names it is told.
 struct DayPartsTests {
     private static let filter = ProviderCapabilities.contentFilter(watchOnly: true)
 
@@ -189,61 +188,6 @@ struct DayPartsTests {
         var page = DayPage(over: DayStore(day))
         try await page.read(at: 100)
         #expect(page.gaps.map(\.to) == [Clock.at(40)])
-    }
-
-    // MARK: - Sessions that began
-
-    private static func session(
-        _ pid: Int32,
-        at time: Double,
-        isStart: Bool = true,
-        in project: FlowSessionFact<FlowProject> = .absent
-    ) throws -> FlowSessionRecord {
-        let root = SessionRoot(
-            process: ProcessKey(pid: pid, startMicroseconds: 1_796_760_000_000_000),
-            agent: AgentKey(rawValue: "example-agent"),
-            rule: .codeSignature
-        )
-        return try FlowSessionRecord(
-            id: SessionID(rawValue: MadeDay.uuid(of: [UInt8(pid)])),
-            actorID: ActorID(rawValue: MadeDay.uuid(of: [1])),
-            outerID: nil,
-            session: FlowSession(
-                rootProgram: .notKnown(root),
-                actor: FlowActor(of: .session(root), sessionKind: .agent, registryName: ObservedString("Stored Agent")),
-                outer: nil,
-                isChainComplete: true,
-                project: project,
-                hostName: .absent,
-                firstSeen: Clock.at(time),
-                firstSeenIsStart: isStart,
-                end: nil
-            )
-        )
-    }
-
-    private static func project(_ path: String) throws -> FlowSessionFact<FlowProject> {
-        try .known(FlowProject(id: nil, path: ObservedString(path)))
-    }
-
-    /// A source that only looks never sees one start, and a session that goes on from the day before did not start in
-    /// this one. The day and the times are the Mac's clock's, however far behind it they are stored.
-    @Test(arguments: [0, 3600.0])
-    func `only the sessions seen to start in the day are said to have begun`(storedBehind ahead: Double) async throws {
-        var day = MadeDay()
-        day.clockAhead = ahead
-        try day.read(day.open(at: -ahead), through: 100 - ahead)
-        day.sessions = try [
-            Self.session(7, at: 60 - ahead, in: Self.project("/opt/example/work/example-app/")),
-            Self.session(5, at: 20 - ahead),
-            Self.session(6, at: 30 - ahead, isStart: false),
-            Self.session(8, at: -10 - ahead),
-        ]
-        var page = DayPage(over: DayStore(day))
-        let begun = try await page.read(at: 100).begun
-        #expect(begun.map(\.start) == [20, 60].map(Clock.at))
-        #expect(begun.map(\.project) == [.unknown(.notReported), .known(ObservedString("example-app"))])
-        #expect(begun.allSatisfy { $0.subject.name == .observed(ObservedString("Stored Agent")) })
     }
 
     // MARK: - Names

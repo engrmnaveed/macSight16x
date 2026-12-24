@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightFlows
+
+/// When the sessions of a stored day began, where that can be told (store.md §15.12).
+///
+/// A source that is told of every start sees a session begin. One that looks from time to time does not: it finds the
+/// session's first process at one look, and knows it for an agent once its signature has come. When that process began
+/// is the kernel's word. It is when the session began only if the process had hardly time to run anything else before,
+/// as a shell does that turns into the agent hours later. So it is taken only where the session was found before the
+/// wait for a signature was over: counted from the start, or from the end of a gap that the start lies in.
+struct SessionBeginnings {
+    /// By how many seconds the kernel's clock and that of the looks may have come apart unnoticed: as much as the day's
+    /// clock takes for no difference. Each limit is drawn in by as much, so that up to there a start can only go
+    /// untold, and none is told that lies past a limit.
+    static let play = DayClock.least
+
+    let frame: FlowDayFrame
+    let clock: DayClock
+
+    /// When a session began, by the Mac's clock, or `nil` where that is not known.
+    func start(of session: FlowSession) -> Date? {
+        guard !session.firstSeenIsStart else { return clock.shown(session.firstSeen) }
+        let start = session.root.process.startDate
+        return isStart(clock.stored(start), of: session) ? start : nil
+    }
+
+    /// Whether a session began when its first process did.
+    private func isStart(_ start: Date, of session: FlowSession) -> Bool {
+        let found = session.firstSeen
+        let run = frame.runs.last { record in
+            record.run.hasLooks && record.run.started <= found && record.progress.ended.map { found <= $0 } ?? true
+        }
+        // What ran before the first look may have run anything, and one that began after it was found has another
+        // clock's time.
+        guard let run, start > run.run.started + Self.play, start <= found + Self.play else { return false }
+        let wait = FlowPipeline.signatureWait / .seconds(1)
+        return found.timeIntervalSince(start) <= wait - Self.play || frame.gaps.contains { gap in
+            // The gap's end and the sighting are of one clock. One that began after the gap was found sooner still.
+            gap.source == run.run.source && gap.stream == .processes
+                && gap.from + Self.play <= start && found.timeIntervalSince(gap.to) <= wait
+        }
+    }
+}

@@ -11,8 +11,7 @@ import Testing
 /// demo mode states it for a Mac with the sampling provider alone (`DemoObserver.sampler`). Every page and picture is
 /// built on that day, so what is the same here is what live mode shows as the pictures do.
 ///
-/// Two things are not the same, and each has its test: a program that may be an agent is told as the program it is, and
-/// no session is told to have started.
+/// One thing is not the same, and has its test: a program that may be an agent is told as the program it is.
 @Suite(.timeLimit(.minutes(25)))
 struct SampleDayToldTests {
     let day: LivedSampleDay
@@ -137,6 +136,24 @@ struct SampleDayToldTests {
         #expect(told == Self.actors(sampleInputs, at: now))
     }
 
+    /// The looks find each session some seconds after its first process began, and the bot's is older than the day. So
+    /// demo mode's three are the three that are told (`SessionBeginnings`).
+    @Test func `the sessions that started in the day are the sample's`() throws {
+        let sampled = sample.sessionStarts(through: now)
+        #expect(sampled.count == 3)
+        for told in [day.whole.telling, day.along.telling] {
+            let told = try #require(told)
+            #expect(told.begun.map(\.start) == sampled.map(\.start))
+            #expect(told.begun.map(\.project) == sampled.map(\.project))
+            #expect(told.begun.map(\.subject.name) == sampled.map(\.subject.name))
+            #expect(told.begun.map(\.subject.kind) == sampled.map(\.subject.kind))
+            #expect(told.closed == nil && told.unreadable == 0)
+            // Each is the session its connections name.
+            let sessions = Set(Self.latest(day.whole.inputs).values.compactMap(\.subject.session))
+            #expect(told.begun.allSatisfy { $0.subject.session.map(sessions.contains) ?? false })
+        }
+    }
+
     /// The page was open since eight and asked every ten minutes, a part at a time.
     @Test func `a page that was open all along has what one opened now has`() throws {
         #expect(day.along.books == 1 && day.whole.books == 1)
@@ -162,15 +179,6 @@ struct SampleDayToldTests {
             let subject = try #require(told[id]).subject
             #expect(subject.kind == .program && subject.name == sampled.subject.name)
         }
-    }
-
-    /// Demo mode has three sessions start in the day. The sampling provider finds a process at a look and never sees
-    /// one start, so of a session it can only say since when it knows of it.
-    @Test func `no session is told to have started`() throws {
-        #expect(sample.sessionStarts(through: now).count == 3)
-        let telling = try #require(day.whole.telling)
-        #expect(telling.begun.isEmpty)
-        #expect(telling.closed == nil && telling.unreadable == 0)
     }
 }
 

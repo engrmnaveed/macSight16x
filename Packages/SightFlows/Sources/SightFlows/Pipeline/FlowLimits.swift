@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
+public extension FlowPipeline {
+    /// How long after a program started its signature may still come, by which it is known.
+    ///
+    /// Fifteen seconds is three looks of the sampling provider in the background. It finds a new process in one look,
+    /// checks its signature after that look, and reports the signature with the next one, five seconds later; where
+    /// many processes start at once some signatures come one look later still.
+    static let signatureWait = Duration.seconds(15)
+}
+
 /// Every bound and every wait of the pipeline, in one place. The app uses the values here; a test may use smaller ones.
 struct FlowLimits: Sendable, Hashable {
     /// How long a connection is held while it may still turn out a browser's. What is still open then is written with
     /// its far end not kept, for good.
     ///
-    /// Fifteen seconds is three looks of the sampling provider in the background. It finds a new process in one look,
-    /// checks its signature after that look, and reports the signature with the next one, five seconds later; where
-    /// many processes start at once some signatures come one look later still. A shorter wait would lose the far ends
-    /// of programs that are no browser's; a longer one would put stored rows, and the place a crash's gap starts,
-    /// further behind.
-    var hold = Duration.seconds(15)
+    /// It is the wait for a signature. A shorter one would lose the far ends of programs that are no browser's; a
+    /// longer one would put stored rows, and the place a crash's gap starts, further behind.
+    var hold = FlowPipeline.signatureWait
 
     /// The most connections held at a time. Over it the oldest is written at once with what is known of it.
     ///

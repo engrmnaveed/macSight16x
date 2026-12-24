@@ -273,7 +273,7 @@ private extension StoredDays {
                 now.isEmpty ? DayCoverage(sources) : DayCoverage([], runs: now),
                 hasMore: hasMore
             ),
-            begun: SessionStart.stored(given.frame.sessions.sessions, in: given.book, names: names),
+            begun: SessionStart.stored(given.frame, in: given.book, names: names),
             coverage: DayCoverage(sources, runs: runs.map(\.run)),
             closed: closed,
             unreadable: given.teller.unreadable

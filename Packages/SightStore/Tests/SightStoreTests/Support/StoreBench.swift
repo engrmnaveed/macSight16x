@@ -68,13 +68,16 @@ struct StoreBench {
         FlowMoment(elapsed: elapsed, store: time?.pipeline.storeTime() ?? Made.time(now))
     }
 
-    /// Subscribes to every provider and to the session feed, and gives each opening. The feed knows no session: a
-    /// session of these tests is stored as the first connection that names it says.
-    mutating func subscribe(_ open: [PipelineFlow] = []) async {
+    /// Subscribes to every provider and to the session feed, and gives each opening. Where the feed is given no
+    /// session, one is stored as the first connection that names it says.
+    mutating func subscribe(_ open: [PipelineFlow] = [], sessions: [AgentSession] = []) async {
         // As the pipeline's readers do: the feed is not read before the store said what the last run left.
         await tick()
         #expect(core.canReadSessions)
         core.subscribedToSessions(streamTime: Self.streamTime(now), at: moment)
+        for session in sessions {
+            core.take(.opened(session, at: Self.streamTime(now)), at: moment)
+        }
         core.take(.resynchronized, at: moment)
         for source in sources {
             core.subscribed(to: source.provider, source, streamTime: Self.streamTime(now), at: moment)
