@@ -208,7 +208,7 @@ struct SinkModel {
         }
     }
 
-    /// A minute's latest reading, with the greatest count of any of its readings.
+    /// A minute's latest reading, with the longest interval and the greatest count of any of its readings.
     private static func merged(_ reading: CoverageReading, onto earlier: CoverageReading?) -> CoverageReading {
         func greatest(_ count: KeyPath<CoverageReading, CountReading>) -> CountReading {
             let most = [reading, earlier].compactMap { $0?[keyPath: count].maximum }.max()
@@ -217,7 +217,7 @@ struct SinkModel {
         return (try? CoverageReading(
             run: reading.run,
             minute: reading.minute,
-            interval: reading.interval,
+            interval: [reading.interval, earlier?.interval].compactMap(\.self).max(),
             state: reading.state,
             unreadable: greatest(\.unreadable),
             overLimit: greatest(\.overLimit),

@@ -189,6 +189,27 @@ struct FlowCoreStepsTests {
         #expect(bench.core.lanes[.sampling]?.coverage.isEmpty == true)
     }
 
+    /// Someone watches for a part of a minute, and Sight looks each second then. What could be missed in the rest of
+    /// the minute is what five seconds let by, whether or not the store has taken a reading of it before.
+    @Test(arguments: [true, false], [([5, 1, 1], 5), ([1, 5, 1], 5), ([1, 1, 5], 5), ([1, 1, 1], 1)])
+    func `a minute has the longest interval that was in force in it`(
+        storeAnswers: Bool,
+        minute: (intervals: [Int], longest: Int)
+    ) {
+        var sampling = ProviderCapabilities.sampling
+        sampling.interval = .seconds(minute.intervals[0])
+        var bench = Self.bench([sampling])
+        bench.storeAnswers = storeAnswers
+        for interval in minute.intervals {
+            bench.capabilities[.sampling]?.interval = .seconds(interval)
+            bench.pass(16)
+        }
+        bench.answerStore()
+        bench.commit()
+        let readings = bench.sink.coverage.values.map(\.interval)
+        #expect(readings == [.seconds(minute.longest)])
+    }
+
     @Test func `minutes wait for a store that does not answer, a day of them at the most`() {
         var bench = Self.bench(limits: FlowLimits(coverageMinutes: 3))
         bench.storeAnswers = false

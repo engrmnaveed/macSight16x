@@ -209,14 +209,15 @@ extension StoreSQL {
     ON CONFLICT (source, stream, start, reason) DO UPDATE SET finish = max(finish, excluded.finish)
     """
 
-    /// A minute read twice keeps its latest reading, and the highest of its highest counts.
+    /// A minute read twice keeps its latest reading, but the longest interval, and the highest of its highest counts.
     static let coverageStore = """
     INSERT INTO flow_coverage (run, minute, interval_ms, state, unreadable, unreadable_unknown, unreadable_max,
       over_limit, over_limit_unknown, over_limit_max, processes_over_limit, processes_over_limit_unknown)
     VALUES (:run, :minute, :interval_ms, :state, :unreadable, :unreadable_unknown, :unreadable_max,
       :over_limit, :over_limit_unknown, :over_limit_max, :processes_over_limit, :processes_over_limit_unknown)
     ON CONFLICT (run, minute) DO UPDATE SET
-      interval_ms = excluded.interval_ms, state = excluded.state,
+      interval_ms = max(ifnull(interval_ms, excluded.interval_ms), ifnull(excluded.interval_ms, interval_ms)),
+      state = excluded.state,
       unreadable = excluded.unreadable, unreadable_unknown = excluded.unreadable_unknown,
       unreadable_max = max(ifnull(unreadable_max, excluded.unreadable_max),
         ifnull(excluded.unreadable_max, unreadable_max)),

@@ -351,7 +351,7 @@ All times are Unix seconds in store time, REAL, except `session.root_start`, `pr
 | `contact` | (actor, destination), `WITHOUT ROWID` | When an actor first and last contacted a destination: first contact for the actor, and M3's "already reached" |
 | `flow` | `id` | One row per connection, updated in place: run, process, actor, session, how the attribution was made and joined, tool, transport, both ends, direction, host name, destination, bytes, first and last sighting, whether the provider's looks still see it (`sighted`), end, first contact, and the revision (`rev`) a reader's cursor follows |
 | `flow_gap` | (source, stream, start, reason), `WITHOUT ROWID` | Each source's gaps on its connection and process streams, in the six `GapReason`s: those the provider sends, and the three the store writes itself (`notRunning` and `notLooking` at a start, `subscriberFellBehind` at a resync). Codes up to 15 leave room |
-| `flow_coverage` | (run, minute), `WITHOUT ROWID` | Each minute the pipeline was reading a run: the interval in force, what the provider was doing, and the latest and highest counts of processes it could not read and records over the limit. A minute with no row was not observed |
+| `flow_coverage` | (run, minute), `WITHOUT ROWID` | Each minute the pipeline was reading a run: the longest interval in force in it, what the provider was doing, and the latest and highest counts of processes it could not read and records over the limit. A minute with no row was not observed |
 | `flow_minute` | unique (minute, source, actor, session, destination), NULL session and NULL destination each one key | Connections first seen in the minute, how many started exactly, how many have ended, and bytes where known |
 | `flow_hour` | unique (hour, source, actor, session, class, service key) | The same by destination class: 0 unrecognized, 1 this Mac, 2 a service (with its key), 3 not kept, 4 not known. Never a host or an address |
 | `flow_progress` | one row | The next revision, how far roll-ups have reached, retention's place and reference, where first-contact history begins, the last erase |
@@ -457,7 +457,7 @@ The log has the refused rule's own name or SQLite's code, never a message, which
 | Process | A row, with the actor and session of the connection that first named it | Each fact not known for reason 1 or 2 is filled in, on its own. Actor and session change only with a revision |
 | Exit | On the process's row, never before its first sighting (moved there, it is not exact) | An exact exit replaces one that was not; nothing else does. An exit of a process no stored connection names is left out, so the caller hands it after that connection |
 | Gap | A row by source, stream, start and reason | The later finish stands |
-| Minute of coverage | A row by run and minute | The latest reading stands, and the greatest of each highest count |
+| Minute of coverage | A row by run and minute | The latest reading stands, with the longest interval that was in force in the minute and the greatest of each highest count |
 | Run's progress | — | Nothing goes back. An end is never before what was read |
 
 **The program of a session** (M2-30). A session is a browser's by the program it was recognized by (§15.9), so its row says which that is: where it is, and who signed it.

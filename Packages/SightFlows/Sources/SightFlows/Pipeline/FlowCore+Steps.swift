@@ -227,7 +227,7 @@ extension FlowCore {
         guard let reading = try? CoverageReading(
             run: run.id,
             minute: minute,
-            interval: capabilities.interval,
+            interval: [capabilities.interval, earlier?.interval].compactMap(\.self).max(),
             state: status.state,
             unreadable: Self.count(capabilities.unreadableProcesses, earlier?.unreadable),
             overLimit: Self.count(capabilities.connectionsOverLimit, earlier?.overLimit),
