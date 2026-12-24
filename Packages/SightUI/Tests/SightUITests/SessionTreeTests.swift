@@ -36,7 +36,7 @@ struct SessionTreeTests {
         #expect(Self.readings(of: page) == [
             "Claude Code, Agent, “acme-api”, Working for 50 min, as of 10:02\u{202F}AM",
             "Sight couldn't read this session again. This is how it was at 10:02\u{202F}AM.",
-            "In this session Claude Code connected to at least 16 addresses and ran at least 212 commands.",
+            "In this session Claude Code was connected to at least 16 addresses and ran at least 212 commands.",
             "Sight looks every 5 seconds, so short connections can be missed.",
             "Session timeline",
             "Timeline | 9:12\u{202F}AM to now",

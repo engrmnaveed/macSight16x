@@ -47,7 +47,7 @@ public struct SessionSummary: Sendable, Equatable {
     public let period: Period
 
     /// Whether a source of that time counts what a connection carries (`DayKnowledge.amounts`). Where none does, all
-    /// Sight knows is that a connection was open, so the sentence says "connected to" and not "talked to".
+    /// Sight knows is that a connection was open, so the sentence says "was connected to" and not "talked to".
     public let knowsAmounts: Bool
 
     /// Makes a summary, or refuses a subject with no session, a known count below zero, or more new services than

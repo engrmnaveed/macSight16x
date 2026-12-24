@@ -143,9 +143,9 @@ struct SessionPageWordsTests {
 
     // MARK: A day of looks
 
-    /// Sight saw that connections were open, and no talk. A port of this Mac is no service, and no address the session
-    /// reached.
-    @Test func `on a day only looked at the session connected to addresses, and this Mac is not one of them`() throws {
+    /// Sight saw that connections were open, and neither talk nor who opened them, so the session "was connected to"
+    /// what it had, and never "connected to" it. A port of this Mac is no service, and no address the session reached.
+    @Test func `on a day only looked at it was connected to addresses, and this Mac is not one of them`() throws {
         let addresses = try (1 ... 3).map { try Sessions.sampled(LedgerWords.address($0, .notCovered), from: 0) }
         let mac = try Sessions.sampled(Places.thisMac(5432), from: 0)
         let ran = Figure(counting: 212, weakest: .sampled)
@@ -153,11 +153,11 @@ struct SessionPageWordsTests {
             try Self.words(Sessions.summary(records, commands: ran, knowing: knowledge))
         }
         #expect(try words(addresses + [mac]) == [
-            "In this session Claude Code connected to at least 3 addresses and ran at least 212 commands.",
+            "In this session Claude Code was connected to at least 3 addresses and ran at least 212 commands.",
             "At least 3 addresses",
             "At least 3 addresses",
         ])
-        #expect(try words([mac] + addresses.prefix(1))[0].contains(" connected to at least 1 address and ran "))
+        #expect(try words([mac] + addresses.prefix(1))[0].contains(" was connected to at least 1 address and ran "))
         // Nothing is said of where it connected, and never that it was to no address.
         #expect(try words([mac]) == ["In this session Claude Code ran at least 212 commands.", "-", "-"])
         let unkept = try Sessions.sampled(.notKept, from: 0)
@@ -179,12 +179,12 @@ struct SessionPageWordsTests {
             == "In this session Claude Code talked to 1 service.")
         let looks = DayKnowledge(names: true, amounts: false, decisions: false)
         #expect(try Self.words(Sessions.summary(records, knowing: looks))[0]
-            == "In this session Claude Code connected to 1 service.")
+            == "In this session Claude Code was connected to 1 service.")
         let new = try Sessions.service("New").with {
             $0.firstContact = try ConnectionActivity.FirstContact(forActor: .known(true), forMac: .known(true))
         }
         #expect(try Self.words(Sessions.summary(records + [new], knowing: looks))[0]
-            .hasPrefix("In this session Claude Code connected to 2 services (1 new)"))
+            .hasPrefix("In this session Claude Code was connected to 2 services (1 new)"))
     }
 
     // MARK: The caption
