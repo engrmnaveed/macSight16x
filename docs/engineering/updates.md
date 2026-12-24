@@ -129,3 +129,11 @@ They are in `App/Info.plist`, the same in every build.
 **A key with one wrong letter** is mostly still a sound key, and no look at the key alone finds it. An app released with it could never be updated by the right one. So the maintainer signs `Config/Updates/key-check.txt` once with the update key, and the signature stands beside it as `key-check.signature`. The check refuses a key that did not make that signature.
 
 **What it cannot tell** is whether the address and the key are the maintainer's. A change that fills or replaces both, with a signature that fits, passes. The maintainer has to see such a change before merging it; GitHub does not ask for that look today (§2.1).
+
+### 3.4 A trial of how the key is kept
+
+The private half of the update key is to stand in a keychain file of its own, with a password of its own, and locked but for the moment a release is signed. Sparkle's tools have no option that names a keychain, so whether they can make a key there and use it hangs on how macOS behaves. **Verify.**
+
+`.github/workflows/try-update-keychain.yml` finds out, on one of GitHub's machines, with a key that is made in the run and is good for nothing. A maintainer starts it by hand. It runs on no pull request and on no push, has no secret, and its token can only read. `Scripts/try-update-keychain` asks the questions and prints each with a yes or a no: whether the key lands in that file and in no other, whether a copy of the file opens elsewhere with the same key, whether a signature made with it fits, and whether the key is of no use while the file is locked or before somebody allows it. The script starts nothing on any other machine, because it changes which keychain is the default one.
+
+It has not been run yet. Its answers are written here once it has, and it is run again when the pin moves.

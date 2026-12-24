@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Test Scripts/try-update-keychain with a made-up Mac in place of the real one.
+
+Usage:
+  Scripts/test-try-update-keychain
+
+The script is loaded as a module, and the one function that starts a program is replaced by a model of a Mac's keychains
+and of Sparkle's two tools; the module that starts programs is taken away from it as well. So no keychain, no tool and
+no `security` is touched, and this runs on any Mac. It covers what the script itself does: that it starts nothing unless
+GitHub says that the machine is its own, that it prints questions with a yes or a no and nothing else, that no key,
+password or signature is among them, that a no is a failed run, and that the default keychain and the search list are put
+back whatever happens. Whether macOS and Sparkle do as the model does is what the script itself finds out.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only the Python 3 standard library.
+"""
+
+import base64
+import contextlib
+import hashlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+SCRIPT = os.path.join(HERE, "try-update-keychain")
+GITHUB = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"}
+HOME = "/Users/runner"
+LINE = re.compile(r"(For the record: )?[A-Za-z_][^:]*: (yes|no)")
+
+
+def load():
+    sys.dont_write_bytecode = True
+    loader = importlib.machinery.SourceFileLoader("try_update_keychain", SCRIPT)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    module.subprocess = None
+    return module
+
+
+def text_of(data, count):
+    return base64.b64encode(hashlib.sha512(data.encode()).digest()[:count]).decode()
+
+
+class MadeUpMac:
+    """Keychains as files of JSON: a password, whether it is locked, and its items by account. `faults` names what this
+    Mac does otherwise than the plan expects."""
+
+    def __init__(self, folder, faults=()):
+        self.login = os.path.join(folder, "login.keychain-db")
+        self.default = self.login
+        self.searched = [self.login]
+        self.faults = faults
+        self.calls = 0
+        self.secrets = set()
+        self.write(self.login, {"password": "made up", "locked": False, "items": {}})
+
+    @staticmethod
+    def read(path):
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+
+    @staticmethod
+    def write(path, keychain):
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(keychain, handle)
+
+    def run(self, arguments, patience=0, errors=False):
+        self.calls += 1
+        name = os.path.basename(arguments[0])
+        answer = getattr(self, name)(list(arguments[1:]))
+        return answer if isinstance(answer, tuple) else (answer, b"")
+
+    def find(self, account):
+        """The first item for an account in the keychains that are searched, and whether its keychain is locked."""
+        for path in self.searched:
+            keychain = self.read(path)
+            if account in keychain["items"]:
+                return keychain["items"][account], keychain["locked"]
+        return None, False
+
+    def security(self, words):
+        command, rest = words[0], words[1:]
+        if command in ("list-keychains", "default-keychain"):
+            is_list = command == "list-keychains"
+            if "-s" in rest:
+                given = rest[rest.index("-s") + 1:]
+                if is_list:
+                    self.searched = given
+                else:
+                    self.default = given[0]
+                return 0
+            shown = self.searched if is_list else [self.default]
+            return 0, "".join('    "{}"\n'.format(path) for path in shown).encode()
+        path = rest[-1]
+        if command == "create-keychain":
+            self.secrets.add(rest[1])
+            self.write(path, {"password": rest[1], "locked": False, "items": {}})
+            return 0
+        if command == "delete-keychain":
+            os.unlink(path)
+            return 0
+        keychain = self.read(path)
+        values = {word: rest[place + 1] for place, word in enumerate(rest[:-1]) if re.fullmatch("-[a-zA-Z]", word)}
+        if command == "unlock-keychain":
+            if values["-p"] != keychain["password"] or ("copy" in self.faults and "copy" in path):
+                return 51
+            keychain["locked"] = False
+        elif command == "lock-keychain":
+            keychain["locked"] = "never locks" not in self.faults
+        elif command == "find-generic-password":
+            return 0 if values["-a"] in keychain["items"] else 44
+        elif command == "delete-generic-password":
+            if keychain["items"].pop(values["-a"], None) is None:
+                return 44
+        elif command == "add-generic-password":
+            allowed = [os.path.basename(rest[place + 1]) for place, word in enumerate(rest) if word == "-T"]
+            keychain["items"][values["-a"]] = {"key": values["-w"], "allowed": allowed}
+        elif command != "set-generic-password-partition-list":
+            raise AssertionError("the model knows no " + command)
+        self.write(path, keychain)
+        return 0
+
+    def generate_keys(self, words):
+        account = words[words.index("--account") + 1]
+        item, locked = self.find(account)
+        if "-p" in words or "-x" in words:
+            if item is None:
+                return 1
+            if locked:
+                return None
+            if "-p" in words:
+                return 0, (text_of("public " + item["key"], 32) + "\n").encode()
+            if "export" in self.faults:
+                return 1, b"ERROR: " + item["key"].encode()
+            with open(words[words.index("-x") + 1], "w", encoding="ascii") as handle:
+                handle.write(item["key"])
+            return 0
+        key = text_of("private " + account, 32)
+        self.secrets.add(key)
+        path = self.login if "another keychain" in self.faults else self.default
+        keychain = self.read(path)
+        keychain["items"][account] = {"key": key, "allowed": ["generate_keys"]}
+        self.write(path, keychain)
+        return 0, ("Public key: " + text_of("public " + key, 32)).encode()
+
+    def sign_update(self, words):
+        item, locked = self.find(words[words.index("--account") + 1])
+        if item is None:
+            return 1
+        if locked or ("sign_update" not in item["allowed"] and "asks nobody" not in self.faults):
+            return None
+        signature = text_of("signature " + item["key"], 64)
+        self.secrets.add(signature)
+        return 0, (signature + "\n").encode()
+
+    @staticmethod
+    def codesign(words):
+        return 0, "CDHash={}\n".format(hashlib.sha1(" ".join(words).encode()).hexdigest()).encode()
+
+    def swift(self, words):
+        return 1 if "wrong signature" in self.faults else 0
+
+
+def attempt(faults=(), environment=GITHUB, home=HOME, tools=True):
+    """(status, printed lines, the Mac) after a run of the script on a made-up Mac."""
+    module = load()
+    with tempfile.TemporaryDirectory() as folder:
+        mac = MadeUpMac(folder, faults)
+        module.run = mac.run
+        for name in ("generate_keys", "sign_update") if tools else ():
+            with open(os.path.join(folder, name), "w", encoding="ascii"):
+                pass
+        output, errors = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            status = module.main([folder], environment, home)
+        mac.left = sorted(os.listdir(folder))
+        mac.errors = errors.getvalue()
+        return status, output.getvalue().splitlines(), mac
+
+
+def no_lines(lines):
+    return [line for line in lines if line.endswith(": no") and not line.startswith("For the record")]
+
+
+def is_put_back(mac):
+    return mac.default == mac.login and mac.searched == [mac.login]
+
+
+def says_nothing_else(lines, mac):
+    said = "\n".join(lines) + mac.errors
+    return all(LINE.fullmatch(line) for line in lines) and not any(secret in said for secret in mac.secrets)
+
+
+def cases():
+    status, lines, mac = attempt()
+    yield "a Mac that does as the plan expects: every answer is yes", status == 0 and not no_lines(lines)
+    yield "it asks twelve questions, two of them for the record", (
+        len(lines) == 12 and len([line for line in lines if line.startswith("For the record")]) == 2)
+    yield "it prints questions with a yes or a no, and no secret", says_nothing_else(lines, mac) and len(mac.secrets) > 3
+    yield "the default keychain and the search list are put back", is_put_back(mac)
+
+    for what, environment, home in (
+        ("no word from GitHub", {}, HOME),
+        ("no word on whose machine it is", {"GITHUB_ACTIONS": "true"}, HOME),
+        ("a machine of somebody's own", dict(GITHUB, RUNNER_ENVIRONMENT="self-hosted"), HOME),
+        ("another account", GITHUB, "/Users/somebody"),
+    ):
+        status, lines, mac = attempt(environment=environment, home=home)
+        yield what + ": it starts nothing and says why", (
+            status == 2 and mac.calls == 0 and not lines and "runs nowhere else" in mac.errors)
+
+    for fault, question in (
+        ("another keychain", "the key is in the file"),
+        ("copy", "a copy of the file opens"),
+        ("asks nobody", "sign_update does not use a key before"),
+        ("never locks", "with the file locked"),
+        ("wrong signature", "our own check finds that signature right"),
+    ):
+        status, lines, mac = attempt(faults=(fault,))
+        yield "a Mac where it is otherwise ({}): a no, and a failed run".format(fault), (
+            status == 1 and any(line.startswith(question) for line in no_lines(lines)))
+        yield "  and it says no more, and puts everything back", says_nothing_else(lines, mac) and is_put_back(mac)
+
+    status, lines, mac = attempt(faults=("export",))
+    yield "a tool that fails and prints the key: the run stops, and the key is not shown", (
+        status == 2 and says_nothing_else(lines, mac) and is_put_back(mac))
+    status, lines, mac = attempt(tools=False)
+    yield "no tools: it stops before it touches a keychain", status == 2 and mac.calls == 0 and not lines
+
+
+def main():
+    failed = 0
+    for what, passed in cases():
+        print("{} {}".format("ok  " if passed else "FAIL", what))
+        failed += 0 if passed else 1
+    print("All cases passed." if not failed else "{} case(s) failed.".format(failed))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

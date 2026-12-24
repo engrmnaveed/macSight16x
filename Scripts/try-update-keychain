@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Try, on GitHub's machine, whether Sparkle's tools can keep and use an update key in a keychain file of its own.
+
+Usage:
+  Scripts/try-update-keychain TOOLS
+
+TOOLS is the folder of Sparkle's generate_keys and sign_update, from the pinned archive.
+
+The maintainer's update key is to be in a keychain file of its own, with its own password. Neither tool has an option
+that names a keychain, so what they do with one hangs on macOS: this finds out before the maintainer is asked to do it
+(docs/engineering/updates.md §3). It makes a key that is good for nothing, in a keychain that is good for nothing, and
+throws both away.
+
+It changes which keychain is the default one and which ones are searched, so it runs only on a machine that is thrown
+away after the run: it refuses to start unless GitHub says that this is one of its own machines, in three ways. The
+workflow .github/workflows/try-update-keychain.yml, which a maintainer starts by hand, is what runs it.
+
+It prints questions, each with a yes or a no, and nothing else: never a key, a signature, a path or a line of a tool.
+Sparkle's tools print the key they were given when they cannot read it, so what they print is never passed on. Each
+question is put so that a yes is what the plan for the maintainer's key rests on. A question that begins with "For the
+record" is only that.
+
+macOS asks a person before a program may use a key that another program made. Nobody is there to answer, so a tool that
+is still waiting after a while counts as one that asked, and is stopped. Those questions come last, since a dialog that
+is left open may hold up what comes after it.
+
+Exit status: 0 when every answer is yes, those for the record left out; 1 when any is no; 2 when it could not run.
+
+Uses only the Python 3 standard library, macOS's `security` and `codesign`, `swift` and Sparkle's two tools.
+"""
+
+import base64
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+
+SECURITY = "/usr/bin/security"
+CODESIGN = "/usr/bin/codesign"
+SERVICE = "https://sparkle-project.org"
+ACCOUNT = "sight-made-up"
+PATIENCE = 30
+
+# Whether a signature is one of a file by a key, asked of the same library that Scripts/check-update-key.swift uses.
+VERIFY = """
+import CryptoKit
+import Foundation
+let given = CommandLine.arguments
+guard given.count == 4, let key = Data(base64Encoded: given[1]), let signature = Data(base64Encoded: given[2]),
+      let text = FileManager.default.contents(atPath: given[3]),
+      let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: key),
+      publicKey.isValidSignature(signature, for: text)
+else { exit(1) }
+"""
+
+
+class CouldNotRun(Exception):
+    pass
+
+
+def run(arguments, patience=PATIENCE, errors=False):
+    """(status, output) of a program, or what it prints as errors in place of its output. The status is None when it was
+    still waiting after `patience` seconds and was stopped. Nothing it prints is ever shown."""
+    try:
+        done = subprocess.run(arguments, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              timeout=patience)
+    except subprocess.TimeoutExpired:
+        return None, b""
+    except OSError:
+        raise CouldNotRun("a tool could not be started")
+    return done.returncode, done.stderr if errors else done.stdout
+
+
+def must(arguments):
+    """The output of a step that the rest needs."""
+    status, output = run(arguments)
+    if status != 0:
+        raise CouldNotRun("a step that prepares a question failed: " + os.path.basename(arguments[0]) + " "
+                          + (arguments[1] if arguments[0] == SECURITY else ""))
+    return output
+
+
+def is_githubs_machine(environment, home):
+    """Whether GitHub says that this is a machine of its own, which it throws away after the run."""
+    return (environment.get("GITHUB_ACTIONS") == "true" and environment.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            and home == "/Users/runner")
+
+
+def paths(output):
+    """The paths `security` prints, each in quotes on a line of its own."""
+    return re.findall(r'^\s*"(.+)"\s*$', output.decode("utf-8", errors="replace"), flags=re.MULTILINE)
+
+
+def is_base64(text, count):
+    try:
+        return len(base64.b64decode(text, validate=True)) == count
+    except ValueError:
+        return False
+
+
+class Trial:
+    def __init__(self, tools, text, folder):
+        self.make = os.path.join(tools, "generate_keys")
+        self.sign = os.path.join(tools, "sign_update")
+        self.text = text
+        self.folder = folder
+        self.file = os.path.join(folder, "made-up.keychain-db")
+        self.copy = os.path.join(folder, "copy.keychain-db")
+        self.password = secrets.token_hex(16)
+        self.searched = paths(must([SECURITY, "list-keychains", "-d", "user"]))
+        self.default = paths(must([SECURITY, "default-keychain", "-d", "user"]))
+        self.failed = 0
+        if len(self.default) != 1:
+            raise CouldNotRun("this account has no default keychain")
+
+    def ask(self, question, answer, counts=True):
+        print("{}{}: {}".format("" if counts else "For the record: ", question, "yes" if answer else "no"), flush=True)
+        if counts and not answer:
+            self.failed += 1
+
+    def search(self, *more):
+        must([SECURITY, "list-keychains", "-d", "user", "-s", *self.searched, *more])
+
+    def make_default(self, keychain):
+        must([SECURITY, "default-keychain", "-d", "user", "-s", keychain])
+
+    def unlock(self, keychain):
+        must([SECURITY, "unlock-keychain", "-p", self.password, keychain])
+
+    def make_key(self, account):
+        """Whether generate_keys makes a key while the file is the default keychain, which it is only for that long."""
+        self.make_default(self.file)
+        try:
+            return run([self.make, "--account", account])[0] == 0
+        finally:
+            self.make_default(self.default[0])
+
+    def holds_key(self, keychain):
+        """Whether an item for the key is in a keychain file. It asks for the item's name and never for the key."""
+        return run([SECURITY, "find-generic-password", "-a", ACCOUNT, "-s", SERVICE, keychain])[0] == 0
+
+    def public_key(self, account=ACCOUNT):
+        """The public half as generate_keys looks it up, or None when it finds no key or waits."""
+        status, output = run([self.make, "--account", account, "-p"])
+        text = output.decode("ascii", errors="replace").strip()
+        return text if status == 0 and is_base64(text, 32) else None
+
+    def signature(self, account=ACCOUNT):
+        """(status, signature) of the key check's text, as sign_update makes it."""
+        status, output = run([self.sign, "--account", account, "-p", self.text])
+        text = output.decode("ascii", errors="replace").strip()
+        return status, text if status == 0 and is_base64(text, 64) else None
+
+    def questions(self):
+        must([SECURITY, "create-keychain", "-p", self.password, self.file])
+        after = paths(must([SECURITY, "list-keychains", "-d", "user"]))
+        self.ask("a new keychain file is searched without being added by hand",
+                 any(os.path.realpath(path) == os.path.realpath(self.file) for path in after), counts=False)
+        self.search(self.file)
+        self.unlock(self.file)
+
+        made = self.make_key(ACCOUNT)
+        self.ask("generate_keys makes a key while the file is the default keychain", made)
+        if not made:
+            return
+        in_file = self.holds_key(self.file)
+        self.ask("the key is in the file", in_file)
+        self.ask("the key is in no other keychain", not any(self.holds_key(path) for path in self.searched))
+        if not in_file:
+            return
+        public = self.public_key()
+        self.ask("generate_keys finds the key there with another keychain as the default", public is not None)
+        self.search()
+        self.ask("it does not find the key when the file is not searched", self.public_key() is None)
+        self.search(self.file)
+
+        self.questions_of_a_copy(public)
+        self.questions_of_an_allowed_tool(public)
+        self.questions_nobody_can_answer()
+
+    def questions_of_a_copy(self, public):
+        """The way the key is kept safe: a copy of the locked file opens with the file's password, somewhere else."""
+        must([SECURITY, "lock-keychain", self.file])
+        shutil.copyfile(self.file, self.copy)
+        self.search(self.copy)
+        opened = run([SECURITY, "unlock-keychain", "-p", self.password, self.copy])[0] == 0
+        self.ask("a copy of the file opens with its password and holds the same key",
+                 opened and public is not None and self.public_key() == public)
+        run([SECURITY, "lock-keychain", self.copy])
+        self.search(self.file)
+        self.unlock(self.file)
+
+    def questions_nobody_can_answer(self):
+        """What macOS asks a person about: a tool that did not make the key, and a locked file. A key of its own, as the
+        maintainer's will be: made by generate_keys, with nothing else allowed."""
+        account = ACCOUNT + "-2"
+        if not self.make_key(account):
+            raise CouldNotRun("a second key could not be made")
+        status, signature = self.signature(account)
+        self.ask("sign_update does not use a key before somebody allows it", signature is None)
+        self.ask("it waits to be allowed", status is None, counts=False)
+        must([SECURITY, "lock-keychain", self.file])
+        self.ask("with the file locked, the key cannot be used", self.public_key(account) is None)
+
+    def questions_of_an_allowed_tool(self, public):
+        """What happens once a person has allowed it. Nobody can press a button here, so the item is made again with
+        sign_update allowed from the start. The key goes through a file and a command line: it is good for nothing."""
+        exported = os.path.join(self.folder, "exported")
+        must([self.make, "--account", ACCOUNT, "-x", exported])
+        with open(exported, encoding="ascii") as handle:
+            private = handle.read().strip()
+        must([SECURITY, "delete-generic-password", "-a", ACCOUNT, "-s", SERVICE, self.file])
+        must([SECURITY, "add-generic-password", "-a", ACCOUNT, "-s", SERVICE, "-T", self.sign, "-T", self.make,
+              "-w", private, self.file])
+        partitions = ["apple-tool:", "apple:"]
+        for tool in (self.sign, self.make):
+            partitions += ["cdhash:" + found for found in self.code_hashes(tool)]
+        must([SECURITY, "set-generic-password-partition-list", "-a", ACCOUNT, "-s", SERVICE,
+              "-S", ",".join(partitions), "-k", self.password, self.file])
+        signature = self.signature()[1]
+        self.ask("sign_update signs with the key in the file once it is allowed", signature is not None)
+        if signature is None or public is None:
+            return
+        verify = os.path.join(self.folder, "verify.swift")
+        with open(verify, "w", encoding="utf-8") as handle:
+            handle.write(VERIFY)
+        self.ask("our own check finds that signature right for the public key",
+                 run(["swift", verify, public, signature, self.text], patience=300)[0] == 0)
+
+    @staticmethod
+    def code_hashes(tool):
+        """What macOS knows a program with no team by: a hash for each kind of processor it is built for."""
+        found = []
+        for processor in ("arm64", "x86_64"):
+            said = run([CODESIGN, "-dvvv", "--arch", processor, tool], errors=True)[1]
+            found += re.findall(r"^CDHash=([0-9a-f]{40})$", said.decode("utf-8", errors="replace"), flags=re.MULTILINE)
+        return found
+
+    def put_back(self):
+        """The default keychain and the search list as they were, and the made-up files gone."""
+        run([SECURITY, "default-keychain", "-d", "user", "-s", self.default[0]])
+        run([SECURITY, "list-keychains", "-d", "user", "-s", *self.searched])
+        for keychain in (self.file, self.copy):
+            if os.path.exists(keychain):
+                run([SECURITY, "delete-keychain", keychain])
+
+
+def main(argv, environment, home):
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print("usage: Scripts/try-update-keychain TOOLS", file=sys.stderr)
+        return 2
+    if not is_githubs_machine(environment, home):
+        print("try-update-keychain: this is not one of GitHub's own machines. It changes the account's keychains, so "
+              "it runs nowhere else.", file=sys.stderr)
+        return 2
+    tools = os.path.abspath(argv[0])
+    text = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "Config", "Updates",
+                        "key-check.txt")
+    try:
+        for needed in (os.path.join(tools, "generate_keys"), os.path.join(tools, "sign_update"), text):
+            if not os.path.isfile(needed):
+                raise CouldNotRun("there is no " + os.path.basename(needed))
+        with tempfile.TemporaryDirectory(prefix="try-update-keychain-") as folder:
+            trial = Trial(tools, text, folder)
+            try:
+                trial.questions()
+            finally:
+                trial.put_back()
+    except CouldNotRun as problem:
+        print("try-update-keychain: {}".format(problem), file=sys.stderr)
+        return 2
+    return 1 if trial.failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:], os.environ, os.path.expanduser("~")))

@@ -51,7 +51,8 @@
 #                       rest (a path in a variable, a glob, a sourced script) rests on review of this script.
 #  11. data file digests swift Scripts/check-digests.swift
 #  12. app updates      swift Scripts/check-update-key.swift (the address and the key for updates, and the settings of
-#                       the update library)
+#                       the update library), and the tests of Scripts/try-update-keychain with a made-up Mac
+#                       (Scripts/test-try-update-keychain; the script itself runs on GitHub's machine only, by hand)
 #  13. design tokens    Scripts/gen-tokens --check, and Scripts/gen-icon --check: the app's icon is what the tokens give
 #  14. generate         xcodegen generate
 #  15. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
@@ -291,6 +292,11 @@ swift Scripts/check-digests.swift || fail "data file digests: a bundled file and
 
 step "App updates (the address, the key and the library's settings)"
 swift Scripts/check-update-key.swift || fail "app updates: the address, the key or a setting is not as it must be (see above)"
+keychain_log="$log_dir/test-try-update-keychain.log"
+python3 -I Scripts/test-try-update-keychain >"$keychain_log" 2>&1 && tail -n 1 "$keychain_log" || {
+    grep -E '^FAIL' "$keychain_log" || tail -n 20 "$keychain_log"
+    fail "app updates: the tests of Scripts/try-update-keychain (full log: $keychain_log)"
+}
 
 step "Design tokens (Scripts/gen-tokens --check)"
 Scripts/gen-tokens --check || fail "design tokens: run 'Scripts/gen-tokens' to regenerate"
