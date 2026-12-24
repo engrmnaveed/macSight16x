@@ -34,10 +34,7 @@ public extension MetricsStore {
             Self.log.error("Erasing vitals history failed (code \(SightDatabase.resultCode(error), privacy: .public))")
             throw .writeFailed
         }
-        progress = saved
-        memory = IntakeMemory()
-        previousReading = nil
-        seriesIDs = [:]
+        startAfresh(from: saved)
         // Only this takes them out of the files, so it is no part of the caller's task.
         switch await Task(operation: { [database] in await database.compact(by: SightDatabase.rebuild) }).value {
         case .done: return .erased

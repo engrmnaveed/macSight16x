@@ -41,6 +41,13 @@ struct StoreProgress: Sendable, Equatable {
         return progress
     }
 
+    /// Whether the row still says this, so that what was worked out from it may be written. An erase changes it.
+    func isStored(_ connection: Database) throws -> Bool {
+        var row = self
+        row.clock = ClockState(lastStoreTime: clock.lastStoreTime, skew: clock.skew)
+        return try Self.load(connection) == row
+    }
+
     /// Writes the row.
     func save(_ connection: Database) throws {
         try connection.execute(sql: StoreSQL.progressWrite, arguments: [
