@@ -140,7 +140,7 @@ struct ConnectionDirectionTests {
             depth: .glance,
             context: Words.context
         )
-        let peerText = "an address Sight doesn't recognize (192.168.1.20)"
+        let peerText = "an address on a private network (192.168.1.20)"
         #expect(lines.map(\.sentence.text) == [
             "OpenClaw had a connection with \(peerText). Nothing was sent or received.",
             "Stopped: OpenClaw had a connection with \(peerText). It's outside its scope.",

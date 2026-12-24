@@ -12,8 +12,11 @@ extension Destination {
     ///   the left when long, never inside its registrable domain. A host that is not a name a person could tell an
     ///   owner by (one label, or a public suffix itself) would stand bare where a service name goes, so it reads as
     ///   §2 says an unrecognized destination does: "an address Sight doesn't recognize (anthropic)".
-    /// - An address with no name reads "an address Sight doesn't recognize (203.0.113.42)", or, where names are not
-    ///   covered at all, "an address Sight can't name yet (198.51.100.10)" (a proposal).
+    /// - An address of a local network with no name reads as what the address alone says, whether names are covered or
+    ///   not: "a device on your network (169.254.7.12)" for a link-local one, "an address on a private network
+    ///   (192.168.1.20)" for a private one (proposals; destinations.md §4).
+    /// - Any other address with no name reads "an address Sight doesn't recognize (203.0.113.42)", or, where names are
+    ///   not covered at all, "an address Sight can't name yet (198.51.100.10)" (a proposal).
     /// - An address of this Mac reads "Postgres on this Mac", or "a program on this Mac" (a proposal); its port starts
     ///   at 4× and is the row's to show.
     /// - One that is not kept reads "an address", and only where the words cannot stand without a destination
@@ -27,6 +30,12 @@ extension Destination {
             SentenceName(service: name).destinationPhrase()
         case let .host(bound):
             Self.hostPhrase(bound.host, context)
+        case let .address(address, _) where address.addressClass == .thisMacOnly:
+            Self.thisMacPhrase(nil)
+        case let .address(address, _) where address.localNetwork == .linkLocal:
+            ConnectionPhrase.deviceOnYourNetwork.text(address.sentenceText)
+        case let .address(address, _) where address.localNetwork == .privateUse:
+            ConnectionPhrase.addressOnPrivateNetwork.text(address.sentenceText)
         case let .address(address, .notReported):
             ConnectionPhrase.addressNotRecognized.text(address.sentenceText)
         case let .address(address, .notCovered):
