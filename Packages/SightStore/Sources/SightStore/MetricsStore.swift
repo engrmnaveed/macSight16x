@@ -25,6 +25,10 @@ public actor MetricsStore {
     /// after the pull its time before the next one is due.
     static let writerWait = Duration.seconds(10)
 
+    /// How long the loop of `run` waits for what is done after a pull. With both waits run out, the next pull is still
+    /// the next minute's.
+    static let workWait = Duration.seconds(15)
+
     /// How far back the sampler's rings reach, less a minute: the oldest minute the store can still read whole.
     static let ringReach: Int64 = 3600 - 60
 
@@ -82,13 +86,16 @@ public actor MetricsStore {
     /// the system can join the wakeup to another one; there is at most one wakeup a minute.
     ///
     /// `work` is what else is done once a minute: it is called when each pull is over, also one that failed, and the
-    /// next pull waits for it. So it never runs beside a pull. It is not called any more once the task is cancelled.
+    /// next pull waits for it, for `workWait` at the most. So it runs beside no pull, unless it takes longer than that.
+    /// It is then left to go on, beside the pulls and the next minute's call. So each thing in it needs a limit of its
+    /// own, or does nothing while it is already under way. Once the task is cancelled it is not called any more, and
+    /// what still goes on is cancelled and waited for.
     ///
     /// Something else can hold the database's writer for minutes, and `work` is called all the same: a pull gives up
     /// when it has waited for the writer for `writerWait`. The sampler keeps an hour, so the next one takes its minute.
     public func run(
         reading provider: any VitalsProvider,
-        afterEachPull work: @Sendable () async -> Void = {}
+        afterEachPull work: @escaping @Sendable () async -> Void = {}
     ) async {
         await run(reading: provider, limitsOn: ContinuousClock(), afterEachPull: work) { delay in
             try await Task.sleep(for: .milliseconds(Int64(delay * 1000)), tolerance: .seconds(5))
@@ -99,18 +106,31 @@ public actor MetricsStore {
     func run(
         reading provider: any VitalsProvider,
         limitsOn limits: any Clock<Duration>,
-        afterEachPull work: @Sendable () async -> Void,
+        afterEachPull work: @escaping @Sendable () async -> Void,
         waiting wait: @Sendable (_ seconds: TimeInterval) async throws -> Void
     ) async {
-        while !Task.isCancelled {
-            do {
-                try await pull(from: provider, within: WriterWait(Self.writerWait, on: limits))
-            } catch {
-                Self.log.error("A pull did not complete; the next one tries again")
+        await withDiscardingTaskGroup { group in
+            while !Task.isCancelled {
+                do {
+                    try await pull(from: provider, within: WriterWait(Self.writerWait, on: limits))
+                } catch {
+                    Self.log.error("A pull did not complete; the next one tries again")
+                }
+                guard !Task.isCancelled else { return }
+                let (ends, end) = AsyncStream<Void>.makeStream()
+                group.addTask {
+                    await work()
+                    end.finish()
+                }
+                let limited = Task {
+                    guard await (try? limits.sleep(for: Self.workWait)) != nil else { return }
+                    Self.log.notice("What is done after a pull goes on past its time; the pulls go on without it")
+                    end.finish()
+                }
+                for await _ in ends {}
+                limited.cancel()
+                try? await wait(Self.delayToNextPull(after: clock.now().wall))
             }
-            guard !Task.isCancelled else { return }
-            await work()
-            try? await wait(Self.delayToNextPull(after: clock.now().wall))
         }
     }
 
