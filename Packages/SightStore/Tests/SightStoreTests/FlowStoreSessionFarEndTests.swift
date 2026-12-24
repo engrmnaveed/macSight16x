@@ -85,6 +85,27 @@ struct FlowStoreSessionFarEndTests {
         #expect(fixture.store.farEndsLeftOut == 0)
     }
 
+    /// An answer that names no session and may have lost one: there is no row to ask, and the session may have been a
+    /// browser's. The table's own check only forbids that mark beside a session.
+    @Test func `a far end is refused beside an answer that may have lost a session`() async throws {
+        let fixture = try await Self.fixture()
+        let first = try MadeFlow(1, Made.app(process: Made.process(4242), joinFlags: .mayHaveLostSession))
+        let provisional = try MadeFlow(2, Made.app(process: Made.process(4243), joinFlags: .provisional))
+        let revised = try Made.app(process: Made.process(4243), joinFlags: [.mayHaveLostSession, .revised])
+        try await fixture.write(provisional.opened(fixture.looks))
+        let before = try await fixture.contents()
+
+        #expect(try await fixture.refusal(of: first.opened(fixture.looks)) == "lostSessionFarEnd")
+        #expect(try await fixture.refusal(of: provisional.revised(revised)) == "lostSessionFarEnd")
+        #expect(try await fixture.contents() == before, "a refused batch leaves nothing")
+
+        try await fixture.write(
+            first.opened(fixture.looks, farEndNotKept: true), provisional.revised(revised, keepsFarEnd: false)
+        )
+        #expect(try await fixture.records().map(\.facts.isFarEndNotKept) == [true, true])
+        #expect(fixture.store.farEndsLeftOut == 0)
+    }
+
     /// An answer may know less than the row: one about a session that the engine no longer keeps.
     @Test func `it is taken where the row knows what the answer does not`() async throws {
         let fixture = try await Self.fixture()
