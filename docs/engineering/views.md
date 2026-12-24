@@ -3217,7 +3217,7 @@ Of a connection whose end was not seen, only the last sighting says whether it r
 
 **A row keeps its number** from the first page its place shows on for as long as the day lists it, whether it shows or is behind "Show all", and no number is given twice (`NetworkIdentities`). A number says nothing of the host or the address it stands for. The keeper gives the numbers, one page after another, so that a page made from the ledger held and one made by a read that is out cannot give one number to two places.
 
-**Only the rows that show are worded**, thirteen of the sample day's 28 before "Show all", and a row is worded again only when its place's facts change, or the Mac's time zone, calendar, locale or clock do.
+**Only the rows that show are worded**, thirteen of the sample day's 28 before "Show all", and a row is worded again only when its place's facts change, or the Mac's time zone, calendar, locale or clock do. `NetworkCardWords`, which the keeper holds, makes the rows, by place or by program (§15.9); all that is said above of a place's row and its number holds for a program's.
 
 **Limits, for P7:** a day at the ledger's limits is thousands of places, all of them put in order at each page, though at most two hundred are worded. What a read of such a day costs, and how much a part may hold, has not been measured. A source whose watermark falls more than two minutes behind, because it moves on less often than that or stands still while the Mac sleeps, makes the page say "at least" and through when it was read until the next read that is up to date (§15.1 has why two minutes, and what the store's own `read_through` cannot say).
 
@@ -3238,7 +3238,7 @@ Of a connection whose end was not seen, only the last sighting says whether it r
 
 What stands around the card, and what stands in its place. The window shows it (§15.6).
 
-**One rule says which state a day is in** (`NetworkPage(day:rows:fold:notListed:isOffline:covers:)`, `SightPresentation/Network`), so that no view decides it from an empty list:
+**One rule says which state a day is in** (`NetworkPage(day:card:fold:notListed:isOffline:covers:)`, `SightPresentation/Network`), so that no view decides it from an empty list:
 
 | F4 | The page | When |
 |---|---|---|
@@ -3255,9 +3255,9 @@ What stands around the card, and what stands in its place. The window shows it (
 
 **The page, from the top** (`NetworkPageView`; `.view`'s `gap: 16px` between the parts):
 
-- The Offline banner, `AgentsBanner` with the words the other sections have. F4 also draws a "Last seen" column on that crop; it is not built, since the ledger's row has no such cell and everything else on the page stays true offline.
+- The Offline banner, `AgentsBanner` with the words the other sections have. F4 also draws a "Last seen" column on that crop; the card by place has none, since everything else on the page stays true offline; the card by program has one on every day (§15.9).
 - The day's sentence in `heading`, a heading for VoiceOver, with what was stopped after it on the same line as B9 writes them; then each note in `caption` and `ink-2`, 8 under the sentence and 2 apart. No frame draws the notes, so their type and place are a proposal.
-- The card (§15.3), and as its last line (B9: 28 high, 16 at the sides, a hairline above) how many places do not show, with "Show all 28" at the trailing edge, a word and not a box, 28 high for the pointer. **What the day does not list stands in that same line, under the count**, so that "all" is always read beside what it leaves out.
+- The card, by place (§15.3) or on a day of addresses alone by program (§15.9), and as its last line (B9: 28 high, 16 at the sides, a hairline above) how many places do not show, with "Show all 28" at the trailing edge, a word and not a box, 28 high for the pointer. **What the day does not list stands in that same line, under the count**, so that "all" is always read beside what it leaves out.
 - Whose processes the day covers, "Covers" in `ink-2` and "Your processes" in `ink`, both `caption`, in the words and the type System's list has them (decision #33). It is there only where the source sees the person's own processes and no others (`LedgerInputs.isOwnProcessesOnly`), as the sampling provider does: with every process seen there is nothing to say (the lead's ruling R6). An empty day has it too, under its notes and in its one element, since "nothing" is true only of what was looked at. No frame draws it, so its place is a proposal.
 - F4's closing line in `caption` and `ink-3`.
 
@@ -3265,7 +3265,7 @@ What stands around the card, and what stands in its place. The window shows it (
 
 What two pages in the making cannot do to each other: each page the keeper makes has a number and says whether it is the open one. The feed publishes a page only when it is for the choice that stands and was made after the one shown. A read asked for before the press, and answered after it, is made again rather than published. While the day has been told only in part no page is made from it, and the read that brings the rest gives it open. A read that is given up says that the day could not be read, whatever was pressed; the next one gives the list open as it was.
 
-**The skeleton** is F4's Loading: a block where the sentence comes, and the card with its header and six rows of blocks, laid out by the card's own columns, so that nothing moves aside when the rows come, at any width. It is one element, "Loading destinations" (F4's `aria-label`), and never a spinner. **The states with no card** are F4's `.empty`: 32 around the words, 8 between them, at most 340 wide, in the middle of the content; no action, and no "Turn on" while there is nothing to turn on.
+**The skeleton** is F4's Loading: a block where the sentence comes, and the card with its header and six rows of blocks, laid out by the card's own columns, so that nothing moves aside when the rows come, at any width. What the day's sources cover is not known before it is read, so it has the columns of the card by place on every day, and a day by program (§15.9) comes in others. It is one element, "Loading destinations" (F4's `aria-label`), and never a spinner. **The states with no card** are F4's `.empty`: 32 around the words, 8 between them, at most 340 wide, in the middle of the content; no action, and no "Turn on" while there is nothing to turn on.
 
 **Rows in the app are made as they come into view** (`LazyVStack`), and at once in a picture, where nothing scrolls.
 
@@ -3467,6 +3467,58 @@ The six states of a list (screen specification, section F) are not built here: F
 - The pointer: a "?" shows its fill under it, and a click near one never opens its neighbor.
 - Scrolling: the pane starts at the top for each connection, and the list and the pane scroll apart.
 - VoiceOver: the path read as one, a fact read before its "?", the answer reached after it, and the row's far end read in the narrow form.
+
+### 15.9 A day of addresses, by program
+
+**A departure from the design** (the lead's ruling R1 on M2-13; the owner looks at it on screen before release). B9 lists services, with their names. The sampling provider, the only source 1.0 has, sees addresses and no names (§15.2), and by place its day is a list of numbers with a program beside each. Which program connected is the one thing Sight is sure of there. So such a day is shown the other way round: each program once, with the addresses it connected to. It is also the view by actor that NET-4 asks for, though B9's "By actor" control stays undrawn.
+
+**What the day's sources cover decides which card it has** (`LedgerCoverage.hasNoNames`), never what its rows hold and no control. A day on which no source has names is by program, whatever else is in it; every other day is by place (§15.3). So a live day of 1.0 is never shown by place. In demo mode `--demo-sampled` shows it.
+
+| Step | Where | What it does |
+|---|---|---|
+| The day turned round | `LedgerByProgram`, `LedgerProgram` (`SightExplain/Ledger`) | the same entries, each of the person's programs once with every place it reached. It counts nothing the day does not hold |
+| The words | `ProgramRow`, `ThisMacRow`, `ProgramFold` (`SightExplain/Sentences/Ledger`) | each row's cells, and which programs show |
+| The rows | `NetworkProgramRow+Program.swift` (`SightPresentation/Network`) | one to one, every word taken whole |
+| The card | `NetworkProgramsView` (`SightUI/Network`) | draws them, and holds which rows are open |
+
+**The rows:**
+
+- **A program** is told from another as a place tells its users apart (§15.1), so one left over from a session is not its agent's row. Its mark is the timeline's.
+- **Its addresses.** One stands alone. Two or three stand under their count. Of more, two show with the count and how many more there are, and the row opens in place to the rest, a hundred at most. First come the places with a connection open now, each where the program was first seen latest, and then the others, the one last seen latest first.
+- **A count** says "at least" only where the ledger left something out: a place names 32 programs and counts the rest, and a day lists so many places. That a look every few seconds misses short connections is true of every count on the page, and is said once, above the card.
+- **Last seen** is "Now" while a connection was open at the last look, by the rule the Agents list has for "online now" (`FollowedConnection.isOpenNow`), so the two pages cannot disagree. Otherwise it is the time of the last look that saw one. While the day is read less far than now, which the page says, no row says "Now": each has its time.
+- **A browser** reads "Not kept" over “Sight doesn't keep where browsers connect.” (`../decisions.md` #98). Another program with a place that could not be kept has a line that says so under its addresses.
+- **This Mac's own ports are one row**, the last: "This Mac only", and who used them, two by name and a count when there are more than four, the agents first. They are in no program's addresses, and as the day's sentence does not count them either, no number on the page has them. A program that connected nowhere else is in that row alone.
+- **Another account's places have no row**, since no program of theirs is named (`../decisions.md` #62 a). The line under the list counts all of them, those that a list by place would show too.
+
+**The order and the fold.** Agents and bots first, then what may be an agent, then every other program; in each, the one with the most addresses first, then the one first seen earliest. So a row does not move when a connection opens or closes. Twelve programs show, and every agent, bot and possible agent however many there are; "Show all 28" shows the rest, two hundred at most. The line under them counts programs, “16 more apps.”, where the rows count addresses; nothing on such a day is called a service. Where the day did not list every place or name every program, “Some apps that connected may not be listed here.” stands under it.
+
+**Sizes** (`NetworkLayout`, `NetworkProgramColumns`; tokens only, and no new color, size of type or radius):
+
+| Part | Size | From |
+|---|---|---|
+| The card, its header, its last line | as §15.3 and §15.5 | B9 |
+| Used by, Address, Last seen | 240, the rest (556 at the first window, 336 at the smallest), 72; 12 between, 16 at the sides | fitted: a name in 192, the longest address on one line, "12:59 PM" on one line |
+| The first line of every cell | 20 | the timeline's mark (B3) |
+| Above it and below the last line | 8, so that a row of one line is 36 (`size-row`) | `space-2` |
+| Between the lines of a cell | 2 | the notes above the card (§15.5) |
+| The chevron | 12, its space kept where a row does not open | B6's Apps row |
+
+- A program's name is `body` in `ink` on two lines at most, with its whole reading as a help tag. The count is `body` in `ink`; an address is `data` in `ink-2`, or in `ink` where it stands alone in the count's place; how many more, `caption` in `ink-3`; what is not kept, `caption` in `ink-2`; the time as B9's First seen.
+- An address is never cut, and is on one line at every width of the window.
+- A hairline stands above each row but the first. A row that opens has `surface-3` under the pointer.
+
+**A row that opens** is one button, as the Agents list's Apps row is (§14.4), so Space opens it with full keyboard access. What it already shows stays where it is and the rest comes under it. Its count of what did not show gives way to them. Which rows are open is the view's: a row stays open while its program is on the page, whatever is read, and none is open when Network is shown again. The rest of an open row is made as it comes into view.
+
+**VoiceOver.** The card is one container, “Connections by app and agent”. A row is one element that reads its columns in order: "Claude Code, Address 15 addresses, 198.51.100.10, 198.51.100.21, 13 more addresses, Last seen Now", and "Collapsed" or "Expanded" where it opens. Each address that opening adds is an element of its own.
+
+**The sample day at 10:02, sampled:** “Sight saw this Mac connect to 26 addresses today.”, five notes, ten programs from Claude Code's 15 addresses down to Safari's "Not kept", and "This Mac only" with Claude Code. By place the same day had 28 rows.
+
+**Words proposed**, in `NetworkText`, for the owner's batch: “Address”, a column's title, and “Connections by app and agent”. "Last seen" is F4's and "Used by" B9's. The rows' words are §15.2's.
+
+**Tests.** `SightExplain`: `LedgerByProgramTests` (over generated days, that turning a day round loses and adds nothing), `ProgramRowTests`, `ProgramFoldTests`, `LedgerRestSentencesTests`. `SightPresentation`: `NetworkProgramsTests` (which card a day has; the sampled day's rows; twenty-six addresses with fifteen of this Mac's ports, which by place were eleven rows alike; the words made once; "Now" only on a day read up to now), `NetworkSamplesTests` (the samples below are the feed's own page). `SightUI`: `NetworkProgramGeometryTests` (every size above at both widths, what a row shows standing still as it opens, nothing cut), `NetworkProgramFillTests`, `NetworkProgramSpokenTests` (with the press that opens a row), and `NetworkProgramReferenceTests`.
+
+**Verify**, with a person at a Mac, in `--demo-sampled` at 10:02, in light, dark and with Increase Contrast: the page at the first window's size and at the smallest; a row opened and closed with a click and with Space; the fill under the pointer; a row left open while the page is read again; and VoiceOver on a closed row and an open one.
 
 ## 16. Glance and Now with actors (M2-14)
 

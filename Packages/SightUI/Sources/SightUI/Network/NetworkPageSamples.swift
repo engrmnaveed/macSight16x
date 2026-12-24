@@ -10,7 +10,7 @@ import Foundation
     extension NetworkSamples {
         /// The card alone, with none of the day's sentences, for the checks of the card.
         static func card(_ ledger: NetworkLedger) -> NetworkPage {
-            .list(NetworkList(ledger: ledger))
+            .list(NetworkList(card: .byPlace(ledger)))
         }
 
         /// The sample day's card alone.
@@ -34,7 +34,7 @@ import Foundation
                     "Sight doesn't keep where browsers connect, so those places aren't counted.",
                     "Another account's places aren't counted.",
                 ],
-                ledger: ledger,
+                card: .byPlace(ledger),
                 fold: NetworkFold(words: "15 more services, all in scope or allowed.", showAll: "Show all 28"),
                 isOffline: isOffline
             )
@@ -43,7 +43,7 @@ import Foundation
         /// A day past every limit, opened: what is listed and does not show, and what is not listed.
         static let dayPastItsLimits = NetworkPage.list(NetworkList(
             headline: "Sight saw this Mac talk to 17,589 services today.",
-            ledger: ledger,
+            card: .byPlace(ledger),
             fold: NetworkFold(words: "17,210 more places, 1 held and 2 stopped.", showAll: nil),
             notListed: [
                 "And 1,204 more places, not listed here.",
@@ -55,7 +55,7 @@ import Foundation
         /// F4's Very little: one place, and that more will appear.
         static let little = NetworkPage.list(NetworkList(
             headline: "This Mac has talked to 1 service so far.",
-            ledger: NetworkLedger(rows: [wholeRow]),
+            card: .byPlace(NetworkLedger(rows: [wholeRow])),
             closing: "More appear as apps and agents go online."
         ))
 

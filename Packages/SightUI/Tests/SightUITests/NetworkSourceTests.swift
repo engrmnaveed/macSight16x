@@ -19,7 +19,8 @@ struct NetworkSourceTests {
     /// The sources that draw or set a type, where a literal size or color would be a defect.
     static let drawing = [
         "NetworkCells.swift", "NetworkColumns.swift", "NetworkLedgerView.swift", "NetworkPageView.swift",
-        "NetworkStateViews.swift", "NetworkStatus.swift", "NetworkLayout.swift",
+        "NetworkStateViews.swift", "NetworkStatus.swift", "NetworkLayout.swift", "NetworkProgramsView.swift",
+        "NetworkProgramCells.swift",
     ]
 
     /// The one source that makes fixed words, the only place a localized string is made.

@@ -162,6 +162,37 @@ enum NetworkLayout {
     }
 }
 
+/// The sizes of the list by program (views.md §15.9), which no frame draws. They are B9's and the Agents list's where
+/// those have one, and else come from the spacing scale.
+extension NetworkLayout {
+    /// The Used by column: the chevron, the mark, the gaps after them, and 192 for the name, which holds "Claude Code
+    /// Helper" on one line and "A program left over from Claude Code's session" on two.
+    static let programUsedByColumn = AgentsLayout.chevron + programLine + 2 * programGap + 192
+
+    /// The Last seen column, which holds "12:59 PM" on one line.
+    static let programLastSeenColumn: CGFloat = 72
+
+    /// The first line of every cell, as high as the mark, so that the mark, the name, the count and the time stand on
+    /// one line however many lines each has.
+    static let programLine = ActivityLayout.tile
+
+    /// Above the first line and below the last: with one line a row is `size-row` high.
+    static let programPadding = SightSpacing.space2
+
+    /// After the chevron and after the mark.
+    static let programGap = SightSpacing.space2
+
+    /// Between the lines of the Address column.
+    static let programLineGap: CGFloat = 2
+
+    /// The columns' widths (Used by, Address, Last seen) for a row of `width`: the Address column has the room left,
+    /// 336 at the smallest window, where the longest address is on one line.
+    static func programColumns(width: CGFloat) -> [CGFloat] {
+        let address = width - 2 * rowLeading - 2 * columnGap - programUsedByColumn - programLastSeenColumn
+        return [programUsedByColumn, max(0, address), programLastSeenColumn]
+    }
+}
+
 /// How the ledger sets its words, where a frame's style is not a token's own.
 enum NetworkStyle {
     /// The category's name (B9: `.lbl`, 11/14 at weight 600): `caption` at weight 600. No token pairs them.

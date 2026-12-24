@@ -42,7 +42,7 @@ struct NetworkPageTests {
     @Test func `what a day leaves out stands over the card where no sentence does`() {
         let notes = ["Sight doesn't keep where browsers connect, so those places aren't counted."]
         let ledger = NetworkLedger(rows: [NetworkSamples.browsersRow])
-        let rects = rects(.list(NetworkList(notes: notes, ledger: ledger)))
+        let rects = rects(.list(NetworkList(notes: notes, card: .byPlace(ledger))))
         expectRect(rects, "note.0", left: 24, top: 20, height: 14)
         expectRect(rects, "card", left: 24, top: 20 + 14 + 16)
         #expect(rects["summary.sentence"] == nil && rects["note.1"] == nil && rects["row.0"] != nil)

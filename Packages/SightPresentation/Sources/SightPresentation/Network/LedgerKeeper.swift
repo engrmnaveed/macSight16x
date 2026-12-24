@@ -17,9 +17,8 @@ import SightUI
 /// **Each day is read at the moment it was asked for** (`DestinationLedger.day(at:)`), so that a source that is behind,
 /// or has nothing more to say, never leaves a day that reads as a whole one.
 ///
-/// **Words, once per place.** Only the rows that show are worded (`LedgerFold`). A row is worded again only when its
-/// place's facts change, or what its words hang on besides them (`ActivityWording.GapWords`): the day, and the Mac's
-/// time zone, calendar, locale and clock.
+/// **Words, once per row.** Only the rows that show are worded, and again only when what they say changes
+/// (`NetworkCardWords`), which also decides whether the day is shown by place or by program.
 ///
 /// **The pages have an order.** A page is made at a read, and again from the ledger held when "Show all" is chosen,
 /// which may be while a read is out. Each has a number, larger than that of every page made before it, and the rows'
@@ -32,9 +31,7 @@ actor LedgerKeeper {
     private let source: LedgerSource
     private let context: SentenceContext
     private var held: Held?
-    private var rows: [LedgerPlace: Worded] = [:]
-    private var wordedWith: ActivityWording.GapWords?
-    private var identities = NetworkIdentities()
+    private var words = NetworkCardWords()
     private var isOffline = false
     private var pages: UInt64 = 0
     /// Which of the feed's days all of this is of.
@@ -50,12 +47,6 @@ actor LedgerKeeper {
         let isOwnProcessesOnly: Bool
         /// Whether the source had told all it had, or has more of the day to give.
         let isWhole: Bool
-    }
-
-    /// A place's row, with the facts it was made from.
-    private struct Worded {
-        let entry: LedgerEntry
-        let row: NetworkRow
     }
 
     /// One page of the day, and what the feed goes by when it publishes it.
@@ -98,16 +89,14 @@ actor LedgerKeeper {
         if day > self.day {
             self.day = day
             held = nil
-            rows = [:]
-            wordedWith = nil
-            identities.keep([])
+            words.forget()
         }
         return day == self.day
     }
 
     /// Whether nothing of any day is kept: no ledger, no row and no place. For tests.
     var keepsNothing: Bool {
-        held == nil && rows.isEmpty && identities.isEmpty
+        held == nil && words.isEmpty
     }
 
     // MARK: - The ledger
@@ -156,8 +145,7 @@ actor LedgerKeeper {
 
     private func read(of held: Held, isOpen: Bool) -> Read {
         let day = held.ledger.day(at: held.moment)
-        let fold = LedgerFold(day, isOpen: isOpen, context: context)
-        let made = rows(fold.shown, of: day)
+        let made = words.card(of: day, isOpen: isOpen, context: context)
         pages += 1
         return Read(
             page: NetworkPage(
@@ -167,9 +155,9 @@ actor LedgerKeeper {
                     beganAtErase: held.position.book.beganAtErase,
                     context: context
                 ),
-                rows: made.rows,
-                fold: NetworkFold(fold),
-                notListed: day.placesNotListed(context: context).map(\.text),
+                card: made.card,
+                fold: made.fold,
+                notListed: made.notListed,
                 isOffline: isOffline,
                 covers: held.isOwnProcessesOnly ? .yourProcesses : nil
             ),
@@ -177,31 +165,5 @@ actor LedgerKeeper {
             number: pages,
             worded: made.worded
         )
-    }
-
-    /// The rows of the places that show, in the list's order, and how many of them were worded now.
-    private func rows(_ shown: [LedgerEntry], of day: LedgerDay) -> (rows: [NetworkRow], worded: Int) {
-        let words = ActivityWording.GapWords(at: day.start, formatter: context.formatter)
-        let kept = words == wordedWith ? rows : [:]
-        var made: [LedgerPlace: Worded] = [:]
-        var listed: [NetworkRow] = []
-        var worded = 0
-        for entry in shown {
-            let place = entry.place
-            let id = identities.identity(of: place)
-            if let row = kept[place], row.entry == entry, row.row.id == id {
-                made[place] = row
-                listed.append(row.row)
-                continue
-            }
-            let row = NetworkRow(DestinationRow(entry, context: context), id: id)
-            made[place] = Worded(entry: entry, row: row)
-            listed.append(row)
-            worded += 1
-        }
-        rows = made
-        wordedWith = words
-        identities.keep(day.entries.map(\.place))
-        return (listed, worded)
     }
 }

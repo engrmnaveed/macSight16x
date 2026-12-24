@@ -15,19 +15,19 @@ extension NetworkPage {
     /// `covers` is whose processes the day's connections were read of, where a list or an empty day has to say it.
     init(
         day: LedgerSummary?,
-        rows: [NetworkRow],
+        card: NetworkList.Card,
         fold: NetworkFold?,
         notListed: [String],
         isOffline: Bool,
         covers: ProcessList.Scope? = nil
     ) {
         let notes = day?.notes.map(\.text) ?? []
-        if !rows.isEmpty || !notListed.isEmpty {
+        if !card.isEmpty || !notListed.isEmpty {
             self = .list(NetworkList(
                 headline: day?.headline?.text,
                 stopped: day?.stopped?.text,
                 notes: notes,
-                ledger: NetworkLedger(rows: rows),
+                card: card,
                 fold: fold,
                 notListed: notListed,
                 closing: day?.closing?.text,
@@ -45,10 +45,10 @@ extension NetworkPage {
 }
 
 extension NetworkFold {
-    /// The card's last line, or `nil` when every place the day lists shows.
-    init?(_ fold: LedgerFold) {
-        guard let footer = fold.footer else { return nil }
-        self.init(words: footer.text, showAll: fold.showAll?.text)
+    /// The card's last line, or `nil` when every row the day has shows.
+    init?(footer: Sentence?, showAll: Sentence?) {
+        guard let footer else { return nil }
+        self.init(words: footer.text, showAll: showAll?.text)
     }
 }
 

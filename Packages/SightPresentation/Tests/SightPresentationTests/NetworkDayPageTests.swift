@@ -179,9 +179,11 @@ struct NetworkDayPageTests {
 
     /// Places that are counted and not listed are a list too, whatever its rows.
     @Test func `places that are only counted make a list, never an empty day`() throws {
-        let page = NetworkPage(
-            day: nil, rows: [], fold: nil, notListed: ["And 3 more places, not listed here."], isOffline: false
-        )
-        #expect(try NetworkDay.list(page).notListed.count == 1)
+        for card in [NetworkList.Card.byPlace(NetworkLedger(rows: [])), .byProgram(NetworkPrograms(rows: []))] {
+            let page = NetworkPage(
+                day: nil, card: card, fold: nil, notListed: ["And 3 more places, not listed here."], isOffline: false
+            )
+            #expect(try NetworkDay.list(page).notListed.count == 1)
+        }
     }
 }

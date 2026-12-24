@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightDemo
+@testable import SightExplain
+import SightNet
+@testable import SightPresentation
+@testable import SightUI
+import Testing
+
+/// The card of a day whose sources have no names: by program (views.md §15.9), through the feed's own keeper.
+@Suite(.timeLimit(.minutes(10)))
+@MainActor
+struct NetworkProgramsTests {
+    /// The sample day as the sampling provider alone would see it.
+    static func sampled() throws -> DemoNetwork {
+        try DemoNetwork(
+            scenario: ActivityDemoTests.scenario, activity: ActivityDemoTests.activity(seenBy: .sampler)
+        )
+    }
+
+    static func subject(_ name: String, account: Subject.Account = .person) throws -> Subject {
+        try Subject(
+            id: ActorID(), session: nil, kind: .program, name: .observed(ObservedString(name)),
+            basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: nil), account: account
+        )
+    }
+
+    static func address(_ last: UInt8) -> Destination {
+        Destination(
+            naming: .address(.ipv4(203, 0, 113, last), nameUnknown: .notCovered), claim: nil, category: nil,
+            ownerKnown: false
+        )
+    }
+
+    static func port(_ port: UInt16) -> Destination {
+        Destination(naming: .thisMac(name: nil, port: .known(port)), claim: nil, category: nil, ownerKnown: false)
+    }
+
+    /// A connection as the sampling provider tells of it: found gone at 10:01, or open at the last look.
+    static func connection(
+        by subject: Subject, to destination: Destination = address(1), isOpen: Bool = false
+    ) throws -> BurstGrouper.Input {
+        let provider = ProviderCapabilities.sampling
+        let last = isOpen ? NetworkDay.at(10, 1, 58) : NetworkDay.at(10, 1)
+        return try .connection(ConnectionActivity(
+            id: ConnectionID(rawValue: UUID()), subject: subject, tool: .subjectItself, destination: destination,
+            remote: .unknown(.notReported), direction: .unknown(.notReported), bytes: .unknown(.notCovered),
+            firstSeen: NetworkDay.at(10, 0), firstSeenIsStart: false, lastSeen: last,
+            end: isOpen ? nil : ConnectionEnd(time: last, isExact: false),
+            firstContact: ConnectionActivity.FirstContact(
+                forActor: .unknown(.notCovered), forMac: .unknown(.notCovered)
+            ),
+            verdict: nil, reason: nil, hold: nil, coverage: provider.coverage, interval: provider.interval
+        ))
+    }
+
+    /// The page of these connections, whole.
+    static func list(_ inputs: [BurstGrouper.Input]) async throws -> NetworkList {
+        try await NetworkDay.list(NetworkDayPageTests.page(inputs, coverage: .sampled))
+    }
+
+    /// A row as a person reads it, cell by cell, in the card's order.
+    static func cells(_ row: NetworkProgramRow) -> String {
+        let lines = row.lines.prefix(row.linesWhenClosed).map(\.text.spoken)
+        let places = [row.title].compactMap(\.self) + lines + [row.moreWhenClosed].compactMap(\.self) + row.notes
+        return "\(row.name.spoken) | \(places.joined(separator: ", ")) | \(row.lastSeen)"
+    }
+
+    static func cells(_ row: NetworkThisMacRow?) -> String? {
+        row.map { "\($0.title) | \($0.users.spoken) | \($0.lastSeen)" }
+    }
+
+    /// Every word a list draws.
+    static func words(_ list: NetworkList) throws -> [String] {
+        let programs = try NetworkDay.programs(.list(list))
+        let around = [list.headline, list.stopped, list.closing, list.fold?.words, list.fold?.showAll]
+        return around.compactMap(\.self) + list.notes + list.notListed + programs.rows.map(cells)
+            + [cells(programs.thisMac)].compactMap(\.self)
+    }
+
+    // MARK: Which card a day has
+
+    /// What the sources cover decides it: the same programs, seen by a source with names, are shown by place.
+    @Test func `a day of addresses alone is shown by program, and one with names by place`() async throws {
+        let sampled = try await NetworkSampledDayTests.page(seenBy: .sampler)
+        #expect(try !NetworkDay.programs(sampled).rows.isEmpty)
+        let whole = try await NetworkSampledDayTests.page(seenBy: .everything)
+        #expect(throws: NetworkFixtureFailure.self) { try NetworkDay.programs(whole) }
+        #expect(try !NetworkDay.rows(whole).isEmpty)
+    }
+
+    /// Whatever a day of addresses holds it is never shown by place. Another account's places have no row, and are
+    /// counted under the list, which is there with no row at all for them.
+    @Test func `another account's places are counted under the list, which names none of its programs`() async throws {
+        let another = try Self.subject("program-x", account: .another)
+        let theirs = try [2, 3].map { try Self.connection(by: another, to: Self.address($0)) }
+        let own = try Self.connection(by: Self.subject("program-y"))
+        for inputs in [theirs, theirs + [own]] {
+            let list = try await Self.list(inputs)
+            let programs = try NetworkDay.programs(.list(list))
+            #expect(programs.rows.count == inputs.count - 2 && programs.thisMac == nil)
+            #expect(list.notListed == ["And at least 2 more places of another account, not listed here."])
+            #expect(try !Self.words(list).joined().contains("program-x"))
+        }
+    }
+
+    // MARK: The rows
+
+    @Test func `the sampled day's rows are its programs, the agents first`() async throws {
+        let page = try await NetworkSampledDayTests.page(seenBy: .sampler)
+        let programs = try NetworkDay.programs(page)
+        #expect(programs.rows.map(Self.cells) == [
+            "Claude Code | 15 addresses, 198.51.100.10, 198.51.100.21, 13 more addresses | Now",
+            "OpenClaw | 9 addresses, 198.51.100.70, 198.51.100.60, 7 more addresses | Now",
+            "Cursor | 6 addresses, 198.51.100.10, 198.51.100.21, 4 more addresses | Now",
+            "Codex | 4 addresses, 198.51.100.21, 192.0.2.13, 2 more addresses | 09:39",
+            "aider | 198.51.100.10 | 08:38",
+            "Xcode | 3 addresses, 192.0.2.26, 192.0.2.25, 192.0.2.24 | 08:43",
+            "Mail | 2 addresses, 198.51.100.60, 192.0.2.21 | 09:02",
+            "Slack | 2 addresses, 192.0.2.20, 192.0.2.19 | 09:05",
+            "Spotify | 2 addresses, 192.0.2.23, 192.0.2.22 | 09:15",
+            "Safari | Not kept, Sight doesn't keep where browsers connect. | 09:30",
+        ])
+        #expect(programs.rows.map(\.actor) == [.agent, .bot, .agent, .agent, .other, .other, .other, .other, .other]
+            + [.other])
+        #expect(Self.cells(programs.thisMac) == "This Mac only | Claude Code | 09:58")
+        let list = try NetworkDay.list(page)
+        #expect(list.fold == nil && list.notListed.isEmpty)
+    }
+
+    /// By place, such a day had eleven rows that all read "This Mac", no address before the fold, and "30 more
+    /// services." under them, below a sentence that says 26 addresses.
+    @Test func `many of this Mac's ports are one row, and nothing on the page is called a service`() async throws {
+        let agent = try Self.subject("program-a")
+        let browser = try Self.connection(by: Self.subject("program-b"), to: .ofBrowser)
+        let inputs = try (1 ... 26).map { try Self.connection(by: agent, to: Self.address($0)) }
+            + (1 ... 15).map { try Self.connection(by: agent, to: Self.port(5000 + $0)) } + [browser]
+        let list = try await Self.list(inputs)
+        let programs = try NetworkDay.programs(.list(list))
+        #expect(list.headline == "Sight saw this Mac connect to 26 addresses today.")
+        #expect(programs.rows.map(Self.cells) == [
+            "program-a | 26 addresses, 203.0.113.1, 203.0.113.2, 24 more addresses | 10:01",
+            "program-b | Not kept, Sight doesn't keep where browsers connect. | 10:01",
+        ])
+        #expect(Self.cells(programs.thisMac) == "This Mac only | program-a | 10:01")
+        #expect(list.fold == nil && list.notListed.isEmpty)
+        #expect(try !Self.words(list).contains { $0.contains("service") })
+    }
+
+    // MARK: Words, once
+
+    @Test func `a row is worded once for as long as it says the same`() async throws {
+        let network = try Self.sampled()
+        let keeper = NetworkDay.keeper { network.inputs(after: $0, at: $1) }
+        let first = try await LedgerKeeperTests.read(keeper)
+        let rows = try NetworkDay.programs(first.page).rows
+        #expect(first.worded == rows.count)
+        let again = try await LedgerKeeperTests.read(keeper)
+        #expect(again.worded == 0 && again.page == first.page)
+    }
+
+    /// With nothing new from the source the facts of the row are the same, and only how far the day was read is not.
+    @Test func `once the day is read less far than now, no row says Now`() async throws {
+        let inputs = try [Self.connection(by: Self.subject("program-x"), isOpen: true)]
+        let given = LedgerInputs(book: NetworkDay.book(), mark: 1, inputs: inputs, coverage: .sampled)
+            .read(through: NetworkDay.now)
+        let keeper = NetworkDay.keeper { position, _ in position == nil ? given : .onward(position, mark: 1, []) }
+        let first = try await LedgerKeeperTests.read(keeper)
+        #expect(try NetworkDay.programs(first.page).rows.map(\.lastSeen) == ["Now"])
+        let later = try await LedgerKeeperTests.read(keeper, at: NetworkDay.now.addingTimeInterval(600))
+        #expect(try NetworkDay.programs(later.page).rows.map(\.lastSeen) == ["10:01"] && later.worded == 1)
+    }
+
+    /// A row keeps its number, by which the view knows that it is open, whether the list is folded or not.
+    @Test func `the list folds, opens, and gives each program one number`() async throws {
+        let programs = try (0 ..< 15).map { try Self.connection(by: Self.subject("program-\($0)")) }
+        let given = LedgerInputs(book: NetworkDay.book(), mark: 1, inputs: programs, coverage: .sampled)
+        let keeper = NetworkDay.keeper { given.read(through: $1) }
+        let folded = try await LedgerKeeperTests.read(keeper).page
+        let open = try #require(await keeper.page(isOpen: true)).page
+        #expect(try NetworkDay.list(folded).fold == NetworkFold(words: "3 more apps.", showAll: "Show all 15"))
+        #expect(try NetworkDay.list(open).fold == nil)
+        let (few, all) = try (NetworkDay.programs(folded).rows, NetworkDay.programs(open).rows)
+        #expect(few.count == 12 && all.count == 15 && Array(all.prefix(12)) == few)
+        #expect(Set(all.map(\.id)).count == 15)
+    }
+
+    @Test func `nothing of the programs is kept when the day begins again`() async throws {
+        let network = try Self.sampled()
+        let keeper = NetworkDay.keeper { network.inputs(after: $0, at: $1) }
+        _ = try await LedgerKeeperTests.read(keeper)
+        #expect(await !keeper.keepsNothing)
+        await keeper.begin(1)
+        #expect(await keeper.keepsNothing)
+    }
+}

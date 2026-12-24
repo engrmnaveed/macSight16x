@@ -77,10 +77,17 @@ struct NetworkCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             content(showsFirstSeen)
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .systemCard()
-        .clipShape(RoundedRectangle(cornerRadius: SightRadius.radiusLg, style: .continuous))
-        .frameProbe("card")
+        .networkCard()
+    }
+}
+
+extension View {
+    /// The Network page's card: the System card at the width it is given, which clips what is inside it.
+    func networkCard() -> some View {
+        frame(maxWidth: .infinity, alignment: .topLeading)
+            .systemCard()
+            .clipShape(RoundedRectangle(cornerRadius: SightRadius.radiusLg, style: .continuous))
+            .frameProbe("card")
     }
 }
 

@@ -77,7 +77,7 @@ struct NetworkLedgerTests {
 
     @Test func `a ledger and a page are values`() {
         #expect(NetworkSamples.ledger == NetworkLedger(rows: NetworkSamples.rows))
-        #expect(NetworkSamples.cardPage == .list(NetworkList(ledger: NetworkSamples.ledger)))
+        #expect(NetworkSamples.cardPage == .list(NetworkList(card: .byPlace(NetworkSamples.ledger))))
         #expect(NetworkPage.unavailable(NetworkSamples.unavailable) != NetworkSamples.cardPage)
         #expect(NetworkSamples.day == .list(NetworkSamples.dayList()) && NetworkSamples.day != NetworkSamples
             .dayOffline)
