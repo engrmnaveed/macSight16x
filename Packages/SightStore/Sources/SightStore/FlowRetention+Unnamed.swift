@@ -24,8 +24,14 @@ extension FlowRetention {
     /// The most rows one search gives and one transaction deletes.
     static let unnamedAtOnce = 2000
 
-    /// How long a contact is kept after its last sighting, in seconds: as long as a connection after its end.
-    static let contactsKept = Double(KeptRecord.contacts.time.components.seconds)
+    /// What a contact is, as the one list of times has it, and how long it is kept after its last sighting, in seconds.
+    static let contactRecord = KeptRecord.contacts
+    static let contactsKept = Double(contactRecord.time.components.seconds)
+
+    /// What a session is, as the one list of times has it, and how long it is kept after its end, in seconds. A run is
+    /// kept as long.
+    static let sessionRecord = KeptRecord.sessions
+    static let sessionsKept = Double(sessionRecord.time.components.seconds)
 
     /// The next rows of a kind that nothing names, in the order of their keys, after one of them.
     func find(_ kind: Unnamed, after key: Key) throws -> [Key] {
@@ -78,7 +84,7 @@ extension FlowRetention {
     func isAnythingAYearOld() throws -> Bool {
         guard let reference else { return false }
         let statement = try connection.cachedStatement(sql: StoreSQL.unnamedAnyOld)
-        return try Bool.fetchOne(statement, arguments: ["cut": reference - Expiring.hours.kept]) ?? false
+        return try Bool.fetchOne(statement, arguments: ["cut": reference - Self.sessionsKept]) ?? false
     }
 
     /// Deletes the sessions and runs that ended over a year ago, and the actors, that nothing names. Four of the
@@ -87,7 +93,7 @@ extension FlowRetention {
     /// at the end SQLite checks every reference to these three. Throws `FlowDanglingReferences` when one names nothing.
     func deleteUnnamedWeekly() throws {
         guard let reference else { return }
-        let cut = reference - Expiring.hours.kept
+        let cut = reference - Self.sessionsKept
         try connection.cachedStatement(sql: StoreSQL.unnamedSessions).execute(arguments: ["cut": cut])
         try connection.cachedStatement(sql: StoreSQL.unnamedActors).execute()
         try connection.cachedStatement(sql: StoreSQL.unnamedRuns).execute(arguments: ["cut": cut])

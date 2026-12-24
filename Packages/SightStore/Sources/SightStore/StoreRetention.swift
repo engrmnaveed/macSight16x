@@ -7,10 +7,15 @@ import SightCore
 public struct StoreRetention: Sendable, Equatable {
     /// One-minute buckets for 48 hours, fifteen-minute buckets for 31 days, hourly buckets for a year.
     public static let standard = StoreRetention(
-        minutes: KeptRecord.vitalsMinutes.time,
-        quarterHours: KeptRecord.vitalsQuarterHours.time,
-        hours: KeptRecord.vitalsHours.time
+        minutes: minuteRecord.time,
+        quarterHours: quarterHourRecord.time,
+        hours: hourRecord.time
     )
+
+    /// What each tier is, as the one list of times has it.
+    static let minuteRecord = KeptRecord.vitalsMinutes
+    static let quarterHourRecord = KeptRecord.vitalsQuarterHours
+    static let hourRecord = KeptRecord.vitalsHours
 
     /// How long the minute tier may be kept: at least a day and an hour, at most a week.
     public static let minuteBounds: ClosedRange<Duration> = .seconds(25 * 3600) ... .seconds(7 * 86400)
