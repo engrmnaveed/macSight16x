@@ -2,6 +2,7 @@
 
 import Foundation
 import Observation
+import SightExplain
 
 /// Joins the model of updates with the updater and the app: it takes what happens, one event after the other, and has
 /// each step the model gives carried out, in its order (M6-02).
@@ -19,16 +20,18 @@ public final class AppUpdates {
         let showWindow: @MainActor () -> Void
         let closeWindow: @MainActor () -> Void
         let openDownloadPage: @MainActor () -> Void
+        let sayAnswer: @MainActor () -> Void
 
-        /// Names what opens the update window or brings it to the front, what closes it, and what opens the page that
-        /// new versions are downloaded from.
+        /// Names what opens the update window or brings it to the front, what closes it, what opens the page that new
+        /// versions are downloaded from, and what has VoiceOver say the row in Settings.
         public init(
             showWindow: @escaping @MainActor () -> Void, closeWindow: @escaping @MainActor () -> Void,
-            openDownloadPage: @escaping @MainActor () -> Void
+            openDownloadPage: @escaping @MainActor () -> Void, sayAnswer: @escaping @MainActor () -> Void
         ) {
             self.showWindow = showWindow
             self.closeWindow = closeWindow
             self.openDownloadPage = openDownloadPage
+            self.sayAnswer = sayAnswer
         }
     }
 
@@ -38,6 +41,7 @@ public final class AppUpdates {
     @ObservationIgnored private let service: (any UpdaterService)?
     @ObservationIgnored private let answers: UpdateAnswerStore
     @ObservationIgnored private let acts: Acts
+    @ObservationIgnored private let now: @MainActor () -> Date
 
     /// Events that came while an earlier one was being dealt with. The updater can say something from inside a call,
     /// and closing the window says that it was closed.
@@ -48,24 +52,27 @@ public final class AppUpdates {
     @ObservationIgnored private var atRest: AsyncStream<Void>.Continuation?
 
     /// Makes the updates of one run of the app, and starts nothing. `isTold` is whether the first run was left in an
-    /// earlier run, or counts as left. `makeService` makes the updater, and is asked only where this copy may be
+    /// earlier run, or counts as left. `sample` is what demo mode shows in the place of an answer. `now` is the clock
+    /// that says how long an offer was there. `makeService` makes the updater, and is asked only where this copy may be
     /// updated from inside; where it gives none, the copy says that it doesn't check.
     public init(
-        setup: UpdateSetup, isTold: Bool, answers: UpdateAnswerStore, acts: Acts,
-        makeService: () -> (any UpdaterService)?
+        setup: UpdateSetup, isTold: Bool, answers: UpdateAnswerStore, sample: UpdateAnswer? = nil, acts: Acts,
+        now: @escaping @MainActor () -> Date, makeService: () -> (any UpdaterService)?
     ) {
+        self.now = now
         let service = setup.mayAsk ? makeService() : nil
         let isWithout = setup.mayAsk && service == nil
         self.service = service
         self.answers = answers
         self.acts = acts
+        let kept = service == nil ? nil : answers.read()
         model = UpdateModel(
             setup: UpdateSetup(
                 launch: setup.launch, running: setup.running,
                 hasAddressAndKey: setup.hasAddressAndKey && !isWithout, isInApplications: setup.isInApplications,
                 macOS: setup.macOS
             ),
-            isTold: isTold, isAutomatic: service?.isAutomatic ?? true, answer: service == nil ? nil : answers.read()
+            isTold: isTold, isAutomatic: service?.isAutomatic ?? true, answer: setup.launch == .demo ? sample : kept
         )
         service?.report = { [weak self] in self?.handle(.updater($0)) }
     }
@@ -87,11 +94,35 @@ public final class AppUpdates {
         }
     }
 
-    /// The person pressed "Update and reopen", at this moment: looks whether this account may replace the app, and goes
-    /// on or says so. Sooner than the offer can have been read (`UpdateModel.isArmed(at:)`) nothing happens.
-    public func agree(at now: Date) {
-        guard model.isArmed(at: now) else { return }
-        handle(.agreed(mayReplace: service?.mayReplaceApp() ?? false, date: now))
+    /// Takes a press of a button of the update window, of the row in Settings, of a menu's line or of Glance's.
+    public func press(_ action: UpdateAction) {
+        switch action {
+        case .checkNow: handle(.pressedCheckNow)
+        case .update, .tryAgain: handle(.pressedUpdate)
+        case .updateAndReopen: agree()
+        case .notNow, .cancel, .close: handle(.closedWindow)
+        case .openDownloadPage: handle(.pressedDownloadPage)
+        }
+    }
+
+    /// The person pressed the button of the row in Settings: does what it says at that moment.
+    public func pressSettingsRow() {
+        if let action = model.settingsAction {
+            press(action)
+        }
+    }
+
+    /// The update window has just drawn an offer, or came to the front. An offer that is in it can be read from now on.
+    public func showedOffer() {
+        handle(.showedOffer(date: now()))
+    }
+
+    /// The person pressed "Update and reopen": looks whether this account may replace the app, and goes on or says so.
+    /// Sooner than the offer can have been read (`UpdateModel.isArmed(at:)`) nothing happens.
+    private func agree() {
+        let date = now()
+        guard model.isArmed(at: date) else { return }
+        handle(.agreed(mayReplace: service?.mayReplaceApp() ?? false, date: date))
     }
 
     private func carryOut(_ step: UpdateModel.Step) {
@@ -102,9 +133,7 @@ public final class AppUpdates {
         case .check: service?.check()
         case .putOff, .download, .cancel, .installAndReopen, .abandon: carryOutUpdate(step)
         case let .keep(answer): answers.keep(answer)
-        case .showWindow: acts.showWindow()
-        case .closeWindow: acts.closeWindow()
-        case .openDownloadPage: acts.openDownloadPage()
+        case .showWindow, .closeWindow, .openDownloadPage, .sayAnswer: act(step)
         }
     }
 
@@ -115,7 +144,17 @@ public final class AppUpdates {
         case .cancel: service?.cancel()
         case .installAndReopen: service?.installAndReopen()
         case .abandon: service?.abandon()
-        case .start, .stop, .setAutomatic, .check, .keep, .showWindow, .closeWindow, .openDownloadPage: break
+        default: break
+        }
+    }
+
+    private func act(_ step: UpdateModel.Step) {
+        switch step {
+        case .showWindow: acts.showWindow()
+        case .closeWindow: acts.closeWindow()
+        case .openDownloadPage: acts.openDownloadPage()
+        case .sayAnswer: acts.sayAnswer()
+        default: break
         }
     }
 

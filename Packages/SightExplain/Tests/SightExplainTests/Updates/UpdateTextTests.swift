@@ -62,6 +62,7 @@ struct UpdateTextTests {
     // MARK: - Versions and the last check
 
     @Test func `a version is named by its three numbers`() {
+        #expect(UpdateText.versionTitle(Self.running) == "Version 1.0.0")
         #expect(UpdateText.version(Self.running) == "Version 1.0.0.")
         #expect(UpdateText.isAvailable(Self.next, over: Self.running) == "Version 1.0.1 is available.")
         #expect(UpdateText.youHave(Self.running, beside: Self.next) == "You have version 1.0.0.")
@@ -170,7 +171,8 @@ struct UpdateTextTests {
     private static var everyLine: [String] {
         [
             UpdateText.whatACheckSends, UpdateText.checkAutomatically, UpdateText.whatLeaves(host: "a.example") ?? "",
-            UpdateText.updateChecks, UpdateText.version(running), UpdateText.isAvailable(next, over: running),
+            UpdateText.updateChecks, UpdateText.versionTitle(running), UpdateText.version(running),
+            UpdateText.isAvailable(next, over: running),
             UpdateText.youHave(running, beside: next), UpdateText.lastChecked(now, now: now, formatter: formatter),
             UpdateText.upToDate, UpdateText.notChecked, UpdateText.checking, UpdateText.windowTitle,
             UpdateText.checkingForNewer, UpdateText.noNewerFound, UpdateText.whatChanged, UpdateText.releaseNotes,

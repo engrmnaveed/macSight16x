@@ -57,7 +57,7 @@ struct UpdateModelOrderTests {
         #expect(updaters == Set(UpdateWorld.Updater.allCases).subtracting([.waitsToInstall]))
         #expect(steps == [
             .start, .stop, .setAutomatic(true), .setAutomatic(false), .check, .putOff, .download, .cancel,
-            .installAndReopen, .abandon, .showWindow, .closeWindow, .openDownloadPage,
+            .installAndReopen, .abandon, .showWindow, .closeWindow, .openDownloadPage, .sayAnswer,
             .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.next)),
             .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.running)),
             .keep(Fixture.outOfReach()),
@@ -176,7 +176,7 @@ struct UpdateModelOrderTests {
     private static func comesBeforeStart(_ step: UpdateModel.Step) -> Bool {
         switch step {
         case .setAutomatic, .showWindow, .closeWindow, .openDownloadPage, .putOff, .abandon, .stop: true
-        case .start, .check, .download, .cancel, .installAndReopen, .keep: false
+        case .start, .check, .download, .cancel, .installAndReopen, .keep, .sayAnswer: false
         }
     }
 

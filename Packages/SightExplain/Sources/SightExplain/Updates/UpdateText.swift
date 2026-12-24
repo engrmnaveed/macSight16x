@@ -76,11 +76,19 @@ public enum UpdateText {
 
     // MARK: - Versions
 
-    /// The version that runs.
+    /// The version that runs, as the name of its row in Settings (E1).
+    public static func versionTitle(_ release: UpdateRelease) -> String {
+        String(
+            localized: "Version \(release.version.text)",
+            comment: "Settings: name of the row with what is known of updates. The argument is the running version."
+        )
+    }
+
+    /// The version that runs, as a sentence.
     public static func version(_ release: UpdateRelease) -> String {
         String(
             localized: "Version \(release.version.text).",
-            comment: "Settings, before what is known of updates. The argument is the version that runs."
+            comment: "Update window, before when it last checked. The argument is the version that runs."
         )
     }
 

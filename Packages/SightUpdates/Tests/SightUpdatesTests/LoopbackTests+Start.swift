@@ -23,7 +23,9 @@ extension LoopbackTests {
                     macOS: UpdateMacOS(ProcessInfo.processInfo.operatingSystemVersion)
                 ),
                 isTold: isTold, answers: UpdateAnswerStore(storage: app.defaults),
-                acts: .init(showWindow: {}, closeWindow: {}, openDownloadPage: {}), makeService: { app.updater }
+                acts: .init(showWindow: {}, closeWindow: {}, openDownloadPage: {}, sayAnswer: {}),
+                now: { Date() },
+                makeService: { app.updater }
             )
         }
 
@@ -110,7 +112,7 @@ extension LoopbackTests {
                     // The offer was there long enough to be read. The app is in this account's temporary folder, so it
                     // may be replaced.
                     updates.handle(.showedOffer(date: .distantPast))
-                    updates.agree(at: Date())
+                    updates.press(.updateAndReopen)
                     try await Task.sleep(for: .milliseconds(10))
                 }
                 #expect(await updates.stopUpdates(within: .seconds(240)))
