@@ -24,14 +24,18 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
     /// What the menu's "Open 16x Sight" does: the main window hooks in here (`MainWindowController`).
     var onOpenApp: (() -> Void)?
 
+    /// What the menu's "Settings…" does: the Settings window hooks in here (`SettingsWindowController`).
+    var onOpenSettings: (() -> Void)?
+
     /// Makes the menu bar item. In demo mode the menu says that what the app shows is sample data.
     init(showsDemoData: Bool) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         menu = Self.makeMenu(showsDemoData: showsDemoData)
         super.init()
         menu.delegate = self
-        // The item that opens the main window, targeted here so it reaches `onOpenApp`.
+        // The items that open a window, targeted here so they reach `onOpenApp` and `onOpenSettings`.
         menu.item(withTag: Self.openAppTag)?.target = self
+        menu.item(withTag: Self.openSettingsTag)?.target = self
         guard let button = statusItem.button else { return }
         button.imagePosition = .imageOnly
         button.target = self
@@ -151,10 +155,17 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
         onOpenApp?()
     }
 
+    @objc private func openSettings(_: NSMenuItem) {
+        onOpenSettings?()
+    }
+
     /// The tag of the menu's "Open 16x Sight" item.
     private static let openAppTag = 1
 
-    /// The menu: the demo mode line in demo mode, "Open 16x Sight", then Quit.
+    /// The tag of the menu's "Settings…" item.
+    private static let openSettingsTag = 2
+
+    /// The menu: the demo mode line in demo mode, "Open 16x Sight", "Settings…", then Quit.
     private static func makeMenu(showsDemoData: Bool) -> NSMenu {
         let menu = NSMenu()
         if showsDemoData {
@@ -166,6 +177,13 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
         let open = NSMenuItem(title: StatusItemText.openApp, action: #selector(openApp(_:)), keyEquivalent: "")
         open.tag = openAppTag
         menu.addItem(open)
+        let settings = NSMenuItem(
+            title: StatusItemText.openSettings,
+            action: #selector(openSettings(_:)),
+            keyEquivalent: ","
+        )
+        settings.tag = openSettingsTag
+        menu.addItem(settings)
         menu.addItem(.separator())
         let quit = NSMenuItem(
             title: StatusItemText.quit,

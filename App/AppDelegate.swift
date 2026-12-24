@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var workspaceWatch: WorkspaceWatch?
     private var glance: GlanceController?
     private var mainWindow: MainWindowController?
+    private var settingsWindow: SettingsWindowController?
+    private var appearance: AppAppearance?
     private var holdPrompt: HoldPromptController?
 
     /// The main window's state while the window is open, which the View menu's depth items read (`DepthCommands`).
@@ -38,20 +40,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_: Notification) {
         let arguments = ProcessInfo.processInfo.arguments
         demo = Self.demoSession(arguments)
+        // What the windows share. The appearance is set before anything of Sight's is drawn.
+        let shared = WindowsShare(isDemo: demo != nil)
+        appearance = AppAppearance(settings: shared.settings)
         // What the sections and the hold prompt read of the sample day, one for all of them.
         let day = demo.map { DemoDay(session: $0, observer: DemoMode.observer(in: arguments)) }
-        // Demo mode's vitals, thirty days of history and per-process figures share the session's clock and its table
-        // of sample vitals (architecture §15.1), so the System section shows the sample day whole.
         let wiring = VitalsWiring(
-            demo: demo.map { session in
-                DemoVitalsInput(
-                    provider: session.vitals,
-                    now: { [clock = session.clock] in clock.now },
-                    history: session.history,
-                    processes: session.processUsage
-                )
-            },
-            storeSession: HistoryStore.session(reading:publishing:)
+            demo: demo.map(Self.vitals), storeSession: HistoryStore.session(reading:publishing:)
         )
         // The one place that tells the samplers what is watched: the meter, Glance and the main window claim on it.
         let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
@@ -68,11 +63,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // fed from the same provider, the history the store publishes and the per-process sampler, which runs only
         // while the window or Glance is open, and claims on the same board.
         let mainWindow = MainWindowController(
-            isDemo: wiring.isDemo, handle: windowHandle, feeds: Self.sectionFeeds(day, wiring, board)
+            isDemo: wiring.isDemo, handle: windowHandle, windows: shared.windows,
+            feeds: Self.sectionFeeds(day, wiring, board)
         )
         glance.onOpenWindow = { [weak mainWindow] in mainWindow?.show($0) }
         controller.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
         self.mainWindow = mainWindow
+        settingsWindow = Self.settingsWindow(shared, from: controller)
         let holdPrompt = DemoMode.showsHold(in: arguments) ? Self.holdPrompt(day, under: controller) : nil
         holdPrompt?.onStanding = { [weak glance] in glance?.holdPromptStands(at: $0) }
         workspaceWatch = WorkspaceWatch(
@@ -108,6 +105,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             session.start()
         }
         return session
+    }
+
+    /// Demo mode's vitals, thirty days of history and per-process figures. They share the session's clock and its table
+    /// of sample vitals (architecture §15.1), so the System section shows the sample day whole.
+    private static func vitals(of session: DemoSession) -> DemoVitalsInput {
+        DemoVitalsInput(
+            provider: session.vitals,
+            now: { [clock = session.clock] in clock.now },
+            history: session.history,
+            processes: session.processUsage
+        )
     }
 
     /// The hold prompt of demo mode (`--demo-hold`), the only one there is: live mode has no filter yet, so nothing is
@@ -171,6 +179,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let feeds = DemoNetworkFeeds(day: day, vitals: vitals)
         return { feeds.makeFeed() }
+    }
+
+    /// Settings, which the item's menu opens. The app menu opens the same one (`showSettings()`).
+    private static func settingsWindow(_ shared: WindowsShare, from item: StatusItemController)
+        -> SettingsWindowController
+    {
+        let settingsWindow = SettingsWindowController(shared)
+        item.onOpenSettings = { [weak settingsWindow] in settingsWindow?.show() }
+        return settingsWindow
+    }
+
+    /// Opens the Settings window, or brings it to the front: what the app menu's Settings… and Command-comma do.
+    func showSettings() {
+        settingsWindow?.show()
     }
 
     /// The app opened again while it runs (from Finder, Spotlight or its Dock icon): the main window shows, and nothing

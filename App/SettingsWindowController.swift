@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import AppKit
+import SightPresentation
+import SightUI
+import SwiftUI
+
+/// Opens and closes the Settings window (docs/engineering/views.md §17.4, architecture.md §7).
+///
+/// One titled window with AppKit's toolbar tabs, made when it is opened and let go when it closes, as the main window
+/// is. Each tab is a SwiftUI view of `SightUI` in a hosting controller, and the window takes the open tab's size. It
+/// opens from the menu bar item's menu and with Command-comma, always on its first tab and in the middle of the screen,
+/// and saves nothing: not its place, not the tab, and no state of the system's, so nothing of it comes back after an
+/// uninstall has cleared the settings.
+@MainActor
+final class SettingsWindowController: NSObject, NSWindowDelegate {
+    private let shared: WindowsShare
+    private var window: SightWindow?
+
+    /// Makes the controller over the choices, the row for opening at login, and the count of Sight's windows.
+    init(_ shared: WindowsShare) {
+        self.shared = shared
+        super.init()
+    }
+
+    /// Shows the window and makes Sight the active app: opens it if it is closed, and brings it to the front if it is
+    /// open.
+    func show() {
+        let window = window ?? makeWindow()
+        self.window = window
+        shared.windows.opened(.settings)
+        NSApplication.shared.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: NSWindowDelegate
+
+    /// Lets the window and its content go, and Sight back to the menu bar when no other window is open.
+    func windowWillClose(_: Notification) {
+        let closing = window
+        window = nil
+        shared.windows.closed(.settings)
+        // Once the close has finished, the window lets its content go, so nothing of it is kept while it is closed.
+        Task { @MainActor in
+            closing?.delegate = nil
+            closing?.contentViewController = nil
+        }
+    }
+
+    // MARK: Making the window
+
+    private func makeWindow() -> SightWindow {
+        let tabs = SettingsTabs()
+        tabs.tabStyle = .toolbar
+        for tab in SettingsTab.allCases {
+            tabs.addTabViewItem(item(tab))
+        }
+        // It has no minimize button and cannot be resized, as settings windows do not.
+        let window = SightWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        window.toolbarStyle = .preference
+        window.contentViewController = tabs
+        // The tabs are shown one way, a symbol over its name, with no menu to change that and nothing kept of it.
+        window.toolbar?.allowsDisplayModeCustomization = false
+        window.title = SettingsTab.allCases.first?.title ?? ""
+        window.delegate = self
+        window.layoutIfNeeded()
+        window.center()
+        return window
+    }
+
+    private func item(_ tab: SettingsTab) -> NSTabViewItem {
+        let hosting = switch tab {
+        case .general:
+            NSHostingController(rootView: GeneralSettings(
+                settings: shared.settings, loginItem: shared.loginItem, notices: Notices.ofTheApp
+            ))
+        }
+        // The tab's own size becomes the window's.
+        hosting.sizingOptions = .preferredContentSize
+        let item = NSTabViewItem(viewController: hosting)
+        item.label = tab.title
+        item.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: nil)
+        return item
+    }
+}
+
+/// The tabs, which name the window after the one that is open.
+private final class SettingsTabs: NSTabViewController {
+    override func tabView(_ tabView: NSTabView, didSelect item: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: item)
+        if let item {
+            view.window?.title = item.label
+        }
+    }
+}
