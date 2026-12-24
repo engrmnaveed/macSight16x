@@ -3802,3 +3802,97 @@ Sight looks at connections from its first start, before anybody has read the thi
 - With full keyboard access, Tab reaches the choices and both buttons, and Space presses the one it is on.
 - The vitals move on the second screen, and the meter on the last is the menu bar's.
 - The window's three buttons stand clear of the words.
+
+## 17. Updates (M6-02)
+
+What Sight says about its own updates and when it does something about them. It is built in pieces, each of which adds here what it built. §17.1 to §17.3 are the model and the words: they hold no update library, no window and no network call. The updater and the views come after them.
+
+### 17.1 When the updater starts, and what a press does
+
+`UpdateModel` (`SightPresentation/Updates/`) is a value. The app tells it what happened (`Event`), and carries out the steps it gives back, in their order (`Step`). What a copy is and where it runs is its `UpdateSetup`, read once at the start.
+
+**The updater starts only after the person was told what a check sends**, because the update library asks at once when it is started for the first time:
+
+- at a launch, if the first run was left in an earlier run and automatic checks are on;
+- when the person leaves the last screen of the first run (Done, or closing it), with the switch on there. Left with the switch off, it stays off and nothing starts;
+- by a press in Settings: the switch turned on, "Check now", "Update…". The sentence of §17.2 stands beside them, so it is the person's own act, also before the first run was left.
+
+Never by a clock. The menus' line and Glance's have no such sentence beside them, so they are not there until the first run was left or the updater runs. **A copy that may not ask gives no step at all, whatever happens**: demo mode, a test, a copy built from source (it has no address and no key), and one that runs from its disk image or from the read-only place where macOS can run an app that was downloaded and not moved.
+
+**No window opens by itself, and nothing notifies.** A daily check that finds a newer version remembers it and puts it off; the lines of §17.3 say so. The window opens by a press and asks afresh, so it always offers the newest version and never one found weeks ago. "Not now" closes it, the lines stay, and nothing asks again. A window left open with an answer follows the next daily check.
+
+**Nothing is fetched before the person agrees**, and nothing at all where the account may not replace the app: the app looks at the moment of the press and says what it found with `agreed(mayReplace:)`.
+
+**An update that nobody agreed to is never installed.** Closing the window stops a download. Where the updater finished it in that moment, the model gives the ready update up (`abandon`), since one that is only put off would be installed when Sight quits. Once it unpacks, closing only closes the window: it was agreed to and is over in a moment.
+
+**A press is never lost.** One made while a check is under way waits for that check's answer. One made between an answer and the updater's word that it is done waits for that word (`isWaiting`), since the library drops a check it is asked for too early.
+
+**"Last checked" is our own record** (`UpdateAnswer`): when the list of versions last answered, and the newest release it named. The library's own date is set when a check begins, so also for one that got no answer. The record names a release and not "newer" or "not newer", so it stays true when another version of Sight reads it.
+
+**What an updater has to keep to**, for whoever wraps the library:
+
+| The model gives | The updater |
+|---|---|
+| `start` | starts. At most once, and before anything else but `setAutomatic` |
+| `setAutomatic` | stores the setting, also before it was started |
+| `check` | asks now. The model gives it only after `start` or `ended`; if the library is not ready yet, whoever wraps it holds the question and does not drop it |
+| `putOff` | leaves the release that was found, to be found again at the next check. Never "skip this version" |
+| `download`, `cancel` | fetches the release that was found; stops that. A stop that comes too late is followed by `ready`, which the model answers |
+| `installAndReopen`, `abandon` | installs what is ready; gives it up so that it is not installed when Sight quits either |
+
+It says `began` for a check of its own, one answer (`nothingNewer`, `found`, `failed`) for each check, and `ended` when it can take the next. An end with no answer is a fault to the person ("Couldn't check."), so no window waits for good.
+
+### 17.2 The sentence about what a check sends
+
+"Once a day. A check sends Sight's version and nothing else about this Mac. The server sees your internet address, as any server does." It is one constant, `UpdateText.whatACheckSends`, for the first run, Settings and the help page, and the line in "What leaves this Mac" (E5) ends with the same words. **It is a promise about the request**, so it holds only while the request does: our own user agent with the version and nothing of the system, one fixed language, no cookies, and none of the library's optional facts about the Mac. The piece that brings the updater holds the whole request in a test.
+
+- "Once a day" is how often Sight asks by itself. A check that failed is not repeated before the next day either. "Check now" is the person's own.
+- "nothing else about this Mac" is about what Sight puts into the request. The connection itself is made by macOS, and the way a system opens one can tell a server which kind of system it is.
+- No sentence says that a check always shows in Sight's own activity: it is short, and between two looks it can be missed.
+- The host in E5's line is read from the address the app was built with. It is named only if it has the shape of a host's name, and no text here writes one.
+
+### 17.3 The words
+
+All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault or limit has one line wherever it stands. The versions of the two releases come from the app's Info.plist and from the list of versions, a file and the network: only three numbers with points between them are a version (`UpdateVersion`), only a whole number is a build (`UpdateRelease`), and only the build says which is newer, as the library compares it. What changed is plain text (`UpdateNotes`): no markup is read, characters that hide or turn text are taken out, and 40 lines are the most.
+
+"Guide" is copy guide §10. Everything else is a proposal for it.
+
+| Where | Words | From |
+|---|---|---|
+| The switch, in the first run and E1 | Check for updates automatically | guide |
+| Under it, and on the help page | Once a day. A check sends Sight's version and nothing else about this Mac. The server sees your internet address, as any server does. | proposal, in place of the guide's "A check sends the app's version number and nothing else." |
+| E5, "What leaves this Mac" | App update checks | guide |
+| Its text | Sight's version, to {host}. The server sees your internet address, as any server does. | proposal, in place of the guide's "The app's version number, to the project's update address." |
+| E1, the row | Version 1.0.0. Up to date. Last checked today at 09:02. | guide, with the version in the line |
+| | Version 1.0.0. Last checked Mar 10 at 09:56. (the answer is more than two days old, or from the future) | proposal |
+| | Version 1.0.0. Not checked yet. | proposal |
+| | Version 1.0.0. Checking… | proposal |
+| | Version 1.0.0. Version 1.0.1 is available. | proposal |
+| | Version 1.0.0. Couldn't check. Last checked yesterday at 09:02. | proposal |
+| | Version 1.0.0. This copy was built from source. It doesn't check for updates. | proposal |
+| E1, the first run, the login switch | Move Sight to Applications first. | proposal |
+| Beside the row | Check now | guide |
+| | Update… | proposal |
+| The menu bar item's menu and the app's menu | Check for updates… · Update to version 1.0.1… | proposal |
+| Glance, at the foot, only with a newer version | Version 1.0.1 is available. · Update… | proposal |
+| The window's title | Update 16x Sight | proposal |
+| The window, asking | Checking for a newer version… · Cancel | proposal |
+| The window, with a newer version | Version 1.0.1 is available. · You have version 1.0.0. · What changed · Sight downloads it, then closes and opens again. · Update and reopen · Not now | proposal |
+| The window, updating | Downloading version 1.0.1. · 3.0 MB of 12 MB · Cancel | proposal |
+| | Unpacking version 1.0.1. | proposal |
+| | Installing version 1.0.1. Sight closes and opens again. | proposal |
+| The window, with nothing newer | Sight is up to date. · Version 1.0.0. Last checked today at 10:02. · Close | proposal |
+| No answer, or none that could be read | Couldn't check. · Try again · Close | proposal |
+| A list that was not signed, or was changed | The list of versions didn't carry Sight's signature, so it wasn't used. · Try again · Close | proposal |
+| A download that failed | Couldn't download version 1.0.1. (Couldn't download the new version.) · Try again · Close | proposal |
+| A download that was not signed, was changed or was damaged | The download didn't carry Sight's signature, so it wasn't installed. · Try again · Close | proposal |
+| An installation that failed | Couldn't install version 1.0.1. (Couldn't install the new version.) · Try again · Open the download page · Close | proposal |
+| An account that may not replace the app | This account can't replace Sight. An administrator can install the new version. · Open the download page · Close | proposal |
+
+- **Two releases can say the same version**: a candidate and the release it was for. Beside each other they are named with their build numbers, "Version 1.0.1 (4) is available."
+- **"Up to date" is about now.** It is said for two days after an answer, so one missed check does not change the line; after that the row only says when the answer came.
+- **The window is never called "Software Update"**, the name of macOS's own pane, and no line says that an update or a check is safe.
+- **The meter shows nothing.** Its corner means that something needs the person, and an update does not.
+- **Demo mode shows samples of these lines**, and none can be pressed.
+
+**Tests.** `SightExplain`: `UpdateReleaseTests` and `UpdateNotesTests` (shapes from a file or the network), `UpdateTextTests` (every line, word for word, and the words no line may have). `SightPresentation`: `UpdateModelTests` (the runs a person meets), `UpdateLinesTests` and `UpdateWindowContentTests` (what each place says and offers, against the guide's rows), and `UpdateModelOrderTests`, which goes through every state the model can come to. It does so twice: joined with a made-up updater that takes only what the table above says and offers a person only what is on the screen (`UpdateWorld`), and with any event at any time. No rule above is held by an example alone.
