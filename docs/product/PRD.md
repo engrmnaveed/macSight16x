@@ -323,7 +323,7 @@ Full register in `../planning/roadmap.md` §6.
 | 4 | License | **Decided: Apache-2.0** for the whole repository (`open-source.md` §3) |
 | 5 | When the repository opens | **Decided: public from the start**, as a pre-alpha (`../decisions.md` #1) |
 | 6 | Contribution terms | **Decided: Developer Certificate of Origin** sign-off on every commit, no separate agreement (`../decisions.md` #12) |
-| 7 | Minimum system | **Decided: macOS 26 and later, Apple silicon only** (`../decisions.md` #46). The app has not been run on macOS 26 yet; a smoke test there, in a virtual machine, is planned before 1.0 (#169) |
+| 7 | Minimum system | **Decided: macOS 26 and later, Apple silicon only** (`../decisions.md` #46). The first part of a smoke test on macOS 26, in a virtual machine, was run on 24 December 2026 (#188); the rest is planned before 1.0 (#169) |
 | 8 | Distribution | **Decided: a signed, notarized direct download, plus build from source.** No Mac App Store edition (`../decisions.md` #46) |
 | 9 | Endpoint Security entitlement request | Filed on 11 Dec 2026 (`../decisions.md` #77) and **granted by Apple on 15 Dec 2026** (#78). The permission watch depends on it, and `eslogger` is not an interim source (#70) |
 | 10 | Telemetry | **Decided: none.** Optional crash reports, off by default, are the only exception to consider |

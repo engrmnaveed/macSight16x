@@ -274,7 +274,7 @@ Every read is one key range per series, so the times depend on the rows of that 
 | Commit | `ba709ef3c4976c5bde0eea7e997d6a7e31ac1c8d` (tag `v7.12.1`) |
 | Released | November 30, 2026 (its changelog and the GitHub release) |
 | License | MIT, copyright Gwendal Roué; its notice is in `NOTICE` |
-| SQLite | The system's. GRDB's `GRDBSQLite` target is a system library (`link "sqlite3"`, `#include <sqlite3.h>`); the SQLite shipped with macOS 27.2 is 3.54.0 |
+| SQLite | The system's. GRDB's `GRDBSQLite` target is a system library (`link "sqlite3"`, `#include <sqlite3.h>`); the SQLite shipped with macOS 27.2 is 3.54.0, and with macOS 26.6.2 it is 3.51.0 |
 | Its dependencies | None. Its manifest adds `swift-docc-plugin` only when the environment sets `SPI_BUILDER=1`, for the Swift Package Index's documentation builds; our builds never set it, and `Package.resolved` pins GRDB alone |
 
 GRDB is used only for connections, the WAL pool, transactions, prepared statements and the migrator. No query builder, no records, no SQL interpolation (§12).
@@ -379,7 +379,7 @@ The references retention deletes through each day, a process's from `flow` and a
 
 ### 15.6 SQLite, and what comes later
 
-The schema uses partial indexes (SQLite 3.8.0), `WITHOUT ROWID` (3.8.2), indexes on expressions (3.9.0) and `STRICT` tables (3.37.0, the newest it needs); the store's statements use UPSERT (3.24.0). The metrics tables of `metrics-1` are not `STRICT`, and stay as released. A later migration that adds a column to a flow table with `ALTER TABLE … ADD COLUMN` must name its type, as `STRICT` requires. The system SQLite on macOS 27.2 is 3.54.0, and the macOS 26 SDK's headers say 3.51.0; a test reads the version and the features the schema uses. **Verify** the version macOS 26 runs, on the test Mac.
+The schema uses partial indexes (SQLite 3.8.0), `WITHOUT ROWID` (3.8.2), indexes on expressions (3.9.0) and `STRICT` tables (3.37.0, the newest it needs); the store's statements use UPSERT (3.24.0). The metrics tables of `metrics-1` are not `STRICT`, and stay as released. A later migration that adds a column to a flow table with `ALTER TABLE … ADD COLUMN` must name its type, as `STRICT` requires. The system SQLite on macOS 27.2 is 3.54.0; a test reads the version and the features the schema uses. On macOS 26.6.2 it is 3.51.0, read there in a virtual machine on 24 December 2026, as the macOS 26 SDK's headers say. That is newer than all of these ask for. The store's tests have not been run on macOS 26.
 
 Later pieces of M2-07 add the size cap, one store time for the whole database, and the live wiring. M3-07 and M4-09 add their migrations after `flows-1`.
 
