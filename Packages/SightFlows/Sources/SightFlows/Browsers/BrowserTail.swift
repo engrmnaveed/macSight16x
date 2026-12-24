@@ -44,7 +44,7 @@ struct BrowserTail: Sendable {
     }
 
     /// How long an ended connection's far end is held.
-    static let span = Duration.seconds(600)
+    static let span = KeptRecord.browsersPlaces.time
 
     /// The most ended connections held.
     let endedLimit: Int

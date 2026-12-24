@@ -61,6 +61,24 @@ struct SightFormatterDurationTests {
         #expect(Fixture.formatter("de_DE").duration(.seconds(1000 * 86400)) == "1.000 days")
     }
 
+    /// Whole years of 365 days are years, and everything else reads as any other duration.
+    @Test(arguments: [
+        (.seconds(600), "10 min"),
+        (.seconds(48 * 3600), "2 days"),
+        (.seconds(30 * 86400), "30 days"),
+        (.seconds(31 * 86400), "31 days"),
+        (.seconds(364 * 86400), "364 days"),
+        (.seconds(365 * 86400), "1 year"),
+        (.seconds(365 * 86400) + .milliseconds(1), "365 days"),
+        (.seconds(366 * 86400), "366 days"),
+        (.seconds(730 * 86400), "2 years"),
+        (.zero, "0 seconds"),
+        (.seconds(-365 * 86400), SightFormatter.placeholder),
+    ] as [(Duration, String)])
+    func `how long something is kept`(time: Duration, expected: String) {
+        #expect(Fixture.usEnglish.retention(time) == expected)
+    }
+
     /// The hold countdown, "Stops by itself in 0:24". It counts up to the next whole second, and
     /// time already past reads 0:00.
     @Test(arguments: [

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightCore
+
 /// How long each tier of vitals history is kept (NFR-5). Every value is cut to its bounds, so the chart ranges keep
 /// working: the minute tier serves the 24 h range, the fifteen-minute tier the 30 d range.
 public struct StoreRetention: Sendable, Equatable {
     /// One-minute buckets for 48 hours, fifteen-minute buckets for 31 days, hourly buckets for a year.
     public static let standard = StoreRetention(
-        minutes: .seconds(48 * 3600),
-        quarterHours: .seconds(31 * 86400),
-        hours: .seconds(365 * 86400)
+        minutes: KeptRecord.vitalsMinutes.time,
+        quarterHours: KeptRecord.vitalsQuarterHours.time,
+        hours: KeptRecord.vitalsHours.time
     )
 
     /// How long the minute tier may be kept: at least a day and an hour, at most a week.

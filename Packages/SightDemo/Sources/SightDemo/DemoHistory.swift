@@ -33,9 +33,9 @@ struct DemoHistory: Sendable {
     static let bucketLimit = 10000
 
     /// How long each tier is kept, as `StoreRetention.standard`.
-    static let minuteRetention: TimeInterval = 48 * 3600
-    static let quarterHourRetention: TimeInterval = 31 * 86400
-    static let hourRetention: TimeInterval = 365 * 86400
+    static let minuteRetention = TimeInterval(KeptRecord.vitalsMinutes.time.components.seconds)
+    static let quarterHourRetention = TimeInterval(KeptRecord.vitalsQuarterHours.time.components.seconds)
+    static let hourRetention = TimeInterval(KeptRecord.vitalsHours.time.components.seconds)
 
     /// How long the demo has recorded: the quarter-hour tier's retention.
     static let recordedDuration: TimeInterval = quarterHourRetention

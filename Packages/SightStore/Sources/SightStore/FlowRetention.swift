@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GRDB
+import SightCore
 
 /// Deletes what is past the time it is kept for, some of it at a time, inside a transaction or a snapshot the caller
 /// holds (store.md §15.11).
@@ -14,13 +15,21 @@ struct FlowRetention {
         /// whose app joins the list of browsers, so it goes after the last minute that can name a place.
         case connections, minutes, sessionPaths, hours, coverage, gaps, sessionDetails
 
+        /// What it is, as the one list of times has it.
+        var record: KeptRecord {
+            switch self {
+            case .connections: .connections
+            case .minutes: .connectionMinutes
+            case .sessionPaths: .sessionPrograms
+            case .hours: .connectionHours
+            case .coverage, .gaps: .coverage
+            case .sessionDetails: .sessionDetails
+            }
+        }
+
         /// How long it is kept, in seconds.
         var kept: Double {
-            switch self {
-            case .connections, .sessionDetails: 30 * 86400
-            case .minutes, .sessionPaths: Double(RollUpTier.minute.kept)
-            case .hours, .coverage, .gaps: Double(RollUpTier.hour.kept)
-            }
+            Double(record.time.components.seconds)
         }
     }
 
