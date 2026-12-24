@@ -29,16 +29,21 @@ public struct UpdatePage<Action: Sendable & Hashable>: Sendable, Hashable {
 
     /// The window's buttons, by what they are to the person. There may be none.
     public struct Buttons: Sendable, Hashable {
-        /// What the window is for now. Return presses it.
+        /// What the window is for now.
         let main: Button?
+        /// Whether Return presses the main one. It looks the same either way.
+        let isMainArmed: Bool
         /// Other ways on.
         let others: [Button]
         /// The one that ends it. Escape presses it.
         let closing: Button?
 
-        /// Makes the buttons.
-        public init(main: Button? = nil, others: [Button] = [], closing: Button? = nil) {
+        /// Makes the buttons. Return presses the main one unless `isMainArmed` says that it can't have been read yet.
+        public init(
+            main: Button? = nil, isMainArmed: Bool = true, others: [Button] = [], closing: Button? = nil
+        ) {
             self.main = main
+            self.isMainArmed = isMainArmed
             self.others = others
             self.closing = closing
         }

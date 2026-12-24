@@ -6,8 +6,8 @@ import SwiftUI
 /// changed in the version that is offered, the bar of a download, and a footer with the buttons.
 ///
 /// It draws nothing of the system's and nothing that moves by itself: while something is under way whose length is not
-/// known, the headline says what, and no bar pretends to know. Return presses the main button and Escape the one that
-/// ends it.
+/// known, the headline says what, and no bar pretends to know. Return presses the main button once that is armed, and
+/// Escape the one that ends it.
 public struct UpdateWindowView<Action: Sendable & Hashable>: View {
     private let page: UpdatePage<Action>
     private let press: @MainActor (Action) -> Void
@@ -87,7 +87,7 @@ public struct UpdateWindowView<Action: Sendable & Hashable>: View {
             if let main = page.buttons.main {
                 Button(main.title) { press(main.action) }
                     .buttonStyle(.sightProminent)
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(page.buttons.isMainArmed ? KeyboardShortcut.defaultAction : nil)
                     .frameProbe("main")
             }
         }

@@ -40,6 +40,9 @@ struct UpdateWorld: Hashable {
     /// Whether the last answer was a newer release that this Mac can't take.
     private(set) var isOutOfReach = false
 
+    /// Whether the offer in the window was there long enough to be read.
+    private(set) var isRead = false
+
     /// Whether the person agreed to the release that the updater is at, and did not stop it since.
     private(set) var hasAgreed = false
 
@@ -74,7 +77,7 @@ struct UpdateWorld: Hashable {
             events.append(.pressedUpdate)
         }
         if actions.contains(.updateAndReopen) {
-            events += [.agreed(mayReplace: true), .agreed(mayReplace: false)]
+            events += [.sawOffer, .readOffer, .agreed(mayReplace: true), .agreed(mayReplace: false)]
         }
         if actions.contains(.openDownloadPage) {
             events.append(.pressedDownloadPage)
@@ -146,25 +149,31 @@ struct UpdateWorld: Hashable {
         updater = move.updater
         guard let event = move.event else { return ([], []) }
         let before = self
-        wasLaunched = wasLaunched || event == .launched
-        if event == .agreed(mayReplace: true) {
-            hasAgreed = true
-        }
-        if [.began, .ended].contains(event) {
-            hasAgreed = false
-        }
-        isOutOfReach = Self.saysOutOfReach(event) ?? isOutOfReach
-        if model.isStopped, Self.startsByPress(event) {
-            isOwedAStart = true
-        }
+        note(event)
         let steps = model.handle(event)
         var faults = steps.flatMap { step in
             [take(step)].compactMap(\.self) + before.rulesBroken(by: step, at: event)
         }
         faults += restFaults
+        if case .agreed = event, (model != before.model) != before.isRead {
+            faults.append(before.isRead ? "a press that does nothing" : "a press on what nobody can have read")
+        }
         // One that was still ending what it was at was never let go, and just goes on.
         isOwedAStart = isOwedAStart && event != .resumed
         return (steps, faults.map { "\($0): \(event) in \(before.model), steps \(steps)" })
+    }
+
+    /// Remembers what the rules ask about later.
+    private mutating func note(_ event: UpdateModel.Event) {
+        wasLaunched = wasLaunched || event == .launched
+        hasAgreed = (hasAgreed && ![.began, .ended].contains(event)) || (isRead && event == .agreed(mayReplace: true))
+        isRead = switch event {
+        case .readOffer: true
+        case .showedOffer, .updater(.found): false
+        default: isRead
+        }
+        isOutOfReach = Self.saysOutOfReach(event) ?? isOutOfReach
+        isOwedAStart = isOwedAStart || (model.isStopped && Self.startsByPress(event))
     }
 
     /// Whether an answer says that a newer release is out which this Mac can't take, or `nil` for what is no answer.
@@ -203,6 +212,7 @@ struct UpdateWorld: Hashable {
     /// The rules about the person: what each step needs them to have done, seen from the moment before it.
     private func rulesBroken(by step: UpdateModel.Step, at event: UpdateModel.Event) -> [String] {
         let isPressInSettings = [.pressedCheckNow, .turned(isAutomatic: true), .pressedUpdate].contains(event)
+        let isYes = event == .agreed(mayReplace: true) && isRead
         let isAllowed = switch step {
         case .start:
             model.setup.mayAsk && (event == .resumed ? isOwedAStart : !model.isStopped)
@@ -212,8 +222,8 @@ struct UpdateWorld: Hashable {
         case .check: !model.isStopped
         case .showWindow: event == .pressedUpdate && !model.isStopped
         case .closeWindow: event == .closedWindow || event == .stopped
-        case .download: event == .agreed(mayReplace: true)
-        case .installAndReopen: (event == .ready || event == .agreed(mayReplace: true)) && !model.isStopped
+        case .download: isYes
+        case .installAndReopen: (event == .ready || isYes) && !model.isStopped
         case .openDownloadPage: event == .pressedDownloadPage
         default: true
         }

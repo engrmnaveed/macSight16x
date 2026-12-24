@@ -22,7 +22,7 @@ struct UpdatePageTests {
     /// How the window comes to say what each sample shows.
     private static let ways: [String: [UpdateModel.Event]] = {
         let asked: [UpdateModel.Event] = [.launched, .pressedUpdate]
-        let offered = asked + [.found(offer, date: Fixture.now)]
+        let offered = asked + [.found(offer, date: Fixture.now), .readOffer]
         let agreed = offered + [.agreed(mayReplace: true)]
         let longAgo = Fixture.now.addingTimeInterval(-48.1 * 3600)
         return [
@@ -71,6 +71,20 @@ struct UpdatePageTests {
         #expect(page(Self.ways["checking"] ?? [])?.buttons.closing?.action == .cancel)
     }
 
+    /// An offer that just came is drawn as it will be, and only Return waits.
+    @Test func `an offer that can't have been read yet is the same page with Return waiting`() throws {
+        let read = try #require(page(Self.ways["offered"] ?? []))
+        let new = try #require(page((Self.ways["offered"] ?? []) + [.sawOffer]))
+        #expect(read.buttons.isMainArmed && !new.buttons.isMainArmed)
+        let waiting = UpdatePage<UpdateAction>.Buttons(
+            main: read.buttons.main, isMainArmed: false, closing: read.buttons.closing
+        )
+        #expect(new == UpdatePage(
+            headline: read.headline, detail: read.detail, notes: read.notes, explanation: read.explanation,
+            buttons: waiting
+        ))
+    }
+
     /// The window can only draw one button that ends it, so no list of buttons may have two.
     @Test func `no page loses a button`() {
         for events in Self.ways.values {
@@ -117,7 +131,8 @@ private extension UpdatePage where Action == UpdateAction {
             explanation: explanation,
             share: share,
             buttons: UpdateSamples.Page.Buttons(
-                main: buttons.main.map(named), others: buttons.others.map(named), closing: buttons.closing.map(named)
+                main: buttons.main.map(named), isMainArmed: buttons.isMainArmed, others: buttons.others.map(named),
+                closing: buttons.closing.map(named)
             )
         )
     }

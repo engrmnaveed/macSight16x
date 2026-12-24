@@ -107,8 +107,10 @@ extension LoopbackTests {
                 let updates = try Self.updates(of: app, isTold: true)
                 updates.handle(.pressedUpdate)
                 while updates.uninstallStage != .canBeCancelled {
-                    // The app is in this account's temporary folder, so it may be replaced.
-                    updates.agree()
+                    // The offer was there long enough to be read. The app is in this account's temporary folder, so it
+                    // may be replaced.
+                    updates.handle(.showedOffer(date: .distantPast))
+                    updates.agree(at: Date())
                     try await Task.sleep(for: .milliseconds(10))
                 }
                 #expect(await updates.stopUpdates(within: .seconds(240)))

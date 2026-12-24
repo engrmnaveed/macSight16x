@@ -13,7 +13,7 @@ struct UpdateWindowContentTests {
     private static let toOffer: [UpdateModel.Event] = [
         .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now),
     ]
-    private static let toDownload = toOffer + [.agreed(mayReplace: true)]
+    private static let toDownload = toOffer + [.readOffer, .agreed(mayReplace: true)]
 
     private func content(
         _ events: [UpdateModel.Event],
@@ -32,10 +32,13 @@ struct UpdateWindowContentTests {
         ))
     }
 
-    @Test func `with a newer version`() {
-        #expect(content(Self.toOffer) == UpdateWindowContent(
+    /// Only whether Return presses the button changes once the offer can have been read.
+    @Test(arguments: [([], false), ([.sawOffer], false), ([.readOffer], true)] as [([UpdateModel.Event], Bool)])
+    func `with a newer version`(shown: [UpdateModel.Event], isArmed: Bool) {
+        #expect(content(Self.toOffer + shown) == UpdateWindowContent(
             headline: "Version 1.0.1 is available.", detail: "You have version 1.0.0.", notes: Fixture.notes,
-            explanation: "Sight downloads it, then closes and opens again.", actions: [.updateAndReopen, .notNow]
+            explanation: "Sight downloads it, then closes and opens again.", actions: [.updateAndReopen, .notNow],
+            isArmed: isArmed
         ))
     }
 
@@ -231,7 +234,7 @@ struct UpdateWindowContentTests {
     }
 
     @Test func `with an account that may not replace Sight`() {
-        #expect(content(Self.toOffer + [.agreed(mayReplace: false)]) == UpdateWindowContent(
+        #expect(content(Self.toOffer + [.readOffer, .agreed(mayReplace: false)]) == UpdateWindowContent(
             headline: "This account can't replace Sight. An administrator can install the new version.",
             actions: [.openDownloadPage, .close]
         ))

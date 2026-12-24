@@ -32,16 +32,31 @@ public struct UpdateWindowContent: Sendable, Hashable {
     /// The buttons, the main one first. Closing the window by other means is the same as the last one, except while
     /// there is no button: then it only closes the window.
     public let actions: [UpdateAction]
+
+    /// Whether Return presses the main button yet. An offer's waits until the offer can have been read.
+    public var isArmed = true
 }
 
 public extension UpdateModel {
+    /// How long an offer is before the person until "Update and reopen" is taken: half a second. A Return pressed twice
+    /// on "Try again" would else begin an update that nobody has read about.
+    static let armsAfter: TimeInterval = 0.5
+
+    /// Whether "Update and reopen" is taken at a moment. "Not now", and closing the window, always are.
+    func isArmed(at now: Date) -> Bool {
+        guard case .offered = session, window == .live, let offerShownAt else { return false }
+        let shown = now.timeIntervalSince(offerShownAt)
+        // A clock that was set back doesn't say how long it was, and a button that is dead for hours helps nobody.
+        return shown < 0 || shown >= Self.armsAfter
+    }
+
     /// What the update window shows, or `nil` while it is closed.
     func windowContent(now: Date, formatter: SightFormatter) -> UpdateWindowContent? {
         switch window {
         case nil:
             nil
         case .live:
-            liveContent(formatter: formatter)
+            liveContent(now: now, formatter: formatter)
         case .answered:
             answeredContent(now: now, formatter: formatter)
         case let .fault(fault, release):
@@ -54,7 +69,7 @@ public extension UpdateModel {
         session == .checking || (session == .ending && isWaiting)
     }
 
-    private func liveContent(formatter: SightFormatter) -> UpdateWindowContent {
+    private func liveContent(now: Date, formatter: SightFormatter) -> UpdateWindowContent {
         switch session {
         case .none, .checking, .ending:
             UpdateWindowContent(headline: UpdateText.checkingForNewer, progress: .unknown, actions: [.cancel])
@@ -64,7 +79,8 @@ public extension UpdateModel {
                 detail: UpdateText.youHave(setup.running, beside: offer.release),
                 notes: offer.notes.lines.isEmpty ? nil : offer.notes,
                 explanation: UpdateText.whatHappens,
-                actions: [.updateAndReopen, .notNow]
+                actions: [.updateAndReopen, .notNow],
+                isArmed: isArmed(at: now)
             )
         case let .working(release, .downloading(received, expected)):
             UpdateWindowContent(

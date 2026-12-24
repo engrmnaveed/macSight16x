@@ -145,7 +145,7 @@ struct UpdateLinesTests {
     ])
     func `an update that failed is said in the row`(fault: UpdateFault, text: String, action: UpdateAction) {
         let failed = Fixture.run([
-            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .agreed(mayReplace: true),
+            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .readOffer, .agreed(mayReplace: true),
             .failed(fault),
         ]).model
         #expect(row(failed) == UpdateLine(text: "Version 1.0.0. \(text)", action: action, isEnabled: true))
@@ -154,7 +154,7 @@ struct UpdateLinesTests {
     /// After "Not now" the row offers the version again, and says nothing of what went wrong before.
     @Test func `a fault is over once the version is offered again`() {
         let again = Fixture.run([
-            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .agreed(mayReplace: true),
+            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .readOffer, .agreed(mayReplace: true),
             .failed(.downloadFailed), .ended, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .closedWindow,
             .ended,
         ]).model
