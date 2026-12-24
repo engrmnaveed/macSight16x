@@ -38,9 +38,10 @@ public struct ReviewItem: Sendable, Equatable, Codable {
     /// The last flow, and why it got its verdict.
     public private(set) var record: HoldRecord
 
-    /// The holds answered Keep stopped whose retries it counts, the last one last. One is enough where all of them were
-    /// at one place, since a later answer there takes the place of the earlier. A browser's item is for every site, so
-    /// it keeps as many as the filter remembers (`KeptStops.most`): an identifier says nothing of where.
+    /// The holds answered Keep stopped whose retries it counts, the last one last. At one place it keeps as many as one
+    /// answer can end (`HoldQueue.mostForOneActor`): a retry is named after the hold that its own name waited on, and
+    /// each of them may have had flows of other names. A browser's item is for every site, so it keeps as many as the
+    /// filter remembers (`KeptStops.most`): an identifier says nothing of where.
     public private(set) var keptStopped: [HoldID]
 
     /// How many flows it stands for, with the retries stopped since by an answer of Keep stopped.
@@ -115,7 +116,7 @@ public struct ReviewItem: Sendable, Equatable, Codable {
         } else {
             answers = other.keptStopped + keptStopped
         }
-        keptStopped = answers.suffix(record.place == .notKept ? KeptStops.most : 1)
+        keptStopped = answers.suffix(record.place == .notKept ? KeptStops.most : HoldQueue.mostForOneActor)
         flows = Self.sum(flows, other.flows)
         flowsShown = Self.sum(flowsShown, other.flowsShown)
         flowsNotShown = Self.sum(flowsNotShown, other.flowsNotShown)
