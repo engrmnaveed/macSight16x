@@ -44,15 +44,23 @@ struct KeptStopPropertyTests {
     /// Names that a program may claim to have a Note rule of the person's fit it.
     static let noted = (0 ..< 4).map { "noted\($0).example" }
 
-    /// The evaluator of a random table whose policy has a Note rule on each of `noted` as well, for everyone or for one
-    /// of the agents in a project; and with another change, if one is given.
+    /// The evaluator of the table that `table(_:changing:)` gives.
     static func evaluator(
         _ drawn: RandomDecision,
         changing change: (inout Policy) -> Void = { _ in }
     ) throws -> PolicyEvaluator {
+        try PolicyEvaluator(table(drawn, changing: change))
+    }
+
+    /// A random table whose policy has a Note rule on each of `noted` as well, for everyone or for one of the agents in
+    /// a project; and with another change, if one is given.
+    static func table(
+        _ drawn: RandomDecision,
+        changing change: (inout Policy) -> Void = { _ in }
+    ) throws -> DecisionTable {
         let roots = drawn.inputs.sessionRoots
         let agent = roots[Int(drawn.seed % UInt64(roots.count))].agent
-        return try drawn.evaluator { policy in
+        return try drawn.table { policy in
             policy.rules += try! noted.enumerated().map { index, name in
                 try DecisionCase.rule(
                     DecisionCase.host(name), .note, id: 0x900 + index,
@@ -107,17 +115,17 @@ struct KeptStopPropertyTests {
     ///
     /// The decision on it may say so itself. It may also rest on something else, and two things hide the word then. A
     /// live grant gives the reason before a scope is asked, and is their word on its own destination only. And where
-    /// one rule notes the flow and another a session around it, the outer one is named. Each is asked of the evaluator
-    /// again, without what hides it: the grants, or all but the rule that let the flow through once it claimed
-    /// something. That rule counts only where it did so without the help of a grant.
+    /// one rule notes the flow and another a session around it, the outer one is named. So the evaluator is asked again
+    /// without the grants. And the rule that let the flow through once it claimed something counts, where it did so
+    /// without the help of a grant and covers the flow with nothing claimed as well (`isCovered(_:byRuleOf:_:)`).
     ///
     /// **What it excuses.** Any word that covers the flow, also an older one and an entry of the registry's default
     /// scope, as the evaluator does. A table has one policy, so nothing here can tell whether a word is later than the
     /// answer. Where that comes to count (`docs/decisions.md` #159), this exception has to change with the rule.
     ///
-    /// **What it leaves to others.** The last question asks no scope, and asks in Guard, since Lockdown stops whatever
-    /// has no scope. So it does not see a session around the flow that its scope holds to more. That such a session
-    /// takes the word away is for the comparison with the plain reading to hold (`DecisionPropertyTests`).
+    /// **What it can still report.** A flow the rule covers, where a grant answers the Hold of a session around it: the
+    /// question without the grants says no. Whether such a grant may help is open too, so it is not excused. It took
+    /// 4,000 flows of one table to meet a few, and 20,000 tables with 40 flows each met none.
     static func isCovered(_ silent: Asked, as claiming: Asked, _ drawn: RandomDecision) throws -> Bool {
         let now = EvaluationMoment(time: silent.moment.time)
         let (asked, claimed) = (Self.asked(silent, at: now), Self.asked(claiming, at: now))
@@ -131,13 +139,31 @@ struct KeptStopPropertyTests {
         guard after.reason == .rule, after.isConfirmed,
               DecisionLooseningTests.decide(withoutGrants, claimed).outweighsKeepStopped
         else { return false }
-        let ofTheRule = try evaluator(drawn) { policy in
-            policy.mode = .guard
-            policy.grants = []
-            policy.scopes = []
-            policy.rules.removeAll { $0.id != after.rule }
+        return try isCovered(silent, byRuleOf: after, table(drawn))
+    }
+
+    /// Whether the rule that gave a decision surely covers a flow's own session, and no session around that one is held
+    /// to more than the rule gives. The plain reading says so of each session by itself, with all that the table has
+    /// for it: one around the flow may go through by a rule or a scope of its own.
+    private static func isCovered(_ flow: Asked, byRuleOf decision: Decision, _ table: DecisionTable) -> Bool {
+        let plain = TableReference(table)
+        let members = plain.members(flow.flow.actor)
+        let asked = TableReference.Asked(
+            destination: flow.flow.destination,
+            signals: PolicyEvaluator(table).signals(for: flow.flow, facts: flow.facts),
+            moment: flow.moment,
+            own: members[0],
+            project: nil,
+            mode: table.header.mode,
+            isBrowsers: false
+        )
+        let isSure = table.rules.enumerated().contains { place, rule in
+            RuleID(rawValue: rule.id) == decision.rule
+                && plain.turn(place, rule, members[0], asked.destination)?.finding.isConfirmed == true
         }
-        return DecisionLooseningTests.decide(ofTheRule, asked).outweighsKeepStopped
+        return isSure && members.dropFirst().allSatisfy { member in
+            !plain.answer(member, asked).finding.verdict.isStricter(than: decision.verdict)
+        }
     }
 
     /// The same flow, asked about at another moment.
@@ -209,8 +235,14 @@ struct KeptStopPropertyTests {
     }
 
     /// The address is where a flow goes, and the name is what the program asked for. Only a sure word of the person's,
-    /// on that name or on the address itself, lets it through. What a live grant lets through is left out, since the
-    /// grant may be for the name.
+    /// on that name or on the address itself, lets it through.
+    ///
+    /// **What it is silent about.** A flow that a live grant lets through is left out. Now and then that grant is for
+    /// the name. Far more often it is an older one for the very address that was kept stopped, which the evaluator and
+    /// the queue let free every name there. A real prompt hardly comes to that: such a grant answers the Hold before
+    /// anyone is asked, and one given later ends the stop. Here it does, since the stop is put into the queue by hand.
+    /// So this says nothing of whether an older grant may free a name at a kept address. That is for the change that
+    /// `docs/decisions.md` #159 asks for, and this test has to change with it.
     @Test func `a flow to an address the person kept stopped is stopped by whatever name it goes there`() throws {
         var met: [String: Int] = [:]
         try Self.eachFlow(150) { drawn, evaluator, asked in

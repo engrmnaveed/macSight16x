@@ -67,6 +67,23 @@ struct KeptStopGrantTests {
         }
     }
 
+    /// Watch stops only for a pause and the person's Stop rules, whatever a grant would have had to answer in Guard.
+    @Test(arguments: said, [Fixture.grantSession, .actor(Fixture.agentActor)])
+    func `in Watch a host that was kept stopped goes through, with a grant for its address too`(
+        _ said: Said, _ subject: Grant.Subject
+    ) throws {
+        for wide in Self.wide {
+            let grants = [Self.grant(Self.address, for: subject)]
+            var bench = KeptStopBench(Case.evaluator(Case.policy(.watch, rules: [said.rule, wide], grants: grants)))
+            try bench.keep(KeptStopClaimTests.kept, from: KeptStopClaimTests.session)
+            for (retry, session) in [(KeptStopClaimTests.kept, Case.session()), (said.retry, said.session)] {
+                let watched = bench.fate(of: retry, from: .session(session))
+                #expect(watched.decision.answer == Case.Answer(verdict: .pass, reason: .watch))
+                #expect(watched.fate == .goesThrough, "\(watched.decision.summary)")
+            }
+        }
+    }
+
     /// The other way round: the address was kept stopped, and the person allowed a host there. The grant lets it
     /// through, though the wider rule gives the reason.
     @Test func `a grant for a host at a kept address lets it through past a Hold rule that only may fit`() throws {
@@ -104,6 +121,49 @@ struct KeptStopGrantTests {
             try bench.keep(KeptStopAddressTests.address, from: .session(session))
             let allowed = bench.fate(of: retry, from: .session(session))
             #expect(allowed.decision.verdict == .note && allowed.fate == .isStopped, "\(allowed.decision.summary)")
+        }
+    }
+
+    /// The project it gives leaves the Hold rule one that only may fit, and the grant answers it. But the grant is not
+    /// what lets the flow through then: the session around it has a Note by a rule of its own.
+    @Test func `another project does not free a host at a kept address that a session around it notes`() throws {
+        let policy = try Case.policy(rules: [
+            Case.rule(.anywhere, .note, id: 1, for: .session(root: KeptStopOuterTests.around)),
+            Case.rule(.anywhere, .hold, id: 2, for: Fixture.projectSubject),
+            Case.rule(.anywhere, .note, id: 3),
+        ], grants: [Case.grant("neighbor.example", for: .actor(Fixture.agentActor))])
+        let known = [KeptStopOuterTests.inside, Case.session(KeptStopOuterTests.around)]
+        for project in [Fixture.project, TableFixture.otherProject] {
+            var bench = KeptStopBench(Case.evaluator(policy, sessions: known))
+            try bench.keep(KeptStopAddressTests.address, from: .session(KeptStopOuterTests.inside))
+            let session = Case.session(inside: [KeptStopOuterTests.around], project: project)
+            let allowed = bench.fate(of: KeptStopAddressTests.neighbor, from: .session(session))
+            #expect(allowed.decision.answer == KeptStopOuterTests.byOuter)
+            #expect(allowed.fate == .isStopped, "\(allowed.decision.summary)")
+        }
+    }
+
+    /// The document says so (§6). One rule notes both sessions. The outer one is named while the grant answers for the
+    /// inner one, and the Note is the inner one's own once the Hold rule only may fit it.
+    @Test func `where one rule notes both sessions, another project frees the host that was allowed and no other`(
+    ) throws {
+        let policy = Case.policy(rules: [
+            Case.rule(.anywhere, .hold, id: 1, for: Fixture.projectSubject), Case.rule(.anywhere, .note, id: 2),
+        ], grants: [Case.grant("neighbor.example", for: .actor(Fixture.agentActor))])
+        let known = [
+            KeptStopOuterTests.inside, Case.session(KeptStopOuterTests.around, project: TableFixture.otherProject),
+        ]
+        for (project, fate) in [
+            (Fixture.project, KeptStopBench.Fate.isStopped), (TableFixture.otherProject, .goesThrough),
+        ] {
+            var bench = KeptStopBench(Case.evaluator(policy, sessions: known))
+            try bench.keep(KeptStopAddressTests.address, from: .session(KeptStopOuterTests.inside))
+            let session = FlowActor.session(Case.session(inside: [KeptStopOuterTests.around], project: project))
+            let allowed = bench.fate(of: KeptStopAddressTests.neighbor, from: session)
+            #expect(allowed.fate == fate, "\(allowed.decision.summary)")
+            for other in [KeptStopAddressTests.address, Fixture.named("other.example")] {
+                #expect(bench.fate(of: other, from: session).fate == .isStopped)
+            }
         }
     }
 
