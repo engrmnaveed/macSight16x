@@ -18,6 +18,7 @@ let package = Package(
     dependencies: [
         .package(path: "../SightCore"),
         .package(path: "../SightActors"),
+        .package(path: "../SightFlows"),
         .package(path: "../SightNet"),
         .package(path: "../SightPolicy"),
         .package(path: "../SightVitals"),
@@ -29,6 +30,7 @@ let package = Package(
                 .product(name: "SightCore", package: "SightCore"),
                 .product(name: "SightActorsCore", package: "SightActors"),
                 .product(name: "SightActorsSessions", package: "SightActors"),
+                .product(name: "SightFlows", package: "SightFlows"),
                 .product(name: "SightNet", package: "SightNet"),
                 .product(name: "SightPolicy", package: "SightPolicy"),
                 .product(name: "SightVitals", package: "SightVitals"),
@@ -42,6 +44,7 @@ let package = Package(
                 .product(name: "SightCore", package: "SightCore"),
                 .product(name: "SightActorsCore", package: "SightActors"),
                 .product(name: "SightActorsSessions", package: "SightActors"),
+                .product(name: "SightFlows", package: "SightFlows"),
                 .product(name: "SightNet", package: "SightNet"),
                 .product(name: "SightPolicy", package: "SightPolicy"),
                 .product(name: "SightVitals", package: "SightVitals"),

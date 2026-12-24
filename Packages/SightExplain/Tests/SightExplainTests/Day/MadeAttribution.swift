@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+import SightCore
+@testable import SightFlows
+
+extension MadeDay.Maker {
+    static let browserPath = "/Applications/Example Browser.app"
+    static let mailPath = "/Applications/Example Mail.app"
+    static let webHelperPath = "/Library/Example/web-helper"
+
+    /// The browsers of these days: one by its bundle, and the program that does the networking of web views by its
+    /// signature.
+    static let browsers = BrowserList(
+        bundlePaths: [ObservedString(browserPath)],
+        signatures: [BrowserSignature(
+            teamIdentifier: nil, signingIdentifier: "com.example.web-helper", programName: "web-helper"
+        )]
+    )
+
+    /// Where the program is that connects.
+    var path: String {
+        switch self {
+        case let .program(number): "/opt/example/bin/tool-\(number)"
+        case .browser: Self.browserPath + "/Contents/MacOS/Example Browser"
+        case .mail(webView: false): Self.mailPath + "/Contents/MacOS/Example Mail"
+        case .mail(webView: true): Self.webHelperPath
+        case .agent: "/opt/example/bin/example-agent"
+        }
+    }
+
+    /// Who signed it, which is known of the web views' program alone.
+    fileprivate var signing: FlowFact<SigningIdentity> {
+        guard case .mail(webView: true) = self else { return .unknown(.notReported) }
+        return .known(SigningIdentity(
+            signingIdentifier: ObservedString("com.example.web-helper"),
+            teamIdentifier: nil,
+            isPlatformBinary: true,
+            isAdHoc: false,
+            validity: .anchoredToApple
+        ))
+    }
+
+    /// The session it is of, if it is an agent's.
+    fileprivate var session: SessionRoot? {
+        guard case let .agent(root) = self else { return nil }
+        return root
+    }
+
+    fileprivate var actor: FlowActor {
+        switch self {
+        case .program: FlowActor(of: .program(path: ObservedString(path)), sessionKind: nil)
+        case .browser: FlowActor(of: .app(bundlePath: ObservedString(Self.browserPath)), sessionKind: nil)
+        case .mail: FlowActor(of: .app(bundlePath: ObservedString(Self.mailPath)), sessionKind: nil)
+        case let .agent(root):
+            FlowActor(of: .session(root), sessionKind: .agent, registryName: ObservedString("Stored Agent"))
+        }
+    }
+}
+
+extension FlowAttribution {
+    /// The process of every made connection: nothing here tells one from another by it.
+    static let process = ProcessKey(pid: 4242, startMicroseconds: 1_796_770_000_000_000)
+
+    static func made(
+        _ maker: MadeDay.Maker,
+        strength: AttributionStrength = .observed,
+        joinFlags: JoinFlags = []
+    ) throws -> FlowAttribution {
+        let path = FlowFact.known(ObservedString(maker.path))
+        return try FlowAttribution(
+            process: FlowProcess(
+                key: process,
+                path: path,
+                name: .known(ObservedString("example")),
+                signing: maker.signing,
+                parent: .unknown(.notReported),
+                account: .known(.person)
+            ),
+            actor: maker.actor,
+            rootProgram: maker.session.map {
+                FlowRootProgram(session: $0, path: path, signing: .unknown(.notReported))
+            },
+            strength: strength,
+            chainComplete: maker.session.map { _ in true },
+            rootRunning: maker.session.map { _ in .known(true) },
+            joinFlags: joinFlags,
+            tool: .subjectItself
+        )
+    }
+}
