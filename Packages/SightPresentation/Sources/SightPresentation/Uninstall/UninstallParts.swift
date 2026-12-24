@@ -90,9 +90,10 @@ public protocol UninstallParts: AnyObject {
     /// Closes every window and the menu bar item, stops every reader and closes the store, and says how that ended.
     ///
     /// - The last batch is written as Sight stops, and can itself bring something to clear. For a record that is kept
-    ///   the stop tries once to clear it, as an orderly quit does, and answers `.stoppedStillOwing` unless it **knows**
-    ///   that nothing is owed. It counts what `isEarlierDeletionOwed()` counts. For a record that goes it gives a
-    ///   rebuild up, and what is owed does not matter.
+    ///   the stop tries once to clear it, which a quit leaves to the next start: after an uninstall there may be none.
+    ///   It answers `.stoppedStillOwing` unless it **knows** that nothing is owed. It counts what
+    ///   `isEarlierDeletionOwed()` counts. For a record that goes it gives a rebuild up, and what is owed does not
+    ///   matter.
     /// - The store is closed only when it is seen to have closed. An error in closing it is `.notStopped`.
     /// - Nothing of Sight writes to its files or its settings after this, the last window among them, also where the
     ///   app stays. A quit after it does not run the ordinary stop again, which would save settings that are gone.
