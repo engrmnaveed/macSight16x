@@ -9,7 +9,8 @@ import Testing
 /// click, a tile, the back button, Escape and each thing that closes Glance reach what decides, and that what it
 /// decides is done. What decides, and what is drawn, have tests of their own in their packages.
 ///
-/// One at a time: a change of Space is told to every controller in the process.
+/// One at a time: a change of Space is told to every controller in the process. So is one that the person at the Mac
+/// makes while the tests run, and a change of the displays: either closes Glance there, and can fail a test.
 @Suite(.serialized, .timeLimit(.minutes(5)))
 @MainActor
 struct GlanceControllerTests {
@@ -17,12 +18,12 @@ struct GlanceControllerTests {
 
     @Test func `a click on the item opens Glance on the strip, and a second one closes it`() async throws {
         let glance = GlanceOnTheSampleDay()
-        #expect(!glance.feed.isOpen && glance.controller.shown == nil)
+        #expect(glance.standing == .closed)
+        #expect(glance.hasPanel == false)
         try await glance.open()
-        #expect(glance.feed.isOpen)
         #expect(try glance.actions.tiles == DropdownKind.tiles)
         glance.item.onPrimaryClick?()
-        #expect(!glance.feed.isOpen && glance.feed.content == nil)
+        #expect(glance.standing == .closed)
     }
 
     @Test func `closed by a second click before it has opened, Glance stays closed`() async {
@@ -30,7 +31,8 @@ struct GlanceControllerTests {
         glance.item.onPrimaryClick?()
         glance.item.onPrimaryClick?()
         await glance.settle()
-        #expect(!glance.feed.isOpen && glance.controller.shown == nil)
+        #expect(glance.standing == .closed)
+        #expect(glance.hasPanel == false)
     }
 
     @Test(arguments: GlanceVitalsTile.Kind.allCases)
@@ -40,64 +42,71 @@ struct GlanceControllerTests {
         try await glance.press(tile)
         try glance.actions.onBack()
         await glance.settle()
-        #expect(glance.feed.isOpen && glance.feed.route == .strip && glance.feed.content != nil)
+        #expect(glance.standing == .open(.strip))
     }
 
-    // MARK: - The keys
+    // MARK: - Escape
 
-    @Test func `a press of Escape goes back from a dropdown, and closes Glance on the strip`() async throws {
+    @Test(arguments: GlanceOnTheSampleDay.Escape.allCases)
+    func `it goes back from a dropdown, and closes Glance on the strip`(
+        by way: GlanceOnTheSampleDay.Escape
+    ) async throws {
         let glance = GlanceOnTheSampleDay()
         try await glance.open()
         try await glance.press(.memory)
-        try glance.pressEscape()
+        try glance.escape(by: way)
         await glance.settle()
-        #expect(glance.feed.isOpen && glance.feed.route == .strip)
-        try glance.pressEscape()
-        #expect(!glance.feed.isOpen)
+        #expect(glance.standing == .open(.strip))
+        try glance.escape(by: way)
+        #expect(glance.standing == .closed)
     }
 
     // MARK: - What closes it
 
-    /// Something that closes Glance from the strip and from a dropdown alike.
-    enum Closing: CaseIterable {
-        case lostKey, menu, space, displays, meterHidden
-    }
-
-    @Test(arguments: Closing.allCases, [nil, GlanceVitalsTile.Kind.cpu])
+    @Test(arguments: GlanceOnTheSampleDay.Closing.allCases, [nil, GlanceVitalsTile.Kind.cpu])
     func `it closes, and opens on the strip the next time`(
-        by closing: Closing, from tile: GlanceVitalsTile.Kind?
+        by closing: GlanceOnTheSampleDay.Closing, from tile: GlanceVitalsTile.Kind?
     ) async throws {
         let glance = GlanceOnTheSampleDay()
         try await glance.open()
         if let tile {
             try await glance.press(tile)
         }
-        switch closing {
-        case .lostKey:
-            try glance.panel.resignKey()
-        case .menu:
-            glance.item.onMenuOpening?()
-        case .space:
-            NSWorkspace.shared.notificationCenter.post(
-                name: NSWorkspace.activeSpaceDidChangeNotification, object: nil
-            )
-        case .displays:
-            NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        case .meterHidden:
-            var visibility = MeterVisibility()
-            visibility.screensAreAwake = false
-            glance.controller.meterVisibilityChanged(visibility)
-        }
-        #expect(!glance.feed.isOpen && glance.feed.content == nil)
+        try glance.happens(closing)
+        #expect(glance.standing == .closed)
         #expect(glance.item.highlights.last == false)
         try await glance.open()
+    }
+
+    /// Each is reported whether Glance is open or not: a menu that opens, or a display that goes to sleep, must never
+    /// bring it up.
+    @Test(arguments: GlanceOnTheSampleDay.Closing.allCases)
+    func `what closes Glance leaves a closed one closed`(_ closing: GlanceOnTheSampleDay.Closing) async throws {
+        let glance = GlanceOnTheSampleDay()
+        try await glance.open()
+        glance.item.onPrimaryClick?()
+        try glance.happens(closing)
+        await glance.settle()
+        #expect(glance.standing == .closed)
     }
 
     @Test func `a meter that can still be seen leaves Glance open`() async throws {
         let glance = GlanceOnTheSampleDay()
         try await glance.open()
         glance.controller.meterVisibilityChanged(MeterVisibility())
-        #expect(glance.feed.isOpen)
+        #expect(glance.standing == .open(.strip))
+    }
+
+    /// The panel asks it when it loses the keyboard. Without it a click on the item, meant to close Glance, would close
+    /// it and open it again.
+    @Test func `the panel knows the item's window from any other`() async throws {
+        let glance = GlanceOnTheSampleDay()
+        let (own, other) = (NSWindow(), NSWindow())
+        glance.item.window = own
+        try await glance.open()
+        let isItemWindow = try #require(try glance.panel.isItemWindow)
+        #expect(isItemWindow(own) == true)
+        #expect(isItemWindow(other) == false)
     }
 
     // MARK: - The way to the main window
@@ -106,7 +115,7 @@ struct GlanceControllerTests {
         let glance = GlanceOnTheSampleDay()
         var opened: [WindowEntry] = []
         glance.controller.onOpenWindow = {
-            #expect(!glance.feed.isOpen)
+            #expect(glance.standing == .closed)
             opened.append($0)
         }
         try await glance.open()
@@ -120,7 +129,7 @@ struct GlanceControllerTests {
         let openSystem = try glance.actions.openSystem(from: dropdown)
         openSystem?()
         #expect(opened == [.app, .system(.cpu)])
-        #expect(!glance.feed.isOpen)
+        #expect(glance.standing == .closed)
     }
 
     @Test func `with no main window to open there is no footer`() async throws {
@@ -135,7 +144,8 @@ struct GlanceControllerTests {
         let glance = GlanceOnTheSampleDay()
         try await glance.open()
         try await glance.press(.network)
-        #expect(try !glance.panel.isVisible && !glance.panel.isKeyWindow)
-        #expect(!glance.item.highlights.contains(true))
+        #expect(try glance.panel.isVisible == false)
+        #expect(try glance.panel.isKeyWindow == false)
+        #expect(glance.item.highlights.contains(true) == false)
     }
 }
