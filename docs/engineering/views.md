@@ -2843,7 +2843,9 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 | The session's sentence | `Sentence.sessionSummary` | "In this session Example Browser had 8 connections, sent 3.4 MB, received 61 MB, and ran 212 commands." |
 
 - **"Treats … as a browser", never "is a browser".** An app was on the list of its own accord once it told macOS that it opens web links, so all that Sight knows is what Sight does. That way onto the list is gone (`../decisions.md` #175), and with it the first reason above: M2-34 brings one for the person's default browser and one for an app that the person added. The words "treats as" stay, since a person can add any app.
-- **They stand in place of the row above**, which says that Sight *couldn't* keep the places. Here it could, and does not. One case is not covered yet: a session some of whose places were stored before its program joined the list still has that row for the others, and its "couldn't" is not so. It ends when the store clears such a session (store.md §15.9).
+- **They stand in place of the row above**, which says that Sight *couldn't* keep the places. Here it could, and does not.
+- **The page does not lean on the store for it** (A7a). A session's places may still be stored when its program joins the list, until the store clears them (store.md §15.9). While Sight treats a session as a browser its reading holds none of them, whatever the source gave (`AgentSessionReading.inputs`): no row, no mark that names one or calls one new, and the line that says why. How many connections there were stays, and so do their times, their amounts, and what was held or stopped.
+- **An agent's or a bot's own session does not follow Network's rule for a program**, by which one connection known to be a browser's takes the address from all of that program's: by decision #98, point 1, a browser inside an agent's session is that agent's activity and is kept like any other.
 - **The caller says which it is**, from the program stored for the session and the list of browsers in use (`BrowserList.standing(of:)`). `SightExplain` holds no list. `listedBySignature` and `opensWebLinks` are `.treatedAsBrowser` with that reason, `mayBeABrowser` and `rootNotKnown` are `.notToldInTime`, and `notABrowser` is `.noReasonNow`, and so is `pathGoneByAge`: the store no longer has where the program is, more than 31 days after the session ended (store.md §15.11).
 - **The session's sentence has its connections where its services would stand** whenever no place of it is kept, whatever the reason, as the row in the list has them. It left them out before.
 
@@ -2930,7 +2932,7 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 | `connections` | how surely the day's sources learn each fact of one (`ConnectionCoverage`, the best any of them does) and whether one of them decides, or `.notWatched` |
 | `commands` | when each began and how surely the source tells of every one, or `.notWatched` |
 | `files` | each sensitive read and the same, or `.notWatched` |
-| `unkeptPlaces`, `isRecentInNetwork` | why no place is kept, read only where none is (§14.9) |
+| `unkeptPlaces`, `isRecentInNetwork` | why no place is kept (§14.9). Where Sight treats the session as a browser, the inputs then hold no place, whatever was given; the two other reasons are read only where none is kept |
 
 None has a default: one left out would be read as "nothing happened".
 
