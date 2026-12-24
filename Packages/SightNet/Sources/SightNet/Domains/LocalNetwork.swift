@@ -6,8 +6,8 @@
 /// is `other` there, so nothing the policy decides or the store keeps reads this. It never says whose a network is,
 /// or that a device on it is safe.
 public enum LocalNetwork: Sendable, Hashable, CaseIterable {
-    /// A link-local address: `169.254.0.0/16` (RFC 3927) and `fe80::/10` (RFC 4291). No router passes it on, so its
-    /// holder is on a network this Mac is attached to, or is this Mac itself.
+    /// A link-local address: `169.254.0.0/16` (RFC 3927) and `fe80::/10` (RFC 4291). A router must not pass it on, so
+    /// its holder should be on a network this Mac is attached to, or be this Mac itself.
     case linkLocal
     /// A private address: `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16` (RFC 1918), and `fc00::/7` (RFC 4193).
     /// The same ones are used in homes and companies, by VPNs, and by virtual machines on this Mac.
