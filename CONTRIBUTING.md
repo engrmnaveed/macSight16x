@@ -84,6 +84,12 @@ The network filter, the helper and the Endpoint Security extension will run with
 6. **CI runs on your pull request.** Two checks run: "Check license headers", and "Build, lint and test", which runs `Scripts/check` on a GitHub-hosted Mac. A compiler warning fails it, just as a failing test does. When it fails, the step's output says which check failed, and the full logs are attached to the run as `check-logs`. Pull requests from forks run without access to any secrets.
 7. **A maintainer reviews it.** Expect questions. All changes to `main` arrive by pull request.
 
+While `main` is red, only its repair is merged. `main` is red when a finished build of it has a failed step.
+
+A build of `main` that is stopped at its limit, cancelled, or given no machine counts as not built. After two builds of `main` in a row that did not finish, `main` is treated as red: nothing is merged until a build of `main` has finished green, and the maintainer reruns it. A build that a newer push replaced while it waited does not count either way, whether the workflow or the maintainer cancelled it: the newer push's build is the build of `main`. A build that has started is never cancelled for that. From 15 to 23 December 2026 this rule would have stopped merges six times.
+
+`gh run list --branch main` shows the builds. One that was given no machine stands there as failed, like a red one. Only `gh run view` with its number tells them apart: it shows no steps, and says that no runner took the job.
+
 ## Building from source
 
 What builds today is the app and the Swift packages from [the architecture](docs/engineering/architecture.md), some of them still empty. No Apple developer account is needed.
