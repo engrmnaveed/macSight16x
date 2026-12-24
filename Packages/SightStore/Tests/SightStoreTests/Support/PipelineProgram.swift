@@ -114,11 +114,14 @@ struct PipelineProgram {
         return made
     }
 
-    /// A tool of an agent the person added, which is the browser of the tests.
+    /// A tool of an agent the person added, whose program is in an app.
+    static func toldAgents(_ pid: Int32, inApp bundle: String) -> PipelineProgram {
+        tool(pid, of: ToldLife.session.agent, at: bundle + "/Contents/MacOS/agent", "com.example.told")
+    }
+
+    /// The same where that app is the browser of the tests.
     static func toldBrowsers(_ pid: Int32) -> PipelineProgram {
-        var made = tool(
-            pid, of: ToldLife.session.agent, at: browserBundle + "/Contents/MacOS/Browser", "com.example.told"
-        )
+        var made = toldAgents(pid, inApp: browserBundle)
         made.isBrowsersSession = true
         return made
     }

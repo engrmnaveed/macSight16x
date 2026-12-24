@@ -90,9 +90,8 @@ struct PipelineAfternoon {
         return program
     }
 
-    /// A tool of an agent, whose session is a browser's or not by the program that session was recognized by. None of
-    /// those programs is in the app that the longer list adds: the store clears no session yet whose program joins the
-    /// list after the session was stored.
+    /// A tool of an agent, whose session is a browser's or not by the program that session was recognized by. The
+    /// program of one is in the app that the longer list adds: its session is a browser's only while that is in use.
     private static func agents(
         _ pid: Int32,
         _ number: Int,
@@ -100,11 +99,12 @@ struct PipelineAfternoon {
     ) -> PipelineProgram {
         let signedAt = Double.random(in: 0 ... 400, using: &random)
         let isRead = Int.random(in: 0 ..< 6, using: &random) != 0
-        var program: PipelineProgram = switch number % 4 {
-        case 0: .lateAgents(pid, signedAt: isRead ? signedAt : nil)
-        case 1: .listedAgents(pid, signedAt: isRead ? signedAt : nil)
-        case 2: .toldBrowsers(pid)
-        default: .copiedAgents(pid)
+        var program: PipelineProgram = switch number {
+        case 12, 16: .lateAgents(pid, signedAt: isRead ? signedAt : nil)
+        case 13, 17: .listedAgents(pid, signedAt: isRead ? signedAt : nil)
+        case 14, 18: .toldBrowsers(pid)
+        case 15: .copiedAgents(pid)
+        default: .toldAgents(pid, inApp: laterBrowser)
         }
         program.knownAt = Double.random(in: 0 ... 300, using: &random)
         return program
@@ -138,8 +138,10 @@ struct PipelineAfternoon {
         count(bench)
     }
 
-    private static let longerList = BrowserList(
-        bundlePaths: [PipelineProgram.browserBundle, "/Applications/Example 4.app"].map { ObservedString($0) },
+    /// The app that the longer list adds. It runs by itself, and one agent's program is in it.
+    static let laterBrowser = "/Applications/Example 4.app"
+    static let longerList = BrowserList(
+        bundlePaths: [PipelineProgram.browserBundle, laterBrowser].map { ObservedString($0) },
         signatures: [BrowserSignature(
             teamIdentifier: "EXAMPLETEAM", signingIdentifier: "com.example.web-helper", programName: "web-helper"
         )]

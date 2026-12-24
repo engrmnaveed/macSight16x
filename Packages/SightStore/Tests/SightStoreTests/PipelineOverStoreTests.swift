@@ -237,7 +237,7 @@ struct PipelineOverStoreTests {
         }
         // Where a program only its signature shows to be a browser's went is stored only as far as the counts say.
         #expect(remaining <= afternoon.unsettled)
-        Self.checkSessions(afternoon, records)
+        afternoon.checkSessions(records)
         #expect(afternoon.refused == 0)
         #expect(afternoon.failed == 0)
         // An address only a browser reached is no destination of the store's. The first row stands for "not kept".
@@ -252,36 +252,21 @@ struct PipelineOverStoreTests {
             try Row.fetchAll(connection, sql: "PRAGMA foreign_key_check").count
         }
         #expect(broken == 0)
-    }
-
-    /// Where a session connects is stored only where the session's own row says that it is no browser's, and names the
-    /// program that ran when the connection was made. A far end is left out for no other reason than the second.
-    private static func checkSessions(_ afternoon: PipelineAfternoon, _ records: [ConnectionID: FlowRecord]) {
-        var ofAnotherCopy = 0
-        for flow in afternoon.flows {
-            guard let record = records[flow.id], let program = record.attribution.rootProgram,
-                  let copy = afternoon.copies[flow.id]
-            else { continue }
-            let isSame = program.path == FlowFact(copy)
-            ofAnotherCopy += isSame ? 0 : 1
-            if !record.facts.isFarEndNotKept {
-                #expect(PipelineProgram.browsers.standing(of: program) == .notABrowser)
-                #expect(isSame, "the row has another program than the connection's session had")
-            }
-        }
-        #expect(afternoon.leftOut <= ofAnotherCopy)
+        try await afternoon.checkClearing(of: store, records)
     }
 
     /// They are worth something only if what may go wrong did.
     @Test func `between them the afternoons have every kind of session`() async throws {
-        var (leftOut, browsers) = (0, 0)
+        var (leftOut, browsers, cleared) = (0, 0, 0)
         var kept: [Bool: Int] = [:]
         for seed in UInt64(0) ..< 8 {
             let (flows, store) = try await Self.store()
             var afternoon = PipelineAfternoon(seed: seed)
             try await afternoon.run(over: store, flows)
             leftOut += afternoon.leftOut
-            for (id, record) in try await afternoon.bench(over: store).records() where record.sessionID != nil {
+            let records = try await afternoon.bench(over: store).records()
+            cleared += try await afternoon.checkClearing(of: store, records)
+            for (id, record) in records where record.sessionID != nil {
                 guard let flow = afternoon.flows.first(where: { $0.id == id }),
                       let program = afternoon.programs[flow.process]
                 else { continue }
@@ -291,6 +276,7 @@ struct PipelineOverStoreTests {
         }
         #expect(leftOut > 5)
         #expect(browsers > 50)
+        #expect(cleared > 20, "of the agent whose program joins the list")
         #expect(kept[true, default: 0] > 10, "of an agent that has two copies of its program")
         #expect(kept[false, default: 0] > 50)
     }
