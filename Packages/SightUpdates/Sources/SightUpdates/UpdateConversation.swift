@@ -30,7 +30,8 @@ final class UpdateConversation: NSObject {
     }
 
     private let address: URL
-    private let defaults: UserDefaults
+    /// The preferences of the app that is updated.
+    private let storage: any SettingsStorage
 
     /// Takes each report, until `close()`.
     private var report: (UpdateModel.Report) -> Void
@@ -56,11 +57,11 @@ final class UpdateConversation: NSObject {
     private var reportedShare: Int64 = -1
 
     init(
-        address: URL, defaults: UserDefaults, report: @escaping (UpdateModel.Report) -> Void,
+        address: URL, storage: any SettingsStorage, report: @escaping (UpdateModel.Report) -> Void,
         isAutomatic: @escaping () -> Bool, beganByItself: @escaping () -> Void
     ) {
         self.address = address
-        self.defaults = defaults
+        self.storage = storage
         self.report = report
         self.isAutomatic = isAutomatic
         self.beganByItself = beganByItself
@@ -156,7 +157,7 @@ final class UpdateConversation: NSObject {
 
     /// The library is done with a check or an update, however it went.
     private func end() {
-        UpdatePreferences.clean(defaults)
+        UpdatePreferences.clean(storage)
         listed = nil
         found = nil
         readyReply = nil
