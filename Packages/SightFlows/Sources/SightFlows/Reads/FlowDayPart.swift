@@ -19,6 +19,8 @@ public enum FlowDayPosition: Sendable, Hashable {
 ///   between them: `FlowRecord.revision` tells.
 /// - Of what changed, everything comes, whether or not it is of the day. A connection that was in the day no longer has
 ///   to be, since a correction of the store's clock moves what was stored (store.md §7).
+/// - That the history was erased between two parts is told only by `FlowDayFrame.lastErased`. A reader that sees it
+///   change drops the parts it has and begins the day again, or it would go on showing what was erased.
 public struct FlowDayPart: Sendable, Hashable {
     /// The connections of this part.
     public let page: FlowPage
