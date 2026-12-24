@@ -73,8 +73,9 @@ extension SystemFeed: HourHolder {
     /// Takes that the hour was erased, from the sampler while a page can be seen and from the wiring always. A page
     /// that shows a model of its own reads the hour again and has its charts from nothing, as when it was first shown:
     /// what the store last answered is from before too. With no page in sight, or one whose first model is still to
-    /// come, all that was kept to show again goes, as on closing.
+    /// come, all that was kept to show again goes, as on closing. A round under way is dropped with what it had read.
     func hourErased() {
+        epoch += 1
         charts.reset()
         if page == nil || isBeginning {
             letGoOfAll()
