@@ -217,9 +217,9 @@ For design to look at and object to:
 
 **The agents row (M6-14).** `MeterFeed.countAgents(by:)` takes who counts them, at any time and again, or nobody; until the app gives it one the row is unlit and the label says "vitals only". `RunningAgents` is the count, agents and bots apart, and it comes as `Observed`: whoever counts says that it is not known whenever nothing is being observed, since the meter cannot tell that from a number that stays the same.
 
-- **The vitals never wait for it** (`MeterAgents`). A picture takes the last answer, and then the next one is asked for: once a wakeup, with no timer of its own, and never while a question is out. An answer that is not what the last picture was given is shown as it comes, by one more picture. Once a question has been out for more than ten seconds the last answer no longer stands: the row goes unlit and the label says so, until it is answered or another source is given.
+- **The vitals never wait for it** (`MeterAgents`). A picture takes the last answer, and then the next one is asked for: once a wakeup, with no timer of its own, and never while a question is out. An answer that is not what the last picture was given is shown as it comes, by one more picture. An answer stands for ten seconds after it came (`../decisions.md` #43). After that the row is unlit and the label says so, until the next one comes: when the source is slow, and when the Mac wakes with an answer from before it slept.
 - **The label** says every one that runs, where the row stops at four, so a fifth agent changes the label and not the picture: one more update of the item, with the image it has. The same count again does not touch the item.
-- Tested by `MeterAgentsTests` and `GlanceStatusTextTests`.
+- Tested by `MeterAgentsTests`, `MeterAgentsAgeTests` and `GlanceStatusTextTests`.
 
 Words proposed for the copy guide (`StatusItemKey`; "1 bot" and "3 bots" are Glance's own):
 

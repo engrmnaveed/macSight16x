@@ -24,7 +24,7 @@ public final class MeterFeed<Display: MeterDisplay> {
     private let board: AttentionBoard
     private var wakeups = MeterWakeups(available: [])
     private var visibility = MeterVisibility()
-    private let agents = MeterAgents()
+    private let agents: MeterAgents
 
     private var task: Task<Void, Never>?
 
@@ -43,6 +43,7 @@ public final class MeterFeed<Display: MeterDisplay> {
         self.now = now
         self.presenter = presenter
         self.board = board
+        agents = MeterAgents(now: now)
         agents.onChange = { [weak self] in
             Task { await self?.workOut() }
         }
@@ -129,7 +130,7 @@ public final class MeterFeed<Display: MeterDisplay> {
     /// next one.
     func present() async {
         await workOut()
-        agents.ask(at: now())
+        agents.ask()
     }
 
     /// Works the picture out and hands it to the presenter. The count of agents is the one that stands in the turn the
