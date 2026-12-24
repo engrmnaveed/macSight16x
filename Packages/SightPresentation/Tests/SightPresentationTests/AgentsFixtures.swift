@@ -4,6 +4,7 @@ import Foundation
 import SightCore
 import SightDemo
 import SightExplain
+import SightNet
 @testable import SightPresentation
 import SightUI
 import Testing
@@ -163,6 +164,7 @@ enum AgentsDay {
             inputs: inputs + (watermark.map { [.watermark($0)] } ?? []),
             dayStart: at(0, 0),
             connectionsCountedSince: .known(.distantPast),
+            connections: .seen(ProviderCapabilities.demo.coverage, areDecided: true),
             sessions: sessions,
             possibleAgents: possible,
             recognizesBots: recognizesBots,

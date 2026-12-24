@@ -25,6 +25,14 @@ public struct AgentSessionReading: Sendable {
             guard case let .seen(coverage, _) = self else { return nil }
             return coverage.existence
         }
+
+        /// What a day of a ledger can know of its connections, where these are its sources.
+        func knowledge(of day: LedgerDay) -> DayKnowledge {
+            switch self {
+            case let .seen(coverage, areDecided): DayKnowledge(day, sources: coverage, decide: areDecided)
+            case .notWatched: DayKnowledge(day, sources: nil, decide: false)
+            }
+        }
     }
 
     /// What the source knows of the commands the session ran.
@@ -113,10 +121,7 @@ public struct AgentSessionReading: Sendable {
 
     /// What a day of its ledger can know of its connections, which decides the form of the page.
     public func knowledge(of day: LedgerDay) -> DayKnowledge {
-        switch connections {
-        case let .seen(coverage, areDecided): DayKnowledge(day, sources: coverage, decide: areDecided)
-        case .notWatched: DayKnowledge(day, sources: nil, decide: false)
-        }
+        connections.knowledge(of: day)
     }
 
     /// The commands it ran in the time a day of its ledger covers, or `nil` where commands are not watched.

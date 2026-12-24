@@ -103,6 +103,7 @@ public struct DemoAgents: Sendable {
             inputs: inputs,
             dayStart: dayStart,
             connectionsCountedSince: countedSince(at: moment),
+            connections: connections,
             sessions: sessions.compactMap { ongoing($0, today: today, at: moment) },
             possibleAgents: programs.compactMap { program in
                 (try? Self.evidence(of: program, among: inputs, at: moment)).flatMap(\.self)
@@ -126,20 +127,25 @@ public struct DemoAgents: Sendable {
         guard let session = sessions.first(where: { $0.subject.session == id }),
               let ongoing = ongoing(session, today: today, at: moment)
         else { return nil }
-        let seen = activity.observer.capabilities
         let commands = session.processes.dropFirst().map(\.firstSeen).filter { $0 <= moment }
         let reads = activity.sensitiveReads(through: moment).filter { $0.subject.session == id }
         return AgentSessionReading(
             inputs: inputs,
             dayStart: dayStart,
             connectionsCountedSince: countedSince(at: moment),
-            connections: .seen(seen.coverage, areDecided: seen.canEnforce),
+            connections: connections,
             session: ongoing,
-            commands: .began(commands, coverage: seen.coverage.existence),
+            commands: .began(commands, coverage: activity.observer.capabilities.coverage.existence),
             files: activity.observer == .everything ? .read(reads, coverage: .exact) : .notWatched,
             unkeptPlaces: .noReasonNow,
             isRecentInNetwork: false
         )
+    }
+
+    /// What the day's observer can know of its connections, at any moment of the day.
+    private var connections: AgentSessionReading.Connections {
+        let seen = activity.observer.capabilities
+        return .seen(seen.coverage, areDecided: seen.canEnforce)
     }
 
     /// When the day's connections began to be counted, as it is known at `moment`: at the end of the time Sight was not

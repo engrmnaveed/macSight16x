@@ -69,6 +69,21 @@ struct DemoSessionReadingTests {
             == DayKnowledge(names: true, amounts: true, decisions: true))
     }
 
+    /// Glance's open row of a session is made from the list's reading, and its page from its own.
+    @Test(arguments: [DemoObserver.everything, .sampler])
+    func `the list's reading has a session's day know what its page's does`(_ observer: DemoObserver) throws {
+        let agents = try DemoAgents(scenario: Day.scenario, activity: Activity.make(observer: observer))
+        let list = agents.reading(at: Day.now)
+        #expect(list.sessions.count == 4)
+        for session in list.sessions {
+            let id = try #require(session.subject.session)
+            let page = try #require(agents.sessionReading(of: id, at: Day.now))
+            #expect(list.connections == page.connections)
+            let day = page.day(at: Day.now)
+            #expect(list.knowledge(of: day) == page.knowledge(of: day))
+        }
+    }
+
     @Test func `the session of Claude Code ran the guide's 212 commands and read one sensitive file`() throws {
         let reading = try Self.reading("Claude Code")
         let began = try #require(Self.began(reading))

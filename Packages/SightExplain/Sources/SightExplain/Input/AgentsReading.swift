@@ -22,6 +22,10 @@ public struct AgentsReading: Sendable {
     /// for a time before it, and none at all where it is not known (the lead's ruling on the feed's review).
     public let connectionsCountedSince: Observed<Date>
 
+    /// What the day's sources can know of its connections, as a session's page has it (`AgentSessionReading`). It has
+    /// no default: a source that leaves it out would have its day told by what the rows happen to hold.
+    public let connections: AgentSessionReading.Connections
+
     /// The agents' and bots' sessions going on, each once. None that has ended (the lead's ruling Q17 on M2-12), and
     /// none of another account (`../decisions.md` #62 a).
     public let sessions: [OngoingSession]
@@ -42,6 +46,7 @@ public struct AgentsReading: Sendable {
         inputs: [BurstGrouper.Input],
         dayStart: Date,
         connectionsCountedSince: Observed<Date>,
+        connections: AgentSessionReading.Connections,
         sessions: [OngoingSession],
         possibleAgents: [PossibleAgentEvidence] = [],
         recognizesBots: Bool,
@@ -50,10 +55,17 @@ public struct AgentsReading: Sendable {
         self.inputs = inputs
         self.dayStart = dayStart
         self.connectionsCountedSince = connectionsCountedSince
+        self.connections = connections
         self.sessions = sessions
         self.possibleAgents = possibleAgents
         self.recognizesBots = recognizesBots
         self.notices = notices
+    }
+
+    /// What a day of a session's ledger can know of its connections, which its page's reading says alike
+    /// (`AgentSessionReading.knowledge(of:)`): the form of the places in its open row in Glance goes by it.
+    public func knowledge(of day: LedgerDay) -> DayKnowledge {
+        connections.knowledge(of: day)
     }
 }
 
