@@ -103,7 +103,7 @@ struct MeterAgentsTests {
         #expect(display.shown.map(\.label) == [
             "16x Sight, vitals only",
             "16x Sight, can't tell which agents are running",
-            "16x Sight, no agents running",
+            "16x Sight, no agents found",
             "16x Sight, vitals only",
         ])
     }

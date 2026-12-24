@@ -202,7 +202,7 @@ Design-system §3 says how each row of the meter fills, not where its boundaries
 
 For design to look at and object to:
 
-- **A row with no current value is unlit** (`../decisions.md` #43): not read yet, unavailable, no reading, a reading too old to stand for now, or one that cannot be right. It looks like a row at zero, so the item's spoken label names no vital, and Glance says the row's state in words. Of the agents the label says both: "no agents running" and "can't tell which agents are running". Design may want a mark of its own for it.
+- **A row with no current value is unlit** (`../decisions.md` #43): not read yet, unavailable, no reading, a reading too old to stand for now, or one that cannot be right. It looks like a row at zero, so the item's spoken label names no vital, and Glance says the row's state in words. Of the agents the label says both: "no agents found" and "can't tell which agents are running". Design may want a mark of its own for it.
 - **The sample hour at 10:02 shows CPU one cell, memory two, network four**, where A5 draws two network cells. 4.2 MB/s received and 310 KB/s sent is the hour's burst, near its peak of about 5.5 MB/s a minute before: on the scale above that is 3.9, four cells. A5's two cells do not follow from the sample's figures on a scale against the recent peak (`MeterDemoHourTests`, and through the app's own wiring and mapping, `VitalsWiringTests`).
 - **The inset is snapped to the device pixel grid**: 0 at 1× and 0.5 pt at 2× for the menu bar glyph, where `size-bar-glyph` says 0.5 px (S5 §1, finding 1). The 32 pt header meter keeps its 1 pt inset at both.
 
@@ -227,12 +227,12 @@ Words proposed for the copy guide (`StatusItemKey`; "1 bot" and "3 bots" are Gla
 |---|---|
 | Agents and bots run | "16x Sight, 2 agents and 1 bot running" |
 | Only agents, or only bots | "16x Sight, 1 agent running", "16x Sight, 3 bots running" |
-| None runs | "16x Sight, no agents running" |
+| Sight finds none | "16x Sight, no agents found" |
 | How many run is not known | "16x Sight, can't tell which agents are running" |
 | Demo mode | "16x Sight, demo mode, 2 agents and 1 bot running", and so for the others |
 | Nothing counts them | "16x Sight, vitals only" and "16x Sight, demo mode", as before |
 
-"Running", not "working": the count holds idle sessions too.
+"Running", not "working": the count holds idle sessions too. "No agents found", not "no agents running": Sight counts the agents and bots it recognizes, and one that it does not may be running.
 
 **Cost against NFR-1.** Measured on 10 December 2026 on one Mac (Apple silicon, release build), in two passes of two runs, each run ten minutes after ten seconds to settle: the live wiring's seven sources, the meter's three watched, and the feed, quantizer and presenter, with a counting display in place of the status item. CPU time and wakeups are the test process's own (`proc_pid_rusage`, `architecture.md` §6.5). The item's own cost is not measured: it is the updates per second times spike S5's 3.5 to 8.9 ms of CPU per update (S5 §5). The second pass also counted which rows changed:
 
