@@ -14,12 +14,15 @@ extension SightDatabase {
     ///
     /// Whoever calls it sees to the references: it deletes nothing that is named, or everything.
     ///
-    /// A cancelled task does not cut it off. It ends whole, or leaves nothing.
+    /// A cancelled task does not cut it off. It ends whole, or leaves nothing. Once the database is closed it throws
+    /// `StoreError.closed`: a connection of its own would make files again that may be deleted by then.
     func writeUnchecked<Value: Sendable>(
         _ work: @escaping @Sendable (Database) throws -> Value
     ) async throws -> Value {
         let path = url.path(percentEncoded: false)
-        return try await pool.writeWithoutTransaction { _ in
+        return try await pool.writeWithoutTransaction { [self] _ in
+            // Looked at with the writer held: `close()` marks first and then waits for the writer.
+            guard !isClosed else { throw StoreError.closed }
             let queue = try DatabaseQueue(path: path, configuration: Self.configuration(checksReferences: false))
             defer { try? queue.close() }
             return try queue.write(work)

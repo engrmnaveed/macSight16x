@@ -1132,4 +1132,6 @@ It needs no free room and no database that opens, and a caller that is cancelled
 
 **Closing** (`SightDatabase.close()`) says whether every connection is closed, since the files may be deleted only then. It waits for what is under way, a rebuild of the file too (§6). A connection with a statement that nobody let go of can't be closed. After that the answer stays "no", however often it is asked: the library's own second call finds nothing left to close and reports no error, though a reader is still open.
 
+The erase and the weekly deletion write on a connection of their own (`writeUnchecked`, §15.11), which opens the file by its path and would make it again. So each looks once more whether the database has closed when it holds the writer, for which `close()` waits. Whether that connection itself was closed is not part of the answer: it could stay open only through a statement that a mistake of our own held on to.
+
 **What it does not do.** What is deleted inside the file is overwritten (§15.8); a file that is deleted is not, and FileVault is what protects what the disk still holds. A backup, and a copy, a second hard link or a moved file that somebody made of the record, are theirs and stay.
