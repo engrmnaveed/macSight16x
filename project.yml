@@ -41,10 +41,15 @@ settings:
     # SIGHT_UPDATES=YES on the command line holds them, and only the script that makes a release passes that: any other
     # build has neither, whatever its configuration, and makes no check. Both slots (_YES) are empty until the
     # maintainer gives the address and the key, together. They reach the app through App/Info.plist.
-    # Scripts/check-update-key.swift holds these five lines as they are written here, and what stands in the slots.
+    # The two names that end in an underscore are what a build without the switch reads. They are set here, empty: if
+    # nothing set them, an environment variable or a person's own Config/Signing.local.xcconfig could.
+    # Scripts/check-update-key.swift holds these seven settings to their values, and what stands in the slots, in the
+    # project as it is generated and in what Xcode reads there.
     SIGHT_UPDATES: ""
     SIGHT_UPDATE_FEED: $(SIGHT_UPDATE_FEED_$(SIGHT_UPDATES))
     SIGHT_UPDATE_KEY: $(SIGHT_UPDATE_KEY_$(SIGHT_UPDATES))
+    SIGHT_UPDATE_FEED_: ""
+    SIGHT_UPDATE_KEY_: ""
     SIGHT_UPDATE_FEED_YES: ""
     SIGHT_UPDATE_KEY_YES: ""
 

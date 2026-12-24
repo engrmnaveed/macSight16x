@@ -6,14 +6,26 @@
 //     swift Scripts/check-update-key.swift                  what stands in the repository
 //     swift Scripts/check-update-key.swift --built APP      a built app that is not a release: it must have no address
 //                                                           and no key
-//     swift Scripts/check-update-key.swift --release APP    a release: it must have the ones in project.yml
+//     swift Scripts/check-update-key.swift --release APP    a release: it must have the ones in project.yml, and the
+//                                                           repository must be as it has to be
 //
-// In the repository it holds:
+// The locks are judged by what a build gets and not by what a file says: project.yml can name a setting in ways that no
+// search of its text finds (another file it includes, a template, an escaped name, a target's own settings file). So
+// this script has `xcodegen` generate the project in a temporary folder and reads that, as Xcode will. Then it asks
+// `xcodebuild` for the settings of every target in every configuration. It builds nothing, and the project it asks
+// about names no package, so none is fetched. In the repository it holds:
 //
-// - update-setting: the five lines of project.yml that say what a build has. The address and the key are in a slot
-//   each, and reach the app only through the switch SIGHT_UPDATES, which is empty in the file. Nothing else in the file
-//   may name them;
-// - update-switch: no other file sets them or the switch, but the ones in `mayNameTheSwitch` below;
+// - update-setting: the seven settings that say what a build has. The address and the key are in a slot each, and reach
+//   the app only through the switch SIGHT_UPDATES, which is empty. They are the project's, the same in every
+//   configuration, and no target and no other setting of the project names them. A settings file that the project or a
+//   target takes more from is one of `baseFiles` below;
+// - update-build: what every target gets in every configuration, with made-up values in both slots. Without the switch
+//   on the command line it is neither an address nor a key, whatever stands in the environment or in a person's own
+//   Config/Signing.local.xcconfig; with it, both reach the app;
+// - update-switch: no other file of the repository names one of the seven, but the ones in `mayNameTheSwitch` below and
+//   documents. Every file that git keeps, or would, is searched by its bytes, whatever its kind and its encoding;
+// - update-strings: no strings file holds a name of the library's settings. A localized InfoPlist.strings goes before
+//   Info.plist (docs/engineering/updates.md §3.2);
 // - update-slots: both slots hold something, or neither does, and the signature of the key check is there only with
 //   them;
 // - update-address: the address is written as https://<host name>/<number>/appcast.xml and no other way: no user name,
@@ -23,20 +35,25 @@
 //   for) and no example key whose private half is published;
 // - update-key-slip: Config/Updates/key-check.signature is a signature of Config/Updates/key-check.txt by that key.
 //   A key copied with one wrong letter is mostly still a sound key, and only this finds it;
-// - update-plist: App/Info.plist holds exactly the keys in `librarySettings` and `otherPlistKeys` below, each with its
-//   value. A setting that the pinned release of the library does not know is refused by name: it would hold nothing,
-//   and read as if it did. Once the pin moves to a release that knows it, the setting is asked for.
+// - update-plist: the app takes App/Info.plist in every configuration, as it is, and the file holds exactly the keys in
+//   `librarySettings` and `otherPlistKeys` below, each with its value. A setting that the pinned release of the library
+//   does not know is refused by name: it would hold nothing, and read as if it did. Once the pin moves to a release
+//   that knows it, the setting is asked for. No file of the app is named as one that the system would take in its
+//   place (`isStandIn`).
 //
 // In a built app (update-built) it looks at the finished Info.plist, whatever put a key there: the same settings of the
 // library and no other, no exception to the system's rules on network addresses and on what may change the app, and
-// the address and the key as above.
+// the address and the key as above. And it looks into every strings file of the app, in every language, and for a file
+// that stands in for the Info.plist. With `--release` it looks at the repository too.
 //
 // First it runs on made-up repositories with deliberate mistakes, a key with one wrong letter in each place among them,
-// and fails unless it reports each mistake by its rule and nothing in the ones without a mistake. The keys for that are
+// on a project of deliberate mistakes that goes through `xcodegen` and `xcodebuild` the same way, and on made-up apps.
+// It fails unless it reports each mistake by its rule and nothing in the ones without a mistake. The keys for that are
 // made from fixed texts as it runs; no private key is in the repository.
 //
 // What it does not see: whether the address and the key are the maintainer's. A change that replaces both, with a
 // signature that fits, passes, and is for the maintainer to see before merging it (docs/engineering/updates.md §3.3).
+// And a script that puts the name of the switch together from parts, which only `--built` finds, on the app it made.
 //
 // Prints one line per problem and exits with status 1 if there is any.
 
@@ -48,7 +65,9 @@ import Foundation
 
 enum Rule: String {
     case setting = "update-setting"
+    case build = "update-build"
     case switchElsewhere = "update-switch"
+    case strings = "update-strings"
     case slots = "update-slots"
     case address = "update-address"
     case addressTwice = "update-address-twice"
@@ -74,6 +93,9 @@ let signaturePath = "Config/Updates/key-check.signature"
 let scriptPath = "Scripts/check-update-key.swift"
 let manifestPath = "Packages/SightUpdates/Package.swift"
 
+let theSwitch = "SIGHT_UPDATES"
+let feedSetting = "SIGHT_UPDATE_FEED"
+let keySetting = "SIGHT_UPDATE_KEY"
 let feedSlot = "SIGHT_UPDATE_FEED_YES"
 let keySlot = "SIGHT_UPDATE_KEY_YES"
 let feedKey = "SUFeedURL"
@@ -82,16 +104,38 @@ let publicKeyKey = "SUPublicEDKey"
 /// How every name of a setting of ours that has to do with updates starts, the switch included.
 let settingStem = "SIGHT_UPDATE"
 
-/// The files besides project.yml, App/Info.plist and this one that may name the switch or the slots. The script that
-/// makes a release is added here when there is one: it alone passes SIGHT_UPDATES=YES.
-let mayNameTheSwitch: Set<String> = []
+/// The files that may name the switch or the slots, beside documents (`isForPeople`). The script that makes a release
+/// is
+/// added here when there is one: it alone passes SIGHT_UPDATES=YES.
+let mayNameTheSwitch: Set<String> = [projectPath, plistPath, scriptPath]
 
-/// The settings of project.yml that are written one way only, with the text after the colon.
+/// The settings that hold one value and no other. The two that end in an underscore are what a build without the switch
+/// reads. If nothing set them, the environment or a person's own settings file could.
 let fixedSettings = [
-    "SIGHT_UPDATES": #""""#,
-    "SIGHT_UPDATE_FEED": "$(SIGHT_UPDATE_FEED_$(SIGHT_UPDATES))",
-    "SIGHT_UPDATE_KEY": "$(SIGHT_UPDATE_KEY_$(SIGHT_UPDATES))",
+    theSwitch: "",
+    feedSetting: "$(SIGHT_UPDATE_FEED_$(SIGHT_UPDATES))",
+    keySetting: "$(SIGHT_UPDATE_KEY_$(SIGHT_UPDATES))",
+    "SIGHT_UPDATE_FEED_": "",
+    "SIGHT_UPDATE_KEY_": "",
 ]
+
+/// The settings files that the project or a target of it may take settings from.
+let baseFiles: Set<String> = ["Config/Signing.xcconfig"]
+
+/// The settings with which a build changes what it reads as Info.plist.
+let plistChangers: Set<String> = [
+    "INFOPLIST_PREPROCESS", "INFOPLIST_PREFIX_HEADER", "INFOPLIST_PREPROCESSOR_DEFINITIONS",
+    "INFOPLIST_OTHER_PREPROCESSOR_FLAGS",
+]
+
+/// The names besides the library's own (`SU…`) that no strings file may hold: what the library reads of the app, and
+/// two rules of the system's that it goes by.
+let otherNamesInNoStringsFile: Set<String> = [
+    "CFBundleVersion", "CFBundleShortVersionString", "NSAppTransportSecurity", "NSUpdateSecurityPolicy",
+]
+
+/// The endings of the files that hold texts by name: as written, and as Xcode builds them.
+let stringsEndings: Set<String> = ["strings", "stringsdict", "loctable", "xcstrings"]
 
 // MARK: - The app's settings
 
@@ -251,8 +295,9 @@ func bytes(ofBase64 text: String, count: Int) -> [UInt8]? {
     return [UInt8](data)
 }
 
-/// What is wrong with a key by itself, or `nil`.
-func problem(withKey text: String) -> String? {
+/// What is wrong with a key by itself, or `nil`. The keys this script makes up are refused as the published examples
+/// are, since anyone can make them again. Only a made-up repository may hold one, any but the first.
+func problem(withKey text: String, isMadeUp: Bool) -> String? {
     guard let bytes = bytes(ofBase64: text, count: 32) else {
         return "the key is not 32 bytes in base64, 43 letters and one =, as Sparkle's generate_keys prints it"
     }
@@ -262,7 +307,8 @@ func problem(withKey text: String) -> String? {
         return "the key is a weak one: a signature for it can be made without a private key"
     }
     let hex = bytes.map { String(format: "%02x", $0) }.joined()
-    if exampleKeys.contains(hex) || text == madeUpKey().publicKey.rawRepresentation.base64EncodedString() {
+    let ours = (isMadeUp ? [1] : Array(madeUpKeyNumbers)).map { base64(madeUpKey($0)) }
+    if exampleKeys.contains(hex) || ours.contains(text) {
         return "the key is a published example, and so is its private half"
     }
     return nil
@@ -310,7 +356,7 @@ func problem(withAddress address: String) -> String? {
 
 /// What the check reads of the repository.
 struct Repository {
-    var project: String
+    var project: Project
     /// `nil` if the file cannot be read as a dictionary.
     var plist: [String: PlistValue]?
     var text: Data
@@ -318,83 +364,231 @@ struct Repository {
     var signature: String?
     /// The release of the library that the package's manifest pins.
     var release: Release
-    /// Settings, scripts and workflows, by path: what could set the switch or a slot.
-    var settingFiles: [String: String]
-    /// Sources and texts of the app, by path.
-    var appFiles: [String: String]
+    /// Every file that git keeps, or would.
+    var files: [RepositoryFile]
+    /// Whether it is one that this script made up, which may hold a key it made up.
+    var isMadeUp = false
 }
 
-/// The five lines of project.yml, as read.
+/// A file of the repository. Its contents are `nil` when it cannot be read, or leads to something that is not one.
+struct RepositoryFile {
+    let path: String
+    let contents: Data?
+}
+
+/// The project as XcodeGen generates it, with its templates, groups of settings and included files worked in.
+struct Project {
+    var configurations: [Configuration]
+    var targets: [Target]
+
+    struct Target {
+        let name: String
+        let isApp: Bool
+        var configurations: [Configuration]
+    }
+}
+
+/// What one configuration sets, of the project or of a target.
+struct Configuration {
+    let name: String
+    /// By name. The values of a list stand after each other, with a space between two.
+    var settings: [String: String]
+    /// The settings file it takes more from, by its path in the repository, or `nil`.
+    var baseFile: String?
+}
+
+/// The address and the key that the slots hold, and what is wrong with the settings of the project.
 struct ProjectSettings {
     var feed = ""
     var key = ""
     var findings: [Finding] = []
 }
 
-/// A line of a project file without its comment: `#` at the start of the line or after white space begins one.
-func withoutComment(_ line: Substring) -> Substring {
-    var previous: Character = " "
-    for position in line.indices {
-        if line[position] == "#", previous.isWhitespace {
-            return line[..<position]
-        }
-        previous = line[position]
-    }
-    return line
+func place(_ configuration: Configuration, of target: Project.Target? = nil) -> String {
+    "\(projectPath): \(target?.name ?? "the project"), \(configuration.name)"
 }
 
-/// Reads the five lines. Each stands once, in `settings:`, `base:`, and no other line of the file names a setting that
-/// starts as they do.
-func projectSettings(in project: String) -> ProjectSettings {
+/// Reads the seven settings. Each configuration of the project holds them, alike, and nothing else names one.
+func projectSettings(in project: Project) -> ProjectSettings {
     var result = ProjectSettings()
-    var seen: Set<String> = []
-    var section = ""
-    var group = ""
-    for (offset, raw) in project.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-        let line = withoutComment(raw)
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { continue }
-        let indent = line.prefix { $0 == " " }.count
-        if indent == 0 {
-            (section, group) = (trimmed, "")
-        } else if indent == 2 {
-            group = trimmed
+    for (offset, configuration) in project.configurations.enumerated() {
+        let place = place(configuration)
+        for name in (Array(fixedSettings.keys) + [feedSlot, keySlot]).sorted()
+            where configuration.settings[name] == nil
+        {
+            result.findings.append(Finding(place: place, rule: .setting, message: "\(name) is missing"))
         }
-        guard trimmed.contains(settingStem) else { continue }
-        let name = String(trimmed.prefix { $0 != ":" })
-        let value = trimmed.dropFirst(name.count + 1).trimmingCharacters(in: .whitespaces)
-        let place = "\(projectPath):\(offset + 1)"
-        let isInPlace = indent == 4 && section == "settings:" && group == "base:" && seen.insert(name).inserted
-        if isInPlace, let fixed = fixedSettings[name], value == fixed {
-            continue
+        let (feed, key) = (configuration.settings[feedSlot] ?? "", configuration.settings[keySlot] ?? "")
+        if offset == 0 {
+            (result.feed, result.key) = (feed, key)
+        } else if (feed, key) != (result.feed, result.key) {
+            result.findings.append(Finding(
+                place: place, rule: .setting, message: "its two slots hold something else than another configuration's"
+            ))
         }
-        if isInPlace, name == feedSlot || name == keySlot, let text = plainText(value) {
-            if name == feedSlot {
-                result.feed = text
-            } else {
-                result.key = text
-            }
-            continue
-        }
-        result.findings.append(Finding(
-            place: place, rule: .setting,
-            message: "this line names a setting of the app's updates, and is not one of the five that may, "
-                + "written as they are and where they are: in settings, base, each once"
-        ))
+        result.findings += settingFindings(configuration, at: place, mayHoldTheSeven: true)
     }
-    for name in (Array(fixedSettings.keys) + [feedSlot, keySlot]).sorted() where !seen.contains(name) {
+    for target in project.targets {
+        for configuration in target.configurations {
+            result.findings += settingFindings(configuration, at: place(configuration, of: target))
+        }
+    }
+    if project.configurations.isEmpty || !project.targets.contains(where: \.isApp) {
         result.findings.append(Finding(
-            place: projectPath, rule: .setting, message: "there is no line for \(name) in settings, base"
+            place: projectPath, rule: .setting, message: "it has no configuration, or no app, as this check reads it"
         ))
     }
     return result
 }
 
-/// What stands between two double quotes, if a value is written so and holds no quote or escape.
-func plainText(_ value: String) -> String? {
-    guard value.count >= 2, value.hasPrefix("\""), value.hasSuffix("\"") else { return nil }
-    let inside = value.dropFirst().dropLast()
-    return inside.contains("\"") || inside.contains("\\") ? nil : String(inside)
+/// Every setting of one configuration that names one of the seven and may not, and a settings file that is not one of
+/// `baseFiles`.
+func settingFindings(_ configuration: Configuration, at place: String, mayHoldTheSeven: Bool = false) -> [Finding] {
+    var findings: [Finding] = []
+    for (name, value) in configuration.settings.sorted(by: { $0.key < $1.key })
+        where name.contains(settingStem) || value.contains(settingStem)
+    {
+        let isSlot = name == feedSlot || name == keySlot
+        if mayHoldTheSeven, isSlot ? !value.contains("$") : fixedSettings[name] == value {
+            continue
+        }
+        findings.append(Finding(
+            place: place, rule: .setting,
+            message: "\(name) names a setting of the app's updates, and is not one of the seven that may, with its "
+                + "value: in settings, base, of \(projectPath)"
+        ))
+    }
+    if let file = configuration.baseFile, !baseFiles.contains(file) {
+        findings.append(Finding(
+            place: place, rule: .setting,
+            message: "it takes settings from \(file). Only \(baseFiles.sorted().joined(separator: ", ")) may be such "
+                + "a file. If this one is meant, add it to `baseFiles` in \(scriptPath)"
+        ))
+    }
+    return findings
+}
+
+/// Every configuration in which the app takes another file than App/Info.plist, or changes what is read of it.
+func plistSettingFindings(_ project: Project) -> [Finding] {
+    var findings: [Finding] = []
+    func report(_ place: String, _ message: String) {
+        findings.append(Finding(place: place, rule: .plist, message: message))
+    }
+    let all = project.configurations.map { (place($0), $0) }
+        + project.targets.flatMap { target in target.configurations.map { (place($0, of: target), $0) } }
+    for (place, configuration) in all {
+        for name in configuration.settings.keys.sorted() {
+            // A name can carry a condition: NAME[arch=arm64].
+            let plain = String(name.prefix { $0 != "[" })
+            if plistChangers.contains(plain) || plain.hasPrefix("INFOPLIST_KEY_SU")
+                || (plain == "INFOPLIST_FILE" && plain != name)
+            {
+                report(place, "\(name) changes what the app has in its Info.plist. Its place is \(plistPath)")
+            }
+        }
+    }
+    for target in project.targets where target.isApp {
+        for configuration in target.configurations where configuration.settings["INFOPLIST_FILE"] != plistPath {
+            report(place(configuration, of: target), "INFOPLIST_FILE must be \(plistPath)")
+        }
+    }
+    return findings
+}
+
+// MARK: - Files, by their bytes
+
+/// How a name stands in a file, whatever the file's encoding: a byte for each letter, or two or four in either order.
+func spellings(of name: String) -> [Data] {
+    [1, 2, 4].map { width in
+        var bytes = Data()
+        for letter in name.utf8 {
+            if !bytes.isEmpty {
+                bytes.append(contentsOf: [UInt8](repeating: 0, count: width - 1))
+            }
+            bytes.append(letter)
+        }
+        return bytes
+    }
+}
+
+/// Whether a file is a document. Nothing takes a setting from one: the project's settings are read as generated, a
+/// settings file is one of `baseFiles`, and such a file includes no document (`includeFindings`).
+func isForPeople(_ path: String) -> Bool {
+    path.lowercased().hasSuffix(".md")
+}
+
+/// Every file that names one of the seven settings and may not, and every file that could not be searched.
+func switchFindings(in files: [RepositoryFile]) -> [Finding] {
+    let spellings = spellings(of: settingStem)
+    return files.flatMap { file -> [Finding] in
+        guard let contents = file.contents else {
+            return [Finding(
+                place: file.path, rule: .switchElsewhere,
+                message: "it cannot be read, or leads to something that is not in the repository, so nobody knows "
+                    + "whether it names a setting of the app's updates"
+            )]
+        }
+        var findings = includeFindings(file.path, contents)
+        if !mayNameTheSwitch.contains(file.path), !isForPeople(file.path),
+           spellings.contains(where: { contents.range(of: $0) != nil })
+        {
+            findings.append(Finding(
+                place: file.path, rule: .switchElsewhere,
+                message: "it names a setting of the app's updates. Only the script that makes a release may"
+            ))
+        }
+        return findings
+    }
+}
+
+/// Every line of a settings file that includes a file of another kind, which nobody would search as one. The lines are
+/// read with one letter for each byte, so a file that holds zero bytes is refused whole.
+func includeFindings(_ path: String, _ contents: Data) -> [Finding] {
+    guard path.lowercased().hasSuffix(".xcconfig") else { return [] }
+    guard !contents.contains(0), let text = String(data: contents, encoding: .isoLatin1) else {
+        return [Finding(place: path, rule: .switchElsewhere, message: "this settings file is no plain text")]
+    }
+    return text.split(whereSeparator: \.isNewline).filter { line in
+        let words = line.trimmingCharacters(in: .whitespaces)
+        return words.hasPrefix("#") && words.contains("include")
+            && words.wholeMatch(of: #/#include\??\s*"[^"]+\.xcconfig"\s*(//.*)?/#) == nil
+    }.map { line in
+        Finding(
+            place: path, rule: .switchElsewhere,
+            message: "it includes something that is not named as a settings file: \(line)"
+        )
+    }
+}
+
+/// The names that a file of texts holds, at every depth, or `nil` if it cannot be read. A property list may be the old
+/// kind, `"name" = "text";`.
+func names(inStringsFile contents: Data, ending: String) -> Set<String>? {
+    func names(in value: Any) -> [String] {
+        if let dictionary = value as? [String: Any] {
+            return dictionary.keys + dictionary.values.flatMap(names)
+        }
+        return (value as? [Any])?.flatMap(names) ?? []
+    }
+    let list = ending == "xcstrings"
+        ? try? JSONSerialization.jsonObject(with: contents)
+        : try? PropertyListSerialization.propertyList(from: contents, format: nil)
+    return (list as? [String: Any]).map { Set(names(in: $0)) }
+}
+
+/// Every strings file that holds a name of the library's settings, or cannot be read.
+func stringsFindings(_ path: String, _ contents: Data?) -> [Finding] {
+    let ending = (path as NSString).pathExtension.lowercased()
+    guard stringsEndings.contains(ending) else { return [] }
+    guard let contents, let names = names(inStringsFile: contents, ending: ending) else {
+        return [Finding(place: path, rule: .strings, message: "this file of texts cannot be read")]
+    }
+    return names.filter { $0.hasPrefix("SU") || otherNamesInNoStringsFile.contains($0) }.sorted().map { name in
+        Finding(
+            place: path, rule: .strings,
+            message: "it holds \(name). A text of that name in a strings file goes before the value in Info.plist, "
+                + "which is the only place for it"
+        )
+    }
 }
 
 /// Every problem with App/Info.plist.
@@ -436,8 +630,9 @@ func plistFindings(_ plist: [String: PlistValue]?, release: Release) -> [Finding
 }
 
 /// Every problem with the two slots, by themselves and with the signature of the key check.
-func slotFindings(_ settings: ProjectSettings, text: Data, signature: String?) -> [Finding] {
+func slotFindings(_ settings: ProjectSettings, in repository: Repository) -> [Finding] {
     let (feed, key) = (settings.feed, settings.key)
+    let (text, signature) = (repository.text, repository.signature)
     var findings: [Finding] = []
     func report(_ place: String, _ rule: Rule, _ message: String) {
         findings.append(Finding(place: place, rule: rule, message: message))
@@ -459,7 +654,7 @@ func slotFindings(_ settings: ProjectSettings, text: Data, signature: String?) -
         }
         return findings
     }
-    if let problem = problem(withKey: key) {
+    if let problem = problem(withKey: key, isMadeUp: repository.isMadeUp) {
         report(projectPath, .key, problem)
         return findings
     }
@@ -482,37 +677,70 @@ func slotFindings(_ settings: ProjectSettings, text: Data, signature: String?) -
 func findings(in repository: Repository) -> [Finding] {
     let settings = projectSettings(in: repository.project)
     var findings = settings.findings
-        + slotFindings(settings, text: repository.text, signature: repository.signature)
+        + slotFindings(settings, in: repository)
+        + plistSettingFindings(repository.project)
         + plistFindings(repository.plist, release: repository.release)
-    for (path, text) in repository.settingFiles.sorted(by: { $0.key < $1.key })
-        where !mayNameTheSwitch.contains(path) && text.contains(settingStem)
-    {
-        findings.append(Finding(
-            place: path, rule: .switchElsewhere,
-            message: "it names a setting of the app's updates. Only the script that makes a release may"
-        ))
+        + switchFindings(in: repository.files)
+        + repository.files.flatMap { stringsFindings($0.path, $0.contents) }
+    let appFiles = repository.files.filter { file in appFolders.contains { file.path.hasPrefix($0 + "/") } }
+    findings += appFiles.filter { isStandIn($0.path) }.map {
+        Finding(place: $0.path, rule: .plist, message: standInMessage)
     }
     if let host = host(ofAddress: settings.feed) {
-        for (path, text) in repository.appFiles.sorted(by: { $0.key < $1.key })
-            where text.range(of: host, options: .caseInsensitive) != nil
-        {
-            findings.append(Finding(
-                place: path, rule: .addressTwice,
-                message: "it holds the host name of the address in \(feedSlot), which has one place, \(projectPath)"
-            ))
+        // Each byte read as one letter, and capital letters say the same host name.
+        let spellings = spellings(of: host).compactMap { String(data: $0, encoding: .isoLatin1) }
+        for file in appFiles {
+            let text = file.contents.flatMap { String(data: $0, encoding: .isoLatin1) } ?? ""
+            if spellings.contains(where: { text.range(of: $0, options: [.caseInsensitive, .literal]) != nil }) {
+                findings.append(Finding(
+                    place: file.path, rule: .addressTwice,
+                    message: "it holds the host name of the address in \(feedSlot), which has one place, \(projectPath)"
+                ))
+            }
         }
     }
     return findings
 }
 
-/// Every problem with the finished Info.plist of a built app, which must have the address and the key given.
-func builtFindings(_ plist: [String: PlistValue]?, feed: String, key: String, release: Release) -> [Finding] {
-    guard let plist else {
-        return [Finding(place: "the app", rule: .built, message: "its Info.plist cannot be read")]
+/// The folders whose files make the app: the address stands in none of them.
+let appFolders = ["App", "Packages", "Resources", "Extensions", "Helper"]
+
+/// What the check reads of a built app.
+struct BuiltApp {
+    /// `nil` if the file cannot be read as a dictionary.
+    var plist: [String: PlistValue]?
+    /// Its strings files, by their paths in the app, and any `standIns` beside its Info.plist.
+    var files: [RepositoryFile] = []
+    /// Its links that lead out of it.
+    var linksOut: [String] = []
+}
+
+/// Whether a file of this name can stand for Info.plist: the system takes a whole `Info-macos.plist` in its place.
+func isStandIn(_ path: String) -> Bool {
+    let name = (path as NSString).lastPathComponent.lowercased()
+    return name.hasPrefix("info-") && name.hasSuffix(".plist")
+}
+
+let standInMessage = "a file of this name can stand for the whole Info.plist, which is the only place for the "
+    + "settings of the update library"
+
+/// Every problem with the settings of the library in a built app, which must have the address and the key given.
+func builtFindings(_ app: BuiltApp, feed: String, key: String, release: Release) -> [Finding] {
+    var findings = app.files.flatMap { stringsFindings($0.path, $0.contents) }.map {
+        Finding(place: "the app, \($0.place)", rule: .built, message: $0.message)
     }
-    var findings: [Finding] = []
     func report(_ message: String) {
         findings.append(Finding(place: "the app", rule: .built, message: message))
+    }
+    for file in app.files where isStandIn(file.path) {
+        report("\(file.path): \(standInMessage)")
+    }
+    for link in app.linksOut {
+        report("\(link) leads out of the app, so nobody knows what it holds")
+    }
+    guard let plist = app.plist else {
+        report("its Info.plist cannot be read")
+        return findings
     }
     var expected: [String: PlistValue] = [:]
     for setting in librarySettings where isKnown(setting, to: release) {
@@ -524,20 +752,302 @@ func builtFindings(_ plist: [String: PlistValue]?, feed: String, key: String, re
         report("\(key) must be \(value). It is \(plist[key].map(\.description) ?? "missing")")
     }
     // The library's names all start so. The other two are the system's: an exception to its rule that an app asks only
-    // by https, and a list of who else may change the app.
-    let systemExceptions = ["NSAppTransportSecurity", "NSUpdateSecurityPolicy"]
-    for key in plist.keys.sorted()
-        where expected[key] == nil && (key.hasPrefix("SU") || systemExceptions.contains(key))
-    {
+    // by https, and a list of who else may change the app. A name can carry an ending for one system, as in
+    // SUFeedURL-macos, and then goes before the plain one.
+    let starts = ["SU", "NSAppTransportSecurity", "NSUpdateSecurityPolicy"]
+    for key in plist.keys.sorted() where expected[key] == nil && starts.contains(where: { key.hasPrefix($0) }) {
         report("it holds \(key), which it may not")
     }
     return findings
 }
 
+// MARK: - The project, as Xcode reads it
+
+/// Why something of the repository could not be read.
+struct CannotRead: Error {
+    let reason: String
+}
+
+/// What a program printed. It has five minutes, and is asked nothing by the environment's own settings file, which
+/// ranks with the command line (docs/engineering/updates.md §3.1).
+func output(of arguments: [String], with settings: [String: String] = [:]) throws -> Data {
+    let process = Process()
+    process.executableURL = URL(filePath: "/usr/bin/env")
+    process.arguments = arguments
+    process.environment = ProcessInfo.processInfo.environment
+        .filter { $0.key != "XCODE_XCCONFIG_FILE" }
+        .merging(settings) { _, new in new }
+    let output = Pipe()
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    let words = arguments.prefix(2).joined(separator: " ")
+    do {
+        try process.run()
+    } catch {
+        throw CannotRead(reason: "\(words) could not be started")
+    }
+    let limit = DispatchWorkItem { process.terminate() }
+    DispatchQueue.global().asyncAfter(deadline: .now() + 300, execute: limit)
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    limit.cancel()
+    guard process.terminationReason == .exit, process.terminationStatus == 0 else {
+        throw CannotRead(reason: "\(words) failed, or took more than five minutes. Run it by itself to see why")
+    }
+    return data
+}
+
+/// Runs a piece of work with a new temporary folder, and removes the folder.
+func withTemporaryFolder<Result>(_ work: (URL) throws -> Result) throws -> Result {
+    let manager = FileManager.default
+    let folder = manager.temporaryDirectory.appending(path: "sight-update-key-\(UUID().uuidString)")
+    defer { try? manager.removeItem(at: folder) }
+    try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+    return try work(folder)
+}
+
+/// Why XcodeGen may not generate a project here, by the names of what stands in its file: a target whose Info.plist or
+/// entitlements XcodeGen writes gets them written into the repository, and a command would run.
+func writers(in spec: [String: Any]) -> [String] {
+    let options = spec["options"] as? [String: Any] ?? [:]
+    let targets = spec["targets"] as? [String: [String: Any]] ?? [:]
+    return ["preGenCommand", "postGenCommand"].filter { options[$0] is String }
+        + targets.sorted { $0.key < $1.key }.flatMap { name, target in
+            ["info", "entitlements"].filter { target[$0] is [String: Any] }.map { "\($0) of \(name)" }
+        }
+}
+
+/// Has XcodeGen generate a project in a folder, and returns the objects of the project file, and its own path.
+func generate(_ spec: URL, in folder: URL) throws -> (file: URL, list: [String: Any]) {
+    let dumped = try output(
+        of: ["xcodegen", "dump", "--type", "parsed-json", "--no-env", "--spec", spec.path]
+    )
+    guard let whole = try? JSONSerialization.jsonObject(with: dumped) as? [String: Any] else {
+        throw CannotRead(reason: "what xcodegen says of \(spec.lastPathComponent) cannot be read")
+    }
+    let writers = writers(in: whole)
+    guard writers.isEmpty else {
+        throw CannotRead(reason: "it has \(writers.joined(separator: ", ")), which writes files or runs a command "
+            + "wherever the project is generated")
+    }
+    _ = try output(
+        of: ["xcodegen", "generate", "--quiet", "--no-env", "--spec", spec.path, "--project", folder.path]
+    )
+    let made = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        .filter { $0.pathExtension == "xcodeproj" }
+    guard made.count == 1, let project = made.first else {
+        throw CannotRead(reason: "xcodegen made no project, or more than one")
+    }
+    let file = project.appending(path: "project.pbxproj")
+    guard let data = try? Data(contentsOf: file),
+          let list = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+    else {
+        throw CannotRead(reason: "the project that xcodegen made cannot be read")
+    }
+    return (file, list)
+}
+
+/// The objects of a project file, by their identifiers.
+struct ProjectObjects {
+    let root: String
+    let all: [String: [String: Any]]
+    /// The group each object is in.
+    private let groups: [String: String]
+
+    init(_ list: [String: Any]) throws {
+        guard let root = list["rootObject"] as? String, let all = list["objects"] as? [String: [String: Any]] else {
+            throw CannotRead(reason: "the project that xcodegen made has another shape than this check reads")
+        }
+        self.root = root
+        self.all = all
+        groups = all.reduce(into: [:]) { groups, object in
+            for child in object.value["children"] as? [String] ?? [] {
+                groups[child] = object.key
+            }
+        }
+    }
+
+    func isTarget(_ object: [String: Any]) -> Bool {
+        (object["isa"] as? String)?.hasSuffix("Target") ?? false
+    }
+
+    /// Where a file of the project is, with `folder` the one that holds the project.
+    func path(of identifier: String, from folder: URL) -> String {
+        let object = all[identifier] ?? [:]
+        let own = object["path"] as? String ?? ""
+        guard object["sourceTree"] as? String == "<group>", !own.hasPrefix("/") else {
+            return own
+        }
+        let start = groups[identifier].map { path(of: $0, from: folder) } ?? folder.standardizedFileURL.path
+        return own.isEmpty ? start : (start as NSString).appendingPathComponent(own)
+    }
+
+    /// What each configuration of an object sets: of the project, or of a target.
+    func configurations(of object: [String: Any]?, folder: URL, repository: URL) -> [Configuration] {
+        let list = (object?["buildConfigurationList"] as? String).flatMap { all[$0] }
+        return (list?["buildConfigurations"] as? [String] ?? []).map { identifier in
+            let configuration = all[identifier] ?? [:]
+            let settings = configuration["buildSettings"] as? [String: Any] ?? [:]
+            let start = repository.standardizedFileURL.path + "/"
+            return Configuration(
+                name: configuration["name"] as? String ?? "?",
+                settings: settings.mapValues { value in
+                    (value as? [Any])?.map { "\($0)" }.joined(separator: " ") ?? "\(value)"
+                },
+                baseFile: (configuration["baseConfigurationReference"] as? String).map { reference in
+                    let file = URL(filePath: path(of: reference, from: folder)).standardizedFileURL.path
+                    return file.hasPrefix(start) ? String(file.dropFirst(start.count)) : file
+                }
+            )
+        }
+    }
+
+    /// The project as this check judges it. `folder` holds the project file, and `repository` is what the paths of
+    /// settings files are read from.
+    func project(in folder: URL, repository: URL) -> Project {
+        Project(
+            configurations: configurations(of: all[root], folder: folder, repository: repository),
+            targets: all.values.filter(isTarget).map { target in
+                Project.Target(
+                    name: target["name"] as? String ?? "?",
+                    isApp: target["productType"] as? String == "com.apple.product-type.application",
+                    configurations: configurations(of: target, folder: folder, repository: repository)
+                )
+            }.sorted { $0.name < $1.name }
+        )
+    }
+
+    /// The same project with its settings and nothing to build: no source, no package, no dependency. Asked for the
+    /// settings of the whole project, Xcode would fetch the packages first.
+    func onlySettings() -> [String: Any] {
+        let baseFiles = Set(all.values.compactMap { $0["baseConfigurationReference"] as? String })
+        let kinds: Set = ["PBXProject", "PBXGroup", "XCBuildConfiguration", "XCConfigurationList"]
+        let kept = all.filter { identifier, object in
+            kinds.contains(object["isa"] as? String ?? "") || isTarget(object) || baseFiles.contains(identifier)
+        }
+        return kept.mapValues { object in
+            var object = object
+            for name in [
+                "packageReferences", "packageProductDependencies", "productReference", "fileSystemSynchronizedGroups",
+            ] {
+                object[name] = nil
+            }
+            for name in ["buildPhases", "buildRules", "dependencies"] where object[name] != nil {
+                object[name] = [String]()
+            }
+            if let children = object["children"] as? [String] {
+                object["children"] = children.filter { kept[$0] != nil }
+            }
+            return object
+        }
+    }
+}
+
+// MARK: - What a build gets
+
+/// The made-up values that this check puts in both slots, on the command line, to see where they arrive.
+let slotValues = [feedSlot: "the-address-slot", keySlot: "the-key-slot"]
+
+/// The names of the settings that decide what a target has, the only ones this check keeps of what Xcode says.
+let readSettings = Set([feedSetting, keySetting, "INFOPLIST_FILE"]).union(plistChangers)
+
+/// What Xcode says every target gets in one configuration.
+struct Reading {
+    let configuration: String
+    /// Whether SIGHT_UPDATES=YES stood on the command line.
+    let hasSwitch: Bool
+    /// By the target's name, the `readSettings` it has.
+    var targets: [String: [String: String]]
+}
+
+/// Asks Xcode what every target of a project gets. The environment holds each of the seven settings with a made-up
+/// value, the switch turned on among them, so whatever would let one in is seen. Xcode's own folder for what it
+/// derives from a project is put in the temporary one, by the setting it has for that.
+func reading(of project: URL, _ configuration: String, hasSwitch: Bool, in folder: URL) throws -> Reading {
+    let hostile = (Array(fixedSettings.keys) + [feedSlot, keySlot]).map { ($0, "from-the-environment") }
+    let data = try output(
+        of: [
+            "xcodebuild", "-showBuildSettings", "-json", "-project", project.path, "-alltargets",
+            "-configuration", configuration,
+            "-IDECustomDerivedDataLocation=\(folder.appending(path: "derived").path)",
+        ] + slotValues.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+            + (hasSwitch ? ["\(theSwitch)=YES"] : []),
+        with: Dictionary(uniqueKeysWithValues: hostile).merging([theSwitch: "YES"]) { _, new in new }
+    )
+    guard let targets = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]], !targets.isEmpty else {
+        throw CannotRead(reason: "what xcodebuild says of the project's settings cannot be read")
+    }
+    var reading = Reading(configuration: configuration, hasSwitch: hasSwitch, targets: [:])
+    for target in targets {
+        let settings = target["buildSettings"] as? [String: String] ?? [:]
+        reading.targets[target["target"] as? String ?? "?"] = settings.filter { readSettings.contains($0.key) }
+    }
+    return reading
+}
+
+/// Every target that gets an address or a key without the switch, and an app that does not get both with it, or takes
+/// another Info.plist, or changes it as it is read.
+func buildFindings(_ readings: [Reading], of project: Project) -> [Finding] {
+    var findings: [Finding] = []
+    for reading in readings {
+        func report(_ target: String, _ message: String) {
+            findings.append(Finding(
+                place: "\(projectPath): \(target), \(reading.configuration), as Xcode reads it", rule: .build,
+                message: message
+            ))
+        }
+        for target in project.targets {
+            guard let settings = reading.targets[target.name] else {
+                report(target.name, "Xcode says nothing of its settings")
+                continue
+            }
+            let (feed, key) = (settings[feedSetting] ?? "", settings[keySetting] ?? "")
+            if !reading.hasSwitch, feed != "" || key != "" {
+                report(target.name, "a build without \(theSwitch)=YES on the command line gets an address or a key")
+            }
+            guard target.isApp else { continue }
+            if reading.hasSwitch, feed != slotValues[feedSlot] || key != slotValues[keySlot] {
+                report(target.name, "a build with \(theSwitch)=YES does not get what the two slots hold")
+            }
+            if settings["INFOPLIST_FILE"] != plistPath {
+                report(target.name, "it takes another Info.plist than \(plistPath)")
+            }
+            for name in plistChangers.sorted() where !["", "NO"].contains(settings[name] ?? "") {
+                report(target.name, "\(name) changes what the app has in its Info.plist")
+            }
+        }
+    }
+    return findings
+}
+
+/// A project file, judged by what XcodeGen generates from it and by what Xcode reads in that: every configuration
+/// without the switch, or `onlyRelease`, and Release, in which a release is made, with it too.
+func judge(_ spec: URL, repository: URL, onlyRelease: Bool = false) throws -> (project: Project, readings: [Reading]) {
+    try withTemporaryFolder { folder in
+        let (file, list) = try generate(spec, in: folder)
+        let objects = try ProjectObjects(list)
+        let project = objects.project(in: folder, repository: repository)
+        var reduced = list
+        reduced["objects"] = objects.onlySettings()
+        try PropertyListSerialization.data(fromPropertyList: reduced, format: .xml, options: 0).write(to: file)
+        let names = project.configurations.map(\.name).sorted()
+        guard names.contains("Release") else {
+            throw CannotRead(reason: "it has no configuration named Release")
+        }
+        let plain = names.filter { !onlyRelease || $0 == "Release" }.map { ($0, false) }
+        return try (project, (plain + [("Release", true)]).map { name, hasSwitch in
+            try reading(of: file.deletingLastPathComponent(), name, hasSwitch: hasSwitch, in: folder)
+        })
+    }
+}
+
 // MARK: - Made-up repositories with deliberate mistakes
 
-/// A key for the made-up repositories, made from a fixed text: its private half is no secret, so `problem(withKey:)`
-/// refuses it as an example anywhere but there, where `madeUpKey(2)` and on are used.
+/// The numbers of the keys that this script makes up.
+let madeUpKeyNumbers = 1 ... 3
+
+/// A key for the made-up repositories, made from a fixed text: its private half is no secret, so
+/// `problem(withKey:isMadeUp:)` refuses it as an example anywhere but there, where `madeUpKey(2)` and on are used.
 func madeUpKey(_ number: Int = 1) -> Curve25519.Signing.PrivateKey {
     let seed = SHA256.hash(data: Data("a made-up key of \(scriptPath), number \(number)".utf8))
     guard let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: Data(seed)) else {
@@ -561,23 +1071,26 @@ func base64Signature(of text: Data, by key: Curve25519.Signing.PrivateKey) -> St
 
 let madeUpAddress = "https://updates.made-up.app/1/appcast.xml"
 
-func madeUpProject(feed: String, key: String) -> String {
-    """
-    name: Made
-    settings:
-      base:
-        # SIGHT_UPDATES in a comment is not a setting
-        SIGHT_UPDATES: ""
-        SIGHT_UPDATE_FEED: $(SIGHT_UPDATE_FEED_$(SIGHT_UPDATES))
-        SIGHT_UPDATE_KEY: $(SIGHT_UPDATE_KEY_$(SIGHT_UPDATES))
-        SIGHT_UPDATE_FEED_YES: "\(feed)"
-        SIGHT_UPDATE_KEY_YES: "\(key)"
-    targets:
-      Made:
-        settings:
-          base:
-            PRODUCT_NAME: Made
-    """
+/// The project of a made-up repository, with an app and a tool, and nothing wrong but what the two slots hold.
+func madeUpProject(feed: String, key: String) -> Project {
+    var settings = fixedSettings
+    settings[feedSlot] = feed
+    settings[keySlot] = key
+    settings["PRODUCT_NAME"] = "Made"
+    let names = ["Debug", "Release"]
+    return Project(
+        configurations: names.map { name in
+            Configuration(name: name, settings: settings, baseFile: "Config/Signing.xcconfig")
+        },
+        targets: [
+            Project.Target(name: "Made", isApp: true, configurations: names.map { name in
+                Configuration(name: name, settings: ["INFOPLIST_FILE": plistPath], baseFile: nil)
+            }),
+            Project.Target(name: "MadeTool", isApp: false, configurations: names.map { name in
+                Configuration(name: name, settings: ["PRODUCT_NAME": "Tool"], baseFile: nil)
+            }),
+        ]
+    )
 }
 
 func madeUpPlist(_ release: Release) -> [String: PlistValue] {
@@ -599,9 +1112,27 @@ func madeUp(_ number: Int?, release: Release = Release(2, 10, 1)) -> Repository 
         text: text,
         signature: key.map { base64Signature(of: text, by: $0) + "\n" },
         release: release,
-        settingFiles: ["Scripts/made-up": "SIGHT_SIGN=YES"],
-        appFiles: ["App/Made.swift": "let page = \"https://other.made-up.app\""]
+        files: [
+            RepositoryFile("App/Made.swift", "let page = \"https://other.made-up.app\""),
+            RepositoryFile("App/en.lproj/InfoPlist.strings", "\"CFBundleDisplayName\" = \"Made\";"),
+            RepositoryFile("App/Made.xcstrings", #"{"sourceLanguage": "en", "strings": {"Update now": {}}}"#),
+            RepositoryFile(
+                "Config/Signing.xcconfig",
+                "// a word\nSIGHT_SIGN =\n#include? \"Signing.local.xcconfig\"\n"
+            ),
+            RepositoryFile("docs/updates.md", "Only a release passes SIGHT_UPDATES=YES."),
+            RepositoryFile(projectPath, "SIGHT_UPDATES: \"\""),
+            RepositoryFile("Scripts/made-up", "SIGHT_SIGN=YES"),
+        ],
+        isMadeUp: true
     )
+}
+
+extension RepositoryFile {
+    /// A made-up file of text, in UTF-8 unless another encoding is given.
+    init(_ path: String, _ text: String, as encoding: String.Encoding = .utf8) {
+        self.init(path: path, contents: text.data(using: encoding))
+    }
 }
 
 /// A deliberate mistake: a made-up repository with nothing wrong, changed in one place, and the one rule that must
@@ -629,8 +1160,22 @@ func addressMistake(_ what: String, _ address: String) -> Mistake {
     Mistake(what, .address) { $0.project = madeUpProject(feed: address, key: base64(madeUpKey(2))) }
 }
 
-func settingMistake(_ what: String, _ old: String, _ new: String) -> Mistake {
-    Mistake(what, .setting, madeUp(nil)) { $0.project = $0.project.replacingOccurrences(of: old, with: new) }
+/// A setting of the project, in its second configuration, that says something else; `nil` takes it out.
+func projectMistake(_ what: String, _ name: String, _ value: String?, _ rule: Rule = .setting) -> Mistake {
+    Mistake(what, rule, madeUp(nil)) { $0.project.configurations[1].settings[name] = value }
+}
+
+/// A setting of the app, in its second configuration, that says something else; `nil` takes it out.
+func appMistake(_ what: String, _ name: String, _ value: String?, _ rule: Rule = .setting) -> Mistake {
+    Mistake(what, rule, madeUp(nil)) { $0.project.targets[0].configurations[1].settings[name] = value }
+}
+
+/// A file more, or in the place of the one of that path.
+func fileMistake(_ what: String, _ rule: Rule, _ file: RepositoryFile) -> Mistake {
+    Mistake(what, rule, madeUp(nil)) { repository in
+        repository.files.removeAll { $0.path == file.path }
+        repository.files.append(file)
+    }
 }
 
 /// Every way to write a point of small order: each y with either sign, and p and p + 1 for 0 and 1.
@@ -676,6 +1221,9 @@ func keyMistakes() -> [Mistake] {
         keyMistake("a placeholder", "TODO"),
         keyMistake("the example key of this check", base64(madeUpKey())),
     ]
+        + madeUpKeyNumbers.map { number in
+            Mistake("made-up key \(number) outside a made-up repository", .key, madeUp(number)) { $0.isMadeUp = false }
+        }
         + weakKeys().enumerated().map { keyMistake("weak key \($0.offset + 1)", $0.element) }
         + example.enumerated().map { keyMistake("RFC 8032's example \($0.offset + 1)", $0.element) }
         + slips().enumerated().map { offset, key in
@@ -710,7 +1258,10 @@ func addressMistakes() -> [Mistake] {
         addressMistake("an address with a space after it", madeUpAddress + " "),
         addressMistake("an address with two dots in its path", "https://updates.made-up.app/1/../2/appcast.xml"),
         Mistake("the host name in a source of the app", .addressTwice) {
-            $0.appFiles["App/Again.swift"] = "let host = \"Updates.made-up.app\""
+            $0.files.append(RepositoryFile("App/Again.swift", "let host = \"Updates.made-up.app\""))
+        },
+        Mistake("the host name in a file of UTF-16", .addressTwice) {
+            $0.files.append(RepositoryFile("Resources/Again.txt", "updates.made-up.app", as: .utf16BigEndian))
         },
         Mistake("an address and no key", .slots, madeUp(nil)) {
             $0.project = madeUpProject(feed: madeUpAddress, key: "")
@@ -724,34 +1275,76 @@ func addressMistakes() -> [Mistake] {
 
 func settingMistakes() -> [Mistake] {
     [
-        settingMistake("the switch turned on for every build", #"SIGHT_UPDATES: """#, #"SIGHT_UPDATES: "YES""#),
-        settingMistake("the switch turned on in a target", "PRODUCT_NAME: Made", "SIGHT_UPDATES: \"YES\""),
-        settingMistake("the switch among other settings", "PRODUCT_NAME: Made", "{SIGHT_UPDATES: YES}"),
-        settingMistake(
-            "the address past the switch",
-            "$(SIGHT_UPDATE_FEED_$(SIGHT_UPDATES))",
-            "$(SIGHT_UPDATE_FEED_YES)"
-        ),
-        settingMistake(
-            "a slot written twice",
-            "    SIGHT_UPDATE_KEY_YES: \"\"",
-            "    SIGHT_UPDATE_KEY_YES: \"\"\n    SIGHT_UPDATE_KEY_YES: \"\""
-        ),
-        settingMistake("a slot left out", "    SIGHT_UPDATE_KEY_YES: \"\"\n", ""),
-        settingMistake("a slot without quotes", "SIGHT_UPDATE_FEED_YES: \"\"", "SIGHT_UPDATE_FEED_YES: none"),
-        settingMistake(
-            "another setting of the same stem",
-            "SIGHT_UPDATES: \"\"",
-            "SIGHT_UPDATES: \"\"\n    SIGHT_UPDATE_OTHER: \"\""
-        ),
-        settingMistake("settings of one configuration", "  base:\n    #", "  configs:\n    #"),
-        Mistake("the switch in a script", .switchElsewhere, madeUp(nil)) {
-            $0.settingFiles["Scripts/other"] = "xcodebuild build SIGHT_UPDATES=YES"
+        projectMistake("the switch turned on in one configuration", theSwitch, "YES"),
+        projectMistake("the switch for one kind of processor", "\(theSwitch)[arch=arm64]", "YES"),
+        projectMistake("the address past the switch", feedSetting, "$(SIGHT_UPDATE_FEED_YES)"),
+        projectMistake("a slot left out", keySlot, nil),
+        projectMistake("a slot that takes its value from elsewhere", feedSlot, "$(MADE_UP)"),
+        projectMistake("a slot that holds something in one configuration only", feedSlot, madeUpAddress),
+        projectMistake("another setting of the same stem", "SIGHT_UPDATE_OTHER", ""),
+        projectMistake("another setting that reads a slot", "MADE_UP", "$(SIGHT_UPDATE_KEY_YES)"),
+        appMistake("the switch turned on in a target", theSwitch, "YES"),
+        appMistake("an address set in a target", feedSetting, madeUpAddress),
+        Mistake("a target with a settings file of its own", .setting, madeUp(nil)) {
+            $0.project.targets[1].configurations[1].baseFile = "App/Updates.xcconfig"
         },
-        Mistake("a slot in the signing settings", .switchElsewhere, madeUp(nil)) {
-            $0.settingFiles["Config/Made.xcconfig"] = "SIGHT_UPDATE_KEY = made-up"
+        Mistake("a project with another settings file", .setting, madeUp(nil)) {
+            $0.project.configurations[1].baseFile = "docs/updates.md"
         },
+        Mistake("a project with no app", .setting, madeUp(nil)) { $0.project.targets.removeFirst() },
+        appMistake("another Info.plist in one configuration", "INFOPLIST_FILE", "App/Other.plist", .plist),
+        appMistake("no Info.plist", "INFOPLIST_FILE", nil, .plist),
+        appMistake("another Info.plist for one kind of processor", "INFOPLIST_FILE[arch=arm64]", "App/O.plist", .plist),
+        appMistake("an Info.plist that is changed as it is read", "INFOPLIST_PREPROCESS", "YES", .plist),
+        projectMistake("a key of the library's by a setting", "INFOPLIST_KEY_SUPublicEDKey", "made-up", .plist),
     ]
+        + fixedSettings.keys.sorted().map { projectMistake("no line for \($0)", $0, nil) }
+        + ["SIGHT_UPDATE_FEED_", "SIGHT_UPDATE_KEY_"].map {
+            projectMistake("a value in \($0), which a build without the switch reads", $0, "made-up")
+        }
+}
+
+func fileMistakes() -> [Mistake] {
+    let script = "#!/bin/sh\nxcodebuild build SIGHT_UPDATES=YES\n"
+    let switched = "SIGHT_UPDATES = YES\n"
+    var notText = Data(script.utf8)
+    notText.append(0xFF)
+    let list = try? PropertyListSerialization.data(
+        fromPropertyList: ["en": ["SURequireSignedFeed": "NO"]], format: .binary, options: 0
+    )
+    let texts: [(String, RepositoryFile)] = [
+        ("a localized key", RepositoryFile("App/en.lproj/InfoPlist.strings", "\"SUPublicEDKey\" = \"made-up\";")),
+        ("a localized key without quotes, in UTF-16", RepositoryFile(
+            "App/fr.lproj/InfoPlist.strings", "SUPublicEDKey = \"made-up\";", as: .utf16
+        )),
+        ("a localized key with an escaped letter", RepositoryFile(
+            "App/de.lproj/InfoPlist.STRINGS", #""\U0053UPublicEDKey" = "made-up";"#
+        )),
+        ("a localized setting in a catalog", RepositoryFile(
+            "App/InfoPlist.xcstrings", #"{"strings": {"\u0053URequireSignedFeed": {"localizations": {}}}}"#
+        )),
+        ("a localized setting, as Xcode builds it", RepositoryFile(
+            path: "Resources/InfoPlist.loctable", contents: list
+        )),
+        ("a localized build number", RepositoryFile("App/InfoPlist.strings", "\"CFBundleVersion\" = \"0\";")),
+        ("a file of texts that cannot be read", RepositoryFile("App/Made.strings", "\"half")),
+    ]
+    let switches: [(String, RepositoryFile)] = [
+        ("the switch in a script", RepositoryFile("Scripts/other", script)),
+        ("the switch in a script with a byte that is no text", RepositoryFile(path: "Scripts/x", contents: notText)),
+        ("the switch in a script of a package", RepositoryFile("Packages/Made/build", script)),
+        ("the switch in a settings file of the app", RepositoryFile("App/Updates.xcconfig", switched)),
+        ("the switch in a settings file of the documents", RepositoryFile("docs/updates.xcconfig", switched)),
+        ("the switch in UTF-16", RepositoryFile("Config/Made.xcconfig", switched, as: .utf16LittleEndian)),
+        ("the switch in UTF-16, the other way", RepositoryFile("App/more.yml", switched, as: .utf16BigEndian)),
+        ("the switch in UTF-32", RepositoryFile("App/more.yaml", switched, as: .utf32)),
+        ("a slot in the signing settings", RepositoryFile("Config/Signing.xcconfig", "SIGHT_UPDATE_KEY = made-up")),
+        ("a settings file that includes a document", RepositoryFile(
+            "Config/Signing.xcconfig", "#include? \"../docs/updates.md\"\n"
+        )),
+        ("a file that cannot be read", RepositoryFile(path: "Scripts/link", contents: nil)),
+    ]
+    return texts.map { fileMistake($0.0, .strings, $0.1) } + switches.map { fileMistake($0.0, .switchElsewhere, $0.1) }
 }
 
 func plistMistakes() -> [Mistake] {
@@ -787,15 +1380,31 @@ func plistMistakes() -> [Mistake] {
     }
     mistakes.append(Mistake("no build record", .plist, madeUp(nil)) { $0.plist?["SightBuildCommit"] = nil })
     mistakes.append(Mistake("no property list", .plist, madeUp(nil)) { $0.plist = nil })
+    mistakes.append(fileMistake(
+        "a file that stands for Info.plist",
+        .plist,
+        RepositoryFile("App/info-macOS.plist", "")
+    ))
     return mistakes
 }
 
 /// A made-up built app: what it holds, what it must have, and whether that is right.
 struct BuiltCase {
     let what: String
-    let plist: [String: PlistValue]?
+    let app: BuiltApp
     let isRelease: Bool
     let isRight: Bool
+
+    init(what: String, plist: [String: PlistValue]?, isRelease: Bool, isRight: Bool) {
+        self.init(what: what, app: BuiltApp(plist: plist), isRelease: isRelease, isRight: isRight)
+    }
+
+    init(what: String, app: BuiltApp, isRelease: Bool, isRight: Bool) {
+        self.what = what
+        self.app = app
+        self.isRelease = isRelease
+        self.isRight = isRight
+    }
 }
 
 /// The finished Info.plist of a made-up app with an address and a key, changed as asked.
@@ -822,6 +1431,7 @@ func builtCases() -> [BuiltCase] {
         ("a build with the address not filled in", madeUpApp("$(SIGHT_UPDATE_FEED)", "")),
         ("a build with no such entry", madeUpApp("", "") { $0[feedKey] = nil }),
         ("a build that may ask by http", madeUpApp("", "") { $0["NSAppTransportSecurity"] = .other }),
+        ("a build with an address for one system", madeUpApp("", "") { $0["SUFeedURL-macos"] = .text(madeUpAddress) }),
         ("a build with no Info.plist", nil),
     ]
     let releases: [(String, [String: PlistValue]?)] = [
@@ -832,13 +1442,148 @@ func builtCases() -> [BuiltCase] {
         }),
         ("a release that sends a profile", madeUpApp(madeUpAddress, key) { $0["SUSendProfileInfo"] = .flag(true) }),
     ]
+    // Each of these has the right Info.plist, and beside it a file that goes before it.
+    let otherKey = "SUPublicEDKey = \"\(base64(madeUpKey(3)))\";"
+    let files: [(String, RepositoryFile)] = [
+        ("another key for one language", RepositoryFile("Contents/Resources/en.lproj/InfoPlist.strings", otherKey)),
+        ("another key for no language", RepositoryFile("Contents/Resources/InfoPlist.strings", otherKey)),
+        ("an unsigned list in a file for all languages", RepositoryFile(
+            "Contents/Resources/InfoPlist.loctable", #"{ en = { SURequireSignedFeed = "NO"; }; }"#
+        )),
+        ("a file of texts that cannot be read", RepositoryFile("Contents/Resources/Made.strings", "\"half")),
+        ("another Info.plist beside its own", RepositoryFile("Contents/Info-macos.plist", "")),
+    ]
+    let release = madeUpApp(madeUpAddress, key)
+    let texts = RepositoryFile("Contents/Resources/en.lproj/InfoPlist.strings", "CFBundleDisplayName = \"Made\";")
     return right
+        + [BuiltCase(what: "texts", app: BuiltApp(plist: release, files: [texts]), isRelease: true, isRight: true)]
         + builds.map { BuiltCase(what: $0.0, plist: $0.1, isRelease: false, isRight: false) }
         + releases.map { BuiltCase(what: $0.0, plist: $0.1, isRelease: true, isRight: false) }
+        + files.map { what, file in
+            BuiltCase(what: what, app: BuiltApp(plist: release, files: [file]), isRelease: true, isRight: false)
+        }
+        + [BuiltCase(
+            what: "a release with a link out of it",
+            app: BuiltApp(plist: release, linksOut: ["Contents/Resources/en.lproj"]), isRelease: true, isRight: false
+        )]
 }
 
-/// Runs the check on what is made up, and stops if it misses a mistake or reports one that is not there.
-func tryItself() {
+/// The two lines that a build without the switch reads, left out of one of the made-up projects below.
+let emptyEnds = """
+    SIGHT_UPDATE_FEED_: ""
+    SIGHT_UPDATE_KEY_: ""
+"""
+
+/// A project of deliberate mistakes, which goes through XcodeGen and Xcode as ours does. Each target but `Right` and
+/// `RightTool` turns the switch on for itself or takes another Info.plist, in a way that a search of this text for the
+/// switch would mostly not find, and is named for it.
+func madeUpSpec(_ lines: String) -> String {
+    #"""
+    name: Mistakes
+    include: [more.yml]
+    configFiles: {Debug: Config/Signing.xcconfig, Release: Config/Signing.xcconfig}
+    settings:
+      base:
+        SIGHT_UPDATES: ""
+        SIGHT_UPDATE_FEED: $(SIGHT_UPDATE_FEED_$(SIGHT_UPDATES))
+        SIGHT_UPDATE_KEY: $(SIGHT_UPDATE_KEY_$(SIGHT_UPDATES))
+        SIGHT_UPDATE_FEED_YES: ""
+        SIGHT_UPDATE_KEY_YES: ""
+    """# + "\n" + lines + "\n" + #"""
+    targetTemplates:
+      Tool: {type: tool, platform: macOS}
+      Switched: {settings: {configs: {Release: {SIGHT_UPDATES: "YES"}}}}
+    settingGroups:
+      switched: {SIGHT_UPDATES: "YES"}
+    targets:
+      Right: {type: application, platform: macOS, settings: {INFOPLIST_FILE: App/Info.plist}}
+      RightTool: {templates: [Tool]}
+      AnEscapedName:
+        templates: [Tool]
+        settings: {configs: {Release: {"\x53IGHT_UPDATES": "YES"}}}
+      ATemplate: {templates: [Tool, Switched]}
+      AGroup: {templates: [Tool], settings: {groups: [switched]}}
+      ASettingsFile: {templates: [Tool], configFiles: {Release: App/Updates.xcconfig}}
+      AnotherPlist:
+        type: application
+        platform: macOS
+        settings: {base: {INFOPLIST_FILE: App/Info.plist}, configs: {Release: {INFOPLIST_FILE: App/Other.plist}}}
+    """#
+}
+
+/// The files beside it. The last one is a person's own, in which the switch and the two ends are set.
+let madeUpSpecFiles = [
+    "more.yml": "targets: {AnIncludedFile: {type: tool, platform: macOS, settings: {SIGHT_UPDATES: \"YES\"}}}\n",
+    "App/Updates.xcconfig": "SIGHT_UPDATES = YES\n",
+    "Config/Signing.xcconfig": "#include? \"Signing.local.xcconfig\"\n",
+    "Config/Signing.local.xcconfig": "SIGHT_UPDATES = YES\nSIGHT_UPDATE_FEED_ = $(SIGHT_UPDATE_FEED_YES)\n"
+        + "SIGHT_UPDATE_KEY_ = $(SIGHT_UPDATE_KEY_YES)\n",
+]
+
+/// What a project says that has XcodeGen write a file beside it, or run a command.
+let writingLines = [
+    ("an Info.plist that XcodeGen writes", "targets: {Made: {type: tool, platform: macOS, info: {path: Written}}}"),
+    ("a command", "options: {postGenCommand: \"touch Written\"}"),
+]
+
+/// What the reading of a generated project misses, or reports with nothing wrong, on the made-up one.
+func generatedFailures() -> [String] {
+    let wrong: Set = [
+        "AnEscapedName", "ATemplate", "AGroup", "ASettingsFile", "AnotherPlist", "AnIncludedFile",
+    ]
+    // The targets that findings are about.
+    func targets(_ findings: [Finding], _ project: Project) -> Set<String> {
+        Set(project.targets.map(\.name).filter { name in findings.contains { $0.place.contains(": \(name), ") } })
+    }
+    do {
+        return try withTemporaryFolder { folder in
+            for (path, text) in madeUpSpecFiles {
+                let file = folder.appending(path: path)
+                try FileManager.default.createDirectory(
+                    at: file.deletingLastPathComponent(), withIntermediateDirectories: true
+                )
+                try Data(text.utf8).write(to: file)
+            }
+            let (closed, open) = (folder.appending(path: "closed.yml"), folder.appending(path: "open.yml"))
+            try Data(madeUpSpec(emptyEnds).utf8).write(to: closed)
+            try Data(madeUpSpec("").utf8).write(to: open)
+            var failures: [String] = []
+            let (project, readings) = try judge(closed, repository: folder, onlyRelease: true)
+            let asWritten = projectSettings(in: project).findings + plistSettingFindings(project)
+            for (what, found) in [("generated", asWritten), ("Xcode reads", buildFindings(readings, of: project))] {
+                for name in targets(found, project).symmetricDifference(wrong).sorted() {
+                    failures.append("the made-up project as \(what) it: \(name) is "
+                        + (wrong.contains(name) ? "not reported" : "reported, and nothing is wrong"))
+                }
+            }
+            if asWritten.contains(where: { $0.place.contains("the project") }) || project.targets.count != 8 {
+                failures.append("the made-up project as generated: reported, and nothing is wrong, or not all read")
+            }
+            let (leaking, leakingReadings) = try judge(open, repository: folder, onlyRelease: true)
+            if !targets(buildFindings(leakingReadings, of: leaking), leaking).contains("RightTool")
+                || !projectSettings(in: leaking).findings.contains(where: { $0.place.contains("the project") })
+            {
+                failures.append("the made-up project without the two empty ends: not reported")
+            }
+            for (what, line) in writingLines {
+                let spec = folder.appending(path: "writes.yml")
+                try Data("\(line)\nname: Writes\n".utf8).write(to: spec)
+                if (try? judge(spec, repository: folder, onlyRelease: true)) != nil
+                    || FileManager.default.fileExists(atPath: folder.appending(path: "Written").path)
+                {
+                    failures.append("a project with \(what): generated all the same")
+                }
+            }
+            return failures
+        }
+    } catch {
+        return ["the made-up project: \((error as? CannotRead)?.reason ?? "it could not be made")"]
+    }
+}
+
+/// Runs the check on what is made up, and stops if it misses a mistake or reports one that is not there. The generated
+/// project takes the longest, and is left out where no project is looked at.
+func tryItself(withProject: Bool) {
     var failures: [String] = []
     for (what, repository) in [
         ("empty slots", madeUp(nil)), ("filled slots", madeUp(2)),
@@ -847,7 +1592,7 @@ func tryItself() {
     ] {
         failures += findings(in: repository).map { "\(what): reported \($0.rule.rawValue), and nothing is wrong" }
     }
-    let mistakes = keyMistakes() + addressMistakes() + settingMistakes() + plistMistakes()
+    let mistakes = keyMistakes() + addressMistakes() + settingMistakes() + fileMistakes() + plistMistakes()
     for mistake in mistakes {
         let rules = Set(findings(in: mistake.repository).map(\.rule))
         if !rules.contains(mistake.rule) {
@@ -855,7 +1600,7 @@ func tryItself() {
         }
     }
     // With the key and the address each right by itself, no other rule may speak up for it.
-    for mistake in mistakes where [.slip, .key, .address, .addressTwice, .plist].contains(mistake.rule) {
+    for mistake in mistakes where mistake.rule != .slots {
         for rule in Set(findings(in: mistake.repository).map(\.rule)).subtracting([mistake.rule]) {
             failures.append("\(mistake.what): also reported as \(rule.rawValue)")
         }
@@ -863,12 +1608,15 @@ func tryItself() {
     let cases = builtCases()
     for built in cases {
         let found = builtFindings(
-            built.plist, feed: built.isRelease ? madeUpAddress : "", key: built.isRelease ? base64(madeUpKey(2)) : "",
+            built.app, feed: built.isRelease ? madeUpAddress : "", key: built.isRelease ? base64(madeUpKey(2)) : "",
             release: Release(2, 10, 1)
         )
         if found.isEmpty != built.isRight {
             failures.append("\(built.what): \(built.isRight ? "reported, and nothing is wrong" : "not reported")")
         }
+    }
+    if withProject {
+        failures += generatedFailures()
     }
     guard failures.isEmpty else {
         print("The update key's check does not hold its own made-up cases:")
@@ -876,7 +1624,8 @@ func tryItself() {
         exit(1)
     }
     print("Refused all \(mistakes.count) deliberate mistakes with the update key, the address and the settings, "
-        + "and \(cases.count(where: { !$0.isRight })) made-up apps.")
+        + "\(cases.count(where: { !$0.isRight })) made-up apps"
+        + (withProject ? ", and 6 targets of a generated project." : "."))
 }
 
 // MARK: - The repository
@@ -899,38 +1648,58 @@ func plist(at url: URL) -> [String: PlistValue]? {
     return list.mapValues { PlistValue($0) }
 }
 
-/// The names of the files at the top of the repository that could hold a setting: not project.yml, which is read by
-/// itself, and not a document.
-func topFiles() -> [String] {
-    let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
-    return names.filter { name in
-        var isFolder: ObjCBool = false
-        return name != projectPath && !name.hasSuffix(".md")
-            && FileManager.default.fileExists(atPath: root.appending(path: name).path, isDirectory: &isFolder)
-            && !isFolder.boolValue
+func isLink(_ path: String) -> Bool {
+    (try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType == .typeSymbolicLink
+}
+
+/// Every file that git keeps, or would keep if it were added: a build folder and a maintainer's own signing settings,
+/// which git ignores, are not among them. A link to a file counts as that file under one more name. One to a folder
+/// holds nothing itself, and the files in the folder are here by their own names; a link to anything that git does not
+/// keep cannot be read. A file that git knows and that is gone from the disk is left out.
+func repositoryFiles() throws -> [RepositoryFile] {
+    let listed = try output(
+        of: ["git", "-C", root.path, "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+    )
+    guard let names = String(data: listed, encoding: .utf8) else {
+        throw CannotRead(reason: "a file of the repository has a name that is no text")
+    }
+    let paths = Set(names.split(separator: "\0").map(String.init))
+    let start = root.resolvingSymlinksInPath().path + "/"
+    let manager = FileManager.default
+    return paths.sorted().compactMap { path in
+        let file = root.appending(path: path)
+        guard isLink(file.path) else {
+            return manager.fileExists(atPath: file.path)
+                ? RepositoryFile(path: path, contents: try? Data(contentsOf: file)) : nil
+        }
+        let target = file.resolvingSymlinksInPath().path
+        let inside = target.hasPrefix(start) ? String(target.dropFirst(start.count)) : ""
+        if paths.contains(inside) {
+            return RepositoryFile(path: path, contents: try? Data(contentsOf: file))
+        }
+        let isFolder = !inside.isEmpty && paths.contains { $0.hasPrefix(inside + "/") }
+        return RepositoryFile(path: path, contents: isFolder ? Data() : nil)
     }
 }
 
-/// The text files under some folders of the repository, by path. Build folders, this script and a maintainer's own
-/// signing settings, which are never committed, are left out.
-func texts(under folders: [String]) -> [String: String] {
-    var found: [String: String] = [:]
-    let start = root.path + "/"
-    for folder in folders {
-        let files = FileManager.default.enumerator(at: root.appending(path: folder), includingPropertiesForKeys: nil)
-        while let url = files?.nextObject() as? URL {
-            if url.lastPathComponent == ".build" || url.pathExtension == "xcodeproj" {
-                files?.skipDescendants()
-                continue
-            }
-            let path = url.path.hasPrefix(start) ? String(url.path.dropFirst(start.count)) : url.path
-            guard path != scriptPath, !path.hasSuffix(".local.xcconfig") else { continue }
-            if let text = try? String(contentsOf: url, encoding: .utf8) {
-                found[path] = text
-            }
+/// What the check reads of a built app: its Info.plist, every strings file at any depth, a file beside the Info.plist
+/// that can stand for it, and links that lead out.
+func builtApp(at app: URL) -> BuiltApp {
+    let start = app.resolvingSymlinksInPath().path + "/"
+    let contents = app.appending(path: "Contents")
+    var built = BuiltApp(plist: plist(at: contents.appending(path: "Info.plist")))
+    let beside = (try? FileManager.default.contentsOfDirectory(atPath: contents.path)) ?? []
+    built.files = beside.filter(isStandIn).map { RepositoryFile(path: "Contents/\($0)", contents: Data()) }
+    for path in (FileManager.default.enumerator(atPath: app.path)?.compactMap { $0 as? String } ?? []).sorted() {
+        let file = app.appending(path: path)
+        if isLink(file.path), !file.resolvingSymlinksInPath().path.hasPrefix(start) {
+            built.linksOut.append(path)
+        }
+        if stringsEndings.contains((path as NSString).pathExtension.lowercased()) {
+            built.files.append(RepositoryFile(path: path, contents: try? Data(contentsOf: file)))
         }
     }
-    return found
+    return built
 }
 
 /// The release of the library that its package pins: the one in the address of its archive.
@@ -963,39 +1732,50 @@ guard arguments.isEmpty || isOneApp else {
     exit(2)
 }
 
-tryItself()
+let isBuilt = arguments.first == "--built"
+tryItself(withProject: !isBuilt)
 
-let settings = projectSettings(in: read(projectPath))
-if isOneApp {
-    let isRelease = arguments[0] == "--release"
-    if isRelease, settings.feed.isEmpty || settings.key.isEmpty {
-        print("\(projectPath): update-slots: a release needs an address and a key, and a slot is empty.")
-        exit(1)
-    }
-    let app = URL(filePath: arguments[1], directoryHint: .isDirectory)
+/// The app to look at, if one was given.
+let app = isOneApp ? builtApp(at: URL(filePath: arguments[1], directoryHint: .isDirectory)) : nil
+if let app, isBuilt {
     finish(
-        builtFindings(
-            plist(at: app.appending(path: "Contents/Info.plist")),
-            feed: isRelease ? settings.feed : "", key: isRelease ? settings.key : "", release: pinnedRelease()
-        ),
-        isRelease ? "The app asks the address in \(projectPath), and checks updates with the key there."
-            : "The app has no address to ask for updates, and no key."
+        builtFindings(app, feed: "", key: "", release: pinnedRelease()),
+        "The app has no address to ask for updates, and no key."
     )
 }
 
-let repository = Repository(
-    project: read(projectPath),
-    plist: plist(at: root.appending(path: plistPath)),
-    text: Data(read(textPath).utf8),
-    signature: try? String(contentsOf: root.appending(path: signaturePath), encoding: .utf8),
-    release: pinnedRelease(),
-    settingFiles: texts(under: ["Config", "Scripts", ".github", "Tests"])
-        .merging(topFiles().map { ($0, read($0)) }) { first, _ in first },
-    appFiles: texts(under: ["App", "Packages", "Resources", "Extensions", "Helper"])
-)
-finish(
-    findings(in: repository),
-    settings.key.isEmpty
-        ? "The address and the key for updates are empty, together: no build checks for updates."
-        : "The address and the key for updates are written as they must be, and the key check is signed with that key."
-)
+do {
+    let (project, readings) = try judge(root.appending(path: projectPath), repository: root)
+    let settings = projectSettings(in: project)
+    let repository = try Repository(
+        project: project,
+        plist: plist(at: root.appending(path: plistPath)),
+        text: Data(read(textPath).utf8),
+        signature: try? String(contentsOf: root.appending(path: signaturePath), encoding: .utf8),
+        release: pinnedRelease(),
+        files: repositoryFiles()
+    )
+    var findings = findings(in: repository) + buildFindings(readings, of: project)
+    guard let app else {
+        finish(
+            findings,
+            settings.key.isEmpty
+                ? "The address and the key for updates are empty, together: no build checks for updates."
+                : "The address and the key for updates are written as they must be, the key check is signed with that "
+                + "key, and only a build with \(theSwitch)=YES on the command line has them."
+        )
+    }
+    if settings.feed.isEmpty || settings.key.isEmpty {
+        findings.append(Finding(
+            place: projectPath, rule: .slots, message: "a release needs an address and a key, and a slot is empty"
+        ))
+    }
+    finish(
+        findings + builtFindings(app, feed: settings.feed, key: settings.key, release: repository.release),
+        "The app asks the address in \(projectPath), and checks updates with the key there. The repository is as it "
+            + "must be for a release."
+    )
+} catch {
+    print("\(projectPath): \((error as? CannotRead)?.reason ?? "the check could not make its temporary folder").")
+    exit(1)
+}
