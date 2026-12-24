@@ -256,6 +256,20 @@ extension GlanceActorsFeedTests {
         #expect(feed.status == GlanceStatus(sentence: "Vitals are live.", detail: nil))
     }
 
+    /// An opening reads, however short a time ago the last one did: Glance let go of its rows as it closed, and what
+    /// loads may not stand there until a minute is over.
+    @Test func `opened again within the minute, it reads again`() async throws {
+        let clock = Clock(AgentsDay.now)
+        let feed = try await Self.shown(clock: clock)
+        feed.close()
+        clock.set(AgentsDay.now.addingTimeInterval(5))
+        feed.show(.connected)
+        #expect(feed.started == 2 && feed.actors == .loading(.activeNow))
+        await feed.settle()
+        #expect(try GlanceDay.list(feed.actors).rows.count == 4)
+        #expect(feed.status.sentence == "All quiet.")
+    }
+
     /// What loads stands under the heading that the rows will have, from the first opening on.
     @Test func `a day of looks loads under its own heading`() async throws {
         let looked = try GlanceDay.looked()
