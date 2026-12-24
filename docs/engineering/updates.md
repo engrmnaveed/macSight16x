@@ -253,6 +253,8 @@ An error of the library's is a fault by where the check or the update was when i
 
 **A quit does the same**, and goes on whatever the answer is, after two seconds at most. It has to, since the library installs a version that is ready as the app quits, also one that the person has not answered. An update that is still being unpacked at the end of a quit is lost: the installer gives up when Sight is gone. The next check finds that version again. One that is being installed was waiting for the quit.
 
+**A force quit or a crash gives Sight no time for that.** If a version that is ready waits for the person's answer then, the library may install it. The person agreed to that version earlier, since Sight fetches none before they do.
+
 | Where the update is | What is done |
 |---|---|
 | Nothing, a check, or a version that is only offered | It ends at once |

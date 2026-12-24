@@ -15,7 +15,7 @@ import SightVitals
 /// by itself, and for now only in demo mode, where a launch argument asks for it (`--demo-hold`).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// How long quitting waits for the sampler to stop and the history store to close.
+    /// How long quitting waits for updates to end, the sampler to stop and the history store to close.
     private static let stopLimit: Duration = .seconds(2)
 
     private var statusItemController: StatusItemController?
