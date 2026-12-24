@@ -39,6 +39,10 @@ public struct ActorToday: Sendable, Equatable {
     /// `ActorsToday.talkingTo(_:)`, which says when that is now.
     let talkingTo: Destination?
 
+    /// The same of its connections that stay on this Mac (`Destination.isThisMac`): the only ones data still goes over
+    /// while the Mac has no network path.
+    let talkingToThisMac: Destination?
+
     /// The latest moment a connection of it opened, closed or carried more: what counts as activity of a session.
     public let latestActivity: Date
 
@@ -61,6 +65,7 @@ public struct ActorToday: Sendable, Equatable {
         missed: Bool,
         isOnlineNow: Bool,
         talkingTo: Destination?,
+        talkingToThisMac: Destination?,
         latestActivity: Date,
         latestSeen: Date?,
         movesUncounted: Bool
@@ -69,6 +74,7 @@ public struct ActorToday: Sendable, Equatable {
         self.sum = sum
         self.isOnlineNow = isOnlineNow
         self.talkingTo = talkingTo
+        self.talkingToThisMac = talkingToThisMac
         self.latestActivity = latestActivity
         self.latestSeen = latestSeen
         self.movesUncounted = movesUncounted

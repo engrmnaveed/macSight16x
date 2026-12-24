@@ -72,6 +72,24 @@ struct ActorsTodayTalkingTests {
         #expect(Self.talking(app, seenAgain + quiet) == second)
     }
 
+    /// Of the connections that stay on this Mac, the same: active last, let through, and not said when read less far.
+    @Test func `inside this Mac it is the last of those that stay on it`() throws {
+        let app = try Subjects.observed("app-a")
+        let (one, two) = (Places.thisMac(5432), Places.thisMac(8080))
+        let away = try Self.open(app, Places.service("svc-a"), from: 40)
+        let inside = try Self.open(app, one, from: 10, moved: [30]) + Self.open(app, two, from: 20)
+        let held = try BurstGrouper.Input.connection(Flow.record(
+            subject: app, destination: Places.thisMac(9000), firstSeen: 50, verdict: .hold
+        ))
+        func today(_ inputs: [BurstGrouper.Input], at moment: Double = 100) -> ActorsToday {
+            ActorsToday(inputs + [Marks.watermark(100)], dayStart: Clock.start, at: Clock.at(moment))
+        }
+        #expect(today(away + inside + [held]).talkingToThisMac(app) == one)
+        #expect(try today(away + inside + [held]).talkingTo(app) == Places.service("svc-a"))
+        #expect(today(away).talkingToThisMac(app) == nil)
+        #expect(today(inside, at: 221).talkingToThisMac(app) == nil)
+    }
+
     /// Two that were active at one moment: the one whose record the timeline reads last, however the inputs came.
     @Test func `with nothing between two it is always the same one`() throws {
         let app = try Subjects.observed("app-a")

@@ -13,21 +13,27 @@ struct ActiveRunRowTests {
     static let glance = "A3-Glance-calm.dc.html"
     static let window = "B1-Now-calm.dc.html"
 
-    /// The row of a run, with a connection of it open to `place` when one is given. The times are the sample day's.
+    /// The row of a run, with a connection of it open to `place` when one is given, and one to `later` that was active
+    /// after it. The times are the sample day's.
     static func row(
         _ run: AgentRun,
         talkingTo place: Destination? = nil,
+        andThen later: Destination? = nil,
         in location: StatusSentence.Place = .glance,
         isOffline: Bool = false,
         readThrough: Date = SampleTime.now,
         totals: ServiceTotals? = nil
     ) throws -> ActiveRunRow {
-        let connection = try place.map { place in
-            try BurstGrouper.Input.connection(Flow.record(subject: run.subject, destination: place, firstSeen: 60))
+        let connections = try [(place, 60.0), (later, 70.0)].compactMap { place, time in
+            try place.map { place in
+                try BurstGrouper.Input.connection(
+                    Flow.record(subject: run.subject, destination: place, firstSeen: time)
+                )
+            }
         }
         let read = Watermark(connections: .known(readThrough), processes: .known(readThrough), now: SampleTime.now)
         let today = ActorsToday(
-            [connection].compactMap(\.self) + [.watermark(read)],
+            connections + [.watermark(read)],
             dayStart: SampleTime.midnight,
             at: SampleTime.now
         )
@@ -137,6 +143,32 @@ struct ActiveRunRowTests {
         #expect(try Self.line(AgentsGoldenTests.codex(), isOffline: true) == "Idle 22 min")
         let cells = try CopyGuide.table(after: "**State sheets.**").filter { $0.first == "Glance (F1)" }
         #expect(cells.contains { $0.last?.hasSuffix("rows: Waiting for a connection") == true })
+    }
+
+    /// A connection inside this Mac, such as to a model that runs on it, needs no network: "Waiting for a connection"
+    /// would not be so. One to anywhere else goes nowhere while the Mac is offline, however late it was active.
+    @Test func `offline, one with a connection to this Mac is still talking to it`() throws {
+        let run = try AgentsGoldenTests.claudeCode()
+        let bot = try AgentsGoldenTests.openClaw()
+        let here = Places.thisMac(5432)
+        let words = try #require(try Self.line(run, talkingTo: here))
+        #expect(words.hasSuffix(" on this Mac"))
+        let row = try Self.row(
+            run, talkingTo: here, andThen: Agents.anthropic(), isOffline: true, totals: Agents.totals(2, sent: 1)
+        )
+        #expect(row.line?.text == words)
+        #expect(row.opens?.show.text == "Show what Claude Code is talking to", "as its line says")
+        #expect(try Self.row(run, talkingTo: here, in: .window, isOffline: true).line?.text == words + ".")
+        #expect(try Self.row(bot, talkingTo: here, isOffline: true).line?.text == "Always on · 19 days")
+        #expect(try Self.row(bot, talkingTo: here, in: .window, isOffline: true).line?.text == words + ".")
+        #expect(try Self.line(AgentsGoldenTests.codex(), talkingTo: here, isOffline: true) == "Idle 22 min")
+        // Read less far than now, it may have closed: neither is said.
+        let read = SampleTime.now.addingTimeInterval(-180)
+        let behind = try Self.row(
+            run, talkingTo: here, isOffline: true, readThrough: read, totals: Agents.totals(1, sent: 1)
+        )
+        #expect(behind.line?.text == "Working for 50 min")
+        #expect(behind.opens?.show.text == "Show what Claude Code was talking to")
     }
 
     /// Two minutes are allowed (`CoveredTime.mostUnread`); past them a connection that was open may have closed.

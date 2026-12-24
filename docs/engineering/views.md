@@ -3493,8 +3493,8 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 
 **What is not known is not said.**
 
-- **Offline**, every row reads "Waiting for a connection" (F1) but an idle agent's, which waits for none.
-- **While the connections are read more than two minutes less far than now** (`CoveredTime`, §15.1), what was open then may have closed. So nobody is said to be talking to anyone, the button that opens a row says "was talking to", as it does offline, and there is no line for what else is online.
+- **Offline**, a row reads "Waiting for a connection" (F1). An idle agent waits for none. One with a connection open inside this Mac, such as to a model that runs on it, is still talking to it, and says so in the timeline's words for this Mac, even when one to somewhere else was active later: only what stays on the Mac still goes through.
+- **While the connections are read more than two minutes less far than now** (`CoveredTime`, §15.1), what was open then may have closed. So nobody is said to be talking to anyone, the button that opens a row says "was talking to", as it does of a row that waits, and there is no line for what else is online.
 - **"At least"** goes with each figure by the list's and the ledger's own rules. A total of zero that may be short, and an amount not known, are left out, never shown as 0.
 - **A bot, or an agent, whose session is older than today** has today's figures, and they say so: “Today: at least 9 services” in Now, and "Today" (`period`) over the places of an open row in Glance.
 
