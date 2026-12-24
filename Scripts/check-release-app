@@ -6,10 +6,10 @@ Usage:
   python3 -I Scripts/check-release-app APP COMMIT PACKAGES [SETTING=VALUE...] [ARCHIVE...]
   python3 -I Scripts/check-release-app --source PACKAGES
 
-The second form asks what can be asked with no app: whether project.yml puts LICENSE and NOTICE into it, whether NOTICE
-names every third-party package and has the copyright line that the app shows, and whether it holds the license of every
-package that is built from its sources. Scripts/check runs it, so that a missing notice is found with the pull request that
-brings a package or moves its pin, and not with a release.
+The second form asks what can be asked with no app: whether LICENSE is unchanged, whether project.yml puts it and NOTICE
+into the app, whether NOTICE names every third-party package and has the copyright line that the app shows, and whether it
+holds the license of every package that is built from its sources. Scripts/check runs it, so that a missing notice is found
+with the pull request that brings a package or moves its pin, and not with a release.
 
 APP is a Release build made without a signature, as Scripts/make-release makes it. COMMIT is all 40 characters of the
 commit it was built from. What the app is held to is read from the clone this script lies in, so that clone must be at
@@ -42,10 +42,11 @@ Every line is a question and its answer, yes or no, and under a no, what is wron
     file or folder that others than its owner may change or that has any other right than to be read and run, and a file
     that macOS can read before the app's Info.plist or in its place (InfoPlist.strings is one: with it an app names another
     version, and another address for its updates, than Info.plist does);
-  - LICENSE and NOTICE are in its resources, byte for byte the source's. NOTICE names every third-party package that a
-    manifest names, and has the app's copyright line. It holds the whole license of each: of a package that is built from
-    its sources byte for byte as its checkout has it, and of a library that comes built the one in the pinned archive, where
-    spaces and line ends do not count. No package was fetched that no manifest names;
+  - LICENSE and NOTICE are in its resources, byte for byte the source's, and the source's LICENSE has the SHA-256 that is
+    written here, so nobody has edited it. NOTICE names every third-party package that a manifest names, and has the app's
+    copyright line. It holds the whole license of each: of a package that is built from its sources byte for byte as its
+    checkout has it, and of a library that comes built the one in the pinned archive, where spaces and line ends do not
+    count. No package was fetched that no manifest names;
   - no file of ours in it names a folder of the Mac that built it.
 
 What it does not answer: whether the app was built from the commit (Scripts/make-release sees to that, and
@@ -101,6 +102,8 @@ ICON_SETTING, ICON_KEYS = "ASSETCATALOG_COMPILER_APPICON_NAME", ("CFBundleIconFi
 # What else Xcode writes into the Info.plist of the bundle of a package's resources.
 BUNDLES_KEYS = {"CFBundleIdentifier", "CFBundleName", "CFBundlePackageType", "LSMinimumSystemVersion"}
 RESOURCES = "Contents/Resources/"
+# The project's own license, the text of the Apache License 2.0, as the repository has had it since it was added.
+LICENSE_SHA256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 # The two texts that the sixth question asks for.
 ASKED_LATER = {RESOURCES + "LICENSE", RESOURCES + "NOTICE"}
 # A file that project.yml puts into the app as it is, and the line that every such entry has.
@@ -631,7 +634,7 @@ def wrong_notices(app, source, packages, licenses):
             wrong.append("{} is missing, or is not the source's".format(path))
     # Spaces and line ends do not count in the text of an archive's license.
     text = " ".join(source.notice.decode("utf-8").split())
-    return wrong + wrong_in_notice(source) + wrong_licenses(source, packages) + [
+    return wrong + wrong_in_notice(source) + changed_license(source) + wrong_licenses(source, packages) + [
         "NOTICE does not hold the license of {}".format(name) for name, license_text in licenses
         if not license_text.strip() or " ".join(license_text.split()) not in text]
 
@@ -666,6 +669,11 @@ def wrong_in_notice(source):
     if "\n{}\n".format(source.info.get("NSHumanReadableCopyright")) not in text:
         wrong.append("NOTICE does not have the copyright line that project.yml gives the app")
     return wrong
+
+
+def changed_license(source):
+    return [] if hashlib.sha256(source.license).hexdigest() == LICENSE_SHA256 else [
+        "LICENSE is not the text that this project was published under. That file is never edited"]
 
 
 def not_put_in(source):
@@ -706,7 +714,8 @@ def main(arguments):
     try:
         if source_alone:
             source = Source(root, "0" * 40)
-            answers = [("the license and the notices go into the app", not_put_in(source)),
+            answers = [("the license is unchanged, and goes into the app with the notices",
+                        not_put_in(source) + changed_license(source)),
                        ("NOTICE names every third-party package, and the copyright", wrong_in_notice(source)),
                        ("NOTICE holds the license of every package that is built from its sources",
                         wrong_licenses(source, arguments[1]))]
