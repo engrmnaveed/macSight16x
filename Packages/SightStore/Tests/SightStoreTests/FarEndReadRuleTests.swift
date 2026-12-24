@@ -74,8 +74,8 @@ struct FarEndReadRuleTests {
     @Test func `the database is read in the known places only`() throws {
         let files = try Self.files(Self.sources()) { $0.contains(/pool\s*\.\s*(read|unsafe\w*Read|makeSnapshot\w*)/) }
         #expect(files == [
-            "FlowStore+Reads.swift", "FlowStore+Retention.swift", "MetricsStore.swift", "MetricsStore+History.swift",
-            "MetricsStore+Jobs.swift", "ProgramAnswerStore.swift",
+            "FlowStore+Reads.swift", "FlowStore+Retention.swift", "MetricsStore.swift", "MetricsStore+Clock.swift",
+            "MetricsStore+History.swift", "MetricsStore+Jobs.swift", "ProgramAnswerStore.swift",
         ])
     }
 }
