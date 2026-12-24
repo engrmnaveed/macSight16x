@@ -142,14 +142,15 @@
 // `LoginItemsCheck`), on code with its comments and the text of its strings taken out, tests too:
 // - `App/LoginItem.swift` is the one file in App/, Extensions/, Helper/ and Packages/ that names `ServiceManagement`,
 //   `SMAppService` or `SMLoginItemSetEnabled`. So no test can change what opens at login;
-// - no file under Packages/ names `UserDefaults.standard`, but one test that writes to no file;
+// - no file under Packages/ takes `UserDefaults.standard`, but one test that writes to no file. A bare `.standard` is
+//   the same where it follows the type's name, or goes to what is called defaults or storage;
 // - no other defaults are made, handed over or held in a package (`UserDefaults` in any use, `CFPreferences…`), but in
 //   the file that has them keep Sight's settings and in its tests;
 // - no file at all names `AppStorage` or `SceneStorage`, with which SwiftUI saves by itself, in demo mode too.
 // The rule is proved on its own fixture (Scripts/fixtures/login-items-violations.swift), read as a source of a package,
 // as a test of one, as a second file of the app's, as the filter and the helper, and as the files that may. It fails if
-// one of those does not exist or `App/LoginItem.swift` does not hold what it may. What spelling cannot catch: defaults
-// that something else hands out where no line names their type, such as `.standard` given to a call of the system's.
+// one of those does not exist or `App/LoginItem.swift` does not hold what it may. What spelling cannot catch: a bare
+// `.standard` given to what another file calls by another name, since `.standard` is a word of other types too.
 //
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
@@ -3085,13 +3086,22 @@ enum LoginItemsCheck {
         return violations
     }
 
-    /// How a finding is written. `UserDefaults.standard` is the person's own and no other finding.
+    /// `.standard` with nothing before it that says whose. Other types have one too, so it counts only where the line
+    /// says that the defaults are meant.
+    static let bareStandard = #"(?<![\w)\]}?!>`])\.\s*standard\b"#
+
+    /// How a finding is written. The person's own defaults are `UserDefaults.standard`, or `.standard` alone: after the
+    /// type's name, on its line or first in what the line opens, and where it is given to what is called defaults or
+    /// storage, or taken in its place.
     static func pattern(of finding: Finding) -> String {
         switch finding {
         case .loginItems: #"\b(?:ServiceManagement|SMAppService|SMLoginItemSetEnabled)\b"#
-        case .ownDefaults: #"\bUserDefaults\s*\.\s*standard\b"#
+        case .ownDefaults:
+            #"\bUserDefaults\s*\.\s*standard\b"#
+                + #"|\bUserDefaults\b[^\n]*(?:[{(\[=]\s*)?"# + bareStandard
+                + #"|\b(?:\w*[dD]efaults|storage)\s*(?:[:=]|\?\?)\s*(?:[^,;(){}=\n]*[?:]\s*)?"# + bareStandard
         case .defaults: #"\b(?:UserDefaults\b(?!\s*\.\s*standard\b)|CFPreferences\w+)"#
-        case .savedBySwiftUI: #"\b(?:AppStorage|SceneStorage)\b"#
+        case .savedBySwiftUI: #"\b(?:AppStorage|SceneStorage|defaultAppStorage)\b"#
         }
     }
 
