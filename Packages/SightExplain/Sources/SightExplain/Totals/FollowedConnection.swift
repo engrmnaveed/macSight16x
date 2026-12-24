@@ -127,6 +127,26 @@ struct FollowedConnection {
         record.end == nil && !(record.bytes.isKnown && record.coverage.bytes == .exact)
     }
 
+    /// Whether what it carries goes through, by its latest record. Not while it is held, or once it was stopped, though
+    /// its program may keep it open: then nothing is said to be talking over it. One nothing decided on goes through,
+    /// and so does every one of another account's, for which nothing is decided
+    /// (`ConnectionActivity.isDecidedForPerson`).
+    var isLetThrough: Bool {
+        guard record.isDecidedForPerson else { return true }
+        guard record.verdict != .stop else { return false }
+        return switch record.hold?.outcome {
+        case .allowedOnce, .allowedForSession, .addedToScope: true
+        case .waiting, .keptStoppedByYou, .stoppedAtTimeout: false
+        case nil: record.verdict != .hold
+        }
+    }
+
+    /// Whether it was active later than another connection, or its latest record was read later where both were active
+    /// at one moment: an order in which no two are the same.
+    func wasActive(after other: FollowedConnection) -> Bool {
+        (latestActivity, order) > (other.latestActivity, other.order)
+    }
+
     /// Whether the connection is open now, by the reading the timeline's "is talking to" has (`Burst.isTalking(at:)`):
     /// seen since the latest gap in the connection stream, and within its provider's interval and the allowance of how
     /// far that stream was read. One from a provider that tells of every change is open until it says otherwise.
