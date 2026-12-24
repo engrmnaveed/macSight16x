@@ -5,39 +5,65 @@ import SightExplain
 import SightPresentation
 import Sparkle
 
-/// The newest release in the list of versions, as it is written there.
+/// A release in the list of versions, as it is written there.
 struct ListedRelease {
     let version: String
     let build: String
     /// The first macOS it runs on, and the last.
     let firstMacOS: String?
     let lastMacOS: String?
+
+    /// The release, or `nil` where its version or its build number is none of Sight's.
+    var release: UpdateRelease? {
+        UpdateRelease(version: version, build: build)
+    }
+}
+
+extension ListedRelease {
+    init(_ item: SUAppcastItem) {
+        self.init(
+            version: item.displayVersionString, build: item.versionString,
+            firstMacOS: item.minimumSystemVersion, lastMacOS: item.maximumSystemVersion
+        )
+    }
+
+    /// The newest release in a list, where it is newer than this build, whatever it needs. One that is for another
+    /// system or on a channel is not for everybody and does not count. Build numbers are compared as the library does.
+    static func newest(in list: SUAppcast, above build: String) -> ListedRelease? {
+        func isNewer(_ one: String, than other: String) -> Bool {
+            SUStandardVersionComparator.default.compareVersion(one, toVersion: other) == .orderedDescending
+        }
+        return list.items
+            .filter { $0.channel == nil && $0.isMacOsUpdate && isNewer($0.versionString, than: build) }
+            .max { isNewer($1.versionString, than: $0.versionString) }
+            .map { ListedRelease($0) }
+    }
 }
 
 extension UpdateModel.Report {
     /// What it means that the library has nothing to offer. It says so with an error, also when a newer release is out
-    /// that this Mac can't take, and gives the reason and that release with it.
-    init(nothingOffered error: any Error, date: Date) {
+    /// that this copy can't take. For some of those it gives the reason and the release. For the others it says that
+    /// the running one is the latest, which `listed` contradicts: the newest release of the whole list, where that is
+    /// newer than the running one.
+    init(nothingOffered error: any Error, listed: ListedRelease?, date: Date) {
         let info = (error as NSError).userInfo
-        let newest = (info[SPULatestAppcastItemFoundKey] as? SUAppcastItem).map {
-            ListedRelease(
-                version: $0.displayVersionString, build: $0.versionString,
-                firstMacOS: $0.minimumSystemVersion, lastMacOS: $0.maximumSystemVersion
-            )
-        }
+        let newest = (info[SPULatestAppcastItemFoundKey] as? SUAppcastItem).map { ListedRelease($0) }
         let reason = (info[SPUNoUpdateFoundReasonKey] as? NSNumber).flatMap {
             SPUNoUpdateFoundReason(rawValue: $0.int32Value)
         }
-        self.init(nothingOffered: reason, newest: newest, date: date)
+        self.init(nothingOffered: reason, newest: newest, listed: listed, date: date)
     }
 
-    /// Only a reason that says so means that nothing newer is out. Any other means that something is, so it needs a
-    /// release that can be named; without one, or with no reason at all, the check has no answer.
-    init(nothingOffered reason: SPUNoUpdateFoundReason?, newest: ListedRelease?, date: Date) {
-        if reason == .onLatestVersion || reason == .onNewerThanLatestVersion {
+    /// Nothing newer is out only where the library says so and the list has nothing else. In every other case
+    /// something is, so it needs a release that can be named; without one, or with no reason at all, the check has no
+    /// answer.
+    init(nothingOffered reason: SPUNoUpdateFoundReason?, newest: ListedRelease?, listed: ListedRelease?, date: Date) {
+        let isLatest = reason == .onLatestVersion || reason == .onNewerThanLatestVersion
+        let named = isLatest ? listed : newest
+        if isLatest, named == nil {
             self = .nothingNewer(date: date)
-        } else if let reason, let newest, let release = UpdateRelease(version: newest.version, build: newest.build) {
-            self = .outOfReach(release, UpdateObstacle(reason, of: newest), date: date)
+        } else if let reason, let named, let release = named.release {
+            self = .outOfReach(release, UpdateObstacle(reason, of: named), date: date)
         } else {
             self = .failed(.noAnswer)
         }

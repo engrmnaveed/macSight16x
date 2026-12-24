@@ -277,9 +277,7 @@ struct UpdateModelTests {
     @Test func `an answer names the newest version, whatever ran when it came`() throws {
         let day = Fixture.run([.launched, .began, .nothingNewer(date: Fixture.now)]).model
         let kept = try #require(day.answer)
-        let older = UpdateSetup(
-            launch: .live, running: Fixture.release("0.9.0", 2), hasAddressAndKey: true, isInApplications: true
-        )
+        let older = Fixture.setup(running: Fixture.release("0.9.0", 2))
         #expect(Fixture.model(older, answer: kept).newer == Fixture.running)
     }
 

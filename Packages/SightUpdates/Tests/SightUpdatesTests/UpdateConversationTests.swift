@@ -77,15 +77,23 @@ struct UpdateConversationTests {
         #expect(talk.conversation.phase == .installing)
     }
 
-    /// The library knows other shapes of a version than Sight's, and items that are only news with a link.
-    @Test(arguments: [("1.0", "4", false), ("1.0.1", "4.1", false), ("", "", false), ("1.0.1", "4", true)])
-    func `what can't be read or fetched is no update`(version: String, build: String, isOnlyNews: Bool) {
-        for isReady in [false, true] {
-            let talk = Talk()
-            talk.find(version: version, build: build, isOnlyNews: isOnlyNews, isReady: isReady)
-            #expect(talk.reports == [.failed(.noAnswer)])
-            #expect(talk.answers == [isReady ? .skip : .dismiss])
-        }
+    /// The library knows other shapes of a version than Sight's.
+    @Test(arguments: [("1.0", "4"), ("1.0.1", "4.1"), ("", "")], [false, true])
+    func `what can't be read is no update`(release: (version: String, build: String), isReady: Bool) {
+        let talk = Talk()
+        talk.find(version: release.version, build: release.build, isReady: isReady)
+        #expect(talk.reports == [.failed(.noAnswer)])
+        #expect(talk.answers == [isReady ? .skip : .dismiss])
+    }
+
+    /// It is out, and there is no file to fetch.
+    @Test func `a release that is only news with a link is out of reach`() {
+        let talk = Talk()
+        talk.find(isOnlyNews: true)
+        #expect(talk.reports.count == 1)
+        #expect(talk.reports.first?.beyond?.release == UpdateRelease(version: "1.0.1", build: "4"))
+        #expect(talk.reports.first?.beyond?.obstacle == .notSaid)
+        #expect(talk.answers == [.dismiss])
     }
 
     // MARK: - An update under way

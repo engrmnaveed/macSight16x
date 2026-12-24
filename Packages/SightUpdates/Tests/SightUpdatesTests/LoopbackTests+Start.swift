@@ -18,7 +18,10 @@ extension LoopbackTests {
         ) throws -> AppUpdates {
             let running = try #require(UpdateRelease(version: "1.0.0", build: "3"))
             return AppUpdates(
-                setup: UpdateSetup(launch: launch, running: running, hasAddressAndKey: true, isInApplications: true),
+                setup: UpdateSetup(
+                    launch: launch, running: running, hasAddressAndKey: true, isInApplications: true,
+                    macOS: UpdateMacOS(ProcessInfo.processInfo.operatingSystemVersion)
+                ),
                 isTold: isTold, answers: UpdateAnswerStore(storage: app.defaults),
                 acts: .init(showWindow: {}, closeWindow: {}, openDownloadPage: {}), makeService: { app.updater }
             )

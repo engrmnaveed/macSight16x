@@ -51,7 +51,7 @@ struct UpdateWorld: Hashable {
 
     init(_ model: UpdateModel) {
         self.model = model
-        isOutOfReach = model.answer?.obstacle != nil
+        isOutOfReach = model.answer?.beyond != nil
     }
 
     // MARK: - What can happen

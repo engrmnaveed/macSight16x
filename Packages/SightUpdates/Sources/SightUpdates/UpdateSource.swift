@@ -40,7 +40,7 @@ public extension UpdateSetup {
         guard let running = UpdateRelease(info: info) else { return nil }
         self.init(
             launch: launch, running: running, hasAddressAndKey: UpdateSource(info: info) != nil,
-            isInApplications: isInApplications
+            isInApplications: isInApplications, macOS: UpdateMacOS(ProcessInfo.processInfo.operatingSystemVersion)
         )
     }
 }

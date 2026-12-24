@@ -97,11 +97,14 @@ public extension UpdateModel {
             return UpdateWindowContent(headline: UpdateText.notChecked, detail: version, actions: [.close])
         }
         let last = UpdateText.lastChecked(answer.date, now: now, formatter: formatter)
-        guard Self.stillHolds(answer, now: now) else {
+        guard stillHolds(answer, now: now) else {
             return UpdateWindowContent(headline: last, detail: version, actions: [.close])
         }
+        let beyond = outOfReach(in: answer)
         return UpdateWindowContent(
-            headline: outOfReach(in: answer) ?? UpdateText.noNewerFound, detail: "\(version) \(last)", actions: [.close]
+            headline: beyond.map(words(for:)) ?? UpdateText.noNewerFound, detail: "\(version) \(last)",
+            // Nobody knows why it was not offered, so the person may try by hand. The other reasons hold there too.
+            actions: beyond?.obstacle == .notSaid ? [.openDownloadPage, .close] : [.close]
         )
     }
 

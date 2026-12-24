@@ -34,25 +34,43 @@ struct MadeUpLists: Sendable {
             + Data("<!-- sparkle-signatures:\nedSignature: \(signature)\nlength: \(text.count)\n-->\n".utf8)
     }
 
-    /// A list with a newer release that says what it needs, as elements of the list.
-    func newer(needing needs: String) -> Data {
-        signed(Self.list(version: "1.0.1", build: "4", needs: needs))
+    /// A list with a newer release that has more to it, as elements of the list: what it needs, or where to read of it.
+    func newer(with more: String) -> Data {
+        signed(Self.list(version: "1.0.1", build: "4", with: more))
     }
 
-    /// A list that names one release and is not signed. The file it names is on the server the list comes from, and is
-    /// never there whole.
-    static func list(version: String, build: String, needs: String = "") -> Data {
+    /// A list with a newer release that can be had, and one newer still that has more to it.
+    func two(newestWith more: String) -> Data {
+        signed(Self.list([
+            Self.release(version: "1.0.1", build: "4"), Self.release(version: "1.0.2", build: "5", with: more),
+        ]))
+    }
+
+    /// A list that names one release and is not signed.
+    static func list(version: String, build: String, with more: String = "") -> Data {
+        list([release(version: version, build: build, with: more)])
+    }
+
+    /// A list of these releases that is not signed.
+    private static func list(_ releases: [String]) -> Data {
         Data("""
         <?xml version="1.0" encoding="utf-8"?>
         <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
-        <channel><title>Made up</title><item><title>\(version)</title>
+        <channel><title>Made up</title>\(releases.joined())</channel></rss>
+
+        """.utf8)
+    }
+
+    /// One release in a list. The file it names is on the server the list comes from, and is never there whole.
+    private static func release(version: String, build: String, with more: String = "") -> String {
+        """
+        <item><title>\(version)</title>
         <sparkle:version>\(build)</sparkle:version>
-        <sparkle:shortVersionString>\(version)</sparkle:shortVersionString>\(needs)
+        <sparkle:shortVersionString>\(version)</sparkle:shortVersionString>\(more)
         <description sparkle:format="plain-text"><![CDATA[Names two more agents.
         <b>No markup</b> is read.]]></description>
         <enclosure url="new.dmg" length="1000" type="application/octet-stream"
-        sparkle:edSignature="\(Data(count: 64).base64EncodedString())"/></item></channel></rss>
-
-        """.utf8)
+        sparkle:edSignature="\(Data(count: 64).base64EncodedString())"/></item>
+        """
     }
 }

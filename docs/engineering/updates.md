@@ -212,23 +212,30 @@ The library decides whether a list is signed and whether a release in it is newe
 |---|---|
 | A version (`sparkle:shortVersionString`) and a build (`sparkle:version`) | Three numbers with points between them, and one whole number. A release that is named otherwise is not offered, and the check counts as one with no answer |
 | What changed (`description`) | Only where the list says `sparkle:format="plain-text"`. Without that it is left out, so no markup is ever read or shown |
-| A page to read in place of a download | It is not offered, and counts as no answer |
-| Which macOS a release needs (`sparkle:minimumSystemVersion`, `sparkle:maximumSystemVersion`) | One to three numbers with points between them (`UpdateMacOS`). Anything else is left out, and the line then names no version of macOS |
+| A page to read in place of a download | It is not offered. That a newer version is out is said |
+| Which macOS a release needs (`sparkle:minimumSystemVersion`, `sparkle:maximumSystemVersion`) | One to three numbers of at most three digits, with points between them (`UpdateMacOS`). Anything else is left out, and the line then names no version of macOS |
 
-**"Nothing to offer" is not always "nothing newer".** The library says both with one error, also when a newer release is out that this Mac can't take, and gives a reason with it (`SPUNoUpdateFoundReason`). `UpdateReport+Library` reads the reason, so that Sight never says "Up to date." or "No newer version was found." beside a newer release it knows of:
+**"Nothing to offer" is not always "nothing newer".** The library says both with one error, also when a newer release is out that this copy can't take. For some of those it names the release and gives a reason (`SPUNoUpdateFoundReason`). **For others it says that the running version is the latest:** it leaves them out before it compares. Those are a release that needs a version in between first (`sparkle:minimumUpdateVersion`), and, in a check of its own, one that is given out over some days (`sparkle:phasedRolloutInterval`) and one that is written down to be skipped.
+
+So Sight looks at the list itself. The library hands it the whole of each list that it has accepted (`updater(_:didFinishLoading:)`), and `ListedRelease.newest` takes the highest build that is newer than the running one, by the library's own comparison. `UpdateReport+Library` puts the two together, so that Sight never says "Up to date." or "No newer version was found." beside a newer release that the list names:
 
 | The library's reason | The report | Words, with version 1.0.1 ([views.md](views.md) §19.3) |
 |---|---|---|
-| `OnLatestVersion`, `OnNewerThanLatestVersion` | `nothingNewer` | No newer version was found. |
+| `OnLatestVersion`, `OnNewerThanLatestVersion`, and the list has nothing newer | `nothingNewer` | No newer version was found. |
+| The same, and the list has something newer | `outOfReach`, `notSaid` | Version 1.0.1 is available, but Sight can't install it by itself. |
 | `SystemIsTooOld` | `outOfReach`, `needsNewerMacOS` | Version 1.0.1 needs macOS 27 or later. |
 | `SystemIsTooNew` | `outOfReach`, `needsOlderMacOS` | Version 1.0.1 needs macOS 26.4 or earlier. |
 | `HardwareDoesNotSupportARM64` | `outOfReach`, `needsAppleSilicon` | Version 1.0.1 needs a Mac with Apple silicon. |
-| `Unknown`, and any that a later release of the library adds | `outOfReach`, `notSaid` | Version 1.0.1 can't be installed on this Mac. |
+| `Unknown`, and any that a later release of the library adds | `outOfReach`, `notSaid` | Version 1.0.1 is available, but Sight can't install it by itself. |
 | None, or a release that can't be named | `failed` | Couldn't check. |
 
-`UpdateReportTests` holds each row, and `LoopbackTests` the two about macOS with the library itself. No Mac that runs Sight lacks Apple silicon, so that row is there to be true and not to be met.
+`UpdateReportTests` holds each row, and `LoopbackTests` runs the library itself against a list with each of these elements, except the one about Apple silicon: no Mac that runs Sight lacks it, so that row is there to be true and not to be met. A version that is only held back from the daily check is found by "Check now", which stands beside the line.
 
-**What the library does not tell.** It leaves some newer releases out before it compares, and then says `OnLatestVersion`: one with `sparkle:minimumUpdateVersion` above the version that runs, one in a `sparkle:channel`, and, in a check of its own, one that is rolled out in phases (`sparkle:phasedRolloutInterval`). Sight could not say the truth about those. So **the list of versions never holds one of these elements**, and the script that will write it has to refuse them.
+Where one newer release can be taken and one that is newer still can't, the first is offered and the second is remembered. The next version of Sight then doesn't say "Up to date." from that record ([views.md](views.md) §19.1).
+
+**A release on a channel (`sparkle:channel`) is not counted.** It is for people who joined that channel, and Sight has none to join.
+
+**The second lock is on our side**: the list of versions never holds `sparkle:minimumUpdateVersion`, `sparkle:phasedRolloutInterval`, `sparkle:channel` or `sparkle:informationalUpdate`, and the script that will write it has to refuse them. The sentence that claims no reason is there for the day somebody writes one all the same.
 
 An error of the library's is a fault by where the check or the update was when it came (`UpdateFault+Library`). The library's own words are never shown: they can hold an address, and were not written for this app. A list that was not signed, was signed with another key or was changed is told apart from one that did not come. A list that has not been signed for 20 days is read without its words (§3.2), which a test holds with a date in the past.
 

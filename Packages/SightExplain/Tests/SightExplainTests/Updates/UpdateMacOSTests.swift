@@ -27,6 +27,31 @@ struct UpdateMacOSTests {
         #expect(UpdateMacOS(text) == nil)
     }
 
+    // MARK: - Beside this Mac's
+
+    @Test func `a Mac's own version is one too`() {
+        let mac = OperatingSystemVersion(majorVersion: 26, minorVersion: 4, patchVersion: 1)
+        #expect(UpdateMacOS(mac).text == "26.4.1")
+        #expect(UpdateMacOS(mac) == UpdateMacOS("26.4.1"))
+    }
+
+    /// By their numbers and not as texts: 26.10 came after 26.9.
+    @Test(arguments: [
+        ("26.4", "27"), ("26.4.1", "26.4.2"), ("26.9", "26.10"), ("26", "26.0.1"), ("26.4", "26.4.1"), ("9.4", "26"),
+    ])
+    func `an older version of macOS comes before a newer one`(older: String, newer: String) throws {
+        let (older, newer) = try (#require(UpdateMacOS(older)), #require(UpdateMacOS(newer)))
+        #expect(older.isOlder(than: newer))
+        #expect(!newer.isOlder(than: older))
+    }
+
+    @Test(arguments: [("26", "26.0"), ("26.4", "26.4.0"), ("27", "27.0.0"), ("26.4.1", "26.4.1")])
+    func `a number that is left out is a zero`(one: String, other: String) throws {
+        let (one, other) = try (#require(UpdateMacOS(one)), #require(UpdateMacOS(other)))
+        #expect(!one.isOlder(than: other))
+        #expect(!other.isOlder(than: one))
+    }
+
     // MARK: - Kept and read again
 
     @Test(arguments: [

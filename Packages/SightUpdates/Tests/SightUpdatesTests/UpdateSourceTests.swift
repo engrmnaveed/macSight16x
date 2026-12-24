@@ -55,4 +55,11 @@ struct UpdateSourceTests {
         #expect(try UpdateSource(info: MadeUpApp.appInfo()) == nil)
         #expect(SparkleUpdater() == nil)
     }
+
+    /// What a newer version needs is compared with it.
+    @Test func `the setup has the macOS that this Mac runs`() throws {
+        let info = Self.info("https://updates.example.com/list.xml", Self.key)
+        let setup = try #require(UpdateSetup(launch: .live, info: info, isInApplications: true))
+        #expect(setup.macOS == UpdateMacOS(ProcessInfo.processInfo.operatingSystemVersion))
+    }
 }

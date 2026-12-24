@@ -14,7 +14,7 @@ struct UpdateModelOrderTests {
     private static func beginnings(_ setup: UpdateSetup) -> [UpdateModel] {
         let kept = [
             nil, UpdateAnswer(date: Fixture.yesterday, newest: Fixture.next),
-            UpdateAnswer(date: Fixture.yesterday, newest: Fixture.next, obstacle: Fixture.obstacle),
+            Fixture.outOfReach(date: Fixture.yesterday),
         ]
         return [true, false].flatMap { isTold in
             [true, false].flatMap { isAutomatic in
@@ -60,7 +60,7 @@ struct UpdateModelOrderTests {
             .installAndReopen, .abandon, .showWindow, .closeWindow, .openDownloadPage,
             .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.next)),
             .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.running)),
-            .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.next, obstacle: Fixture.obstacle)),
+            .keep(Fixture.outOfReach()),
         ])
     }
 
