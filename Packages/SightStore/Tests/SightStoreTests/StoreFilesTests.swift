@@ -42,6 +42,7 @@ struct StoreFilesTests {
                 Issue.record("The folder could not be read: \(error)")
             }
         }
+        #expect(try OpenCopy(beside: fixture.databaseURL).mayRecord)
         try await use(fixture.store, fixture, look)
         #expect(await fixture.store.close())
         look()
@@ -51,7 +52,8 @@ struct StoreFilesTests {
         #expect(again.close())
 
         let files = StoreFiles(of: fixture.databaseURL)
-        let list = Set(files.record + [files.checkFolder] + StoreFiles.checkFiles.map { files.checkFolder + "/" + $0 })
+        let check = StoreFiles.checkFiles.map { files.checkFolder + "/" + $0 }
+        let list = Set(files.record + [files.checkFolder, files.lock] + check)
         let found = seen.withLock(\.self)
         #expect(found.subtracting(list).isEmpty)
         // SQLite writes a journal only until a new file has its log, which no statement of ours falls in.
@@ -91,6 +93,28 @@ struct StoreFilesTests {
         #expect(left.files.link() == nil)
         #expect(await left.files.delete() == .deleted)
         #expect(try LeftRecord.contents(of: left.outer.url).isEmpty)
+    }
+
+    /// The copy that uninstalls has the locks until it ends, and the file goes last. So a copy that is opened while the
+    /// rest goes may not record, and makes no database.
+    @Test func `a copy that is opened during a deletion may not record, and the next one after it may`() async throws {
+        let left = try await LeftRecord.make()
+        let uninstalling = try OpenCopy(beside: left.database)
+        #expect(uninstalling.mayRecord)
+        var mayRecord: [Bool] = []
+        let result = left.files.delete { gone in
+            guard gone != left.files.lock else { return }
+            do {
+                try mayRecord.append(OpenCopy(beside: left.database).mayRecord)
+            } catch {
+                Issue.record("A copy could not say that it is open: \(error)")
+            }
+        }
+        #expect(result == .deleted)
+        #expect(mayRecord == Array(repeating: false, count: left.files.record.count + StoreFiles.checkFiles.count))
+        #expect(try LeftRecord.contents(of: left.outer.url).isEmpty)
+        #expect(try OpenCopy(beside: left.database).mayRecord)
+        #expect(uninstalling.mayRecord)
     }
 
     /// Dying is the folder as it was after a step, opened as the next start opens it.
