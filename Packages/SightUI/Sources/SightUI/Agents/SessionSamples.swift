@@ -217,7 +217,7 @@ import SwiftUI
         // MARK: What the frame does not draw
 
         /// A bot's day so far: no project, a span from midnight, an address that is held as the page is made, lower
-        /// bounds, a slice that is not known, and commands that cannot be watched.
+        /// bounds with why they are that, a slice that is not known, and commands that cannot be watched.
         static let bot = AgentSessionPage(
             id: AgentRow.Identity(5),
             header: AgentSessionHeader(
@@ -228,7 +228,7 @@ import SwiftUI
                 ("Today in this session ", false), ("OpenClaw", true),
                 (" talked to at least 2 services and at least 1 address and received at least 4.8 MB.", false),
             ]),
-            notice: nil,
+            notice: "Sight may have missed connections at 3 times today.",
             timeline: AgentSessionTimeline(
                 span: time(0, 0) ... now,
                 endsNow: true,

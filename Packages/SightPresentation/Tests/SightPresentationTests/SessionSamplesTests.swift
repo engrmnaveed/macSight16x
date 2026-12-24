@@ -153,6 +153,25 @@ struct SessionSamplesTests {
         #expect(SessionSamples.filesOff == Sentence.filesNotWatched.text)
     }
 
+    /// The bot's sample has three slices in which something may have been missed, so its "at least" has the reason the
+    /// app gives of such a day.
+    @Test func `the bot's sample says why its figures are the least there were, as the app does`() throws {
+        let gaps = try [(3, 10), (6, 0), (8, 30)].map { hour, minute in
+            let start = AgentsDay.at(hour, minute)
+            return try BurstGrouper.Input.gap(StreamGap(stream: .connections, gap: #require(ObservationGap(
+                from: start, to: start.addingTimeInterval(600), reason: .fellBehind
+            ))))
+        }
+        let whole = try Day.reading("OpenClaw")
+        let others = whole.inputs.filter { input in
+            guard case .watermark = input else { return false }
+            return true
+        }
+        let made = try Day.maker(whole.with(inputs: gaps + others), context: Day.samplesContext).page()
+        #expect(made.notice == "Sight may have missed connections at 3 times today.")
+        #expect(SessionSamples.bot.notice == made.notice)
+    }
+
     private func expect(_ page: AgentSessionPage, says summary: SessionSummary) throws {
         let context = Day.samplesContext
         let sentence = Sentence.sessionSummary(summary, depth: .glance, context: context)
