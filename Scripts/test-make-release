@@ -380,19 +380,13 @@ class Sandbox:
         git(self.origin, "init", "--quiet", "--initial-branch=main")
         self.commits = {"earlier": self.commit(self.origin)}
 
-        paths = [os.path.join(self.origin, path) for path in ("project.yml", "App/Info.plist", "CHANGELOG.md")]
-        project, info, changes = (read(path) if os.path.exists(path) else "" for path in paths)
-        if "SIGHT_UPDATES" not in project:
-            # Not here yet: the lines that the updates' own piece of work adds.
-            before = '    SIGHT_BUILD_MODIFIED: ""\n'
-            project = replaced(project, (before, before + UPDATE_SETTINGS))
-            info = replaced(info, ("<dict>\n", "<dict>\n" + UPDATE_KEYS))
-            write(os.path.join(self.origin, "Scripts/check-update-key.swift"), UPDATE_CHECK)
+        paths = [os.path.join(self.origin, path) for path in ("project.yml", "CHANGELOG.md")]
+        project, changes = (read(path) if os.path.exists(path) else "" for path in paths)
         for name, value in (("MARKETING_VERSION", "9999.0.0"), ("CURRENT_PROJECT_VERSION", "999999999")):
             project, count = re.subn(r'(?m)^(    {}: )".*"$'.format(name), r'\1"{}"'.format(value), project)
             if count != 1:
                 raise ValueError("project.yml does not set {} exactly once".format(name))
-        for path, text in zip(paths, (filled(project), info, changes + "\n## 9999.0.0\n\nMade up.\n")):
+        for path, text in zip(paths, (filled(project), changes + "\n## 9999.0.0\n\nMade up.\n")):
             write(path, text)
         self.commits["version"] = self.commit(self.origin)
 
