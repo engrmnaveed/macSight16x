@@ -48,6 +48,25 @@ import SwiftUI
 
         /// Texts in place of the files.
         static let notices = Notices { "The text of \($0.rawValue)." }
+
+        /// The rows release 1.0 can light: every one but the agents', which has no source there yet.
+        nonisolated static let meterRows: Set<MeterRow> = [.cpu, .memory, .network]
+
+        /// The Menu bar tab (E2).
+        static func menuBar(
+            _ meter: MeterArrangement = MeterArrangement(offering: meterRows),
+            pace: MeterPace = .everySecond
+        ) -> MenuBarSettingsView {
+            MenuBarSettingsView(meter: .constant(meter), pace: .constant(pace))
+        }
+
+        /// The same tab with another order, a row off and the slower rate.
+        static func menuBarArranged() -> MenuBarSettingsView {
+            menuBar(
+                MeterArrangement(order: [.network, .cpu, .memory], hidden: [.cpu], offering: meterRows),
+                pace: .everyFiveSeconds
+            )
+        }
     }
 
     #Preview("E1 General, light") {
@@ -56,6 +75,14 @@ import SwiftUI
 
     #Preview("E1 General, dark") {
         WindowPreviewFrame(scheme: .dark) { SettingsPreviewContent.general() }
+    }
+
+    #Preview("E2 Menu bar, light") {
+        WindowPreviewFrame(scheme: .light) { SettingsPreviewContent.menuBar() }
+    }
+
+    #Preview("E2 Menu bar, dark") {
+        WindowPreviewFrame(scheme: .dark) { SettingsPreviewContent.menuBar() }
     }
 
 #endif

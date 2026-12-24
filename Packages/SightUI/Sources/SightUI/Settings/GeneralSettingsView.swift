@@ -42,7 +42,7 @@ public struct GeneralSettingsView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
+        SettingsPage {
             SettingsSection(title: SettingsText.startup, probe: "startup") {
                 LoginItemSettingRow(
                     row: loginItem,
@@ -62,10 +62,6 @@ public struct GeneralSettingsView: View {
                 }
             }
         }
-        .padding(SettingsLayout.contentInsets)
-        .frame(width: SettingsLayout.width)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(SightColor.surface0)
         .sheet(isPresented: $showsNotices) {
             if let notices {
                 NoticesView(notices) { showsNotices = false }

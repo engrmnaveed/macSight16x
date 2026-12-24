@@ -42,6 +42,37 @@ public enum SettingsLayout {
     /// The mark in the About row, as a multiple of the menu bar glyph (`.s32`).
     static let markMultiple: CGFloat = 2
 
+    // MARK: The meter's rows (E2)
+
+    /// A row of the list of the meter's rows (E2: 36 px, 4 above and below, 12 at the sides).
+    static let meterRowHeight = SightSize.sizeRow
+
+    /// Around a row's parts.
+    static let meterRowInsets = EdgeInsets(
+        top: SightSpacing.space1,
+        leading: SightSpacing.space3,
+        bottom: SightSpacing.space1,
+        trailing: SightSpacing.space3
+    )
+
+    /// Between a row that is dragged and the list's edges, so the row's own shape shows. No frame draws a drag.
+    static let meterRowEdge = SightSpacing.space0_5
+
+    /// A line of the grip (`.grip`: 12 × 1.5 px), and what is between its two (3 px).
+    static let gripSize = CGSize(width: 12, height: 1.5)
+    static let gripGap: CGFloat = 3
+
+    // MARK: The meter's preview (E2)
+
+    /// The preview's height (E2: 36 px, a row's).
+    static let previewHeight = SightSize.sizeRow
+
+    /// Between its items, and at its ends (E2: 12 px).
+    static let previewSpacing = SightSpacing.space3
+
+    /// The stand-in for another app's item (E2's `.ph`: 14 × 9 px).
+    static let previewItem = CGSize(width: 14, height: 9)
+
     // MARK: The notices
 
     /// The sheet that shows the notices: wide enough for the license's 80 columns, and lower than the window it
