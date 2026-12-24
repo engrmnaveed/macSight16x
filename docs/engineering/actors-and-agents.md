@@ -170,7 +170,7 @@ There is no `config` field: a data file that tells the app which files to open g
 
 There is no bundle-identifier kind: under a signature anchored to Apple the bundle identifier is in practice the signing identifier, and without one any program can claim it. There is no argument kind: a process record carries no arguments, by design (hard rule 5). A name alone matches nothing.
 
-**Open: where WebKit's networking helper is listed.** It counts as a browser (`../decisions.md` #98), and no entry can list it: it is part of macOS, whose programs are signed with no team, and a signature rule needs one. A path rule cannot stand in, since the folders macOS owns are refused and a path lists no browser. Its signature needs another place, which is not decided. Its identity is a **Verify** for the test Mac, so nothing is written for it here until it has been read there.
+**Open: where WebKit's networking helper is listed.** It counts as a browser (`../decisions.md` #98), and no entry can list it: it is part of macOS, whose programs are signed with no team, and a signature rule needs one. A path rule cannot stand in, since the folders macOS owns are refused and a path lists no browser. Decision #158 puts its signature beside the registry, among the browsers that are listed elsewhere, and nothing lists it there yet. Its identity is a **Verify** for the test Mac, so nothing is written for it here until it has been read there.
 
 **What "valid" means.** A file is valid when every rule above holds. The first rule it breaks refuses the whole file, and no entry is ever dropped, so what is used is exactly what was reviewed and signed. The steps, in order:
 
