@@ -10,35 +10,20 @@ import Testing
 /// `docs/engineering/views.md` §16.1 has them.
 struct DemoGlanceWordsTests {
     let inputs: [BurstGrouper.Input]
-    let listed: [ListedRun]
+    let day: ListedDay
 
     init() throws {
         inputs = try Activity.make().inputs(through: Day.now)
-        listed = try DemoAgentsTests.rows()
+        day = try DemoAgentsTests.day()
     }
 
-    func today(late: TimeInterval = 0) -> ActorsToday {
-        ActorsToday(toldOf: inputs, at: Day.now.addingTimeInterval(late))
-    }
-
-    func runs(
-        in place: StatusSentence.Place,
-        late: TimeInterval = 0,
-        isOffline: Bool = false
-    ) -> ActiveRuns {
-        ActiveRuns(
-            listed,
-            today: today(late: late),
-            isOffline: isOffline,
-            now: Day.now,
-            in: place,
-            context: Activity.context
-        )
+    func runs(in place: StatusSentence.Place, isOffline: Bool = false) -> ActiveRuns {
+        ActiveRuns(day, isOffline: isOffline, in: place, context: Activity.context)
     }
 
     /// The top places of the session of a row, from its own ledger.
     func places(_ name: String) throws -> TopPlaces {
-        let row = try #require(listed.first { DemoAgentsTests.name($0.run.subject) == name })
+        let row = try #require(day.runs.first { DemoAgentsTests.name($0.run.subject) == name })
         let scope = LedgerScope(row.run.subject, life: LedgerScope.Life(start: row.run.start))
         return TopPlaces(
             DemoLedgerTests.day(of: inputs, scope: scope),
@@ -83,14 +68,20 @@ struct DemoGlanceWordsTests {
         ])
     }
 
-    /// Read ten minutes late, of a source that has read nothing since 10:02.
-    @Test func `behind, nobody is talking to anyone`() {
-        #expect(runs(in: .glance, late: 600).rows.map { $0.line?.text } == [
-            "Working for 50 min", "Working for 1 h 15 min", "Always on · 19 days", "Idle 22 min",
+    /// Read ten minutes late, of a source that has read nothing since 10:02: whom an agent was talking to then, and
+    /// whether it worked or was idle, may have changed since. How long each has run goes by the processes, which were
+    /// read to 10:02 too. The Now view lists Codex then, since it is not known to be idle.
+    @Test func `behind, nobody is talking to anyone, and nobody is said to be working or idle`() throws {
+        let behind = try DemoAgentsTests.day(late: 600)
+        let glance = ActiveRuns(behind, isOffline: false, in: .glance, context: Activity.context)
+        #expect(Set(glance.rows.map(\.name.text)) == ["Claude Code", "Cursor", "Codex", "OpenClaw"])
+        let lines = Dictionary(uniqueKeysWithValues: glance.rows.map { ($0.name.text, $0.line?.text) })
+        #expect(lines == [
+            "Claude Code": "Running for 50 min", "Cursor": "Running for 1 h 15 min",
+            "Codex": "Running for 1 h 57 min", "OpenClaw": "Always on · 19 days",
         ])
-        #expect(runs(in: .window, late: 600).rows.map { $0.line?.text } == [
-            "Working.", "Working.", nil,
-        ])
+        let window = ActiveRuns(behind, isOffline: false, in: .window, context: Activity.context)
+        #expect(window.rows.map { $0.line?.text } == ["Running.", "Running.", "Running.", nil])
     }
 
     /// A3's open row: npm, GitHub and Anthropic, and "11 more services in Agents". The frame has "github.com" alone
@@ -126,13 +117,13 @@ struct DemoGlanceWordsTests {
             "11 more services in Agents", "3 more services in Agents", "1 more service in Agents",
             "At least 6 more services in Agents",
         ])
-        #expect(listed.map { $0.totals?.services.value } == [.known(14), .known(6), .known(4), .known(9)])
+        #expect(day.runs.map { $0.totals?.services.value } == [.known(14), .known(6), .known(4), .known(9)])
     }
 
     /// Ruling R4 on M2-14: no app and nothing of macOS has a connection open at 10:02, so there is no line, where A3
     /// draws "5 apps and macOS are also online."
     @Test func `nothing else is online at 10 02, so no line says so`() {
-        #expect(AlsoOnline(today(), followsRows: true, isOffline: false, context: Activity.context) == nil)
+        #expect(AlsoOnline(day.today, followsRows: true, isOffline: false, context: Activity.context) == nil)
     }
 
     // MARK: The Now view

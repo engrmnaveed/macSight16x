@@ -81,6 +81,9 @@ public struct OngoingSession: Sendable, Equatable {
     /// it is, one sighting of either kind is enough, whatever else went unseen, so a source that counts nothing can say
     /// it too. With the stream not read neither is said (ruling Q23).
     ///
+    /// Neither is said while the connections are read less far than now (`ActorsToday.isBehind`): what was open or
+    /// quiet when they were last read may have changed since.
+    ///
     /// Otherwise the row says how long it has run and nothing of the two. A moment ahead of how far the streams were
     /// read is taken as at it. `countedSince` is the reading's (`AgentsReading.connectionsCountedSince`).
     public func run(
@@ -90,15 +93,16 @@ public struct OngoingSession: Sendable, Equatable {
     ) throws(AgentsInputRefusal) -> AgentRun {
         let actor = today.actor(subject)
         let isSeenLately = isSeen(in: today, within: IdleRule.quietLimit, of: watermark.readThrough)
+        let isRead = watermark.connections.isKnown && !today.isBehind
         var activity = activity
-        if watermark.connections.isKnown {
+        if isRead {
             activity.cover(.connection)
             if let actor {
                 activity.note(ActivityEvidence(kind: .connection, moment: actor.latestActivity))
             }
         }
         var idleness = SessionIdleness.notCovered
-        if watermark.connections.isKnown, case let .known(counted) = countedSince, actor?.movesUncounted != true {
+        if isRead, case let .known(counted) = countedSince, actor?.movesUncounted != true {
             idleness = IdleRule.idleness(
                 of: activity,
                 firstSeen: start.firstSeen,
@@ -108,7 +112,7 @@ public struct OngoingSession: Sendable, Equatable {
         }
         let state: AgentRun.Activity = switch idleness {
         case let .idle(since): .idle(since: since, activeToday: activeToday)
-        case .notIdle, .notCovered: watermark.connections.isKnown && isSeenLately ? .working : .notCovered
+        case .notIdle, .notCovered: isRead && isSeenLately ? .working : .notCovered
         }
         return try AgentRun(
             subject: subject,

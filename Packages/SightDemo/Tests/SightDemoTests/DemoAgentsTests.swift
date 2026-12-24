@@ -40,16 +40,18 @@ struct DemoAgentsTests {
         late: TimeInterval = 0,
         seenBy observer: DemoObserver = .everything
     ) throws -> [ListedRun] {
-        let reading = try reading(at: moment, seenBy: observer)
-        let today = ActorsToday(reading, at: moment.addingTimeInterval(late))
-        let listed = ListedRun.listed(
-            reading.sessions,
-            today: today,
-            at: DemoActivity.watermark(at: moment),
-            countedSince: reading.connectionsCountedSince
-        )
-        #expect(listed.refused == 0)
-        return listed.rows
+        try day(at: moment, late: late, seenBy: observer).runs
+    }
+
+    /// The day of a moment, asked for `late` seconds after it.
+    static func day(
+        at moment: Date = Day.now,
+        late: TimeInterval = 0,
+        seenBy observer: DemoObserver = .everything
+    ) throws -> ListedDay {
+        let day = try ListedDay(reading(at: moment, seenBy: observer), at: moment.addingTimeInterval(late))
+        #expect(day.refused == 0)
+        return day
     }
 
     static func names(at moment: Date) throws -> [String] {

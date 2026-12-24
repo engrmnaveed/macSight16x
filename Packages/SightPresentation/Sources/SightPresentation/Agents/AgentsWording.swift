@@ -32,23 +32,10 @@ struct AgentsWording: Sendable {
     func read(at moment: Date, isOffline: Bool, identities: AgentsIdentities) async -> Read {
         let reading = await source.reading(moment)
         var identities = identities
-        let today = ActorsToday(
-            reading.inputs, dayStart: reading.dayStart, connections: reading.connections, at: moment
-        )
-        // With no watermark nothing says how far the streams were read, so no connection is taken as evidence.
-        let watermark = today.watermark ?? Watermark(
-            connections: .unknown(.notReported),
-            processes: .unknown(.notReported),
-            now: moment
-        )
-        let listed = ListedRun.listed(
-            reading.sessions,
-            today: today,
-            at: watermark,
-            countedSince: reading.connectionsCountedSince
-        )
+        let day = ListedDay(reading, at: moment)
+        let today = day.today
         var sessions: [AgentRow.Identity: SessionID] = [:]
-        let rows = listed.rows.map { run in
+        let rows = day.runs.map { run in
             let id = AgentRow.Identity(identities.number(of: run.run.subject))
             sessions[id] = run.run.subject.session
             return AgentsPageMaker.Row(run: run, id: id)
@@ -70,13 +57,12 @@ struct AgentsWording: Sendable {
             macOS: today.macOS,
             notices: reading.notices,
             recognizesBots: reading.recognizesBots,
-            leftOut: listed.refused,
+            leftOut: day.refused,
             behind: Sentence.connectionsBehind(today, context: context),
-            // The moment the idle rule had: a length of time the streams were not read through is not said.
-            now: watermark.readThrough,
+            now: day.now,
             isOffline: isOffline,
             context: context
         )
-        return Read(page: maker.page(), sessions: sessions, identities: identities, refused: listed.refused)
+        return Read(page: maker.page(), sessions: sessions, identities: identities, refused: day.refused)
     }
 }

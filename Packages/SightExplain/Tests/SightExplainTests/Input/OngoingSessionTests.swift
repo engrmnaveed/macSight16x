@@ -102,6 +102,27 @@ struct OngoingSessionTests {
         }
     }
 
+    /// What was open or quiet when the connections were last read may have changed since, so past the two minutes that
+    /// the "at least" of the figures goes by too, neither is said. The moment is the reader's, which the day has.
+    @Test func `with the connections read less far than now, neither working nor idle is said`() throws {
+        let agent = try Subjects.registered("Codex")
+        for (read, activity) in [
+            (400.0, AgentRun.Activity.working),
+            (900, .idle(since: Clock.at(200), activeToday: Figure(notKnown: .notReported))),
+        ] {
+            for (behind, expected) in [(120.0, activity), (121, .notCovered)] {
+                let today = try ActorsToday(
+                    [Flow.ended(agent, Places.service("svc-a"), from: 100, to: 200), Marks.watermark(read)],
+                    dayStart: Clock.start,
+                    at: Clock.at(read + behind)
+                )
+                let run = try Self.session(agent).run(today: today, at: Marks.watermark(at: read))
+                #expect(run.activity == expected, "read through \(read), \(behind) seconds behind")
+                #expect((run.lastActive == .known(Clock.at(200))) == (behind == 120))
+            }
+        }
+    }
+
     /// What happened inside a gap was not seen, so a session is not idle since before it; and with nothing seen since,
     /// it is not said to be working either.
     @Test func `quiet is not counted from before a gap in either stream`() throws {
