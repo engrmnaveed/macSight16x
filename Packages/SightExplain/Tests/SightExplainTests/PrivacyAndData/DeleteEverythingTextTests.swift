@@ -9,10 +9,10 @@ import Testing
 struct DeleteEverythingTextTests {
     typealias Leftovers = RecordStanding.Leftovers
 
-    static let clearing = "Sight is still clearing leftover copies from its files."
-    static let noRoom = "Leftover copies may still be in Sight's files: the disk needs more free space to clear them. "
-        + "Sight tries again while it's open."
-    static let waiting = "Leftover copies may still be in Sight's files. Sight tries again while it's open."
+    static let clearing = "Copies of things Sight deleted are still to be cleared from its files."
+    static let noRoom = "Copies of things Sight deleted may still be in its files: the disk needs more free space to "
+        + "clear them. Sight tries again while it's open."
+    static let waiting = "Copies of things Sight deleted may still be in its files. Sight tries again while it's open."
 
     /// 9:12 AM, with the space the system puts in it.
     static let clock = Formats.formatter.clockTime(SampleTime.at(9, 12))
@@ -61,8 +61,8 @@ struct DeleteEverythingTextTests {
 
     @Test func `after deleting, the time, and what may be left in the files`() {
         let time = SampleTime.at(9, 12)
-        #expect(Self.line(.open(deleted: time, leftovers: nil)) == "Last deleted today at \(Self.clock).")
-        let deleted = "Deleted today at \(Self.clock)."
+        let deleted = "Last deleted today at \(Self.clock)."
+        #expect(Self.line(.open(deleted: time, leftovers: nil)) == deleted)
         #expect(Self.line(.open(deleted: time, leftovers: .clearing)) == "\(deleted) \(Self.clearing)")
         #expect(Self.line(.open(deleted: time, leftovers: .noRoom)) == "\(deleted) \(Self.noRoom)")
         #expect(Self.line(.open(deleted: time, leftovers: .waiting)) == "\(deleted) \(Self.waiting)")
@@ -73,7 +73,20 @@ struct DeleteEverythingTextTests {
         #expect(Self.line(.open(deleted: yesterday, leftovers: nil)) == "Last deleted yesterday at \(Self.clock).")
     }
 
-    /// Something else than this act is owed, such as the past of an app that came to the list of browsers.
+    /// Everything was deleted long ago and its copies are cleared. Then an app came to the list of browsers, or
+    /// something went past its time, and copies of that are owed. The line must not say that the earlier deletion is
+    /// unfinished, so its two parts are what each is alone.
+    @Test(arguments: Leftovers.allCases)
+    func `copies of something else say nothing of a deletion long ago`(leftovers: Leftovers) throws {
+        let longAgo = SampleTime.at(9, 12).addingTimeInterval(-90 * 86400)
+        let time = try #require(Self.line(.open(deleted: longAgo, leftovers: nil)))
+        let copies = try #require(Self.line(.open(deleted: nil, leftovers: leftovers)))
+        #expect(Self.line(.open(deleted: longAgo, leftovers: leftovers)) == "\(time) \(copies)")
+        #expect(time.hasPrefix("Last deleted "))
+        #expect(copies.hasPrefix("Copies of things Sight deleted "))
+    }
+
+    /// Something else than this act is owed, and everything was never deleted.
     @Test func `leftover copies with no time are named alone`() {
         #expect(Self.line(.open(deleted: nil, leftovers: .clearing)) == Self.clearing)
         #expect(Self.line(.open(deleted: nil, leftovers: .noRoom)) == Self.noRoom)
@@ -86,13 +99,14 @@ struct DeleteEverythingTextTests {
         #expect(Self.line(.open(deleted: never, leftovers: .clearing)) == Self.clearing)
     }
 
-    /// As long as copies may be left, the line says so: "Last deleted" alone would read as if nothing were.
+    /// As long as copies may be left, the line says so: the time alone would read as if nothing were. It never says that
+    /// Sight clears them now, since the clean-up can be waiting for its turn.
     @Test(arguments: Leftovers.allCases)
     func `leftover copies are never left out`(leftovers: Leftovers) throws {
         for deleted in [nil, SampleTime.at(9, 12)] {
             let line = try #require(Self.line(.open(deleted: deleted, leftovers: leftovers)))
-            #expect(line.contains("leftover copies") || line.contains("Leftover copies"))
-            #expect(!line.contains("Last deleted"))
+            #expect(line.contains("Copies of things Sight deleted"))
+            #expect(!line.contains("clearing"))
         }
     }
 }
