@@ -111,7 +111,8 @@ enum BrowserRule {
         switch standing {
         case .listedBySignature, .opensWebLinks: .browser
         case .notABrowser: .kept(.session)
-        case .mayBeABrowser: .mayBeBrowser
+        // Only the store lets go of a path, so no answer of the session engine has the second.
+        case .mayBeABrowser, .pathGoneByAge: .mayBeBrowser
         case .rootNotKnown: .rootNotKnown
         }
     }
@@ -145,13 +146,33 @@ enum BrowserRule {
         list.signatures.contains { couldBe($0, path) }
     }
 
+    /// Whether no list can name one of two signatures and not the other.
+    static func isSameSigner(_ one: SigningIdentity, _ other: SigningIdentity) -> Bool {
+        guard mayBeTrue(one) || mayBeTrue(other) else { return true }
+        return mayBeTrue(one) == mayBeTrue(other)
+            && one.isPlatformBinary == other.isPlatformBinary
+            && isSameText(one.signingIdentifier, other.signingIdentifier)
+            && isSameText(one.teamIdentifier, other.teamIdentifier)
+    }
+
+    /// Whether two observed texts, or their absence, are one, byte for byte: Swift's `==` takes text that only looks
+    /// the same as equal.
+    static func isSameText(_ one: ObservedString?, _ other: ObservedString?) -> Bool {
+        guard let one, let other else { return one == nil && other == nil }
+        return one.isTruncated == other.isTruncated && one.untrusted.utf8.elementsEqual(other.untrusted.utf8)
+    }
+
     /// Whether a program's signature names a listed browser and may be true.
     private static func names(_ signature: BrowserSignature, _ signing: SigningIdentity) -> Bool {
-        guard signing.validity != .validWithoutAppleAnchor, !signing.isAdHoc,
-              isSame(signing.signingIdentifier, signature.signingIdentifier)
-        else { return false }
+        guard mayBeTrue(signing), isSame(signing.signingIdentifier, signature.signingIdentifier) else { return false }
         guard let team = signature.teamIdentifier else { return signing.isPlatformBinary }
         return signing.teamIdentifier.map { isSame($0, team) } ?? false
+    }
+
+    /// Whether what a signature says of its signer may be true. Anyone can write any name in one that was shown not to
+    /// lead to Apple, or that is ad hoc.
+    private static func mayBeTrue(_ signing: SigningIdentity) -> Bool {
+        signing.validity != .validWithoutAppleAnchor && !signing.isAdHoc
     }
 
     /// Whether a program whose signature is missing could be the one: its file has the name the probe read, or no name

@@ -54,6 +54,7 @@ struct SessionBrowserStandingTests {
 
     private static let bundled = known("/Applications/Example Browser.app/Contents/MacOS/Example")
     private static let elsewhere = known("/opt/example/bin/example-agent")
+    private static let gone = FlowFact<ObservedString>.unknown(.notKept)
     private static let honest = FlowFact.known(MadeProcess.signature("com.example.agent", team: "EXAMPLETEAM"))
     private static let listed = FlowFact.known(MadeProcess.signature("com.example.web-helper", team: "EXAMPLEWEB"))
     private static let notCovered = FlowFact<SigningIdentity>.unknown(.notCovered)
@@ -119,6 +120,11 @@ struct SessionBrowserStandingTests {
         ), notCovered, .mayBeABrowser),
         Case("one of which nothing is known", .unknown(.notReported), notReported, .rootNotKnown),
         Case("one of which nothing can be known", .unknown(.notCovered), notCovered, .rootNotKnown),
+        // Where the store let go of the path. What the signature alone says stands.
+        Case("one whose path went by its age", gone, honest, .notABrowser, told: .pathGoneByAge),
+        Case("one whose path went by its age, with a listed signature", gone, listed, .listedBySignature),
+        Case("one whose path went by its age and whose signature never came", gone, notReported, .pathGoneByAge),
+        Case("one whose path went by its age and whose signature cannot be read", gone, notCovered, .pathGoneByAge),
     ]
 
     private static func program(_ test: Case, _ agent: Agent, _ rule: MatchRule) -> FlowRootProgram {
@@ -144,7 +150,7 @@ struct SessionBrowserStandingTests {
         let expected: BrowserDecision = switch standing {
         case .listedBySignature, .opensWebLinks: .browser
         case .notABrowser: .kept(.session)
-        case .mayBeABrowser: .mayBeBrowser
+        case .mayBeABrowser, .pathGoneByAge: .mayBeBrowser
         case .rootNotKnown: .rootNotKnown
         }
         let programs: [(FlowFact<ObservedString>, FlowFact<SigningIdentity>)] = [

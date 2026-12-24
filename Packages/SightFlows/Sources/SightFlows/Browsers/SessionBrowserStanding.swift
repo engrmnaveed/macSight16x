@@ -19,6 +19,9 @@ public enum SessionBrowserStanding: Sendable, Hashable, CaseIterable {
     case mayBeABrowser
     /// Nothing is known of the program.
     case rootNotKnown
+    /// Where the program is could say so, and the store let go of that because it was old. Nothing that was stored
+    /// until then is in doubt by it: the program was asked about for as long as the store had its place.
+    case pathGoneByAge
 
     /// Whether the list says that the session is a browser's.
     public var isBrowser: Bool {
@@ -40,7 +43,14 @@ public extension BrowserList {
     ///   was cut settles nothing. An agent of the registry is never asked about them, and needs no path.
     /// - A signature that is still to come is waited for, whatever the program's file is called. One that cannot be
     ///   read leaves only that name, as for any program (`keepsFarEnds(ofProgramAt:signing:)`).
+    /// - Where the store let go of the path, what would be a doubt without it is `pathGoneByAge`.
     func standing(of program: FlowRootProgram) -> SessionBrowserStanding {
+        let standing = standing(byWhatIsKnownOf: program)
+        let isInDoubt = standing == .mayBeABrowser || standing == .rootNotKnown
+        return isInDoubt && program.path.unknownCode == .notKept ? .pathGoneByAge : standing
+    }
+
+    private func standing(byWhatIsKnownOf program: FlowRootProgram) -> SessionBrowserStanding {
         guard program.isKnown else { return .rootNotKnown }
         if let signing = program.signing.value, BrowserRule.isListed(signing, in: self) {
             return .listedBySignature
@@ -59,6 +69,23 @@ public extension BrowserList {
             return couldBe ? .mayBeABrowser : .notABrowser
         case .unknown: return .mayBeABrowser
         }
+    }
+}
+
+public extension FlowRootProgram {
+    /// Whether what any list says of this program, now or later, goes for another word about the same session too: each
+    /// fact of that one that the rule may ask for is known here, and is the same. One that only knows less is covered.
+    ///
+    /// Two words of one session engine never name two programs, but those of two can: a process may run another copy
+    /// of an agent's program when Sight starts again.
+    func covers(_ other: FlowRootProgram) -> Bool {
+        guard session == other.session else { return false }
+        if let given = other.signing.value {
+            guard let own = signing.value, BrowserRule.isSameSigner(own, given) else { return false }
+            // Of an agent of the registry the rule then asks nothing else.
+            guard session.agent.isTold else { return true }
+        }
+        return !other.path.isKnown || BrowserRule.isSameText(path.value, other.path.value)
     }
 }
 
