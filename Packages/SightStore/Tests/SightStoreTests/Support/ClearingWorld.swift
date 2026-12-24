@@ -15,16 +15,28 @@ struct ClearingWorld {
     /// Who connects. Each goes to one place of its own, so that a minute that names a place names who went there.
     enum Program: UInt8, CaseIterable {
         case firstApp = 1, secondApp, copy, copyUnread, tool
+        /// A session of an agent the person added, whose program is in the first app, and one of another agent.
+        case agentInApp, agent
 
         var place: UInt8 {
             rawValue
         }
 
-        /// The app's path, or `nil` for a program that connects for macOS.
+        /// The app's path, or `nil` for a program that connects for macOS or an agent.
         var app: String? {
             switch self {
             case .firstApp: "/Applications/Browser.app"
             case .secondApp: "/Applications/Another.app"
+            case .copy, .copyUnread, .tool, .agentInApp, .agent: nil
+            }
+        }
+
+        /// The actor all of whose connections are this one's, or `nil` for macOS, for which several connect.
+        var key: ActorKey? {
+            switch self {
+            case .firstApp, .secondApp: app.map(Made.appKey)
+            case .agentInApp: ActorKey(of: .session(MadeRoot.added.session))
+            case .agent: ActorKey(of: .session(MadeRoot.honest.session))
             case .copy, .copyUnread, .tool: nil
             }
         }
@@ -36,6 +48,8 @@ struct ClearingWorld {
             case .copy: try MadeProgram.copy.forSystem(pid)
             case .copyUnread: try MadeProgram.copyUnread.forSystem(pid)
             case .tool: try MadeProgram.tool.forSystem(pid)
+            case .agentInApp: try MadeRoot.added.tool(pid)
+            case .agent: try MadeRoot.honest.tool(pid)
             }
         }
     }
@@ -58,7 +72,7 @@ struct ClearingWorld {
         /// Whether the writer is handed no far end of it. An unread copy is told by its path alone, once one that was
         /// read is stored: the writer does not know it.
         func isRefused(_ program: Program) -> Bool {
-            apps.contains(program) || hasHelper && program == .copy
+            apps.contains(program == .agentInApp ? .firstApp : program) || hasHelper && program == .copy
         }
 
         func holds(_ program: Program) -> Bool {
@@ -242,8 +256,8 @@ struct ClearingWorld {
         }
         let hours = try await store.hours(in: days)
         for program in Program.allCases where !places.contains(program.place) {
-            guard let app = program.app else { continue }
-            let own = hours.entries.filter { hours.actors[$0.actorID]?.key == Made.appKey(app) }
+            guard let key = program.key else { continue }
+            let own = hours.entries.filter { hours.actors[$0.actorID]?.key == key }
             #expect(own.allSatisfy { $0.destinations == .known(.notKept) })
         }
     }
