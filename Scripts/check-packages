@@ -34,8 +34,13 @@ another's.
 PATH)", or "tests: NAME has warnings (full log: PATH)"). Written even when nothing failed.
 
 Stopping. SIGTERM, SIGHUP (the terminal closed) or SIGINT (Control-C) stops every package under way, with all it
-started: each runs in a session of its own. So does the end of the process that started this script, seen within two
-seconds, so that a Scripts/check that is killed leaves nothing running. What has not ended ten seconds later is killed.
+started. So does the end of the process that started this script, seen within two seconds, so that a Scripts/check that
+is killed leaves nothing running. `swift test` starts the test process in a process group of its own, which no signal to
+swift's group reaches, so this script asks the system which children the swift it started has, and which children those
+have: their numbers, and nothing else about them, and nothing about any other process. Each is stopped where it stands
+before its own children are asked for, so that none can start another meanwhile, and then all are killed, a child before
+its parent. If the system cannot be asked, swift is interrupted, which ends the test process but not what a test
+started, and killed ten seconds later; and this script says that something may be left.
 
 Exit status: 0 when every package built and passed its tests with no warnings, 1 when any did not, 2 for a usage error,
 128 plus the signal's number when stopped.
@@ -43,6 +48,7 @@ Exit status: 0 when every package built and passed its tests with no warnings, 1
 Uses only the Python 3 standard library.
 """
 
+import ctypes
 import os
 import re
 import signal
@@ -74,6 +80,11 @@ LONGEST_FIRST = (
     "probe",
     "SightIPC",
 )
+# What holds `proc_listchildpids`, which the public header <libproc.h> declares.
+SYSTEM_LIBRARY = "/usr/lib/libSystem.B.dylib"
+# How long a swift whose run is ended has to end by itself, until it is killed once more.
+GRACE_SECONDS = 10
+MAY_BE_LEFT = "the system could not be asked for every process swift had started, so some may be left running"
 TAIL_LINES = 40
 ERROR_LINES = 60
 WARNING_PATTERN = re.compile(r"(^|: )warning: ")
@@ -174,6 +185,88 @@ def swap_in_use():
     return found.group(1) if found else "unknown"
 
 
+def children_of(number):
+    """The numbers of the children of one process: a swift this script started, or one that descends from it. Only the
+    numbers are asked for. Raises OSError when the system cannot be asked."""
+    try:
+        ask = ctypes.CDLL(SYSTEM_LIBRARY, use_errno=True).proc_listchildpids
+    except AttributeError as error:
+        raise OSError(str(error)) from error
+    ask.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
+    ask.restype = ctypes.c_int
+    room = 64
+    while True:
+        numbers = (ctypes.c_int * room)()
+        count = ask(number, numbers, ctypes.sizeof(numbers))
+        if count < 0:
+            raise OSError(ctypes.get_errno(), "proc_listchildpids failed")
+        if count < room:
+            return [child for child in numbers[:count] if child > 1]
+        # A full list may have been cut.
+        room *= 2
+
+
+def signal_group(leader, signum):
+    """Signals a process group, and gives whether anything was left in it to signal."""
+    try:
+        os.killpg(leader, signum)
+    except (ProcessLookupError, PermissionError):
+        # The second is what the system answers for a group whose processes have all ended and still have their numbers.
+        return False
+    return True
+
+
+def signal_child(number, parent, signum):
+    """Signals a process that `parent` started, with the whole process group when it leads one, and gives whether it was
+    there to signal. The system gives a process's number to no other until its parent has taken note of its end, so a
+    number that is a child of `parent` now is the process that was found, and not a stranger that came by its number."""
+    if number not in children_of(parent):
+        return False
+    try:
+        if os.getpgid(number) == number:
+            return signal_group(number, signum)
+        os.kill(number, signum)
+    except (ProcessLookupError, PermissionError):
+        return False
+    return True
+
+
+def end_run(swift):
+    """Ends a swift this script started and has not yet waited for, and everything that descends from it. Gives the
+    numbers of the processes it ended, and whether it could ask for all of them."""
+    signal_group(swift, signal.SIGSTOP)
+    held = [swift]
+    parents = {}
+    asked_all = True
+    # Stopped before its children are asked for, a process starts no more of them, and does not take note of the end of
+    # one, so their numbers stay theirs. The list grows as it is gone through.
+    for parent in held:
+        try:
+            for number in children_of(parent):
+                if signal_child(number, parent, signal.SIGSTOP):
+                    parents[number] = parent
+                    held.append(number)
+        except OSError:
+            asked_all = False
+    if not asked_all and len(held) == 1:
+        # Nothing is known of what it started. On this signal swift ends the test process itself.
+        signal_group(swift, signal.SIGINT)
+        signal_group(swift, signal.SIGCONT)
+        return held, False
+    for number in reversed(held[1:]):
+        try:
+            signal_child(number, parents[number], signal.SIGKILL)
+        except OSError:
+            asked_all = False
+    signal_group(swift, signal.SIGKILL)
+    return held, asked_all
+
+
+def ended_line(count):
+    """All that is said of the processes a run was ended with: how many there were."""
+    return "ended {} process{}".format(count, "" if count == 1 else "es")
+
+
 def duration(seconds):
     seconds = int(round(seconds))
     if seconds < 60:
@@ -197,6 +290,9 @@ class Package:
         self.cpu = 0.0
         self.status = None
         self.failed_step = None
+        # Of a run this script ended: the numbers of its processes, and whether it could ask for all of them.
+        self.numbers = []
+        self.asked_all = True
 
     def command(self, phase):
         common = ["--package-path", self.folder, "--scratch-path", self.lane, "-j", str(self.build_jobs)]
@@ -210,7 +306,7 @@ class Package:
             handle.write("$ {}\n".format(" ".join(self.command(phase))))
         log = open(self.log, "ab")
         try:
-            # A session of its own, so that stopping it stops everything it started.
+            # A session of its own, so that no process group in it holds anything but what this swift started.
             self.process = subprocess.Popen(self.command(phase), stdin=subprocess.DEVNULL, stdout=log,
                                             stderr=subprocess.STDOUT, start_new_session=True)
         except OSError as error:
@@ -218,6 +314,17 @@ class Package:
             self.process = None
         finally:
             log.close()
+
+    def is_under_way(self):
+        """Whether its swift has not ended yet. This takes note of the end of one that has."""
+        try:
+            return os.waitpid(self.process.pid, os.WNOHANG)[0] == 0
+        except ChildProcessError:
+            return False
+
+    def end_run(self):
+        """Ends its swift, which must not have been waited for yet, and everything it started."""
+        self.numbers, self.asked_all = end_run(self.process.pid)
 
     def lines(self):
         with open(self.log, "r", encoding="utf-8", errors="replace") as handle:
@@ -365,24 +472,24 @@ def main(arguments):
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
         signal.signal(signal.SIGINT, signal.SIG_IGN)
+        ended = 0
+        asked_all = True
         for package in running.values():
-            try:
-                os.killpg(package.process.pid, signal.SIGTERM)
-            except OSError:
-                pass
-        # Bounded: whatever has not ended after ten seconds is killed.
-        deadline = time.monotonic() + 10
-        while running and time.monotonic() < deadline:
-            for pid in list(running):
-                if os.waitpid(pid, os.WNOHANG)[0] == pid:
-                    running.pop(pid)
+            if package.is_under_way():
+                package.end_run()
+                ended += len(package.numbers)
+                asked_all = asked_all and package.asked_all
+        # Bounded: whatever has not ended by then is killed.
+        deadline = time.monotonic() + GRACE_SECONDS
+        while any(package.is_under_way() for package in running.values()) and time.monotonic() < deadline:
             time.sleep(0.1)
-        for pid in running:
-            try:
-                os.killpg(pid, signal.SIGKILL)
-            except OSError:
-                pass
-        print("check-packages: stopped; the packages under way were stopped too.", file=sys.stderr)
+        for package in running.values():
+            if package.is_under_way():
+                signal_group(package.process.pid, signal.SIGKILL)
+        print("check-packages: stopped; the packages under way were stopped too ({}).".format(ended_line(ended)),
+              file=sys.stderr)
+        if not asked_all:
+            print("check-packages: {}.".format(MAY_BE_LEFT), file=sys.stderr)
         return 128 + stopped.signum
 
     # Nothing is under way any more, so nobody needs the timer. It must be off before this script ends: Python, as it

@@ -7,12 +7,14 @@ Usage:
 
 Each case lays out made-up package folders in a temporary folder and runs Scripts/check-packages there, with a stand-in
 swift in front of the real one on the path. The stand-in builds and tests nothing: it does what each package's
-`behaviour` file tells it (pass, fail, be killed by a signal, print a warning, print noise, take a while) and records
-when it started and ended, in which build folder, and how many stand-ins were running then. So this covers what the
+`behaviour` file tells it (pass, fail, be killed by a signal, print a warning, print noise, take a while, never end) and
+records when it started and ended, in which build folder, and how many stand-ins were running then. Its tests run in a
+process of their own that leads a process group of its own, as those of the real one do. So this covers what the
 script itself does: the order of what it prints, that a package's lines are printed whole and marked with its name, the
 exit status (of a swift killed by a signal too) and the list of failures, how many packages are under way at once, that
-no two share a build folder, and the order they start in, whose list of the longest packages must name packages of this
-repository. Building and testing for real are covered by Scripts/check, which runs the script on every package.
+no two share a build folder, the order they start in, whose list of the longest packages must name packages of this
+repository, and that a run that is stopped leaves no process behind and asks about none but its own. Building and
+testing for real are covered by Scripts/check, which runs the script on every package.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
@@ -22,7 +24,9 @@ Uses only the Python 3 standard library.
 import glob
 import importlib.machinery
 import importlib.util
+import json
 import os
+import re
 import signal
 import stat
 import subprocess
@@ -50,14 +54,30 @@ build=pass test=pass pause=0 noise=0
 . "$folder/behaviour"
 touch "$STUB_RUNNING/$name"
 echo "start $name $phase $(basename "$lane") $(ls "$STUB_RUNNING" | wc -l | tr -d ' ') $$ ${jobs:-none}" >>"$STUB_LOG"
-for i in $(seq 1 "$noise"); do echo "$name $phase noise line $i"; done
-sleep "$pause"
-rm -f "$STUB_RUNNING/$name"
-echo "end $name $phase $(basename "$lane")" >>"$STUB_LOG"
+work() {
+    for i in $(seq 1 "$noise"); do echo "$name $phase noise line $i"; done
+    sleep "$pause"
+    rm -f "$STUB_RUNNING/$name"
+    echo "end $name $phase $(basename "$lane")" >>"$STUB_LOG"
+}
+# Never ends, and has a child that takes no notice of a signal that can be refused, as a process that a test starts may
+# not. Both end by themselves after ten minutes, should whoever is to end them fail.
+hang() {
+    echo "$name $phase waits for what never comes"
+    (trap '' INT TERM HUP; exec sleep 600) &
+    echo "$name $phase child $!" >>"$STUB_PROCESSES"
+    wait
+}
 if [ "$phase" = build ]; then
+    work
     echo "Build of $name"
+    if [ "$build" = hang ]; then echo "$name build swift $$" >>"$STUB_PROCESSES"; hang; fi
     [ "$build" = pass ]; exit $?
 fi
+# As the real one does: the tests run in a process of their own, which leads a process group of its own.
+set -m
+(
+work
 case "$test" in
     pass) echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."; exit 0 ;;
     skip) echo "➜ Test \"a check\" skipped: \"not on this Mac\""
@@ -72,7 +92,12 @@ case "$test" in
           echo "✘ Test run with 1 test in 1 suite failed after 0.001 seconds with 1 issue."; exit 1 ;;
     killed) echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."
             kill -KILL $$ ;;
+    hang) hang ;;
 esac
+) &
+echo "$name test swift $$" >>"$STUB_PROCESSES"
+echo "$name test process $!" >>"$STUB_PROCESSES"
+wait $!
 """
 
 failures = []
@@ -98,6 +123,7 @@ class Sandbox:
         self.running = os.path.join(folder, "running")
         os.makedirs(self.running)
         self.stub_log = os.path.join(folder, "stub.log")
+        self.stub_processes = os.path.join(folder, "processes.log")
         self.failures = os.path.join(folder, "failures.txt")
         self.logs = os.path.join(folder, "logs")
 
@@ -116,6 +142,7 @@ class Sandbox:
             "PATH": (self.bin + ":/usr/bin:/bin") if path is None else path,
             "HOME": self.folder,
             "STUB_LOG": self.stub_log,
+            "STUB_PROCESSES": self.stub_processes,
             "STUB_RUNNING": self.running,
         }
         if jobs_variable is not None:
@@ -135,6 +162,15 @@ class Sandbox:
                 return [line.split() for line in handle.read().splitlines()]
         except OSError:
             return []
+
+    def processes(self, name, phase):
+        """The processes a stand-in said it started, by what each is: "swift", "process" (the tests') and "child"."""
+        try:
+            with open(self.stub_processes, "r", encoding="utf-8") as handle:
+                lines = [line.split() for line in handle.read().splitlines()]
+        except OSError:
+            return {}
+        return {line[2]: int(line[3]) for line in lines if len(line) == 4 and line[:2] == [name, phase]}
 
     def failure_lines(self):
         try:
@@ -362,17 +398,26 @@ def case_order_by_times():
         expect("a run with a failure does not", code == 1 and line not in out, out)
 
 
-# Runs the script's main in this process, and then says what is left of its timer.
-TIMER_AFTER = r"""
-import importlib.machinery, importlib.util, signal, sys
+# Runs the script's main in this process with some of its values changed, given as JSON, and then says what is left of
+# its timer.
+DRIVER = r"""
+import importlib.machinery, importlib.util, json, signal, sys
 sys.dont_write_bytecode = True
 loader = importlib.machinery.SourceFileLoader("check_packages", sys.argv[1])
 module = importlib.util.module_from_spec(importlib.util.spec_from_loader("check_packages", loader))
 loader.exec_module(module)
-status = module.main(sys.argv[2:])
+for name, value in json.loads(sys.argv[2]).items():
+    assert hasattr(module, name), name
+    setattr(module, name, value)
+status = module.main(sys.argv[3:])
 print("timer left:", *signal.getitimer(signal.ITIMER_REAL))
 sys.exit(status)
 """
+
+
+def driven(command, values):
+    """The command of a sandbox, run through DRIVER with these of the script's values changed."""
+    return [command[0], "-c", DRIVER, command[1], json.dumps(values)] + command[2:]
 
 
 def case_timer():
@@ -383,8 +428,7 @@ def case_timer():
         with tempfile.TemporaryDirectory() as folder:
             box = Sandbox(folder)
             command, env = box.command([box.package("A", test=test)], path=path)
-            result = subprocess.run([command[0], "-c", TIMER_AFTER] + command[1:], cwd=folder, env=env,
-                                    capture_output=True, timeout=120)
+            result = subprocess.run(driven(command, {}), cwd=folder, env=env, capture_output=True, timeout=120)
             out = result.stdout.decode(errors="replace")
             expect("after a run {}, its timer is off".format(name),
                    result.returncode == wanted and out.splitlines()[-1:] == ["timer left: 0.0 0.0"],
@@ -443,6 +487,83 @@ def case_stopped(signum, name):
                not any(alive(pid) for pid in stand_ins),
                "still running: {}".format([pid for pid in stand_ins if alive(pid)]))
         expect("it says so ({})".format(name), b"stopped" in err, err.decode(errors="replace"))
+
+
+def none_left(numbers):
+    """Whether none of these processes, all started by this test's own packages, is left. The system takes note of the
+    end of one whose parent has gone a moment later, so this waits for that, ten seconds at the most."""
+    for _ in range(100):
+        if not any(alive(number) for number in numbers):
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def end_left(numbers):
+    """Ends what a failed case, or one that says something may be left, has left of its own packages' processes."""
+    for number in numbers:
+        try:
+            os.kill(number, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+def case_stopped_in_tests():
+    # The test process leads a process group of its own, which no signal to swift's group reaches.
+    for name, values in (("", {}), (" when the system cannot be asked", {"SYSTEM_LIBRARY": "/nonexistent"})):
+        with tempfile.TemporaryDirectory() as folder:
+            box = Sandbox(folder)
+            command, env = box.command([box.package("A", test="hang"), box.package("B", test="hang")], ["--jobs", "2"])
+            process = subprocess.Popen(driven(command, values), cwd=folder, env=env, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE)
+            for _ in range(600):
+                started = [box.processes(package, "test") for package in "AB"]
+                if all(len(each) == 3 for each in started):
+                    break
+                time.sleep(0.1)
+            process.send_signal(signal.SIGTERM)
+            out, err = process.communicate(timeout=60)
+            err = err.decode(errors="replace")
+            numbers = [number for each in started for number in each.values()]
+            expect("two test processes that never end were under way" + name, len(set(numbers)) == 6, str(started))
+            expect("SIGTERM stops the script" + name, process.returncode == 128 + signal.SIGTERM,
+                   "exit {}: {}".format(process.returncode, err))
+            if not values:
+                expect("a test process in a group of its own is stopped too, with what it started, whatever signals "
+                       "that refuses", none_left(numbers), str([number for number in numbers if alive(number)]))
+                expect("it says how many processes it ended", "(ended 6 processes)" in err, err)
+                expect("it does not say that some may be left", "may be left" not in err, err)
+            else:
+                swifts = [each["swift"] for each in started if "swift" in each]
+                expect("swift is stopped" + name, none_left(swifts), str(swifts))
+                expect("it says that some may be left" + name, "may be left" in err, err)
+            end_left(numbers)
+
+
+def case_only_its_own():
+    # The script may ask for the children of the swift it started, and of those, and for nothing else about any process.
+    with open(SCRIPT, "r", encoding="utf-8") as handle:
+        text = handle.read()
+    asked = set(re.findall(r"\bproc_\w+", text))
+    expect("the script asks the system for the children of one process, and has no other call about processes",
+           asked == {"proc_listchildpids"}, str(asked))
+    listing = re.findall(r"(?i)\bkern[._]proc\w*|\bkinfo_proc\b|\b(?:ps|top|pgrep|pkill|killall|lsof)\b", text)
+    expect("the script names nothing that lists the Mac's processes", not listing, str(listing))
+    asks = [line.strip() for line in text.splitlines() if "sysctl" in line]
+    expect("it asks sysctl for the swap in use alone", len(asks) == 1 and '"sysctl", "-n", "vm.swapusage"]' in asks[0],
+           str(asks))
+
+    module = script()
+    one, other = (subprocess.Popen(["/bin/sleep", "600"]) for _ in range(2))
+    try:
+        expect("a process that is not a child of the one it is asked for is not signaled",
+               not module.signal_child(one.pid, other.pid, signal.SIGKILL) and one.poll() is None, "it was signaled")
+        expect("one that is a child of it is", module.signal_child(one.pid, os.getpid(), signal.SIGKILL)
+               and one.wait(timeout=60) == -signal.SIGKILL, "it was not signaled")
+    finally:
+        for process in (one, other):
+            process.kill()
+            process.wait()
 
 
 def case_parent_gone():
@@ -505,6 +626,8 @@ def main():
     case_no_swift()
     case_stopped(signal.SIGTERM, "SIGTERM")
     case_stopped(signal.SIGHUP, "SIGHUP")
+    case_stopped_in_tests()
+    case_only_its_own()
     case_parent_gone()
     case_usage()
     if failures:
