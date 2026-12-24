@@ -5,23 +5,36 @@ import SightPresentation
 import SightUI
 import SwiftUI
 
-/// The General tab, joined to the choices and to what macOS says of opening at login.
+/// The General tab, joined to the choices, to what macOS says of opening at login, and to the updates.
 struct GeneralSettings: View {
     @Bindable var settings: AppSettings
     let loginItem: LoginItemModel
+    let updates: AppUpdates?
+    let now: @Sendable () -> Date
     let notices: Notices?
+    @Environment(\.sightFormatter) private var formatter
 
     var body: some View {
-        GeneralSettingsView(
-            loginItem: loginItem.row,
-            appearance: $settings.appearance,
-            notices: notices,
-            actions: GeneralSettingsActions(
-                setLoginItem: { [loginItem] isOn in Task { await loginItem.set(isOn) } },
-                openLoginItems: { [loginItem] in loginItem.openSystemSettings() }
+        // Again each minute, for the words about the last check.
+        TimedContent(now: now) { time in
+            GeneralSettingsView(
+                loginItem: loginItem.row,
+                appearance: $settings.appearance,
+                updates: updates?.model.updateSettings(now: time, formatter: formatter),
+                notices: notices,
+                actions: actions
             )
-        )
+        }
         .reads(loginItem)
+    }
+
+    private var actions: GeneralSettingsActions {
+        GeneralSettingsActions(
+            setLoginItem: { [loginItem] isOn in Task { await loginItem.set(isOn) } },
+            openLoginItems: { [loginItem] in loginItem.openSystemSettings() },
+            setAutomaticUpdates: { [updates] in updates?.handle(.turned(isAutomatic: $0)) },
+            pressUpdates: { [updates] in updates?.pressSettingsRow() }
+        )
     }
 }
 

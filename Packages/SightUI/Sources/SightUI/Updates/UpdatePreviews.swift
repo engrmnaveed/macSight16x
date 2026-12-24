@@ -24,10 +24,11 @@ import SwiftUI
             .background(SightColor.surface3)
         }
 
-        /// Glance on the sample day, with the line for a newer version at its foot.
+        /// Glance with the line for a newer version at its foot, on a day on which connections are only sampled, as in
+        /// the first release.
         static func glance(_ update: GlanceUpdate) -> some View {
             GlanceView(
-                .strip(GlanceSamples.calm), actors: GlanceActorsSamples.withApps, update: update,
+                .strip(GlanceSamples.calm), actors: GlanceActorsSamples.sampled, update: update,
                 heightLimit: .infinity,
                 actions: GlanceActions(
                     tiles: [], onSelectTile: { _ in }, onBack: {}, onToggle: { _ in }, onOpenWindow: { _ in },

@@ -15,13 +15,15 @@ struct GeneralSettingsFillTests {
         let rects = WindowCheck.rects(of: view, scheme: scheme)
         let pixels = try WindowCheck.pixels(of: view, scheme: scheme)
         expectFill(pixels, at: CGPoint(x: 2, y: 2), rgba(.surface0, scheme), "the window")
-        for name in ["startup.card", "appearance.card", "about.card"] {
+        for name in ["startup.card", "appearance.card", "updates.card", "about.card"] {
             let card = try #require(rects[name])
             expectFill(pixels, at: CGPoint(x: card.midX, y: card.minY), rgba(.line, scheme), "\(name)'s edge")
             expectFill(pixels, at: CGPoint(x: card.midX, y: card.minY + 3), rgba(.surface1, scheme), name)
         }
-        let licenses = try #require(rects["licenses"])
-        expectFill(pixels, at: CGPoint(x: 100, y: licenses.minY), rgba(.line, scheme), "the line between two rows")
+        for name in ["updates.version", "licenses"] {
+            let row = try #require(rects[name])
+            expectFill(pixels, at: CGPoint(x: 100, y: row.minY), rgba(.line, scheme), "the line over \(name)")
+        }
         // The mark's first cell is lit and the last of its first row is not.
         let mark = try #require(rects["source.mark"])
         expectFill(pixels, at: CGPoint(x: mark.minX + 3, y: mark.minY + 3), rgba(.cellOn, scheme), "a lit cell")
@@ -45,6 +47,9 @@ struct GeneralSettingsFillTests {
             Inked("appearance.row.name", .ink, on: .surface1),
             Inked("appearance.label.system", .ink2, on: .surface2),
             Inked("appearance.label.dark", .ink, on: .accentSoft),
+            Inked("updates.automatic.caption", .ink2, on: .surface1),
+            Inked("updates.version.name", .ink, on: .surface1),
+            Inked("updates.version.caption", .ink2, on: .surface1),
             Inked("source.caption", .ink2, on: .surface1),
             Inked("source.link", .ink, on: .surface1),
             Inked("licenses.caption", .ink2, on: .surface1),

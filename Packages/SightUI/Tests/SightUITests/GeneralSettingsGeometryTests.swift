@@ -22,13 +22,16 @@ struct GeneralSettingsGeometryTests {
         // Appearance: one row of 8, 34 and 8.
         expectRect(rects, "appearance.title", left: 28, top: 98, height: 14)
         expectRect(rects, "appearance.card", left: Self.left, top: 116, height: 50, right: Self.right)
+        // Updates: a row whose line takes two, 8, 18, 28 and 8, and one of 48.
+        expectRect(rects, "updates.title", left: 28, top: 182, height: 14)
+        expectRect(rects, "updates.card", left: Self.left, top: 200, height: 110, right: Self.right)
         // About: two rows of 48.
-        expectRect(rects, "about.title", left: 28, top: 182, height: 14)
-        expectRect(rects, "about.card", left: Self.left, top: 200, height: 96, right: Self.right)
+        expectRect(rects, "about.title", left: 28, top: 326, height: 14)
+        expectRect(rects, "about.card", left: Self.left, top: 344, height: 96, right: Self.right)
     }
 
     @Test func `the window is as high as the tab and no higher`() throws {
-        for (notices, height) in [(SettingsPreviewContent.notices, 316), (nil, 268)] {
+        for (notices, height) in [(SettingsPreviewContent.notices, 460), (nil, 412)] {
             let view = SettingsPreviewContent.general(notices: notices)
             let pixels = try WindowCheck.pixels(of: view, scheme: .light)
             #expect(pixels.width == 1360 && pixels.height == height * 2)
@@ -44,11 +47,20 @@ struct GeneralSettingsGeometryTests {
         expectRect(rects, "login.open", height: 28, right: right - 44 - 12)
         expectRect(rects, "appearance.row.name", left: left, height: 18)
         expectRect(rects, "appearance.control", top: 124, height: 34, right: right)
+        // The switch and the button for updates stand in the middle of their rows, as every control does.
+        expectRect(rects, "updates.automatic", left: Self.left, top: 200, height: 62, right: Self.right)
+        expectRect(rects, "updates.automatic.name", left: left, top: 208, height: 18)
+        expectRect(rects, "updates.automatic.caption", left: left, top: 226, height: 28)
+        expectRect(rects, "updates.switch", top: 221, width: 44, height: 20, right: right)
+        expectRect(rects, "updates.version", left: Self.left, top: 262, height: 48, right: Self.right)
+        expectRect(rects, "updates.version.name", left: left, top: 270, height: 18)
+        expectRect(rects, "updates.version.caption", left: left, top: 288, height: 14)
+        expectRect(rects, "updates.button", top: 272, height: 28, right: right)
         // The mark, and the words 12 after it.
-        expectRect(rects, "source.mark", left: left, top: 208, width: 32, height: 32)
+        expectRect(rects, "source.mark", left: left, top: 352, width: 32, height: 32)
         expectRect(rects, "source.name", left: left + 44, height: 18)
         expectRect(rects, "source.link", height: 18, right: right)
-        expectRect(rects, "licenses", left: Self.left, top: 248, height: 48, right: Self.right)
+        expectRect(rects, "licenses", left: Self.left, top: 392, height: 48, right: Self.right)
         expectRect(rects, "licenses.name", left: left, height: 18)
         expectRect(rects, "licenses.view", height: 28, right: right)
     }
@@ -61,6 +73,25 @@ struct GeneralSettingsGeometryTests {
             let end = SettingsPreviewContent.loginItem(line).offersLoginItems ? "login.open" : "login.switch"
             #expect((rects["login.caption"]?.maxX ?? .infinity) + 12 <= rects[end]?.minX ?? 0, "\(line)")
         }
+    }
+
+    /// A copy with no switch and no button has the one row, and its line goes on under its name.
+    @Test func `a copy that cannot be updated from inside has one row`() {
+        let rects = WindowCheck.rects(of: SettingsPreviewContent.general(updates: UpdateSamples.settingsFromSource))
+        expectRect(rects, "updates.card", left: Self.left, top: 200, height: 48, right: Self.right)
+        expectRect(rects, "updates.version.caption", left: 40, top: 226, height: 14)
+        for name in ["updates.automatic", "updates.switch", "updates.button"] {
+            #expect(rects[name] == nil, "\(name)")
+        }
+    }
+
+    /// No line of the version's row is cut: the longest goes on beside the button, on as many lines as it takes.
+    @Test func `the longest line about a newer version stands whole beside its button`() throws {
+        let rects = WindowCheck.rects(of: SettingsPreviewContent.general(updates: UpdateSamples.settingsNotSigned))
+        let line = try #require(rects["updates.version.caption"])
+        let button = try #require(rects["updates.button"])
+        #expect(line.maxX + 12 <= button.minX)
+        #expect(line.height >= 14 && line.height.truncatingRemainder(dividingBy: 14) == 0)
     }
 
     /// An image has an outline in place of the system's switch. It is as large as the switch is on the release that

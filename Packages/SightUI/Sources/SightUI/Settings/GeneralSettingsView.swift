@@ -7,36 +7,47 @@ import SwiftUI
 public struct GeneralSettingsActions {
     var setLoginItem: @MainActor (Bool) -> Void
     var openLoginItems: @MainActor () -> Void
+    var setAutomaticUpdates: @MainActor (Bool) -> Void
+    var pressUpdates: @MainActor () -> Void
 
-    /// Makes the actions: the switch for opening at login, and the button that opens System Settings.
+    /// Makes the actions: the switch for opening at login, the button that opens System Settings, the switch for
+    /// automatic checks, and the button of the row that says what is known of updates.
     public init(
         setLoginItem: @escaping @MainActor (Bool) -> Void,
-        openLoginItems: @escaping @MainActor () -> Void
+        openLoginItems: @escaping @MainActor () -> Void,
+        setAutomaticUpdates: @escaping @MainActor (Bool) -> Void,
+        pressUpdates: @escaping @MainActor () -> Void
     ) {
         self.setLoginItem = setLoginItem
         self.openLoginItems = openLoginItems
+        self.setAutomaticUpdates = setAutomaticUpdates
+        self.pressUpdates = pressUpdates
     }
 }
 
-/// The General tab of Settings (E1): opening at login, the windows' appearance, and what Sight is, with its source and
-/// its licenses. The card for updates comes with them (M6-02).
+/// The General tab of Settings (E1): opening at login, the windows' appearance, updates, and what Sight is, with its
+/// source and its licenses.
 public struct GeneralSettingsView: View {
     private let loginItem: LoginItemRow
     @Binding private var appearance: AppearanceChoice
+    private let updates: UpdateSettings?
     private let notices: Notices?
     private let actions: GeneralSettingsActions
 
     @State private var showsNotices = false
 
-    /// Makes the tab. With no notices, as in a build that lacks them, their row is not there.
+    /// Makes the tab. With no notices, as in a build that lacks them, their row is not there; with nothing about
+    /// updates, as in a copy whose own version can't be read, that card is not.
     public init(
         loginItem: LoginItemRow,
         appearance: Binding<AppearanceChoice>,
+        updates: UpdateSettings?,
         notices: Notices?,
         actions: GeneralSettingsActions
     ) {
         self.loginItem = loginItem
         _appearance = appearance
+        self.updates = updates
         self.notices = notices
         self.actions = actions
     }
@@ -53,6 +64,15 @@ public struct GeneralSettingsView: View {
             SettingsSection(title: SettingsText.appearance, probe: "appearance") {
                 SettingsRow(title: SettingsText.appearance, probe: "appearance.row") {
                     AppearanceControl(appearance: $appearance)
+                }
+            }
+            if let updates {
+                SettingsSection(title: SettingsText.updates, probe: "updates") {
+                    UpdateSettingsRows(
+                        updates: updates,
+                        setAutomatic: actions.setAutomaticUpdates,
+                        press: actions.pressUpdates
+                    )
                 }
             }
             SettingsSection(title: SettingsText.about, probe: "about") {

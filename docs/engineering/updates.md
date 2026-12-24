@@ -7,7 +7,8 @@ How Sight replaces itself with a newer release (M6-02). It uses Sparkle 2, a lib
 - The package `SightUpdates` holds the library, pinned to one release, and the app links it.
 - The settings that hold the library are in the app's `Info.plist`, and a check keeps them as they are (§3). The address of the list of versions and the update key have their places, which are empty.
 - The updater itself, behind the model that decides when it asks and what it does (§4, and [views.md](views.md) §19 for the model). Its tests run the library against a server on the same Mac.
-- **The app neither makes nor starts it yet.** So the app makes no request, reads no list of versions and offers no update. Joining the updater with the app, and what a person sees of it, come with the next parts of M6-02 and with M6-14.
+- The joins in the app: the update window, the card in Settings, the lines in both menus and in Glance, and what a quit does ([views.md](views.md) §19.4 to §19.8).
+- **No build has an address or a key yet**, so no copy can ask: the app makes no request, reads no list of versions and offers no update, and Settings says that the copy was built from source. The address and the key come together, in a change of their own. The switch on the last screen of the first run comes with M1-16.
 
 ## 2. The library
 
@@ -246,9 +247,11 @@ Where one newer release can be taken and one that is newer still can't, the firs
 
 An error of the library's is a fault by where the check or the update was when it came (`UpdateFault+Library`). The library's own words are never shown: they can hold an address, and were not written for this app. A list that was not signed, was signed with another key or was changed is told apart from one that did not come. A list that has not been signed for 20 days is read without its words (§3.2), which a test holds with a date in the past.
 
-### 4.5 When Sight is uninstalled during an update
+### 4.5 When Sight is uninstalled or quits during an update
 
 `AppUpdates.stopUpdates(within:)` ends everything about updates and says whether nothing is under way any more; `resumeUpdates()` lets them go on where Sight stays. Meanwhile no press begins anything.
+
+**A quit does the same**, and goes on whatever the answer is, after two seconds at most. It has to, since the library installs a version that is ready as the app quits, also one that the person has not answered. An update that is still being unpacked at the end of a quit is lost: the installer gives up when Sight is gone. The next check finds that version again. One that is being installed was waiting for the quit.
 
 | Where the update is | What is done |
 |---|---|
@@ -268,6 +271,8 @@ Nothing of it is saved. The library writes down a version to skip when a release
 
 - that an update is installed and Sight opens again;
 - that one that is given up when it is ready is not installed when Sight quits, and one that was found ready neither;
+- that a quit while an offer of a ready version stands installs nothing, and one while it unpacks leaves the old version whole;
+- that Sight quits for the installation while the licenses' sheet is open;
 - that an uninstall during each stage leaves no Sight behind;
 - that an account which may not replace the app is told so before anything is downloaded. `UpdatePlace` looks at the same things as the library, and the two are separate code: if the library finds an administrator is needed where `UpdatePlace` did not, macOS asks for a password.
 

@@ -39,13 +39,15 @@ struct WindowPresenceTests {
         #expect(Self.changes([.closed(.main)]) == [nil])
     }
 
-    /// Either window alone keeps Sight a regular app, whichever closes first.
-    @Test(arguments: [WindowPresence.Window.main, .settings])
-    func `with two windows open Sight stays a regular app until both are closed`(first: WindowPresence.Window) {
-        let second: WindowPresence.Window = first == .main ? .settings : .main
-        #expect(Self.changes([.opened(.main), .opened(.settings), .closed(first), .closed(second)]) == [
-            .regular, nil, nil, .accessory,
-        ])
+    /// Each window alone keeps Sight a regular app, whichever closes first.
+    @Test func `with two windows open Sight stays a regular app until both are closed`() {
+        for first in WindowPresence.Window.allCases {
+            for second in WindowPresence.Window.allCases where second != first {
+                #expect(Self.changes([.opened(first), .opened(second), .closed(first), .closed(second)]) == [
+                    .regular, nil, nil, .accessory,
+                ], "\(first), \(second)")
+            }
+        }
     }
 
     // MARK: The window in front
@@ -77,32 +79,34 @@ struct WindowPresenceTests {
 
     // MARK: Every run
 
-    /// Over every run of up to five events, the policy is regular exactly while some window is open, the window in
-    /// front is an open one, and an event reports a policy only when it changes it. The last event of each run is
-    /// looked at: every run before it is one of the runs too.
-    @Test func `over every run of events the policy follows the open windows`() throws {
-        var runs: [[Event]] = [[]]
-        for _ in 0 ..< 5 {
-            runs = runs.flatMap { run in Self.events.map { run + [$0] } }
-            for run in runs {
-                var presence = WindowPresence()
-                var open = Set<WindowPresence.Window>()
-                var policy = WindowPresence.Policy.accessory
-                for event in run.dropLast() {
-                    Self.follow(event, in: &open)
-                    policy = open.isEmpty ? .accessory : .regular
-                    _ = presence.handle(event)
-                }
-                let last = try #require(run.last)
-                Self.follow(last, in: &open)
+    /// After any run of events, however long, the policy is regular exactly while some window is open, the window in
+    /// front is an open one, and an event reports a policy only when it changes it. Every event is tried in each state
+    /// a run can lead to: what is true of the first state, and stays true with every event, is true after every run.
+    @Test func `over every run of events the policy follows the open windows`() {
+        var states = [WindowPresence()]
+        var next = 0
+        while next < states.count {
+            let before = states[next]
+            next += 1
+            for event in Self.events {
+                var after = before
+                var open = before.openWindows
+                Self.follow(event, in: &open)
                 let expected: WindowPresence.Policy = open.isEmpty ? .accessory : .regular
-                let change = presence.handle(last)
-                #expect(presence.openWindows == open, "\(run)")
-                #expect(presence.policy == expected, "\(run)")
-                #expect(presence.front.map(open.contains) ?? open.isEmpty, "\(run)")
-                #expect(change == (expected == policy ? nil : expected), "\(run)")
+                let change = after.handle(event)
+                #expect(after.openWindows == open, "\(event) after \(before)")
+                #expect(after.policy == expected, "\(event) after \(before)")
+                #expect(after.front.map(open.contains) ?? open.isEmpty, "\(event) after \(before)")
+                #expect(change == (expected == before.policy ? nil : expected), "\(event) after \(before)")
+                if !states.contains(after) {
+                    states.append(after)
+                }
             }
         }
+        // The walk went everywhere: any of the windows, in any order.
+        let windows = WindowPresence.Window.allCases.count
+        let orders = (0 ... windows).map { open in (0 ..< open).reduce(1) { $0 * (windows - $1) } }
+        #expect(states.count == orders.reduce(0, +))
     }
 
     private static func follow(_ event: Event, in open: inout Set<WindowPresence.Window>) {

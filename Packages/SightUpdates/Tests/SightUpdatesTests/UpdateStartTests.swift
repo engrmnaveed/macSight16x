@@ -40,7 +40,11 @@ struct UpdateStartTests {
         for other in ["SPUStandardUpdaterController", "SPUStandardUserDriver", "SUUpdater"] {
             #expect(files(with: other).isEmpty)
         }
-        // The app hands it to `AppUpdates` and has no other use for it.
-        #expect(files(with: "SparkleUpdater(").count <= 1)
+        // The app has one line that makes the updater, and that line gives it to `AppUpdates` and to nothing else.
+        let app = try #require(sources.first { $0.name == "AppUpdates+App.swift" })
+        #expect(files(with: "SparkleUpdater(") == [app.name])
+        #expect(files(with: "import SightUpdates") == [app.name])
+        #expect(app.text.components(separatedBy: "SparkleUpdater").count == 2)
+        #expect(app.text.contains("            makeService: { SparkleUpdater(storage: UserDefaults.standard) }\n"))
     }
 }

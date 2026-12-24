@@ -11,8 +11,8 @@ import SightVitals
 ///
 /// The main window never opens at launch (copy guide E1: "No window opens."). It opens from Glance ("Open 16x Sight" on
 /// the strip, "Open System" in a dropdown), from the item's menu, and by the app being opened again while it runs and
-/// none of its windows is open. The hold prompt comes by itself, and for now only in demo mode, where a launch argument
-/// asks for it (`--demo-hold`).
+/// none of its windows is open. The Settings window and the update window open by a press alone. The hold prompt comes
+/// by itself, and for now only in demo mode, where a launch argument asks for it (`--demo-hold`).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// How long quitting waits for the sampler to stop and the history store to close.
@@ -27,11 +27,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var glance: GlanceController?
     private var mainWindow: MainWindowController?
     private var settingsWindow: SettingsWindowController?
+    private var updateWindow: UpdateWindowController?
     private var appearance: AppAppearance?
     private var holdPrompt: HoldPromptController?
 
     /// The main window's state while the window is open, which the View menu's depth items read (`DepthCommands`).
     let windowHandle = MainWindowHandle()
+
+    /// The updates of this run, which the app menu's line reads (`UpdateCommands`).
+    let updatesHandle = UpdatesHandle()
 
     /// The sample day and its providers when the app was started in demo mode, otherwise `nil`. Screens read
     /// connections, processes and vitals from here; outside demo mode connections and processes have no provider yet
@@ -70,7 +74,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         glance.onOpenWindow = { [weak mainWindow] in mainWindow?.show($0) }
         controller.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
         self.mainWindow = mainWindow
-        settingsWindow = Self.settingsWindow(shared, from: controller)
+        let updates = makeUpdates(wiring, windows: shared.windows)
+        glance.updates = updates
+        controller.updates = updates
+        settingsWindow = Self.settingsWindow(shared, updates, wiring, from: controller)
         let holdPrompt = DemoMode.showsHold(in: arguments) ? Self.holdPrompt(day, under: controller) : nil
         holdPrompt?.onStanding = { [weak glance] in glance?.holdPromptStands(at: $0) }
         workspaceWatch = WorkspaceWatch(
@@ -93,6 +100,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.holdPrompt = holdPrompt
         wiring.start()
         feed.start(following: shared.settings)
+        // Last, once everything that shows them is in place. It starts the updater only where the person was told what
+        // a check sends (views.md §19.1).
+        updates?.handle(.launched)
+    }
+
+    /// Updates (M6-02), with their window. What they ask of the app is done here: they open and close that window, open
+    /// the page for downloads, and have the answer to "Check now" said.
+    private func makeUpdates(_ wiring: VitalsWiring, windows: OpenWindows) -> AppUpdates? {
+        let updates = AppUpdates.ofTheApp(isDemo: wiring.isDemo, now: wiring.now, acts: AppUpdates.Acts(
+            showWindow: { [weak self] in self?.updateWindow?.show() },
+            closeWindow: { [weak self] in self?.updateWindow?.close() },
+            openDownloadPage: { AppUpdates.openDownloadPage() },
+            sayAnswer: { [weak self] in self?.settingsWindow?.sayUpdates() }
+        ))
+        updateWindow = updates.map { UpdateWindowController(updates: $0, now: wiring.now, windows: windows) }
+        updatesHandle.updates = updates
+        return updates
     }
 
     /// The sample day, when the launch arguments ask for demo mode. It is played to 10:02 before anything subscribes,
@@ -183,10 +207,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Settings, which the item's menu opens. The app menu opens the same one (`showSettings()`).
-    private static func settingsWindow(_ shared: WindowsShare, from item: StatusItemController)
-        -> SettingsWindowController
-    {
-        let settingsWindow = SettingsWindowController(shared)
+    private static func settingsWindow(
+        _ shared: WindowsShare, _ updates: AppUpdates?, _ wiring: VitalsWiring, from item: StatusItemController
+    ) -> SettingsWindowController {
+        let settingsWindow = SettingsWindowController(shared, updates: updates, now: wiring.now)
         item.onOpenSettings = { [weak settingsWindow] in settingsWindow?.show() }
         return settingsWindow
     }
@@ -202,6 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
         switch mainWindow?.windows.front {
         case .settings: settingsWindow?.show()
+        case .update: updateWindow?.show()
         case .main, nil: mainWindow?.show()
         }
         return false
@@ -212,14 +237,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
-    /// Stops feeding the meter, stops the sampler and closes the store, then lets the app quit: at once when they
-    /// have ended, or after `stopLimit` if one of them does not return.
+    /// Stops feeding the meter, ends what is under way about updates, stops the sampler and closes the store, then lets
+    /// the app quit: at once when they have ended, or after `stopLimit` if one of them does not return.
+    ///
+    /// Without the end of updates, a version that is ready would be installed as Sight quits, also one that the person
+    /// has not answered yet. One that is being installed needs this quit, and goes on.
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
         guard let wiring else { return .terminateNow }
         self.wiring = nil
         feed?.stop()
         Task {
+            async let updatesEnd = updatesHandle.updates?.stopUpdates(within: Self.stopLimit)
             await wiring.stop(within: Self.stopLimit)
+            _ = await updatesEnd
             NSApplication.shared.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

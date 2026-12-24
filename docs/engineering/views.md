@@ -3924,7 +3924,7 @@ Whoever makes a feed that is told has to call it at each opening, or each openin
 
 ## 17. Settings (M1-15)
 
-E1 and E2 as release 1.0 has them, from the lead's rulings on M1-15's plan (24 December 2026). **What stands:** the window with its General and Menu bar tabs, both ways into it, the appearance, the row for opening at login, and the meter's rows and rate.
+E1 and E2 as release 1.0 has them, from the lead's rulings on M1-15's plan (24 December 2026). **What stands:** the window with its General and Menu bar tabs, both ways into it, the appearance, the row for opening at login, the card for updates (§19.7), and the meter's rows and rate.
 
 ### 17.1 Where a choice is kept
 
@@ -3979,7 +3979,7 @@ The first run (M1-16) shows the login row too, and any window counts among Sight
 | `LoginItemModel` | The shared one, so two windows never say two things. In the app's SwiftUI join, `.reads(loginItem)` on the screen that shows the row reads when it appears and each time Sight becomes active; the row is `loginItem.row`, and the switch calls `set(_:)` |
 | `LoginItemSettingRow` (`SightUI`) | The row itself, with its line, its button and its switch |
 | `OpenWindows` (`SightPresentation`) | The one count of open windows. A window adds a case to `WindowPresence.Window`, and its controller says `opened(_:)` each time it shows it, `cameForward(_:)` as it becomes the key window and `closed(_:)` as it closes. Closing one never puts Sight back in the menu bar while another is open. What the app opened again brings forward is a `switch` over the windows in `AppDelegate`, so the compiler asks for the new one there |
-| `SightWindow` (`App/`) | The class of a titled window: Command-W closes it, Escape does nothing (§17.4), and macOS never brings it back by itself |
+| `SightWindow` (`App/`) | The class of a titled window: Command-W closes it, Escape does nothing (§17.4), macOS never brings it back by itself, and a sheet over it never keeps Sight from quitting |
 | `AppPlace.lasts` (`App/`) | Whether Sight runs from a place that is still there at the next login |
 
 ### 17.4 The window
@@ -3987,6 +3987,7 @@ The first run (M1-16) shows the login row too, and any window counts among Sight
 `SettingsWindowController` (`App/`) owns one titled window with AppKit's toolbar tabs (`NSTabViewController`, `NSWindow.ToolbarStyle.preference`). Each tab is a SwiftUI view in a hosting controller. SwiftUI's `Settings` scene is not used: only an action that SwiftUI gives to its own views opens it, and one of the two ways in is the menu bar item's menu, which is AppKit's.
 
 - **Two ways in:** "Settings…" in the item's menu, above Quit, with Command-comma beside it; and the same in the app menu, which is there while a window of Sight's is open. Each makes Sight the active app and brings the window to the front, making it if it is closed. There is never a second one.
+- **A sheet over the window doesn't keep Sight from quitting** (`SightWindow`). AppKit's own does, so a logout would stop at the notices, and an update that is being installed would wait for a quit that never comes. None of Sight's sheets holds anything that could be lost.
 - **The app opened again while it runs,** as with its Dock icon, brings forward the window of Sight's that was in front last (`WindowPresence.front`). It opens the main window only when none is open, so with Settings alone open it is Settings that comes.
 - **Tabs.** General, Menu bar, Privacy and data, and Advanced are 1.0's. A tab exists only once it has a row, so none opens empty (`SettingsTab`). The window takes the open tab's size and its name, and has no minimize button and no resizing.
 - **It saves nothing:** not its place, not the open tab, not a state of macOS's. It opens in the middle of the screen on its first tab, so nothing of it can come back after an uninstall has cleared the settings.
@@ -3998,7 +3999,7 @@ The first run (M1-16) shows the login row too, and any window counts among Sight
 
 ### 17.5 The General tab
 
-`GeneralSettingsView` (`SightUI`): E1 without its card for updates, which comes with them (M6-02). Its sizes are `SettingsLayout`'s, from the frame's `.setwin`, `.setbody` and `.setrow`.
+`GeneralSettingsView` (`SightUI`): E1. Its card for updates is in §19.7. Its sizes are `SettingsLayout`'s, from the frame's `.setwin`, `.setbody` and `.setrow`.
 
 | The frame | Sight | Why |
 |---|---|---|
@@ -4011,7 +4012,7 @@ The first run (M1-16) shows the login row too, and any window counts among Sight
 
 - **What VoiceOver reads.** A section's title is a heading. A row's name and the line under it are one element, read before the row's controls. A row with no line leaves its name to its control, so it is not read twice.
 - **The system's controls in an image.** `ImageRenderer` cannot draw a control of AppKit's: it puts a warning sign in its place. So `\.drawsSystemControls` is false under `FixedRendering` (§5.2), and an outline of the switch's size stands there, neither on nor off. A test holds that the outline and the switch have one size, and another reads the real switch, on, off and unusable, from the accessibility tree.
-- **Pictures:** the tab, at the frame's width, and with Increase Contrast; the login row with each of its lines; and the notices.
+- **Pictures:** the tab, at the frame's width, and with Increase Contrast; the login row with each of its lines; the card for updates in its shapes; and the notices.
 
 “Licenses”, “Sight's own, and those of the software and data in it.”, “View licenses” and “Done” are proposals for the copy guide. The other words are E1's.
 
@@ -4074,7 +4075,7 @@ Every copy of Sight carries two files in `Contents/Resources`, the repository's 
 - With VoiceOver on, a change that macOS refuses is said, and Tab to the switch says its line.
 - The Dock icon with only Settings open brings Settings forward and opens nothing; with both windows open, the one that was in front stays there.
 - With Increase Contrast on, Light and then Dark are chosen and the windows follow.
-- With the notices' sheet open, Quit and a logout go through, once a build carries the files. AppKit can keep an app from quitting while a sheet is up.
+- With the notices' sheet open, Quit and a logout go through, once a build carries the files. AppKit keeps an app from quitting while a sheet is up unless the sheet says otherwise; whether SwiftUI's sheet goes through the place where Sight says it, no test of a hidden window can show.
 - The switches are `accent` in the light appearance too. A test's window is never the active one, where the system draws them gray.
 - Each appearance changes Glance and the hold prompt at once too, and leaves the meter to the menu bar.
 - VoiceOver says the window's name and the tab's, and reads the rows in their order.
@@ -4154,7 +4155,7 @@ Sight looks at connections from its first start, before anybody has read the thi
 
 ## 19. Updates (M6-02)
 
-What Sight says about its own updates and when it does something about them. It is built in pieces, each of which adds here what it built. §19.1 to §19.3 are the model and the words: they hold no update library, no window and no network call. The updater behind the model is in [updates.md](updates.md) §4. §19.4 to §19.6 are the views: the update window and Glance's line. Nothing in the app shows them yet, and the switch and the row in Settings and the menus' lines come with that.
+What Sight says about its own updates and when it does something about them. It is built in pieces, each of which adds here what it built. §19.1 to §19.3 are the model and the words: they hold no update library, no window and no network call. The updater behind the model is in [updates.md](updates.md) §4. §19.4 to §19.7 are the views: the update window, Glance's line and the card in Settings. §19.8 joins them in the app. Still to come: the switch on the last screen of the first run (M1-16), the end of updates before Sight removes itself (M6-03), and the address and the key that let a release build ask at all.
 
 ### 19.1 When the updater starts, and what a press does
 
@@ -4178,11 +4179,13 @@ Never by a clock. The menus' line and Glance's have no such sentence beside them
 
 **An update that nobody agreed to is never installed.** Closing the window stops a download. Where the updater finished it in that moment, the model gives the ready update up (`abandon`), since one that is only put off would be installed when Sight quits. Once it unpacks, closing only closes the window: it was agreed to and is over in a moment.
 
-**One that was made ready in an earlier run is found again**, for example when Sight was ended while it installed (`UpdateOffer.isReady`). The person is asked as about any other. A yes installs it, with nothing to download, and a no gives it up. **Quitting Sight while it asks is no answer**, and the library then installs it. So the app has to end updates before it quits (`stopped`), except while an update is being installed.
+**One that was made ready in an earlier run is found again**, for example when Sight was ended while it installed (`UpdateOffer.isReady`). The person is asked as about any other. A yes installs it, with nothing to download, and a no gives it up. **Quitting Sight while it asks is no answer**, and the library would then install it. So the app ends updates before it quits (`stopped`, §19.8). An update that is being installed is past that: it waits for the quit.
 
 **Before Sight removes itself, everything about updates ends** (`stopped`). Each stage ends in its own way ([updates.md](updates.md) §4.5), the window closes, and no press begins anything. The updater is let go once nothing is under way (`stop`). If Sight stays after all, `resumed` starts it again where it ran before, or where the person turned the switch on meanwhile. An update that is being installed can't be ended: then `stopped` changes nothing.
 
-**A press waits its turn.** One made while a check is under way waits for that check's answer. One made between an answer and the updater's word that it is done waits for that word (`isWaiting`), since the library drops a check it is asked for too early. Closing the update window in that moment takes the question back, also one that was asked in Settings: the row then shows the last answer again.
+**A press waits its turn.** One made while a check is under way waits for that check's answer. One made between an answer and the updater's word that it is done waits for that word (`isWaiting`), since the library drops a check it is asked for too early. Closing the update window in that moment takes back a question of the window's own, and not one that was asked in Settings.
+
+**What became of "Check now" is said** (`sayAnswer`). In Settings only the words beside the button change, and nothing moves VoiceOver to them. So the last step of an answer that the person waits for there has it said, once. A daily check says nothing, and neither does an answer that the update window shows, since VoiceOver goes to its headline.
 
 **"Last checked" is our own record** (`UpdateAnswer`): when the list of versions last answered, and the newest release that could be had. The library's own date is set when a check begins, so also for one that got no answer. The record names a release and not "newer" or "not newer", so it stays true when another version of Sight reads it. A newer release that this copy could not take stands beside it (`UpdateOutOfReach`), and never in its place, so nothing offers it: with what stood in the way (`UpdateObstacle`), and which release and which macOS asked. **That is compared with this Mac when it is shown**, since by the next run the person may have updated macOS or Sight. What still stands in the way is said; where it no longer does, only the date of the check is, until the next check. `UpdateAnswerStore` keeps the record beside the settings of §17.1, under `Updates.answer`. Anything else that stands there reads as no answer.
 
@@ -4234,16 +4237,18 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 | On the help page alone, right after it | It also sees when a check came, and can tell roughly which version of macOS you have. | proposal |
 | E5, "What leaves this Mac" | App update checks | guide |
 | Its text | Sight's version, to {host}. The server also sees your internet address, as any server does. | proposal, in place of the guide's "The app's version number, to the project's update address." |
-| E1, the row | Version 1.0.0. Up to date. Last checked today at 09:02. | guide, with the version in the line |
-| | Version 1.0.0. Last checked Mar 10 at 09:56. (the answer is more than two days old, or from the future) | proposal |
-| | Version 1.0.0. Not checked yet. | proposal |
-| | Version 1.0.0. Checking… | proposal |
-| | Version 1.0.0. Version 1.0.1 is available. | proposal |
-| | Version 1.0.0. Version 1.0.1 is available. The list of versions didn't carry Sight's signature, so it wasn't used. (the last check, with the version known from one before it) | proposal |
-| | Version 1.0.0. Version 1.0.1 needs macOS 27 or later. Last checked today at 09:02. | proposal |
-| | Version 1.0.0. Couldn't check. Last checked yesterday at 09:02. | proposal |
-| | Version 1.0.0. Couldn't check. Version 1.0.1 needs macOS 27 or later. Last checked yesterday at 09:02. (the last check, with the version known from one before it) | proposal |
-| | Version 1.0.0. This copy was built from source. It doesn't check for updates. | proposal |
+| E1, the section's title | Updates | the frame |
+| E1, the row's name | Version 1.0.0 | the frame |
+| The line under it | Up to date. Last checked today at 09:02. | guide |
+| | Last checked Mar 10 at 09:56. (the answer is more than two days old, or from the future) | proposal |
+| | Not checked yet. | proposal |
+| | Checking… | proposal |
+| | Version 1.0.1 is available. | proposal |
+| | Version 1.0.1 is available. The list of versions didn't carry Sight's signature, so it wasn't used. (the last check, with the version known from one before it) | proposal |
+| | Version 1.0.1 needs macOS 27 or later. Last checked today at 09:02. | proposal |
+| | Couldn't check. Last checked yesterday at 09:02. | proposal |
+| | Couldn't check. Version 1.0.1 needs macOS 27 or later. Last checked yesterday at 09:02. (the last check, with the version known from one before it) | proposal |
+| | This copy was built from source. It doesn't check for updates. | proposal |
 | E1, the first run, the login switch | Move Sight to Applications first. | proposal |
 | Beside the row | Check now | guide |
 | | Update… | proposal |
@@ -4291,10 +4296,10 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 |---|---|---|
 | The update window | `windowPage(now:formatter:)`, `nil` while it is closed | `UpdateWindowView` |
 | Glance's line | `glanceUpdate`, `nil` while no newer version is known | `GlanceView(update:)` |
-| The row in Settings, and its switch | `settingsRow(now:formatter:)`, `hasSwitch`, `isAutomatic`, `isSwitchEnabled` | comes with Settings' card |
+| The card in Settings | `updateSettings(now:formatter:)` | `UpdateSettingsRows`, in `GeneralSettingsView(updates:)` |
 | The menus' line | `menuLine` | the menus |
 
-**The row's and the window's words depend on the time**: "today" becomes "yesterday", and "Up to date." ends after two days. Nothing in the model says when. So whoever shows them makes them again each minute while they are on screen, with the time of that moment.
+**The card's and the window's words depend on the time**: "today" becomes "yesterday", and "Up to date." ends after two days. Nothing in the model says when. So both stand in a `TimedContent` (`SightUI`), which makes its content again with each full minute, and at one more moment where one is named. The window names the one at which an offer's button begins to be taken (`armsAt`). It is our own and not SwiftUI's `TimelineView`, since that one stands still in a window that is not on the screen, where no test could hold what a moment changes.
 
 **A button is main, closing or another.** The first of the model's buttons that goes on is the main one. "Not now", "Cancel" and "Close" do what closing the window does, so whichever of them is there is the closing one.
 
@@ -4310,7 +4315,7 @@ No frame draws it. It is our own and not the update library's, so that it says o
 - **No mark, no symbol and no status color.** With the app's icon beside a sentence and two buttons it would look like a macOS alert.
 - **The buttons**: the main one last, filled; the closing one beside it; another, such as "Open the download page", at the other side.
 - **Return presses the main button and Escape the closing one.** While neither is there, neither key does anything in the view. Unlike the hold prompt, this window opens only because the person asked for it.
-- **An offer's Return waits half a second** (§19.1). The button looks the same meanwhile, so nothing flashes. What the window itself has to do comes with it: say when the offer came before the person, make the page again half a second later, and press no button with a key that repeats because it is held.
+- **An offer's Return waits half a second** (§19.1). The button looks the same meanwhile, so nothing flashes. The window's own part of it is in §19.8.
 - **VoiceOver goes to the headline as the window opens and at each new one.** A press of "Update…" ends in "Checking for a newer version…", and the answer takes "Cancel" away: without this nothing would say what came of it. The view of the words is another view for another headline (`.id`). The amount of a download changes under the same headline, so it doesn't call the focus back. The bar is hidden, since the line above it says the same.
 - **VoiceOver reads the notes as one element**, "Release notes", with all of them as its value. They came over the network: read line by line after a heading, a note that asks for a password would sound like the sentence of Sight's that follows it. On the screen the card's edge sets them apart.
 
@@ -4320,14 +4325,74 @@ No frame draws it. It is our own and not the update library's, so that it says o
 
 - `caption` in `ink-2` on `surface-0`, with a quiet button. No status color and no glyph: an update doesn't need the person.
 - **The button says its line too** (its hint for VoiceOver): the Tab key leads to the button alone, and "Update…" doesn't say what.
-- **Where the button could do nothing the line is its words alone**, in demo mode and while Sight is about to be removed. Nothing in Glance is ever disabled (§6.11).
+- **Where the button could do nothing the line is its words alone**, while Sight is about to be removed. Nothing in Glance is ever disabled (§6.11).
+- **Demo mode has no such line.** Its sample is E1's, "Up to date.", and Glance says the same thing as Settings.
+- Its picture is of a day on which connections are only sampled, as they are in the first release.
 
-**Tests.** `SightExplain`: `UpdateReleaseTests`, `UpdateMacOSTests` and `UpdateNotesTests` (shapes from a file or the network), `UpdateTextTests` (every line, word for word, and the words no line may have). `SightPresentation`: `UpdateModelTests`, `UpdateOfferTests` and `UpdateOutOfReachTests` (the runs a person meets), `UpdateLinesTests` and `UpdateWindowContentTests` (what each place says and offers, against the guide's rows), and `UpdateModelOrderTests`, which goes through every state the model can come to. It does so twice: joined with a made-up updater that takes only what the table above says and offers a person only what is on the screen (`UpdateWorld`), and with any event at any time. In each state of the first kind it also compares the window with the row in Settings, on that day and once the answer is old. No rule above is held by an example alone. `UpdateStopTests` has the uninstall's table stage by stage, and `AppUpdatesTests` what joins the model with an updater. `UpdatePageTests` holds the pictures' words to those of the model. The library's own tests are in [updates.md](updates.md) §4.6.
+### 19.7 The card in Settings
 
-`SightUI`: `UpdateWindowGeometryTests` (every number above), `UpdateWindowFillTests` (light, dark, Increase Contrast), `UpdateWindowAccessibilityTests` (what is read, in order; what each button, Return and Escape do; what is left when the headline changes), `GlanceUpdateTests`, `UpdateSourceTests` and `UpdateReferenceTests`: six pictures in light and dark. A picture draws nothing of a card that scrolls, so many notes are held by their numbers alone.
+"Updates" stands between "Appearance" and "About" in the General tab, as E1 draws it: the switch with what a check sends under its name, and the version that runs with what is known of a newer one.
 
-**Verify**, with a person at a Mac, once the app shows them:
+| The frame | Sight | Why |
+|---|---|---|
+| "A check sends the app's version number and nothing else." | The sentence of §19.2, on two lines, so the row is 62 high | The server sees more than the version |
+| One button, "Check now" | "Update…" once a newer version is known, and "Open the download page" where this account can't replace Sight | The row says what is known, and its button is what helps then |
+| Nothing for a copy that can't be updated | No switch and no button, and the line says why | A switch that does nothing is not shown |
 
+- **"Check now" stays as it is while a check is under way**, and a press asks nothing twice. A button that is disabled loses the keyboard's focus and doesn't get it back (§17.2).
+- **What came of it is said** (`sayAnswer`, §19.1), in the row's own words and only while the window is open. "Checking…" is not said: a check is short.
+- **The switch and the button each say their row's line** (their hints for VoiceOver): the Tab key leads to them alone.
+- **In demo mode neither can be used.** The switch shows what a new copy has, which is on.
+- **The switch keeps no choice of Sight's own.** The updater stores it (`setAutomatic`), and the model says where it stands.
+
+### 19.8 In the app
+
+`AppDelegate` makes one `AppUpdates` for the run (`App/AppUpdates+App.swift`, the one file of the app that knows the updater) and hands it to whoever shows something. It tells it of the launch last, once all of them stand. An app whose own version can't be read has none, and shows nothing about updates.
+
+| Where | What it does |
+|---|---|
+| `UpdateWindowController`, `UpdateWindow` | The window: one, titled, in the middle of the screen, not resizable, saved nowhere. It counts among Sight's windows (§17.3), and what the app opened again brings forward can be this one |
+| `GeneralSettings`, `SettingsWindowController` | The card. The controller says what came of "Check now" |
+| `StatusItemController`, `UpdateCommands` | The line in the menu bar item's menu, between "Settings…" and Quit, whose words are read as the menu opens; and the one in the app's menu, under "About" |
+| `GlanceController` | Glance's line. Its button closes Glance and opens the window |
+
+**The window tells the model when an offer came before the person** (§19.1): once it has drawn a new one (`isOfferNew`), and each time it becomes the key window. Its page is made again at `armsAt`, and Return works from then on.
+
+**A key that is held down presses nothing in the update window.** AppKit sends such a key again and again, so a Return that was meant for "Try again", or for a button in Settings, would go on to answer the offer that comes in its place. The window drops every key that repeats, but those that scroll or move the focus: the arrows, Page Up and Page Down, Home and End, and Tab.
+
+**The window is as high as its words, and its top edge stays** as they change. It is measured before it is placed, since a content that was never laid out has no size, and the window would open off the middle.
+
+**However it is closed, the model hears the same thing** (`closedWindow`): from the press of "Not now" or Escape, and from the window itself as it closes, so also for the red button and Command-W. Told twice, the second changes nothing.
+
+**A quit ends updates first** (`applicationShouldTerminate`, [updates.md](updates.md) §4.5).
+
+**For the first run (M1-16):**
+
+- the app was started with the first run left before: `isTold: true` in `AppUpdates.ofTheApp`, which says `false` until then;
+- the person leaves the last screen: `updates.handle(.told(isAutomatic:))` with the state of the switch there. The switch keeps its state itself, begins at `model.isAutomatic`, can be used where `isSwitchEnabled` says so, and sends nothing before the screen is left;
+- its sentence is `UpdateText.whatACheckSends`.
+
+**For the uninstall (M6-03):** `stopUpdates(within:)` and `resumeUpdates()`. **The page for downloads** is `SightProduct.downloadPage`.
+
+### 19.9 What is tried, and what is not
+
+**Tests.** `SightExplain`: `UpdateReleaseTests`, `UpdateMacOSTests` and `UpdateNotesTests` (shapes from a file or the network), `UpdateTextTests` (every line, word for word, and the words no line may have). `SightPresentation`: `UpdateModelTests`, `UpdateOfferTests` and `UpdateOutOfReachTests` (the runs a person meets), `UpdateLinesTests` and `UpdateWindowContentTests` (what each place says and offers, against the guide's rows), and `UpdateModelOrderTests`, which goes through every state the model can come to. It does so twice: joined with a made-up updater that takes only what the table of §19.1 says and offers a person only what is on the screen (`UpdateWorld`), and with any event at any time. In each state of the first kind it also compares the window with the row in Settings, on that day and once the answer is old. No rule above is held by an example alone. `UpdateStopTests` has the uninstall's table stage by stage, and `AppUpdatesTests` what joins the model with an updater. `UpdateSaidAnswerTests` has when VoiceOver says an answer. `UpdatePageTests` holds the pictures' words to those of the model. The library's own tests are in [updates.md](updates.md) §4.6.
+
+**The app's own part is read, not run**: no package's test can make the app's windows, so `UpdateWindowSourceTests` and `SettingsWindowSourceTests` (`SightPresentation`) read the app's sources for what §19.8 says: who makes the updates and what they are given, each act, each line, the held key, the offer that came before the person, and the quit.
+
+`SightUI`: `TimedContentTests` (what a minute and a named moment change), `GeneralSettingsGeometryTests` and `GeneralSettingsAccessibilityTests` (the card), `UpdateWindowGeometryTests` (every number of §19.5), `UpdateWindowFillTests` (light, dark, Increase Contrast), `UpdateWindowAccessibilityTests` (what is read, in order; what each button, Return and Escape do; what is left when the headline changes), `GlanceUpdateTests`, `UpdateSourceTests` and `UpdateReferenceTests`: six pictures in light and dark. A picture draws nothing of a card that scrolls, so many notes are held by their numbers alone.
+
+**Verify**, with a person at a Mac. In any build:
+
+- General in Settings has the card, and a copy built from source says so there, with no switch, no button, and no line in the menus or in Glance.
+- In demo mode the card says "Up to date.", neither the switch nor "Check now" can be used, the menus' line is gray, and Glance has no line.
+
+With a build that has an address and a key:
+
+- "Check now" keeps the keyboard's focus while it checks, and VoiceOver says the answer once.
+- The line in the menu bar item's menu and the one under "About" say the same, and each opens the window; so does Glance's, which closes Glance.
+- The window opens in the middle of the screen, and as its words change its top edge stays and it never jumps.
+- With only the update window open, the Dock icon brings it forward.
 - VoiceOver says the headline as the window opens and at each answer, also when nothing but a button was read before.
 - It reads all of forty notes under "Release notes", and a person can stop it and go on to the sentence after them.
 - With forty notes the card scrolls by the trackpad and by the keyboard, and the half line at its foot shows that there is more.
