@@ -428,10 +428,12 @@ class App:
 
 
 def wrong_info(app, source):
+    # As text, which is how Xcode writes it. In Apple's other form a key can stand twice, and macOS takes the first of the
+    # two where Python takes the last. In the text both take the last.
     try:
-        info = plistlib.loads(app.data("Contents/Info.plist"))
+        info = plistlib.loads(app.data("Contents/Info.plist"), fmt=plistlib.FMT_XML)
     except (OSError, *UNREADABLE):
-        return ["there is no Info.plist, or it cannot be read"]
+        return ["there is no Info.plist, or it cannot be read as the text (XML) that Xcode writes"]
     if not isinstance(info, dict):
         return ["Info.plist is not a list of settings"]
     wrong = []
