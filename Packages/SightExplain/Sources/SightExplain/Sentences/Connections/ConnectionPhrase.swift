@@ -19,6 +19,12 @@ enum ConnectionPhrase: WordsKey {
     /// "an address Sight can't name yet (198.51.100.10)": an address where names are not covered at all. Proposal
     /// (plan part 5).
     case addressNotNamedYet
+    /// "a device on your network (169.254.7.12)": a link-local address (`LocalNetwork.linkLocal`), which no router
+    /// passes on. Proposal, in the words the guide's §3 has for exposure ("any device on your network").
+    case deviceOnYourNetwork
+    /// "an address on a private network (192.168.1.20)": a private address (`LocalNetwork.privateUse`). Proposal. It
+    /// never says "your", "home" or "nearby": the network may be a VPN's, or a virtual machine's on this Mac.
+    case addressOnPrivateNetwork
     /// "an address", at 4×, where the row's Destination column shows it (B4). Also, at every depth, a destination that
     /// is not kept (`../decisions.md` #98), where the words cannot stand without one: a stand-in until the guide has a
     /// sentence for it (`docs/engineering/views.md` §12.10).
@@ -33,6 +39,8 @@ enum ConnectionPhrase: WordsKey {
     /// "at least 1.2 MB", for an amount a gap may have left short, from 4×. Proposal (plan part 5).
     case atLeast
 
+    // One case for each phrase.
+    // swiftlint:disable:next cyclomatic_complexity
     func resource(_ first: String, _: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
         case .leadNew:
@@ -50,6 +58,16 @@ enum ConnectionPhrase: WordsKey {
             LocalizedStringResource(
                 "an address Sight can't name yet (\(first))",
                 comment: "Where a connection went, when names are not available at all. The argument is the address."
+            )
+        case .deviceOnYourNetwork:
+            LocalizedStringResource(
+                "a device on your network (\(first))",
+                comment: "Where a connection went: a device on the network this Mac is on. The argument is its address."
+            )
+        case .addressOnPrivateNetwork:
+            LocalizedStringResource(
+                "an address on a private network (\(first))",
+                comment: "Where a connection went: a private address, perhaps a VPN's. The argument is the address."
             )
         case .anAddress:
             LocalizedStringResource(
