@@ -154,6 +154,18 @@ CI's log names no test that passes. That this one ran in the 27.0 run follows fr
 - **What it changes for the other checks.** Nothing, since every image is drawn with a view hosted first (§5.1).
 - **What it does not show.** How a panel that is not key behaves, what is announced, and the order Tab takes: the test window is never key. Nor what is in a `ScrollView`: in a window that is never shown the tree has the scroll area and its bar, and nothing of what scrolls. Those stay with a person at a Mac (M1-17).
 
+### 5.5 The app's own code (M1-36)
+
+What joins the parts lives in `App/`: Glance's controller and its panel, the windows, the feeds' makers. Its tests are in `Tests/App`, in a bundle of their own (`SightAppTests` in `project.yml`). `Scripts/check` runs them after it builds the app. Alone: `xcodegen generate`, then `xcodebuild -project Sight.xcodeproj -scheme SightAppTests -destination 'platform=macOS,arch=arm64' test`.
+
+- **No host app.** The usual test bundle of an app runs inside the app, which is started for it. Here that would put a second Sight in the menu bar of whoever runs the tests, with its samplers reading that Mac. So this bundle has none: it compiles the files of `App/` beside the tests, and `xctest` runs it.
+- **What it leaves out** is named in `project.yml`: the entry point and the app's delegate, which start everything, the file that opens the person's own database, and the one that makes the updater (§19). So what the delegate joins is not tested here.
+- **What it may import** is what the app may, but for `SightSamplingLive`, the live readers of processes and connections (`architecture.md` §3).
+- **What it can run:** all that asks for no place on the screen. Glance takes its menu bar item as a `MenuBarItem`; the tests' own is in no menu bar and says that it has no place, so the panel is made, its route and Escape work, and it is never shown.
+- **What it cannot show:** a real menu bar item, a panel in front, where it stands, which window is key, a click that reaches a control, VoiceOver. Those stay with a person.
+
+`GlanceControllerTests` is the first suite: a click on the item, each tile, the back button, Escape, both footers, and each of the five things that close Glance, on the strip and from a dropdown. It fails when a join in `GlanceController` is taken out or crossed. Ten were tried: the way back, a tile that leads to another's dropdown, Escape, a lost key read the wrong way round, a footer that opens the window before Glance has closed, an opening that no longer asks whether it is still wanted, the meter's visibility turned round, and no word of the menu, of the Space or of the displays. `HoldWindowSourceTests` still reads the hold prompt's code as text (§12.14): most of what it holds is what that code must never spell, which running it would not show.
+
 ## 6. Where the build departs from the frames
 
 ### 6.1 Glance (M1-11)
@@ -706,7 +718,7 @@ Glance always opens on the strip, wherever it was closed from. The toggle holds 
 
 - **That a click, a key or the focus reaches a control.** No test of Glance presses anything in a window: `GlanceWindowTests` holds only that a window draws what stands under VoiceOver's focus (§5.1), and an image takes no click. (`AccessibilityTree`, §5.4, can press a control and send a key; only the buttons of the agents under the strip are tested with it, §16.2.) What each control does is tested as a function, and `GlanceWiringSourceTests` reads from the sources the code that connects a tile, the back button, Command-[, both footers and the focus to it. It holds each control's lines as one block, so a line taken out, emptied, changed, added between them or moved to another control fails; and in every source of Glance and its dropdowns, the back button alone has a key, and nothing is disabled or made deaf to clicks. It does not show that the code works: not that a button is under the pointer, that nothing covers it, that the system gives it the focus, or that VoiceOver moves.
 - **A top user's row.** Its chevron's action is in no test, by function or by line.
-- **The app's own part, `GlanceController` and `GlancePanel`**, since the app target has no tests: that the controller passes each event to `GlanceToggle` and does what it answers, that it opens the feed as §6.4 says, the panel's frame at each swap, the room of the display it opens on, the highlight of the item, and that the panel becomes key as it shows. An experiment on the panel made off-screen and never shown, not in the repository, gave the sizes above of the strip, CPU and memory, Command-[ reaching the back button, and one report for each press of Escape, repeats left out. No click sent to that hidden panel had an effect, on the back button either.
+- **A part of the app's own, `GlanceController` and `GlancePanel`:** the panel's frame at each swap, the room of the display it opens on, the highlight of the item as it opens, that the panel becomes key as it shows, and that the app's delegate hooks the main window to it. That the controller passes each event to `GlanceToggle`, does what it answers, and opens the feed as §6.4 says is held by `GlanceControllerTests` (§5.5). An experiment on the panel made off-screen and never shown, not in the repository, gave the sizes above of the strip, CPU and memory, Command-[ reaching the back button, and one report for each press of Escape, repeats left out. No click sent to that hidden panel had an effect, on the back button either.
 
 **Verify** with a person at a Mac, in demo mode and live:
 
