@@ -17,7 +17,7 @@ struct StoreSwappedFolderTests {
     }
 
     @Test(arguments: [
-        Swap(file: "Sight.sqlite", result: .failed),
+        Swap(file: "Sight.sqlite", result: .failed), Swap(file: "Sight.lock", result: .failed),
         Swap(file: "Sight check copy/copy for checking.sqlite", result: .failed),
         Swap(file: "notes.txt", result: .deletedButNotFolder), Swap(file: nil, result: .deleted),
     ])

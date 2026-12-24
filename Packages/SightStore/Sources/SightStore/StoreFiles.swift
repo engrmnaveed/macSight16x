@@ -35,11 +35,17 @@ public struct StoreFiles: Sendable {
     /// taken for the database.
     let checkFolder: String
 
+    /// The name of the empty file whose locks say which copies of Sight are open over the database. It is on the list
+    /// whether or not this version makes it.
+    let lock: String
+
     /// The files of the database at a file URL, whether or not there are any.
     public init(of database: URL) {
         let database = database.absoluteURL
         name = database.lastPathComponent
-        checkFolder = database.deletingPathExtension().lastPathComponent + " check copy"
+        let bareName = database.deletingPathExtension().lastPathComponent
+        checkFolder = bareName + " check copy"
+        lock = bareName + ".lock"
         let folder = database.deletingLastPathComponent()
         self.folder = folder.lastPathComponent
         outerFolder = folder.deletingLastPathComponent().path(percentEncoded: false)
@@ -83,7 +89,8 @@ public struct StoreFiles: Sendable {
     /// be closed (`SightDatabase.close()`), or never have opened.
     ///
     /// A link among them is looked for before the first is deleted. The database goes first: before that the record is
-    /// whole, and after it a start finds no database, makes a new one, and SQLite throws the old log away.
+    /// whole, and after it a start finds no database, makes a new one, and SQLite throws the old log away. The lock
+    /// goes last, and only once the rest is seen to be gone.
     @concurrent
     public func delete() async -> StoreDeletion {
         delete { _ in }
@@ -110,6 +117,9 @@ public struct StoreFiles: Sendable {
         let isCheckGone = deleteCheckCopy(in: held, after: after)
         // Looked at again, so that "deleted" is only said of what is seen to be gone.
         guard isCheckGone, !Self.isAny(of: record, in: held) else { return .failed }
+        // The last of them: until it goes, a copy of Sight that is opened sees that this one is, and makes nothing.
+        guard Self.deleteFile(lock, in: held) else { return .failed }
+        after(lock)
         return deleteFolder(in: outer)
     }
 
@@ -138,7 +148,7 @@ public struct StoreFiles: Sendable {
     /// meanwhile. One that is empty and stays holds no file of anybody's.
     private func deleteFolder(in outer: borrowing HeldFolder) -> StoreDeletion {
         guard outer.deleteEmptyFolder(folder) != nil else { return .deleted }
-        guard let left = HeldFolder(folder, in: outer), !Self.isAny(of: record, in: left), !hasCheckCopy(left)
+        guard let left = HeldFolder(folder, in: outer), !Self.isAny(of: record + [lock], in: left), !hasCheckCopy(left)
         else { return .failed }
         return left.isSeenToBeEmpty() ? .deleted : .deletedButNotFolder
     }
