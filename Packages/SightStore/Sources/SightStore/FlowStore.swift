@@ -93,6 +93,7 @@ public actor FlowStore: FlowSink, FlowDayReads {
             try memory.withLock { $0 }.checkBrowsersNamed()
             let opened = try FlowWriter.open(database.time.life?.stored(run) ?? run, in: connection)
             memory.withLock { $0.history.beginsEarlier() }
+            database.time.opened(opened, in: connection)
             return opened
         }
     }
