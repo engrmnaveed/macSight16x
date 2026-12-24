@@ -45,8 +45,11 @@ struct FlowAnswer: Sendable, Equatable {
     /// A session's root counts though its record is not among these, as when a process between has exited: the program
     /// the answer gives for it says whether its signature is still to come. Of a program that is not known at all
     /// nothing is waited for here: it seldom comes, and an answer without it takes nothing back.
+    ///
+    /// The records do not reach every program that an answer rests on, as one more than 32 links up, or above a process
+    /// that is no longer held. So the seam's own word is asked first (`ProcessAnswer.awaitsSignature`).
     var isFinal: Bool {
-        guard let answer, !awaitsRootSignature else { return false }
+        guard let answer, !answer.awaitsSignature, !awaitsRootSignature else { return false }
         for record in records {
             if record.exit == nil, record.signing == .unknown(.notReported) {
                 return false

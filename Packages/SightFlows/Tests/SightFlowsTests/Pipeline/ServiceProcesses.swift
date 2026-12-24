@@ -112,9 +112,9 @@ struct ServiceLines {
         program.agentKey.map { SessionRoot(process: agent, agent: $0, rule: .codeSignature) }
     }
 
-    /// One more tool, which the agent starts at a moment after the opening.
-    func laterTool(at seconds: Double) -> ObservedProcess {
-        var tool = Self.record(Self.key(20000), .tool, under: agent)
+    /// One more tool, by a number of its own, which starts after the opening and is first seen at a moment.
+    func tool(_ number: Int, under parent: ProcessKey, at seconds: Double) -> ObservedProcess {
+        var tool = Self.record(Self.key(20000 + number), .tool, under: parent)
         tool.firstSeen = CoreBench.streamTime(seconds)
         tool.lastSeen = tool.firstSeen
         return tool
