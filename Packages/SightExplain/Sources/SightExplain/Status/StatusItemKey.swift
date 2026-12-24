@@ -14,8 +14,8 @@ enum StatusItemKey: WordsKey {
     case agent
     /// "16x Sight, 2 agents and 1 bot running". Proposal.
     case running
-    /// "16x Sight, no agents running". Proposal.
-    case noneRunning
+    /// "16x Sight, no agents found": none that Sight recognizes, so it does not say that none runs. Proposal.
+    case noneFound
     /// "16x Sight, can't tell which agents are running". Proposal.
     case cannotTell
 
@@ -30,10 +30,10 @@ enum StatusItemKey: WordsKey {
                 "\(first), \(second) running",
                 comment: "VoiceOver, the menu bar item. Args: the product, then a count such as '2 agents and 1 bot'."
             )
-        case .noneRunning:
+        case .noneFound:
             LocalizedStringResource(
-                "\(first), no agents running",
-                comment: "VoiceOver, the menu bar item, while no agent and no bot runs. The argument is the product."
+                "\(first), no agents found",
+                comment: "VoiceOver, the menu bar item, while Sight finds no agent or bot. The argument is the product."
             )
         case .cannotTell:
             LocalizedStringResource(

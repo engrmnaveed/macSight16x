@@ -42,7 +42,8 @@ public enum GlanceStatusText {
     /// product, "demo mode" in demo mode, and how many run, every one of them, where the meter's row has four cells
     /// at most. `nil` stands for nothing that counts them: the label is then the one without a count.
     ///
-    /// Not knowing is said, since the row is unlit then as it is for none.
+    /// Not knowing is said, since the row is unlit then as it is for none. None is "no agents found": Sight knows the
+    /// agents it recognizes, and another may be running.
     public static func statusItemLabel(
         isDemo: Bool,
         running: Observed<RunningAgents>?,
@@ -56,7 +57,7 @@ public enum GlanceStatusText {
         return switch (agents, bots) {
         case let (agents?, bots?): StatusItemKey.running.text(item, JoinPhrase.twoNames.text(agents, bots))
         case let (count?, nil), let (nil, count?): StatusItemKey.running.text(item, count)
-        case (nil, nil): StatusItemKey.noneRunning.text(item)
+        case (nil, nil): StatusItemKey.noneFound.text(item)
         }
     }
 
