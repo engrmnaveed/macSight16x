@@ -33,7 +33,7 @@ public struct LedgerCoverage: Sendable, Equatable {
     /// The gaps in the connection stream that lie in the time covered or in part of it, whole, in time order, at most
     /// `DestinationLedger.Limits.gaps` of them. A gap of the process stream is not one: connections were still
     /// observed through it.
-    public let gaps: [ObservationGap]
+    public let gaps: [StreamGap]
 
     /// How many more gaps there were; one given twice counts twice.
     public let gapsLeftOut: Int
@@ -68,7 +68,7 @@ public struct LedgerCoverage: Sendable, Equatable {
         names: Set<Coverage>,
         bytes: Set<Coverage>,
         longestInterval: Duration?,
-        gaps: [ObservationGap],
+        gaps: [StreamGap],
         gapsLeftOut: Int,
         looks: [LookedOnly],
         looksLeftOut: Int,

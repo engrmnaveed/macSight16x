@@ -94,7 +94,7 @@ public struct DestinationLedger: Sendable {
         for arrival in arrivals {
             switch inputs[arrival.offset] {
             case let .connection(record): receive(record)
-            case let .gap(gap): receive(gap.gap)
+            case let .gap(gap): receive(gap)
             case .watermark, .lookedOnly: break
             }
         }
@@ -164,7 +164,7 @@ public struct DestinationLedger: Sendable {
 
     // MARK: One gap, one connection
 
-    private mutating func receive(_ gap: ObservationGap) {
+    private mutating func receive(_ gap: StreamGap) {
         latestGapStart = max(latestGapStart ?? gap.from, gap.from)
         if time.holds(gap) {
             gaps.add(LedgerGap(gap))

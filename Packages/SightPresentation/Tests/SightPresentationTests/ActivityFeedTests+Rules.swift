@@ -173,7 +173,7 @@ extension ActivityFeedTests {
         clock.set(now.addingTimeInterval(120))
         feed.refresh()
         await feed.settle()
-        #expect(Self.gaps(feed).map(\.from) == [ahead.gap.from], "drawn from its end")
+        #expect(Self.gaps(feed).map(\.from) == [ahead.from], "drawn from its end")
     }
 
     /// A gap's line is made once while its words read the same, and again on another day, which names its start's day

@@ -46,7 +46,7 @@ actor ActivityWording {
     private var closed: [BurstID: Burst] = [:]
     private var watermark: Watermark?
     private var cache: [RunKey: WordedRun] = [:]
-    private var gapLines: [ObservationGap: ActivityGapLine] = [:]
+    private var gapLines: [StreamGap: ActivityGapLine] = [:]
     private var gapWords: GapWords?
 
     /// The identity each event that is not a connection was given, kept for the feed's life so that a selection can
@@ -229,13 +229,13 @@ actor ActivityWording {
     /// The lines of the gaps that ended by `moment`, newest first, each made once while its words would read the same
     /// (`GapWords`). A gap that ends after `moment` is not drawn yet: its line is worded in the past, and placed at its
     /// end, which would sit ahead of now.
-    private func gapLines(_ gaps: [ObservationGap], through moment: Date) -> [ActivityGapLine] {
+    private func gapLines(_ gaps: [StreamGap], through moment: Date) -> [ActivityGapLine] {
         let words = GapWords(at: moment, formatter: context.formatter)
         let kept = words == gapWords ? gapLines : [:]
-        var made: [ObservationGap: ActivityGapLine] = [:]
+        var made: [StreamGap: ActivityGapLine] = [:]
         for gap in gaps where gap.to <= moment {
             made[gap] = kept[gap] ?? ActivityGapLine(
-                from: gap.from, to: gap.to, reason: .known(gap.reason), now: moment, formatter: context.formatter
+                from: gap.from, to: gap.to, reason: gap.reason, now: moment, formatter: context.formatter
             )
         }
         gapLines = made
@@ -246,10 +246,10 @@ actor ActivityWording {
 
     /// Applies the changes not applied yet, then the watermarks, and gives every burst in the order they opened, and
     /// the gaps of the connection stream among the inputs.
-    private func group(_ inputs: [BurstGrouper.Input]) -> (bursts: [Burst], gaps: [ObservationGap]) {
+    private func group(_ inputs: [BurstGrouper.Input]) -> (bursts: [Burst], gaps: [StreamGap]) {
         var changes: [BurstGrouper.Input] = []
         var watermarks: [BurstGrouper.Input] = []
-        var gaps: [ObservationGap] = []
+        var gaps: [StreamGap] = []
         for input in inputs {
             switch input {
             case let .watermark(mark):
@@ -257,7 +257,7 @@ actor ActivityWording {
                 watermark = mark
             case let .gap(gap):
                 if gap.stream == .connections {
-                    gaps.append(gap.gap)
+                    gaps.append(gap)
                 }
                 changes.append(input)
             case .connection:

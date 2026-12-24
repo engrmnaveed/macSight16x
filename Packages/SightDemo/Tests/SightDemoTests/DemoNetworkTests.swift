@@ -81,14 +81,14 @@ struct DemoNetworkTests {
         let whole = network.inputs(after: nil, at: Day.now)
         #expect(whole.position.book.start == Day.scenario.dayStart && !whole.position.book.beganAtErase)
         #expect(whole.coverage == .exact && !whole.hasMore)
-        #expect(Activity.gaps(whole.inputs).map(\.gap.reason) == [.notRunning])
+        #expect(Activity.gaps(whole.inputs).map(\.reason) == [.known(.notRunning)])
         #expect(!Activity.looks(whole.inputs).isEmpty)
     }
 
     /// The connections told of as they happen whose end was not seen, and whose last sighting is not the start of the
     /// gap they ended inside, until which their end would have been told, or their last record where that is later.
     static func endedWithNoWordOfWhen(_ inputs: [BurstGrouper.Input]) -> [ConnectionID] {
-        let gaps = Activity.gaps(inputs).filter { $0.stream == .connections }.map(\.gap)
+        let gaps = Activity.gaps(inputs).filter { $0.stream == .connections }
         let records = Activity.everyRecord(inputs)
         let whileOpen = Dictionary(grouping: records.filter { $0.end == nil }, by: \.id)
             .compactMapValues { $0.map(\.lastSeen).max() }
@@ -110,9 +110,9 @@ struct DemoNetworkTests {
 
         let night = try #require(Activity.gaps(inputs).first)
         let quiet = try #require(Activity.everyRecord(inputs).first { $0.interval == nil })
-        let sinceMidnight = try quiet.lost(in: night.gap, lastSeen: Day.at(0, 0))
+        let sinceMidnight = try quiet.lost(in: night, lastSeen: Day.at(0, 0))
         #expect(Self.endedWithNoWordOfWhen([.gap(night), .connection(sinceMidnight)]) == [quiet.id])
-        let untilTheGap = try quiet.lost(in: night.gap, lastSeen: night.gap.from)
+        let untilTheGap = try quiet.lost(in: night, lastSeen: night.from)
         #expect(Self.endedWithNoWordOfWhen([.gap(night), .connection(untilTheGap)]).isEmpty)
     }
 
@@ -122,13 +122,13 @@ struct DemoNetworkTests {
         let inputs = network.inputs(after: nil, at: Day.now).inputs
         let night = try #require(Activity.gaps(inputs).first)
         let quiet = try #require(Activity.everyRecord(inputs).first { $0.interval == nil })
-        let first = night.gap.from.addingTimeInterval(60)
+        let first = night.from.addingTimeInterval(60)
         #expect(throws: InputRefusal.lastSeenBeforeFirstSeen) {
-            try quiet.lost(in: night.gap, firstSeen: first, lastSeen: night.gap.from)
+            try quiet.lost(in: night, firstSeen: first, lastSeen: night.from)
         }
-        let atItsLast = try quiet.lost(in: night.gap, firstSeen: first, lastSeen: first)
+        let atItsLast = try quiet.lost(in: night, firstSeen: first, lastSeen: first)
         #expect(Self.endedWithNoWordOfWhen([.gap(night), .connection(atItsLast)]).isEmpty)
-        let atItsEnd = try quiet.lost(in: night.gap, firstSeen: first, lastSeen: night.gap.to)
+        let atItsEnd = try quiet.lost(in: night, firstSeen: first, lastSeen: night.to)
         #expect(Self.endedWithNoWordOfWhen([.gap(night), .connection(atItsEnd)]) == [quiet.id])
     }
 
@@ -166,7 +166,7 @@ private extension ConnectionActivity {
     /// The same connection, made at midnight unless a test says when, and ended inside a gap, last seen open at a
     /// moment of the caller's.
     func lost(
-        in gap: ObservationGap, firstSeen: Date = Day.at(0, 0), lastSeen: Date
+        in gap: StreamGap, firstSeen: Date = Day.at(0, 0), lastSeen: Date
     ) throws(InputRefusal) -> ConnectionActivity {
         try ConnectionActivity(
             id: id, subject: subject, tool: tool, destination: destination, remote: remote, direction: direction,

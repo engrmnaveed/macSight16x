@@ -65,9 +65,8 @@ struct LedgerSummaryTests {
     @Test func `the count of what was stopped is at least wherever something may have been missed`() throws {
         let one = try [Self.stopped(LedgerWords.address(42))]
         let two = try one + [Self.stopped(Places.host("files.drop.example"))]
-        for reason in GapReason.allCases {
-            let gap = try LedgerWords.gap(3600, 7200, reason)
-            let isLeast = reason.mayHaveMissed
+        for reason in Marks.reasons {
+            let (gap, isLeast) = try (Marks.gap(3600, 7200, because: reason), Marks.mayHaveMissed(reason))
             #expect(
                 try LedgerWords.summary(one, and: [gap]).stopped?.text
                     == "\(isLeast ? "At least 1" : "1") address Sight doesn't recognize was stopped.",
@@ -91,9 +90,13 @@ struct LedgerSummaryTests {
     struct Gap: Sendable {
         let from: Double
         let to: Double
-        let reason: GapReason
+        let reason: Observed<GapReason>
 
         init(_ from: Double, _ to: Double, _ reason: GapReason = .notRunning) {
+            self.init(from, to, because: .known(reason))
+        }
+
+        init(_ from: Double, _ to: Double, because reason: Observed<GapReason>) {
             self.from = from
             self.to = to
             self.reason = reason
@@ -127,11 +130,24 @@ struct LedgerSummaryTests {
             ]
         ),
         Missed(
+            testDescription: "it stopped observing, and why is not known",
+            gaps: [Gap(3600, 7200, because: .unknown(.notReported)), Gap(9000, 10800, because: .unknown(.notCovered))],
+            notes: [
+                "Sight wasn't looking from 1:00\u{202F}AM to 2:00\u{202F}AM, so any connections made then "
+                    + "may not be counted.",
+                "Sight wasn't looking from 2:30\u{202F}AM to 3:00\u{202F}AM, so any connections made then "
+                    + "may not be counted.",
+            ]
+        ),
+        Missed(
             testDescription: "within a minute",
-            gaps: [Gap(3601, 3620), Gap(7201, 7202, .fellBehind)],
+            gaps: [
+                Gap(3601, 3620), Gap(7201, 7202, .fellBehind), Gap(10801, 10820, because: .unknown(.notReported)),
+            ],
             notes: [
                 "Sight may have missed connections around 1:00\u{202F}AM.",
                 "Sight may have missed connections around 2:00\u{202F}AM.",
+                "Sight may have missed connections around 3:00\u{202F}AM.",
             ]
         ),
         Missed(
@@ -141,8 +157,15 @@ struct LedgerSummaryTests {
                 + "may not be counted."]
         ),
         Missed(
+            testDescription: "from before the day began, and why is not known",
+            gaps: [Gap(-90000, 7200, because: .unknown(.notReported))],
+            notes: ["Sight wasn't looking from 12:00\u{202F}AM to 2:00\u{202F}AM, so any connections made then "
+                + "may not be counted."]
+        ),
+        Missed(
             testDescription: "more times than are listed",
-            gaps: (1 ... 4).map { Gap(Double($0) * 3600, Double($0) * 3600 + 600) },
+            gaps: (1 ... 3).map { Gap(Double($0) * 3600, Double($0) * 3600 + 600) }
+                + [Gap(14400, 15000, because: .unknown(.notReported))],
             notes: ["Sight may have missed connections at 4 times today."]
         ),
         Missed(
@@ -169,11 +192,21 @@ struct LedgerSummaryTests {
                 $0.coverage = Record.coverage(existence: missed.existence, processes: missed.processes)
             }
         }
-        let gaps = try missed.gaps.map { try LedgerWords.gap($0.from, $0.to, $0.reason) }
+        let gaps = try missed.gaps.map { try Marks.gap($0.from, $0.to, because: $0.reason) }
         let summary = try LedgerWords.summary(records, and: gaps)
         #expect(summary.headline?.text == "Sight saw this Mac talk to 2 services today.")
         #expect(summary.notes.map(\.text) == missed.notes)
         #expect(summary.closing == nil)
+    }
+
+    /// "Wasn't running" is a reason like any other: it is said where it is known, and nowhere else.
+    @Test(arguments: Marks.reasons)
+    func `only a gap known to be one in which Sight wasn't running says so`(_ reason: Observed<GapReason>) throws {
+        let notes = try LedgerWords.summary(Self.services(2), and: [Marks.gap(3600, 7200, because: reason)]).notes
+        let note = try #require(notes.first?.text)
+        #expect(notes.count == 1)
+        #expect(note.contains("running") == (reason == .known(.notRunning)), "\(note)")
+        #expect(note.contains("looking") == !reason.isKnown, "\(note)")
     }
 
     /// A line for each gap the ledger lists would say that there were no others.

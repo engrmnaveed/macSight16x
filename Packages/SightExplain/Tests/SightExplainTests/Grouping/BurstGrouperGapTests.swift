@@ -12,15 +12,18 @@ struct BurstGrouperGapTests {
     static let other = try? Subjects.observed("app-b")
     static let code = try? Places.service("code-host", host: "api.code.example")
 
-    @Test(arguments: GapReason.allCases)
-    func `a gap seals every open burst at its start, and what follows it opens new ones`(reason: GapReason) throws {
+    /// Whether the reason is known or not.
+    @Test(arguments: Marks.reasons)
+    func `a gap seals every open burst at its start, and what follows it opens new ones`(
+        reason: Observed<GapReason>
+    ) throws {
         let app = try #require(Self.app)
         let other = try #require(Self.other)
         let code = try #require(Self.code)
         let bursts = try BurstGrouper.group([
             Flow.ended(app, code, from: 0, to: 1),
             Flow.ended(other, code, from: 5, to: 6),
-            Marks.gap(10, 20, reason),
+            Marks.gap(10, 20, because: reason),
             Flow.ended(app, code, from: 21, to: 22),
             Flow.ended(other, code, from: 23, to: 24),
         ])
@@ -29,6 +32,20 @@ struct BurstGrouperGapTests {
         #expect(bursts[0].seal == Burst.Seal(reason: .gap(reason), time: Clock.at(10)))
         #expect(bursts[1].seal == Burst.Seal(reason: .gap(reason), time: Clock.at(10)))
         #expect(bursts[2].seal == nil)
+    }
+
+    /// Two gaps with the same two times, given in both orders: the burst says the reason that is known.
+    @Test(arguments: UnknownReason.allCases)
+    func `the order gaps come in says nothing, and a reason that is known comes first`(_ why: UnknownReason) throws {
+        let app = try #require(Self.app)
+        let code = try #require(Self.code)
+        let gaps = try [Marks.gap(10, 20, because: .unknown(why)), Marks.gap(10, 20, .switchedOff)]
+        for given in [gaps, gaps.reversed()] {
+            let bursts = try BurstGrouper.group([Flow.ended(app, code, from: 0, to: 1)] + given)
+            #expect(bursts.map(\.seal) == [
+                Burst.Seal(reason: .gap(.known(.switchedOff)), time: Clock.at(10)),
+            ])
+        }
     }
 
     @Test func `a burst sealed by a gap closes only once its open connection ends`() throws {
@@ -46,7 +63,7 @@ struct BurstGrouperGapTests {
         let closed = try grouper.apply([
             .connection(Flow.record(open, subject: app, destination: code, firstSeen: 0, lastSeen: 20, end: 600)),
         ])
-        #expect(closed.map(\.seal) == [Burst.Seal(reason: .gap(.sourceFailed), time: Clock.at(10))])
+        #expect(closed.map(\.seal) == [Burst.Seal(reason: .gap(.known(.sourceFailed)), time: Clock.at(10))])
         #expect(grouper.bursts.isEmpty)
     }
 
@@ -59,7 +76,7 @@ struct BurstGrouperGapTests {
             Marks.gap(10, 20, .subscriberFellBehind),
             Flow.ended(app, code, from: 21, to: 22),
         ])
-        #expect(before.map(\.seal) == [Burst.Seal(reason: .gap(.subscriberFellBehind), time: Clock.at(10))])
+        #expect(before.map(\.seal) == [Burst.Seal(reason: .gap(.known(.subscriberFellBehind)), time: Clock.at(10))])
         // Restated after the gap, as a resync can: first seen before the gap started, and at its start.
         let late = try grouper.apply([
             Flow.ended(app, code, from: 5, to: 6),
@@ -67,7 +84,7 @@ struct BurstGrouperGapTests {
         ])
         #expect(late.map(\.connections) == [1, 1])
         #expect(late.map(\.seal) == Array(
-            repeating: Burst.Seal(reason: .gap(.subscriberFellBehind), time: Clock.at(10)),
+            repeating: Burst.Seal(reason: .gap(.known(.subscriberFellBehind)), time: Clock.at(10)),
             count: 2
         ))
         #expect(grouper.bursts.map(\.connections) == [1])
@@ -128,7 +145,7 @@ struct BurstGrouperGapTests {
             Marks.gap(30, 90),
             Marks.watermark(200),
         ])
-        #expect(across.first?.seal == Burst.Seal(reason: .gap(.fellBehind), time: Clock.at(30)))
+        #expect(across.first?.seal == Burst.Seal(reason: .gap(.known(.fellBehind)), time: Clock.at(30)))
         let before = try BurstGrouper.group([
             Flow.ended(app, code, from: 0, to: 1),
             Marks.gap(70, 90),

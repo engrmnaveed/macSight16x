@@ -39,8 +39,8 @@ public struct SessionCommands: Sendable, Equatable {
         var isShort = Array(repeating: false, count: cut.count)
         var read = LedgerReading(of: .processes)
         for input in inputs {
-            if case let .gap(gap) = input, gap.stream == .processes, gap.gap.reason.mayHaveMissed {
-                for slice in cut.slices(from: gap.gap.from, to: gap.gap.to) {
+            if case let .gap(gap) = input, gap.stream == .processes, gap.mayHaveMissed {
+                for slice in cut.slices(from: gap.from, to: gap.to) {
                     isShort[slice] = true
                 }
             } else if case let .watermark(watermark) = input {

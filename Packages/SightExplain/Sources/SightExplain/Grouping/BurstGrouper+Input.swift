@@ -44,7 +44,7 @@ extension BurstGrouper.Input {
         case let .connection(record):
             record.latestActivity
         case let .gap(gap):
-            gap.stream == .connections ? gap.gap.from : nil
+            gap.stream == .connections ? gap.from : nil
         case let .watermark(watermark):
             if case let .known(through) = watermark.observedThrough(.connections) {
                 through

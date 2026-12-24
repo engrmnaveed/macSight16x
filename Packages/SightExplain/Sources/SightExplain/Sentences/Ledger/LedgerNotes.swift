@@ -82,7 +82,7 @@ enum LedgerNotes {
         _ formatter: SightFormatter
     ) -> [String] {
         let coverage = day.coverage
-        let gaps = coverage.gaps.filter(\.reason.mayHaveMissed).map { Missed($0) }
+        let gaps = coverage.gaps.filter(\.mayHaveMissed).map { Missed($0) }
         let looks = looksToTell(coverage, isSampled: isSampled).compactMap { Missed($0) }
         let count = gaps.count + coverage.gapsLeftOut + looks.count
         guard count > most || coverage.gapsLeftOut > 0 else {
@@ -135,6 +135,7 @@ private struct Missed {
     private enum Kind {
         case notRunning
         case gap
+        case notLooking
         case looks(every: Duration?)
     }
 
@@ -142,9 +143,14 @@ private struct Missed {
     let to: Date
     private let kind: Kind
 
-    init(_ gap: ObservationGap) {
+    /// Where the reason is not known, the line claims none, and least that Sight was not running.
+    init(_ gap: StreamGap) {
         (from, to) = (gap.from, gap.to)
-        kind = gap.reason == .notRunning ? .notRunning : .gap
+        kind = switch gap.reason {
+        case .known(.notRunning): .notRunning
+        case .known: .gap
+        case .unknown: .notLooking
+        }
     }
 
     /// `nil` for a stretch that goes on.
@@ -165,6 +171,8 @@ private struct Missed {
             return LedgerSummaryKey.gapNotRunning.text(first, last)
         case .gap:
             return LedgerSummaryKey.gap.text(first, last)
+        case .notLooking:
+            return LedgerSummaryKey.gapNotLooking.text(first, last)
         case let .looks(interval?):
             return LedgerSummaryKey.looked.text(formatter.duration(interval), first, last)
         case .looks(nil):

@@ -27,7 +27,7 @@ struct GeneratedStream {
     let seed: UInt64
     let configuration: BurstGrouper.Configuration
     let calls: [[BurstGrouper.Input]]
-    let gaps: [ObservationGap]
+    let gaps: [StreamGap]
     let hasWatermarkBehind: Bool
 
     /// An open connection and the facts it keeps between its records.
@@ -104,7 +104,7 @@ extension GeneratedStream {
         let tools: [ConnectionActivity.Tool]
         var holds: [Pair: [HoldID]] = [:]
         var live: [Live] = []
-        var gaps: [ObservationGap] = []
+        var gaps: [StreamGap] = []
         var time = 0.0
         var watermark: Double?
         /// Whether this stream's watermarks may come behind: one stream in three.
@@ -254,13 +254,14 @@ extension GeneratedStream {
         }
 
         mutating func gap(from: Double, to: Double) throws -> BurstGrouper.Input {
-            let gap = try #require(ObservationGap(
+            let gap = try #require(StreamGap(
+                stream: .connections,
                 from: Clock.at(from),
                 to: Clock.at(to),
-                reason: GapReason.allCases.randomElement(using: &random) ?? .fellBehind
+                reason: Marks.reasons.randomElement(using: &random) ?? .known(.fellBehind)
             ))
             gaps.append(gap)
-            return .gap(StreamGap(stream: .connections, gap: gap))
+            return .gap(gap)
         }
 
         /// A watermark at the time now, or in one stream in three, one in ten behind the last one, or now and then one

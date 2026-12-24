@@ -141,7 +141,7 @@ public enum StatusSentence {
     private static func knowsItIsQuiet(_ facts: StatusFacts) -> Bool {
         let now = facts.watermark.now
         guard facts.agentsPaused.isKnown, facts.toReview.isKnown, facts.busy.isKnown,
-              !facts.gaps.contains(where: { $0.gap.to >= now }) else { return false }
+              !facts.gaps.contains(where: { $0.to >= now }) else { return false }
         return StreamKind.allCases.allSatisfy { stream in
             guard case let .known(read) = facts.watermark.observedThrough(stream) else { return false }
             return read >= now
@@ -173,7 +173,7 @@ public enum StatusSentence {
         for stream in StreamKind.allCases {
             guard case let .known(read) = facts.watermark.observedThrough(stream), read >= now else { return nil }
         }
-        guard !facts.gaps.contains(where: { $0.gap.to > since }) else { return nil }
+        guard !facts.gaps.contains(where: { $0.to > since }) else { return nil }
         let clock = formatter.clockTime(since)
         guard clock != SightFormatter.placeholder else { return nil }
         guard !formatter.calendar.isDate(since, inSameDayAs: now) else { return StatusKey.nothingNewSince.text(clock) }

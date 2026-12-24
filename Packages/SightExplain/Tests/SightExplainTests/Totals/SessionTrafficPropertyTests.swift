@@ -69,8 +69,8 @@ struct SessionTrafficPropertyTests {
             let traffic = SessionTraffic(session.inputs, of: session.day, knowing: knowledge)
             var times: [(from: Date, to: Date)] = []
             for input in session.inputs {
-                if case let .gap(gap) = input, gap.stream == .connections, gap.gap.reason.mayHaveMissed {
-                    times.append((gap.gap.from, gap.gap.to))
+                if case let .gap(gap) = input, gap.stream == .connections, gap.mayHaveMissed {
+                    times.append((gap.from, gap.to))
                 }
             }
             // The last slice may end after the time drawn does, and a gap from then on is not the session's.

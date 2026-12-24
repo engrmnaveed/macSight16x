@@ -112,8 +112,8 @@ public struct SessionTraffic: Sendable, Equatable {
         }
 
         /// Leaves the slices short in which nobody watched, and those not read yet.
-        mutating func leaveOpen(what gaps: [ObservationGap], of coverage: LedgerCoverage) {
-            for gap in gaps where gap.reason.mayHaveMissed {
+        mutating func leaveOpen(what gaps: [StreamGap], of coverage: LedgerCoverage) {
+            for gap in gaps where gap.mayHaveMissed {
                 doubt(cut.slices(from: gap.from, to: gap.to))
             }
             if coverage.isBehind {

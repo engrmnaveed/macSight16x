@@ -144,16 +144,32 @@ enum Places {
 
 /// Inputs other than connections.
 enum Marks {
+    /// Every reason a gap can come with, known or not.
+    static let reasons = GapReason.allCases.map(Observed.known) + UnknownReason.allCases.map(Observed.unknown)
+
+    /// Whether something may have been missed in a gap with a reason: always, unless it is known and says otherwise.
+    static func mayHaveMissed(_ reason: Observed<GapReason>) -> Bool {
+        guard case let .known(reason) = reason else { return true }
+        return reason.mayHaveMissed
+    }
+
     static func gap(
         _ from: Double,
         _ to: Double,
         _ reason: GapReason = .fellBehind,
         stream: StreamKind = .connections
     ) throws -> BurstGrouper.Input {
-        try .gap(StreamGap(
-            stream: stream,
-            gap: #require(ObservationGap(from: Clock.at(from), to: Clock.at(to), reason: reason))
-        ))
+        try gap(from, to, because: .known(reason), stream: stream)
+    }
+
+    /// A gap whose reason may not be known.
+    static func gap(
+        _ from: Double,
+        _ to: Double,
+        because reason: Observed<GapReason>,
+        stream: StreamKind = .connections
+    ) throws -> BurstGrouper.Input {
+        try .gap(#require(StreamGap(stream: stream, from: Clock.at(from), to: Clock.at(to), reason: reason)))
     }
 
     /// A stretch seen only at looks, `nil` for the end of one still going on.
