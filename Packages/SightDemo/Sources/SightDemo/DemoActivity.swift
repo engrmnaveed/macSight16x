@@ -26,6 +26,9 @@ import SightNet
 /// - **The verdicts, the hold and the first contacts** are the sample tables' (`SamplePolicy`, `TrafficRow`), and so is
 ///   which connections read as the sampling provider sees them: OpenClaw's at 03:10, with no counts.
 ///
+/// The same day can be told as the sampling provider alone would see it (`DemoObserver.sampler`,
+/// `DemoConnectionInputs`), which is what a version of Sight with no network extension has to say of a day.
+///
 /// It reads nothing of the Mac and no clock: the caller passes the scenario, the public suffix list and the registry,
 /// and the moment to read through. Pass the registry the sentence context's reserved names are made from, so that an
 /// agent named here by its entry is not read as a name that passes for one.
@@ -37,6 +40,9 @@ public struct DemoActivity: Sendable {
     /// Who is behind each sample process. The Agents list's demo source reads the same one (`DemoAgents`), so an actor
     /// has one identifier, one session and one name in both.
     let attribution: DemoAttribution
+
+    /// What watched the day's connections: what the inputs hold of them, and what a page may say of the day.
+    public let observer: DemoObserver
 
     /// Each change of the connection stream as an input, at the time the stream reported it, in the stream's order.
     private let changes: [Timed<BurstGrouper.Input>]
@@ -52,11 +58,14 @@ public struct DemoActivity: Sendable {
     /// `answers` is what the person said the day's possible agents are (C5), by actor: the day is then as if they had
     /// said it before it began, here and in the Agents list made over it (`DemoAgents`). To change an answer, make the
     /// day again. Nothing of demo mode keeps one, so it ends with the day it was given to.
+    ///
+    /// `observer` is what watched the day's connections, which the guide's day has everything of.
     public init(
         scenario: DemoScenario,
         suffixes: PublicSuffixList,
         registry: AgentRegistry?,
-        answers: [ActorID: PersonsAnswer] = [:]
+        answers: [ActorID: PersonsAnswer] = [:],
+        observer: DemoObserver = .everything
     ) throws(DemoActivityRefusal) {
         do throws(DestinationRefusal) {
             knowledgeBase = try DestinationKnowledgeBase(decoding: SampleDay.knowledgeBaseFile, suffixes: suffixes)
@@ -64,35 +73,29 @@ public struct DemoActivity: Sendable {
             throw .knowledgeBase(error)
         }
         attribution = try DemoAttribution(scenario: scenario, registry: registry, answers: answers)
-        let destinations = DemoDestinations(knowledgeBase: knowledgeBase)
-        var changes: [Timed<BurstGrouper.Input>] = []
-        for change in scenario.connectionChanges {
-            let input: BurstGrouper.Input
-            switch change.event {
-            case let .appeared(record), let .updated(record):
-                input = try .connection(Self.record(record, ended: false, scenario, attribution, destinations))
-            case let .ended(record):
-                input = try .connection(Self.record(record, ended: true, scenario, attribution, destinations))
-            case let .gap(gap):
-                input = .gap(StreamGap(stream: .connections, gap: gap))
-            case .resynchronized, .lookedAt:
-                // Neither is a change to a connection; demo mode has exact times and never sends a look.
-                continue
-            }
-            changes.append(Timed(time: change.time, event: input))
-        }
+        self.observer = observer
+        var changes = try DemoConnectionInputs(
+            scenario: scenario,
+            attribution: attribution,
+            destinations: DemoDestinations(knowledgeBase: knowledgeBase),
+            observer: observer
+        ).changes()
         if let absence = Self.absence(from: scenario.dayStart) {
             changes.append(Timed(time: absence.to, event: .gap(StreamGap(stream: .connections, gap: absence))))
         }
-        for stretch in Self.looks(from: scenario.dayStart) {
+        for stretch in Self.looks(from: scenario.dayStart, by: observer) {
             changes.append(Timed(time: stretch.to ?? stretch.from, event: .lookedOnly(stretch)))
         }
-        for connection in SampleDay.otherAccountConnections.indices {
-            changes += try Self.otherAccount(connection, scenario)
+        if observer.capabilities.scope == .allProcesses {
+            for connection in SampleDay.otherAccountConnections.indices {
+                changes += try Self.otherAccount(connection, scenario)
+            }
         }
         self.changes = DemoReplay.inTimeOrder(changes)
         starts = try attribution.sessionStarts(from: scenario.dayStart, through: scenario.now)
-        reads = try attribution.sensitiveReads(from: scenario.dayStart, through: scenario.now)
+        reads = observer == .everything
+            ? try attribution.sensitiveReads(from: scenario.dayStart, through: scenario.now)
+            : []
     }
 
     /// The grouper's inputs at `moment`: every change the stream reported by then, in its order, then the watermark.
@@ -139,71 +142,24 @@ public struct DemoActivity: Sendable {
         )
     }
 
-    /// The stretch of the sample night in which connections were learned of only at looks, 03:00 until Sight stopped
-    /// running at 03:25, twice, as a store gives it: while it goes on, and once it was over. OpenClaw's at 03:10 fall
-    /// in it, which the sampling provider saw (`TrafficRow.isSampled`), and no connection told of exactly does.
-    static func looks(from dayStart: Date) -> [LookedOnly] {
-        let from = dayStart.addingTimeInterval(TimeInterval(SampleDay.at(3, 0)))
-        let end = dayStart.addingTimeInterval(TimeInterval(DemoHistory.absence.from))
-        return [nil, end].compactMap { to in
-            LookedOnly(from: from, to: to, interval: ProviderCapabilities.sampling.interval)
+    /// The stretches of the day in which connections were learned of only at looks, as a store gives them: each while
+    /// it goes on, and once more when it was over.
+    ///
+    /// With everything seen it is one of the night, 03:00 until Sight stopped running at 03:25: OpenClaw's at 03:10
+    /// fall in it, which the sampling provider saw (`TrafficRow.isSampled`), and no connection told of exactly does.
+    /// With the sampler alone it is all the time Sight ran: midnight to 03:25, and from 07:41 on.
+    static func looks(from dayStart: Date, by observer: DemoObserver = .everything) -> [LookedOnly] {
+        let absence = DemoHistory.absence
+        let stretches: [(from: Int, to: Int?)] = switch observer {
+        case .everything: [(SampleDay.at(3, 0), nil), (SampleDay.at(3, 0), absence.from)]
+        case .sampler: [(0, nil), (0, absence.from), (absence.to, nil)]
         }
-    }
-
-    /// One record of the stream as a connection input, `ended` when the stream reported its end.
-    private static func record(
-        _ record: ObservedConnection,
-        ended: Bool,
-        _ scenario: DemoScenario,
-        _ attribution: DemoAttribution,
-        _ destinations: DemoDestinations
-    ) throws(DemoActivityRefusal) -> ConnectionActivity {
-        guard case let .known(key) = record.process,
-              let actor = scenario.actor(of: key),
-              let origin = scenario.connectionOrigins[record.id]
-        else {
-            throw .incompleteRecord
-        }
-        let policy = origin.policy.verdict(hasScope: actor.kind == .agent || actor.kind == .bot, ended: ended)
-        var hold: HoldFacts?
-        if case let .heldThenKeptStopped(attempted) = origin.policy {
-            hold = HoldFacts(
-                id: HoldID(rawValue: DemoIdentifier.uuid(.hold, origin.index)),
-                attempted: .known(attempted),
-                outcome: ended ? .keptStoppedByYou : .waiting
+        return stretches.compactMap { stretch in
+            LookedOnly(
+                from: dayStart.addingTimeInterval(TimeInterval(stretch.from)),
+                to: stretch.to.map { dayStart.addingTimeInterval(TimeInterval($0)) },
+                interval: ProviderCapabilities.sampling.interval
             )
-        }
-        let subject = try attribution.subject(of: actor, at: record.lastSeen)
-        let farEnd = try destinations.farEnd(
-            of: record,
-            isKept: scenario.destination(of: record.id)?.category != .notKept,
-            isFirstContact: origin.isFirstContact
-        )
-        // A connection the sampling provider saw has no counts and sightings for its times (ruling D4 on M2-11).
-        let sampled = origin.isSampled
-        let capabilities = sampled ? ProviderCapabilities.sampling : ProviderCapabilities.demo
-        do throws(InputRefusal) {
-            return try ConnectionActivity(
-                id: record.id,
-                subject: subject,
-                tool: attribution.tool(key, of: actor),
-                destination: farEnd.destination,
-                remote: farEnd.remote,
-                direction: record.direction,
-                bytes: sampled ? .unknown(.notCovered) : record.bytes,
-                firstSeen: record.firstSeen,
-                firstSeenIsStart: record.firstSeenIsStart && !sampled,
-                lastSeen: record.lastSeen,
-                end: record.end.map { ConnectionEnd(time: $0.time, isExact: $0.isExact && !sampled) },
-                firstContact: farEnd.firstContact,
-                verdict: policy.verdict,
-                reason: policy.reason,
-                hold: hold,
-                coverage: capabilities.coverage,
-                interval: capabilities.interval
-            )
-        } catch {
-            throw .input(error)
         }
     }
 }

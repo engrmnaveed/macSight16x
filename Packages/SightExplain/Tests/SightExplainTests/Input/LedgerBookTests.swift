@@ -40,6 +40,10 @@ struct LedgerBookTests {
         let next = LedgerInputs(after: begun.position, mark: 5, inputs: [], coverage: .sampled)
         #expect(next.follows == begun.position && next.position == LedgerPosition(book: book, mark: 5))
         #expect(!next.hasMore && next.coverage == .sampled)
+        // Whose processes a source sees is said by one that is limited to the person's own, and by no other.
+        #expect(!begun.isOwnProcessesOnly && !next.isOwnProcessesOnly)
+        let own = LedgerInputs(after: next.position, mark: 5, inputs: [], coverage: .sampled, isOwnProcessesOnly: true)
+        #expect(own.isOwnProcessesOnly && own.follows == next.position)
     }
 
     @Test func `printing inputs shows none of them`() throws {

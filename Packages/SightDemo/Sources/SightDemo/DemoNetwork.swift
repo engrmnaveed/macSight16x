@@ -9,7 +9,8 @@ import SightNet
 /// It is the same day Activity reads: its connections are `DemoActivity`'s own inputs, so the two can never disagree.
 /// They are told as a live source tells them (`LedgerInputs`): each change of the day once, going on from where it was
 /// told to before. The sample day is one book. Nobody erases it, its browsers stay the same, and demo mode's clock is
-/// the scenario's, which has one day.
+/// the scenario's, which has one day. What it says of itself, how it learns of a connection and whose it reads, is what
+/// watched the day's connections (`DemoObserver`).
 ///
 /// It reads nothing of the Mac and no clock: the caller passes the moment.
 public struct DemoNetwork: Sendable {
@@ -30,15 +31,23 @@ public struct DemoNetwork: Sendable {
         // Every input but the watermark, which comes last, is a change, and an earlier moment's changes begin a later
         // one's. So how many were told is how far the day was told.
         let mark = UInt64(inputs.count - 1)
-        let coverage = ProviderCapabilities.demo.coverage.existence
+        let seen = activity.observer.capabilities
+        let isOwnProcessesOnly = seen.scope == .sameUser
         guard let position, position.book == book, position.mark <= mark else {
-            return LedgerInputs(book: book, mark: mark, inputs: inputs, coverage: coverage)
+            return LedgerInputs(
+                book: book,
+                mark: mark,
+                inputs: inputs,
+                coverage: seen.coverage.existence,
+                isOwnProcessesOnly: isOwnProcessesOnly
+            )
         }
         return LedgerInputs(
             after: position,
             mark: mark,
             inputs: Array(inputs.dropFirst(Int(position.mark))),
-            coverage: coverage
+            coverage: seen.coverage.existence,
+            isOwnProcessesOnly: isOwnProcessesOnly
         )
     }
 }
