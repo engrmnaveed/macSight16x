@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Test Scripts/compare-builds on made-up apps.
+
+Usage:
+  Scripts/test-compare-builds
+
+Each case makes an app twice in a temporary folder, changes one thing in the second, and looks at the answer. The
+program, the asset catalog and the settings file in them are made here byte by byte, with the parts that differ from
+build to build where the real tools put them. A change to such a part alone must be named, and every other change must be
+found, also when it stands right beside such a part or tries to hide in one.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only the Python 3 standard library.
+"""
+
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+TOOL = os.path.join(os.path.dirname(os.path.realpath(__file__)), "compare-builds")
+PROGRAM = "Contents/MacOS/Made Up"
+CATALOG = "Contents/Resources/Assets.car"
+SETTINGS = "Contents/Info.plist"
+PLAIN = "Contents/Resources/list.dat"
+LINK = "Contents/Current"
+NAMES = (b"Dark", b"HighContrast", b"System")
+
+failures = []
+
+
+def expect(name, ok, detail=""):
+    print("{} {}".format("ok  " if ok else "FAIL", name) + ("" if ok else "  [" + detail + "]"))
+    if not ok:
+        failures.append(name)
+
+
+def program(identifier=b"\x11" * 16, code=b"code" * 20, signature=b"signed" * 8, after=b"", magic=0xFEEDFACF,
+            identifiers=1, length=None):
+    """A program for one processor: a header, the linker's identifier, a command that stands for all others, the place
+    of the signature, the code, and the signature."""
+    commands = struct.pack("<II16s", 0x1B, 24, identifier) * identifiers + struct.pack("<II8s", 0x32, 16, b"platform")
+    start = 32 + len(commands) + 16 + len(code)
+    commands += struct.pack("<IIII", 0x1D, 16, start, len(signature) if length is None else length)
+    header = struct.pack("<IIIIIIII", magic, 0x0100000C, 0, 2, identifiers + 2, len(commands), 0, 0)
+    return header + commands + code + signature + after
+
+
+def catalog(order=(0, 1, 2), stands_for=(1, 6, 0), names=NAMES, colors=b"colors" * 10, before=0):
+    """An asset catalog as compare-builds describes one: blocks, a table of them, and an index of the appearances' names
+    whose blocks were written in the order given."""
+    blocks = [b"", colors, None, None]
+    entries = {}
+    for name in order:
+        entries[name] = (len(blocks) + 1, len(blocks))
+        blocks += [names[name], struct.pack("<H", stands_for[name])]
+    blocks[2] = struct.pack(">4sIIIIB", b"tree", 1, 3, 4096, len(names), 0)
+    listed = sorted(range(len(names)), key=lambda index: names[index])
+    blocks[3] = struct.pack(">HHII", 1, len(names), 0, before) + b"".join(
+        struct.pack(">II", *entries[index]) for index in listed) + bytes(16)
+    data = bytearray(64)
+    table = [(0, 0)]
+    for block in blocks[1:]:
+        table.append((len(data), len(block)))
+        data += block
+    table_at = len(data)
+    data += struct.pack(">I", len(table)) + b"".join(struct.pack(">II", *entry) for entry in table)
+    names_at = len(data)
+    data += struct.pack(">I", 2)
+    for number, name in ((1, b"COLORS"), (2, b"APPEARANCEKEYS")):
+        data += struct.pack(">IB", number, len(name)) + name
+    struct.pack_into(">8sIIIIII", data, 0, b"BOMStore", 1, len(table), table_at, names_at - table_at, names_at,
+                     len(data) - names_at)
+    return bytes(data)
+
+
+def settings(macos="26B131", version="1", extra=""):
+    return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n"
+            "\t<key>BuildMachineOSBuild</key>\n\t<string>{}</string>\n{}"
+            "\t<key>CFBundleVersion</key>\n\t<string>{}</string>\n</dict></plist>\n").format(
+                macos, extra, version).encode()
+
+
+def write(app, path, data, executable=False):
+    path = os.path.join(app, path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.write(data)
+    os.chmod(path, 0o755 if executable else 0o644)
+
+
+def make_app(folder):
+    app = os.path.join(folder, "Made Up.app")
+    write(app, PROGRAM, program(), executable=True)
+    write(app, CATALOG, catalog())
+    write(app, SETTINGS, settings())
+    write(app, PLAIN, b"plain\n")
+    os.symlink("MacOS", os.path.join(app, LINK))
+    return app
+
+
+def run(*arguments, isolated=True):
+    command = [sys.executable, *(["-I"] if isolated else []), TOOL, *arguments]
+    result = subprocess.run(command, capture_output=True, text=True, cwd="/")
+    return result.returncode, result.stdout + result.stderr
+
+
+def listed(app):
+    code, said = run("--list", app)
+    return said if code == 0 else "exit {}: {}".format(code, said)
+
+
+def total(text):
+    return text.splitlines()[-1]
+
+
+def case(name, answer, path, change):
+    """`change` is made to the second app. `answer` is what must be said of the file at `path`: None for the same, the
+    words for a named part, or "different"."""
+    with tempfile.TemporaryDirectory() as folder:
+        one, other = make_app(os.path.join(folder, "one")), make_app(os.path.join(folder, "other"))
+        change(other)
+        code, said = run(one, other)
+        lists = [listed(one), listed(other)]
+        for number, text in enumerate(lists):
+            write(folder, "list-{}".format(number), text.encode())
+        by_list = run(os.path.join(folder, "list-0"), os.path.join(folder, "list-1"))
+    problems = []
+    if code != (1 if answer == "different" else 0):
+        problems.append("exit {}".format(code))
+    lines = [line for line in said.splitlines() if path in line]
+    if answer is None and lines:
+        problems.append("said something of a file that is the same")
+    if answer is not None and (len(lines) != 1 or not lines[0].startswith(answer)):
+        problems.append("did not say so of the file, and of it alone")
+    if by_list != (code, said):
+        problems.append("the lists do not give the answer that the apps do")
+    if (total(lists[0]) == total(lists[1])) != (code == 0):
+        problems.append("the last line of the lists says otherwise")
+    if "Traceback" in said:
+        problems.append("a traceback")
+    expect(name, not problems, "; ".join(problems) + " | " + said.strip().replace("\n", " | ")[:300])
+
+
+def put(path, data, executable=False):
+    return lambda app: write(app, path, data, executable)
+
+
+def relink(app):
+    os.remove(os.path.join(app, LINK))
+    os.symlink("Resources", os.path.join(app, LINK))
+
+
+def file_for_link(app):
+    os.remove(os.path.join(app, LINK))
+    write(app, LINK, b"MacOS")
+
+
+def main():
+    linker = "the same but for the linker's identifier and signature"
+    order = "the same but for the order of the appearances' names"
+    macos = "the same but for the build of macOS that made it"
+    case("two builds that are the same", None, "Contents", lambda app: None)
+
+    print("The parts that differ from build to build, each named:")
+    case("another identifier and signature in the program", linker, PROGRAM,
+         put(PROGRAM, program(b"\x22" * 16, signature=b"SIGNED" * 8), True))
+    case("the appearances' names written in another order", order, CATALOG, put(CATALOG, catalog(order=(2, 0, 1))))
+    case("another build of macOS", macos, SETTINGS, put(SETTINGS, settings("26A434")))
+
+    print("Everything else is different:")
+    case("one byte of the program's code", "different", PROGRAM,
+         put(PROGRAM, program(b"\x22" * 16, code=b"code" * 19 + b"cope"), True))
+    case("a program with more after its signature", "different", PROGRAM, put(PROGRAM, program(after=b"more"), True))
+    case("a signature said to begin inside the code", "different", PROGRAM,
+         put(PROGRAM, program(code=b"code" * 10, signature=b"evil" * 10 + b"signed" * 8), True))
+    case("a program with two identifiers", "different", PROGRAM, put(PROGRAM, program(identifiers=2), True))
+    case("a program of another kind", "different", PROGRAM, put(PROGRAM, program(magic=0xFEEDFACE), True))
+    case("a program that is a file one cannot run", "different", PROGRAM, put(PROGRAM, program()))
+    case("a color", "different", CATALOG, put(CATALOG, catalog(order=(2, 0, 1), colors=b"colors" * 9 + b"colour")))
+    case("what an appearance's name stands for", "different", CATALOG, put(CATALOG, catalog(stands_for=(6, 1, 0))))
+    case("an appearance's name", "different", CATALOG, put(CATALOG, catalog(names=(b"Dark", b"HighControst", b"System"))))
+    case("a catalog whose index goes on elsewhere", "different", CATALOG, put(CATALOG, catalog(before=1)))
+    case("a catalog cut short", "different", CATALOG, put(CATALOG, catalog()[:90]))
+    case("a setting beside the build of macOS", "different", SETTINGS, put(SETTINGS, settings("26A434", version="2")))
+    case("a build of macOS that is not one", "different", SETTINGS, put(SETTINGS, settings("26A434 and more")))
+    case("two builds of macOS in one file", "different", SETTINGS,
+         put(SETTINGS, settings(extra="\t<key>BuildMachineOSBuild</key>\n\t<string>26A434</string>\n")))
+    case("a plain file", "different", PLAIN, put(PLAIN, b"plein\n"))
+    case("a file that is new", "different", "more.dat", put("Contents/Resources/more.dat", b""))
+    case("a file that is missing", "different", PLAIN, lambda app: os.remove(os.path.join(app, PLAIN)))
+    case("a link to somewhere else", "different", LINK, relink)
+    case("a file in a link's place", "different", LINK, file_for_link)
+
+    print("What it cannot compare, it says so:")
+    with tempfile.TemporaryDirectory() as folder:
+        app = make_app(folder)
+        text = listed(app)
+        good = os.path.join(folder, "good")
+        write(folder, "good", text.encode())
+        for name, changed in (
+                ("a list with a line changed", text.replace("  6  file  -", "  7  file  -", 1).replace(
+                    "Resources/list.dat", "Resources/lost.dat")),
+                ("a list with a line taken out", "\n".join(line for line in text.splitlines() if PLAIN not in line)),
+                ("a list cut short", text[:len(text) // 2]),
+                ("something that is not a list", "hello\n"),
+                ("an empty file", "")):
+            write(folder, "bad", changed.encode())
+            code, said = run(good, os.path.join(folder, "bad"))
+            expect(name, code == 2 and "not one that this script wrote" in said, said)
+        code, said = run(good, os.path.join(folder, "nothing"))
+        expect("no file at all", code == 2 and "could not be read" in said, said)
+        code, said = run("--list", good)
+        expect("a list where an app is asked for", code == 2 and "no app" in said, said)
+        empty = os.path.join(folder, "Empty.app")
+        os.makedirs(empty)
+        code, said = run("--list", empty)
+        expect("an app with no file in it", code == 2 and "no file" in said, said)
+        os.mkfifo(os.path.join(app, "Contents", "pipe"))
+        code, said = run("--list", app)
+        expect("an app that holds a pipe", code == 2 and "neither a file" in said, said)
+        os.remove(os.path.join(app, "Contents", "pipe"))
+        write(app, "Contents/two\nlines", b"")
+        code, said = run("--list", app)
+        expect("a file's name with a line break", code == 2 and "cannot be printed" in said, said)
+        shutil.rmtree(app)
+        for name, arguments in (("one argument", [good]), ("another option", ["--lists", good]), ("none", [])):
+            code, said = run(*arguments)
+            expect(name, code == 2 and "usage" in said, said)
+        code, said = run(good, good, isolated=False)
+        expect("not in Python's isolated mode", code == 2 and "python3 -I" in said, said)
+
+    if failures:
+        print("{} case(s) failed.".format(len(failures)))
+        return 1
+    print("Every case passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
