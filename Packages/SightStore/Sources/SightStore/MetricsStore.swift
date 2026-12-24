@@ -32,13 +32,18 @@ public actor MetricsStore {
     var progress: StoreProgress?
     var memory = IntakeMemory()
     var previousReading: ClockReading?
-    /// The wall-clock time before which no point and no gap is taken from the sampler, set by what came last in this
-    /// run of two things.
+    /// The wall-clock time before which no point and no gap is taken from the sampler. Two things set it in a run:
     /// - The pull at which the skew last changed. The sampler stamps each reading with the wall clock when it is taken,
     ///   and its ring drops readings stamped after a newer one, so everything it stamped before the change is earlier
     ///   than this and nothing after is. Moved by the new skew, those would land at the wrong time.
-    /// - The start of the minute of the last erase. What the sampler holds from before it was erased.
+    /// - The last erase. What the sampler holds from before it was erased.
+    ///
+    /// Where the wall clock is found set back to before this, it moves back with it. Nothing would be taken otherwise
+    /// until the clock came there again, which may be a month.
     var continuityFrom: Date?
+    /// Whether a pull or an erase of this run set how far the store got. Until one did, the time from there to the
+    /// first reading is time in which Sight did not run.
+    var isCursorOfThisRun = false
     /// Whether a pull is under way.
     private var isPulling = false
     var seriesIDs: [MetricID: Int64] = [:]
@@ -123,6 +128,7 @@ public actor MetricsStore {
         guard reached(written == nil ? nil : next, from: stored), let written else { return }
         self.memory = memory
         previousReading = now
+        isCursorOfThisRun = true
         seriesIDs.merge(written.added) { $1 }
         if !written.refused.isEmpty {
             refusedMetrics.formUnion(written.refused)
@@ -140,7 +146,8 @@ public actor MetricsStore {
     func stepClock(_ stored: StoreProgress, now: ClockReading) async throws(StoreError) -> ClockGuard.Step {
         let clear = try await wallIsClear(ClockGuard.backwardCandidate(stored.clock, now: now), stored)
         let step = ClockGuard.step(stored.clock, now: now, wallIsClear: clear)
-        if step.skewChanged {
+        // In the first minutes after a start the skew does not change: store time goes back with the wall clock.
+        if step.skewChanged || now.wall < continuityFrom ?? .distantPast {
             continuityFrom = now.wall
         }
         return step
@@ -273,7 +280,7 @@ public actor MetricsStore {
     private func storeGaps(stored: Int64?, window: IntakeWindow, fetches: [SourceFetch], now: Date) -> [SourceGap] {
         guard let stored else { return [] }
         let from = Date(timeIntervalSince1970: TimeInterval(stored))
-        if previousReading == nil {
+        if !isCursorOfThisRun {
             return fetches.compactMap { fetch in
                 let first = fetch.points.values.compactMap(\.first?.time).min() ?? now
                 guard first > from else { return nil }

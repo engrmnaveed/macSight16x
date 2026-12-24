@@ -9,15 +9,17 @@ import Synchronization
 /// A sampler whose wall clock a test moves while it runs. Like the real sampler it stamps each reading with the wall
 /// clock when the reading is taken, keeps an hour, and drops the readings stamped at or after a newer one, as its
 /// ring does when the clock is set back. Each reading's value is its true time, in seconds since
-/// `StoreFixture.midnight`, so a test can tell which minute it belongs to.
+/// `StoreFixture.midnight`, so a test can tell which minute it belongs to. It starts empty.
 final class WalkedSampler: VitalsProvider, Sendable {
     static let source: MetricSourceID = "walked"
     static let metric = MetricID("walked.value")
-    static let interval: TimeInterval = 5
 
     let clock: ManualStoreClock
+    let interval: TimeInterval
     /// The monotonic clock at true time zero.
     private let origin: TimeInterval
+    /// The true time from which it reads.
+    private let started: TimeInterval
     /// From which true time on the wall clock had which offset from true time, oldest first.
     private let offsets = Mutex<[Offset]>([Offset(from: 0, seconds: 0)])
 
@@ -26,9 +28,11 @@ final class WalkedSampler: VitalsProvider, Sendable {
         let seconds: TimeInterval
     }
 
-    init(clock: ManualStoreClock) {
+    init(clock: ManualStoreClock, every interval: TimeInterval = 5) {
         self.clock = clock
-        origin = clock.now().monotonic - clock.wall.timeIntervalSince(StoreFixture.midnight)
+        self.interval = interval
+        started = clock.wall.timeIntervalSince(StoreFixture.midnight)
+        origin = clock.now().monotonic - started
     }
 
     /// Seconds since `StoreFixture.midnight` by the monotonic clock.
@@ -48,7 +52,7 @@ final class WalkedSampler: VitalsProvider, Sendable {
         let now = trueTime
         let list = offsets.withLock { $0 }
         var points: [MetricPoint] = []
-        var time = max(0, ((now - 3600) / Self.interval).rounded(.up) * Self.interval)
+        var time = (max(started, now - 3600) / interval).rounded(.up) * interval
         while time <= now {
             let offset = list.last { $0.from <= time }?.seconds ?? 0
             let stamp = StoreFixture.midnight.addingTimeInterval(time + offset)
@@ -56,13 +60,13 @@ final class WalkedSampler: VitalsProvider, Sendable {
                 points.removeLast()
             }
             points.append(MetricPoint(time: stamp, value: .known(time)))
-            time += Self.interval
+            time += interval
         }
         return points
     }
 
     func capabilities() async -> [MetricSourceID: SourceCapabilities] {
-        let rule = SamplingRule(whileWatched: .seconds(Self.interval), otherwise: .seconds(Self.interval))
+        let rule = SamplingRule(whileWatched: .seconds(interval), otherwise: .seconds(interval))
         return [Self.source: SourceCapabilities(coverage: [Self.metric.name: .exact], rule: rule)]
     }
 

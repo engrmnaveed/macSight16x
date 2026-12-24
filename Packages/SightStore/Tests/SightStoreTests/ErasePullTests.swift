@@ -98,8 +98,10 @@ struct ErasePullTests {
         try await fixture.pull(3, from: provider)
         #expect(try await fixture.dump("metric_1m_recent", where: "start < \(erased)").isEmpty)
         #expect(try await fixture.count("metric_1m_recent") == 5 * (second < 10 ? 2 : 3), "it records again")
-        // The minute it came in is whole: six readings, some of them from before the erase.
-        #expect(try await fixture.dump("metric_1m_recent", where: "start = \(erased) AND readings = 6").count == 5)
+        // Of the minute it came in, only the readings since: from second 10 on, or from second 30 on.
+        let since = second < 10 ? 5 : 3
+        let whole = "start = \(erased) AND readings = \(since)"
+        #expect(try await fixture.dump("metric_1m_recent", where: whole).count == 5)
     }
 
     /// The sampler hands over the gaps of its last hour at every pull, whatever the store took before.
@@ -182,10 +184,10 @@ struct ErasePullTests {
 }
 
 extension StoreFixture {
-    /// Pulls some times, with a minute after each.
-    func pull(_ times: Int, from provider: any VitalsProvider) async throws {
+    /// Pulls some times, with a minute after each, into its own store or into another over the same database.
+    func pull(_ times: Int, from provider: any VitalsProvider, into other: MetricsStore? = nil) async throws {
         for _ in 0 ..< times {
-            try await store.pull(from: provider)
+            try await (other ?? store).pull(from: provider)
             clock.advance(by: 60)
         }
     }
