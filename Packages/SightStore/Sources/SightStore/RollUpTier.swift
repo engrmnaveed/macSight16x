@@ -12,9 +12,14 @@ enum RollUpTier: CaseIterable {
         self == .minute ? 60 : 3600
     }
 
+    /// What its rows are, as the one list of times has it.
+    var record: KeptRecord {
+        self == .minute ? .connectionMinutes : .connectionHours
+    }
+
     /// How long its rows are kept: 31 days, and a year.
     var kept: Int64 {
-        (self == .minute ? KeptRecord.connectionMinutes : .connectionHours).time.components.seconds
+        record.time.components.seconds
     }
 
     /// Times further from 1970 than this are in no minute and no hour. No clock gives one, and up to it a `Double`
