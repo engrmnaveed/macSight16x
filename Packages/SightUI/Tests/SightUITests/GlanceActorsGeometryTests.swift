@@ -154,7 +154,7 @@ struct GlanceActorsGeometryTests {
     /// Where connections are only sampled there is an address and no amount.
     @Test func `an amount that is not known takes no room`() throws {
         let rects = try Self.rects("-sampled")
-        for place in 0 ..< 2 {
+        for place in 0 ..< 3 {
             #expect(rects["place.\(place).title"] != nil && rects["place.\(place).detail"] != nil)
             #expect(rects["place.\(place).received"] == nil && rects["place.\(place).sent"] == nil)
         }
