@@ -28,9 +28,11 @@ on one Mac, and the fourth on a Mac with another build of macOS. They are left o
            count, and so does every other byte.
   icon     in the compiled catalog of the app's icon, that order, and two things more that are others at each run of
            Apple's compiler: in the name of each of the seven pictures it renders of the icon, a random identifier, the
-           number of a process and a clock; and one byte beside the icon's name, which is one of two values. Of that byte
-           Apple's tool says nothing, and we do not know what it means. The names are found by their whole shape, all
-           seven of them, and the byte by the 17 bytes around it and by its two values.
+           number of a process and a clock; and one byte beside the icon's name, which is one of two values. As far as
+           we can tell it says whether that name leads to those seven pictures or to the icon's layered forms. Every
+           catalog holds both, and both are compared. Apple's tool says nothing of this byte. macOS drew the icon the
+           same with either value (releasing.md §3). The names are found by their whole shape, all seven of them, and
+           the byte by the 17 bytes around it and by its two values.
   macos    in an Info.plist, the build of macOS that made it (BuildMachineOSBuild), blanked.
 
 A file in which such a part is not where it is expected is compared whole, so that two that differ are different.
@@ -44,8 +46,9 @@ expects, after a change of Xcode for one, two that differ are different. They ne
 read.
 
 What the part named icon hides: whoever made one of the builds could have chosen some 400 characters in the names of the
-seven pictures, digits and the letters A to F only, and that one byte. We know of nothing that reads them. So whenever a
-catalog passes this way, this script says what was not compared, and so does a list that holds one.
+seven pictures, digits and the letters A to F only, which one of two values that one byte has, and the order of the
+appearances' names. We know of nothing that reads those characters. So whenever a catalog passes this way, this script
+says what was not compared, and so does a list that holds one.
 
 The tool is macOS's, and two versions of it may say two things of one file. So the version that answered stands in the
 list, beside the SHA-256 of what it said. When two catalogs differ and two versions of the tool answered, this script
@@ -126,12 +129,13 @@ ICON_ENTRY = re.compile(rb"(\0\0\0\0\x03\0\x01\0\x55\0\x02\0)[\xdc\xf5](\0\x11\0
 NOT_COMPARED_OF_ICON = """\
     The icon's compiled catalog is not equal byte for byte. Not compared:
     - in the names of seven pictures, a part that Apple's compiler makes anew each time: at most 413 characters;
-    - one byte, which has one of two values and of which Apple's assetutil reports nothing;
+    - one byte, which has one of two values and of which Apple's assetutil reports nothing: whether the icon's name leads
+      to its rendered pictures or to its layered forms, which are both there and both compared;
     - the order in which the appearances' names were written.
     Everything assetutil lists of the two without those parts is equal, and so is every other byte."""
 NOTE = ("# Not compared in the icon's catalog: in the names of seven pictures a part that Apple's compiler makes anew each "
-        "time, at most 413 characters; and one byte, which has one of two values and of which Apple's assetutil reports "
-        "nothing.")
+        "time, at most 413 characters; one byte, which has one of two values and of which Apple's assetutil reports "
+        "nothing; and the order in which the appearances' names were written.")
 # A list is short. Anything longer is not one.
 LIST_BYTES = 10_000_000
 
