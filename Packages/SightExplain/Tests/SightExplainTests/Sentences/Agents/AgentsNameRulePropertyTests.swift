@@ -37,7 +37,7 @@ struct AgentsNameRulePropertyTests {
         "is working", "are working", "is running", "are running", "at least", "active", "today",
         "reachable from your network", "may be reachable", "online now", "last active", "no project",
         "project not known", "in your home folder", "no readable name", "and 1 more", "sight shows it",
-        "tell apart the programs", "call one of them",
+        "tell apart the programs", "call one of them", "show what", "hide what", "is talking to", "was talking to",
     ]
 
     /// Fragments of the Agents list's own sentences, which generated names carry beside the package's.
@@ -47,7 +47,7 @@ struct AgentsNameRulePropertyTests {
         "It talks to a model provider (Anthropic)", "It runs other tools: git, pytest",
         "Talks to a model provider and runs other tools", "Reachable from your network",
         "14 services, 2 new · sent 3.4 MB", "Last active 03:10", "No project", "Sight shows it with your agents",
-        "runs, so it can't call one of them an agent",
+        "runs, so it can't call one of them an agent", "is talking to in acme-api", "Hide what Codex was talking to",
     ] + NameRulePropertyTests.fragments
 
     /// The names the reviews found, and the shapes the Agents list's slots invite, each in a slot.
@@ -160,22 +160,41 @@ struct AgentsNameRulePropertyTests {
             }
             return sentences
         case .agent:
-            return try [Agents.observed(name), Agents.observed(name, kind: .bot)].map { subject in
-                try Sentence.agentName(Agents.run(subject), context: context)
+            return try [Agents.observed(name), Agents.observed(name, kind: .bot)].flatMap { subject in
+                let run = try Agents.run(subject)
+                return try [Sentence.agentName(run, context: context)] + glance(run)
             }
         case .project:
             let run = try Agents.run(
                 Subjects.registered("Claude Code"),
                 project: .named(ObservedString(name), parent: nil)
             )
-            return [Sentence.agentProject(run, context: context)]
+            return try [Sentence.agentProject(run, context: context)] + glance(run)
         case .parent:
             let run = try Agents.run(
                 Subjects.registered("Claude Code"),
                 project: .named(ObservedString("acme-api"), parent: .named(ObservedString(name)))
             )
-            return [Sentence.agentProject(run, context: context)]
+            return try [Sentence.agentProject(run, context: context)] + glance(run)
         }
+    }
+
+    /// The sentences of Glance and of the Now view in which a run's name or its project stands (M2-14): what is beside
+    /// its name in the window, and the words of the button that opens its row in Glance, listed twice, so that they
+    /// say its project too.
+    static func glance(_ run: AgentRun) throws -> [Sentence] {
+        let listed = try ListedRun(run: run, totals: Agents.totals(1, sent: 1), tellApart: nil)
+        let rows = [StatusSentence.Place.glance, .window].flatMap { place in
+            ActiveRuns(
+                [listed, listed],
+                today: ActorsToday([Marks.watermark(0)]),
+                isOffline: false,
+                now: SampleTime.now,
+                in: place,
+                context: Words.context
+            ).rows.prefix(1)
+        }
+        return rows.flatMap { [$0.about, $0.opens?.show, $0.opens?.hide] }.compactMap(\.self)
     }
 
     /// The first sentence in which the name brings one of the package's words outside its marks, leaves a space of its

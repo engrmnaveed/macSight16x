@@ -3460,3 +3460,67 @@ The six states of a list (screen specification, section F) are not built here: F
 - The pointer: a "?" shows its fill under it, and a click near one never opens its neighbor.
 - Scrolling: the pane starts at the top for each connection, and the list and the pane scroll apart.
 - VoiceOver: the path read as one, a fact read before its "?", the answer reached after it, and the row's far end read in the narrow form.
+
+## 16. Glance and Now with actors (M2-14)
+
+A3 whole, with the agents and bots that are active now under the vitals, and B1, the window's Now view, built in pieces, each of which adds here what it built, where it departs from the frame, the words it proposes and what is still to verify. §16.1 is the first piece: the words and the values under them. Nothing draws them yet.
+
+### 16.1 The words and their values
+
+`SightExplain/Sentences/Glance/` says what Glance and the Now view say of an agent, of what it reached and of what else is online. It decides no color and no layout. **It adds nothing up:** it takes the Agents list's own rows (`ListedRun`) and day (`ActorsToday`, §14.5), and for a session's places that session's own ledger (`LedgerScope.session`, §15.1), which its page reads too. So the three places and the page cannot disagree about a day.
+
+| What | Made by | The sample day at 10:02 |
+|---|---|---|
+| The rows of a place, in their order | `ActiveRuns(_:today:isOffline:now:in:context:)`: `rows` | Glance: Claude Code, Cursor, OpenClaw, Codex. Now: the same without Codex |
+| The line for the rows that do not show | its `more` | none; F1 has "5 more agents and 3 bots" |
+| A row's name, and what is beside it | `ActiveRunRow`: `name`, `about` | Glance: "Claude Code", "acme-api". Now: "acme-api · 50 min", "Always on · 19 days" |
+| What it is doing now | its `line` | "Talking to Anthropic", "Always on · 19 days", "Idle 22 min"; in Now "Talking to Anthropic." |
+| What it reached (Now) | its `places` | "14 services, 2 new", “Today: at least 9 services” |
+| What VoiceOver hears of the button that opens it (Glance) | its `opens`: `show`, `hide` | "Show what Claude Code is talking to" |
+| The places it reached the most | `TopPlaces(_:context:)`: `rows`, `more`, `period` | npm, GitHub and Anthropic; "11 more services in Agents" |
+| One of them | `TopPlaceRow`: `title`, `detail`, `received`, `sent`, `spoken`, `amount` | "GitHub", "github.com and 2 more", "14 MB", "2.1 MB" |
+| What else is online | `AlsoOnline(_:followsRows:isOffline:context:)`: `line`, `programs`, `more` | none; A3 has "5 apps and macOS are also online." |
+
+**Who an actor is talking to** is one more fact of the day (`ActorsToday.talkingTo(_:)`): where its connection goes that is open now and that the policy lets through, and of several the one that was active last. A connection is open by the timeline's own reading, so a row says "Talking to Anthropic" when Activity's line says that it is talking to it (held by a test over generated days). **One that is held or was stopped is open, and nobody is talking over it:** the hold prompt may be on screen beside the row, saying that Sight paused the connection. An agent with only such a connection open says its state; "Waiting for you" (A4) comes with M3-11. The Agents list's "online now" still counts every open connection.
+
+**One rule says what an agent is doing, in both places** (the lead's ruling R2 on the plan).
+
+- With a connection open now: "Talking to Anthropic", with the timeline's words at 1× for the place, so a host Sight does not recognize, an address, this Mac and a place that is not kept read as they do there.
+- With none: its state, in the Agents list's words, without how long an idle agent was active today, which the row has no room for.
+- A bot is always on. Now has that beside its name, so there its sentence is who it is talking to, or none.
+- **"Last checked Gmail at 03:10." (B1) is not built.** It would say what an agent did inside a service, which Sight does not see; the guide has no pattern for it; and on the sample day the bot has a connection open to Telegram.
+
+**What is not known is not said.**
+
+- **Offline**, every row reads "Waiting for a connection" (F1) but an idle agent's, which waits for none.
+- **While the connections are read more than two minutes less far than now** (`CoveredTime`, §15.1), what was open then may have closed. So nobody is said to be talking to anyone, the button that opens a row says "was talking to", as it does offline, and there is no line for what else is online.
+- **"At least"** goes with each figure by the list's and the ledger's own rules. A total of zero that may be short, and an amount not known, are left out, never shown as 0.
+- **A bot, or an agent, whose session is older than today** has today's figures, and they say so: “Today: at least 9 services” in Now, and "Today" (`period`) over the places of an open row in Glance.
+
+**The order and the count.** Glance lists the agents working, then those of whom Sight cannot tell, then the bots, then those idle, as A3 does. Now's card says "Working now", so it leaves the idle ones out, of its line too. Within a group the order is the list's. Four rows show at most. When two of them have one name, their buttons say the project too, as F1's do.
+
+**The places that show are the three with the most data, both directions together, whoever they are.** B1 shows two named services for the bot, and puts the rest behind "7 more". Built so, a place Sight does not recognize could take the most data and be out of sight. So the third row of the bot is a host. What is not kept shows besides the three, since nothing else there says that Sight could not keep where a connection went. The line counts the rest as the session's page counts them, services and addresses apart.
+
+**What else is online** is the Agents list's Apps row with a connection open now, by the row's own rule for its count, and macOS where Sight read it as macOS. A possible agent has a row of its own in the list and none here, so here it is one of the apps, named by its program and never called an agent. The line opens to the programs it counts, 40 at most and then how many more. At 10:02 the sample day has no app and nothing of macOS online, so demo mode has no line, where A3 draws one (ruling R4): the day stays as it is, and the line is tested apart.
+
+**Where the words depart from the frames**, at 10:02:
+
+- **Cursor is "Talking to Anthropic"**, where A3 and B1 have GitHub: of its connections that are open, the one to Anthropic was active last.
+- **The bot reads "Always on · 19 days"** and the idle agent "Idle 22 min", as in the Agents list, where A3 has "Always on for 19 days · last active 03:10" and "Idle for 22 min". Now's sentence for the bot is "Talking to Telegram."
+- **GitHub has "github.com and 2 more" under it**, where A3 has "github.com": Claude Code reached it by the three hosts of the guide's own table (§8).
+- **The bot's figures read "at least"**, as in the list: Sight was not running from 03:25 to 07:41, and its early connections were seen at looks, which count no bytes.
+- **The third place of the bot is a host**, and the line for the rest counts six, for the reason above.
+- **No line for what else is online**, for the reason above.
+
+**Words proposed**, each on its key in `ActiveRunKey` and `AlsoOnlineKey` or put together of words the guide has, for the owner's batch:
+
+- Beside a name in Now: “acme-api · at least 50 min”, for a run Sight saw only after it began.
+- The rows that do not show: “5 more agents”, “1 more agent”, “3 more bots”, “1 more bot”, “5 more agents and 1 bot”, “1 more agent and 3 bots”; after "and", “1 bot”.
+- The places that do not show: “1 more service in Agents”, “At least 6 more services in Agents”, “2 more addresses in Agents”, “1 more address in Agents”, “11 more services and 2 addresses in Agents”, and “More in Agents” where how many cannot be said.
+- A session older than today: “Today: at least 9 services”, and “Today” over the places of an open row.
+- The button that opens a row, for VoiceOver: “Show what Claude Code was talking to in acme-api”, “Hide what Claude Code is talking to”, “Hide what Claude Code is talking to in acme-api”, “Hide what Claude Code was talking to”, “Hide what Claude Code was talking to in acme-api”.
+- What else is online: “1 app and macOS are also online.”, “5 apps are also online.”, “1 app is also online.”, “At least 5 apps and macOS are also online.”; and with no agent or bot listed above it, where "also" would point at nothing, “5 apps and macOS are online.”, “1 app and macOS are online.”, “5 apps are online.”, “1 app is online.”, “macOS is online.”
+
+The headings and the buttons with no name and no number in them ("Active now", "Working now") are the views' own, as Activity's are (§13), and come with the views.
+
+**Tests**, each written before its code. `ActorsTodayTalkingTests`: who an actor is talking to, over generated days against the timeline's own lines. `ActiveRunsTests` and `ActiveRunRowTests`: the order, the line for the rest in every form, each state in each place, offline and behind, names that pass for another's. `TopPlacesTests`: which places show, the line for the rest, each kind of place and amount. `AlsoOnlineTests`: every form of the line, and its count against the Apps row's. `GlanceWordsSourceTests`: every word is a frame's or the guide's whole string, or a proposal listed here. `DemoGlanceWordsTests` (`SightDemo`): the table above.

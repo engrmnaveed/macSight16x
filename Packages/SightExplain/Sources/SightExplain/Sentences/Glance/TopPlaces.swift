@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+
+/// The places a session's data went to and came from the most, for an open row of Glance (A3) and a row of the Now
+/// view (B1), and the line that stands for the rest: "11 more services in Agents".
+///
+/// It reads the session's own ledger (`LedgerScope.session`), as the session's page does, so the two agree. It is a
+/// shorter answer than the page's (`SessionFold`): the three places with the most data in both directions together,
+/// **whoever they are**. A place Sight does not recognize is therefore never put behind a service that carried less.
+/// One whose amount is not known comes last, and places that carried the same stand by their own bytes, so that no row
+/// moves by itself. What is not kept shows besides the three, since nothing else here says that Sight could not keep
+/// where a connection went.
+public struct TopPlaces: Sendable, Equatable {
+    /// How many places show, but for what is not kept.
+    public static let most = 3
+
+    /// The places that show, the most data first.
+    public let rows: [TopPlaceRow]
+
+    /// "11 more services in Agents", "At least 6 more services and 2 addresses in Agents", or "More in Agents" where
+    /// how many cannot be said; `nil` when every place shows.
+    public let more: Sentence?
+
+    /// "Today", where the session is older than today: the figures are of today's part of it, and not of all of it, as
+    /// its row in the Agents list says (`ServiceTotals.isTodaysPart`). `nil` otherwise, and with no place to show.
+    public let period: Sentence?
+
+    /// The top places of a session's ledger.
+    public init(_ day: LedgerDay, context: SentenceContext) {
+        let ordered = day.entries.map(Ranked.init).sorted(by: Ranked.comesFirst).map(\.entry)
+        let shown = ordered.prefix(Self.most) + ordered.dropFirst(Self.most).filter(\.place.isNotKept)
+        rows = shown.map { TopPlaceRow($0, context: context) }
+        let hidden = ordered.count - shown.count
+        more = hidden > 0 || !day.rest.isEmpty
+            ? Sentence(body: Self.more(SessionPlaces(day), shown: Array(shown), context.formatter))
+            : nil
+        let isOlder = day.scope.life?.start.isBefore(day.start) ?? false
+        period = isOlder && !shown.isEmpty
+            ? Sentence(body: context.formatter.day(day.start, now: day.start, context: .standalone))
+            : nil
+    }
+
+    /// The line for the places that do not show, counted as the session's page counts them (`SessionPlaces`).
+    private static func more(_ all: SessionPlaces, shown: [LedgerEntry], _ formatter: SightFormatter) -> String {
+        let kept = shown.filter { !$0.place.isNotKept }
+        let shownAddresses = kept.count(where: \.isAddressAlone)
+        let services = rest(of: all.services, shown: kept.count - shownAddresses)
+        let addresses = rest(of: all.addresses, shown: shownAddresses)
+        let words: String
+        switch (services.number > 0, addresses.number > 0) {
+        case (true, let both):
+            let named = Plural.key(for: services.number, one: LedgerFoldKey.moreService, other: .moreServices)
+                .text(formatter.count(services.number))
+            let unnamed = Plural.key(for: addresses.number, one: AgentRowKey.address, other: .addresses)
+                .text(formatter.count(addresses.number))
+            words = both ? JoinPhrase.twoNames.text(named, unnamed) : named
+        case (false, true):
+            words = Plural.key(for: addresses.number, one: LedgerFoldKey.moreAddress, other: .moreAddresses)
+                .text(formatter.count(addresses.number))
+        case (false, false):
+            return ActiveRunKey.moreInAgents.text()
+        }
+        let line = ActiveRunKey.inAgents.text(words)
+        return Sentence.part(line, isWhole: services.isWhole && addresses.isWhole, leading: true)
+    }
+
+    /// How many of a count do not show, and whether that is all of them. A count that cannot be said adds none.
+    private static func rest(of all: Figure<Int>, shown: Int) -> (number: Int, isWhole: Bool) {
+        guard let said = all.said else { return (0, true) }
+        return (said.number - shown, said.isWhole)
+    }
+}
+
+/// A place with what the order reads of it.
+private struct Ranked {
+    let entry: LedgerEntry
+    /// What it carried both ways, or `nil` when that is not known.
+    let amount: UInt64?
+    /// Orders places that nothing else tells apart, the same way every time.
+    let orderBytes: [UInt8]
+
+    init(_ entry: LedgerEntry) {
+        self.entry = entry
+        amount = entry.bytes.total.number
+        orderBytes = entry.place.orderBytes
+    }
+
+    static func comesFirst(_ one: Ranked, _ other: Ranked) -> Bool {
+        guard one.amount == other.amount else {
+            guard let mine = one.amount else { return false }
+            return other.amount.map { mine > $0 } ?? true
+        }
+        return one.orderBytes.lexicographicallyPrecedes(other.orderBytes)
+    }
+}
+
+extension TopPlaces: PlaceholderPrinting {
+    /// A fixed placeholder. The names, the hosts and the addresses are never printed.
+    public static let placeholder = "<top places>"
+}
