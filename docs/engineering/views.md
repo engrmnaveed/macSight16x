@@ -149,6 +149,7 @@ CI's log names no test that passes. That this one ran in the 27.0 run follows fr
 
 - **How.** The view is hosted by SwiftUI's `NSHostingView` in a window that is never shown, with `\.accessibilityEnabled` set to `true`, the public environment value that says something reads the tree. No assistive program runs, no permission is asked for, and nothing outside the test process is read.
 - **What it imports.** AppKit, for the window and the key event. `AccessibilityTree.swift` is one of the two files of `SightUI` that may, each named by its whole path (`architecture.md` §3). On macOS `import SwiftUI` gives AppKit's types as well, so `ImageSourceTests` refuses their names in any test file that does not say `import AppKit`.
+- **An element with no role.** One whose parts are replaced (`.accessibilityElement(children: .ignore)`) and that has no trait for a role comes out as `AXUnknown`, and SwiftUI gives its value as `AXValueDescription`, not as `AXValue` (seen on macOS 27.2). `AccessibilityTree` reads both. The tiles of a strip that are no buttons are such elements (§18.2), and by their source so are the rows of several tables. That VoiceOver says the description too is for a person to hear (M1-17).
 - **Where it cannot tell.** What SwiftUI gives a window that is never shown is the macOS release's to decide. A test that reads the tree is marked `.readsAccessibilityTree`: it reads the tree of a view whose tree is known first, and where that comes out otherwise it stops, says "cannot tell" with what came out, and says nothing of the product. Seen as known on macOS 27.2; on 27.0 and 26 it has not run.
 - **What it changes for the other checks.** Nothing, since every image is drawn with a view hosted first (§5.1).
 - **What it does not show.** How a panel that is not key behaves, what is announced, and the order Tab takes: the test window is never key. Nor what is in a `ScrollView`: in a window that is never shown the tree has the scroll area and its bar, and nothing of what scrolls. Those stay with a person at a Mac (M1-17).
@@ -3736,3 +3737,68 @@ A test never touches a preferences file, since even a suite of its own would lea
 **Words proposed**, kept in `SettingsText`: those in “these marks” above, and “Open Login Items”. "Off in System Settings" is said rather than "turned off", since macOS answers the same when it only waits for the person's yes.
 
 **Verify**, once a build can be tried: what macOS answers before Sight was ever added; whether it takes an app that is signed only to run on the Mac that built it; whether the answer after a change is already the new one; which copy opens when a Mac has two; and whether macOS opens Sight at login with the switch off when it was running at the logout, as it can reopen any app.
+
+## 18. The first run (M1-16, M6-15)
+
+Four screens in one small window, shown once, when Sight is first opened: D1, D2, one of 1.0's own, and D6. **What stands so far:** the words, the rules and the four screens as views. Nothing opens them yet: the window, demo mode's flag and the two switches come after them.
+
+### 18.1 When it is shown, and what waits for it
+
+`FirstRunFlow` (`SightPresentation/FirstRun/`) is a value. The app tells it what is known at a start (`FirstRunStart`) and what happens to the window (`Event`), and does what it gives back, in order (`Action`).
+
+| Rule | What follows |
+|---|---|
+| It is done when the person leaves the **last** screen, by "Done" or by closing the window there | The number 1 is kept under `FirstRun.finished`, the one key it has |
+| Closed on an earlier screen | Nothing is kept, and it comes back at the next start |
+| Opening at login is already on | It counts as done and is kept, though nobody saw it here: that switch stands beside the one for updates in Settings too. A login then opens no window |
+| Sight runs from a place that does not last, such as a disk image | Nothing is kept, or the copy in Applications would never ask. A line stands in the place of the choices |
+| Demo mode | It opens only when a launch argument asks, and neither reads nor keeps anything |
+
+**The updater waits for it**, since it asks for updates at once when it is first started. `mayStartUpdater`, and `Action.startUpdater`, say when the person has been told. That is about what Sight does by itself: a person's own press of "Check now", or of the switch in Settings, may start the updater before the first run is done. `FirstRunFlowTests` runs every way through from every start, and `FirstRunKeySourceTests` refuses the key's name anywhere but in the flow. It reads the app's sources, those of `SightPresentation` and of every package under it, and `project.yml`; so a change to `App/` tests `SightPresentation` too.
+
+Sight looks at connections from its first start, before anybody has read the third screen. So the **first** screen says that it keeps a record and where that can be deleted: whoever closes the window early has met that one. The place it names, "Privacy and data" in Settings, is not there yet. `FirstRunKeySourceTests` has that as a known issue, which fails as soon as the place is there and has to be taken away then.
+
+### 18.2 The views
+
+`FirstRunView` (`SightUI/FirstRun/`) draws the whole window, the part under its title bar included, so the window's content has to run under the bar and take no safe area. It is given:
+
+| Input | What it is |
+|---|---|
+| `FirstRunPage` | A screen's words, which screen it is, and its step. `FirstRunFlow.page` makes it of `FirstRunWords` (`SightExplain`). The view has no word of its own |
+| `GlanceVitalsModel` | The vitals **as they are now**, the model that Glance has: its tiles on the second screen and its meter on the last. `nil` before the first reading; their room stays empty then, and nothing moves when they come |
+| `FirstRunActions` | The two buttons |
+| `choices` | The last screen's switches, as a view |
+
+**The choices are a slot.** Settings has the same two (§17), and each has one row, with its lines for what macOS answers. The window puts those rows here. In previews and pictures a card in outline stands in their place, with switches that are neither on nor off. The sentence under the one for updates has its home with the updates' words (M6-02). The pictures have a copy of it, which `FirstRunPageTests` holds to the original once that is here.
+
+**The switch for updates begins as Settings has it** (the updates' model's `isAutomatic`), and not always at on: a person who turned it off in Settings before the first run was done finds it off here. It is on only where nothing was ever chosen. The model and that row are not here yet; whoever joins them to this screen holds it with a test.
+
+- **Return presses the button that goes on.** Escape does nothing: closing the window early loses the screens after it, so it takes the close button or Command-W.
+- **VoiceOver** goes to the title as each screen comes, and reads the step with it ("Vitals are live., Step 2 of 4"). The dots say the same and are hidden. The vitals are read as Glance reads them, and the meter as one element: its rows' names from the top. Each screen is another view (`.id`), so its title asks to be read again.
+- **Nothing moves**: one screen takes the place of another.
+
+### 18.3 Where it departs from the frames
+
+- **Four screens, not six.** D3, D4 and D5 ask for a system extension, speak of a learning period and ask about agents: 1.0 has none of them. The third screen has no frame. It says how Sight looks at connections and what it doesn't show, with an unlit cell of the meter before each line, and takes D6's places.
+- **D1 has no depth dial** and no sentence on it: only System has three depths in 1.0. A sentence on what Sight shows is in its place, and a second small line, on the record, under the first.
+- **D1's title breaks at 400 pt**, not 520. The frame has the browser balance its two lines, which SwiftUI cannot do; at 400 they break where the frame's do.
+- **D2's preview is the vitals alone**, in a card: no header, no glass, and no "What opens from the menu bar right now.", since Glance shows more than that.
+- **D6 has no arrow to the menu bar.** It lies outside the window and would point at an item that macOS may hide. "When something needs you, its corner changes shape." is left out, and the fourth row is "Your agents": 1.0 recognizes no bot.
+- **D6's gap of 28 is 24** (`space-6`): off the scale. The heights above each screen, 56, 44 and 52, are the frames' and stand in `FirstRunLayout`.
+- **The enlarged meter is 64 pt, not 60**, as the header meter is 32 and not 30 (§6.1). Its cells have corners of `radius-xs`, which the token gives them above 32 pt. The smaller ones stay square.
+- **Increase Contrast** draws the other steps' dots in `line-strong`: `surface-3` on `surface-0` is hard to see.
+- **Demo mode's notice** stands beside the steps on every screen. The frames have none.
+
+**Words proposed**, for copy guide §9: all of the third screen; "Sight shows your Mac's vitals, and where your apps and agents connect."; "Sight keeps a record of what it sees on this Mac. You can delete it in Settings, under Privacy and data."; "Your agents"; "Move Sight to Applications first. Then it can open at login and get updates.", and without updates "… Then it can open at login."; and, for VoiceOver, "The meter's rows, from the top".
+
+### 18.4 Tests, and what is for a person
+
+`SightUI`: `FirstRunGeometryTests` (every number above), `FirstRunFillTests` (light, dark, Increase Contrast), `FirstRunAccessibilityTests` (what is read on each screen, in order; that both buttons and Return do what they say, and no other key does anything), `FirstRunSourceTests`, and `FirstRunReferenceTests`: seven views in light and dark. `SightPresentation`: `FirstRunPageTests` holds the pictures' words to those of the app.
+
+**Verify**, with a person at a Mac, once a window opens it:
+
+- D1, D2 and D6 side by side with their frames.
+- VoiceOver says the title and the step at each change, also when Return was pressed and the focus was on the title already.
+- With full keyboard access, Tab reaches the choices and both buttons, and Space presses the one it is on.
+- The vitals move on the second screen, and the meter on the last is the menu bar's.
+- The window's three buttons stand clear of the words.

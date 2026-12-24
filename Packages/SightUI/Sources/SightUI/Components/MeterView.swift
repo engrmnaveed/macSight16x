@@ -18,9 +18,12 @@ public struct MeterView: View {
     }
 
     public var body: some View {
+        // `radius-xs` is the cells' at sizes above 32 pt, twice the glyph's; up to there they are square.
+        let radius = multiple > 2 ? SightRadius.radiusXs : 0
         Canvas { context, _ in
             for cell in picture.cells(multiple: multiple) {
-                context.fill(Path(cell.rect), with: .color(cell.isLit ? SightColor.cellOn : SightColor.cellOff))
+                let shape = radius > 0 ? Path(roundedRect: cell.rect, cornerRadius: radius) : Path(cell.rect)
+                context.fill(shape, with: .color(cell.isLit ? SightColor.cellOn : SightColor.cellOff))
             }
         }
         .frame(width: SightSize.sizeBarGlyph * multiple, height: SightSize.sizeBarGlyph * multiple)

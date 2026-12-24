@@ -104,10 +104,12 @@ final class AccessibilityTree {
     private func element(_ object: AnyObject) -> Element {
         let frame = window.convertFromScreen(object.accessibilityFrame?() ?? .zero)
         let value = (object.accessibilityValue as (() -> Any?)?)?()
+        // SwiftUI gives the value of an element with no role of its own as a description of a value.
+        let described = object.accessibilityValueDescription?()
         return Element(
             role: object.accessibilityRole?()?.rawValue ?? "",
             label: object.accessibilityLabel?() ?? "",
-            value: value as? String ?? "",
+            value: value as? String ?? described ?? "",
             help: object.accessibilityHelp?() ?? "",
             isEnabled: object.isAccessibilityEnabled?() ?? false,
             frame: CGRect(
