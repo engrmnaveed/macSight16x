@@ -138,6 +138,20 @@ extension ActorsToday {
     init(_ inputs: some Sequence<BurstGrouper.Input>, dayStart: Date = Clock.start) {
         self.init(inputs, dayStart: dayStart, at: dayStart)
     }
+
+    /// The day's inputs added up at a moment, for a test that says nothing of what the day's sources can know: they
+    /// can know everything.
+    init(
+        _ inputs: some Sequence<BurstGrouper.Input>,
+        dayStart: Date,
+        at moment: Date,
+        configuration: BurstGrouper.Configuration = .standard
+    ) {
+        self.init(
+            inputs, dayStart: dayStart, connections: .seen(Record.coverage(), areDecided: true), at: moment,
+            configuration: configuration
+        )
+    }
 }
 
 /// The design frames, read from this checkout, so that an expected string is checked against the frame it comes from.

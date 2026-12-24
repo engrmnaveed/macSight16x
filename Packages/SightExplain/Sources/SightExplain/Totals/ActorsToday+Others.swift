@@ -90,9 +90,10 @@ private extension AppsSummary {
 }
 
 private extension ConnectionSum {
-    /// What several actors' connections add up to.
+    /// What several actors' connections add up to. It has names where one of the sums does, and each has them where the
+    /// day's sources do.
     init(_ actors: [ActorToday]) {
-        self.init()
+        self.init(hasNames: false)
         for actor in actors {
             add(actor.sum)
         }

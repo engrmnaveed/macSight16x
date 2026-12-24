@@ -62,17 +62,26 @@ public struct ActorsToday: Sendable {
 
     /// Adds up the inputs of the day that began at `dayStart` (`AgentsReading.dayStart`), which may come in any order.
     ///
+    /// `connections` are what the day's sources can know (`AgentsReading.connections`): whether a port of this Mac is
+    /// counted goes by it (`ConnectionSum.hasNames`), so that a row says what the page it opens does.
+    ///
     /// `moment` is the one the reader asks at, by its own clock, as a ledger's day is asked for
     /// (`DestinationLedger.day(at:)`). It is never a watermark's now: that is the source's, and a source that has
     /// stopped says nothing more.
-    public init(_ inputs: some Sequence<BurstGrouper.Input>, dayStart: Date, at moment: Date) {
-        self.init(inputs, dayStart: dayStart, at: moment, configuration: .standard)
+    public init(
+        _ inputs: some Sequence<BurstGrouper.Input>,
+        dayStart: Date,
+        connections: AgentSessionReading.Connections,
+        at moment: Date
+    ) {
+        self.init(inputs, dayStart: dayStart, connections: connections, at: moment, configuration: .standard)
     }
 
     /// Adds up a day's inputs as a grouper with this configuration reads them: only its allowance is used.
     init(
         _ inputs: some Sequence<BurstGrouper.Input>,
         dayStart: Date,
+        connections: AgentSessionReading.Connections,
         at moment: Date,
         configuration: BurstGrouper.Configuration
     ) {
@@ -96,7 +105,8 @@ public struct ActorsToday: Sendable {
         latestGapEnd = gaps.map(\.gap.to).max()
         let (followed, latestGap) = Self.follow(inputs, dayStart: dayStart)
         let today = followed.filter { $0.isInDay(from: dayStart) }
-        actors = Self.actors(of: today, missed: mayHaveMissed) { connection in
+        let none = ConnectionSum(hasNames: connections.canName)
+        actors = Self.actors(of: today, from: none, missed: mayHaveMissed) { connection in
             watermark.map {
                 connection.isOpenNow(at: $0, latestGap: latestGap, allowance: configuration.talkingAllowance)
             } ?? false
@@ -185,7 +195,7 @@ public struct ActorsToday: Sendable {
         /// The actor as the latest record names it, and where that record is among the records.
         var subject: Subject
         var order: Int
-        var sum = ConnectionSum()
+        var sum: ConnectionSum
         var isOnlineNow = false
         /// Of the connections open now that the policy lets through, the one that was active last.
         var talking: FollowedConnection?
@@ -209,8 +219,10 @@ public struct ActorsToday: Sendable {
         }
     }
 
+    /// Each actor's connections, added to `none`, the sum of no connection.
     private static func actors(
         of followed: [FollowedConnection],
+        from none: ConnectionSum,
         missed: Bool,
         isOpenNow: (FollowedConnection) -> Bool
     ) -> [ActorToday] {
@@ -224,6 +236,7 @@ public struct ActorsToday: Sendable {
                 shares.append(Share(
                     subject: subject,
                     order: connection.order,
+                    sum: none,
                     latestActivity: connection.latestActivity
                 ))
             }

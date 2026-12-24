@@ -75,13 +75,40 @@ struct DemoSessionWordsTests {
         ])
     }
 
+    /// The first release's day (`--demo-sampled`). Claude Code reached this Mac's own Postgres too, which is a service
+    /// in neither: with no name an address and a port of this Mac are all there is.
+    @Test func `on the day the sampler alone sees every session's page agrees with its row in the list`() throws {
+        let context = Activity.context
+        let agents = try DemoAgentsTests.agents(seenBy: .sampler)
+        var postgres = 0
+        let words = try DemoAgentsTests.rows(seenBy: .sampler).map { row in
+            let id = try #require(row.run.subject.session)
+            let reading = try #require(agents.sessionReading(of: id, at: Day.now))
+            let session = reading.day(at: Day.now)
+            postgres += session.entries.count { DemoLedgerTests.title($0) == "This Mac:5432" }
+            let summary = try SessionSummary(
+                session, of: row.run.subject, commands: Figure(notKnown: .notCovered),
+                knowing: reading.knowledge(of: session)
+            )
+            let places = try #require(Sentence.sessionNetwork(summary, context: context)).text
+            let totals = try #require(row.totals.flatMap { Sentence.serviceTotals($0, context: context) }).text
+            let said = summary.period == .today ? "today: \(places)" : places
+            #expect(totals.lowercased() == said.lowercased(), "the row says \(totals), and the page \(places)")
+            return totals
+        }
+        #expect(Set(words) == [
+            "At least 15 addresses", "At least 6 addresses", "At least 4 addresses", "Today: at least 9 addresses",
+        ])
+        #expect(postgres == 1)
+    }
+
     /// The sample day read an hour late, of a source that has read nothing since 10:02: each page says "at least" of
     /// what its row does, and the two have one line that says why.
     @Test func `an hour behind, each page and its row say at least, and the same line`() throws {
         let late = Day.now.addingTimeInterval(3600)
         let context = Activity.context
         let inputs = try Activity.make().inputs(through: Day.now)
-        let list = ActorsToday(inputs, dayStart: Day.scenario.dayStart, at: late)
+        let list = ActorsToday(toldOf: inputs, at: late)
         let line = "Sight has read connections only through 10:02, so any made since then may not be counted."
         #expect(Sentence.connectionsBehind(list, context: context)?.text == line)
         let rows = try DemoAgentsTests.rows(late: 3600)
@@ -101,7 +128,7 @@ struct DemoSessionWordsTests {
             #expect(Sentence.connectionsBehind(session, context: context)?.text == line)
         }
         // Asked at 10:02 itself, neither has a line.
-        let now = ActorsToday(inputs, dayStart: Day.scenario.dayStart, at: Day.now)
+        let now = ActorsToday(toldOf: inputs, at: Day.now)
         #expect(Sentence.connectionsBehind(now, context: context) == nil)
         #expect(Sentence.connectionsBehind(day, context: context) == nil)
     }

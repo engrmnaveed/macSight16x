@@ -46,7 +46,9 @@ struct AgentSessionPageMaker {
         identities: NetworkIdentities,
         context: SentenceContext
     ) {
-        let today = ActorsToday(reading.inputs, dayStart: reading.dayStart, at: moment)
+        let today = ActorsToday(
+            reading.inputs, dayStart: reading.dayStart, connections: reading.connections, at: moment
+        )
         // With no watermark nothing says how far the streams were read, so no connection is taken as evidence.
         let watermark = today.watermark ?? Watermark(
             connections: .unknown(.notReported),

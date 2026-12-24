@@ -238,7 +238,7 @@ struct CoveredTimeTests {
 
         /// As the Agents list says it, over every row of the scope's.
         init(_ today: ActorsToday, in scope: LedgerScope, missed: Bool) {
-            var sum = ConnectionSum()
+            var sum = ConnectionSum(hasNames: true)
             for actor in today.actors where scope.holds(BurstKey.Subject(actor.subject)) {
                 sum.add(actor.sum)
             }

@@ -26,6 +26,12 @@ public struct AgentSessionReading: Sendable {
             return coverage.existence
         }
 
+        /// Whether one of the sources can name where a connection went.
+        var canName: Bool {
+            guard case let .seen(coverage, _) = self else { return false }
+            return coverage.hostName != .unavailable
+        }
+
         /// What a day of a ledger can know of its connections, where these are its sources.
         func knowledge(of day: LedgerDay) -> DayKnowledge {
             switch self {
