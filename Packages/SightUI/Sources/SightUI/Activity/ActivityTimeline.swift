@@ -26,6 +26,11 @@ public struct ActivityTimeline: Sendable, Hashable {
     /// sentences. Given at 1× alone (views.md §13.8).
     public let notes: [String]
 
+    /// Whether something can have happened that day and be missing from the lines: any of it was seen only at looks,
+    /// or a gap in what Sight saw has begun, whether or not it has its line yet. Given at every depth. Such a day is
+    /// never said to be told whole ("That's everything so far today.", `ActivityState.isComplete`).
+    public let mayHaveMissed: Bool
+
     /// Whether the Mac had no network path at `now`, as System's notice reads it (F2, Offline).
     public let isOffline: Bool
 
@@ -40,12 +45,14 @@ public struct ActivityTimeline: Sendable, Hashable {
         depth: Depth,
         gaps: [ActivityGapLine] = [],
         notes: [String] = [],
+        mayHaveMissed: Bool = false,
         isOffline: Bool = false
     ) {
         self.lines = lines
         self.rows = rows
         self.gaps = gaps
         self.notes = notes
+        self.mayHaveMissed = mayHaveMissed
         self.now = now
         self.depth = depth
         self.isOffline = isOffline

@@ -35,6 +35,21 @@ extension ActivityStateTests {
         #expect(Self.isComplete(day, .new), "New keeps no line, so All is in force")
     }
 
+    /// The words may hold nothing that says so: a day whose looks are over, or a gap that has no line yet.
+    @Test func `a day in which something may have been missed is never said to be told whole`() {
+        let row = ActivityTableSamples.timeline.rows[0]
+        for (missed, depth) in [(false, Depth.glance), (true, .glance), (false, .detail), (true, .detail)] {
+            let timeline = ActivityTimeline(
+                lines: depth == .glance ? [Self.line(1, secondsAgo: 60)] : [], rows: depth == .detail ? [row] : [],
+                now: ActivityTableSamples.timeline.now, depth: depth, mayHaveMissed: missed
+            )
+            let state = ActivityState.of(
+                .timeline(timeline), depth: depth, filter: .all, calendar: Self.formatter.calendar
+            )
+            #expect(state.isComplete == !missed, "\(depth)")
+        }
+    }
+
     /// The timeline draws the entries the chip in force keeps, and the closing sentence only under All (M2).
     @MainActor
     @Test func `the timeline draws what the chip keeps`() {
