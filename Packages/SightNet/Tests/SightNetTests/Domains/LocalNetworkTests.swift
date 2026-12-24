@@ -68,7 +68,7 @@ struct LocalNetworkTests {
     ]
 
     @Test(arguments: linkLocal)
-    func `link-local addresses are the network this Mac is attached to`(_ what: String, address: InternetAddress) {
+    func `link-local addresses are of a local link`(_ what: String, address: InternetAddress) {
         #expect(address.localNetwork == .linkLocal, "\(what)")
     }
 

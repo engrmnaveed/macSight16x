@@ -142,7 +142,7 @@ A `HostName` is still untrusted text. It is reached only through `untrusted` and
 
 | Answer | Addresses | What a sentence may say |
 |---|---|---|
-| `.linkLocal` | `169.254.0.0/16` (RFC 3927) and `fe80::/10` (RFC 4291) | "a device on your network": no router passes such an address on, so its holder is on a network this Mac is attached to |
+| `.linkLocal` | `169.254.0.0/16` (RFC 3927) and `fe80::/10` (RFC 4291) | "an address on a local network": no router passes such an address on, so its holder is on a network this Mac is attached to, or is this Mac itself |
 | `.privateUse` | `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16` (RFC 1918), and `fc00::/7` (RFC 4193) | "an address on a private network", and never whose: homes, companies and VPNs use the same addresses, so do virtual machines and containers on this Mac, and so does this Mac itself |
 | none | Every other address | As before |
 
@@ -150,7 +150,7 @@ A `HostName` is still untrusted text. It is reached only through `untrusted` and
 - **A carrier's shared range is neither** (`100.64.0.0/10`, RFC 6598). It lies between a carrier and its customers, and some VPNs use it too, so nothing says whose network it is. Multicast and broadcast addresses are neither, since they name no one device.
 - An IPv4-mapped address is read as the IPv4 address it carries, as above. A translated one (`64:ff9b::/96`) is not.
 - The answer is about the address and never says that a device is safe, known or near.
-- **What "a device on your network" can still get wrong.** The Mac holds link-local addresses itself, one on its loopback interface among them (`fe80::1`), and so can a virtual machine on it. The address alone does not say so, and which interface it was seen on is not kept. A connection to one of those would read as a device on the network.
+- **What the address alone cannot tell.** The Mac holds link-local addresses itself, one on its loopback interface among them (`fe80::1`), and so can a virtual machine on it. Which interface an address was seen on is not kept, so nothing tells these from a printer's. That is why the words say "an address" and never "a device" or "your network".
 - Only a sentence at 1× and 16× says this (`Destination.sentencePhrase`). A row's Destination column, the Network page's list, the inspector's Host field and a hold's prompt keep their own words for an address with no name.
 
 ## 5. Cost
