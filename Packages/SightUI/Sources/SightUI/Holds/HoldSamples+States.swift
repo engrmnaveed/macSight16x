@@ -140,7 +140,7 @@
         ))])
 
         /// The line above the answers, in each of its four forms (views.md §12.12): the prompt keeps changing, or it
-        /// moved or was hidden, each over the answers and over the step for the scope.
+        /// may have moved or been hidden, each over the answers and over the step for the scope.
         enum HeldBack: CaseIterable {
             case keepsChanging, keepsChangingInStep, moved, movedInStep
 
@@ -152,8 +152,8 @@
                 switch self {
                 case .keepsChanging: "This keeps changing. You can keep it stopped, or allow it once it's still."
                 case .keepsChangingInStep: "This keeps changing. You can add it once it's still, or go back."
-                case .moved: "This moved or was hidden. You can keep it stopped, or allow it in a second."
-                case .movedInStep: "This moved or was hidden. You can add it in a second, or go back."
+                case .moved: "This may have moved or been hidden. Keep it stopped, or wait a second."
+                case .movedInStep: "This may have moved or been hidden. Add it in a second, or go back."
                 }
             }
         }

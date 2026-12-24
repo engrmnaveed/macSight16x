@@ -13,7 +13,8 @@ import Testing
 /// `HoldPanel`), and what VoiceOver says and when.
 @MainActor
 struct HoldPromptFeedSightTests {
-    static let moved = "This moved or was hidden. You can keep it stopped, or allow it in a second."
+    static let moved = "This may have moved or been hidden. Keep it stopped, or wait a second."
+    static let movedInStep = "This may have moved or been hidden. Add it in a second, or go back."
 
     /// A bench with a hold that has stood for two seconds, so that every answer counts.
     private static func standing() throws -> FeedBench {
@@ -33,6 +34,16 @@ struct HoldPromptFeedSightTests {
         #expect(try await !bench.allowOnceCounts())
         bench.pass()
         #expect(try await bench.allowOnceCounts())
+    }
+
+    @Test func `the line stands over the step for the scope too, in the step's own words`() throws {
+        let bench = try Self.standing()
+        try bench.setAddingToScope(true)
+        #expect(bench.state?.heldBack == nil)
+        bench.feed.windowStands(at: FeedBench.frame.offsetBy(dx: 0, dy: -40))
+        #expect(bench.state?.heldBack?.spoken == Self.movedInStep)
+        try bench.setAddingToScope(false)
+        #expect(bench.state?.heldBack?.spoken == Self.moved)
     }
 
     @Test func `a window that only grew downward has not moved`() throws {
