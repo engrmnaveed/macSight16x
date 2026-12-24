@@ -16,10 +16,14 @@ public struct NetworkProgramRow: Sendable, Hashable, Identifiable {
         /// What it is, which picks its type and the lines it takes.
         public let content: NetworkRow.Content
 
+        /// "On a private network", what the address alone says of itself, or `nil` where that is nothing.
+        public let network: String?
+
         /// Makes a line.
-        public init(text: ActivityCellText, content: NetworkRow.Content) {
+        public init(text: ActivityCellText, content: NetworkRow.Content, network: String? = nil) {
             self.text = text
             self.content = content
+            self.network = network
         }
     }
 

@@ -170,6 +170,19 @@ struct NetworkProgramGeometryTests {
         #expect(try abs(part(Self.rects(one(host), width: 704), "program.0.address.0").height - whole) <= 0.5)
     }
 
+    /// Beside the address in one line where both have room, and under it, 2 apart, where they have not.
+    @Test func `what an address says of itself is beside it, or under one too long for that`() throws {
+        let row = NetworkProgramReferenceTests.local
+        for (width, height) in [(CGFloat(924), CGFloat(16)), (704, 16 + 2 + 14)] {
+            let rects = Self.rects(one(row), width: width)
+            let (short, long) = try (part(rects, "program.0.address.0"), part(rects, "program.0.address.1"))
+            let plain = try part(rects, "program.0.address.2")
+            #expect(abs(short.height - 16) <= 0.5 && short.width > plain.width + 8, "\(short), \(plain)")
+            #expect(abs(long.height - height) <= 0.5, "\(long) at \(width)")
+            #expect(abs(long.minY - short.maxY - 2) <= 0.5 && abs(plain.minY - long.maxY - 2) <= 0.5)
+        }
+    }
+
     /// A name takes two lines and then loses its end, and the row grows to hold them.
     @Test func `a long name wraps to two lines at most`() throws {
         for (name, height) in [
@@ -205,7 +218,7 @@ struct NetworkProgramGeometryTests {
     /// B9's last line, under this Mac's row.
     @Test func `the last line says how many apps do not show`() throws {
         let view = NetworkPreviewContent.programs(
-            NetworkSamples.programs, width: 924, fold: NetworkFold(words: "16 more apps.", showAll: "Show all 28")
+            NetworkSamples.programs, width: 924, fold: NetworkFold(words: "16 more apps.", showAll: "Show all 26")
         )
         let rects = WindowCheck.rects(of: view)
         try expectRect(rects, "fold", left: 0, top: part(rects, "thisMac").maxY, width: 924, height: 28)

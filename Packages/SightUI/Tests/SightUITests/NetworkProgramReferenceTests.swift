@@ -10,8 +10,19 @@ import Testing
 /// open. No frame draws this card, so a picture says only what was recorded (`ReferenceImages`).
 @MainActor
 struct NetworkProgramReferenceTests {
+    /// A program with addresses of a local network, one of them too long for the words beside it at the smallest width.
+    static let local = NetworkProgramRow(
+        id: NetworkRow.Identity("local"), actor: .other, name: NetworkSamples.named("Mail"), title: "3 addresses",
+        lines: [
+            ("192.168.1.20", "On a private network"),
+            ("fe80:0000:0000:0000:1c2a:33ff:fe44:5566", "On a local network"), ("198.51.100.10", nil),
+        ].map { .init(text: NetworkSamples.cell($0, style: .data), content: .address, network: $1) },
+        lastSeen: "Now"
+    )
+
     /// Every kind of row at once: one that is open and still leaves some out, one that is closed, one with an address
-    /// and what is not kept, a browser, a name and an address that need a whole line, and what never left this Mac.
+    /// and what is not kept, a browser, a name and an address that need a whole line, addresses of a local network, and
+    /// what never left this Mac.
     static let kinds = NetworkPrograms(
         rows: [
             NetworkSamples.program(
@@ -27,12 +38,18 @@ struct NetworkProgramReferenceTests {
                 "long", .other, "A program left over from Claude Code's session", title: "2 addresses",
                 addresses: [NetworkWrapTests.ipv6, "198.51.100.10"], lastSeen: "9:31\u{202F}AM"
             ),
-            NetworkSamples.programs.rows[9],
+            local, NetworkSamples.programs.rows[9],
         ],
         thisMac: NetworkThisMacRow(
-            title: "This Mac only", users: NetworkSamples.cell("Claude Code, Mail, and 3 more"), lastSeen: "Now"
+            title: "This Mac only", users: usersOfThisMac, lastSeen: "Now"
         )
     )
+
+    /// "Claude Code, Mail, and 3 more", each name set apart.
+    private static var usersOfThisMac: ActivityCellText {
+        let words = "Claude Code, Mail, and 3 more"
+        return ActivityCellText(text: words, names: [0 ..< 11, 13 ..< 17], spoken: words)
+    }
 
     /// The names of the references.
     nonisolated static let names = ["network-programs", "network-programs-minimum", "network-programs-kinds"]
@@ -46,7 +63,8 @@ struct NetworkProgramReferenceTests {
         default:
             AnyView(NetworkPreviewContent.programs(
                 kinds, width: 704, open: [kinds.rows[0]],
-                fold: NetworkFold(words: "16 more apps.", showAll: "Show all 28"),
+                // As the model counts: the programs above it and these are all there are (`ProgramFoldTests`).
+                fold: NetworkFold(words: "16 more apps.", showAll: "Show all \(kinds.rows.count + 16)"),
                 notListed: ["And at least 3 more places of another account, not listed here."]
             ))
         }

@@ -46,8 +46,13 @@ enum LedgerKey: WordsKey {
     /// "New today, 09:26" (B9).
     case newToday
 
-    // The Last seen column, of a day shown by program.
+    // A day shown by program.
 
+    /// "On a local network": beside a link-local address (`LocalNetwork.linkLocal`). Proposal. As the sentences' phrase
+    /// does (`ConnectionPhrase.addressOnLocalNetwork`), it says neither "a device" nor "your".
+    case onLocalNetwork
+    /// "On a private network": beside a private address (`LocalNetwork.privateUse`). Proposal.
+    case onPrivateNetwork
     /// "Now": a connection is open. The copy guide's word for the moment shown (§8), which no frame has in a cell.
     case now
 
@@ -120,6 +125,16 @@ enum LedgerKey: WordsKey {
             LocalizedStringResource(
                 "New today, \(first)",
                 comment: "First seen: a first contact today. The argument is a time, such as 09:26."
+            )
+        case .onLocalNetwork:
+            LocalizedStringResource(
+                "On a local network",
+                comment: "Beside a link-local address an app connected to, which may be this Mac's own."
+            )
+        case .onPrivateNetwork:
+            LocalizedStringResource(
+                "On a private network",
+                comment: "Beside a private address an app connected to, perhaps a VPN's."
             )
         case .now:
             LocalizedStringResource("Now", comment: "When an app was last seen connected: it is connected now.")

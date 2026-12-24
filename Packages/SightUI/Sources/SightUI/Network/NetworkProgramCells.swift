@@ -115,20 +115,41 @@ struct NetworkProgramLines: View {
     private var lines: some View {
         ForEach(row.linesWhenClosed ..< row.lines.count, id: \.self) { line in
             NetworkProgramLine(line: row.lines[line], ink: SightColor.ink2)
-                .spoken(SpokenElement(label: row.lines[line].text.spoken))
+                .accessibilityElement(children: .ignore)
+                .spoken(SpokenElement(label: NetworkSpoken.place(row.lines[line])))
                 .frameProbe("program.\(place).address.\(line)")
         }
     }
 }
 
 /// One place of a program, in the type B9 has for it. A host and an address wrap and are never cut.
+///
+/// What an address says of itself stands beside it in `caption` where both have room on one line, and under it where
+/// they have not, which only a long IPv6 address at a narrow window's width comes to.
 struct NetworkProgramLine: View {
     let line: NetworkProgramRow.Line
     let ink: Color
 
     var body: some View {
+        if let network = line.network {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: NetworkLayout.programGap) {
+                    place
+                    NetworkProgramWords(words: network, ink: SightColor.ink3)
+                }
+                VStack(alignment: .leading, spacing: NetworkLayout.programLineGap) {
+                    place
+                    NetworkProgramWords(words: network, ink: SightColor.ink3)
+                }
+            }
+        } else {
+            place
+        }
+    }
+
+    private var place: some View {
         let title = NetworkStyle.title(line.content)
-        Text(line.text.text)
+        return Text(line.text.text)
             .sightType(title.type, lineHeight: title.lineHeight)
             .foregroundStyle(ink)
             .lineLimit(NetworkStyle.lines(line.content))

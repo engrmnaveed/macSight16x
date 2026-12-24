@@ -35,7 +35,7 @@ import Foundation
         }
 
         /// A program's name alone, set apart as a name is in a sentence.
-        private static func named(_ name: String) -> ActivityCellText {
+        static func named(_ name: String) -> ActivityCellText {
             ActivityCellText(text: name, names: [0 ..< name.unicodeScalars.count], spoken: name)
         }
 

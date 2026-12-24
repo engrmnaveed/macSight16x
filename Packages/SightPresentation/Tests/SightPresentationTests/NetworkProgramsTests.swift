@@ -63,7 +63,8 @@ struct NetworkProgramsTests {
 
     /// A row as a person reads it, cell by cell, in the card's order.
     static func cells(_ row: NetworkProgramRow) -> String {
-        let lines = row.lines.prefix(row.linesWhenClosed).map(\.text.spoken)
+        let lines = row.lines.prefix(row.linesWhenClosed)
+            .map { [$0.text.spoken, $0.network].compactMap(\.self).joined(separator: " ") }
         let places = [row.title].compactMap(\.self) + lines + [row.moreWhenClosed].compactMap(\.self) + row.notes
         return "\(row.name.spoken) | \(places.joined(separator: ", ")) | \(row.lastSeen)"
     }
@@ -147,6 +148,23 @@ struct NetworkProgramsTests {
         #expect(Self.cells(programs.thisMac) == "This Mac only | program-a | 10:01")
         #expect(list.fold == nil && list.notListed.isEmpty)
         #expect(try !Self.words(list).contains { $0.contains("service") })
+    }
+
+    /// The addresses of the sample day are of no local network, so the words beside one are held here.
+    @Test func `an address of a local network has that beside it`() async throws {
+        let program = try Self.subject("program-a")
+        let inputs = try [InternetAddress.ipv4(169, 254, 7, 12), .ipv4(192, 168, 1, 20), .ipv4(203, 0, 113, 1)].map {
+            let naming = Destination.Naming.address($0, nameUnknown: .notCovered)
+            return try Self.connection(
+                by: program, to: Destination(naming: naming, claim: nil, category: nil, ownerKnown: false)
+            )
+        }
+        let rows = try await NetworkDay.programs(.list(Self.list(inputs))).rows
+        let beside = rows.flatMap(\.lines).map { [$0.text.spoken, $0.network ?? "nothing"] }
+        #expect(Set(beside) == [
+            ["169.254.7.12", "On a local network"], ["192.168.1.20", "On a private network"],
+            ["203.0.113.1", "nothing"],
+        ])
     }
 
     // MARK: Words, once
