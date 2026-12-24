@@ -186,6 +186,35 @@ struct KeptStopPropertyTests {
         #expect(otherTarget > 100, "\(otherTarget)")
     }
 
+    /// The address is where a flow goes, and the name is what the program asked for.
+    @Test func `a flow to an address the person kept stopped is stopped by whatever name it goes there`() throws {
+        var met: [String: Int] = [:]
+        try Self.eachFlow(150) { drawn, evaluator, asked in
+            var bare = Self.silent(asked, drawn)
+            let known = bare.flow.destination
+            guard known.address != nil else { return }
+            bare.flow.destination = FlowDestination(names: [], remote: known.remote, direction: known.direction)
+            var bench = try Self.kept(bare, evaluator)
+            for _ in 0 ..< 3 {
+                var named = bare
+                let own = drawn.random.chance(2) ? RandomInputs.name(&drawn.random) : drawn.random.pick(Self.noted)
+                named.flow.destination = FlowDestination(
+                    names: [Fixture.name(own)], remote: known.remote, direction: known.direction
+                )
+                let retry = drawn.random.chance(2) ? named : Self.claiming(named, &drawn)
+                let (fate, decision) = Self.fate(retry, &bench)
+                met["\(fate)", default: 0] += decision.verdict.isStricter(than: .note) ? 0 : 1
+                guard fate != .isStopped, decision.reason != .grant else { continue }
+                #expect(
+                    try Self.isCovered(named, by: decision, drawn),
+                    "seed \(drawn.seed): \(decision.summary): \(retry.flow)"
+                )
+            }
+        }
+        guard FuzzRun(defaultCount: 150).count >= 150 else { return }
+        #expect(met["isStopped", default: 0] > 300 && met["isAskedAbout"] == nil, "\(met)")
+    }
+
     /// Left to wait, such a hold ends by the default if nobody comes to it, and an app's then passes.
     @Test func `an answer on the prompt ends each hold that waits for the same flow, whatever was said of it`() throws {
         var apart = 0

@@ -81,6 +81,11 @@ struct WaitingHold: Sendable, Equatable {
             && ([first] + flows).allSatisfy { !targets.isDisjoint(with: RetryKey.all($0).map(\.target)) }
     }
 
+    /// Whether each of its flows, and its first, would be stopped by what is kept stopped if it were tried again.
+    func isKeptStopped(by kept: KeptStops, at steady: Int64) -> Bool {
+        ([first] + flows).allSatisfy { kept.hold(for: $0, at: steady) != nil }
+    }
+
     /// Whether a flow waits on it.
     func holds(_ flow: ConnectionID) -> Bool {
         flows.contains { $0.flow == flow }

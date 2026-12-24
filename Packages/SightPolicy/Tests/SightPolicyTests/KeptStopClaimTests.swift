@@ -221,15 +221,37 @@ struct KeptStopClaimTests {
         }
     }
 
-    /// Two hosts at one address are two places, whichever was kept stopped and whatever that flow claimed.
-    @Test func `another host at the same address is not kept stopped`() throws {
-        for first in [Self.kept, Self.claiming()] {
-            var bench = KeptStopBench(Case.evaluator(Case.policy(scopes: [Case.scope(onNew: .note)])))
+    /// Policies whose rule holds one kind of flow to the kept host, and that let the others through by something wider.
+    static let wider: [(String, @Sendable (Rule) -> Policy)] = [
+        ("a Note rule on anywhere", { Case.policy(rules: [$0, Case.rule(.anywhere, .note, id: 2)]) }),
+        ("a Note rule on its domain", { held in
+            Case.policy(rules: [held, Case.rule(.domain(Fixture.domain("kept.example")), .note, id: 2)])
+        }),
+        ("an entry on its block", { Case.policy(scopes: [Case.scope(mayReach: [block])], rules: [$0]) }),
+        ("an entry on anywhere", { Case.policy(scopes: [Case.scope(mayReach: [.anywhere])], rules: [$0]) }),
+    ]
+
+    /// The filter does not know that the answer came last. The policy is the same throughout.
+    @Test(arguments: wider.indices)
+    func `a rule or an entry that is older and wider outranks the answer, with a claim or without`(
+        _ index: Int
+    ) throws {
+        let (what, policy) = Self.wider[index]
+        let atPort = ScopeEntry(Case.host("kept.example"), ports: PortRange(22))
+        let held = [
+            (Case.rule(Case.host("asked.example"), .hold), Self.claiming("asked.example")),
+            (
+                Rule(id: TableFixture.ruleID(1), subject: .everyone, destination: atPort, verdict: .hold),
+                Places.host("kept.example", port: 22)
+            ),
+        ]
+        for (rule, first) in held {
+            var bench = KeptStopBench(Case.evaluator(policy(rule)))
+            #expect(bench.fate(of: first, from: Self.session).fate == .isAskedAbout, "\(what)")
             try bench.keep(first, from: Self.session)
-            let neighbor = Fixture.name("neighbor.example")
-            for names in [[neighbor], [neighbor, Fixture.name("neighbor.example", .tlsClientHello)]] {
-                #expect(bench.fate(of: Fixture.destination(names), from: Self.session).fate == .goesThrough)
-            }
+            #expect(bench.fate(of: first, from: Self.session).fate == .isStopped, "\(what)")
+            let retry = bench.fate(of: Self.kept, from: Self.session)
+            #expect(retry.fate == .goesThrough, "\(what): \(retry.decision.summary)")
         }
     }
 }
