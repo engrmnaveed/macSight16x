@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsSessions
+import SightCore
+import SightDemo
+import SightExplain
+import SightNet
+@testable import SightPresentation
+@testable import SightUI
+import Testing
+
+/// The page of one session (B7) as the app makes it from what a source gives (views.md §14.11): on the sample day, on
+/// the same day seen with no system extension, and wherever a part of it is not known.
+@MainActor
+struct AgentSessionPageMakerTests {
+    typealias Day = SessionPageDay
+
+    static let notRead = "Sight has read connections only through 09:59, so any made since then may not be counted."
+
+    /// What is known of an amount.
+    static func number(_ amount: LedgerAmount) -> Int64 {
+        switch amount {
+        case let .exact(bytes), let .atLeast(bytes): Int64(clamping: bytes)
+        case .notKnown: 0
+        }
+    }
+
+    // MARK: The sample day
+
+    @Test func `the page of Claude Code's session at 10-02 says what B7 does`() throws {
+        #expect(try Day.lines(Day.page(Day.reading())) == [
+            "Claude Code | acme-api | Working for 50 min",
+            "In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, received 61 MB, and ran 212 "
+                + "commands.",
+            "Timeline: 09:12 to now",
+            "Commands: 212 commands",
+            "Network: 14 services, 2 new",
+            "New: a tool Claude Code ran (npx) contacted Toolchain telemetry for the first time.",
+            "Stopped: Claude Code tried to send 1.2 MB to files.drop.example. You kept it stopped.",
+            "Files: 1 sensitive read",
+            "Read your AWS credentials file",
+            "Talked to: 14 services, grouped by what they are",
+            "Model providers | Anthropic | In scope | received 6.2 MB",
+            "Code hosting | GitHub | In scope | received 14 MB",
+            "Package registries | npm | In scope | received 38 MB",
+            "Package registries | PyPI | In scope | received 2.1 MB",
+            "Analytics | Toolchain telemetry | New | sent 8.0 KB",
+            "This Mac | This Mac / this Mac only | In scope | received 96 KB",
+            "Unrecognized | staging.acme-api.example | In scope | sent 180 KB",
+            "Unrecognized | files.drop.example | Stopped by you | nothing was sent",
+            "6 more, all in scope.",
+        ])
+    }
+
+    /// Each session's page has the header its row has, and lanes that add up to its sentence.
+    @Test func `the page of every session of the day has its row's header and its sentence's figures`() async throws {
+        let list = try await AgentsDay.list(AgentsDay.page())
+        let rows = list.agents + list.bots
+        #expect(rows.count == 4)
+        for row in rows {
+            let name = try #require(AgentsDay.drawn(row.name))
+            let page = try Day.page(Day.reading(name))
+            #expect(page.header.name == row.name && page.header.state == row.state)
+            #expect(page.header.project == row.project)
+            #expect(page.header.kind == (name == "OpenClaw" ? .bot : .agent))
+            #expect(page.notReadAgain == nil && page.timeline?.endsNow == true)
+            #expect(page.timeline?.span.upperBound == Day.now)
+            // The sentence's sizes, to the digits it says them in.
+            let reading = try Day.reading(name)
+            let bytes = reading.day(at: Day.now).bytes(of: .person)
+            let lane = try #require(Day.bars(page))
+            #expect(lane.measure == .data)
+            let drawn = lane.bars.compactMap(\.amount.known).reduce(0, +)
+            let counted = [bytes.sent, bytes.received].map(Self.number).reduce(0, +)
+            #expect(drawn <= counted, "\(name)")
+            #expect(name == "OpenClaw" || drawn == counted, "\(name): \(drawn) of \(counted)")
+        }
+    }
+
+    /// The bot has run for 19 days: its page is of today, which began at midnight, and the night has a stretch that was
+    /// only looked at and one in which Sight was not running.
+    @Test func `a session that began before today has a page of today`() throws {
+        let page = try Day.page(Day.reading("OpenClaw"))
+        let lines = Day.lines(page)
+        #expect(lines.first == "OpenClaw | Always on · 19 days")
+        #expect(lines.contains { $0.hasPrefix("Today in this session OpenClaw talked to at least 9 services") })
+        #expect(page.timeline?.span.lowerBound == AgentsDay.at(0, 0))
+        #expect(page.timeline?.caption == "00:00 to now")
+        let notKnown = try #require(Day.bars(page)).bars.filter { $0.amount == .notKnown }
+        #expect(notKnown.contains { $0.start <= AgentsDay.at(5, 0) && $0.end > AgentsDay.at(5, 0) })
+    }
+
+    // MARK: With no system extension
+
+    /// The first release sees connections by looking. "Not known" is nowhere: what stands in its place is said once.
+    @Test func `the same session with no system extension has addresses, and says what it cannot see once`() throws {
+        let page = try Day.page(Day.reading().sampled())
+        let lines = Day.lines(page)
+        #expect(lines == [
+            "Claude Code | acme-api | Working for 50 min",
+            "In this session Claude Code talked to at least 1 service and at least 16 addresses and ran at least 212 "
+                + "commands.",
+            "Sight looks every 5 seconds, so short connections can be missed.",
+            "Timeline: 09:12 to now",
+            "Commands: At least 212 commands",
+            "Network: At least 1 service and at least 16 addresses",
+            "Sight isn't watching files.",
+            "Talked to: At least 1 service and at least 16 addresses, grouped by what they are",
+            "This Mac | This Mac / this Mac only | Seen only | at least 9 connections",
+            "Not named yet | 198.51.100.10 | Seen only | at least 118 connections",
+            "Not named yet | 104.16.3.35 | Seen only | at least 41 connections",
+            "Not named yet | 198.51.100.21 | Seen only | at least 13 connections",
+            "Not named yet | 198.51.100.40 | Seen only | at least 12 connections",
+            "Not named yet | 198.51.100.22 | Seen only | at least 7 connections",
+            "Not named yet | 198.51.100.23 | Seen only | at least 3 connections",
+            "Not named yet | 198.51.100.31 | Seen only | at least 3 connections",
+            "9 more.",
+            "Sight can't see the names of these addresses, or how much data moved.",
+        ])
+        #expect(try #require(Day.bars(page)).measure == .connections)
+        #expect(!lines.contains { $0.localizedCaseInsensitiveContains("not known") })
+    }
+
+    /// The sample day lists no command of Cursor's. With no system extension Sight can have missed one, so an empty
+    /// lane would say more than it knows.
+    @Test func `a lane of commands is empty only where none can have been missed`() throws {
+        #expect(try Day.lines(Day.page(Day.reading("Cursor"))).contains("Commands: 0 commands"))
+        let sampled = try Day.lines(Day.page(Day.reading("Cursor").sampled()))
+        #expect(sampled.contains("Sight hasn't seen any commands."))
+        #expect(sampled.contains("In this session Cursor talked to at least 6 addresses."))
+        #expect(!sampled.contains { $0.contains("no total") })
+        let older = try Day.lines(Day.page(Day.reading("OpenClaw").sampled()))
+        #expect(older.contains("Sight hasn't seen any commands today."))
+    }
+
+    // MARK: What is not watched, and what did not happen
+
+    @Test func `what is not watched is said in place of its lane, and connections have no card then`() throws {
+        let reading = try Day.reading().with(
+            connections: .some(nil), commands: .notWatched, files: .notWatched
+        )
+        let page = try Day.page(reading.with(inputs: reading.withoutConnections))
+        #expect(page.ledger == nil && page.notice == nil && page.summary == nil)
+        #expect(Day.lines(page) == [
+            "Claude Code | acme-api | Working for 50 min",
+            "Timeline: 09:12 to now",
+            "Commands aren't being watched.",
+            "Connections aren't being watched.",
+            "Sight isn't watching files.",
+        ])
+    }
+
+    /// The card is there with a line in it: with neither, a person would look for what the page left out.
+    @Test func `a session with no connection says so, as surely as its source would have seen one`() throws {
+        func card(_ name: String, _ reading: (AgentSessionReading) throws -> AgentSessionReading) throws -> [String] {
+            let whole = try Day.reading(name)
+            let page = try Day.page(reading(whole.with(inputs: whole.withoutConnections)))
+            let ledger = try #require(page.ledger)
+            #expect(ledger.rows.isEmpty && ledger.fold == nil && ledger.caption == nil)
+            guard case let .seen(_, _, marks, total) = page.timeline?.network else { return [] }
+            #expect(marks.isEmpty && total == nil)
+            return ledger.notes.map(\.spoken)
+        }
+        #expect(try card("Claude Code") { $0 } == ["No connections yet."])
+        #expect(try card("Claude Code") { try $0.sampled() } == ["Sight hasn't seen any connections."])
+        // The bot's day has a time in which Sight was not running.
+        #expect(try card("OpenClaw") { $0 } == ["Sight hasn't seen any connections today."])
+    }
+
+    /// Sight treats the session's own program as a browser, or could not tell in time: the card says whose doing it is
+    /// that no place is named, and the page counts the connections.
+    @Test func `where no place is kept the card says why in place of the rows`() throws {
+        let reading = try Day.reading()
+        let inputs = try reading.inputs.map { input -> BurstGrouper.Input in
+            guard case let .connection(record) = input, record.subject.session == reading.session.subject.session
+            else { return input }
+            return try .connection(record.going(to: .notKept))
+        }
+        let kept = reading.with(inputs: inputs, unkeptPlaces: .treatedAsBrowser(.opensWebLinks))
+        let page = try Day.page(kept)
+        let ledger = try #require(page.ledger)
+        #expect(ledger.rows.isEmpty && ledger.fold == nil)
+        #expect(ledger.notes.map(\.spoken) == [
+            "Sight treats Claude Code as a browser, so it doesn't keep where this session connected. Its times are "
+                + "kept, and its amounts where Sight could see them.",
+        ])
+        #expect(ledger.notes.first?.nameCount == 1)
+        #expect(ledger.caption?.hasSuffix(" connections") == true)
+        #expect(page.summary?.spoken.contains(" had ") == true)
+        let recent = try Day.page(kept.with(isRecentInNetwork: true))
+        #expect(recent.ledger?.notes.last?.spoken
+            == "Recent connections are shown in Network for up to ten minutes after they end.")
+    }
+
+    @Test func `a page has no words of its own for a session whose parts cannot be right`() throws {
+        // The session begins after the moment the page is made for, so nothing of it can be so.
+        let reading = try Day.reading()
+        #expect(AgentSessionPageMaker(
+            reading, at: AgentsDay.at(9, 0), id: AgentRow.Identity(1), identities: NetworkIdentities(),
+            context: ActivityDemoTests.context
+        )?.page().timeline == nil)
+    }
+
+    // MARK: Read less far, and not read again
+
+    /// The connections were read through 09:59 and the processes through 10:02.
+    @Test func `connections read less far than now are at least, with the line that says why`() throws {
+        let reading = try Day.reading()
+        let inputs = reading.inputs.filter { input in
+            guard case .watermark = input else { return true }
+            return false
+        } + [.watermark(Watermark(
+            connections: .known(AgentsDay.at(9, 59)), processes: .known(Day.now), now: Day.now
+        ))]
+        let page = try Day.page(reading.with(inputs: inputs))
+        #expect(page.notice == Self.notRead)
+        #expect(page.summary?.spoken.contains("talked to at least 14 services") == true)
+        #expect(page.ledger?.caption == "At least 14 services, grouped by what they are")
+        // The lane is whole where it was read, and says of no later slice that this is all, or that nothing moved.
+        let bars = try #require(Day.bars(page)).bars
+        let whole = try #require(Day.bars(Day.page(reading))).bars
+        let unread = bars.filter { $0.end > AgentsDay.at(9, 59) }
+        #expect(unread.count == 3)
+        for bar in unread {
+            guard case .exact = bar.amount else { continue }
+            Issue.record("the slice from \(bar.start) reads whole")
+        }
+        #expect(bars.dropLast(3) == whole.dropLast(3) && bars.count == whole.count)
+    }
+
+    /// A page that stands as it was last read says so, and nothing on it is of now: not the caption, the axis, the
+    /// state or a hold, which may have been answered since.
+    @Test(arguments: [60.0, 86400])
+    func `nothing on a page that was not read again says now or asks for an answer`(later: TimeInterval) throws {
+        let moment = AgentsDay.at(9, 40, 20)
+        let maker = try Day.maker(Day.reading(at: moment), at: moment)
+        #expect(Day.lines(maker.page()).contains { $0.hasSuffix("Waiting for you.") })
+        let page = maker.page(standingAt: moment.addingTimeInterval(later))
+        let lines = Day.lines(page)
+        let then = later < 86400 ? "09:40" : "yesterday at 09:40"
+        let when = later < 86400 ? "at 09:40" : then
+        #expect(lines.first == "Claude Code | acme-api | Working for 28 min, as of \(then)")
+        #expect(page.notReadAgain == "Sight couldn't read this session again. This is how it was \(when).")
+        #expect(page.timeline?.endsNow == false)
+        #expect(page.timeline?.caption == (later < 86400 ? "09:12 to 09:40" : "Yesterday at 09:12 to 09:40"))
+        for line in lines {
+            #expect(!line.contains(" now") && !line.contains("Waiting"), "\(line)")
+        }
+        // Everything else is what was read.
+        let read = maker.page()
+        #expect(page.id == read.id && page.summary == read.summary && page.notice == read.notice)
+        #expect(page.ledger == read.ledger && page.timeline?.span == read.timeline?.span)
+        #expect(Day.bars(page)?.bars == Day.bars(read)?.bars)
+        #expect(page.timeline?.commands == read.timeline?.commands && page.timeline?.files == read.timeline?.files)
+    }
+
+    // MARK: From one read to the next
+
+    @Test func `a place keeps its row from one page to the next, and the fold names rows that are there`() throws {
+        let first = try Day.maker(Day.reading(at: AgentsDay.at(9, 30)), at: AgentsDay.at(9, 30))
+        let second = try Day.maker(Day.reading(), identities: first.identities)
+        let before = try #require(first.page().ledger).rows
+        let after = try #require(second.page().ledger)
+        #expect(!before.isEmpty && after.rows.count == 14)
+        for row in before {
+            #expect(after.rows.first { $0.id == row.id }?.name == row.name)
+        }
+        #expect(Set(after.rows.map(\.id)).count == 14 && after.omitted == 0)
+        let folded = try #require(after.fold).rows
+        #expect(folded.count == 6 && folded.isSubset(of: Set(after.rows.map(\.id))))
+    }
+
+    @Test func `a page made twice from one reading is one page`() throws {
+        let reading = try Day.reading()
+        #expect(try Day.page(reading) == Day.page(reading))
+        #expect(try Day.maker(reading).page() == Day.maker(reading).page())
+    }
+
+    @Test func `an amount past what the view takes is drawn as the least it was`() {
+        typealias Amount = AgentSessionTimeline.Bar.Amount
+        #expect(Amount(.exact(12)) == .exact(12))
+        #expect(Amount(.atLeast(12)) == .atLeast(12))
+        #expect(Amount(.notKnown) == .notKnown)
+        #expect(Amount(.exact(UInt64.max)) == .atLeast(.max))
+        #expect(Amount(.atLeast(UInt64.max)) == .atLeast(.max))
+    }
+
+    @Test func `nothing of a page's maker is printed`() throws {
+        let maker = try Day.maker(Day.reading())
+        #expect(String(describing: maker) == AgentSessionPageMaker.placeholder)
+        #expect(String(reflecting: maker) == AgentSessionPageMaker.placeholder)
+        #expect(Mirror(reflecting: maker).children.isEmpty)
+        let reading = try Day.reading()
+        #expect(String(describing: reading) == AgentSessionReading.placeholder)
+    }
+}
