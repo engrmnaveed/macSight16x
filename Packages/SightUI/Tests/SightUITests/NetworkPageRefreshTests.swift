@@ -54,7 +54,7 @@ struct NetworkPageRefreshTests {
     @Test(arguments: Shown.allCases)
     func `the page asks again and again, whatever it shows`(shown: Shown) async {
         let (asks, ask) = AsyncStream<Void>.makeStream()
-        let renderer = ImageRenderer(content: Self.view(shown) { ask.yield() })
+        let renderer = HostedProcess.renderer(of: Self.view(shown) { ask.yield() })
         #expect(renderer.cgImage != nil)
         #expect(await Self.askedTwice(asks))
         withExtendedLifetime(renderer) {}
@@ -63,7 +63,7 @@ struct NetworkPageRefreshTests {
     /// The window gives the page no way to ask while Network cannot be seen, and one when it can.
     @Test func `a page that is given a way to ask later begins then`() async {
         let (asks, ask) = AsyncStream<Void>.makeStream()
-        let renderer = ImageRenderer(content: Self.view(.day, onRefresh: nil))
+        let renderer = HostedProcess.renderer(of: Self.view(.day, onRefresh: nil))
         #expect(renderer.cgImage != nil)
         renderer.content = Self.view(.day) { ask.yield() }
         #expect(renderer.cgImage != nil)
