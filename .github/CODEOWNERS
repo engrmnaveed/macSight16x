@@ -51,9 +51,11 @@
 /Scripts/check-app-packages             @engrmnaveed
 /Scripts/test-check-app-packages        @engrmnaveed
 
-# How a release is made, and how a build is compared with one
+# How a release is made, what its app must be, and how a build is compared with one
 /Scripts/make-release                   @engrmnaveed
 /Scripts/test-make-release              @engrmnaveed
+/Scripts/check-release-app              @engrmnaveed
+/Scripts/test-check-release-app         @engrmnaveed
 /Scripts/compare-builds                 @engrmnaveed
 /Scripts/test-compare-builds            @engrmnaveed
 /docs/engineering/releasing.md          @engrmnaveed
