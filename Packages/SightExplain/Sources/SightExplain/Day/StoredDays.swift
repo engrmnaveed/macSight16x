@@ -16,7 +16,8 @@ import SightNet
 ///
 /// **Another book** is begun when the day begins at another moment, at midnight or after an erase; when the Mac's clock
 /// and store time have come to differ by something else; when the names have changed (`change(to:)`); and when what was
-/// told no longer holds (`DayTeller`). On an ordinary day none of that happens between midnights.
+/// told no longer holds (`DayTeller`). On an ordinary day only the last happens between midnights, and seldom: the row
+/// of a connection that was told whole changes, as when who made another one is known late.
 ///
 /// **Past connections closed.** While where a browser connected may still have to be cleared, the store gives none.
 /// The day then has a book of its own, with when Sight looked and when not, and says why (`DayTelling.closed`). Each
