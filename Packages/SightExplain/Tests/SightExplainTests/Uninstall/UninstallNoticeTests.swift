@@ -137,7 +137,7 @@ struct UninstallNoticeTests {
         (
             .deletedButNotFolder,
             "What it recorded for this account is deleted. Its folder stays, because it holds files that Sight didn't "
-                + "make.",
+                + "make. Finder may hide them.",
             [.showInFinder, .done]
         ),
         (.kept, kept, [.showInFinder, .done]),
