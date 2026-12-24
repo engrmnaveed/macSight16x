@@ -161,6 +161,28 @@ struct MeterAgentsTests {
         #expect(await source.asked == 2)
     }
 
+    /// As when the sampler is turned off or gets stuck, and then looks again: the number it gave last stands for
+    /// nothing once it says that it does not know.
+    @Test func `a source that no longer knows puts the row out, and lights it when it knows again`() async {
+        let calm = await MeterFeedTests.calmFeed()
+        let source = ScriptedAgents(Self.running(3, bots: 1))
+        calm.feed.countAgents { await source.count() }
+        _ = await calm.feed.begin()
+        await Self.settle { Self.rows(calm).last == 4 }
+        await source.say(.unknown(.notCovered))
+        await calm.feed.present()
+        await Self.settle { Self.rows(calm).last == 0 }
+        await source.say(Self.running(1))
+        await calm.feed.present()
+        await Self.settle { Self.rows(calm).last == 1 }
+        #expect(Self.rows(calm) == [0, 4, 0, 1])
+        #expect(calm.display.shown.map(\.label).suffix(3) == [
+            "16x Sight, 3 agents and 1 bot running",
+            "16x Sight, can't tell which agents are running",
+            "16x Sight, 1 agent running",
+        ])
+    }
+
     @Test func `the same answer again makes no picture of its own`() async {
         let calm = await MeterFeedTests.calmFeed()
         let source = ScriptedAgents(Self.running(2))
