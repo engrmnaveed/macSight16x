@@ -45,6 +45,20 @@ struct BrowserTailTests {
         #expect(tail.endedCount == 0)
     }
 
+    /// Were the time ever another one, an end already in the past would use up its part of that time, whatever it is.
+    @Test(arguments: [300, 600, 1200])
+    func `the time is written in one place`(seconds: Double) throws {
+        var tail = BrowserTail(endedLimit: 10, span: .seconds(seconds))
+        try tail.note(Self.facts(1, end: 0), at: Self.moment(seconds - 1))
+        #expect(tail.nextExpiry == .seconds(seconds))
+        try tail.note(Self.facts(2, end: 0), at: Self.moment(seconds))
+        #expect(tail.endedCount == 1)
+        tail.clear()
+        try tail.note(Self.facts(3, end: 0), at: Self.moment(0))
+        #expect(tail.nextExpiry == .seconds(seconds))
+        #expect(BrowserTail.span == .seconds(600))
+    }
+
     /// The store's clock was set back: the end reads as in the future, and gets ten minutes from now and no more.
     @Test func `a clock set back never holds one longer`() throws {
         var tail = BrowserTail(endedLimit: 10)
