@@ -126,6 +126,44 @@ struct ErasePullTests {
         #expect(try await fixture.count("metric_1m_recent") == 2, "it records again")
     }
 
+    /// The app pulls from one place. Were it to pull from two, the store could take the other pull's write for an
+    /// erase, begin afresh, and write nothing for a quarter of an hour.
+    @Test func `a pull does nothing while another is under way`() async throws {
+        let fixture = try await StoreFixture()
+        let (isReading, mayGoOn) = (AsyncStream<Void>.makeStream(), DispatchSemaphore(value: 0))
+        let reads = Mutex(0)
+        let isHeld = Mutex(false)
+        let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(1)) { _, time in
+            reads.withLock { $0 += 1 }
+            let holds = isHeld.withLock { isHeld in
+                defer { isHeld = false }
+                return isHeld
+            }
+            if holds {
+                isReading.continuation.finish()
+                _ = mayGoOn.wait(timeout: .now() + 60)
+            }
+            return .known(time)
+        }
+        try await fixture.simulate(provider, for: 600, pullEvery: 60)
+        fixture.clock.advance(by: 60)
+        isHeld.withLock { $0 = true }
+        let pull = Task { try await fixture.store.pull(from: provider) }
+        for await _ in isReading.stream {}
+
+        let before = reads.withLock { $0 }
+        try await fixture.store.pull(from: provider)
+        let after = reads.withLock { $0 }
+        #expect(after == before, "it asks the sampler for nothing")
+        #expect(try await fixture.count("metric_1m_recent") == 10)
+        mayGoOn.signal()
+        try await pull.value
+        #expect(try await fixture.count("metric_1m_recent") == 11)
+
+        try await fixture.simulate(provider, for: 120, pullEvery: 60)
+        #expect(try await fixture.count("metric_1m_recent") == 13, "the next ones go on")
+    }
+
     /// The app has one store of the vitals. Were there another, the first would find out at its next write.
     @Test func `a store that did not do the erase itself goes on from it too`() async throws {
         let fixture = try await StoreFixture()

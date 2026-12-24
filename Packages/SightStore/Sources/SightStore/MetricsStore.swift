@@ -39,6 +39,8 @@ public actor MetricsStore {
     ///   than this and nothing after is. Moved by the new skew, those would land at the wrong time.
     /// - The start of the minute of the last erase. What the sampler holds from before it was erased.
     var continuityFrom: Date?
+    /// Whether a pull is under way.
+    private var isPulling = false
     var seriesIDs: [MetricID: Int64] = [:]
     /// Metrics refused since launch because of `seriesLimit`.
     private(set) var refusedMetrics: Set<MetricID> = []
@@ -87,8 +89,12 @@ public actor MetricsStore {
     }
 
     /// Takes every minute that has closed since the last pull from the sampler, writes it, and runs the jobs that are
-    /// due. A pull that fails writes nothing; the next one takes the same minutes.
+    /// due. A pull that fails writes nothing; the next one takes the same minutes. While one is under way another does
+    /// nothing, and what has closed since is the next one's.
     public func pull(from provider: any VitalsProvider) async throws(StoreError) {
+        guard !isPulling else { return }
+        isPulling = true
+        defer { isPulling = false }
         let now = clock.now()
         let stored = try await loadedProgress()
         let step = try await stepClock(stored, now: now)
