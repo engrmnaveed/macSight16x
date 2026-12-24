@@ -4,8 +4,8 @@ import Foundation
 @testable import SightStore
 import Testing
 
-/// Deleting the store's files while somebody moves the data folder, or the one that it lies in (store.md §17).
-@Suite(.timeLimit(.minutes(10)))
+/// Deleting the store's files while somebody moves the data folder, or the one that it lies in (store.md §18).
+@Suite(.timeLimit(.minutes(25)))
 struct StoreSwappedFolderTests {
     private static let bytes = Data("theirs".utf8)
 

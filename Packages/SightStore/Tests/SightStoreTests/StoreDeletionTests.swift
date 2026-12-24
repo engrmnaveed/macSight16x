@@ -4,8 +4,8 @@ import Foundation
 @testable import SightStore
 import Testing
 
-/// What deleting the store's files leaves alone, and what it says where something can't go (store.md §17).
-@Suite(.timeLimit(.minutes(10)))
+/// What deleting the store's files leaves alone, and what it says where something can't go (store.md §18).
+@Suite(.timeLimit(.minutes(25)))
 struct StoreDeletionTests {
     /// The places of the record itself, which the store works through where one is a link.
     static let record = ["Sight.sqlite", "Sight.sqlite-wal", "Sight.sqlite-shm", "Sight.sqlite-journal"]

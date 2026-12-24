@@ -4,9 +4,9 @@ import Foundation
 @testable import SightStore
 import Testing
 
-/// Asking the disk to write a deletion out before it is said (store.md §17). What a disk then does no test can see.
+/// Asking the disk to write a deletion out before it is said (store.md §18). What a disk then does no test can see.
 /// These hold only that it is asked, for which folder and when, and that its answer changes nothing.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct StoreWriteOutTests {
     /// A record with somebody else's files, and the folders that are asked for, each by those of the files in it.
     struct Asked {

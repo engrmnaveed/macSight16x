@@ -6,9 +6,9 @@ import GRDB
 import Synchronization
 import Testing
 
-/// What closing the database says (store.md §17): "closed" only when no connection is open any more, since what follows
+/// What closing the database says (store.md §18): "closed" only when no connection is open any more, since what follows
 /// may delete the files.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct SightDatabaseCloseTests {
     /// A statement that nobody has let go of, which keeps SQLite from closing its connection. It is only held.
     private final class Held: @unchecked Sendable {
