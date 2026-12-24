@@ -123,6 +123,9 @@ targets:
         # A menu bar app: no Dock icon and no main menu.
         INFOPLIST_KEY_LSUIElement: true
         ENABLE_HARDENED_RUNTIME: true
+        # A file may use a member only of a module it imports itself (SE-0444). Without it the app could hand the store
+        # a batch of connections with no import of SightFlows, which Scripts/check-imports.swift refuses it for now.
+        SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: true
 
 schemes:
   Sight:

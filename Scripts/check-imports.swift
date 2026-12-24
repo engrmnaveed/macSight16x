@@ -26,8 +26,9 @@
 // The app may import every Sight module but SightFlows, the flow pipeline's, and that one not yet: nothing live may
 // store where a connection went before docs/decisions.md #164 (c) is met (`ImportRules.notYetInTheApp`). The rule is
 // proved on a fixture of its own (`AppImportCheck`, Scripts/fixtures/app-imports-violations.swift). It keeps a pipeline
-// from being started by an oversight, and no more: values of SightFlows still reach the app through SightStore, and
-// code can use them without naming their module.
+// from being started by an oversight. Values of SightFlows still reach the app through SightStore, and there the
+// compiler goes on: project.yml has the app built so that a file may use a member only of a module it imports itself,
+// so without the import nothing can make a batch of connections for the store, nor read one it gives.
 // Demo mode reads nothing of the Mac, its settings or its clock (architecture §15.1): SightDemo's own code, with its
 // comments taken out, imports no system module but Foundation and Synchronization, and not SightSampling; names no type
 // that SightVitals declares as a source or a sampler; and uses nothing `import Foundation` brings in that reads the Mac

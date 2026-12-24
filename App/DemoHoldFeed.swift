@@ -2,6 +2,7 @@
 
 import SightCore
 import SightDemo
+import SightExplain
 import SightPresentation
 
 /// Makes the hold prompt's feed from the sample day's one hold (`--demo-hold`; docs/engineering/views.md §12.14), over
