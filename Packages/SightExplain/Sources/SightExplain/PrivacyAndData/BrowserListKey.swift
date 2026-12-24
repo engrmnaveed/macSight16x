@@ -53,8 +53,8 @@ enum BrowserListKey: WordsKey {
             )
             : LocalizedStringResource(
                 """
-                Sight doesn't keep what browsers are connected to, unless an agent opened them. It treats \(count) apps \
-                as browsers.
+                Sight doesn't keep what browsers are connected to, unless an agent opened them. It treats \(count) \
+                apps as browsers.
                 """,
                 comment: "Settings, Privacy and data: caption of the row of browsers. The argument is a number."
             )
