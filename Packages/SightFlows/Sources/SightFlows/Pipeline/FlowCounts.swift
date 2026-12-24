@@ -38,9 +38,13 @@ public struct FlowCounts: Sendable, Hashable {
         /// where it went for as long as its session goes on.
         public internal(set) var rootNotKnown = 0
 
+        /// They are in no session, and every answer in time said that it may have lost one. Counted apart like the one
+        /// before: an ordinary program loses here where it went for as long as the session seam is in doubt about it.
+        public internal(set) var sessionMayBeLost = 0
+
         /// All of them that are not known to be a listed browser's: what was lost.
         public var lost: Int {
-            timeLimit + roomLimit + quitting + noProcess + rootNotKnown
+            timeLimit + roomLimit + quitting + noProcess + rootNotKnown + sessionMayBeLost
         }
     }
 

@@ -120,7 +120,11 @@ struct BrowserRuleTests {
         ),
     ]
 
-    private static func decision(_ test: Case, in list: BrowserList = MadeProcess.browsers) throws -> BrowserDecision {
+    private static func decision(
+        _ test: Case,
+        in list: BrowserList = MadeProcess.browsers,
+        _ joinFlags: JoinFlags = []
+    ) throws -> BrowserDecision {
         let isInSession = test.actor == .session(Fixture.root)
         let actor = FlowActor(of: test.actor, sessionKind: nil)
         let attribution = try FlowAttribution(
@@ -137,7 +141,7 @@ struct BrowserRuleTests {
             strength: actor.key.kind == .notKnown ? .none : .observed,
             chainComplete: isInSession ? true : nil,
             rootRunning: isInSession ? .known(true) : nil,
-            joinFlags: [],
+            joinFlags: joinFlags,
             tool: .subjectItself
         )
         return BrowserRule.decision(for: BrowserEvidence(attribution), in: list)
@@ -145,6 +149,14 @@ struct BrowserRuleTests {
 
     @Test(arguments: cases) func `the rule`(test: Case) throws {
         #expect(try Self.decision(test) == test.expected)
+    }
+
+    /// The session it may have lost may be a browser's, so nothing is kept. A listed browser is still one, and what was
+    /// not settled is so for the reason it was.
+    @Test(arguments: cases.filter { $0.expected != .kept(.session) }, [JoinFlags(), .provisional])
+    func `an answer of no session that may have lost one rules no browser out`(test: Case, other: JoinFlags) throws {
+        let expected = test.expected.isKept ? .sessionMayBeLost : test.expected
+        #expect(try Self.decision(test, other.union(.mayHaveLostSession)) == expected)
     }
 
     /// The store asks of a program what the pipeline asked of its connection, and must be told the same.
@@ -213,6 +225,7 @@ struct BrowserRuleTests {
         #expect(settled.map(\.isSettled) == [true, true, true, true])
         #expect(!BrowserDecision.mayBeBrowser.isSettled)
         #expect(!BrowserDecision.actorNotKnown.isSettled)
+        #expect(!BrowserDecision.sessionMayBeLost.isSettled)
         #expect(!BrowserDecision.browser.isKept)
     }
 }

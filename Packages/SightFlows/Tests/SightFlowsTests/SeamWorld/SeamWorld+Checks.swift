@@ -138,11 +138,10 @@ extension SeamWorld {
         return stored
     }
 
-    /// Whether the row of a connection names another session, or none and says that one may have been lost: what an
-    /// engine that let go of too much answers.
-    func saysItMayBeWrong(_ id: ConnectionID) -> Bool {
-        let row = bench.sink.rows[id]?.attribution
-        return row?.session != nil || row?.joinFlags.contains(.mayHaveLostSession) == true
+    /// Whether the row of a connection that was lost names a session, which is another one than its own: what an engine
+    /// that let go of too much can answer without a word of doubt.
+    func namesAnotherSession(_ id: ConnectionID) -> Bool {
+        bench.sink.rows[id]?.attribution.session != nil
     }
 
     /// Whether all that says whose a connection is was known when it opened: its process and every one above it were

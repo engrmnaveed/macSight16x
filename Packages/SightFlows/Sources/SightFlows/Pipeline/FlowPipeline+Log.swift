@@ -14,7 +14,8 @@ extension FlowPipeline {
         \(kept.bySignature, privacy: .public) by signature, \(kept.byPath, privacy: .public) by path. \
         Not kept: \(notKept.browser, privacy: .public) of browsers, \
         \(notKept.lost, privacy: .public) not settled, \
-        \(notKept.rootNotKnown, privacy: .public) of these in sessions whose root was not known. \
+        \(notKept.rootNotKnown, privacy: .public) of these in sessions whose root was not known, \
+        \(notKept.sessionMayBeLost, privacy: .public) where a session may have been lost. \
         Taken back: \(takenBack.beforeStored, privacy: .public) before they were stored, \
         \(takenBack.afterStored, privacy: .public) after. Kept with no signature: \
         \(unsettled.unsigned, privacy: .public) that will have none, \
