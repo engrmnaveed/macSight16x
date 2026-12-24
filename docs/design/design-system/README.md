@@ -40,7 +40,7 @@ It is both the brand mark and a working meter:
 
 Rules:
 
-- As a static brand mark (app icon, about screen, onboarding), show a fixed pattern: rows lit 3, 2, 4, 1 from the top. It reads as a small bar chart and is recognizable at 16 px.
+- As a static brand mark (app icon, about screen, onboarding), show a fixed pattern: rows lit 3, 2, 4, 1 from the top. It reads as a small bar chart and is recognizable when the mark itself is 16 px wide.
 - In the menu bar it is a template image: one color, taken from the system. Lit cells are solid. Unlit cells are the same color at about 22% opacity. On a tinted or colored menu bar the template cells go white and the signal keeps its color.
 - **Attention states fuse four cells into one signal.** When something needs the person, the bottom-right four cells (the last two columns of the network and agents rows) merge into one 7 px glyph: a ring in `notice` when review is waiting, a pause in `warn` when a connection is held, an octagon in `danger` when something was stopped. This is the only way color enters the menu bar mark, and the shape carries the meaning without color. A single 3 px cell is too small to tell a ring, a pause and an octagon apart, and on a light bar `warn` is close to black. The pause is exactly two cell columns wide, so it stays on the pixel grid. While a signal shows, the network and agents rows show two cells each.
 - Held pulses once when it appears, then holds still. Stopped shows for 10 seconds, then becomes review waiting.
