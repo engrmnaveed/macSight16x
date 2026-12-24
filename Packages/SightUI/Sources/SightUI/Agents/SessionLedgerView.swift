@@ -3,8 +3,9 @@
 import SightCore
 import SwiftUI
 
-/// Who a session talked to (B7: "Talked to"): the title with its caption, a row a destination grouped by category, and
-/// a line for the rows out of sight with "Show all", which draws every row in its place.
+/// Who a session talked to (B7: "Talked to"): the title with its caption, a row a destination grouped by category, a
+/// line for the rows out of sight with "Show all", which draws every row in its place, and the ledger's notes under a
+/// hairline, or in the rows' place where there is none.
 ///
 /// The rows are the ledger's, in its order. "Show all" is drawn only while a row is out of sight, and it does not come
 /// back: the page has nothing to gain from hiding them again.
@@ -34,6 +35,14 @@ struct SessionLedgerView: View {
             }
             if shown.hidden > 0 {
                 SessionFoldRow(words: shown.words, hidden: shown.hidden, total: ledger.rows.count) { showsAll = true }
+            }
+            if !ledger.notes.isEmpty {
+                if !ledger.rows.isEmpty {
+                    HairlineDivider()
+                        .frameProbe("notes.line")
+                }
+                SessionNotes(notes: ledger.notes)
+                    .frameProbe("notes")
             }
         }
         .padding(.top, SessionLayout.ledgerTop)
@@ -87,7 +96,7 @@ struct SessionRowView: View {
                 .frameProbe("row.\(place).word")
                 .frame(width: SessionLayout.statusWidth, alignment: .leading)
                 .frameProbe("row.\(place).status")
-            Text(verbatim: row.amount)
+            Text(verbatim: row.amount ?? "")
                 .sightType(.caption)
                 .foregroundStyle(SightColor.ink2)
                 .multilineTextAlignment(.trailing)
@@ -124,6 +133,29 @@ struct SessionRowView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frameProbe("row.\(place).name")
         }
+    }
+}
+
+/// What the rows leave out or cannot say, one line under another in `caption` and `ink-2`, as the destinations page has
+/// its own (`NetworkNotes`), with a name in one set apart as in a cell. No frame draws them. Each wraps where it does
+/// not fit, and is one element for VoiceOver.
+struct SessionNotes: View {
+    let notes: [AgentWords]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NetworkLayout.noteGap) {
+            ForEach(notes.indices, id: \.self) { place in
+                Text(notes[place].drawn(.caption))
+                    .sightType(.caption)
+                    .foregroundStyle(SightColor.ink2)
+                    .agentsWrapped()
+                    .frameProbe("note.\(place)")
+                    .accessibilityLabel(notes[place].spoken)
+            }
+        }
+        .padding(.horizontal, SessionLayout.rowPadding)
+        .padding(.vertical, SessionLayout.rowVertical)
+        .frame(maxWidth: .infinity, minHeight: SessionLayout.rowHeight, alignment: .leading)
     }
 }
 

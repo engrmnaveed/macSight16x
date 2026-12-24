@@ -71,6 +71,20 @@ struct SessionFillTests {
         expectFill(drawn.pixels, at: CGPoint(x: quiet, y: floor), over(.line, .surface1, scheme), "the baseline")
     }
 
+    /// An empty lane says that nothing happened. The page of connections read only through 9:59 has nothing to say of
+    /// the last three minutes, so its lane has no line there either.
+    @Test(arguments: schemes)
+    func `the line the bars stand on is broken where the time was not read`(scheme: ColorScheme) throws {
+        let drawn = try draw(SessionSamples.behind, scheme: scheme)
+        let lane = try drawn.part("network.bars")
+        let floor = lane.maxY - 1
+        for (minute, isKnown) in [(29.5, true), (46.5, true), (47.5, false), (48.5, false), (49.5, false)] {
+            let color = isKnown ? over(.line, .surface1, scheme) : rgba(.surface1, scheme)
+            let point = CGPoint(x: lane.minX + 680 * minute / 50, y: floor)
+            expectFill(drawn.pixels, at: point, color, "minute \(minute)")
+        }
+    }
+
     @Test(arguments: schemes)
     func `the slice of a new contact is a bar like any other, in ink-3`(scheme: ColorScheme) throws {
         let drawn = try draw(scheme: scheme)

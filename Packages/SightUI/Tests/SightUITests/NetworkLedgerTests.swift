@@ -160,7 +160,7 @@ struct NetworkLedgerTests {
 
     @Test func `every group has a symbol of its own`() {
         let symbols = NetworkGroup.Kind.allCases.map(\.symbol)
-        #expect(symbols.count == 13 && Set(symbols).count == symbols.count)
+        #expect(symbols.count == 14 && Set(symbols).count == symbols.count)
         #expect(symbols.allSatisfy { !$0.isEmpty })
     }
 

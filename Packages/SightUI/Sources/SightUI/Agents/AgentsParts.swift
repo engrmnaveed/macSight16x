@@ -108,6 +108,8 @@ struct AgentsNoticeLine: View {
     /// The room at its sides: a little in from the edge of the cards it stands under, or none under a sentence, whose
     /// edge it shares.
     var inset = SightSpacing.space1
+    /// What the frame checks find it by: a session's page can have two of them.
+    var probe = "notice"
 
     var body: some View {
         HStack(spacing: SightSpacing.space1) {
@@ -122,7 +124,7 @@ struct AgentsNoticeLine: View {
                 .agentsWrapped()
         }
         .frame(maxWidth: .infinity, alignment: isCentered ? .center : .leading)
-        .frameProbe("notice")
+        .frameProbe(probe)
         .padding(.horizontal, inset)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)

@@ -31,8 +31,9 @@ public struct AgentSessionRow: Sendable, Hashable, Identifiable {
     public let statusText: String
 
     /// How much data moved, in words that say which way and how sure the figure is: "received 6.2 MB", "sent at least
-    /// 8 KB", "nothing was sent", "not known".
-    public let amount: String
+    /// 8 KB", "nothing was sent", "not known". Where nothing counts data it says how many connections there were ("at
+    /// least 3 connections"), and `nil` where the name says that already.
+    public let amount: String?
 
     /// Makes a row.
     public init(
@@ -43,7 +44,7 @@ public struct AgentSessionRow: Sendable, Hashable, Identifiable {
         detail: ActivityCellText? = nil,
         status: NetworkStatus,
         statusText: String,
-        amount: String
+        amount: String?
     ) {
         self.id = id
         self.group = group
@@ -53,6 +54,12 @@ public struct AgentSessionRow: Sendable, Hashable, Identifiable {
         self.status = status
         self.statusText = statusText
         self.amount = amount
+    }
+
+    /// Whether the row is never put out of sight: what was new, held or stopped, and a place that was not kept, which
+    /// is the one row that says something is missing.
+    var staysInSight: Bool {
+        status.isNotable || group.kind == .notKept
     }
 }
 

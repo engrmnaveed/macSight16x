@@ -16,6 +16,11 @@ public struct AgentSessionPage: Sendable, Hashable, Identifiable {
     /// Who the page is about.
     public let header: AgentSessionHeader
 
+    /// The line right under the header where the session could not be read again and the page stands as it was last
+    /// read ("Sight couldn't read this session again. This is how it was at 10:02 AM."), or `nil`. It is above the
+    /// sentence because it is about everything on the page. It names no observed text, so it is a plain string.
+    public let notReadAgain: String?
+
     /// The sentence under the header, or `nil` while there is nothing to sum up.
     public let summary: AgentSessionSummary?
 
@@ -29,11 +34,13 @@ public struct AgentSessionPage: Sendable, Hashable, Identifiable {
     /// Who it talked to, or `nil` where connections cannot be shown.
     public let ledger: AgentSessionLedger?
 
-    /// Makes a page. `notice` has no default, so that nobody makes a page without saying whether it has the line: one
-    /// left out by mistake would leave "at least" with no reason beside it, and nothing would show that.
+    /// Makes a page. `notReadAgain` and `notice` have no default, so that nobody makes a page without saying whether it
+    /// has the line: one left out by mistake would leave an old page read as the present, or "at least" with no reason
+    /// beside it, and nothing would show that.
     public init(
         id: AgentRow.Identity,
         header: AgentSessionHeader,
+        notReadAgain: String?,
         summary: AgentSessionSummary? = nil,
         notice: String?,
         timeline: AgentSessionTimeline? = nil,
@@ -41,6 +48,7 @@ public struct AgentSessionPage: Sendable, Hashable, Identifiable {
     ) {
         self.id = id
         self.header = header
+        self.notReadAgain = notReadAgain
         self.summary = summary
         self.notice = notice
         self.timeline = timeline

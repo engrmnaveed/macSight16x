@@ -27,7 +27,7 @@ struct SessionGeometryTests {
         Window(size: CGSize(width: 752, height: 548), lane: 460),
     ]
 
-    private func rects(
+    func rects(
         _ page: AgentSessionPage = SessionSamples.pageWatched,
         size: CGSize = CGSize(width: 972, height: 708),
         showsAll: Bool = false,
@@ -38,7 +38,7 @@ struct SessionGeometryTests {
         )
     }
 
-    private func part(_ rects: [String: CGRect], _ name: String) throws -> CGRect {
+    func part(_ rects: [String: CGRect], _ name: String) throws -> CGRect {
         try #require(rects[name], "\(name) was not drawn")
     }
 
@@ -79,12 +79,25 @@ struct SessionGeometryTests {
 
     @Test func `a part the page does not have is not drawn, and leaves no gap`() {
         let page = AgentSessionPage(
-            id: .init(1), header: SessionSamples.header, notice: nil, ledger: SessionSamples.ledger
+            id: .init(1), header: SessionSamples.header, notReadAgain: nil, notice: nil, ledger: SessionSamples.ledger
         )
         let rects = rects(page)
         #expect(rects["summary"] == nil && rects["timeline"] == nil)
         expectRect(rects, "ledger", top: 84)
-        #expect(rects["notice"] == nil)
+        #expect(rects["notice"] == nil && rects["notReadAgain"] == nil)
+        #expect(rects["notes"] == nil && rects["notes.line"] == nil)
+    }
+
+    /// It is about everything on the page, so it stands over all of it, the sentence too.
+    @Test(arguments: windows)
+    func `the line of a page that was not read again is right under the header`(window: Window) throws {
+        let rects = rects(SessionSamples.notReadAgain, size: window.size)
+        var last = try part(rects, "header")
+        for name in ["notReadAgain", "summary", "timeline", "ledger"] {
+            expectRect(rects, name, left: 24, top: last.maxY + 16)
+            last = try part(rects, name)
+        }
+        expectRect(rects, "notReadAgain", width: window.size.width - 48, height: 14)
     }
 
     /// The line that says why the figures are the least there may have been stands right under the sentence with the
@@ -106,7 +119,7 @@ struct SessionGeometryTests {
     /// The timeline and the ledger have figures of their own, so the line stands with no sentence over it too.
     @Test func `a page with no sentence has the line all the same, under its header`() throws {
         let page = AgentSessionPage(
-            id: .init(1), header: SessionSamples.header, notice: SessionSamples.readLessFar,
+            id: .init(1), header: SessionSamples.header, notReadAgain: nil, notice: SessionSamples.readLessFar,
             ledger: SessionSamples.behind.ledger
         )
         let rects = rects(page)
@@ -163,9 +176,26 @@ struct SessionGeometryTests {
     }
 
     @Test func `with no mark the Network lane is the frame's 40, with no row kept for one`() {
-        let timeline = SessionSamples.timeline(network: .seen(SessionSamples.bars, marks: [], total: "14 services"))
+        let timeline = SessionSamples.timeline(
+            network: .seen(SessionSamples.bars, of: .data, marks: [], total: "14 services")
+        )
         let rects = rects(SessionSamples.page(timeline: timeline))
         expectRect(rects, "network", height: 40)
+    }
+
+    /// With no total a lane stays where it is, as wide and as high, beside the empty column of its total.
+    @Test(arguments: windows)
+    func `a lane whose total is not known keeps its place`(window: Window) throws {
+        let timeline = SessionSamples.timeline(
+            commands: .seen(SessionSamples.bands, total: nil),
+            network: .seen(SessionSamples.bars, of: .data, marks: SessionSamples.marks, total: nil),
+            files: .seen([SessionSamples.read], total: nil)
+        )
+        let without = rects(SessionSamples.page(timeline: timeline), size: window.size)
+        let with = rects(size: window.size)
+        for name in ["commands", "commands.lane", "network", "network.bars", "files", "files.lane", "timeline"] {
+            #expect(try part(without, name) == part(with, name), "\(name)")
+        }
     }
 
     @Test(arguments: windows)
@@ -223,46 +253,6 @@ struct SessionGeometryTests {
         expectRect(rects, "network.words", left: card.minX + 104, height: 40)
     }
 
-    // MARK: The ledger
-
-    @Test(arguments: windows)
-    func `a row is 28 high in the frame's columns, with a hairline above each category`(window: Window) throws {
-        let rects = rects(size: window.size)
-        let card = try part(rects, "ledger")
-        expectRect(rects, "ledger.title", left: card.minX + 16, top: card.minY + 12, height: 14)
-        var top = card.minY + 12 + 14 + 6
-        for place in 0 ..< 8 {
-            if place == 3 {
-                #expect(rects["row.3.line"] == nil, "PyPI is in npm's category")
-            } else {
-                expectRect(rects, "row.\(place).line", left: card.minX, top: top, width: card.width, height: 1)
-                top += 1
-            }
-            expectRect(rects, "row.\(place)", left: card.minX, top: top, width: card.width, height: 28)
-            expectRect(rects, "row.\(place).category", left: card.minX + 16, width: 124)
-            expectRect(rects, "row.\(place).name", left: card.minX + 16 + 124 + 12 + 12 + 8)
-            expectRect(rects, "row.\(place).amount", width: 112, right: card.maxX - 16)
-            expectRect(rects, "row.\(place).status", width: 92, right: card.maxX - 16 - 112 - 12)
-            top += 28
-        }
-        expectRect(rects, "fold.line", top: top, height: 1)
-        expectRect(rects, "fold", left: card.minX, top: top + 1, height: 28)
-        expectRect(rects, "fold.words", left: card.minX + 16)
-        expectRect(rects, "fold.button", height: 28, right: card.maxX - 16)
-        let fold = try part(rects, "fold")
-        #expect(abs(card.maxY - (fold.maxY + 8)) <= 0.5)
-    }
-
-    @Test(arguments: windows)
-    func `what stays on this Mac is said on the row's one line`(window: Window) throws {
-        let name = try part(rects(size: window.size), "row.6.name")
-        #expect(name.height == 18)
-        let line = NetworkServiceCell.line(title: SessionSamples.rows[12].name, owner: SessionSamples.rows[12].detail)
-        #expect(String(line.characters) == "This Mac this Mac only")
-        let alone = Text(line).sightType(.body).fixedSize().frameProbe("line")
-        #expect(try #require(WindowCheck.rects(of: alone)["line"]).width <= name.width)
-    }
-
     /// Near the lane's end the words stand before the glyph, which stays at its time.
     @Test(arguments: windows)
     func `a mark and a read near the lane's end are at their time, with their words before them`(
@@ -270,7 +260,7 @@ struct SessionGeometryTests {
     ) throws {
         let time = SessionSamples.time(10, 1)
         let timeline = SessionSamples.timeline(
-            network: .seen([], marks: [.init(notice: .stopped, time: time, spoken: "")], total: ""),
+            network: .seen([], of: .data, marks: [.init(notice: .stopped, time: time, spoken: "")], total: ""),
             files: .seen([.init(time: time, words: AgentWords(plain: "Read a file"))], total: "")
         )
         let rects = rects(SessionSamples.page(timeline: timeline), size: window.size)
@@ -282,95 +272,5 @@ struct SessionGeometryTests {
         let diamond = try part(rects, "read.0.diamond")
         #expect(abs(diamond.midX - middle) <= 0.5)
         expectRect(rects, "read.0.words", right: middle - 12)
-    }
-
-    @Test func `show all draws fourteen rows and no fold line`() {
-        let rects = rects(showsAll: true)
-        #expect(rects["row.13"] != nil && rects["row.14"] == nil)
-        #expect(rects["fold"] == nil && rects["fold.button"] == nil)
-    }
-
-    @Test func `a status with no glyph keeps its space, so names line up`() throws {
-        let seen = SessionSamples.row(
-            "seen", NetworkSamples.codeHosting, "Sample", "not known", status: .seenOnly, word: "Seen only"
-        )
-        let ledger = AgentSessionLedger(caption: "", rows: [SessionSamples.telemetry, seen, SessionSamples.filesDrop])
-        let rects = rects(SessionSamples.page(timeline: nil, ledger: ledger))
-        #expect(rects["row.0.glyph"] != nil && rects["row.1.glyph"] == nil)
-        let names = try (0 ..< 3).map { try part(rects, "row.\($0).name").minX }
-        #expect(Set(names).count == 1)
-    }
-}
-
-/// The widths kept for words of the session's page against the widest words they must hold (views.md §14.8).
-@MainActor
-struct SessionRoomTests {
-    /// The width of a text on one line, at a weight.
-    private func width(_ text: String, _ style: TypeStyle, _ weight: TypeStyle.Weight) -> CGFloat {
-        let view = Text(verbatim: text).networkType(style, weight: weight).fixedSize().frameProbe("text")
-        return WindowCheck.rects(of: view)["text"]?.width ?? .infinity
-    }
-
-    @Test func `a time fits the room it is given on the axis`() {
-        let formatter = FixedRendering.formatter
-        let times = [(0, 50), (10, 50), (12, 40), (22, 0), (22, 40)].map {
-            formatter.clockTime(SessionSamples.time($0.0, $0.1))
-        }
-        let widest = times.map { width($0, .micro, TypeStyle.micro.weight) }.max() ?? .infinity
-        #expect(widest <= SessionLayout.tickRoom - 4, "\(widest)")
-        // The start's room and half a tick's hold the start's label and half a time's, and 2 points between them.
-        #expect(widest + widest / 2 + 2 <= SessionLayout.startRoom + SessionLayout.tickRoom / 2, "\(widest)")
-        #expect(width("Yesterday", .micro, TypeStyle.micro.weight) <= SessionLayout.tickRoom - 4)
-        let end = times.map { width(SessionText.now($0), .micro, TypeStyle.micro.weight) }.max() ?? .infinity
-        #expect(end <= SessionLayout.endRoom + SessionLayout.tickRoom / 2 - widest / 2 - 2, "\(end)")
-    }
-
-    /// Other formats write a time wider: "10:50 a. m." in US Spanish. A few are wider than any room that leaves B7's
-    /// four times at the smallest window, as Amharic's 61 (§14.8).
-    @Test(arguments: ["en_US", "en_GB", "en_IN", "es_US", "es_MX", "de_DE", "fr_FR", "ja_JP", "ko_KR", "zh_TW"])
-    func `a time keeps clear of its neighbors and of the end's label in other formats`(locale: String) throws {
-        let formatter = try SightFormatter(
-            locale: Locale(identifier: locale), calendar: Calendar(identifier: .gregorian),
-            timeZone: #require(TimeZone(identifier: "UTC"))
-        )
-        let times = [(0, 50), (10, 50), (12, 40), (22, 40)].map {
-            formatter.clockTime(SessionSamples.time($0.0, $0.1))
-        }
-        let widest = times.map { width($0, .micro, TypeStyle.micro.weight) }.max() ?? .infinity
-        let end = times.map { width(SessionText.now($0), .micro, TypeStyle.micro.weight) }.max() ?? .infinity
-        let room = SessionLayout.endRoom + SessionLayout.tickRoom / 2
-        #expect(widest <= SessionLayout.tickRoom - 2 && end + widest / 2 + 2 <= room, "\(widest), \(end), \(room)")
-    }
-
-    @Test func `a day with its year fits the room it is given, beside another and beside the ends`() {
-        let formatter = FixedRendering.formatter
-        let days = [(2024, 12, 27), (2024, 11, 30), (2024, 10, 28), (2024, 3, 20)].map { year, month, day in
-            let date = DateComponents(calendar: formatter.calendar, year: year, month: month, day: day).date
-            return formatter.day(date ?? .distantPast, now: SessionSamples.now)
-        }
-        #expect(days.first == "Dec 27, 2024")
-        let widest = days.map { width($0, .micro, TypeStyle.micro.weight) }.max() ?? .infinity
-        #expect(widest <= SessionLayout.yearRoom - 4, "\(widest)")
-    }
-
-    @Test func `a mark's word and a read's fit theirs at weight 600`() {
-        let mark = SessionLayout.markGlyph + SessionLayout.markGap
-        #expect(width("99 stopped", .micro, .semibold) + mark + 4 <= SessionLayout.markRoom)
-        let read = SessionLayout.diamond / 2 + SessionLayout.readIndent
-        #expect(width("Read your AWS credentials file", .caption, .semibold) + read + 4 <= SessionLayout.readRoom)
-    }
-
-    @Test func `every status word fits its column on one line`() {
-        for (word, weight) in [
-            ("Stopped by you", TypeStyle.Weight.semibold), ("In scope", .regular), ("Seen only", .regular),
-        ] {
-            #expect(width(word, .caption, weight) <= SessionLayout.statusWidth, "\(word)")
-        }
-    }
-
-    @Test func `every category of the guide fits its column on one line`() {
-        for title in ["Model providers", "Package registries", "Your own services", "Content delivery"] {
-            #expect(width(title, .caption, .regular) <= SessionLayout.categoryWidth, "\(title)")
-        }
     }
 }

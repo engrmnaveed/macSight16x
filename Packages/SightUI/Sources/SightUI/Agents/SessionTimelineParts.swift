@@ -34,16 +34,33 @@ struct SessionLinesShape: Shape {
 }
 
 /// The bars of the Network lane in `ink-3`, standing on a 1 pt baseline in `line` (B7: `border-bottom`), which is drawn
-/// where nothing moved too.
+/// where nothing went on too and is broken where that is not known.
 struct SessionBarsView: View {
-    let bars: [SessionNetworkBars.Bar]
+    let network: SessionNetworkBars
 
     var body: some View {
         VStack(spacing: 0) {
-            SessionBarsShape(bars: bars)
+            SessionBarsShape(bars: network.bars)
                 .fill(SightColor.ink3)
-            HairlineDivider()
+            SessionGroundShape(ground: network.ground)
+                .fill(SightColor.line)
+                .frame(height: HairlineDivider.width)
         }
+    }
+}
+
+/// The line under the bars, in the stretches given, as high as a rectangle.
+struct SessionGroundShape: Shape {
+    let ground: [SessionNetworkBars.Ground]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for part in ground {
+            path.addRect(CGRect(
+                x: rect.minX + part.start, y: rect.minY, width: part.end - part.start, height: rect.height
+            ))
+        }
+        return path
     }
 }
 

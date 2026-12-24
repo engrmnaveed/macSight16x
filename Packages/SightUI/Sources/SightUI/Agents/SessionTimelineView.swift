@@ -29,7 +29,7 @@ struct SessionTimelineView: View {
                     .frame(width: laneWidth, height: SessionLayout.axisHeight, alignment: .topLeading)
                     .frameProbe("axis")
                     .padding(.leading, SessionLayout.laneLeading)
-                if let scales = SessionSpoken.scales(layout, formatter: formatter) {
+                if let scales = SessionSpoken.scales(layout, of: timeline, formatter: formatter) {
                     Text(verbatim: scales)
                         .sightType(.caption)
                         .foregroundStyle(SightColor.ink3)
@@ -75,11 +75,11 @@ struct SessionTimelineView: View {
         let height = SessionLayout.networkHeight
         Group {
             switch timeline.network {
-            case let .seen(_, _, total):
+            case let .seen(_, _, _, total):
                 SessionLane(name: SessionText.network, height: height, total: total, probe: "network") {
                     VStack(alignment: .leading, spacing: 0) {
                         SessionMarksView(layout: layout)
-                        SessionBarsView(bars: layout.network.bars)
+                        SessionBarsView(network: layout.network)
                             .frame(width: laneWidth, height: height)
                             .frameProbe("network.bars")
                     }
@@ -107,34 +107,37 @@ struct SessionTimelineView: View {
     }
 }
 
-/// A card's title with the words beside it (B7: `.lbl` and `t-caption ink3`, 12 apart): `caption` at weight 600 and
-/// `caption`, both in `ink-3`. A heading for VoiceOver, with the words as its value.
+/// A card's title with the words beside it, if there are any (B7: `.lbl` and `t-caption ink3`, 12 apart): `caption` at
+/// weight 600 and `caption`, both in `ink-3`. A heading for VoiceOver, with the words as its value.
 struct SessionCardTitle: View {
     let title: String
-    let caption: String
+    let caption: String?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: SessionLayout.titleGap) {
             Text(verbatim: title)
                 .networkType(.caption, weight: NetworkStyle.label)
                 .fixedSize()
-            Text(verbatim: caption)
-                .sightType(.caption)
-                .agentsWrapped()
+            if let caption {
+                Text(verbatim: caption)
+                    .sightType(.caption)
+                    .agentsWrapped()
+            }
         }
         .foregroundStyle(SightColor.ink3)
         .accessibilityElement(children: .ignore)
-        .spoken(SpokenElement(label: title, value: caption))
+        .spoken(SpokenElement(label: title, value: caption ?? ""))
         .accessibilityAddTraits(.isHeader)
     }
 }
 
 /// A lane (B7): its name, what is drawn in it and its total, 12 apart. The name and the total are centred on the lane's
-/// own height at its foot, so that marks above the bars do not move them. Words that do not fit wrap.
+/// own height at its foot, so that marks above the bars do not move them. Words that do not fit wrap. A total that
+/// nothing says leaves its column empty, and the lane keeps its place.
 struct SessionLane<Content: View>: View {
     let name: String
     let height: CGFloat
-    let total: String
+    let total: String?
     let probe: String
     @ViewBuilder let content: Content
 
@@ -143,7 +146,7 @@ struct SessionLane<Content: View>: View {
             SessionLaneName(name: name, height: height, probe: probe)
             content
                 .frameProbe("\(probe).lane")
-            Text(verbatim: total)
+            Text(verbatim: total ?? "")
                 .sightType(.caption)
                 .foregroundStyle(SightColor.ink3)
                 .multilineTextAlignment(.trailing)

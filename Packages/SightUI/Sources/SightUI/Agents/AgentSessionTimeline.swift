@@ -6,8 +6,8 @@ import SightCore
 /// What a session did over time, as B7's timeline draws it (views.md §14.8): three lanes over one span.
 ///
 /// Times and amounts are values, since where they fall depends on the width of the view (`SessionTimelineLayout`). The
-/// words beside a lane arrive made. A lane that could not be watched says so in words and draws nothing, so an empty
-/// lane always means that nothing happened.
+/// words beside a lane arrive made, and a lane whose total nothing says has none: it is never filled in here. A lane
+/// that could not be watched says so in words and draws nothing, so an empty lane always means that nothing happened.
 public struct AgentSessionTimeline: Sendable, Hashable {
     /// The time the timeline covers: the session's, or for a bot today's so far.
     public let span: ClosedRange<Date>
@@ -55,8 +55,9 @@ public struct AgentSessionTimeline: Sendable, Hashable {
 
     /// The Commands lane: how densely commands ran, or why that is not known.
     public enum Commands: Sendable, Hashable {
-        /// Stretches of the span with how many commands ran in each, and all of them in words ("212 commands").
-        case seen([Band], total: String)
+        /// Stretches of the span with how many commands ran in each, and all of them in words ("212 commands"), or
+        /// `nil` where nothing says how many.
+        case seen([Band], total: String?)
         /// Commands could not be watched, with the reason in words.
         case notWatched(String)
     }
@@ -80,22 +81,30 @@ public struct AgentSessionTimeline: Sendable, Hashable {
 
     // MARK: Network
 
-    /// The Network lane: how much data moved and what stood out, or why that is not known.
+    /// The Network lane: how much went on and what stood out, or why that is not known.
     public enum Network: Sendable, Hashable {
-        /// The data in slices of the span, what was new, held or stopped, and the services in words ("14 services, 2
-        /// new").
-        case seen([Bar], marks: [Mark], total: String)
+        /// What went on in slices of the span and which measure they count by, what was new, held or stopped, and the
+        /// services in words ("14 services, 2 new"), or `nil` where nothing says how many.
+        case seen([Bar], of: Measure, marks: [Mark], total: String?) // swiftlint:disable:this identifier_name
         /// Connections could not be watched, with the reason in words.
         case notWatched(String)
     }
 
-    /// A slice of time and how much data moved in it, both ways together.
+    /// What every slice of a Network lane counts. The words under the timeline say which.
+    public enum Measure: Sendable, Hashable, CaseIterable {
+        /// How much data moved, both ways together, in bytes.
+        case data
+        /// How many connections Sight saw, where nothing says how much data they carried.
+        case connections
+    }
+
+    /// A slice of time and how much went on in it, by the lane's measure.
     public struct Bar: Sendable, Hashable {
         /// When the slice starts.
         public let start: Date
         /// When it ends.
         public let end: Date
-        /// How much data moved in it.
+        /// How much: bytes, or connections.
         public let amount: Amount
 
         /// Makes a slice.
@@ -127,8 +136,8 @@ public struct AgentSessionTimeline: Sendable, Hashable {
 
     /// The Files lane: the sensitive files read, or the words for when files are not watched.
     public enum Files: Sendable, Hashable {
-        /// The reads, and how many in words ("1 sensitive read").
-        case seen([Read], total: String)
+        /// The reads, and how many in words ("1 sensitive read"), or `nil` where nothing says how many.
+        case seen([Read], total: String?)
         /// Files are not watched: a line under the timeline in place of the lane.
         case notWatched(String)
     }
@@ -149,25 +158,24 @@ public struct AgentSessionTimeline: Sendable, Hashable {
 }
 
 public extension AgentSessionTimeline.Bar {
-    /// How much data moved, and how sure the figure is.
+    /// How much by the lane's measure, and how sure the figure is.
     enum Amount: Sendable, Hashable {
-        /// So many bytes.
+        /// So many bytes or connections.
         case exact(Int64)
-        /// So many bytes or more: some counts are missing. The bar is drawn to what is known, and the timeline says "at
-        /// least".
+        /// So many or more: some are missing. The bar is drawn to what is known, and the timeline says "at least".
         case atLeast(Int64)
-        /// No count is known. Nothing is drawn, and the timeline says so.
+        /// No count is known. Nothing is drawn, not even the line the bars stand on, and the timeline says so.
         case notKnown
 
-        /// The bytes known, or `nil` where none are. A negative count cannot be right, so it is not known.
+        /// The count known, or `nil` where none is. A negative one cannot be right, so it is not known.
         var known: Int64? {
             switch self {
-            case let .exact(bytes), let .atLeast(bytes): bytes < 0 ? nil : bytes
+            case let .exact(count), let .atLeast(count): count < 0 ? nil : count
             case .notKnown: nil
             }
         }
 
-        /// Whether the bytes known are only the least that moved.
+        /// Whether the count known is only the least there was.
         var isLowerBound: Bool {
             switch self {
             case .atLeast: true

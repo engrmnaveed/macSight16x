@@ -78,9 +78,9 @@ struct SessionSpokenTests {
         let bot = try #require(Samples.bot.timeline)
         #expect(SessionSpoken.commands(bot.commands)
             == SpokenElement(label: "Commands", value: "Commands aren't being watched."))
-        #expect(network(bot).value == "3 services. Most at once: at least 2.6 MB, at 6:00\(space)AM. "
-            + "10:01\(space)AM. Held: OpenClaw tried to send 4.0 KB to an address Sight doesn't recognize "
-            + "(198.51.100.77). Waiting for you.")
+        #expect(network(bot).value == "At least 2 services and at least 1 address. "
+            + "Most at once: at least 2.6 MB, at 6:00\(space)AM. 10:01\(space)AM. Held: OpenClaw tried to send 4.0 KB "
+            + "to an address Sight doesn't recognize (198.51.100.77). Waiting for you.")
         #expect(SessionSpoken.files(bot, formatter: formatter)
             == SpokenElement(label: "Files", value: "Sight isn't watching files."))
         let off = Samples.timeline(network: .notWatched("Connections aren't being watched."))
@@ -89,16 +89,45 @@ struct SessionSpokenTests {
 
     @Test func `with no amount known, no amount is read`() {
         let timeline = Samples.timeline(
-            network: .seen([Samples.bar(20, .notKnown)], marks: [], total: "2 services")
+            network: .seen([Samples.bar(20, .notKnown)], of: .data, marks: [], total: "2 services")
         )
         #expect(network(timeline).value == "2 services.")
+    }
+
+    /// Where nothing counts data the bars are connections, and are read as connections.
+    @Test func `the busiest slice is read in connections where they are what is counted`() {
+        let value = { (amount: Timeline.Bar.Amount) in
+            network(Samples.timeline(network: .seen(
+                [Samples.bar(14, amount), Samples.bar(20, .exact(1))], of: .connections, marks: [],
+                total: "At least 5 addresses"
+            ))).value
+        }
+        #expect(value(.exact(4)) == "At least 5 addresses. Busiest: 4 connections, at 9:14\(space)AM.")
+        #expect(value(.exact(1)) == "At least 5 addresses. Busiest: 1 connection, at 9:14\(space)AM.")
+        #expect(value(.atLeast(1)) == "At least 5 addresses. Busiest: at least 1 connection, at 9:14\(space)AM.")
+        #expect(value(.atLeast(1204))
+            == "At least 5 addresses. Busiest: at least 1,204 connections, at 9:14\(space)AM.")
+    }
+
+    @Test func `a lane with no total is read as its name and what stands out on it`() {
+        let mark = Timeline.Mark(notice: .new, time: Samples.time(9, 20), spoken: "A mark.")
+        let timeline = Samples.timeline(
+            commands: .seen([], total: nil), network: .seen([], of: .data, marks: [mark], total: nil),
+            files: .seen([], total: nil)
+        )
+        #expect(SessionSpoken.commands(timeline.commands) == SpokenElement(label: "Commands"))
+        #expect(network(timeline) == SpokenElement(label: "Network", value: "9:20\(space)AM. A mark."))
+        #expect(SessionSpoken.files(timeline, formatter: formatter) == SpokenElement(label: "Files"))
+        let bars = Samples.timeline(network: .seen(Samples.bars, of: .data, marks: [], total: nil))
+        #expect(network(bars).value == "Most at once: 38 MB, at 9:14\(space)AM.")
     }
 
     @Test func `many marks are read up to a number, in time order, and then counted`() {
         let marks = (0 ..< 14).reversed().map { place in
             Timeline.Mark(notice: .new, time: Samples.time(9, 20 + place), spoken: "Mark \(place).")
         }
-        let value = network(Samples.timeline(network: .seen([], marks: marks, total: "14 services"))).value
+        let lane = Timeline.Network.seen([], of: .data, marks: marks, total: "14 services")
+        let value = network(Samples.timeline(network: lane)).value
         #expect(value.hasPrefix("14 services. 9:20\(space)AM. Mark 0. 9:21\(space)AM. Mark 1."))
         #expect(value.hasSuffix("9:29\(space)AM. Mark 9. And 4 more."))
     }
@@ -110,7 +139,7 @@ struct SessionSpokenTests {
             span: Samples.time(9 - 24 * 4, 0) ... Samples.now, endsNow: endsNow, caption: "",
             commands: .seen([], total: ""),
             network: .seen(
-                [Timeline.Bar(start: times[1], end: Samples.time(-14, 0), amount: .exact(1000))],
+                [Timeline.Bar(start: times[1], end: Samples.time(-14, 0), amount: .exact(1000))], of: .data,
                 marks: times.map { Timeline.Mark(notice: .new, time: $0, spoken: "A mark.") }, total: "3 services"
             ),
             files: .seen([Timeline.Read(time: times[1], words: AgentWords(plain: "Read a file"))], total: "1 read")
@@ -136,34 +165,49 @@ struct SessionSpokenTests {
 
     // MARK: The scales
 
+    private func scales(_ timeline: Timeline, width: CGFloat = 680) -> String? {
+        SessionSpoken.scales(layout(timeline, width: width), of: timeline, formatter: formatter)
+    }
+
+    private static let quiet = Timeline.Network.seen([], of: .data, marks: [], total: "")
+
     @Test func `the line under the axis says what a line and the tallest bar stand for`() {
-        #expect(SessionSpoken.scales(layout(Samples.watched), formatter: formatter)
-            == "Each line is up to 2 commands. The tallest bar is 38 MB.")
-        #expect(SessionSpoken.scales(layout(Samples.watched, width: 460), formatter: formatter)
-            == "Each line is up to 5 commands. The tallest bar is 38 MB.")
+        #expect(scales(Samples.watched) == "Each line is up to 2 commands. The tallest bar is 38 MB.")
+        #expect(scales(Samples.watched, width: 460) == "Each line is up to 5 commands. The tallest bar is 38 MB.")
         let few = Samples.timeline(
             commands: .seen([SessionTimelineLayoutTests.band(0, 20, .known(3))], total: "3 commands"),
-            network: .seen([], marks: [], total: "")
+            network: Self.quiet
         )
-        #expect(SessionSpoken.scales(layout(few), formatter: formatter) == "Each line is 1 command.")
+        #expect(scales(few) == "Each line is 1 command.")
+    }
+
+    /// Bars of connections beside bars of data look the same, so what they are is said before how many.
+    @Test func `the line says that the bars are connections where they are`() {
+        let timeline = { (tallest: Timeline.Bar.Amount) in
+            Samples.timeline(
+                commands: .seen([], total: ""),
+                network: .seen([Samples.bar(14, tallest)], of: .connections, marks: [], total: "")
+            )
+        }
+        #expect(scales(timeline(.exact(4))) == "Each bar is how many connections Sight saw. The tallest is 4.")
+        #expect(scales(timeline(.atLeast(4)))
+            == "Each bar is how many connections Sight saw. The tallest is at least 4.")
+        #expect(scales(timeline(.exact(0))) == nil, "with no bar there is nothing to say of one")
     }
 
     @Test func `at least and not known are said where they are so, and only there`() throws {
         let bot = try #require(Samples.bot.timeline)
-        #expect(SessionSpoken.scales(layout(bot), formatter: formatter)
-            == "The tallest bar is at least 2.6 MB. Some amounts are at least what is drawn. "
+        #expect(scales(bot) == "The tallest bar is at least 2.6 MB. Some amounts are at least what is drawn. "
             + "Where a figure isn't known, nothing is drawn.")
         let commands = Samples.timeline(
             commands: .seen([SessionTimelineLayoutTests.band(0, 20, .unknown(.notReported))], total: ""),
-            network: .seen([], marks: [], total: "")
+            network: Self.quiet
         )
-        #expect(SessionSpoken.scales(layout(commands), formatter: formatter)
-            == "Where a figure isn't known, nothing is drawn.")
+        #expect(scales(commands) == "Where a figure isn't known, nothing is drawn.")
     }
 
     @Test func `with nothing drawn and nothing missing there is no line`() {
-        let empty = Samples.timeline(commands: .seen([], total: ""), network: .seen([], marks: [], total: ""))
-        #expect(SessionSpoken.scales(layout(empty), formatter: formatter) == nil)
+        #expect(scales(Samples.timeline(commands: .seen([], total: ""), network: Self.quiet)) == nil)
     }
 
     // MARK: Marks and the axis
@@ -192,7 +236,7 @@ struct SessionSpokenTests {
         #expect(SessionSpoken.label(midnight, in: Samples.watched, formatter: formatter) == "Today")
         let ended = Timeline(
             span: Samples.time(9, 12) ... Samples.now, endsNow: false, caption: "", commands: .seen([], total: ""),
-            network: .seen([], marks: [], total: ""), files: .notWatched("")
+            network: Self.quiet, files: .notWatched("")
         )
         #expect(SessionSpoken.end(ended, formatter: formatter) == "10:02\(space)AM")
     }
@@ -234,5 +278,14 @@ struct SessionSpokenTests {
             content: .words, detail: cell("drawn too", "plain detail"), status: .new, statusText: "New", amount: "1 KB"
         )
         #expect(SessionSpoken.row(row).label == "Unrecognized, “plain name”, plain detail, New, 1 KB")
+    }
+
+    /// Its name has the count already, so nothing is read in the amount's place, as nothing is drawn there.
+    @Test func `a row with no amount of its own reads none`() {
+        let row = Samples.row(
+            "not-kept", NetworkGroup(kind: .notKept, title: "Not kept"), "At least 3 connections, places not kept", nil,
+            status: .seenOnly, word: "Seen only"
+        )
+        #expect(SessionSpoken.row(row).label == "Not kept, At least 3 connections, places not kept, Seen only")
     }
 }
