@@ -3922,11 +3922,11 @@ extension NetworkRequestCheck {
             address: "downloadPage",
             isAwaited: true
         ),
-        updating(in: "SparkleUpdater.swift", isAwaited: true),
-        updating(in: "UpdateConversation.swift", isAwaited: true),
-        updating(in: "UpdateFault+Library.swift", isAwaited: true),
+        updating(in: "SparkleUpdater.swift"),
+        updating(in: "UpdateConversation.swift"),
+        updating(in: "UpdateFault+Library.swift"),
         updating(in: "UpdateLibrary.swift"),
-        updating(in: "UpdateReport+Library.swift", isAwaited: true),
+        updating(in: "UpdateReport+Library.swift"),
         lookingUp(
             "ReportFunctions", of: "/usr/lib/libIOReport.dylib", in: "ComponentPower/ReportLibrary.swift",
             reason: "the system's own library that counts how much power the parts of this Mac use"
@@ -3965,13 +3965,12 @@ extension NetworkRequestCheck {
     }
 
     /// A file of the update package's that works with the update library.
-    static func updating(in file: String, isAwaited: Bool = false) -> Exception {
+    static func updating(in file: String) -> Exception {
         Exception(
             file: "Packages/SightUpdates/Sources/SightUpdates/" + file,
             code: ["import Sparkle"],
             reason: "the check for updates, and an update the person asks for: what Sight says it asks the network for",
-            isOnce: true,
-            isAwaited: isAwaited
+            isOnce: true
         )
     }
 
