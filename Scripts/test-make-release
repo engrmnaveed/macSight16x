@@ -65,8 +65,9 @@ settings:
     UPDATE_ADDRESS: {address}
     UPDATE_KEY: {key}
 """
-INFO = """<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict>
+# It begins as the app's own does, which has a comment before anything else.
+with open(os.path.join(TOP, "App/Info.plist"), encoding="utf-8") as own_file:
+    INFO = own_file.read().partition("<dict>")[0] + """<dict>
 <key>SUFeedURL</key><string>$(UPDATE_ADDRESS)</string>
 <key>SUPublicEDKey</key><string>$(UPDATE_KEY)</string>
 </dict></plist>
@@ -692,6 +693,8 @@ def source_cases():
         case("no setting for the key", "no address or no key", files={
             "project.yml": spec().replace("    UPDATE_KEY", "    ANOTHER_KEY")}),
         case("no place for either in the app", "no address or no key", files={"App/Info.plist": None}),
+        case("a list of the app's settings that cannot be read", "no address or no key", files={
+            "App/Info.plist": INFO.replace("</dict>", "")}),
     ]
 
 
@@ -834,6 +837,7 @@ def broken(cases):
          "a change log with nothing under this version"),
         ("no look at the updates", ('if not update_slots_filled(checkout.read("App/Info.plist"), spec):', "if False:"),
          "no key for the updates"),
+        ("the comment before the app's settings not reckoned with", (", fmt=plistlib.FMT_XML", ""), good),
         ("only the version of Xcode", ('["Xcode " + XCODE_VERSION, "Build version " + XCODE_BUILD]',
                                        '["Xcode " + XCODE_VERSION, said.splitlines()[-1]]'),
          "another build of the same version"),

@@ -83,6 +83,7 @@ import signal
 import subprocess
 import time
 import traceback
+import xml.parsers.expat
 
 USAGE = "usage: Scripts/make-release TAG COMMIT | --unsigned TAG [COMMIT] | --unsigned COMMIT"
 # Where this script and the ones it runs stand, from the repository's top.
@@ -362,7 +363,8 @@ def update_slots_filled(info, spec):
     """Whether the app is told where to look for its updates, over HTTPS, and with which key they must be signed: 32
     bytes in base64. App/Info.plist holds each value, or the name of the build setting in project.yml that does."""
     try:
-        document = plistlib.loads((info or "").encode("utf-8"))
+        # The format is named, since the file begins with a comment, and plistlib knows one by its first word.
+        document = plistlib.loads((info or "").encode("utf-8"), fmt=plistlib.FMT_XML)
         values = []
         for key in ("SUFeedURL", "SUPublicEDKey"):
             value = document.get(key, "")
@@ -371,7 +373,8 @@ def update_slots_filled(info, spec):
         address, key = values
         return re.fullmatch(r"https://[a-z0-9.-]+/[A-Za-z0-9._/-]*", address) is not None \
             and len(base64.b64decode(key, validate=True)) == 32
-    except (plistlib.InvalidFileException, ValueError, TypeError, AttributeError, binascii.Error):
+    except (plistlib.InvalidFileException, xml.parsers.expat.ExpatError, ValueError, TypeError, AttributeError,
+            binascii.Error):
         return False
 
 
