@@ -22,14 +22,14 @@ extension StoreSQL {
 
     /// What a later change needs to know of the open row it changes.
     static let flowOpenRow = """
-    SELECT id, run, actor, process, destination, first_seen, last_seen, join_flags, new_for_actor, new_for_mac
+    SELECT id, run, actor, session, process, destination, first_seen, last_seen, join_flags, new_for_actor, new_for_mac
     FROM flow WHERE connection = :connection AND end_time IS NULL
     """
 
     /// The same of a connection that has ended and still has its provisional answer, the latest if there are several.
     /// Only open rows are indexed by connection, so it is looked for among those of its process.
     static let flowEndedRow = """
-    SELECT id, run, actor, process, destination, first_seen, last_seen, join_flags, new_for_actor, new_for_mac
+    SELECT id, run, actor, session, process, destination, first_seen, last_seen, join_flags, new_for_actor, new_for_mac
     FROM flow WHERE process = :process AND connection = :connection AND end_time IS NOT NULL AND (join_flags & 1) = 1
     ORDER BY id DESC LIMIT 1
     """

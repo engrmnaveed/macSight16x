@@ -124,8 +124,8 @@ struct PlainRollUps {
         }
     }
 
-    /// A revision gave a connection to another actor, and its far end stays. A minute that lost connections goes on
-    /// counting it under the actor it had, so no row of it says where any went.
+    /// A revision gave a connection to another actor or session, and its far end stays. A minute that lost connections
+    /// goes on counting it under what it had, so no row of it says where any went.
     mutating func move(_ number: UInt8) {
         guard let connection = connections[number], let destination = connection.destination, destination != .notKept
         else { return }

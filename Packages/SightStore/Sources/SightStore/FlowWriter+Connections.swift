@@ -22,6 +22,7 @@ extension FlowWriter {
         let id: Int64
         let run: FlowRunID
         let actor: Int64
+        let session: Int64?
         let process: Int64?
         let destination: Int64?
         let firstSeen: Date
@@ -194,8 +195,10 @@ extension FlowWriter {
         }
         if !keepsFarEnd {
             try forgetFarEnd(of: row)
-        } else if let destination = row.keptDestination, actor != row.actor {
-            try move(row, to: actor, at: place(destination))
+        } else if let destination = row.keptDestination, actor != row.actor || session != row.session {
+            if actor != row.actor {
+                try move(row, to: actor, at: place(destination))
+            }
             moved.insert(row.firstSeen.stored)
         }
     }
@@ -238,7 +241,7 @@ extension FlowWriter {
     /// Takes the connections this batch cleared out of the roll-ups, where the job may have counted them at their
     /// places while they were provisional, and lets go of each place nothing names any more. It is left to the end of
     /// the batch where it can be: many of them may be of one minute, which is then made again once. Where a minute
-    /// cannot be, those this batch gave to another actor are taken out of it too.
+    /// cannot be, those this batch gave to another actor or session are taken out of it too.
     mutating func settleForgotten() throws {
         guard !forgotten.places.isEmpty || !moved.isEmpty else { return }
         var rollUps = try FlowRollUps(connection, classifier: classifier)
@@ -295,6 +298,7 @@ extension FlowWriter {
             id: row.value("id"),
             run: FlowRunID(rawValue: row.value("run")),
             actor: row.value("actor"),
+            session: row.optional("session"),
             process: row.optional("process"),
             destination: row.optional("destination"),
             firstSeen: row.time("first_seen"),
