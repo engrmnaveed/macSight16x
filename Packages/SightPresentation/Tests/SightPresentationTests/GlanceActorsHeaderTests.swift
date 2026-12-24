@@ -46,6 +46,19 @@ struct GlanceActorsHeaderTests {
         #expect(status == GlanceStatus(sentence: "Vitals are live.", detail: "3 agents running."))
     }
 
+    /// It is the day that says that connections are only looked at, and never the rows. With no agent and no bot on it
+    /// a look can still have missed what was online, so nothing says that all is quiet.
+    @Test func `on a day of looks with no agent the vitals are live, and nothing is quiet`() async throws {
+        let apps = try AgentsDay.connections { $0.kind != .agent && $0.kind != .bot }
+        #expect(!apps.isEmpty)
+        for connections in [[], apps] {
+            let day = AgentsDay.reading(inputs: connections)
+            let looked = try GlanceDay.looked(day)
+            #expect(try await Self.status(looked) == GlanceStatus(sentence: "Vitals are live.", detail: nil))
+            #expect(try await Self.status(day) == GlanceStatus(sentence: "All quiet.", detail: nil), "told of all")
+        }
+    }
+
     /// Before the first read, and in a build with no source of connections, which has nothing to word a day with.
     @Test func `with no day read the vitals are live, and that is all`() async throws {
         let live = GlanceStatus(sentence: "Vitals are live.", detail: nil)

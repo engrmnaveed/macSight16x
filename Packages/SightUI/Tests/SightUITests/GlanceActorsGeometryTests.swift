@@ -196,6 +196,22 @@ struct GlanceActorsGeometryTests {
         expectRect(rects, "strip", top: 57, height: 76)
     }
 
+    /// What VoiceOver hears of what loads is a string of its own (`GlanceActorsHeading.loading`), so what is drawn is
+    /// held here: as wide as the heading's own words, and the two are not equally wide.
+    @Test func `what loads stands under the words of its own heading`() throws {
+        let actions = GlanceActorsPreviewContent.everything
+        let headings = [(GlanceActorsHeading.activeNow, "Active now"), (.runningNow, "Running now")]
+        let widths = try headings.map { heading, words in
+            let region = try #require(GlanceActorsRegion(.loading(heading), actions: actions))
+            let drawn = try #require(FrameCheck.rects(of: region)["active.heading"]).width
+            let text = Text(verbatim: words).networkType(.caption, weight: NetworkStyle.label).frameProbe("words")
+            let expected = try #require(FrameCheck.rects(of: text)["words"]).width
+            #expect(abs(drawn - expected) < 0.5, "\(words) is \(expected) wide, and \(drawn) is drawn")
+            return drawn
+        }
+        #expect(abs(widths[0] - widths[1]) > 2)
+    }
+
     @Test func `the sentences of a day with nothing to list stand in F1's margins`() throws {
         let empty = try Self.rects("-empty")
         expectRect(empty, "empty.words", top: Self.top + 24, height: 36)
