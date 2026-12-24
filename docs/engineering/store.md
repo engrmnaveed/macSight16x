@@ -596,7 +596,7 @@ The pipeline is what calls `FlowStore` (M2-07's fourth piece). It reads the conn
 | It is in a session, and nothing is known of the program that session was recognized by; or that program could be a listed browser's, as while its signature is to come | Held |
 | Still so after 15 seconds; or it is the oldest when 4,096 are held and another comes; or Sight quits; or the provider named no process, so nothing will ever be known | Written with what is known, its far end not kept, for good |
 
-**A session is a browser's by the program it was recognized by** (M2-30). A person can say that a browser is an agent, and a registry's rule by path can find a listed browser's program under another name. Such a session is the browser it is, and so is all it does. In every other session a browser that the agent starts is the agent's activity, as `../decisions.md` #98 has it. The one that says which it is is `BrowserList.standing(of:)`, for the pipeline and for whatever else asks:
+**A session is a browser's by the program it was recognized by** (M2-30). A person can say that a browser is an agent, and a registry's rule by path can find a listed browser's program under another name. Such a session is the browser it is, and so is all it does. In every other session a browser that the agent starts is the agent's activity, as `../decisions.md` #98 has it. `BrowserList.standing(of:)` says which it is, for the pipeline and for whatever else asks. The first row that fits counts:
 
 | The program the session was recognized by | The session |
 |---|---|
