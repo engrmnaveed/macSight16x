@@ -301,9 +301,10 @@ private enum Words {
     )
     static let recordDeletedButNotFolder = String(
         localized: """
-        What it recorded for this account is deleted. Its folder stays, because it holds files that Sight didn't make.
+        What it recorded for this account is deleted. Its folder stays, because it holds files that Sight didn't \
+        make. Finder may hide them.
         """,
-        comment: "Last window after an uninstall: the app's data folder holds files the person put there."
+        comment: "Last window after an uninstall: the app's data folder holds files of others, perhaps only hidden ones."
     )
     static let recordKept = String(
         localized: "What it recorded is still in your Library folder.",
