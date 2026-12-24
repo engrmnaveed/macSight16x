@@ -34,8 +34,8 @@ struct LedgerTally: Sendable {
         kept = place.isNotKept ? nil : LedgerKeptTally(limits: limits)
     }
 
-    /// Counts a connection that carried `bytes` in a day that began at `start`.
-    mutating func count(_ connection: LedgerConnection, carried bytes: LedgerBytes, start: Date) {
+    /// Counts a connection that carried `bytes` in a day that began at `start`, and is open now or not (`OpenNow`).
+    mutating func count(_ connection: LedgerConnection, carried bytes: LedgerBytes, start: Date, isOpenNow: Bool) {
         let seen = max(connection.firstSeen, start)
         connections += 1
         openConnections += connection.isOpen ? 1 : 0
@@ -58,7 +58,7 @@ struct LedgerTally: Sendable {
         if case .address(_, .notReported) = connection.destination.naming {
             namesWereCovered = true
         }
-        users.add(LedgerUserTally(connection, seen: seen))
+        users.add(LedgerUserTally(connection, seen: seen, isOpenNow: isOpenNow))
         kept?.count(connection, seen: seen, isNew: connection.firstSeen >= start)
     }
 

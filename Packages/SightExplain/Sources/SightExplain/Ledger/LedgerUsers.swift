@@ -37,11 +37,20 @@ public struct LedgerUser: Sendable, Equatable {
     /// When one of them was first seen, no earlier than the day's start.
     public let firstSeen: Date
 
+    /// The latest moment one of them was known to be open, no earlier than the day's start. One that was only found
+    /// gone was last seen when it was last seen open, as everywhere (`ConnectionActivity.lastKnownOpen`).
+    public let lastSeen: Date
+
+    /// Whether one of them is open now, by the rule the Agents list has for "online now" (`OpenNow`).
+    public let isOpenNow: Bool
+
     /// Makes a user. `LedgerEntry.init` checks it against the rest of the entry.
-    public init(subject: Subject, connections: Int, firstSeen: Date) {
+    public init(subject: Subject, connections: Int, firstSeen: Date, lastSeen: Date, isOpenNow: Bool) {
         self.subject = subject
         self.connections = connections
         self.firstSeen = firstSeen
+        self.lastSeen = lastSeen
+        self.isOpenNow = isOpenNow
     }
 }
 

@@ -27,10 +27,7 @@ struct LedgerEntryTests {
 
         init() throws {
             destination = try Places.service("svc-a")
-            users = try LedgerUsers(
-                named: [LedgerUser(subject: Actors.app("app-a"), connections: 2, firstSeen: Clock.at(10))],
-                leftOut: 1
-            )
+            users = try LedgerUsers(named: [Self.user(2, isOpenNow: true)], leftOut: 1)
             kept = try LedgerEntry.Kept(
                 hosts: LedgerHosts(
                     named: [Self.host("api.a.example", 2)],
@@ -40,6 +37,22 @@ struct LedgerEntryTests {
                 firstContact: LedgerFirstContact(
                     forActor: .first(Clock.at(10)), forMac: .first(Clock.at(12)), noted: 1
                 )
+            )
+        }
+
+        static func user(
+            _ connections: Int,
+            of subject: Subject? = nil,
+            seen: Double = 10,
+            lastSeen: Double = 20,
+            isOpenNow: Bool = false
+        ) throws -> LedgerUser {
+            try LedgerUser(
+                subject: subject ?? Actors.app("app-a"),
+                connections: connections,
+                firstSeen: Clock.at(seen),
+                lastSeen: Clock.at(lastSeen),
+                isOpenNow: isOpenNow
             )
         }
 
@@ -83,12 +96,7 @@ struct LedgerEntryTests {
         }
 
         mutating func setUsers(_ counts: [Int], leftOut: Int = 0, seen: Double = 10) throws {
-            users = try LedgerUsers(
-                named: counts.map {
-                    try LedgerUser(subject: Actors.app("app-a"), connections: $0, firstSeen: Clock.at(seen))
-                },
-                leftOut: leftOut
-            )
+            users = try LedgerUsers(named: counts.map { try Self.user($0, seen: seen) }, leftOut: leftOut)
         }
 
         func entry() throws -> LedgerEntry {
@@ -173,6 +181,11 @@ extension LedgerEntryTests {
         ) },
         Case(.countsDisagree, "more open than there are") { $0.openConnections = 4 },
         Case(.countsDisagree, "more of an unknown direction than there are") { $0.notKnownOutbound = 4 },
+        Case(.countsDisagree, "more users there now than connections open") {
+            $0.users = try LedgerUsers(
+                named: [Parts.user(1, isOpenNow: true), Parts.user(2, isOpenNow: true)], leftOut: 0
+            )
+        },
         Case(.countsDisagree, "users that add up to fewer") { try $0.setUsers([2]) },
         Case(.countsDisagree, "users that add up past what a count holds") { try $0.setUsers([.max, 3]) },
         Case(.countsDisagree, "decisions that add up to more") { $0.groups.append(LedgerDecisions.Group(
@@ -261,10 +274,7 @@ extension LedgerEntryTests {
             $0.kept = nil
         },
         Case(.namedForAnotherAccount, "another account's program among the person's") {
-            $0.users = try LedgerUsers(
-                named: [LedgerUser(subject: Actors.otherAccount(), connections: 3, firstSeen: Clock.at(10))],
-                leftOut: 0
-            )
+            $0.users = try LedgerUsers(named: [Parts.user(3, of: Actors.otherAccount())], leftOut: 0)
         },
     ]
 
@@ -290,6 +300,15 @@ extension LedgerEntryTests {
         Case(.timesDisagree, "a last activity before the first sighting") { $0.lastActivity = Clock.at(9) },
         Case(.timesDisagree, "a time that is not a number") { $0.lastActivity = Date(timeIntervalSince1970: .nan) },
         Case(.timesDisagree, "a user seen before the first sighting") { try $0.setUsers([3], seen: 9) },
+        Case(.timesDisagree, "a user last seen before it was first seen") {
+            $0.users = try LedgerUsers(named: [Parts.user(3, seen: 15, lastSeen: 14)], leftOut: 0)
+        },
+        Case(.timesDisagree, "a user last seen after the last activity") {
+            $0.users = try LedgerUsers(named: [Parts.user(3, lastSeen: 21)], leftOut: 0)
+        },
+        Case(.timesDisagree, "a user's last sighting that is not a number") {
+            $0.users = try LedgerUsers(named: [Parts.user(3, lastSeen: .nan)], leftOut: 0)
+        },
         Case(.timesDisagree, "a host seen after the last activity") {
             try $0.setHosts([Parts.host("api.a.example", 3, seen: 21)])
         },
