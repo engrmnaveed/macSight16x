@@ -184,6 +184,26 @@ struct ProgramRowTests {
         #expect(rows.thisMac?.lastSeen == text)
     }
 
+    /// The row is of every program that used a port, whichever stands first in it: "Now" while any of them is
+    /// connected, and else when the last of them was.
+    @Test(arguments: [
+        (0, [11000.0, 11600], "Now"), (1, [11000, 11600], "Now"),
+        (nil, [11000, 11600], "3:14\u{202F}AM"), (nil, [11600, 11000], "3:14\u{202F}AM"),
+    ])
+    func `this Mac's row was last seen when any of its programs was`(
+        _ open: Int?,
+        _ times: [Double],
+        _ text: String
+    ) throws {
+        let programs = try [LedgerWords.claudeCode(), Actors.app("Mail")]
+        let records = zip(programs, times).enumerated().map { place, seen in
+            let record = Sampled.record(seen.0, Places.thisMac(5000), at: seen.1)
+            return place == open ? record.open(at: 11700) : record
+        }
+        let thisMac = try #require(Self.rows(records, and: [Marks.watermark(11700)], at: 11700).thisMac)
+        #expect(thisMac.users.text.text == "Claude Code and Mail" && thisMac.lastSeen == text)
+    }
+
     // MARK: This Mac only
 
     @Test func `this Mac's ports are one row, with every program that used one`() throws {
