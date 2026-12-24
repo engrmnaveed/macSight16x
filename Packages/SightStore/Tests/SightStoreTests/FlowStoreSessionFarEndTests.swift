@@ -153,6 +153,28 @@ struct FlowStoreSessionFarEndTests {
         #expect(fixture.store.farEndsLeftOut == 1)
     }
 
+    /// The answer's provider can never read a signature, and by its path alone the program is no browser's. The row has
+    /// a listed signature from a run whose provider could. Whoever hands these over does right, so the batch is taken.
+    @Test func `where the row has a listed signature that the answer cannot have is left out`() async throws {
+        let fixture = try await Self.fixture()
+        let program = Self.program(.listedBySignature)
+        try await Self.write(program, to: fixture)
+        let unread = FlowRootProgram(session: program.session, path: program.path, signing: .unknown(.notCovered))
+        #expect(PipelineProgram.browsers.standing(of: unread) == .notABrowser)
+        let process = try Made.process(4243)
+        let first = try MadeFlow(1, Made.agent(program.session, program: unread, process: Made.process(4242)))
+        let provisional = try MadeFlow(2, Made.app(process: process, joinFlags: .provisional))
+        try await fixture.write(provisional.opened(fixture.looks))
+        try await fixture.write(
+            first.opened(fixture.looks),
+            provisional.revised(Made.agent(program.session, program: unread, process: process, joinFlags: .revised))
+        )
+        #expect(try await fixture.records().map(\.facts.isFarEndNotKept) == [true, true])
+        #expect(try await fixture.records().map(\.attribution.rootProgram) == [program, program])
+        #expect(try await fixture.rows("SELECT count(*) FROM contact") == [["0"]])
+        #expect(fixture.store.farEndsLeftOut == 2)
+    }
+
     /// A process of a session may go on long after the session ended, and the row lets go of the path by then. For an
     /// agent the person added the row can no longer vouch for the program: a clearing would not find the connection.
     /// Of one of the registry only the signature is asked about, and that stays.

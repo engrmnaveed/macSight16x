@@ -51,13 +51,18 @@ extension FlowWriter {
     /// Where the row does not cover the program the answer names, it may not, and nobody is at fault. After Sight was
     /// off, the process may run another copy of the agent's program, and the row keeps the first; or the row let go of
     /// its path long after the session ended, and one of its processes still connects. A clearing would not find such a
-    /// connection by the row. Where the row covers it and does not say that it is no browser's, whoever hands the far
-    /// end over is wrong, and it is refused.
+    /// connection by the row.
+    ///
+    /// Where the row covers it and does not say that it is no browser's, it may not either. Nobody is at fault where
+    /// the answer by itself is no browser's: its provider can never read a signature, and the row has one from a run
+    /// whose provider did. Else whoever hands the far end over asked the same list about the same program and is
+    /// wrong, and it is refused.
     func rowLetsKeepFarEnd(of attribution: FlowAttribution, session: Int64?) throws(FlowRefusal) -> Bool {
         guard let program = attribution.rootProgram else { return true }
         guard let session, let root = roots[session], root.program?.covers(program) == true else { return false }
-        guard root.keepsFarEnds else { throw .sessionFarEnd }
-        return true
+        guard !root.keepsFarEnds else { return true }
+        guard memory.browsers?.standing(of: program).keepsFarEnds == true else { throw .sessionFarEnd }
+        return false
     }
 
     /// A first record as it may be stored: without its far end where its session's row does not let it be kept.
