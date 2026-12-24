@@ -3,6 +3,8 @@
 import Foundation
 import Testing
 
+// Reads: App
+
 /// How the app joins Settings to macOS, read from its sources (docs/engineering/views.md §17.4). No package has the
 /// app's windows or its way to the login items, and no test may add a login item to the Mac it runs on. So these tests
 /// hold what has one place, what demo mode is not given, and what is never saved. They do not show that macOS does as
