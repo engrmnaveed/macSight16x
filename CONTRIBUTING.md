@@ -129,7 +129,7 @@ For a pull request, CI leaves out what the change cannot reach:
 
 The log says what was not run, in its place and in its last line, and every build of `main` runs everything. To see what CI would do with your branch, run the whole check the way CI does, with `Scripts/check --changed-since origin/main`; it says at its start what it leaves out and why. Before a pull request, run `Scripts/check` with no option: it always runs everything.
 
-CI runs the same script with pinned versions: Xcode 27.2, SwiftFormat 0.64.7, SwiftLint 0.65.1 and XcodeGen 2.49.0, set in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Homebrew installs the newest release of each tool, and a newer SwiftFormat or SwiftLint can format or lint differently. If formatting or lint passes on your Mac and fails in CI, or the other way round, compare the versions `Scripts/check` prints first with these.
+CI runs the same script with pinned versions: Xcode 27.3, SwiftFormat 0.64.7, SwiftLint 0.65.1 and XcodeGen 2.49.0, set in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Homebrew installs the newest release of each tool, and a newer SwiftFormat or SwiftLint can format or lint differently. If formatting or lint passes on your Mac and fails in CI, or the other way round, compare the versions `Scripts/check` prints first with these.
 
 **A test that starts a script gives it an environment of its own** (`env=` in Python), since GitHub sets variables that your Mac does not, and some scripts read them. Before you push a change to a script or its test, run the test once as you are and once with `GITHUB_ACTIONS=true CI=true` in front.
 

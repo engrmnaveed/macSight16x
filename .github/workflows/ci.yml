@@ -51,8 +51,8 @@ jobs:
     timeout-minutes: 90
     env:
       # Choose Xcode for every step without changing the system setting.
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-      XCODE_VERSION: "27.2"
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      XCODE_VERSION: "27.3"
       # The Swift compiler colors its diagnostics even when the output goes to a
       # file. Without color, Scripts/check finds every "error:" and "warning:"
       # line, and prints it.
