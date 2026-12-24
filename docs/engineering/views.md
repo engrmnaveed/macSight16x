@@ -4176,7 +4176,7 @@ Never by a clock. The menus' line and Glance's have no such sentence beside them
 
 **An update that nobody agreed to is never installed.** Closing the window stops a download. Where the updater finished it in that moment, the model gives the ready update up (`abandon`), since one that is only put off would be installed when Sight quits. Once it unpacks, closing only closes the window: it was agreed to and is over in a moment.
 
-**One that was made ready in an earlier run is found again**, for example when Sight was ended while it installed (`UpdateOffer.isReady`). The person is asked as about any other. A yes installs it, with nothing to download; every way to a no gives it up.
+**One that was made ready in an earlier run is found again**, for example when Sight was ended while it installed (`UpdateOffer.isReady`). The person is asked as about any other. A yes installs it, with nothing to download, and a no gives it up. **Quitting Sight while it asks is no answer**, and the library then installs it. So the app has to end updates before it quits (`stopped`), except while an update is being installed.
 
 **Before Sight removes itself, everything about updates ends** (`stopped`). Each stage ends in its own way ([updates.md](updates.md) §4.5), the window closes, and no press begins anything. The updater is let go once nothing is under way (`stop`). If Sight stays after all, `resumed` starts it again where it ran before, or where the person turned the switch on meanwhile. An update that is being installed can't be ended: then `stopped` changes nothing.
 

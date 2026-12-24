@@ -190,6 +190,8 @@ The library reads its settings from the app's preferences before the app's own f
 | A version to skip | Removed at the same moments. Sight never offers to skip a version. One in the preferences of every app is not covered: the daily check then passes that version over and Sight says that it is available, and "Check now" finds it |
 | The switch as a text, "NO" or "0", as `defaults write` and an argument at the start leave it | It is read as the library reads it, so the switch says what the updater does |
 
+**The library keeps values of its own there**: when it last checked, and `SUUpdateGroupIdentifier`, a random number for this Mac. With it a new version could be given out to some Macs first. Sight's list never asks for that (§4.4), and the number is never sent. "Delete everything" takes these away with the app's other settings.
+
 This keeps the sentence true against a stray value. It is no defense against a program that means harm and runs as the person: that one can replace the app.
 
 ### 4.3 What a request says
