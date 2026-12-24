@@ -63,6 +63,27 @@ struct HeldFolder: ~Copyable {
         }
     }
 
+    /// Whether the folder was read to its end and nothing lies in it.
+    borrowing func isSeenToBeEmpty() -> Bool {
+        // Of its own, since reading a folder goes on where the last reading of the same descriptor ended.
+        let descriptor = openat(descriptor, ".", Self.flags)
+        guard descriptor >= 0 else { return false }
+        guard let stream = fdopendir(descriptor) else {
+            close(descriptor)
+            return false
+        }
+        defer { closedir(stream) }
+        let dot = CChar(UInt8(ascii: "."))
+        errno = 0
+        while let entry = readdir(stream) {
+            // The folder itself and the one above it, "." and "..", which not every file system lists.
+            let length = entry.pointee.d_namlen
+            let isDot = entry.pointee.d_name.0 == dot && (length == 1 || length == 2 && entry.pointee.d_name.1 == dot)
+            guard isDot else { return false }
+        }
+        return errno == 0
+    }
+
     // MARK: - Deleting
 
     /// Deletes a file, or a link as the link it is. Gives back the error, or `nil` once nothing lies there.

@@ -61,6 +61,21 @@ struct HeldFolderTests {
         #expect(HeldFolder.entry(atPath: Self.path("file/inner", in: world)) == .unknown)
     }
 
+    /// Twice each, since reading a folder goes on where the last reading ended.
+    @Test(arguments: ["file", ".DS_Store", ".f", "..file", "link to nothing", "folder"])
+    func `it is empty only where nothing lies in it`(name: String) throws {
+        let (world, empty) = try (Self.world(), TemporaryFolder())
+        let held = try Self.hold(empty)
+        let atFirst = [held.isSeenToBeEmpty(), held.isSeenToBeEmpty()]
+        #expect(atFirst == [true, true])
+        for hidden in [".DS_Store", ".f", "..file"] {
+            try Data().write(to: world.file(hidden))
+        }
+        try FileManager.default.moveItem(at: world.file(name), to: empty.file(name))
+        let after = [held.isSeenToBeEmpty(), held.isSeenToBeEmpty()]
+        #expect(after == [false, false])
+    }
+
     @Test func `it deletes a link and not what the link leads to`() throws {
         let world = try Self.world()
         let held = try Self.hold(world)
