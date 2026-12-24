@@ -25,8 +25,9 @@ struct SectionFeedMakers {
 /// app holds nothing of it while closed (NFR-2). Its content is `MainWindowView` in a hosting controller that bridges
 /// the SwiftUI toolbar items and title into the window's own toolbar and title. It never opens at launch; it opens from
 /// Glance's "Open 16x Sight" and "Open System" (`WindowEntry`), the item's menu, and the app being opened again while
-/// it runs. While it is open Sight is a regular app, with a Dock icon and a menu bar, and when it closes it goes back
-/// to the menu bar only, as `WindowPresence` says. Command-W closes it and never quits the app.
+/// it runs. While it is open Sight is a regular app, with a Dock icon and a menu bar, and when the last of its windows
+/// closes it goes back to the menu bar only (`OpenWindows`). Command-W closes it and never quits the app
+/// (`SightWindow`).
 ///
 /// The window's frame is kept by AppKit under `frameName`; the first open is 1180 × 760, centered. The section shown is
 /// kept in the user's defaults in live mode, never in demo mode, which always opens on System; depth and range last
@@ -51,7 +52,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private let network: NetworkSectionController
     private let handle: MainWindowHandle
     private let isDemo: Bool
-    private var presence = WindowPresence()
+    private let windows: OpenWindows
     private var window: MainWindow?
 
     /// Makes the controller, with the section kept from the last live run and the sections' ways to make their feeds.
@@ -59,11 +60,13 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     init(
         isDemo: Bool,
         handle: MainWindowHandle,
+        windows: OpenWindows,
         defaults: UserDefaults = .standard,
         feeds: SectionFeedMakers
     ) {
         self.defaults = defaults
         self.handle = handle
+        self.windows = windows
         self.isDemo = isDemo
         // Demo mode neither reads nor writes the section kept (views.md §7.1): it opens on System, and a live run never
         // opens on what a demo run left.
@@ -110,7 +113,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         self.window = window
         // The View menu's depth items exist from here, until the window closes.
         handle.state = state
-        apply(presence.handle(.opened(.main)))
+        windows.opened(.main)
         NSApplication.shared.activate()
         if window.isMiniaturized {
             window.deminiaturize(nil)
@@ -135,7 +138,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         closing?.saveFrame(usingName: Self.frameName)
         window = nil
         handle.state = nil
-        apply(presence.handle(.closed(.main)))
+        windows.closed(.main)
         // Once the close has finished, the window lets its content go, so nothing of it is kept while it is closed,
         // and gives up the frame's name, so the window made at the next opening can take it.
         Task { @MainActor in
@@ -205,9 +208,6 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window.titleVisibility = .hidden
         // The toolbar's hairline is the content area's own, in `line`.
         window.titlebarSeparatorStyle = .none
-        window.tabbingMode = .disallowed
-        window.isRestorable = false
-        window.isReleasedWhenClosed = false
         window.delegate = self
         place(window)
         return window
@@ -223,25 +223,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
         window.setFrameAutosaveName(Self.frameName)
     }
-
-    /// Sets the activation policy `WindowPresence` asks for, when it changed. Going back to the menu bar only, Sight
-    /// also stops being the active app, so its menu bar does not stay with no window behind it.
-    private func apply(_ policy: WindowPresence.Policy?) {
-        switch policy {
-        case .regular:
-            NSApplication.shared.setActivationPolicy(.regular)
-        case .accessory:
-            NSApplication.shared.setActivationPolicy(.accessory)
-            NSApplication.shared.deactivate()
-        case nil:
-            break
-        }
-    }
 }
 
-/// The main window: closes on Command-W itself, so it closes whether or not the menu bar has a Close item, and
-/// answers Escape itself, so the key works whatever in the window holds the keyboard's focus.
-private final class MainWindow: NSWindow {
+/// The main window: answers Escape itself, so the key works whatever in the window holds the keyboard's focus.
+private final class MainWindow: SightWindow {
     /// Called for Escape that nothing in the window took; says whether it did anything.
     var onEscape: (@MainActor () -> Bool)?
 
@@ -249,15 +234,5 @@ private final class MainWindow: NSWindow {
     /// first responder, then up the responder chain to the window. With nowhere to go back to, nothing happens.
     override func cancelOperation(_: Any?) {
         _ = onEscape?()
-    }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-           event.charactersIgnoringModifiers == "w"
-        {
-            performClose(nil)
-            return true
-        }
-        return super.performKeyEquivalent(with: event)
     }
 }
