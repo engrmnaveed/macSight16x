@@ -9,8 +9,10 @@ import SightUI
 /// active again and after each change, and never on a timer. So a choice made in System Settings is shown and never
 /// overruled. A change that did not take puts the switch back and says so.
 ///
-/// One change at a time: while macOS works on one, the switch stands where it was put and cannot be used, and a look
-/// is left out, since the change ends with one. An answer to a look counts only if nothing began after it.
+/// One change at a time: while macOS works on one, the switch stands where it was put and a press does nothing, and a
+/// look is left out, since the change ends with one. The switch stays usable meanwhile, since AppKit takes the
+/// keyboard's focus from a control that is disabled and does not give it back. An answer to a look counts only if
+/// nothing began after it.
 @MainActor
 @Observable
 public final class LoginItemModel {
@@ -57,7 +59,7 @@ public final class LoginItemModel {
         guard let service, !isChanging, row.canChange, row.isOn != isOn else { return }
         isChanging = true
         turn += 1
-        row = LoginItemRow(isOn: isOn, canChange: false, line: .caption)
+        row = LoginItemRow(isOn: isOn, canChange: true, line: .caption)
         if isOn {
             await service.turnOn()
         } else {

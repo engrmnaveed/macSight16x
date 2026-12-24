@@ -17,25 +17,29 @@ struct GeneralSettingsAccessibilityTests {
 
     private let asked = Asked()
 
+    private func tab(
+        _ row: LoginItemRow = SettingsPreviewContent.loginItem(.caption),
+        notices: Notices? = SettingsPreviewContent.notices
+    ) -> some View {
+        GeneralSettingsView(
+            loginItem: row,
+            appearance: Binding(get: { asked.appearance }, set: { asked.appearance = $0 }),
+            notices: notices,
+            actions: GeneralSettingsActions(
+                setLoginItem: { [asked] in asked.log.append("login \($0)") },
+                openLoginItems: { [asked] in asked.log.append("open") }
+            )
+        )
+        .environment(\.drawsSystemControls, true)
+    }
+
     private func tree(
         _ row: LoginItemRow = SettingsPreviewContent.loginItem(.caption),
         appearance: AppearanceChoice = .system,
         notices: Notices? = SettingsPreviewContent.notices
     ) -> AccessibilityTree {
         asked.appearance = appearance
-        return AccessibilityTree(
-            GeneralSettingsView(
-                loginItem: row,
-                appearance: Binding(get: { asked.appearance }, set: { asked.appearance = $0 }),
-                notices: notices,
-                actions: GeneralSettingsActions(
-                    setLoginItem: { [asked] in asked.log.append("login \($0)") },
-                    openLoginItems: { [asked] in asked.log.append("open") }
-                )
-            )
-            .environment(\.drawsSystemControls, true),
-            size: CGSize(width: SettingsLayout.width, height: 600)
-        )
+        return AccessibilityTree(tab(row, notices: notices), size: CGSize(width: SettingsLayout.width, height: 600))
     }
 
     // MARK: What is read
@@ -92,6 +96,22 @@ struct GeneralSettingsAccessibilityTests {
         #expect(!control.isEnabled)
         control.press()
         #expect(asked.log.isEmpty)
+    }
+
+    /// The rows of one change, as the model gives them (§17.2). A second press while macOS works asks again, which the
+    /// model leaves out, and the switch must not stand elsewhere than the row says.
+    @Test func `through a change the switch keeps the keyboard and stands where the row says`() {
+        let tree = tree()
+        tree.focusSwitch()
+        #expect(tree.switchHasFocus && tree.switchIsOn == false)
+        tree.useSwitch()
+        tree.show(tab(LoginItemRow(isOn: true, canChange: true, line: .caption)))
+        #expect(tree.switchHasFocus && tree.switchIsOn == true)
+        tree.useSwitch()
+        #expect(tree.switchHasFocus && tree.switchIsOn == true)
+        tree.show(tab(SettingsPreviewContent.loginItem(.notAdded)))
+        #expect(tree.switchHasFocus && tree.switchIsOn == false)
+        #expect(asked.log == ["login true", "login false"])
     }
 
     @Test func `the button opens System Settings`() {
