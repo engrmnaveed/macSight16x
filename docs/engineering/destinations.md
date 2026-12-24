@@ -138,6 +138,21 @@ A `HostName` is still untrusted text. It is reached only through `untrusted` and
 - **One reading of an IPv4-mapped address.** `InternetAddress.ipv4MappedAsIPv4` reads `::ffff:0:0/96` as the IPv4 address it carries, and nothing else: the old IPv4-compatible form (`::127.0.0.1`) and translated addresses (`64:ff9b::/96`) are other addresses. The classes and the policy's matching (`policy-engine.md` §3.1) both read an address through it.
 - When the definition became one (M2-09), the differential test of §2 held the classes, the two ranges and `isThisMac` to frozen copies of the old definitions on about 120,000 addresses; the probe behind the change had found them equal on 138.8 million, all of `0.0.0.0/8` and `127.0.0.0/8` among them. Moving or dropping any block, letting the unspecified addresses count inbound, or reading another IPv6 form as IPv4 made tests fail.
 
+**Addresses of a local network** (M6-20). `InternetAddress.localNetwork` is a second question, for screens only: is this address of a local network, by the address alone?
+
+| Answer | Addresses | What a sentence may say |
+|---|---|---|
+| `.linkLocal` | `169.254.0.0/16` (RFC 3927) and `fe80::/10` (RFC 4291) | "a device on your network": no router passes such an address on, so its holder is on a network this Mac is attached to |
+| `.privateUse` | `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16` (RFC 1918), and `fc00::/7` (RFC 4193) | "an address on a private network", and never whose: homes, companies and VPNs use the same addresses, so do virtual machines and containers on this Mac, and so does this Mac itself |
+| none | Every other address | As before |
+
+- The classes above are unchanged: such an address stays `.other` to them, so nothing the policy decides or the store keeps depends on this answer.
+- **A carrier's shared range is neither** (`100.64.0.0/10`, RFC 6598). It lies between a carrier and its customers, and some VPNs use it too, so nothing says whose network it is. Multicast and broadcast addresses are neither, since they name no one device.
+- An IPv4-mapped address is read as the IPv4 address it carries, as above. A translated one (`64:ff9b::/96`) is not.
+- The answer is about the address and never says that a device is safe, known or near.
+- **What "a device on your network" can still get wrong.** The Mac holds link-local addresses itself, one on its loopback interface among them (`fe80::1`), and so can a virtual machine on it. The address alone does not say so, and which interface it was seen on is not kept. A connection to one of those would read as a device on the network.
+- Only a sentence at 1× and 16× says this (`Destination.sentencePhrase`). A row's Destination column, the Network page's list, the inspector's Host field and a hold's prompt keep their own words for an address with no name.
+
 ## 5. Cost
 
 Measured again on 10 December 2026, with the one host-name rule (§2), on one Mac (Apple silicon, macOS 27.2.1, release build, other work running), with `PublicSuffixCostTests`, each test alone in its process, in two passes. The range covers both. Targets are the M2-09 plan's. The loads, lookups and heap were measured again on 11 December 2026, once names with a suffix beneath them were marked at load (§1.4), in passes taken while other builds ran on the same Mac; those rows give the later figures.

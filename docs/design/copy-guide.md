@@ -144,6 +144,12 @@ The Watch line is the owner's (`../decisions.md` #51): a pause and the person's 
 
 **This Mac only** is a class of address, not a category: it comes from the address alone, never from a name, so a connection to loopback reads "This Mac only" whatever name it carries (`../engineering/destinations.md` §4, decision #56).
 
+**An address of a local network** (**proposals**, M6-20), with no name Sight can tie to it, says in a sentence what the address alone says, and no more:
+
+- A link-local address: "a device on your network (169.254.7.12)".
+- A private address: "an address on a private network (192.168.1.20)". Never "your network" or "a device near you": it may be a VPN's, a virtual machine's on this Mac, or this Mac itself.
+- Never that such an address is safe, trusted or known. An address in the range that carriers share between their customers (`100.64.0.0/10`) is neither, and reads like any other address.
+
 **"What is this?" examples:**
 
 - *Anthropic* — Anthropic runs Claude. Claude Code sends your prompts and the code it's working on here to get answers.
