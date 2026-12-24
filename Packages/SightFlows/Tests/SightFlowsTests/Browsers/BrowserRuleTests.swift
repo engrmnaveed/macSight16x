@@ -125,9 +125,13 @@ struct BrowserRuleTests {
         in list: BrowserList = MadeProcess.browsers,
         _ joinFlags: JoinFlags = []
     ) throws -> BrowserDecision {
+        try BrowserRule.decision(for: BrowserEvidence(attribution(test, joinFlags)), in: list)
+    }
+
+    private static func attribution(_ test: Case, _ joinFlags: JoinFlags = []) throws -> FlowAttribution {
         let isInSession = test.actor == .session(Fixture.root)
         let actor = FlowActor(of: test.actor, sessionKind: nil)
-        let attribution = try FlowAttribution(
+        return try FlowAttribution(
             process: FlowProcess(
                 key: Fixture.processKey,
                 path: test.path,
@@ -144,12 +148,44 @@ struct BrowserRuleTests {
             joinFlags: joinFlags,
             tool: .subjectItself
         )
-        return BrowserRule.decision(for: BrowserEvidence(attribution), in: list)
     }
 
     @Test(arguments: cases) func `the rule`(test: Case) throws {
         #expect(try Self.decision(test) == test.expected)
     }
+
+    /// Who reads a stored connection back is told of a browser only where the rule says so and the actor is the
+    /// browser. What connects for macOS, for a program elsewhere or for an app that shows a web view is not that actor.
+    @Test(arguments: cases + webViews) func `a stored connection is called a browser's only where the browser made it`(
+        test: Case
+    ) throws {
+        let isKnown = try MadeProcess.browsers.isKnownBrowser(Self.attribution(test))
+        #expect(isKnown == Self.browsersThemselves.contains(test.testDescription))
+        #expect(try !isKnown || Self.decision(test) == .browser)
+    }
+
+    private static let browsersThemselves: Set = [
+        "the listed bundle", "a helper inside the listed bundle, whose actor is the program",
+        "the listed bundle, its program's path not known", "a program with the listed signature",
+        "an app whose own program has the listed signature",
+    ]
+
+    /// The listed program connects by itself, inside an app, and for one.
+    private static let webViews: [Case] = [
+        Case(
+            "a program with the listed signature", actor: .program(path: ObservedString(helper)),
+            path: known(helper), signing: signed(.anchoredToApple), expected: .browser
+        ),
+        Case(
+            "an app whose own program has the listed signature", actor: app("/Applications/Example Copy.app"),
+            path: known("/Applications/Example Copy.app" + inside), signing: signed(.anchoredToApple),
+            expected: .browser
+        ),
+        Case(
+            "a web view in an app", actor: app("/Applications/Example Mail.app"),
+            path: known(helper), signing: signed(.anchoredToApple), expected: .browser
+        ),
+    ]
 
     /// The session it may have lost may be a browser's, so nothing is kept. A listed browser is still one, and what was
     /// not settled is so for the reason it was.

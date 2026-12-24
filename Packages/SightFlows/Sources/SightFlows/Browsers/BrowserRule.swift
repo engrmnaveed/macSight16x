@@ -70,6 +70,16 @@ struct BrowserEvidence: Sendable, Hashable {
         signing = attribution.process?.signing ?? .unknown(.notReported)
         mayHaveLostSession = attribution.joinFlags.contains(.mayHaveLostSession)
     }
+
+    /// Whether the program that connects is the actor itself: the very program, or one in the app's bundle. A program
+    /// elsewhere that connects for the app, as WebKit's does for a web view, is not.
+    var isActorsOwnProgram: Bool {
+        guard case let .known(path) = path, !path.isTruncated else { return false }
+        return switch actor.kind {
+        case .appBundle, .programPath: BrowserList.lies(path.untrusted.utf8, in: [actor.payload])
+        case .registryAgent, .system, .notKnown: false
+        }
+    }
 }
 
 extension BrowserEvidence: RedactedPrinting {
