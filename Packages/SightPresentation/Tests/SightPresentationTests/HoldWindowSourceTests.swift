@@ -252,7 +252,7 @@ extension HoldWindowSourceTests {
         }
         onEnd?()
         if activity == .beforeWaiting {
-            time.threadWaits(at: Self.now)
+            time.threadWaits(at: Self.now, isButtonDown: NSEvent.pressedMouseButtons & 1 == 1)
         }
     }
     """)

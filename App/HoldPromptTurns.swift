@@ -65,7 +65,8 @@ final class HoldPromptTurns {
         }
         onEnd?()
         if activity == .beforeWaiting {
-            time.threadWaits(at: Self.now)
+            // As the button is now, wherever the pointer is: a scroller of the prompt's keeps the event that would say.
+            time.threadWaits(at: Self.now, isButtonDown: NSEvent.pressedMouseButtons & 1 == 1)
         }
     }
 }
