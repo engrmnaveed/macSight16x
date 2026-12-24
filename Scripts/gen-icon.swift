@@ -7,7 +7,7 @@
 //     Scripts/gen-icon --tokens FILE   read FILE (a path from the repository root) instead of tokens.json
 //
 // Reads docs/design/design-system/tokens.json and writes App/AppIcon.icon/, an Icon Composer file: icon.json and two
-// layers, Assets/lit.svg and Assets/unlit.svg. Anything else in that folder is removed.
+// layers, Assets/lit.svg and Assets/unlit.svg. Any other file there that is not hidden is removed.
 //
 // - The icon is the 16-cell mark in its fixed pattern (docs/design/design-system/README.md §3), centered on a ground
 //   that runs to the edge. macOS cuts the rounded shape, so none is drawn here.
@@ -170,7 +170,7 @@ func render(_ file: TokenFile) throws -> [String: Data] {
             ground: Paint("surface-0", in: file),
             lit: Paint("cell-on", in: file),
             unlit: Paint("cell-off", in: file),
-            // The one white among the tokens.
+            // White, as the cards are in light.
             mono: Paint("surface-1", in: file).light
         ),
     ]
