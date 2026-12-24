@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import GRDB
+import Synchronization
+
+/// Store time at a moment, and whether it is settled.
+public struct StoreMoment: Sendable, Hashable {
+    /// The moment, in store time.
+    public let time: Date
+
+    /// Whether the wall clock can no longer be followed by a correction, as it can for fifteen minutes after a start.
+    /// Until then a time that is stored may still move, and no job runs.
+    public let isSettled: Bool
+}
+
+/// Store time, for everything that writes to one database (store.md §7).
+///
+/// `MetricsStore` takes each step of the clocks. The step that is saved is published here, once its transaction has
+/// ended, and what the flow tables hold is moved in that same transaction where the step was a correction. So what is
+/// stored, the saved clock and this agree whatever fails.
+final class StoreTimeKeeper: Sendable {
+    private struct Kept {
+        var life: StoreLife
+        /// The metrics store whose steps these are. Another over the same database begins anew, as after a relaunch.
+        let stepper: UUID
+        let clock: any StoreClock
+        /// The latest time the pipeline was given.
+        var given = -Double.infinity
+    }
+
+    private let kept = Mutex<Kept?>(nil)
+
+    /// How the time stands, or `nil` before the first step since the start. To agree with what is stored, it is read
+    /// while the database's writer is held.
+    var life: StoreLife? {
+        kept.withLock { $0?.life }
+    }
+
+    /// Store time now, or `nil` before the first step since the start.
+    var moment: StoreMoment? {
+        kept.withLock { kept in
+            kept.map { kept in
+                let now = kept.clock.now().monotonic
+                return StoreMoment(
+                    time: Date(timeIntervalSince1970: kept.life.storeTime(at: now)),
+                    isSettled: kept.life.isSettled(at: now)
+                )
+            }
+        }
+    }
+
+    /// The time the pipeline goes by, or `nil` before the first step since the start. It never goes back.
+    var pipelineTime: Date? {
+        kept.withLock { kept in
+            guard let life = kept?.life, let now = kept?.clock.now().monotonic else { return nil }
+            let time = max(life.pipelineTime(at: now), kept?.given ?? now)
+            kept?.given = time
+            return Date(timeIntervalSince1970: time)
+        }
+    }
+
+    /// Saves a progress that a metrics store worked out from another, and does what its step of the clocks asks for:
+    /// moves what is stored where that was a correction, and marks this run's provider runs once their time is settled.
+    func save(
+        _ progress: StoreProgress,
+        after stored: StoreProgress,
+        by stepper: UUID,
+        reading clock: any StoreClock,
+        in connection: Database
+    ) throws {
+        try progress.save(connection)
+        guard progress.clock != stored.clock else { return }
+        var next = kept.withLock { $0 }
+        if next?.stepper == stepper, let life = next?.life {
+            next?.life = try Self.step(life, to: progress.clock, in: connection)
+        } else {
+            next = StoreLife(progress.clock).map { Kept(life: $0, stepper: stepper, clock: clock) }
+        }
+        guard let next else { return }
+        connection.afterNextTransaction { [self] _ in
+            kept.withLock { kept in
+                let given = kept?.stepper == stepper ? kept?.given : nil
+                kept = next
+                kept?.given = given ?? next.given
+            }
+        }
+    }
+
+    private static func step(
+        _ life: StoreLife,
+        to state: ClockState,
+        in connection: Database
+    ) throws -> StoreLife {
+        guard let monotonic = state.lastMonotonic, let time = state.lastStoreTime else { return life }
+        var next = life
+        let seconds = next.follow(state)
+        if seconds != 0 {
+            try StoreTimeMove.correcting(life, at: monotonic, by: seconds, to: time, connection).run(connection)
+        }
+        if next.isSettled, !life.isSettled {
+            try StoreTimeMove(next, at: monotonic, by: 0).settle(connection)
+        }
+        return next
+    }
+}

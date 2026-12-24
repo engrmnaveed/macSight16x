@@ -55,7 +55,7 @@ struct FarEndReadRuleTests {
         let writers: Set = [
             "FlowBrowserPrograms.swift", "FlowPlace.swift", "FlowRetention.swift", "FlowRetention+Unnamed.swift",
             "FlowRollUps.swift", "FlowScrub.swift", "FlowScrub+Programs.swift", "FlowStore+Erase.swift",
-            "FlowWriter+Connections.swift", "StoreMigrations.swift",
+            "FlowWriter+Connections.swift", "StoreMigrations.swift", "StoreTimeMove.swift",
         ]
         #expect(files == behindGate.union(writers))
     }
@@ -69,8 +69,9 @@ struct FarEndReadRuleTests {
         #expect(reader.contains("fileprivate init(_ connection: Database)"))
     }
 
-    /// What else reads outside a write: what tells of no far end, the vitals, what a person answered about programs,
-    /// and the daily searches, which give numbers of rows to the store alone.
+    /// What else reads outside a write: what tells of no far end, the vitals, when the provider runs were, for the
+    /// store's clock, what a person answered about programs, and the daily searches, which give numbers of rows to the
+    /// store alone.
     @Test func `the database is read in the known places only`() throws {
         let files = try Self.files(Self.sources()) { $0.contains(/pool\s*\.\s*(read|unsafe\w*Read|makeSnapshot\w*)/) }
         #expect(files == [

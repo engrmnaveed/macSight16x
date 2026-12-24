@@ -12,15 +12,16 @@ public extension FlowStore {
     /// next call.
     internal static let transactionsPerRun = 10
 
-    /// Does the work that is due at a store time. The app calls it once a minute, whether or not anything is watched,
-    /// but not while store time may still be corrected after a start.
+    /// Does the work that is due at a store time (`SightDatabase.storeTime`). The app calls it once a minute, whether
+    /// or not anything is watched. While store time may still be corrected after a start it does nothing: what is
+    /// stored may still move, and must not have been counted or deleted by its age before.
     ///
     /// When a step fails, the call says so, and the calls of the next ten minutes do nothing. When its task is
     /// cancelled it stops: between two steps without an error, and in one as if that step had failed. Only a clearing
     /// of what browsers' programs left holds nothing else back when it fails: the call does the rest first, and that
     /// clearing alone is tried again later.
     func runJobs(at time: Date) async throws(FlowSinkError) {
-        guard jobs.mayRun(at: time), !Task.isCancelled else { return }
+        guard database.storeTime?.isSettled ?? true, jobs.mayRun(at: time), !Task.isCancelled else { return }
         let isRollUpDue = jobs.isRollUpDue(at: time)
         jobs.isRunning = true
         defer { jobs.isRunning = false }

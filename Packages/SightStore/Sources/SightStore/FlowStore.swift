@@ -91,7 +91,7 @@ public actor FlowStore: FlowSink {
     public func openRun(_ run: FlowRun) async throws(FlowSinkError) -> FlowRunID {
         try await transaction("open a run") { [self] connection in
             try memory.withLock { $0 }.checkBrowsersNamed()
-            let opened = try FlowWriter.open(run, in: connection)
+            let opened = try FlowWriter.open(database.time.life?.stored(run) ?? run, in: connection)
             memory.withLock { $0.history.beginsEarlier() }
             return opened
         }
@@ -105,7 +105,8 @@ public actor FlowStore: FlowSink {
             let memory = memory.withLock { $0 }
             try memory.checkBrowsersNamed()
             var writer = try FlowWriter(connection, memory: memory, classifier: classifier)
-            try writer.write(batch)
+            let stored = try database.time.life?.stored(batch) { try writer.runToEnd($0) }
+            try writer.write(stored ?? batch)
             self.memory.withLock { $0.take(writer) }
             if writer.hasCleared {
                 database.debt.withLock { $0.owe(.cleared) }

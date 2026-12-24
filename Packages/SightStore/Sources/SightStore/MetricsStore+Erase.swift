@@ -29,9 +29,9 @@ public extension MetricsStore {
         next.pulledThrough = minuteStart(Date(timeIntervalSince1970: step.storeTime))
         let saved = next
         do {
-            try await database.pool.write { [database] connection in
+            try await database.pool.write { [database, stepper, clock] connection in
                 try connection.execute(sql: StoreSQL.eraseVitals)
-                try saved.save(connection)
+                try database.time.save(saved, after: stored, by: stepper, reading: clock, in: connection)
                 try SightDatabase.oweCompaction(connection, for: .cleared)
                 database.debt.withLock { $0.owe(.cleared) }
             }
