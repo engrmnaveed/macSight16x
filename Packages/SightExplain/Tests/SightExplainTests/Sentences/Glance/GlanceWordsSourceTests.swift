@@ -50,6 +50,7 @@ struct GlanceWordsSourceTests {
             ActiveRunKey.allCases.map { Key(key: $0, file: "ActiveRunKey.swift") },
             LookedRunKey.allCases.map { Key(key: $0, file: "LookedRunKey.swift") },
             AlsoOnlineKey.allCases.map { Key(key: $0, file: "AlsoOnlineKey.swift") },
+            GlanceNoticeKey.allCases.map { Key(key: $0, file: "GlanceNoticeKey.swift") },
         ].flatMap(\.self)
     }
 

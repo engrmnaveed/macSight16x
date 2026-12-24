@@ -78,6 +78,7 @@ struct DropdownFeedTests {
             now: clock.closure,
             meter: { nil },
             board: board,
+            agents: .unavailable(),
             processes: processes ? scripted : nil,
             holdProcesses: { holds.add($0) },
             refreshInterval: .seconds(3600)

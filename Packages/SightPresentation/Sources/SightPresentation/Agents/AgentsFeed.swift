@@ -129,8 +129,9 @@ public final class AgentsFeed {
         page = wording == nil ? .unavailable(AgentsUnavailable(.notVisibleYet)) : nil
     }
 
-    /// Waits as long as a read may take, on a clock that stands still while the Mac sleeps.
-    private nonisolated static func waitForReadLimit() async {
+    /// Waits as long as a read may take, on a clock that stands still while the Mac sleeps. Glance's agents, which read
+    /// the same source, wait as long (`GlanceActorsFeed`).
+    nonisolated static func waitForReadLimit() async {
         try? await Task.sleep(for: readLimit, tolerance: .seconds(1), clock: .suspending)
     }
 

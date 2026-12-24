@@ -37,6 +37,7 @@ struct WordsKeyTests {
             LedgerFoldKey.allCases.map { Key(key: $0) },
             LedgerRestKey.allCases.map { Key(key: $0) },
             LedgerNoticeKey.allCases.map { Key(key: $0) },
+            GlanceNoticeKey.allCases.map { Key(key: $0) },
             SensitivePhrase.allCases.map { Key(key: $0) },
             ExposureKey.allCases.map { Key(key: $0) },
             PermissionKey.allCases.map { Key(key: $0) },

@@ -76,7 +76,7 @@ public struct GlanceActorList: Sendable, Hashable {
     public let open: Opened?
 
     /// Makes the list. A row whose identity an earlier one has is left out, and only the first four are kept: `more`
-    /// counts the rest. A part that is not there, or that does not open, is not open.
+    /// counts the rest. A part that is not there, that does not open, or that would open to nothing is not open.
     public init(
         heading: GlanceActorsHeading = .activeNow,
         rows: [GlanceActorRow],
@@ -93,10 +93,16 @@ public struct GlanceActorList: Sendable, Hashable {
         self.online = online
         self.notice = notice
         self.open = switch open {
-        case let .row(id, _) where kept.contains(where: { $0.id == id && $0.opens != nil }): open
+        case let .row(id, places)
+            where !places.isEmpty && kept.contains(where: { $0.id == id && $0.opens != nil }): open
         case .online where online?.programs.isEmpty == false: open
         default: nil
         }
+    }
+
+    /// The same list with another part open, or with none for `nil`.
+    public func opening(_ open: Opened?) -> GlanceActorList {
+        GlanceActorList(heading: heading, rows: rows, more: more, online: online, notice: notice, open: open)
     }
 
     /// Whether there is nothing to show.

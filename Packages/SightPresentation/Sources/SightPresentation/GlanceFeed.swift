@@ -18,8 +18,9 @@ import SightVitals
 /// a new generation; a model built for a generation that has ended is not published, so a route that was left never
 /// shows over the one come to. Closed, it builds nothing and holds no model.
 ///
-/// **The strip's model.** Tiles from the provider (`GlanceReadings`), the header from `GlanceStatusText` and the menu
-/// bar's own picture. A model equal to the one shown is not assigned again, so the view is not told.
+/// **The strip's model.** Tiles from the provider (`GlanceReadings`), the menu bar's own picture, and the header's
+/// sentence from the agents' feed (`agents`), which is told of each build of the strip and of the strip's going. A
+/// model equal to the one shown is not assigned again, so the view is not told.
 ///
 /// **A dropdown's model** (`DropdownReadings`): its chart's lines from the sampler's hour, read once when it is shown
 /// and then only what is new (`DropdownTails`); what it shows now from recent readings, judged by the attention board's
@@ -53,7 +54,10 @@ public final class GlanceFeed {
     public private(set) var route: Route = .strip
 
     /// What the strip shows, or `nil` while Glance is closed, before the first model, and while a dropdown shows.
-    public private(set) var model: GlanceVitalsModel?
+    public internal(set) var model: GlanceVitalsModel?
+
+    /// What stands under the strip, and what the header says.
+    public let agents: GlanceActorsFeed
 
     /// What the dropdown shows, or `nil` while the strip shows and while Glance is closed.
     public private(set) var dropdown: MetricDropdown?
@@ -117,6 +121,7 @@ public final class GlanceFeed {
     ///   - now: The provider's clock.
     ///   - meter: The menu bar meter's picture, for the header (`MeterPresenter.picture`); `nil` draws it unlit.
     ///   - board: Where Glance claims what it shows, and whose times say since when a source is watched.
+    ///   - agents: What feeds the agents under the strip and the header's sentence.
     ///   - processes: Where per-process figures are read, or `nil` when there are none.
     ///   - holdProcesses: Keeps the per-process sampler running (`true`, as Glance opens) or lets it go (`false`).
     ///   - refreshInterval: How often the route shown is built while Glance is open.
@@ -125,6 +130,7 @@ public final class GlanceFeed {
         now: @escaping @Sendable () -> Date,
         meter: @escaping @MainActor () -> MeterPicture?,
         board: AttentionBoard,
+        agents: GlanceActorsFeed,
         processes: (any ProcessUsageProvider)?,
         holdProcesses: @escaping @MainActor (Bool) -> Void,
         refreshInterval: Duration = .seconds(1)
@@ -133,6 +139,7 @@ public final class GlanceFeed {
             provider: provider,
             now: now,
             meter: meter,
+            agents: agents,
             processes: processes,
             claim: { [weak board] in board?.claim($0, for: .glance) },
             watchOf: { [weak board] in board?.watch(of: [$0]) ?? .background },
@@ -141,16 +148,9 @@ public final class GlanceFeed {
         )
     }
 
-    /// Makes a feed that asks for the sources it shows through `watch`, with no per-process figures, for the strip's
-    /// tests: the app claims on the board. A dropdown's readings are then judged as the strip's are, as watched since
-    /// Glance opened.
-    ///
-    /// - Parameters:
-    ///   - provider: Where vitals are read from.
-    ///   - now: The provider's clock.
-    ///   - meter: The menu bar meter's picture, for the header (`MeterPresenter.picture`); `nil` draws it unlit.
-    ///   - watch: Asks for sources to be watched besides the meter's.
-    ///   - refreshInterval: How often the route shown is built while Glance is open.
+    /// Makes a feed that asks for the sources it shows through `watch`, with no per-process figures and no agents, for
+    /// the strip's tests: the app claims on the board. A dropdown's readings are then judged as the strip's are, as
+    /// watched since Glance opened.
     convenience init(
         provider: any VitalsProvider,
         now: @escaping @Sendable () -> Date,
@@ -162,6 +162,7 @@ public final class GlanceFeed {
             provider: provider,
             now: now,
             meter: meter,
+            agents: .unavailable(),
             processes: nil,
             claim: { watch($0.sources) },
             watchOf: nil,
@@ -174,6 +175,7 @@ public final class GlanceFeed {
         provider: any VitalsProvider,
         now: @escaping @Sendable () -> Date,
         meter: @escaping @MainActor () -> MeterPicture?,
+        agents: GlanceActorsFeed,
         processes: (any ProcessUsageProvider)?,
         claim: @escaping @MainActor (AttentionBoard.Claim) -> Void,
         watchOf: (@MainActor (MetricSourceID) -> MeterWatch)?,
@@ -183,11 +185,13 @@ public final class GlanceFeed {
         self.provider = provider
         self.now = now
         self.meter = meter
+        self.agents = agents
         self.processes = processes
         claimOnBoard = claim
         self.watchOf = watchOf
         self.holdProcesses = holdProcesses
         self.refreshInterval = refreshInterval
+        agents.onRead = { [weak self] in self?.sayStatusAgain() }
     }
 
     // MARK: - Opening, closing and routes
@@ -231,6 +235,7 @@ public final class GlanceFeed {
         dropdown = nil
         tails = nil
         lastList = nil
+        agents.close()
         claim(.none)
         holdProcesses(false)
     }
@@ -292,11 +297,9 @@ extension GlanceFeed {
         guard isOpen, generation == current else { return }
         stripSources = MeterSources.all.union([readings.fourthSource])
         claim(AttentionBoard.Claim(sources: stripSources))
+        agents.show(readings.connectivity)
         let next = GlanceVitalsModel(
-            status: GlanceStatus(
-                sentence: GlanceStatusText.sentence,
-                detail: GlanceStatusText.detail(connectivity: readings.connectivity)
-            ),
+            status: agents.status,
             meter: meter() ?? MeterPicture(cpu: 0, memory: 0, network: 0, agents: 0),
             tiles: readings.tiles,
             now: readings.now
@@ -349,6 +352,7 @@ extension GlanceFeed {
         if swapping {
             route = .dropdown(kind)
             model = nil
+            agents.hide()
         }
     }
 
