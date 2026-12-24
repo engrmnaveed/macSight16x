@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import GRDB
+@testable import SightStore
+import Synchronization
+import Testing
+
+/// What is done after each pull is done once a minute whatever the store is at (store.md §5): the loop of the pulls
+/// has limits. They, and the wait between two pulls, are on a clock that the test moves.
+@Suite(.timeLimit(.minutes(10)))
+struct PullLoopLimitTests {
+    /// The loop over a store, and how often it has called the work.
+    private struct Running {
+        let fixture: StoreFixture
+        let clock = HandClock()
+        let calls: Counted
+        let loop: Task<Void, Never>
+
+        /// Begins it, with a source read every ten seconds for an hour, and has it come to its first wait.
+        static func begin(_ work: @escaping @Sendable (_ call: Int) async -> Void = { _ in }) async throws -> Running {
+            // When a pull is due, so that every wait is a minute.
+            let fixture = try await StoreFixture(start: StoreFixture.at(MetricsStore.pullDelay))
+            let source = TestSource.cpu
+            await fixture.provider.setCapabilities(source.capabilities(.standard), of: source.id)
+            await fixture.provider.record(
+                source.metric, of: source.id, StoreFixture.points(from: 0, to: 3600, every: 10)
+            )
+            let running = Running(fixture: fixture, work)
+            #expect(await running.waits(afterCall: 1))
+            return running
+        }
+
+        private init(fixture: StoreFixture, _ work: @escaping @Sendable (_ call: Int) async -> Void) {
+            let (clock, calls) = (clock, Counted())
+            self.fixture = fixture
+            self.calls = calls
+            loop = Task {
+                await fixture.store.run(reading: fixture.provider, limitsOn: clock) {
+                    await work(calls.add())
+                } waiting: { seconds in
+                    fixture.clock.advance(by: seconds)
+                    try await clock.sleep(for: .seconds(seconds))
+                }
+            }
+        }
+
+        /// Whether it comes to waiting for the next minute, with the work called so often by then.
+        func waits(afterCall call: Int) async -> Bool {
+            await eventually { calls.value == call && clock.waiting == [.seconds(60)] }
+        }
+
+        /// Lets a minute pass and the pull and the work after it be done.
+        func minute() async {
+            let call = calls.value + 1
+            clock.advance(by: .seconds(60))
+            #expect(await waits(afterCall: call))
+        }
+
+        /// The minutes that are stored, counted from the first, with how many readings each has.
+        func minutes() async throws -> [Int64: Int] {
+            let first = Int64(StoreFixture.midnight.timeIntervalSince1970)
+            let rows = try await fixture.store.database.pool.read { connection in
+                try Row.fetchAll(connection, sql: "SELECT start, readings FROM metric_1m_recent")
+                    .map { (($0["start"] as Int64 - first) / 60, $0["readings"] as Int) }
+            }
+            return Dictionary(uniqueKeysWithValues: rows)
+        }
+
+        func end() async {
+            loop.cancel()
+            await loop.value
+        }
+    }
+
+    /// How often something was done.
+    final class Counted: Sendable {
+        private let count = Mutex(0)
+
+        var value: Int {
+            count.withLock(\.self)
+        }
+
+        @discardableResult
+        func add() -> Int {
+            count.withLock { count in
+                count += 1
+                return count
+            }
+        }
+    }
+
+    /// A clearing, the week's deletion or a rebuild has the database for three minutes. The sampler keeps its hour
+    /// meanwhile, so the first pull after them takes all three.
+    @Test func `the work is done each minute while something else has the database, and no reading is lost`()
+        async throws
+    {
+        let running = try await Running.begin()
+        for _ in 1 ... 20 {
+            await running.minute()
+        }
+        let before = try await running.minutes()
+        #expect(before == Dictionary(uniqueKeysWithValues: (0 ..< 20).map { ($0, 6) }))
+
+        let database = running.fixture.store.database
+        let hold = Hold()
+        let holding = Task { try await database.pool.writeWithoutTransaction { try hold.wait($0) } }
+        #expect(await eventually { hold.isInside })
+        for _ in 1 ... 3 {
+            let call = running.calls.value
+            running.clock.advance(by: .seconds(60))
+            #expect(await eventually { running.clock.waiting == [MetricsStore.writerWait] }, "the pull waits")
+            #expect(running.calls.value == call, "the work waits for the pull")
+            running.clock.advance(by: MetricsStore.writerWait)
+            #expect(await running.waits(afterCall: call + 1))
+        }
+        #expect(hold.isInside)
+        hold.letGo()
+        try await holding.value
+        // Every write that was asked for has had its turn once this one has.
+        try await database.pool.write { _ in }
+        #expect(try await running.minutes() == before, "a pull that was given up writes nothing, not later either")
+
+        await running.minute()
+        #expect(try await running.minutes() == Dictionary(uniqueKeysWithValues: (0 ..< 24).map { ($0, 6) }))
+        #expect(try await running.fixture.count("metric_1m") == 0)
+        #expect(try await running.fixture.count("metric_gap") == 0)
+        await running.end()
+    }
+
+    /// A quit does not wait for what has the database either.
+    @Test func `a loop that is ended while its pull waits for the database ends at once`() async throws {
+        let running = try await Running.begin()
+        let hold = Hold()
+        let database = running.fixture.store.database
+        let holding = Task { try await database.pool.writeWithoutTransaction { try hold.wait($0) } }
+        #expect(await eventually { hold.isInside })
+        running.clock.advance(by: .seconds(60))
+        #expect(await eventually { running.clock.waiting == [MetricsStore.writerWait] })
+        await running.end()
+        #expect(hold.isInside)
+        #expect(running.calls.value == 1)
+        hold.letGo()
+        try await holding.value
+    }
+}

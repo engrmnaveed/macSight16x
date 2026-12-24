@@ -21,6 +21,10 @@ public actor MetricsStore {
     /// pull, which reads the previous minute again.
     public static let pullDelay: TimeInterval = 10
 
+    /// How long a pull of `run` waits for the database's writer in all before it is given up. It leaves what is done
+    /// after the pull its time before the next one is due.
+    static let writerWait = Duration.seconds(10)
+
     /// How far back the sampler's rings reach, less a minute: the oldest minute the store can still read whole.
     static let ringReach: Int64 = 3600 - 60
 
@@ -79,24 +83,28 @@ public actor MetricsStore {
     ///
     /// `work` is what else is done once a minute: it is called when each pull is over, also one that failed, and the
     /// next pull waits for it. So it never runs beside a pull. It is not called any more once the task is cancelled.
+    ///
+    /// Something else can hold the database's writer for minutes, and `work` is called all the same: a pull gives up
+    /// when it has waited for the writer for `writerWait`. The sampler keeps an hour, so the next one takes its minute.
     public func run(
         reading provider: any VitalsProvider,
         afterEachPull work: @Sendable () async -> Void = {}
     ) async {
-        await run(reading: provider, afterEachPull: work) { delay in
+        await run(reading: provider, limitsOn: ContinuousClock(), afterEachPull: work) { delay in
             try await Task.sleep(for: .milliseconds(Int64(delay * 1000)), tolerance: .seconds(5))
         }
     }
 
-    /// The same, waiting between two pulls as the caller says.
+    /// The same, with its limits on a clock of the caller's, and waiting between two pulls as the caller says.
     func run(
         reading provider: any VitalsProvider,
+        limitsOn limits: any Clock<Duration>,
         afterEachPull work: @Sendable () async -> Void,
         waiting wait: @Sendable (_ seconds: TimeInterval) async throws -> Void
     ) async {
         while !Task.isCancelled {
             do {
-                try await pull(from: provider)
+                try await pull(from: provider, within: WriterWait(Self.writerWait, on: limits))
             } catch {
                 Self.log.error("A pull did not complete; the next one tries again")
             }
@@ -115,8 +123,14 @@ public actor MetricsStore {
 
     /// Takes every minute that has closed since the last pull from the sampler, writes it, and runs the jobs that are
     /// due. A pull that fails writes nothing; the next one takes the same minutes. While one is under way another does
-    /// nothing, and what has closed since is the next one's.
+    /// nothing, and what has closed since is the next one's. It waits for the database's writer as long as it takes.
     public func pull(from provider: any VitalsProvider) async throws(StoreError) {
+        try await pull(from: provider, within: nil)
+    }
+
+    /// The same, waiting for the writer no longer than a wait allows, if one is given. A pull that is given up has
+    /// failed: it writes nothing then or later. One that is given up at a job has written its minutes.
+    func pull(from provider: any VitalsProvider, within wait: WriterWait?) async throws(StoreError) {
         guard !isPulling else { return }
         isPulling = true
         defer { isPulling = false }
@@ -124,7 +138,7 @@ public actor MetricsStore {
         let stored = try await loadedProgress()
         let step = try await stepClock(stored, now: now)
         if step.settling {
-            try await settle(stored, clock: step.state)
+            try await settle(stored, clock: step.state, within: wait)
             return
         }
         let time = Date(timeIntervalSince1970: step.storeTime)
@@ -144,7 +158,7 @@ public actor MetricsStore {
         batch.gaps += storeGaps(stored: next.pulledThrough, window: window, fetches: fetches, now: time)
         next.pulledThrough = max(next.pulledThrough ?? closedThrough, closedThrough)
 
-        let written = try await write(batch, from: stored, to: next)
+        let written = try await write(batch, from: stored, to: next, within: wait)
         guard reached(written == nil ? nil : next, from: stored), let written else { return }
         self.memory = memory
         previousReading = now
@@ -156,15 +170,19 @@ public actor MetricsStore {
             let limit = Self.seriesLimit
             Self.log.notice("\(refused, privacy: .public) metrics refused: at most \(limit, privacy: .public) series")
         }
-        try await runJobs(at: time)
+        try await runJobs(at: time, within: wait)
     }
 
     /// Records only the clocks, in the first minutes after a start, while store time may still follow a correction
     /// of the wall clock. The next pull after them reads the sampler's hour afresh.
-    private func settle(_ stored: StoreProgress, clock state: ClockState) async throws(StoreError) {
+    private func settle(
+        _ stored: StoreProgress,
+        clock state: ClockState,
+        within wait: WriterWait?
+    ) async throws(StoreError) {
         var next = stored
         next.clock = state
-        guard try await transaction("clock", from: stored, to: next, { _ in }) else { return }
+        guard try await transaction("clock", from: stored, to: next, within: wait, { _ in }) else { return }
         previousReading = nil
         memory = IntakeMemory()
     }
