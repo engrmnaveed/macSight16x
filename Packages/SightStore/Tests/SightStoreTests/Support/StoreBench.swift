@@ -22,6 +22,8 @@ struct StoreBench {
     var programs: [ProcessKey: PipelineProgram]
     /// The session seam to ask in place of the made-up processes, where a test has a real one.
     var seam: SessionSeam<ToldRecognizer>?
+    /// The sample day's processes to ask in their place, where a test lives that day.
+    var sample: SampleDayActors?
     /// The pipeline's clock. Its seconds as a number are for the made-up times only: a wait compared as one may never
     /// come due.
     private var elapsed: Duration {
@@ -37,6 +39,7 @@ struct StoreBench {
         _ programs: [PipelineProgram],
         sources: [ProviderCapabilities] = [.sampling],
         browsers: BrowserList = PipelineProgram.browsers,
+        agents: FlowAgents = .none,
         at now: Double = 0,
         by time: TimedStore? = nil
     ) {
@@ -50,7 +53,7 @@ struct StoreBench {
             sessions: .sampling,
             personUserID: 501,
             browsers: browsers,
-            agents: .none,
+            agents: agents,
             appStarted: time?.pipeline.appStarted,
             at: FlowMoment(elapsed: .seconds(now), store: time?.pipeline.storeTime() ?? Made.time(now))
         )
@@ -119,7 +122,8 @@ struct StoreBench {
     mutating func tick() async {
         core.settle(at: moment)
         while let process = core.takeAsk(at: moment) {
-            let answer = seam.map { FlowAnswer(of: process, from: $0) } ?? programs[process]?.answer(at: now)
+            let answer = seam.map { FlowAnswer(of: process, from: $0) } ?? sample?.answer(of: process)
+                ?? programs[process]?.answer(at: now)
             core.take(answer ?? .notYet, of: process, at: moment)
         }
         if core.isPollDue {
