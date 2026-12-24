@@ -27,6 +27,30 @@ struct SessionPlaceRowTests {
         #expect(unnamed.words.prefix(3) == ["Not named yet", "203.0.113.9", ""] && unnamed.title.content == .address)
     }
 
+    /// What the address alone says goes beside it, whether or not a source gives names, as in a sentence (copy guide
+    /// §5). One that has a name is its name alone.
+    @Test func `an address of a local network says which kind, and never whose`() throws {
+        let kinds: [(InternetAddress, String)] = [
+            (.ipv4(169, 254, 7, 12), "on a local network"),
+            (.ipv6(high: 0xFE80_0000_0000_0000, low: 9), "on a local network"),
+            (.ipv4(192, 168, 1, 20), "on a private network"),
+            (.ipv4(10, 0, 0, 7), "on a private network"),
+            (.ipv4(100, 64, 0, 7), ""),
+            (.ipv4(203, 0, 113, 9), ""),
+        ]
+        for (address, words) in kinds {
+            for reason in [UnknownReason.notCovered, .notReported] {
+                let row = try Sessions.row([Sessions.record(Places.address(address, reason))])
+                #expect(row.words[2] == words, "\(address) \(reason)")
+                #expect(row.title.content == .address && row.detail?.content ?? .words == .words)
+                // The same words as the sentence of the same connection.
+                let sentence = try Places.address(address, reason).sentencePhrase(Sessions.context)
+                #expect(words.isEmpty || sentence.hasPrefix("an address \(words) ("), "\(sentence)")
+            }
+        }
+        #expect(try Sessions.row([Sessions.record(Places.host("printer.b.example"))]).detail == nil)
+    }
+
     @Test func `a port of this Mac is this Mac, in the words of the destinations card`() throws {
         let row = try Sessions.row([Sessions.record(Places.thisMac(5432), received: 96000)])
         #expect(row.words == ["This Mac", "This Mac", "this Mac only", "In scope", "received 96 KB"])

@@ -16,6 +16,11 @@ enum SessionKey: WordsKey {
     case placesNotKept
     /// "Sight couldn't keep where 1 connection went." Proposal.
     case placeNotKept
+    /// "on a local network": beside a link-local address, as the sentence for one has it
+    /// (`ConnectionPhrase.addressOnLocalNetwork`). It never says whose. Proposal.
+    case onLocalNetwork
+    /// "on a private network": beside a private address (`ConnectionPhrase.addressOnPrivateNetwork`). Proposal.
+    case onPrivateNetwork
     /// "nothing was sent" (B7).
     case nothingSent
     /// "nothing was sent yet": while a connection is open. Proposal.
@@ -74,6 +79,16 @@ enum SessionKey: WordsKey {
             LocalizedStringResource(
                 "Sight couldn't keep where \(first) connection went.",
                 comment: "Beside 'Not kept', in an agent's session. The argument is 1, or 'at least 1'."
+            )
+        case .onLocalNetwork:
+            LocalizedStringResource(
+                "on a local network",
+                comment: "Beside a link-local address in an agent's destinations. It may be this Mac's own."
+            )
+        case .onPrivateNetwork:
+            LocalizedStringResource(
+                "on a private network",
+                comment: "Beside a private address in an agent's destinations. The network may be a VPN's."
             )
         case .nothingSent:
             LocalizedStringResource("nothing was sent", comment: "Beside a destination: this Mac sent it no data.")
