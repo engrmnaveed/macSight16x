@@ -6,6 +6,7 @@ import GRDB
 import SightFlows
 import SightNet
 @testable import SightStore
+import Testing
 
 /// A knowledge base made up for the tests: one service with a domain of its own and one it shares with its customers.
 enum MadeServices {
@@ -38,7 +39,13 @@ enum MadeServices {
         for _ in 0 ..< 6 {
             root.deleteLastPathComponent()
         }
-        let bytes = (try? Data(contentsOf: root.appending(path: "Resources/Registry/public_suffix_list.dat"))) ?? Data()
+        let path = "Resources/Registry/public_suffix_list.dat"
+        var bytes = Data()
+        do {
+            bytes = try Data(contentsOf: root.appending(path: path))
+        } catch {
+            Issue.record(error, "\(path) could not be read")
+        }
         return PublicSuffixList(bundled: Array(bytes), sha256: Array(SHA256.hash(data: bytes)))
     }()
 }

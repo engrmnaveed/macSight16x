@@ -44,8 +44,13 @@ enum TableFixture {
             .deletingLastPathComponent() // SightPolicy
             .deletingLastPathComponent() // Packages
             .deletingLastPathComponent()
-        let bytes = (try? Data(contentsOf: root.appending(path: "Resources/Registry/public_suffix_list.dat")))
-            .map { [UInt8]($0) } ?? []
+        let path = "Resources/Registry/public_suffix_list.dat"
+        var bytes: [UInt8] = []
+        do {
+            bytes = try [UInt8](Data(contentsOf: root.appending(path: path)))
+        } catch {
+            Issue.record(error, "\(path) could not be read")
+        }
         return PublicSuffixList(bundled: bytes, sha256: Array(SHA256.hash(data: bytes)))
     }()
 

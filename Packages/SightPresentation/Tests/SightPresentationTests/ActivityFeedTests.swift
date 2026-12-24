@@ -41,8 +41,13 @@ struct ActivityFeedTests {
             .deletingLastPathComponent() // SightPresentation
             .deletingLastPathComponent() // Packages
             .deletingLastPathComponent() // the repository
-        let file = root.appending(path: "Resources/Registry/public_suffix_list.dat")
-        return (try? Data(contentsOf: file)).map { [UInt8]($0) } ?? []
+        let path = "Resources/Registry/public_suffix_list.dat"
+        do {
+            return try [UInt8](Data(contentsOf: root.appending(path: path)))
+        } catch {
+            Issue.record(error, "\(path) could not be read")
+            return []
+        }
     }()
 
     nonisolated static let scenario = DemoScenario(now: DemoScenario.sampleNow(in: TimeZone(identifier: "UTC") ?? .gmt))

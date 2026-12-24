@@ -114,8 +114,13 @@ struct TableHistorySuffixTests {
             .deletingLastPathComponent() // SightPolicy
             .deletingLastPathComponent() // Packages
             .deletingLastPathComponent()
-        let file = root.appending(path: "Resources/Registry/public_suffix_list.dat")
-        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        let path = "Resources/Registry/public_suffix_list.dat"
+        var text = ""
+        do {
+            text = try String(contentsOf: root.appending(path: path), encoding: .utf8)
+        } catch {
+            Issue.record(error, "\(path) could not be read")
+        }
         var names: Set<String> = []
         for line in text.split(whereSeparator: \.isNewline) {
             guard !line.hasPrefix("//"), let rule = line.split(separator: " ").first else { continue }
