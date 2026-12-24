@@ -6,8 +6,9 @@
 //
 // For every package under Packages/ it checks that:
 // - every target depends only on Sight modules it may import, and on nothing outside Packages/ except the
-//   third-party packages listed in `outsidePackages`, each pinned to one exact release that its committed
-//   Package.resolved records from the expected address;
+//   third-party packages listed in `outsidePackages`, each pinned to the commit of one release in its manifest, and in
+//   its committed Package.resolved from the expected address. That is proved on made-up manifests and records
+//   (`OutsideDependencyCheck`, in this script);
 // - no package holds built code (a binary target) except the archives listed in `binaryArchives`, each at its own
 //   address and pinned by its SHA-256, which SwiftPM compares with the bytes it fetched. That is proved on manifests of
 //   deliberate mistakes (`BinaryArchiveCheck`, in this script; in the probe tool's package and every spike's too);
@@ -290,11 +291,13 @@ enum ImportRules {
         "Packages/SightUI/Tests/SightUITests/GlanceWindowTests.swift": ["AppKit"],
     ]
 
-    /// A third-party package a Sight package may depend on, pinned to one release.
+    /// A third-party package a Sight package may depend on, pinned to the commit of one release.
     struct OutsidePackage {
         let identity: String
         let url: String
+        /// The release, for a person to read. What is built is the commit.
         let version: String
+        let revision: String
         let modules: Set<String>
     }
 
@@ -306,6 +309,7 @@ enum ImportRules {
                 identity: "grdb.swift",
                 url: "https://github.com/groue/GRDB.swift.git",
                 version: "7.12.1",
+                revision: "ba709ef3c4976c5bde0eea7e997d6a7e31ac1c8d",
                 modules: ["GRDB"]
             ),
         ],
@@ -412,8 +416,8 @@ struct PackageManifest {
     let name: String
     let localDependencyPaths: [String]
     let otherDependencyCount: Int
-    /// Source-control dependencies: identity and exact version, or `nil` when the requirement is not exact.
-    let sourceControl: [(identity: String, exactVersion: String?)]
+    /// Source-control dependencies: identity and commit, or `nil` when the requirement is not a commit.
+    let sourceControl: [(identity: String, revision: String?)]
     /// Each product the package declares, with the targets it is made of.
     let products: [String: [String]]
     let targets: [ManifestTarget]
@@ -700,12 +704,12 @@ enum ImportCheck {
             guard let fileSystem = dependency["fileSystem"] as? [[String: Any]] else { return nil }
             return fileSystem.first?["path"] as? String
         }
-        let sourceControl = dependencies.compactMap { dependency -> (identity: String, exactVersion: String?)? in
+        let sourceControl = dependencies.compactMap { dependency -> (identity: String, revision: String?)? in
             guard let entry = (dependency["sourceControl"] as? [[String: Any]])?.first,
                   let identity = entry["identity"] as? String
             else { return nil }
             let requirement = entry["requirement"] as? [String: Any]
-            return (identity, (requirement?["exact"] as? [String])?.first)
+            return (identity, (requirement?["revision"] as? [String])?.first)
         }
         var products: [String: [String]] = [:]
         for product in json["products"] as? [[String: Any]] ?? [] {
@@ -995,10 +999,22 @@ enum TestImportCheck {
     }
 }
 
-/// Third-party packages: only those `ImportRules.outsidePackages` lists for the package, each pinned exactly, and
-/// pinned in the committed Package.resolved at the expected address, so a build anywhere fetches the same code.
+/// Third-party packages: only those `ImportRules.outsidePackages` lists for the package, each pinned to its commit, in
+/// the manifest and, with the expected address, in the committed Package.resolved, so a build anywhere fetches the same
+/// code. A version is refused, an exact one too: it is a tag, which can be moved, and Xcode, building the app, goes by
+/// the manifest and not by the record beside it.
+/// First the rule runs on made-up manifests and records, each with one deliberate mistake, and fails unless it refuses
+/// each of them and lets the right one through. That the app was built from that commit, Scripts/check-app-packages
+/// looks at.
 enum OutsideDependencyCheck {
     static func check(_ manifest: PackageManifest, packageName: String, packageURL: URL) -> [Violation] {
+        let record = try? Data(contentsOf: packageURL.appending(path: "Package.resolved"))
+        return refusals(of: manifest, packageName: packageName, record: record)
+            .map { Violation(location: "Packages/\(packageName)/Package.swift", message: $0) }
+    }
+
+    /// What the rule finds wrong with a manifest and the record beside it.
+    static func refusals(of manifest: PackageManifest, packageName: String, record: Data?) -> [String] {
         let allowed = ImportRules.outsidePackages[packageName] ?? []
         var messages: [String] = []
         for dependency in manifest.sourceControl {
@@ -1007,30 +1023,104 @@ enum OutsideDependencyCheck {
                     .append("depends on \(dependency.identity), outside Packages/; add it with its ticket and a rule")
                 continue
             }
-            if dependency.exactVersion != rule.version {
-                messages.append("pins \(dependency.identity) to something other than exactly \(rule.version)")
+            if dependency.revision != rule.revision {
+                messages.append("pins \(dependency.identity) to something other than \(name(of: rule))")
             }
-            messages += checkResolved(rule, packageURL: packageURL)
+            messages += checkResolved(rule, record: record)
         }
         if manifest.otherDependencyCount > manifest.sourceControl.count {
             messages.append("depends on a package outside Packages/ that is not from source control")
         }
-        return messages.map { Violation(location: "Packages/\(packageName)/Package.swift", message: $0) }
+        return messages
     }
 
-    static func checkResolved(_ rule: ImportRules.OutsidePackage, packageURL: URL) -> [String] {
-        guard let data = try? Data(contentsOf: packageURL.appending(path: "Package.resolved")),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+    static func checkResolved(_ rule: ImportRules.OutsidePackage, record: Data?) -> [String] {
+        guard let record,
+              let json = try? JSONSerialization.jsonObject(with: record) as? [String: Any],
               let pins = json["pins"] as? [[String: Any]]
         else {
             return ["has no readable Package.resolved beside it; commit it with the dependency"]
         }
         let pin = pins.first { $0["identity"] as? String == rule.identity }
         let state = pin?["state"] as? [String: Any]
-        guard pin?["location"] as? String == rule.url, state?["version"] as? String == rule.version else {
-            return ["Package.resolved does not pin \(rule.identity) \(rule.version) from \(rule.url)"]
+        guard pin?["location"] as? String == rule.url, state?["revision"] as? String == rule.revision else {
+            return ["Package.resolved does not pin \(rule.identity) to \(name(of: rule)) from \(rule.url)"]
         }
         return []
+    }
+
+    private static func name(of rule: ImportRules.OutsidePackage) -> String {
+        "the commit \(rule.revision) (release \(rule.version))"
+    }
+
+    /// A made-up package: what its manifest asks for, as `swift package dump-package` gives it, the pins in the record
+    /// beside it (`nil`: no record), and whether the rule lets it through.
+    struct Case {
+        let name: String
+        let requirement: [String: Any]
+        let pins: [[String: Any]]?
+        let passes: Bool
+    }
+
+    static func cases(_ rule: ImportRules.OutsidePackage) -> [Case] {
+        let other = rule.revision.dropLast() + (rule.revision.hasSuffix("0") ? "1" : "0")
+        let elsewhere = rule.url.replacingOccurrences(of: "/github.com/", with: "/example.com/")
+        let pinned: [String: Any] = ["revision": [rule.revision]]
+        func pin(_ changes: [String: Any] = [:]) -> [String: Any] {
+            ["identity": rule.identity, "location": rule.url, "state": ["revision": rule.revision]]
+                .merging(changes) { $1 }
+        }
+        let requirements: [(name: String, requirement: [String: Any])] = [
+            ("another commit", ["revision": [other]]),
+            ("the commit cut short", ["revision": [String(rule.revision.prefix(12))]]),
+            ("the exact version", ["exact": [rule.version]]),
+            ("a range", ["range": [["lowerBound": rule.version, "upperBound": "999.0.0"]]]),
+            ("a branch", ["branch": ["master"]]),
+        ]
+        let records: [(name: String, pins: [[String: Any]]?)] = [
+            ("another commit", [pin(["state": ["revision": other]])]),
+            ("another commit under the release's number", [
+                pin(["state": ["revision": other, "version": rule.version]]),
+            ]),
+            ("another address", [pin(["location": elsewhere])]),
+            ("no pin", []),
+            ("no file", nil),
+        ]
+        return [Case(name: "the pinned commit in both", requirement: pinned, pins: [pin()], passes: true)]
+            + requirements.map {
+                Case(name: "\($0.name) in the manifest", requirement: $0.requirement, pins: [pin()], passes: false)
+            }
+            + records.map {
+                Case(name: "\($0.name) in the record", requirement: pinned, pins: $0.pins, passes: false)
+            }
+    }
+
+    static func selfTest() -> [Violation] {
+        var refused = 0
+        var problems: [String] = []
+        for (package, rules) in ImportRules.outsidePackages.sorted(by: { $0.key < $1.key }) {
+            for rule in rules {
+                for test in cases(rule) {
+                    let dependency: [String: Any] = ["identity": rule.identity, "requirement": test.requirement]
+                    let manifest = ImportCheck.manifest(from: [
+                        "name": package,
+                        "dependencies": [["sourceControl": [dependency]]],
+                        "targets": [[String: Any]](),
+                    ])
+                    let record = test.pins.flatMap { try? JSONSerialization.data(withJSONObject: ["pins": $0]) }
+                    let passed = manifest.map { refusals(of: $0, packageName: package, record: record).isEmpty }
+                    refused += test.passes ? 0 : 1
+                    if passed != test.passes {
+                        let what = test.passes ? "refused" : "let through"
+                        problems.append("the rule for third-party packages \(what) \(rule.identity): \(test.name)")
+                    }
+                }
+            }
+        }
+        if problems.isEmpty {
+            print("Refused all \(refused) deliberate pins of a third-party package.")
+        }
+        return problems.map { Violation(location: "Scripts/check-imports.swift", message: $0) }
     }
 }
 
@@ -4646,10 +4736,11 @@ let violations = (
     ImportCheck.run(root: root) + InterfaceImportCheck.run(root: root) + FileImportCheck.run(root: root)
         + BinaryArchiveCheck.selfTest() + OutsideImportCheck.run(root: root)
         + LinkCheck.run(root: root) + RootCodeCheck.run(root: root) + ProjectCheck.run(root: root)
-        + AppImportCheck.run(root: root) + TestImportCheck.run(root: root) + DemoCheck.run(root: root)
-        + SamplingCheck.run(root: root) + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root)
-        + RegistryCheck.run(root: root) + AnswerCheck.run(root: root) + LoginItemsCheck.run(root: root)
-        + NetworkRequestCheck.run(root: root) + TestsFolderCheck.selfTest()
+        + AppImportCheck.run(root: root) + TestImportCheck.run(root: root) + OutsideDependencyCheck.selfTest()
+        + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
+        + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root) + RegistryCheck.run(root: root)
+        + AnswerCheck.run(root: root) + LoginItemsCheck.run(root: root) + NetworkRequestCheck.run(root: root)
+        + TestsFolderCheck.selfTest()
 ).sorted()
 for violation in violations {
     print("\(violation.location): error: \(violation.message)")
