@@ -21,8 +21,8 @@ public struct StoreFiles: Sendable {
     /// The copy that a check reads (`SightDatabase.open(at:)`), in its own folder.
     static let checkCopy = "copy for checking.sqlite"
 
-    /// The path of the folder that the data folder lies in. It is walked once, by each call, and may lead through links:
-    /// what is deleted is then deleted where it is.
+    /// The path of the folder that the data folder lies in. Each call walks it once, and it may lead through links.
+    /// What is deleted is then deleted where it is.
     private let outerFolder: String
 
     /// The data folder's name in it.
@@ -109,11 +109,8 @@ public struct StoreFiles: Sendable {
         }
         let isCheckGone = deleteCheckCopy(in: held, after: after)
         // Looked at again, so that "deleted" is only said of what is seen to be gone.
-        for file in record where held.entry(file) != .nothing {
-            return .failed
-        }
-        guard isCheckGone else { return .failed }
-        return deleteFolder()
+        guard isCheckGone, !Self.isAny(of: record, in: held) else { return .failed }
+        return deleteFolder(in: outer)
     }
 
     /// Deletes what a check left that never finished. Says whether each of its files is seen to be gone, and their
@@ -130,25 +127,39 @@ public struct StoreFiles: Sendable {
         for file in Self.checkFiles where Self.deleteFile(file, in: copy) {
             after(file)
         }
-        for file in Self.checkFiles where copy.entry(file) != .nothing {
-            return false
-        }
+        guard !Self.isAny(of: Self.checkFiles, in: copy) else { return false }
         let error = held.deleteEmptyFolder(checkFolder)
         return error == nil || error == ENOTEMPTY
     }
 
-    /// Deletes the data folder if nothing is left in it. One that is empty and stays holds no file of anybody's.
-    private func deleteFolder() -> StoreDeletion {
-        let folder = outerFolder + "/" + folder
-        if rmdir(folder) == 0 || errno == ENOENT {
-            return .deleted
+    /// Deletes the data folder if nothing is left in it, by its name from the folder that it lies in.
+    ///
+    /// Where it stays, what stands there now is looked at, since another copy of Sight can have made its files there
+    /// meanwhile. One that is empty and stays holds no file of anybody's.
+    private func deleteFolder(in outer: borrowing HeldFolder) -> StoreDeletion {
+        guard outer.deleteEmptyFolder(folder) != nil else { return .deleted }
+        guard let left = HeldFolder(folder, in: outer), !Self.isAny(of: record, in: left), !hasCheckCopy(left)
+        else { return .failed }
+        return left.isSeenToBeEmpty() ? .deleted : .deletedButNotFolder
+    }
+
+    /// Whether a file of a check's copy is there, or can't be told not to be.
+    private func hasCheckCopy(_ held: borrowing HeldFolder) -> Bool {
+        switch held.entry(checkFolder) {
+        case .nothing, .link, .other: return false
+        case .unknown: return true
+        case .folder: break
         }
-        do {
-            let left = try FileManager.default.contentsOfDirectory(atPath: folder)
-            return left.isEmpty ? .deleted : .deletedButNotFolder
-        } catch {
-            return .deletedButNotFolder
+        guard let copy = HeldFolder(checkFolder, in: held) else { return true }
+        return Self.isAny(of: Self.checkFiles, in: copy)
+    }
+
+    /// Whether one of some names is there, or can't be told not to be.
+    private static func isAny(of names: [String], in held: borrowing HeldFolder) -> Bool {
+        for name in names where held.entry(name) != .nothing {
+            return true
         }
+        return false
     }
 
     private static func deleteFile(_ name: String, in held: borrowing HeldFolder) -> Bool {
