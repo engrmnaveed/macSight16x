@@ -26,7 +26,7 @@ struct SessionTreeTests {
         let sampled = Samples.sampled
         let page = AgentSessionPage(
             id: sampled.id,
-            header: Samples.notReadAgain.header,
+            header: Samples.header(state: "\(Samples.running), as of 10:02\u{202F}AM"),
             notReadAgain: Samples.notReadAgain.notReadAgain,
             summary: sampled.summary,
             notice: sampled.notice,
@@ -34,7 +34,7 @@ struct SessionTreeTests {
             ledger: sampled.ledger
         )
         #expect(Self.readings(of: page) == [
-            "Claude Code, Agent, “acme-api”, Working for 50 min, as of 10:02\u{202F}AM",
+            "Claude Code, Agent, “acme-api”, Running for 50 min, as of 10:02\u{202F}AM",
             "Sight couldn't read this session again. This is how it was at 10:02\u{202F}AM.",
             "In this session Claude Code was connected to at least 16 addresses and ran at least 212 commands.",
             "Sight looks every 5 seconds, so short connections can be missed.",

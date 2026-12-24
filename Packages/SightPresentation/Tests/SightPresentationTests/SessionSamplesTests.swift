@@ -119,16 +119,19 @@ struct SessionSamplesTests {
         #expect(ledger.fold?.rows.count == appLedger.fold?.rows.count && ledger.notes == appLedger.notes)
     }
 
-    @Test func `the line of the page read less far than now is what the app says of such a day`() {
-        let read = Watermark(
-            connections: .known(SessionSamples.time(9, 59)), processes: .known(SessionSamples.now),
-            now: SessionSamples.now
-        )
-        let today = ActorsToday(
-            [.watermark(read)], dayStart: SessionSamples.time(0, 0), connections: .notWatched, at: SessionSamples.now
-        )
-        #expect(SessionSamples.behind.notice != nil)
-        #expect(SessionSamples.behind.notice == Sentence.connectionsBehind(today, context: Day.samplesContext)?.text)
+    /// Its state too: what the session did after 9:59 is not known, so nothing says that it is working.
+    @Test func `the page read less far than now has the line and the state that the app gives such a day`() throws {
+        let made = try Self.made { reading in
+            reading.with(inputs: reading.inputs.filter { input in
+                guard case .watermark = input else { return true }
+                return false
+            } + [.watermark(Watermark(
+                connections: .known(AgentsDay.at(9, 59)), processes: .known(Day.now), now: Day.now
+            ))])
+        }.page()
+        #expect(made.notice != nil && SessionSamples.behind.notice == made.notice)
+        #expect(SessionSamples.behind.header == made.header)
+        #expect(made.header.state.spoken == "Running for 50 min")
     }
 
     /// Two samples have figures no day of the sample data has. Their words are the app's for such figures.

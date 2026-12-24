@@ -84,6 +84,24 @@ struct DemoSessionReadingTests {
         }
     }
 
+    /// The header of a session's page is its row in the list: whether it works, and the moment its length ends at, by
+    /// one rule. Asked for later than the connections were read, neither says that anyone is at work.
+    @Test(arguments: [DemoObserver.everything, .sampler])
+    func `a session's page has it as the list does, also with the connections behind`(_ observer: DemoObserver) throws {
+        let agents = try DemoAgents(scenario: Day.scenario, activity: Activity.make(observer: observer))
+        let reading = agents.reading(at: Day.now)
+        for late in [0.0, 120, 121, 3600] {
+            let moment = Day.now.addingTimeInterval(late)
+            let list = ListedDay(reading, at: moment)
+            for run in list.runs {
+                let id = try #require(run.run.subject.session)
+                let page = try ListedDay(#require(agents.sessionReading(of: id, at: Day.now)), at: moment)
+                #expect(page.runs == [run] && page.now == list.now && page.isBehind == (late > 120))
+                #expect(page.isOfLooks == list.isOfLooks && page.isCurrent == list.isCurrent)
+            }
+        }
+    }
+
     @Test func `the session of Claude Code ran the guide's 212 commands and read one sensitive file`() throws {
         let reading = try Self.reading("Claude Code")
         let began = try #require(Self.began(reading))

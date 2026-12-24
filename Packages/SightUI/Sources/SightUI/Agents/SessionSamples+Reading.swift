@@ -11,12 +11,7 @@ import SwiftUI
         /// nowhere that it is of now (views.md §14.8).
         static let notReadAgain = AgentSessionPage(
             id: AgentRow.Identity(1),
-            header: AgentSessionHeader(
-                kind: .agent,
-                name: header.name,
-                project: header.project,
-                state: AgentWords(plain: "Working for 50 min, as of 10:02\u{202F}AM")
-            ),
+            header: header(state: "Working for 50 min, as of 10:02\u{202F}AM"),
             notReadAgain: "Sight couldn't read this session again. This is how it was at 10:02\u{202F}AM.",
             summary: sentence,
             notice: nil,
@@ -65,11 +60,11 @@ import SwiftUI
         ]
 
         /// The same session as the first release sees it: Sight looks which connections there are, so nothing says that
-        /// it talked, no address has a name, an amount or a status, and every count is the least there were (views.md
-        /// §14.9).
+        /// it works or that it talked, no address has a name, an amount or a status, and every count is the least there
+        /// were (views.md §14.9).
         static let sampled = AgentSessionPage(
             id: AgentRow.Identity(1),
-            header: header,
+            header: header(state: running),
             notReadAgain: nil,
             summary: summary([
                 ("In this session ", false),

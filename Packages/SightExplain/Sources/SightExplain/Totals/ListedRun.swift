@@ -34,7 +34,7 @@ extension ListedRun {
     /// that is the same, by what tells two sessions apart (`SessionTellApart`). The order is total, so the rows never
     /// shuffle. A session given twice is listed once. `countedSince` is the reading's
     /// (`AgentsReading.connectionsCountedSince`).
-    public static func listed(
+    static func listed(
         _ sessions: [OngoingSession],
         today: ActorsToday,
         at watermark: Watermark,

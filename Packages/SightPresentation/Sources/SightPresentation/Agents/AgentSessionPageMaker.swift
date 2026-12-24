@@ -9,7 +9,7 @@ import SightUI
 ///
 /// Everything on the page about its connections comes from one day of the session's own ledger, so the sentence, the
 /// caption, the rows, the lane and the marks speak of the same connections over the same time. It decides nothing about
-/// an agent: the header is the session's row in the Agents list (`ListedRun`), and every word is `SightExplain`'s.
+/// an agent: the header is the session's row in the Agents list (`ListedDay`), and every word is `SightExplain`'s.
 ///
 /// It is kept with the page it made: when the next read fails, `page(standingAt:)` gives the same page as it was last
 /// read, which says so and nowhere says "now".
@@ -46,27 +46,13 @@ struct AgentSessionPageMaker {
         identities: NetworkIdentities,
         context: SentenceContext
     ) {
-        let today = ActorsToday(
-            reading.inputs, dayStart: reading.dayStart, connections: reading.connections, at: moment
-        )
-        // With no watermark nothing says how far the streams were read, so no connection is taken as evidence.
-        let watermark = today.watermark ?? Watermark(
-            connections: .unknown(.notReported),
-            processes: .unknown(.notReported),
-            now: moment
-        )
-        let listed = ListedRun.listed(
-            [reading.session],
-            today: today,
-            at: watermark,
-            countedSince: reading.connectionsCountedSince
-        )
+        let listed = ListedDay(reading, at: moment)
         let day = reading.day(at: moment)
         let knowledge = reading.knowledge(of: day)
         let commands = reading.commands(in: day)
         let ran = commands?.total ?? Figure(notKnown: .notCovered)
         let subject = reading.session.subject
-        guard let run = listed.rows.first,
+        guard let run = listed.runs.first,
               let summary = try? SessionSummary(day, of: subject, commands: ran, knowing: knowledge)
         else { return nil }
         var identities = identities
@@ -75,7 +61,7 @@ struct AgentSessionPageMaker {
         self.reading = reading
         self.context = context
         self.listed = run
-        readThrough = watermark.readThrough
+        readThrough = listed.now
         self.day = day
         self.knowledge = knowledge
         self.commands = commands
