@@ -85,6 +85,51 @@ struct SinkModelTests {
         }
     }
 
+    // MARK: - An answer that may have lost a session
+
+    /// It names no session, so no row of one can be asked, and the session may have been a browser's.
+    @Test func `a far end is refused beside an answer that may have lost a session`() throws {
+        let sink = try Self.sink(.agent, stored: nil)
+        let facts = try Fixture.facts()
+        let (sure, provisional) = try (Self.ofNoSession([]), Self.ofNoSession(.provisional))
+        let inDoubt = try Self.ofNoSession(.mayHaveLostSession)
+        let revised = try Self.ofNoSession([.mayHaveLostSession, .revised])
+
+        // By its first record, and without its far end it is taken.
+        for (facts, attribution, isRefused) in [
+            (facts, sure, false), (facts, inDoubt, true), (facts.farEndNotKept(), inDoubt, false),
+        ] {
+            var sink = sink
+            _ = try sink.take(Self.opened(facts, attribution))
+            #expect(sink.refusals == (isRefused ? [.lostSessionFarEnd] : []))
+            #expect(sink.rows[facts.connection]?.facts == (isRefused ? nil : facts))
+        }
+        // By a revision, which takes the far end back or is refused.
+        for keepsFarEnd in [false, true] {
+            var sink = sink
+            _ = try sink.take(Self.opened(facts, provisional))
+            _ = try sink.take(.write(FlowBatch(changes: [.revised(FlowRevision(
+                connection: facts.connection, attribution: revised, keepsFarEnd: keepsFarEnd
+            ))])))
+            #expect(sink.refusals == (keepsFarEnd ? [.lostSessionFarEnd] : []))
+            #expect(sink.rows[facts.connection]?.facts == (keepsFarEnd ? facts : facts.farEndNotKept()))
+        }
+    }
+
+    private static func ofNoSession(_ joinFlags: JoinFlags) throws -> FlowAttribution {
+        let made = try Fixture.programAttribution()
+        return try FlowAttribution(
+            process: made.process,
+            actor: made.actor,
+            rootProgram: nil,
+            strength: made.strength,
+            chainComplete: made.chainComplete,
+            rootRunning: made.rootRunning,
+            joinFlags: joinFlags,
+            tool: made.tool
+        )
+    }
+
     // MARK: - Cleared
 
     /// A connection of the example agent's session, whose row knows the whole program, that was taken with its far end

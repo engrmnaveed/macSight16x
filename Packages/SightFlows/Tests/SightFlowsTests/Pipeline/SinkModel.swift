@@ -13,7 +13,7 @@ struct SinkModel {
     /// Why a batch was refused, for the tests' messages.
     enum Refusal: Error, Hashable {
         case openTwice, unknownRun, outsideCoverage, noOpenRow, farEndWouldChange, notProvisional, otherProcess
-        case browserFarEnd, sessionFarEnd, bytesReason, endInsideGap, demo
+        case browserFarEnd, sessionFarEnd, lostSessionFarEnd, bytesReason, endInsideGap, demo
     }
 
     /// One stored connection.
@@ -255,8 +255,11 @@ struct SinkModel {
     /// Whether a far end is stored. A listed browser's is refused, and so is one of a session unless that is known to
     /// be no browser's. A session goes by what is stored of its program, which may be more than the connection says.
     /// Where the connection names a program that is not the stored one, it is left out and nothing is refused.
+    ///
+    /// One whose answer names no session and may have lost one is refused: that session may have been a browser's.
     private func keepsFarEnd(by attribution: FlowAttribution) throws(Refusal) -> Bool {
         guard let browsers, !browsers.holds(attribution.actor.key) else { throw .browserFarEnd }
+        guard !attribution.joinFlags.contains(.mayHaveLostSession) else { throw .lostSessionFarEnd }
         guard let told = attribution.rootProgram else { return true }
         guard let stored = programs[told.session], Self.has(stored, allOf: told) else { return false }
         guard browsers.standing(of: stored).keepsFarEnds else { throw .sessionFarEnd }
