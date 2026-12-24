@@ -52,10 +52,6 @@ extension VitalsSampler {
         origin.map { $0.duration(to: clock.now) }
     }
 
-    func date(ofSlot slot: Int64) -> Date? {
-        origin.map { clock.date(at: $0.advanced(by: .seconds(slot))) }
-    }
-
     /// Sleeps until a deadline, or until `wakeIfSooner` finds something due before it.
     func sleep(until deadline: SamplerClock.Instant) async {
         let clock = clock

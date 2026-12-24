@@ -252,8 +252,8 @@ public final class SystemFeed {
         }
     }
 
-    /// Takes one update from the sampler: a completed wakeup of the page's sources, or a change of what a source it
-    /// shows can tell, asks for a new model.
+    /// Takes one update from the sampler: a completed wakeup of the page's sources, a change of what a source it shows
+    /// can tell, or an erase of the hour, asks for a new model.
     func take(_ update: VitalsUpdate) {
         guard let shown = page?.sources else { return }
         if wakeups.take(update) {
@@ -272,6 +272,11 @@ public final class SystemFeed {
             }
         case .missed:
             break
+        case .historyErased:
+            // The hour again, and the charts from nothing, as when the page was first shown: what the store last
+            // answered is from before too.
+            charts.reset()
+            request(.charts)
         }
     }
 

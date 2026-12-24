@@ -13,4 +13,7 @@ public enum VitalsUpdate: Sendable, Equatable {
     /// A source's facts changed, were first read, were found to be none at the first read, or were forgotten because
     /// it became unavailable. Read them with `VitalsProvider.facts(_:)`.
     case factsChanged(MetricSourceID)
+    /// All that was recorded until now was erased. Whoever holds readings or gaps from the updates before this one, or
+    /// from the hour, lets go of them.
+    case historyErased
 }

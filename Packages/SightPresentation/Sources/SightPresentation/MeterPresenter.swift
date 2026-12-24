@@ -72,6 +72,12 @@ public final class MeterPresenter<Display: MeterDisplay> {
         quantizer.recordNetworkHour(received: received, sent: sent, now: now)
     }
 
+    /// Forgets the network row's peak, as when the hour it came from is erased. The picture shown stays until the next
+    /// readings.
+    public func forgetNetworkHour() {
+        quantizer.forgetNetworkHour()
+    }
+
     /// Works out the picture from one wakeup's readings, and shows it if anything shown changed.
     public func present(_ readings: MeterReadings) {
         picture = quantizer.picture(for: readings)

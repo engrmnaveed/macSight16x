@@ -24,6 +24,9 @@ actor ScriptedProvider: VitalsProvider {
     /// Each metric's points asked for, and from when, in order, since the last `forgetPointReads()`.
     private(set) var pointReads: [(metric: MetricID, since: Date)] = []
 
+    /// How many reads of points had been made when each subscriber came, in order.
+    private(set) var pointReadsBeforeUpdates: [Int] = []
+
     /// Every attention the provider was given, in order.
     private(set) var attentions: [VitalsAttention] = [] {
         didSet {
@@ -83,6 +86,13 @@ actor ScriptedProvider: VitalsProvider {
     func record(_ gap: ObservationGap, of source: MetricSourceID) -> VitalsUpdate {
         recordedGaps[source, default: []].append(gap)
         return .missed(source, gap)
+    }
+
+    /// Forgets every point and gap it holds, and returns the update the sampler would publish for it.
+    func eraseHistory() -> VitalsUpdate {
+        recording = ScriptedRecording()
+        recordedGaps = [:]
+        return .historyErased
     }
 
     /// Replaces a source's capabilities, and returns the update the sampler would publish for it.
@@ -215,6 +225,7 @@ actor ScriptedProvider: VitalsProvider {
     func updates() -> AsyncStream<VitalsUpdate> {
         let (stream, continuation) = AsyncStream.makeStream(of: VitalsUpdate.self)
         streams.append(continuation)
+        pointReadsBeforeUpdates.append(pointReads.count)
         return stream
     }
 
