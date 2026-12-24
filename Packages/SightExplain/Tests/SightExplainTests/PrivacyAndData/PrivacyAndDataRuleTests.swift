@@ -21,12 +21,14 @@ struct PrivacyAndDataRuleTests {
         /// That everything is gone. Copies can be left in the files, in a backup and on the disk itself.
         case gone
 
-        /// The words that claim it. A browser that an agent opened is no connection that a program opened.
+        /// The words that claim it. "An agent opened it", or "them", is said of browsers and claims nothing: it is no
+        /// connection that was opened.
         var words: [String] {
             switch self {
             case .act: [
-                    #"(?<!\b(?:is|are|was|were|last) )\bconnected\b"#, #"\bconnects?\b"#, #"\breach(?:es|ed)?\b"#,
-                    #"\bmade\b(?! earlier)"#, #"\bmakes?\b"#, #"\bopen(?:s|ed)\b(?! (?:one of )?them\b)"#,
+                    #"(?<!\b(?:is|are|was|were|last) )\bconnected\b"#, #"\bconnect(?:s|ing)?\b"#,
+                    #"\breach(?:es|ed)?\b"#, #"\bmade\b(?! earlier)"#, #"\bmakes?\b"#,
+                    #"(?<!\ban agent )\bopen(?:s|ed)\b"#, #"\bopen(?:s|ed)\b(?! (?:(?:one of )?them|it)\b)"#,
                     #"\bvisit(?:s|ed)?\b"#, #"\bcontact(?:s|ed)?\b"#, #"\bwent\b"#, #"\btalk(?:s|ed)?\b"#,
                     #"\bwork(?:s|ed|ing)?\b"#,
                 ]
@@ -36,11 +38,12 @@ struct PrivacyAndDataRuleTests {
             case .absent: [
                     "allow", "block", "control", "stopped", "scope", "rule", "recording", "packet", "export", "answer",
                     "coming", "soon", "version", #"1\.1"#, "registry", "server name", "service's name", "pause",
-                    #"\bheld\b"#, #"\bsent\b"#, "receive", "how much", "other accounts",
+                    #"\bheld\b"#, #"\bsent\b"#, "receive", "how much", "other accounts", #"\bnames? of\b"#,
+                    "network visibility",
                 ]
             case .gone: [
                     #"\b(?:is|are) gone\b"#, "nothing is left", "nothing remains", "no trace", "permanently",
-                    "completely", "for good", "erase", "removed from this Mac",
+                    "completely", "for good", "erase", "removed from this Mac", "no longer exist", "recover",
                 ]
             }
         }
@@ -75,6 +78,9 @@ struct PrivacyAndDataRuleTests {
         ("Which program makes a connection.", [.act]),
         ("The places a program reached.", [.act]),
         ("The folders agents worked in.", [.act]),
+        ("Which programs were connecting to what.", [.act]),
+        ("What a program opened, and when it opened it.", [.act]),
+        ("When an agent opened a connection.", [.act]),
         ("How many connections each program had, hour by hour.", [.complete]),
         ("Each connection: which program, and when.", [.complete]),
         ("How much each program sent and received.", [.absent]),
@@ -84,9 +90,13 @@ struct PrivacyAndDataRuleTests {
         ("The programs Sight held.", [.absent]),
         ("Everything the programs of other accounts were connected to.", [.absent]),
         ("Hour by hour, with the service's name where Sight knows it.", [.absent]),
+        ("The name of each server.", [.absent]),
+        ("Turn on network visibility to see names.", [.absent]),
         ("Everything was deleted, and no trace of it remains.", [.gone]),
         ("Nothing remains.", [.gone]),
         ("What Sight recorded was removed from this Mac.", [.gone]),
+        ("Everything Sight recorded no longer exists.", [.gone]),
+        ("It can't be recovered by anyone.", [.gone]),
         (
             "Everything is gone. Every place a program connected to was blocked and exported.",
             [.act, .absent, .gone]
