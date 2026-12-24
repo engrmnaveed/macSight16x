@@ -261,7 +261,7 @@ struct RollUpWorld {
 
     private mutating func revise(_ number: UInt8, to who: Who, keepsFarEnd keeps: Bool) async throws {
         guard var flow = flows[number] else { return }
-        let before = flow.attribution.actor.key
+        let before = flow.attribution
         let final = try who.attribution(Made.process(5000 + Int32(number)), .revised)
         try await fixture.write(flow.revised(final, keepsFarEnd: keeps))
         flow.attribution = final
@@ -273,7 +273,7 @@ struct RollUpWorld {
         }
         if !keeps, isKept(number) {
             plain.forgetFarEnd(of: number)
-        } else if final.actor.key != before {
+        } else if final.actor.key != before.actor.key || final.session != before.session {
             plain.move(number)
         }
     }
