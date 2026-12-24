@@ -3487,6 +3487,7 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 
 - With a connection open now: "Talking to Anthropic", with the timeline's words at 1× for the place, so a host Sight does not recognize, an address, this Mac and a place that is not kept read as they do there.
 - With none: its state, in the Agents list's words, without how long an idle agent was active today, which the row has no room for.
+- **An agent the list calls idle is idle here**, "Idle 22 min", whatever connection it keeps open: one that carries nothing is no talk. Only the list's own reading decides (`AgentGroup`).
 - A bot is always on. Now has that beside its name, so there its sentence is who it is talking to, or none.
 - **"Last checked Gmail at 03:10." (B1) is not built.** It would say what an agent did inside a service, which Sight does not see; the guide has no pattern for it; and on the sample day the bot has a connection open to Telegram.
 

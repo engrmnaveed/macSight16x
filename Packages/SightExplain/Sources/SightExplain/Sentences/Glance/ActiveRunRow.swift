@@ -11,6 +11,9 @@ import SightCore
 /// bot's line is who it is talking to, or none. It says nothing of what an agent did inside a service, such as when it
 /// last checked its mail, since Sight does not see that.
 ///
+/// **An agent the list calls idle is idle here** (`AgentGroup`), whatever connection it keeps open: one that carries
+/// nothing is no talk.
+///
 /// **Offline**, every row reads "Waiting for a connection" but an idle agent's, which waits for none (F1).
 ///
 /// **While the connections are read less far than now** nobody is said to be talking to anyone
@@ -104,7 +107,9 @@ public struct ActiveRunRow: Sendable, Equatable {
     ) -> Sentence? {
         let isBot = run.subject.kind == .bot
         let state = { Sentence.agentState(run, now: moment.now, saysActiveToday: false, context: context).body }
-        let words: String? = if moment.isOffline, AgentGroup(run) != .idle {
+        let words: String? = if AgentGroup(run) == .idle {
+            state()
+        } else if moment.isOffline {
             ActiveRunKey.waiting.text()
         } else if isBot, place == .glance {
             state()
