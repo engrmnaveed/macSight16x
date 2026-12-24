@@ -26,7 +26,7 @@ enum LedgerNotes {
     ) -> [String] {
         let coverage = day.coverage
         var lines = erased.map { [LedgerSummaryKey.erased.text($0)] } ?? []
-        lines += times(day, context.formatter)
+        lines += times(day, isSampled: isSampled, context.formatter)
         if let behind = Sentence.connectionsBehind(day, context: context) {
             lines.append(behind.body)
         }
@@ -66,10 +66,10 @@ enum LedgerNotes {
 
     /// A line for each time in which something may have been missed and that is over, a gap or a stretch seen only at
     /// looks, in time order; or one line for all when there are more than `timeLines`.
-    private static func times(_ day: LedgerDay, _ formatter: SightFormatter) -> [String] {
+    private static func times(_ day: LedgerDay, isSampled: Bool, _ formatter: SightFormatter) -> [String] {
         let coverage = day.coverage
         let gaps = coverage.gaps.filter(\.reason.mayHaveMissed).map { Missed($0) }
-        let looks = coverage.looksLeftOut > 0 ? [] : coverage.looks.compactMap { Missed($0) }
+        let looks = looksToTell(coverage, isSampled: isSampled).compactMap { Missed($0) }
         let count = gaps.count + coverage.gapsLeftOut + looks.count
         guard count > timeLines || coverage.gapsLeftOut > 0 else {
             return (gaps + looks)
@@ -77,6 +77,21 @@ enum LedgerNotes {
                 .map { $0.line(since: day.start, formatter) }
         }
         return [LedgerSummaryKey.manyGaps.text(formatter.count(count))]
+    }
+
+    /// The stretches seen only at looks that are told with their times: none where there were more than are listed.
+    ///
+    /// Such a line tells a part of the day from the rest of it. On a day seen at looks alone there is no other part,
+    /// and each time Sight ran would have a line of its own to say what the line that it looks at intervals says
+    /// already. So while Sight looks, only a stretch that looked less often than it does now, or at intervals not
+    /// known, has one.
+    private static func looksToTell(_ coverage: LedgerCoverage, isSampled: Bool) -> [LookedOnly] {
+        guard coverage.looksLeftOut == 0 else { return [] }
+        let isLooksAlone = coverage.existence == [.sampled] || coverage.existence.isEmpty && isSampled
+        let goingOn = coverage.looks.filter { $0.to == nil }
+        guard isLooksAlone, !goingOn.isEmpty else { return coverage.looks }
+        guard let now = goingOn.compactMap(\.interval).max() else { return [] }
+        return coverage.looks.filter { stretch in stretch.interval.map { $0 > now } ?? true }
     }
 
     /// The line that Sight looks at intervals, or `nil` when nothing says that it does now: a stretch of looks that
