@@ -11,7 +11,7 @@ import Testing
 struct BrowserListModelTests {
     static let orbit = BrowserCandidate(number: 1, name: ObservedString("Orbit"))
 
-    static func browser(_ number: Int64, _ reason: ListedBrowser.Reason) -> ListedBrowser {
+    nonisolated static func browser(_ number: Int64, _ reason: ListedBrowser.Reason) -> ListedBrowser {
         ListedBrowser(id: .init(number), name: .app(ObservedString("App \(number)")), reason: reason)
     }
 
@@ -123,8 +123,21 @@ struct BrowserListModelTests {
         #expect(model.stage == .list)
     }
 
-    /// The person made it their default while the question stood.
+    /// The person made it their default while the question stood, and the list in front of the model says so.
     @Test func `one that became the default meanwhile stays, and the page says why`() async {
+        let service = ScriptedBrowserList(Self.listed)
+        let model = BrowserListModel(service: service)
+        model.remove(.init(3))
+        service.browsers = [Self.browser(3, .isDefault)]
+        model.confirm()
+        await model.task?.value
+        #expect(model.refusal == .isDefault(ObservedString("App 3")))
+        #expect(model.stage == .list)
+        #expect(service.calls.isEmpty)
+    }
+
+    /// The list did not show it yet. The service looks last, and its answer is shown the same way.
+    @Test func `so does one that the service finds to be the default`() async {
         let service = ScriptedBrowserList(Self.listed)
         let model = BrowserListModel(service: service)
         let name = ObservedString("App 3")
@@ -132,8 +145,38 @@ struct BrowserListModelTests {
         service.refusal = .isDefault(name)
         model.confirm()
         await model.task?.value
+        #expect(service.calls == [.remove(.init(3))])
         #expect(model.refusal == .isDefault(name))
         #expect(model.browsers == Self.listed)
+    }
+
+    /// It left the list while the question stood, or a newer registry made it one of Sight's own, or the list is not
+    /// known any more. The list shows how it is, so there is nothing to say.
+    @Test(arguments: [[], [browser(4, .ownList)], nil])
+    func `one that can't be taken off any more is not asked of the service`(meanwhile: [ListedBrowser]?) async {
+        let service = ScriptedBrowserList(Self.listed)
+        let model = BrowserListModel(service: service)
+        model.remove(.init(4))
+        #expect(Self.title(model) != nil)
+        service.browsers = meanwhile
+        model.confirm()
+        await model.task?.value
+        #expect(service.calls.isEmpty)
+        #expect(model.stage == .list)
+        #expect(model.refusal == nil)
+    }
+
+    @Test func `to ask about an app forgets why the last change did not happen`() async {
+        let service = ScriptedBrowserList(Self.listed)
+        service.refusal = .notSaved
+        let model = BrowserListModel(service: service)
+        model.remove(.init(4))
+        model.confirm()
+        await model.task?.value
+        #expect(model.refusal == .notSaved)
+        model.remove(.init(3))
+        #expect(model.stage == .removing(Self.listed[2]))
+        #expect(model.refusal == nil)
     }
 
     // MARK: The sheet closes
