@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Check that the app was built from exactly the third-party packages this repository pins.
+
+Usage:
+  python3 -I Scripts/check-app-packages --before PINS
+  python3 -I Scripts/check-app-packages PINS SOURCE_PACKAGES
+
+Run the first before the app is built: it writes what every committed Packages/*/Package.resolved pins to the file PINS.
+Run the second after the build: SOURCE_PACKAGES is the SourcePackages folder in the build's derived data, where Xcode
+keeps the packages it resolved. It passes when
+
+  - the packages Xcode resolved from an address are the pinned ones, all of them and no other, each from the pinned
+    address and at the pinned commit;
+  - the sources Xcode compiled are those commits, submodules included, with no file changed, added or missing;
+  - every other package is a folder under Packages/ of this repository, and built code (a binary target) comes with one
+    of those alone, whose manifests Scripts/check-imports.swift reads;
+  - the build left every Package.resolved as it was.
+
+Two runs, and not one, because Xcode does not go by a package's Package.resolved: when it resolves another commit, it
+writes that one over the committed file (docs/engineering/store.md §13). A look at the file after the build would find
+the two the same whatever was built.
+
+What it does not see: a change to the sources during the build that was undone before this check, and a file added inside
+a package's submodule that the submodule's own rules ignore.
+
+Exit status: 0 when all of that holds, 1 when it does not, 2 when the check could not run.
+
+Uses only the Python 3 standard library, and git, which only reads the checkouts.
+"""
+
+import sys
+
+if not sys.flags.isolated:
+    print("Scripts/check-app-packages: run it as python3 -I Scripts/check-app-packages", file=sys.stderr)
+    sys.exit(2)
+
+import json
+import os
+import re
+import subprocess
+import tempfile
+
+COMMIT = re.compile(r"[0-9a-f]{40}\Z")
+# The name of a package's checkout, a folder directly in SourcePackages/checkouts.
+FOLDER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*\Z")
+GIT_SECONDS = 300
+
+
+class CouldNotRun(Exception):
+    pass
+
+
+def read_json(path, what):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError, RecursionError):
+        raise CouldNotRun("cannot read " + what) from None
+
+
+def committed_pins(root):
+    """What each Packages/*/Package.resolved pins, by the package that holds it: [identity, address, commit] each."""
+    packages = os.path.join(root, "Packages")
+    pins = {}
+    try:
+        names = sorted(os.listdir(packages))
+    except OSError:
+        raise CouldNotRun("cannot read Packages/") from None
+    for name in names:
+        path = os.path.join(packages, name, "Package.resolved")
+        if not os.path.lexists(path):
+            continue
+        shown = "Packages/{}/Package.resolved".format(name)
+        document = read_json(path, shown)
+        try:
+            pins[name] = sorted([pin["identity"], pin["location"], pin["state"]["revision"]] for pin in document["pins"]
+                                if pin["kind"] == "remoteSourceControl")
+            if len(pins[name]) != len(document["pins"]):
+                raise CouldNotRun(shown + " pins a package that does not come from a repository at an address")
+        except (KeyError, TypeError):
+            raise CouldNotRun(shown + " does not have the shape SwiftPM gives it") from None
+        if not all(isinstance(part, str) for pin in pins[name] for part in pin):
+            raise CouldNotRun(shown + " does not have the shape SwiftPM gives it")
+    return pins
+
+
+def by_identity(pins, problems):
+    """The pins as identity -> (address, commit), with a problem noted for two packages that pin one differently."""
+    found = {}
+    for holder, held in sorted(pins.items()):
+        for identity, address, commit in held:
+            if not COMMIT.match(commit):
+                problems.append("{} is pinned to something other than a whole commit in Packages/{}".format(
+                    identity, holder))
+            if found.setdefault(identity, (address, commit)) != (address, commit):
+                problems.append("{} is pinned to two different commits or addresses under Packages/".format(identity))
+    return found
+
+
+def git(folder, arguments, index=None):
+    """git's output on a checkout, with none of the caller's settings, no hook and no helper program."""
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_NO_REPLACE_OBJECTS": "1", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+    if "DEVELOPER_DIR" in os.environ:
+        env["DEVELOPER_DIR"] = os.environ["DEVELOPER_DIR"]
+    if index is not None:
+        env["GIT_INDEX_FILE"] = index
+    command = ["git", "-C", folder, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.devnull, *arguments]
+    try:
+        result = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=GIT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        raise CouldNotRun("cannot run git on a package's checkout") from None
+    return result.returncode, result.stdout.decode("utf-8", errors="replace")
+
+
+def checkout_problems(identity, checkout, commit):
+    """What is wrong with the sources of one package: another commit, or a file changed, added or missing."""
+    if os.path.islink(checkout) or not os.path.isdir(checkout):
+        return ["there is no checkout of {}".format(identity)]
+    status, top = git(checkout, ["rev-parse", "--show-toplevel"])
+    if status != 0 or os.path.realpath(top.rstrip("\n")) != os.path.realpath(checkout):
+        return ["the checkout of {} is not a repository of its own".format(identity)]
+    status, head = git(checkout, ["rev-parse", "--verify", "HEAD^{commit}"])
+    if status != 0 or head.strip() != commit:
+        return ["the checkout of {} is at another commit than the pinned one".format(identity)]
+    # An index made here, from the commit: the checkout's own could say that a changed file need not be looked at.
+    with tempfile.TemporaryDirectory() as folder:
+        index = os.path.join(folder, "index")
+        status, _ = git(checkout, ["read-tree", commit], index)
+        if status != 0:
+            raise CouldNotRun("cannot read the pinned commit of " + identity)
+        status, changes = git(checkout, ["status", "--porcelain", "--untracked-files=all", "--ignored",
+                                         "--ignore-submodules=none"], index)
+    if status != 0:
+        raise CouldNotRun("cannot compare the checkout of " + identity + " with its commit")
+    count = len(changes.splitlines())
+    if count:
+        return ["the checkout of {} is not its commit: {} file(s) changed, added or missing".format(identity, count)]
+    return []
+
+
+def resolved_problems(root, pins, source_packages):
+    """What is wrong with the packages Xcode resolved, held to the pins."""
+    problems = []
+    pinned = by_identity(pins, problems)
+    state = read_json(os.path.join(source_packages, "workspace-state.json"), "the record of the resolved packages")
+    try:
+        dependencies = state["object"]["dependencies"]
+        artifacts = state["object"]["artifacts"]
+        prebuilts = state["object"].get("prebuilts", [])
+        seen = set()
+        for dependency in dependencies:
+            reference = dependency["packageRef"]
+            identity, kind, location = reference["identity"], reference["kind"], reference["location"]
+            how = dependency["state"]["name"]
+            if kind in ("fileSystem", "root"):
+                if how != "fileSystem" or not own_package(root, location):
+                    problems.append("{} is a folder outside Packages/, or is edited".format(identity))
+                continue
+            if identity not in pinned:
+                problems.append("the app was built with {}, which no Package.resolved pins".format(identity))
+                continue
+            seen.add(identity)
+            address, commit = pinned[identity]
+            if kind != "remoteSourceControl" or how != "sourceControlCheckout" or dependency.get("basedOn"):
+                problems.append("{} was not resolved from its pinned address, or is edited".format(identity))
+                continue
+            if location != address:
+                problems.append("{} was resolved from another address than the pinned one".format(identity))
+            if dependency["state"]["checkoutState"]["revision"] != commit:
+                problems.append("{} was resolved at another commit than the pinned one".format(identity))
+            if not FOLDER.match(dependency["subpath"]):
+                problems.append("the checkout of {} is not in its place".format(identity))
+                continue
+            problems += checkout_problems(identity, os.path.join(source_packages, "checkouts", dependency["subpath"]),
+                                          commit)
+        for artifact in artifacts:
+            reference = artifact["packageRef"]
+            if reference["kind"] not in ("fileSystem", "root") or not own_package(root, reference["location"]):
+                problems.append("{} brought built code with it".format(reference["identity"]))
+        if prebuilts:
+            problems.append("built code was fetched in place of a package's sources")
+    except (KeyError, TypeError, AttributeError):
+        raise CouldNotRun("the record of the resolved packages does not have the shape SwiftPM gives it") from None
+    for identity in sorted(set(pinned) - seen):
+        problems.append("{} is pinned, and the app was not built with it".format(identity))
+    return problems
+
+
+def own_package(root, location):
+    """Whether a path is a folder directly under Packages/ of this repository."""
+    return os.path.dirname(os.path.realpath(location)) == os.path.join(root, "Packages")
+
+
+def main(arguments):
+    root = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+    if len(arguments) != 2 or arguments[1].startswith("-") or (arguments[0].startswith("-")
+                                                               and arguments[0] != "--before"):
+        print("usage: python3 -I Scripts/check-app-packages --before PINS | PINS SOURCE_PACKAGES", file=sys.stderr)
+        return 2
+    try:
+        if arguments[0] == "--before":
+            pins = committed_pins(root)
+            with open(arguments[1], "w", encoding="utf-8") as handle:
+                json.dump(pins, handle, indent=1, sort_keys=True)
+            return 0
+        pins = read_json(arguments[0], "the pins written before the build")
+        if not isinstance(pins, dict) or not any(pins.values()):
+            raise CouldNotRun("the pins written before the build hold none")
+        problems = resolved_problems(root, pins, arguments[1])
+        if committed_pins(root) != pins:
+            problems.append("a Package.resolved under Packages/ is not what it was before the build: Xcode wrote what "
+                            "it resolved over it")
+    except CouldNotRun as failure:
+        print("Scripts/check-app-packages: {}".format(failure), file=sys.stderr)
+        return 2
+    except (OSError, ValueError):
+        print("Scripts/check-app-packages: a file could not be read or written", file=sys.stderr)
+        return 2
+    for problem in problems:
+        # A name in it came from a file the build wrote.
+        print("error: " + "".join(character if character.isprintable() else "?" for character in problem))
+    if problems:
+        return 1
+    count = sum(len(held) for held in pins.values())
+    print("The app was built from the {} third-party package(s) pinned under Packages/, unchanged.".format(count))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

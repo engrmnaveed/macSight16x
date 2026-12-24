@@ -44,6 +44,12 @@
 /Scripts/package-files          @engrmnaveed
 /Scripts/test-package-files     @engrmnaveed
 
+# Which third-party code the app is built from: the pins, and the check that a build used exactly those
+/Packages/*/Package.resolved            @engrmnaveed
+/Packages/*/Package.swift               @engrmnaveed
+/Scripts/check-app-packages             @engrmnaveed
+/Scripts/test-check-app-packages        @engrmnaveed
+
 # The policy evaluator and the interfaces between the app, the filter and the helper
 /Packages/SightPolicy/          @engrmnaveed
 /Packages/SightIPC/             @engrmnaveed
