@@ -234,11 +234,14 @@ actor ActivityWording {
         let kept = words == gapWords ? gapLines : [:]
         var made: [ObservationGap: ActivityGapLine] = [:]
         for gap in gaps where gap.to <= moment {
-            made[gap] = kept[gap] ?? ActivityGapLine(gap, now: moment, formatter: context.formatter)
+            made[gap] = kept[gap] ?? ActivityGapLine(
+                from: gap.from, to: gap.to, reason: .known(gap.reason), now: moment, formatter: context.formatter
+            )
         }
         gapLines = made
         gapWords = words
-        return made.values.sorted { ($0.time, $0.gap.from) > ($1.time, $1.gap.from) }
+        // Two gaps can have the same times and differ in their reason, and then in their words.
+        return made.values.sorted { ($0.time, $0.from, $0.text) > ($1.time, $1.from, $1.text) }
     }
 
     /// Applies the changes not applied yet, then the watermarks, and gives every burst in the order they opened, and

@@ -110,13 +110,13 @@ enum ActivityTableEntry: Hashable, Identifiable {
 
     enum Key: Hashable {
         case row(ActivityLine.Identity)
-        case gap(ObservationGap)
+        case gap(ActivityGapLine.Identity)
     }
 
     var id: Key {
         switch self {
         case let .row(row): .row(row.id)
-        case let .gap(gap): .gap(gap.gap)
+        case let .gap(gap): .gap(gap.id)
         }
     }
 
@@ -141,13 +141,13 @@ enum ActivityEntry: Hashable, Identifiable {
 
     enum Key: Hashable {
         case line(ActivityLine.Identity)
-        case gap(ObservationGap)
+        case gap(ActivityGapLine.Identity)
     }
 
     var id: Key {
         switch self {
         case let .line(line): .line(line.id)
-        case let .gap(gap): .gap(gap.gap)
+        case let .gap(gap): .gap(gap.id)
         }
     }
 

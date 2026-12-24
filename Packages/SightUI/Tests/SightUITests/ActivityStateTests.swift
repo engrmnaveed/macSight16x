@@ -80,7 +80,7 @@ struct ActivityStateTests {
             return
         }
         let new = ActivitySamples.timeline.entries(.new)
-        #expect(new.map(\.id) == [ActivityEntry.Key.line(.init(4)), ActivityEntry.Key.gap(ActivitySamples.gaps[0].gap)])
+        #expect(new.map(\.id) == [ActivityEntry.Key.line(.init(4)), ActivityEntry.Key.gap(ActivitySamples.gaps[0].id)])
     }
 
     // MARK: Groups (ruling D9)
@@ -192,13 +192,11 @@ struct ActivityStateTests {
     // MARK: Gaps
 
     /// A gap's line says what is known in the view's own words, with the gap's clock times, and is placed at its end.
-    @Test func `a gap's line says why Sight could not see, and when`() throws {
+    @Test func `a gap's line says why Sight could not see, and when`() {
         let from = Self.now.addingTimeInterval(-397 * 60)
         let to = Self.now.addingTimeInterval(-141 * 60)
-        let words = try GapReason.allCases.map { reason in
-            try ActivityGapLine(
-                #require(ObservationGap(from: from, to: to, reason: reason)), now: Self.now, formatter: Self.formatter
-            )
+        let words = GapReason.allCases.map { reason in
+            ActivityGapLine(from: from, to: to, reason: .known(reason), now: Self.now, formatter: Self.formatter)
         }
         #expect(words.map(\.text) == [
             "Sight wasn't running from 3:25\u{202F}AM to 7:41\u{202F}AM.",

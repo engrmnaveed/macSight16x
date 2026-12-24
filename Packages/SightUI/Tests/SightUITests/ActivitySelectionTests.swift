@@ -149,11 +149,11 @@ struct ActivitySelectionTests {
     /// After a key, the row is brought wholly into view, scrolling no more than it needs, then the entry above it, or
     /// the top of the table for the first entry, so that wherever the table was scrolled to, the row is in view and
     /// never under the header that sticks at the top (the lead's ruling F2).
-    @Test func `the keys bring the selected row into view, below the header`() throws {
+    @Test func `the keys bring the selected row into view, below the header`() {
         typealias Key = ActivityTableEntry.Key
-        let gap = try #require(ObservationGap(
-            from: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 60), reason: .notRunning
-        ))
+        let gap = ActivityGapLine.Identity(
+            from: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 60), reason: .known(.notRunning)
+        )
         let entries: [Key] = [.row(Identity(7)), .gap(gap), .row(Identity(2)), .row(Identity(9))]
         let reveal = { (row: UInt64) in ActivitySelection.revealing(Identity(row), in: entries) }
         #expect(reveal(9) == [.entry(.row(Identity(9))), .entry(entries[2])], "then the row above it")
