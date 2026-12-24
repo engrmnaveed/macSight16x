@@ -21,6 +21,11 @@ struct StatusItemTextTests {
         #expect(StatusItemText.openApp.hasPrefix("Open "))
     }
 
+    /// As across macOS, with the character for three points.
+    @Test func `the item that opens the settings is the system's word`() {
+        #expect(StatusItemText.openSettings == "Settings\u{2026}")
+    }
+
     @Test func `the action that opens the menu says so`() {
         #expect(StatusItemText.showMenu == "Show menu")
     }

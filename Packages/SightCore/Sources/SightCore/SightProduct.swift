@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// The product's name and bundle identifiers. The only Swift source of truth for them.
+/// The product's name, bundle identifiers and repository. The only Swift source of truth for them.
 ///
 /// `project.yml` holds the same values once, as `SIGHT_PRODUCT_NAME` and
 /// `SIGHT_BUNDLE_ID_PREFIX`. A test keeps the two in step.
@@ -18,4 +18,7 @@ public enum SightProduct {
 
     /// The app's bundle identifier.
     public static let appBundleIdentifier = bundleIdentifierPrefix
+
+    /// The address of the public repository, for the links to the source.
+    public static let repository = "https://github.com/engrmnaveed/macSight16x"
 }

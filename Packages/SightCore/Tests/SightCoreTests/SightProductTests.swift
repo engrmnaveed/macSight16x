@@ -4,6 +4,8 @@ import Foundation
 import SightCore
 import Testing
 
+// Reads: SECURITY.md
+
 struct SightProductTests {
     @Test func `bundle identifiers are well formed`() {
         let identifiers = [SightProduct.bundleIdentifierPrefix, SightProduct.appBundleIdentifier]
@@ -22,19 +24,27 @@ struct SightProductTests {
     /// `project.yml` names the product and the bundle identifier prefix once each.
     /// They must match the Swift constants, or the built app and the code disagree.
     @Test func `project spec matches the constants`() throws {
-        let spec = try String(contentsOf: Self.projectSpecURL, encoding: .utf8)
+        let spec = try String(contentsOf: Self.root.appending(path: "project.yml"), encoding: .utf8)
         #expect(Self.values(of: "SIGHT_PRODUCT_NAME", in: spec) == [SightProduct.name])
         #expect(Self.values(of: "SIGHT_BUNDLE_ID_PREFIX", in: spec) == [SightProduct.bundleIdentifierPrefix])
     }
 
+    /// The security policy sends people to the same repository, so a move of it is made in both places.
+    @Test func `the repository is the one the security policy names`() throws {
+        let address = try #require(URL(string: SightProduct.repository))
+        #expect(address.scheme == "https" && address.host() == "github.com")
+        let policy = try String(contentsOf: Self.root.appending(path: "SECURITY.md"), encoding: .utf8)
+        #expect(policy.contains("<\(SightProduct.repository)/security/"))
+    }
+
     /// This file is `Packages/SightCore/Tests/SightCoreTests/SightProductTests.swift`,
     /// so dropping five path components leaves the repository root.
-    private static let projectSpecURL: URL = {
+    private static let root: URL = {
         var url = URL(filePath: #filePath)
         for _ in 0 ..< 5 {
             url.deleteLastPathComponent()
         }
-        return url.appending(path: "project.yml")
+        return url
     }()
 
     /// Every value given to `key` in a YAML file, with surrounding quotes removed.
