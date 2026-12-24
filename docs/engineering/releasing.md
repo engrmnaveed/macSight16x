@@ -41,7 +41,7 @@ python3 -I Scripts/compare-builds ONE OTHER
 
 Each of the two is a built app or an `unsigned-files.txt`. Every file gets one of three answers: **the same**; **the same but for a named part**; or **different**, which includes a file that only one of the two has. The command ends with 0 when no file is different and with 1 when one is.
 
-The last line of a list, `# To compare:`, is one SHA-256 over everything that is compared. Two builds with the same line have no file that is different, so two people can compare by that line alone.
+The last line of a list, `# To compare:`, is one SHA-256 over everything that is compared. Two builds with the same line have no file that is different, so two people can compare by that line alone. When the lines differ, the lists say which file it is.
 
 **The named parts.** Two builds of one commit are not the same files. Two parts come out otherwise each time, even on one Mac, and a third when the two Macs have different builds of macOS. These three, and no other, are left out of the second SHA-256 that the list gives each file:
 
@@ -51,7 +51,11 @@ The last line of a list, `# To compare:`, is one SHA-256 over everything that is
 | `order` | `Assets.car`, the compiled colors | The order in which the names of the appearances (light, dark, high contrast) were written. The names and what each stands for are compared |
 | `macos` | An `Info.plist` | The build of macOS that made it (`BuildMachineOSBuild`) |
 
-A file in which such a part does not stand where it is expected is compared whole, so a change of Apple's tools shows as **different** and not as the same. The layout of `Assets.car` is not documented by Apple. What the script knows of it comes from looking at our own files, and it blanks only what it finds exactly there.
+A file in which such a part does not stand where it is expected is compared whole, so a change of Apple's tools shows as **different** and not as the same.
+
+**Of `Assets.car`, Apple's own tool is the judge,** since Apple does not document how the file is laid out. Two that differ are the same but for the order only when everything that `assetutil --info` says of them is equal. What our script reads in the file itself, known only from looking at our own files, is a second condition that can only refuse: the bytes that differ must lie where that order is written. When the tool gives no answer, or the file is laid out in another way, as after a change of Xcode, two that differ are different.
+
+`assetutil` is a part of macOS and also says its own version. So the lists of two Macs with different versions of macOS can say **different** of an `Assets.car` for that alone. To find out, compare the two apps themselves on one Mac: then one tool answers for both.
 
 **What a comparison shows, and what not.** When nothing is different, two machines made the same files from the same commit, but for the parts named. It does not show that the sources are good, and it says nothing about what is added afterwards: the signature, Apple's ticket and the disk image. It is not what is called a reproducible build, in which the two would be the same byte for byte.
 
@@ -63,7 +67,7 @@ A file in which such a part does not stand where it is expected is compared whol
 |---|---|
 | Seven | The same, byte for byte |
 | The program | 47 of its 17.8 million bytes differ: the identifier, and the part of the linker's signature that covers it. Without the two, the same |
-| `Assets.car` | 78 of its 39,256 bytes differ. Eight runs of Apple's compiler on the same sources gave eight different files. Each time only the order of the appearances' names was another; there is no time in the file |
+| `Assets.car` | 78 of its 39,256 bytes differ. Eight runs of Apple's compiler on the same sources gave eight different files. Each time only the order of the appearances' names was another, and `assetutil` said the same of all eight. There is no time in the file: the `Timestamp` that `assetutil` prints is the file's date on the disk |
 
 Two different Macs have not been compared yet. A Mac with another version of macOS may differ in more than the third part above: `Assets.car` names a version of one of Apple's libraries, for one.
 

@@ -25,20 +25,30 @@ on one Mac, and the third on a Mac with another build of macOS. They are left ou
            count, and so does every other byte.
   macos    in an Info.plist, the build of macOS that made it (BuildMachineOSBuild), blanked.
 
-A file in which such a part is not where it is expected is compared whole.
+A file in which such a part is not where it is expected is compared whole, so that two that differ are different.
+
+Apple does not document how an asset catalog is laid out, so Apple's own tool is the judge of one: two that differ are
+the same but for the order only when all that `assetutil --info` says of them is equal. What this script reads in the
+file itself is a second condition, which can only refuse: the bytes that differ must lie where that order is written.
+When the tool gives no answer, or the file is not laid out as this script expects, after a change of Xcode for one, two
+that differ are different. They are never called the same because something could not be read. The tool is macOS's, and
+says its own version too: on two versions of macOS its answers can differ, and then so do the catalogs.
 
 The list has a line for each file and each link, in the order of their paths: the SHA-256 of the file, the SHA-256 with
-the named part left out (the same one when nothing was), its size, what it is (file, executable or link; of a link, the
-SHA-256 is that of the path it points at), the name of the part left out or a dash, and its path. The last line is one
-SHA-256 over what is compared in all the others. Two builds in which no file is different have the same one, so two
-people can compare theirs by that line alone.
+the named part left out (the same one when nothing was; of an asset catalog, it covers what Apple's tool says too), its
+size, what it is (file, executable or link; of a link, the SHA-256 is that of the path it points at), the name of the
+part left out or a dash, and its path. The last line is one SHA-256 over what is compared in all the others. Two builds
+with the same last line have no file that is different, so two people can compare theirs by that line alone. When the
+lines differ, compare the lists: they say which file it is.
 
 What it does not say: that the builds are what the sources say. It does not look at a signature, and an empty folder is
 not in the list. The parts and how they are found come from builds of this app with Xcode 27.3, and the layout of the
 catalog's index from looking at those files: Apple does not document it. docs/engineering/releasing.md §3 has the
 measurements.
 
-Uses only the Python 3 standard library, and only reads.
+Uses only the Python 3 standard library and macOS's assetutil. It changes nothing in what it compares. It writes one
+thing, a copy of the catalog in a temporary folder, with a fixed date: assetutil also says the date of the file it reads,
+which is not in the file.
 """
 
 import sys
@@ -48,11 +58,18 @@ if not sys.flags.isolated:
     sys.exit(2)
 
 import hashlib
+import json
 import os
 import re
 import stat
 import struct
+import subprocess
+import tempfile
 
+# By its full path: a part of macOS, and not whatever the caller's PATH finds first.
+ASSETUTIL = "/usr/bin/assetutil"
+# Seconds. It answers in less than one, on a Mac that is not busy.
+ASSETUTIL_LIMIT = 300
 USAGE = "usage: python3 -I Scripts/compare-builds --list APP | ONE OTHER"
 HEADING = "# Every file of an app built without a signature. Scripts/compare-builds says what each column is."
 TOTAL = "# To compare: "
@@ -103,6 +120,31 @@ def without_linker(data):
 
 
 def without_order(data):
+    """What two asset catalogs must have in common to be the same but for the order of the appearances' names: all that
+    Apple's tool says of the file, and the file without that order. None when either is not to be had."""
+    said, kept = apples_listing(data), in_index_order(data)
+    return None if said is None or kept is None else hashlib.sha256(said).digest() + kept
+
+
+def apples_listing(data):
+    """Everything that Apple's tool says of an asset catalog, or None when it does not list one."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "Assets.car")
+        with open(path, "wb") as handle:
+            handle.write(data)
+        os.utime(path, (0, 0))
+        try:
+            result = subprocess.run([ASSETUTIL, "--info", path], env={}, stdin=subprocess.DEVNULL, capture_output=True,
+                                    timeout=ASSETUTIL_LIMIT)
+            listing = json.loads(result.stdout)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return None
+    # The first entry is on the file itself, and each of the others on one thing in it.
+    listed = result.returncode == 0 and isinstance(listing, list) and len(listing) > 1
+    return result.stdout if listed else None
+
+
+def in_index_order(data):
     """A compiled asset catalog with the names of its appearances in the order of its own index, and not in the order
     they were written, or None when it is not laid out as expected.
 
@@ -256,7 +298,8 @@ def compare(one, other):
             print("different: {} is only in the {} build".format(path, "first" if path in one else "second"))
             continue
         first, second = one[path], other[path]
-        if first == second:
+        # The SHA-256 of the whole file, its size and what it is.
+        if (first[0], first[2], first[3]) == (second[0], second[2], second[3]):
             same += 1
         elif (first[1], first[3], first[4]) == (second[1], second[3], second[4]) and first[4] != "-":
             named += 1
