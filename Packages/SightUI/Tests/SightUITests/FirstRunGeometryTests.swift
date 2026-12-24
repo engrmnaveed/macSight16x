@@ -107,10 +107,30 @@ struct FirstRunGeometryTests {
         #expect(rects["choices"] == nil)
     }
 
-    @Test func `a notice stands beside the steps, clear of the buttons`() throws {
-        let rects = rects(FirstRunSamples.menuBar(notice: FirstRunSamples.demoMode))
-        expectRect(rects, "notice", left: 98, top: 443, height: 14)
-        #expect(try part(rects, "notice").maxX < part(rects, "back").minX)
+    /// Whichever screen a person in demo mode is on, it says so, whole and clear of the buttons. Nothing moves for it.
+    @Test(arguments: FirstRunPage.Kind.allCases)
+    func `a notice stands beside the steps on every screen`(kind: FirstRunPage.Kind) throws {
+        let page = FirstRunSamples.page(kind)
+        let plain = rects(page), noticed = rects(Self.demo(page))
+        expectRect(noticed, "notice", left: 98, top: 443, height: 14)
+        let notice = try part(noticed, "notice")
+        let button = try part(noticed, page.buttons.back == nil ? "forward" : "back")
+        #expect(notice.maxX + SightSpacing.space2 <= button.minX)
+        // The first screen has one button and the most room. A notice that is narrower elsewhere is cut there.
+        #expect(try notice.width == part(rects(Self.demo(FirstRunSamples.welcome)), "notice").width)
+        #expect(plain["notice"] == nil)
+        for (name, rect) in plain {
+            #expect(noticed[name] == rect, "\(name)")
+        }
+    }
+
+    /// The same screen in demo mode.
+    private static func demo(_ page: FirstRunPage) -> FirstRunPage {
+        FirstRunPage(
+            kind: page.kind, title: page.title, paragraphs: page.paragraphs, list: page.list, meterRows: page.meterRows,
+            insteadOfChoices: page.insteadOfChoices, notes: page.notes, buttons: page.buttons, step: page.step,
+            notice: FirstRunSamples.demoMode
+        )
     }
 
     /// The choices have room to grow: a line more under each, as when macOS stands in the way.
