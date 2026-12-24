@@ -14,12 +14,13 @@ import Testing
 struct GlanceActorsHeaderTests {
     static func status(
         _ reading: AgentsReading?,
+        at moment: Date = AgentsDay.now,
         connectivity: NetworkConnectivity? = .connected,
         holds: Int? = nil,
         context: SentenceContext? = ActivityDemoTests.context
     ) async throws -> GlanceStatus {
         let header = if let reading {
-            await GlanceDay.read(reading).header
+            await GlanceDay.read(reading, at: moment).header
         } else {
             GlanceActorsHeader?.none
         }
@@ -27,7 +28,7 @@ struct GlanceActorsHeaderTests {
             header,
             connectivity: connectivity,
             holds: holds.map { try StatusFacts.Holds(count: $0, first: nil) },
-            now: AgentsDay.now,
+            now: moment,
             context: context
         )
     }
@@ -89,6 +90,23 @@ struct GlanceActorsHeaderTests {
             == GlanceStatus(sentence: "Sight can't tell right now if all is quiet.", detail: nil))
         let looked = try GlanceDay.reading(GlanceDay.looked(), connectionsThrough: behind)
         #expect(try await Self.status(looked) == GlanceStatus(sentence: "Vitals are live.", detail: nil))
+    }
+
+    /// A source that has stopped gives the same reading each time, and by that reading's own now nothing is behind. It
+    /// is the reader's clock that tells, for the header as for the rows (views.md §14.5).
+    @Test func `a source that stands still is behind by the reader's clock, and then nothing is quiet`() async throws {
+        let (whole, looked) = try (GlanceDay.reading(), GlanceDay.looked())
+        let vitals = "Vitals are live."
+        let last = AgentsDay.now.addingTimeInterval(120)
+        #expect(try await Self.status(whole, at: last)
+            == GlanceStatus(sentence: "All quiet.", detail: "2 agents working."))
+        #expect(try await Self.status(looked, at: last) == GlanceStatus(sentence: vitals, detail: "3 agents running."))
+        for late in [121.0, 86400] {
+            let moment = AgentsDay.now.addingTimeInterval(late)
+            #expect(try await Self.status(whole, at: moment)
+                == GlanceStatus(sentence: "Sight can't tell right now if all is quiet.", detail: nil))
+            #expect(try await Self.status(looked, at: moment) == GlanceStatus(sentence: vitals, detail: nil))
+        }
     }
 
     /// That an agent runs is told by the processes: read two hours less far, one that is counted may be gone, however

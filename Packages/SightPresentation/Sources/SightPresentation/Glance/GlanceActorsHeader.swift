@@ -19,7 +19,7 @@ struct GlanceActorsHeader: Sendable, Equatable {
     /// The stretches in which a stream could not observe.
     let gaps: [StreamGap]
 
-    /// How far the streams were read.
+    /// How far the streams were read, by the reader's clock where the day is not current by it.
     let watermark: Watermark
 
     /// The facts of a day asked for at `moment`.
@@ -36,7 +36,11 @@ struct GlanceActorsHeader: Sendable, Equatable {
         protection = day.isOfLooks ? .sampled(agentsRunning: count(.running)) : .running
         agentsWorking = day.isOfLooks ? .unknown(.notCovered) : count(.working)
         self.gaps = gaps
-        watermark = mark
+        // A source that stands still gives the same watermark each time, whose own now is the last one it knew. Where
+        // the day is no longer current by the reader's clock, that clock says so here too, or all would be quiet.
+        watermark = day.isCurrent ? mark : Watermark(
+            connections: mark.connections, processes: mark.processes, now: max(mark.now, moment)
+        )
     }
 }
 
