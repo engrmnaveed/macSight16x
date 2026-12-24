@@ -61,6 +61,19 @@ extension AgentSessionPageMakerTests {
 
     // MARK: A day that can know, and its sources
 
+    /// The bot ran through a night with four hours in which Sight did not. That is the reason for "at least" that
+    /// matters, so it is said before the small one.
+    @Test func `the page of a session through the night says when Sight was not running`() throws {
+        let notRunning = "Sight wasn't running from 03:25 to 07:41, so any connections made then may not be counted."
+        let page = try Day.page(Day.reading("OpenClaw", seenBy: .sampler))
+        #expect(page.notice == "\(notRunning) Sight looks every 5 seconds, so short connections can be missed.")
+        #expect(page.summary?.spoken.contains("was connected to at least 9 addresses") == true)
+        // Told of whole but for an hour that was only looked at, it was missed in two times.
+        #expect(try Day.page(Day.reading("OpenClaw")).notice == "Sight may have missed connections at 2 times today.")
+        #expect(try Day.page(Day.reading(seenBy: .sampler)).notice
+            == "Sight looks every 5 seconds, so short connections can be missed.")
+    }
+
     /// The morning was only looked at and the rest is told of whole. What the day can know has its place on the page
     /// though this connection or that has none of it: the row says so itself.
     @Test func `a day looked at only until half past nine has every column, and rows without a fact say so`() throws {
@@ -75,7 +88,9 @@ extension AgentSessionPageMakerTests {
         // Something may have been missed in the morning, so that nothing was sent is not known.
         #expect(lines.contains("Unrecognized | files.drop.example | Stopped by you | not known"))
         #expect(lines.contains { $0.hasPrefix("In this session Claude Code talked to at least ") })
-        #expect(!lines.contains { $0.contains("can't see") || $0.contains("connections") })
+        #expect(!lines.contains { $0.contains("can't see") || $0.contains("how many connections") })
+        #expect(page.notice
+            == "Sight looked every 5 seconds from 00:00 to 09:30, so short connections may have been missed.")
         // Its lane is of data, and nothing is drawn where the morning's was not counted.
         let lane = try #require(Day.bars(page))
         #expect(lane.measure == .data)

@@ -196,7 +196,7 @@ enum LedgerSummaryKey: WordsKey {
         case .manyGaps:
             LocalizedStringResource(
                 "Sight may have missed connections at \(first) times today.",
-                comment: "Under the day's summary, in place of a line each. The argument is how many (4 or more)."
+                comment: "Under a page's figures, in place of a line each. The argument is how many (2 or more)."
             )
         case .readOnlyThrough:
             LocalizedStringResource(

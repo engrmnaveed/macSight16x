@@ -26,7 +26,7 @@ enum LedgerNotes {
     ) -> [String] {
         let coverage = day.coverage
         var lines = erased.map { [LedgerSummaryKey.erased.text($0)] } ?? []
-        lines += times(day, isSampled: isSampled, context.formatter)
+        lines += times(day, isSampled: isSampled, eachUpTo: timeLines, context.formatter)
         if let behind = Sentence.connectionsBehind(day, context: context) {
             lines.append(behind.body)
         }
@@ -73,13 +73,19 @@ enum LedgerNotes {
     }
 
     /// A line for each time in which something may have been missed and that is over, a gap or a stretch seen only at
-    /// looks, in time order; or one line for all when there are more than `timeLines`.
-    private static func times(_ day: LedgerDay, isSampled: Bool, _ formatter: SightFormatter) -> [String] {
+    /// looks, in time order; or one line that counts them when there are more than `most`. A session's page says them
+    /// too, in one line (`Sentence.sessionNotice`).
+    static func times(
+        _ day: LedgerDay,
+        isSampled: Bool,
+        eachUpTo most: Int,
+        _ formatter: SightFormatter
+    ) -> [String] {
         let coverage = day.coverage
         let gaps = coverage.gaps.filter(\.reason.mayHaveMissed).map { Missed($0) }
         let looks = looksToTell(coverage, isSampled: isSampled).compactMap { Missed($0) }
         let count = gaps.count + coverage.gapsLeftOut + looks.count
-        guard count > timeLines || coverage.gapsLeftOut > 0 else {
+        guard count > most || coverage.gapsLeftOut > 0 else {
             return (gaps + looks)
                 .sorted { ($0.from, $0.to) < ($1.from, $1.to) }
                 .map { $0.line(since: day.start, formatter) }

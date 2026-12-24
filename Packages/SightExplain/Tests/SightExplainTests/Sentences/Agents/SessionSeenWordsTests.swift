@@ -75,6 +75,51 @@ struct SessionSeenWordsTests {
 
     // MARK: No connection
 
+    /// Four hours in which Sight was not running are no small reason beside "at least", and that Sight only looks from
+    /// time to time would stand in for them (the lead's ruling N2 on the review of A7a).
+    @Test func `a time in which something may have been missed is said first, and more than one as how many`() throws {
+        func notice(_ others: [BurstGrouper.Input], start: Double = 0, _ source: Coverage = .exact) throws -> String? {
+            let day = try Self.day([Sessions.service("GitHub")], and: others, start: .began(Clock.at(start)))
+            return Sentence.sessionNotice(day, source: source, context: Sessions.context)?.text
+        }
+        let night = try LedgerWords.gap(12300, 27660)
+        let notRunning = "Sight wasn't running from 3:25\u{202F}AM to 7:41\u{202F}AM, so any connections made then may "
+            + "not be counted."
+        #expect(try notice([night]) == notRunning)
+        let looks = try BurstGrouper.Input.lookedOnly(Marks.looks(27660, nil))
+        #expect(try notice([night, looks], .sampled)
+            == "\(notRunning) Sight looks every 5 seconds, so short connections can be missed.")
+        #expect(try notice([LedgerWords.gap(12300, 27660, .fellBehind)])
+            == "Sight may have missed connections from 3:25\u{202F}AM to 7:41\u{202F}AM.")
+        #expect(try notice([LedgerWords.gap(12300, 12310)])
+            == "Sight may have missed connections around 3:25\u{202F}AM.")
+        // A time that was only looked at, before the day was told of whole.
+        let morning = try BurstGrouper.Input.lookedOnly(Marks.looks(0, 12300))
+        #expect(try notice([morning]) == "Sight looked every 5 seconds from 12:00\u{202F}AM to 3:25\u{202F}AM, "
+            + "so short connections may have been missed.")
+        // The page has a line for one time, and says of several how many there were.
+        #expect(try notice([morning, night]) == "Sight may have missed connections at 2 times today.")
+        #expect(try notice([night, LedgerWords.gap(36000, 36600), LedgerWords.gap(37000, 37600), morning])
+            == "Sight may have missed connections at 4 times today.")
+        // One from before the session began took nothing from it.
+        #expect(try notice([night], start: 30000) == nil)
+    }
+
+    /// One function has the words of both, so that the page and Network cannot say two things of one night.
+    @Test func `the line of one time is the one the day's list has`() throws {
+        let others = try [
+            [LedgerWords.gap(12300, 27660)], [LedgerWords.gap(12300, 27660, .switchedOff)],
+            [BurstGrouper.Input.lookedOnly(Marks.looks(0, 12300))],
+        ]
+        for inputs in others {
+            let records = try [Sessions.service("GitHub")]
+            let page = try Sentence.sessionNotice(
+                Self.day(records, and: inputs), source: .exact, context: Sessions.context
+            )
+            #expect(try LedgerWords.summary(records, and: inputs).notes.map(\.text) == [page?.text])
+        }
+    }
+
     @Test func `a session with no connection says so, and only as surely as Sight could see one`() throws {
         func words(_ day: LedgerDay, _ source: Coverage) -> String? {
             Sentence.noConnections(day, source: source)?.text

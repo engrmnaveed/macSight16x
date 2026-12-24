@@ -36,20 +36,24 @@ public extension Sentence {
 
     // MARK: What the source cannot see
 
-    /// The line under the page's sentence that says why its figures are the least there may have been: how far the
-    /// connections were read, then that Sight only looks from time to time. `nil` where neither is so.
+    /// The line under the page's sentence that says why its figures are the least there may have been, in the words and
+    /// the order of the day's list (`LedgerNotes`): the time of it in which something may have been missed, how far the
+    /// connections were read, and that Sight only looks from time to time. `nil` where none is so.
+    ///
+    /// It is one line under a sentence, so of several times it says how many there were, where the day's list has a
+    /// line for each of up to three.
     ///
     /// `source` is how the source of the connections learns that one was made, which a session with no connection
     /// cannot say itself, as for the day's list (`LedgerSummary`).
     static func sessionNotice(_ day: LedgerDay, source: Coverage, context: SentenceContext) -> Sentence? {
-        let behind = connectionsBehind(day, context: context)?.text
         let isSampled = day.entries.isEmpty && source == .sampled
-        let looking = LedgerNotes.looking(day.coverage, isSampled: isSampled, context.formatter)
-        return switch (behind, looking) {
-        case let (behind?, looking?): Sentence(body: StatusKey.twoSentences.text(behind, looking))
-        case let (line?, nil), let (nil, line?): Sentence(body: line)
-        case (nil, nil): nil
-        }
+        let missed = LedgerNotes.times(day, isSampled: isSampled, eachUpTo: 1, context.formatter)
+        let others = [
+            connectionsBehind(day, context: context)?.body,
+            LedgerNotes.looking(day.coverage, isSampled: isSampled, context.formatter),
+        ].compactMap(\.self)
+        guard let first = (missed + others).first else { return nil }
+        return Sentence(body: (missed + others).dropFirst().reduce(first) { StatusKey.twoSentences.text($0, $1) })
     }
 
     /// In place of the rows of a session with no connection: "No connections yet." where Sight would have seen one,
