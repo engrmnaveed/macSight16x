@@ -337,7 +337,7 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 Two checks hold it, both run by `Scripts/check`:
 
 - `Scripts/check-imports.swift` refuses a manifest or a committed `Package.resolved` that names anything but the commit above.
-- `Scripts/check-app-packages` looks at what the app was built from: the packages Xcode resolved are the ones the committed records pin, all of them and no other, and the sources it compiled are at those commits, unchanged.
+- `Scripts/check-app-packages` looks at what the app was built from: the packages Xcode resolved are the ones the committed records pin, all of them and no other, and the sources it compiled are at those commits, unchanged. It covers the packages fetched from a repository, which today is GRDB alone, and not built code that a manifest of ours names by its SHA-256.
 
 To move to another release: read what changed since, put the new commit in `Packages/SightStore/Package.swift` and in `Scripts/check-imports.swift`, run `swift package --package-path Packages/SightStore resolve`, and commit the new `Package.resolved` with this table and the version in `NOTICE`.
 

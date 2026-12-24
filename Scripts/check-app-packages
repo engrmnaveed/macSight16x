@@ -17,6 +17,9 @@ keeps the packages it resolved. It passes when
     of those alone, whose manifests Scripts/check-imports.swift reads;
   - the build left every Package.resolved as it was.
 
+It covers the packages that are fetched from a repository. Built code that one of our own packages names in its manifest
+comes with a SHA-256 there, which SwiftPM holds the fetched file to, and has no entry among the pins.
+
 Two runs, and not one, because Xcode does not go by a package's Package.resolved: when it resolves another commit, it
 writes that one over the committed file (docs/engineering/store.md §13). A look at the file after the build would find
 the two the same whatever was built.
