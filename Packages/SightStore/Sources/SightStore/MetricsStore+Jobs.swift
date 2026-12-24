@@ -13,23 +13,23 @@ extension MetricsStore {
     /// The furthest one retention run moves its reference past the previous one.
     static let retentionStep: Int64 = 2 * 86400
 
-    /// Runs whichever jobs are due, by store time.
-    func runJobs(at time: Date) async throws(StoreError) {
+    /// Runs whichever jobs are due, by store time, for as long as a wait for the writer allows, if one is given.
+    func runJobs(at time: Date, within wait: WriterWait?) async throws(StoreError) {
         let seconds = Int64(time.timeIntervalSince1970.rounded(.down))
-        try await sealIfDue(at: seconds)
-        try await downsampleIfDue(at: seconds)
-        try await retainIfDue(at: seconds)
+        try await sealIfDue(at: seconds, within: wait)
+        try await downsampleIfDue(at: seconds, within: wait)
+        try await retainIfDue(at: seconds, within: wait)
     }
 
     /// Every six hours of store time, moves the minutes before then from the time-ordered table into the
     /// series-ordered one.
-    func sealIfDue(at time: Int64) async throws(StoreError) {
+    func sealIfDue(at time: Int64, within wait: WriterWait? = nil) async throws(StoreError) {
         guard let stored = progress else { return }
         let boundary = floorDivide(time, 21600) * 21600
         guard boundary > stored.movedThrough ?? Int64.min else { return }
         var next = stored
         next.movedThrough = boundary
-        _ = try await transaction("seal", from: stored, to: next) { connection in
+        _ = try await transaction("seal", from: stored, to: next, within: wait) { connection in
             try connection.execute(sql: StoreSQL.moveToSealed, arguments: [boundary])
             try connection.execute(sql: StoreSQL.recentDeleteBefore, arguments: [boundary])
         }
@@ -37,14 +37,14 @@ extension MetricsStore {
 
     /// Adds each finished UTC day to the fifteen-minute and hourly tiers, an hour after the day ends by store time, so
     /// minutes judged quiet late still count.
-    func downsampleIfDue(at time: Int64) async throws(StoreError) {
+    func downsampleIfDue(at time: Int64, within wait: WriterWait? = nil) async throws(StoreError) {
         guard var stored = progress, var day = try await firstDayToDownsample(stored) else { return }
         var days = 0
         while day + 86400 + 3600 <= time, days < Self.daysPerPull {
             let start = day
             var next = stored
             next.downsampledThrough = day + 86400
-            guard try await transaction("downsample", from: stored, to: next, { connection in
+            guard try await transaction("downsample", from: stored, to: next, within: wait, { connection in
                 try Self.downsample(day: start, in: connection)
             }) else { return }
             stored = next
@@ -99,7 +99,7 @@ extension MetricsStore {
     /// at a start cannot erase much at once. Minutes are measured from store time itself, so the minute table stays
     /// bounded whatever the clock does, and are never deleted before their day has been downsampled: what goes is
     /// detail the coarse tiers already hold.
-    func retainIfDue(at time: Int64) async throws(StoreError) {
+    func retainIfDue(at time: Int64, within wait: WriterWait? = nil) async throws(StoreError) {
         guard let stored = progress else { return }
         let today = floorDivide(time, 86400) * 86400
         guard today > stored.retainedOn ?? Int64.min else { return }
@@ -109,7 +109,7 @@ extension MetricsStore {
         next.retainedOn = today
         next.retentionReference = Double(reference)
         let retention = retention
-        guard try await transaction("retention", from: stored, to: next, { connection in
+        guard try await transaction("retention", from: stored, to: next, within: wait, { connection in
             if let downsampled = stored.downsampledThrough {
                 let cut = min(time - retention.minuteSeconds, downsampled)
                 try connection.execute(sql: StoreSQL.sealedDeleteBefore, arguments: [cut])
@@ -130,16 +130,18 @@ extension MetricsStore {
     }
 
     /// Does a job's work and saves how far the store got with it, in one transaction, and says whether it did. It does
-    /// nothing where the vitals were erased since `stored` was read, from which the work was worked out.
+    /// nothing where the vitals were erased since `stored` was read, from which the work was worked out. Where the
+    /// database's writer is not free within a wait, if one is given, that is a failure like another.
     func transaction(
         _ job: StaticString,
         from stored: StoreProgress,
         to next: StoreProgress,
+        within wait: WriterWait? = nil,
         _ work: @escaping @Sendable (Database) throws -> Void
     ) async throws(StoreError) -> Bool {
         guard !database.isClosed else { throw .closed }
         do {
-            let isDone = try await database.pool.write { [database, stepper, clock] connection in
+            let isDone = try await database.pool.write(within: wait) { [database, stepper, clock] connection in
                 guard try stored.isStored(connection) else { return false }
                 try work(connection)
                 try database.time.save(next, after: stored, by: stepper, reading: clock, in: connection)

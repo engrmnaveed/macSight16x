@@ -23,13 +23,14 @@ extension MetricsStore {
     func write(
         _ batch: PullBatch,
         from stored: StoreProgress,
-        to progress: StoreProgress
+        to progress: StoreProgress,
+        within wait: WriterWait?
     ) async throws(StoreError) -> Written? {
         guard !database.isClosed else { throw .closed }
         let known = seriesIDs
         let sealedBefore = progress.movedThrough ?? Int64.min
         do {
-            return try await database.pool.write { [database, stepper, clock] connection in
+            return try await database.pool.write(within: wait) { [database, stepper, clock] connection in
                 guard try stored.isStored(connection) else { return nil }
                 var resolver = SeriesResolver(known: known)
                 let recent = try connection.cachedStatement(sql: StoreSQL.recentReplace)

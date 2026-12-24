@@ -97,6 +97,8 @@ A quiet minute reads back as `.noReadDue`, and a coarse bucket whose every minut
 
 **The timer** waits until ten seconds after the next minute closes, at least half a minute, with five seconds of leeway so the system can join the wakeup to another one: at most one wakeup a minute.
 
+**A pull does not wait long for the database.** A clearing, the week's deletion or a rebuild of the files can have the writer for minutes (§15.8, §15.11). A pull of the loop waits ten seconds for it, all its transactions together (`MetricsStore.writerWait`), and is then given up for good: when its turn comes nothing is done, so it never writes beside what comes after it. It counts as one that failed. The sampler keeps an hour, so the next pull that has its turn takes every minute since. Only where the writer is held for longer than that does a `fellBehind` gap stay (above).
+
 **What else is done once a minute** hangs on the same timer (`run(reading:afterEachPull:)`): the app has the pipeline write what waits (§15.9), then its pages read, and then the jobs of the connections run (§15.10). The work begins when a pull is over, also one that failed, and the next pull waits for it. So none of it ever runs beside a pull. Nothing in the app gives it any work yet.
 
 ## 6. Jobs, the single writer and readers

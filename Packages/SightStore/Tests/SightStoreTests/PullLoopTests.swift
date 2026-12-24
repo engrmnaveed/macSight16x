@@ -24,7 +24,7 @@ struct PullLoopTests {
     private static func run(_ fixture: StoreFixture, turns: Int) async -> [String] {
         let events = Mutex<[String]>([])
         let loop = Task {
-            await fixture.store.run(reading: fixture.provider) {
+            await fixture.store.run(reading: fixture.provider, limitsOn: HandClock()) {
                 let time = try? await fixture.store.loadedProgress().clock.lastStoreTime
                 events.withLock { $0.append("work after \(time.map(Self.minute) ?? "nothing")") }
                 await Task.yield()
@@ -73,7 +73,7 @@ struct PullLoopTests {
         let store = MetricsStore(database: fixture.store.database, clock: QuittingClock(clock: fixture.clock))
         let events = Mutex<[String]>([])
         let loop = Task {
-            await store.run(reading: fixture.provider) {
+            await store.run(reading: fixture.provider, limitsOn: HandClock()) {
                 events.withLock { $0.append("work") }
             } waiting: { _ in
                 events.withLock { $0.append("wait") }
