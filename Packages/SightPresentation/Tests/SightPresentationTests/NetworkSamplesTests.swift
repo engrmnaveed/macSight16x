@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
+import SightCore
 import SightDemo
 import SightExplain
 @testable import SightPresentation
@@ -14,9 +16,17 @@ import Testing
 struct NetworkSamplesTests {
     /// The page of the sample day at 10:02 in the samples' own clock and numbers.
     private static func page(of network: DemoNetwork) async throws -> NetworkPage {
+        try await page(names: network.names) { network.inputs(after: $0, at: $1) }
+    }
+
+    /// The page of any source's day, in the same clock and numbers.
+    private static func page(
+        names: Coverage? = nil,
+        _ inputs: @escaping @Sendable (LedgerPosition?, Date) async -> LedgerInputs
+    ) async throws -> NetworkPage {
         let base = ActivityDemoTests.context
         let keeper = LedgerKeeper(
-            source: LedgerSource(names: network.names) { network.inputs(after: $0, at: $1) },
+            source: LedgerSource(names: names, inputs: inputs),
             context: SentenceContext(
                 reserved: base.reserved, suffixes: base.suffixes, formatter: FixedRendering.formatter
             )
@@ -68,9 +78,26 @@ struct NetworkSamplesTests {
         #expect(sample.fold == made.fold && sample.notListed == made.notListed && sample.closing == made.closing)
         // Whose processes it covers is the source's to say, which `NetworkSampledDayTests` holds.
         #expect(sample.covers == made.covers)
-        let (page, samples) = try (NetworkDay.programs(.list(made)), NetworkDay.programs(.list(sample)))
-        #expect(samples.thisMac == page.thisMac && samples.rows.count == page.rows.count)
-        for (sample, row) in zip(Self.numbered(samples.rows), Self.numbered(page.rows)) {
+        try Self.expect(NetworkDay.programs(.list(sample)), are: NetworkDay.programs(.list(made)))
+    }
+
+    /// The samples of the rows the sample day has none of are the card of a made-up day that has them.
+    @Test func `the samples of every kind of row are the card the app makes of a day that has them`() async throws {
+        let given = try LedgerInputs(
+            book: NetworkDay.book(), mark: 1, inputs: NetworkCrowdedDay.inputs(), coverage: .sampled
+        )
+        let made = try await NetworkDay.list(Self.page { given.read(through: $1) })
+        #expect(made.fold == NetworkSamples.crowdedFold && made.notListed == NetworkSamples.crowdedNotListed)
+        let programs = try NetworkDay.programs(.list(made))
+        try Self.expect(NetworkSamples.crowded, are: programs)
+        // An open row lists no more than this many, and the sample has one that would.
+        #expect(programs.rows.first?.lines.count == ProgramRow.placesOpened)
+    }
+
+    /// The whole values, whatever the words do not show.
+    private static func expect(_ samples: NetworkPrograms, are made: NetworkPrograms) throws {
+        #expect(samples.thisMac == made.thisMac && samples.rows.count == made.rows.count)
+        for (sample, row) in zip(numbered(samples.rows), numbered(made.rows)) {
             #expect(sample == row, "\(NetworkProgramsTests.cells(row))")
         }
     }

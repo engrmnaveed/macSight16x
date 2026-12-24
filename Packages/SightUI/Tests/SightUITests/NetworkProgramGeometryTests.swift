@@ -135,13 +135,10 @@ struct NetworkProgramGeometryTests {
 
     /// What is still not listed, and what is not kept, end an open row.
     @Test func `an open row ends with what it does not list`() throws {
-        let row = NetworkSamples.program(
-            "a", .other, "A program", title: "At least 120 addresses", addresses: (1 ... 5).map { "203.0.113.\($0)" },
-            moreWhenClosed: "118 more addresses", moreWhenOpened: "20 more addresses",
-            notes: ["2 connections went to places Sight doesn't keep."]
-        )
+        let row = NetworkSamples.crowded.rows[0]
+        #expect(row.lines.count == 100 && row.moreWhenOpened != nil && row.notes.count == 1)
         let (closed, open) = (Self.rects(one(row)), Self.rects(one(row), open: [row]))
-        for (rects, last) in [(closed, "address.1"), (open, "address.4")] {
+        for (rects, last) in [(closed, "address.1"), (open, "address.99")] {
             let more = try part(rects, "program.0.more")
             #expect(try abs(more.minY - part(rects, "program.0.\(last)").maxY - 2) <= 0.5)
             #expect(try abs(part(rects, "program.0.note.0").minY - more.maxY - 2) <= 0.5)
@@ -172,7 +169,7 @@ struct NetworkProgramGeometryTests {
 
     /// Beside the address in one line where both have room, and under it, 2 apart, where they have not.
     @Test func `what an address says of itself is beside it, or under one too long for that`() throws {
-        let row = NetworkProgramReferenceTests.local
+        let row = NetworkSamples.onPrivateNetwork
         for (width, height) in [(CGFloat(924), CGFloat(16)), (704, 16 + 2 + 14)] {
             let rects = Self.rects(one(row), width: width)
             let (short, long) = try (part(rects, "program.0.address.0"), part(rects, "program.0.address.1"))

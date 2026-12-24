@@ -32,12 +32,12 @@ struct NetworkProgramSpokenTests {
     }
 
     @Test func `what an address says of itself is read after it`() {
-        let row = NetworkProgramReferenceTests.local
+        let row = NetworkSamples.onPrivateNetwork
         #expect(row.lines.map(NetworkSpoken.place) == [
-            "192.168.1.20, On a private network", "fe80:0000:0000:0000:1c2a:33ff:fe44:5566, On a local network",
-            "198.51.100.10",
+            "192.168.1.20, On a private network", "fd12:3456:789a:1c2a:33ff:fe44:5566:7788, On a private network",
+            "198.51.100.11",
         ])
-        #expect(NetworkSpoken.program(row, isOpen: false).label == "Mail, Address 3 addresses, "
+        #expect(NetworkSpoken.program(row, isOpen: false).label == "Mail, Address At least 3 addresses, "
             + row.lines.map(NetworkSpoken.place).joined(separator: ", ") + ", Last seen Now")
     }
 
@@ -47,7 +47,7 @@ struct NetworkProgramSpokenTests {
         #expect(NetworkSpoken.thisMac(row) == SpokenElement(
             label: "This Mac only. Claude Code connected to a program on this Mac. Last seen 9:58\u{202F}AM."
         ))
-        #expect(try NetworkSpoken.thisMac(#require(NetworkProgramReferenceTests.kinds.thisMac)) == SpokenElement(
+        #expect(try NetworkSpoken.thisMac(#require(NetworkSamples.crowded.thisMac)) == SpokenElement(
             label: "This Mac only. Claude Code, Mail, and 3 more connected to a program on this Mac. Last seen Now."
         ))
     }
