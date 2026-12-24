@@ -79,7 +79,7 @@ Each of the two is a built app or an `unsigned-files.txt`. Every file gets one o
 
 The last line of a list, `# To compare:`, is one SHA-256 over everything that is compared. When two builds have one and the same such line, no file is different, so two people can compare by that line alone. When the lines differ, the lists say which file it is. The line also names the version of the tool that judged `Assets.car`. Two lines with two versions differ for that alone and say nothing: compare the lists.
 
-**GitHub's build, to compare with.** When a tag that begins with a v is pushed, the workflow "Build to compare with" (`.github/workflows/build-to-compare.yml`) has one of GitHub's machines build the app by the same command, `Scripts/make-release --unsigned`. It does so too when `main` gets a change to the script, to what the script runs, or to `project.yml`, and a maintainer can start it by hand. The page of such a run shows the facts of the build and the list. For download there is `to-compare`, kept for 90 days:
+**GitHub's build, to compare with.** When a tag that begins with a v is pushed, the workflow "Build to compare with" (`.github/workflows/build-to-compare.yml`) has one of GitHub's machines build the app by the same command, `Scripts/make-release --unsigned`. It does so too when `main` gets a change to `Scripts/make-release`, to one of three scripts that it runs (`check-app-packages`, `check-release-app`, `compare-builds`), to `project.yml`, or to the workflow itself. And a maintainer can start it by hand. The page of such a run shows the facts of the build and the list. For download there is `to-compare`, kept for 90 days:
 
 - `unsigned-files.txt`, the list, and `facts.txt`, with the tag, the commit and the versions of the tools;
 - `catalogs/`, with each `Assets.car` at the path it has in the app, for the case below that only one Mac can decide.
@@ -91,6 +91,10 @@ python3 -I Scripts/compare-builds .build/releases/unsigned-v1.0.0/unsigned-files
 ```
 
 GitHub runs the workflow as the tag's commit has it, so that file is a part of what you rely on. No version's tag has been built there yet.
+
+**Before a version's tag is pushed,** whoever releases does this:
+
+1. Start the workflow by hand on `main`, while the version's commit is the newest there, and wait until that run has gone through. Changes that start no run by themselves can make a build fail too: one to `App/Info.plist`, to a package's pin, or to `Scripts/check-update-key.swift`, which the script runs for a tag (it comes with the updates, M6-02). This run builds the commit alone. What the script asks of a tag only (§1) is tried first by the version's candidate, if it has one.
 
 **The named parts.** Two builds of one commit are never equal in every file. Four parts are left out of the second SHA-256 that the list gives each file, and no other. The first three come out otherwise each time, even on one Mac, and the fourth when the two Macs have different builds of macOS:
 

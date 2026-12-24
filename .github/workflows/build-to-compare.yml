@@ -4,9 +4,10 @@
 # (Scripts/make-release --unsigned). So anybody can hold the files of a version, or of a build of their own, to what a
 # machine made that the project does not own (docs/engineering/releasing.md §2).
 #
-# It runs when a tag that begins with a v is pushed. It also runs when main gets a change to the script, to what the
-# script runs, to project.yml or to this file, so that a fault shows before a version is tagged. A maintainer can start
-# it by hand, for a tag too. No pull request starts it.
+# It runs when a tag that begins with a v is pushed. It also runs when main gets a change to one of the files named below,
+# so that most faults show before a version is tagged. A change to another file can make a build fail too, so a maintainer
+# starts it by hand on a version's commit before the tag is pushed. It can be started by hand for a tag as well. No pull
+# request starts it.
 #
 # It signs nothing and has no secret, and its token can only read.
 #
