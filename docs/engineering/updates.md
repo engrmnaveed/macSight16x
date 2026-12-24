@@ -98,7 +98,7 @@ Seven settings in `project.yml` hold it:
 
 `App/Info.plist` takes the last two as `SUFeedURL` and `SUPublicEDKey`. On December 24, 2026 this was tried with made-up values in both places: a plain build held neither, and a build with the switch held both.
 
-**The command line decides, and one other thing with it.** Xcode lets the settings file that the environment variable `XCODE_XCCONFIG_FILE` names go before the project's settings, as it does the command line. Nothing in `project.yml` can shut that out. So whoever sets that variable to a file with the switch in it asks for a release's settings on purpose, and the script that makes a release is to unset it. `--built` (§3.3) finds an app that came of it.
+**The command line decides, and one other thing with it.** Xcode lets the settings file that the environment variable `XCODE_XCCONFIG_FILE` names go before the project's settings, as it does the command line. Nothing in `project.yml` can shut that out. So whoever sets that variable to a file with the switch in it asks for a release's settings on purpose, and the script that makes a release is to unset it. `--built` (§3.3) finds an app that came of it. **Whatever else might set the switch, the finished app has the last word: the script that makes a release is to run `--release` on the very app that it publishes.**
 
 The address stands in `project.yml` and nowhere else. It is written `https://<host name>/<number>/appcast.xml`; the number lets a later release ask for another list while older ones go on asking for theirs.
 
@@ -133,11 +133,15 @@ They are in `App/Info.plist`, the same in every build.
 
 **It asks what a build gets, and does not trust what a file seems to say.** A setting can reach a build in more ways than a search for its name would find: a file that `project.yml` includes, a template, a target's own settings file, a name written with an escaped letter. So the check has XcodeGen generate the project in a temporary folder, looks at every configuration of the project and of each target there, and then asks Xcode for the settings it reads. For that it sets each of the seven in the environment, the switch turned on, and gives both places a made-up value. Without the switch on the command line, no target may get either. It builds nothing, and fetches no package.
 
+**A build of the project runs nothing of its own.** Xcode gives a script phase of a target, and an action before or after one of a scheme's, every setting in its environment, so a script there can take the address and the key without naming either and write them into the app. The project has none, and the check refuses one, whatever it says; a build rule, another build tool and a package's plugin too. It also refuses every other part of the generated project, the schemes among them, that names one of the seven settings. If the project ever needs a script, the check needs a rule for that one first.
+
+**No text of the project comes from the environment.** XcodeGen puts the value of an environment variable where `project.yml` says `${NAME}`, also where the name of a setting stands. The check, `Scripts/build-app` and `Scripts/check` ask it not to (`--no-env`), and the check refuses such a text, for whoever generates the project by hand.
+
 **Every other file is searched by its bytes**, whatever its kind and encoding, for the names of the seven settings: each file that git keeps or would keep. Only the ones that the script lists may hold them, and documents (`.md`), from which no build takes a setting. A file that cannot be read, or a link out of the repository, is a failure and not a file left out.
 
 **A key with one wrong letter** is mostly still a sound key, and no look at the key alone finds it. An app released with it could never be updated by the right one. So the maintainer signs `Config/Updates/key-check.txt` once with the update key, and the signature stands beside it as `key-check.signature`. The check refuses a key that did not make that signature.
 
-**What it cannot tell** is whether the address and the key are the maintainer's. A change that fills or replaces both, with a signature that fits, passes. The maintainer has to see such a change before merging it; GitHub does not ask for that look today (§2.1). Nor does it see a script that puts the name of the switch together from parts. An app built by one is for `--built` to find.
+**What it cannot tell** is whether the address and the key are the maintainer's. A change that fills or replaces both, with a signature that fits, passes. The maintainer has to see such a change before merging it; GitHub does not ask for that look today (§2.1). Nor does it see a script of the repository that puts the name of the switch together from parts, or one that writes an address and a key into a finished app and names no setting. `--built` finds an app that one of them made, if it is the app that is looked at.
 
 ### 3.4 A trial of how the key is kept
 

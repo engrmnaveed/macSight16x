@@ -83,7 +83,8 @@ if ! xcodebuild -version >/dev/null 2>&1; then
     exit 1
 fi
 
-xcodegen generate --quiet
+# With --no-env, as Scripts/check-update-key.swift looks at it: no variable of the environment is put into the project.
+xcodegen generate --quiet --no-env
 
 settings_text=$("$root/Scripts/build-settings")
 settings=()

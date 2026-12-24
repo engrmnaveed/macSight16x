@@ -190,6 +190,8 @@ def main():
     case("without --signed, no signing is asked for and the app's path is the last line", ["build"], 0,
          local_file=None, calls_have=["xcodebuild -quiet"], calls_lack=["SIGHT_SIGN", "-showBuildSettings"],
          stdout_has=["Stand In.app\n"])
+    case("the project is generated with nothing from the environment put into it", ["build"], 0,
+         calls_have=["xcodegen generate --quiet --no-env"])
     case("without --signed, a local file changes nothing", ["build"], 0, calls_lack=["SIGHT_SIGN"])
     case("without --signed, the build is for this Mac, in the default folder", [], 0,
          calls_have=["xcodebuild -quiet", "-destination platform=macOS,arch=arm64"], calls_lack=["generic", "ARCHS"],

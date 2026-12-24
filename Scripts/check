@@ -54,7 +54,7 @@
 #                       the update library), and the tests of Scripts/try-update-keychain with a made-up Mac
 #                       (Scripts/test-try-update-keychain; the script itself runs on GitHub's machine only, by hand)
 #  13. design tokens    Scripts/gen-tokens --check, and Scripts/gen-icon --check: the app's icon is what the tokens give
-#  14. generate         xcodegen generate
+#  14. generate         xcodegen generate --no-env
 #  15. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
 #  16. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
 #                       no profile, as a fresh clone builds it, and that it names an icon and carries it; the tests of
@@ -303,7 +303,8 @@ Scripts/gen-tokens --check || fail "design tokens: run 'Scripts/gen-tokens' to r
 Scripts/gen-icon --check || fail "design tokens: run 'Scripts/gen-icon' to draw the app's icon again"
 
 step "Generate the Xcode project"
-if xcodegen generate --quiet; then
+# With --no-env, as Scripts/check-update-key.swift looks at it: no variable of the environment is put into the project.
+if xcodegen generate --quiet --no-env; then
     echo "Generated Sight.xcodeproj."
 
     step "Build the app (Debug, no warnings)"
