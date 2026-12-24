@@ -367,10 +367,15 @@ def the_real_icon(equal, says):
     answers_with("the one byte with the other of its two values", one,
                  set_byte(other, entry.start(1), 0xDC + 0xF5 - entry[1][0]), 0, equal, *says)
     more, layout = "different: Assets.car (more than", "different: Assets.car (not laid out as this script expects"
+    # The three small pictures lie packed in one block. Beside the name of each stands only where it lies in there.
+    packed = other.index(b"ZZZZPackedAsset-")
+    bits = [("the block that holds the pictures of 16, 32 and 64", packed + 600)]
     for size in SIZES:
         field = other.index("AppIcon{0}x{0}_".format(size).encode())
-        answers_with("a bit in the picture of {}".format(size), one, set_byte(other, field + 600, other[field + 600] ^ 1), 1,
-                     more)
+        bits.append(("where the picture of {} lies in that block".format(size), field + 250) if size < 128 else
+                    ("the picture of {}".format(size), field + 600))
+    for where, at in bits:
+        answers_with("a bit of " + where, one, set_byte(other, at, other[at] ^ 1), 1, more)
     for what, changed in (
             ("another size in a picture's name", other.replace(b"AppIcon16x16_", b"AppIcon17x17_")),
             ("another look in a picture's name", other.replace(b"AppIcon16x16_NSAppearanceNameSystem_",
@@ -407,6 +412,7 @@ def main():
     case("another build of macOS", macos, SETTINGS, put(SETTINGS, settings("26A434")))
     says = ("is not equal byte for byte. Not compared:", "in the names of seven pictures", "at most 413 characters",
             "one byte, which has one of two values and of which Apple's assetutil reports nothing",
+            "to its rendered pictures or to its layered forms, which are both there and both compared",
             "the order in which the appearances' names were written",
             "Everything assetutil lists of the two without those parts is equal, and so is every other byte.")
     its = {"first": put(CATALOG, icons()), "path": CATALOG}
