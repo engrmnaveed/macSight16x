@@ -170,11 +170,12 @@ struct StoreFilesTests {
             .filter { $0.hasSuffix(".swift") }
         #expect(sources.count > 50)
         // With no word boundary: Swift sees none after the point in "manager.removeItem".
-        let deleting = /removeItem|trashItem|replaceItem|unlink|rmdir/
-        let found = try sources.filter { source in
-            try String(contentsOf: folder.appending(path: source), encoding: .utf8).contains(deleting)
+        let deleting = /removeItem|trashItem|replaceItem|unlink|rmdir|removefile/
+        let found = try sources.reduce(into: [String: Int]()) { found, source in
+            let text = try String(contentsOf: folder.appending(path: source), encoding: .utf8)
+            found[source] = text.matches(of: deleting).count
         }
-        // The database's own is the copy that a check makes and takes away again.
-        #expect(Set(found) == ["HeldFolder.swift", "SightDatabase.swift", "StoreFiles.swift"])
+        // The database's own two are the check's: a copy that is left from before, and the one that it made.
+        #expect(found.filter { $0.value > 0 } == ["HeldFolder.swift": 2, "SightDatabase.swift": 2])
     }
 }
