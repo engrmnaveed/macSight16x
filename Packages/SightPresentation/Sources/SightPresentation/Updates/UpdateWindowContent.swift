@@ -116,7 +116,7 @@ public extension UpdateModel {
         switch fault {
         case .noAnswer, .listNotSigned:
             actions = [.tryAgain, .close]
-            last = answer.map { UpdateText.lastChecked($0.date, now: now, formatter: formatter) }
+            last = whatIsKnown(now: now, formatter: formatter)
         case .downloadFailed, .downloadNotSigned:
             actions = [.tryAgain, .close]
         case .installFailed:
@@ -127,6 +127,15 @@ public extension UpdateModel {
         return UpdateWindowContent(
             headline: UpdateText.fault(fault, release: release, running: setup.running), detail: last, actions: actions
         )
+    }
+
+    /// What stays true when a check failed: the newer version that an earlier one found, as the row in Settings goes on
+    /// saying, and when the last answer came. `nil` before any answer.
+    private func whatIsKnown(now: Date, formatter: SightFormatter) -> String? {
+        guard let answer else { return nil }
+        let last = UpdateText.lastChecked(answer.date, now: now, formatter: formatter)
+        guard let newer else { return last }
+        return "\(UpdateText.isAvailable(newer, over: setup.running)) \(last)"
     }
 
     // MARK: - Amounts
