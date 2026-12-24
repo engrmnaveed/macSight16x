@@ -19,9 +19,9 @@ enum ConnectionPhrase: WordsKey {
     /// "an address Sight can't name yet (198.51.100.10)": an address where names are not covered at all. Proposal
     /// (plan part 5).
     case addressNotNamedYet
-    /// "a device on your network (169.254.7.12)": a link-local address (`LocalNetwork.linkLocal`), which no router
-    /// passes on. Proposal, in the words the guide's §3 has for exposure ("any device on your network").
-    case deviceOnYourNetwork
+    /// "an address on a local network (169.254.7.12)": a link-local address (`LocalNetwork.linkLocal`). Proposal. It
+    /// never says "a device" or "your": the address may be this Mac's own, or a virtual machine's on it.
+    case addressOnLocalNetwork
     /// "an address on a private network (192.168.1.20)": a private address (`LocalNetwork.privateUse`). Proposal. It
     /// never says "your", "home" or "nearby": the network may be a VPN's, or a virtual machine's on this Mac.
     case addressOnPrivateNetwork
@@ -59,10 +59,10 @@ enum ConnectionPhrase: WordsKey {
                 "an address Sight can't name yet (\(first))",
                 comment: "Where a connection went, when names are not available at all. The argument is the address."
             )
-        case .deviceOnYourNetwork:
+        case .addressOnLocalNetwork:
             LocalizedStringResource(
-                "a device on your network (\(first))",
-                comment: "Where a connection went: a device on the network this Mac is on. The argument is its address."
+                "an address on a local network (\(first))",
+                comment: "Where a connection went: a link-local address, maybe this Mac's. The argument is the address."
             )
         case .addressOnPrivateNetwork:
             LocalizedStringResource(

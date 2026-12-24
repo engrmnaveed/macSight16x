@@ -7,8 +7,8 @@ import SightNet
 import Testing
 
 /// An address with no name that is of a local network says so in a sentence, and says no more than the address does:
-/// a link-local one is a device on the person's network, a private one is only on a private network, which may be a
-/// VPN's or a virtual machine's, and any other reads as before.
+/// a link-local one is on a local network, a private one on a private network, and neither says whose, or that it is
+/// another device's, since it may be this Mac's or a virtual machine's on it. Any other reads as before.
 struct LocalAddressPhraseTests {
     /// An address, and where a sentence says it is.
     struct Case: Sendable, CustomTestStringConvertible {
@@ -21,11 +21,13 @@ struct LocalAddressPhraseTests {
     }
 
     static let local: [Case] = [
-        Case(address: .ipv4(169, 254, 7, 12), phrase: "a device on your network (169.254.7.12)"),
+        Case(address: .ipv4(169, 254, 7, 12), phrase: "an address on a local network (169.254.7.12)"),
         Case(
             address: .ipv6(high: 0xFE80_0000_0000_0000, low: 0x12),
-            phrase: "a device on your network (fe80::12)"
+            phrase: "an address on a local network (fe80::12)"
         ),
+        // The one this Mac's own loopback interface holds, which the address alone does not tell apart.
+        Case(address: .ipv6(high: 0xFE80_0000_0000_0000, low: 1), phrase: "an address on a local network (fe80::1)"),
         Case(address: .ipv4(10, 0, 0, 7), phrase: "an address on a private network (10.0.0.7)"),
         Case(address: .ipv4(172, 16, 0, 7), phrase: "an address on a private network (172.16.0.7)"),
         Case(address: .ipv4(192, 168, 1, 20), phrase: "an address on a private network (192.168.1.20)"),
@@ -109,14 +111,14 @@ struct LocalAddressPhraseTests {
         #expect(Words.text(burst) == "sync-helper, in another account on this Mac, talked to 169.254.7.12.")
     }
 
-    /// The address says which kind of network it is of and nothing else: not whose, how near or how safe.
+    /// The address says which kind of network it is of and nothing else: not whose, not that another device holds it,
+    /// and not how near or how safe it is.
     @Test func `the words claim no more than the address says`() {
-        for key in [ConnectionPhrase.deviceOnYourNetwork, .addressOnPrivateNetwork] {
+        for key in [ConnectionPhrase.addressOnLocalNetwork, .addressOnPrivateNetwork] {
             let words = key.text("192.168.1.20").lowercased()
-            for claim in ["safe", "trust", "secure", "home", "nearby", "local", "known", "recogni"] {
+            for claim in ["your", "device", "safe", "trust", "secure", "home", "nearby", "known", "recogni"] {
                 #expect(!words.contains(claim), "\(claim)")
             }
         }
-        #expect(!ConnectionPhrase.addressOnPrivateNetwork.text("192.168.1.20").contains("your"))
     }
 }
