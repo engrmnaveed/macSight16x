@@ -38,9 +38,13 @@ enum UpdatePreferences {
         }
     }
 
-    /// The person's choice as it was kept, or `nil` where there is none.
+    /// The person's choice as it was kept, or `nil` where there is none. It is read as the library reads it. A text is
+    /// what `defaults write` and an argument at the start of the app leave, and is a yes where Foundation says so.
     static func isOn(_ value: SettingValue?) -> Bool? {
-        guard case let .number(number) = value else { return nil }
-        return number != 0
+        switch value {
+        case let .number(number): number != 0
+        case let .text(text): (text as NSString).boolValue
+        case .texts, nil: nil
+        }
     }
 }
