@@ -37,6 +37,12 @@ struct SightProductTests {
         #expect(policy.contains("<\(SightProduct.repository)/security/"))
     }
 
+    @Test func `new versions are downloaded from the same repository`() throws {
+        let page = try #require(URL(string: SightProduct.downloadPage))
+        #expect(page.absoluteString.hasPrefix(SightProduct.repository + "/"))
+        #expect(page.pathComponents.suffix(2) == ["releases", "latest"])
+    }
+
     /// This file is `Packages/SightCore/Tests/SightCoreTests/SightProductTests.swift`,
     /// so dropping five path components leaves the repository root.
     private static let root: URL = {

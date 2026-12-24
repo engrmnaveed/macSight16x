@@ -50,22 +50,35 @@ public extension UpdateModel {
         setup.mayAsk
     }
 
-    /// The updates row in Settings (E1). It is always there, and says why when this copy cannot be updated.
+    /// What the row of the version that runs says in Settings (E1), under its name (`UpdateText.versionTitle`). It is
+    /// always there, and says why when this copy cannot be updated.
+    ///
+    /// "Check now" stays as it is while a check is under way, and a press asks nothing twice: a button that is disabled
+    /// loses the keyboard's focus and does not get it back.
     func settingsRow(now: Date, formatter: SightFormatter) -> UpdateLine {
-        let version = UpdateText.version(setup.running)
-        func line(_ text: String, _ action: UpdateAction?, isEnabled: Bool = true) -> UpdateLine {
-            UpdateLine(text: "\(version) \(text)", action: action, isEnabled: isEnabled && takesPresses)
+        let text = if let limit = shownLimit {
+            UpdateText.limit(limit)
+        } else if let newer {
+            news(of: newer)
+        } else if isChecking {
+            UpdateText.checking
+        } else {
+            lastAnswer(now: now, formatter: formatter)
         }
-        if let limit = setup.limit, setup.launch != .demo {
-            return line(UpdateText.limit(limit), nil)
-        }
-        if let newer {
-            return line(news(of: newer), updateFault == .accountMayNotReplace ? .openDownloadPage : .update)
-        }
-        if isChecking {
-            return line(UpdateText.checking, .checkNow, isEnabled: false)
-        }
-        return line(lastAnswer(now: now, formatter: formatter), .checkNow)
+        let action = settingsAction
+        return UpdateLine(text: text, action: action, isEnabled: action != nil && takesPresses)
+    }
+
+    /// What the button of that row does, or `nil` where the row has none.
+    internal var settingsAction: UpdateAction? {
+        guard shownLimit == nil else { return nil }
+        guard newer != nil else { return .checkNow }
+        return updateFault == .accountMayNotReplace ? .openDownloadPage : .update
+    }
+
+    /// Why this copy cannot be updated from inside, where the row says so. Demo mode shows a sample in its place.
+    private var shownLimit: UpdateLimit? {
+        setup.launch == .demo ? nil : setup.limit
     }
 
     /// The line in the menu of the menu bar item and in the app's own menu, or `nil` while there is none. Pressing it

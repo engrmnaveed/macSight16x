@@ -32,6 +32,31 @@ struct UpdateOfferTests {
         }
     }
 
+    /// The window says that it drew an offer when the model asks for it, and makes the page again as the button begins
+    /// to be taken. With the one missing the button would never work, and with the other not before the next minute.
+    @Test func `the window hears of an offer that it has to say was drawn, and of when to draw again`() {
+        let checking = Fixture.run([.launched, .pressedUpdate]).model
+        // The window came to the front with "Checking…" in it. That was no offer yet.
+        let found = Fixture.run([.sawOffer, .found(Fixture.offer, date: Fixture.now)], in: checking).model
+        let shown = Fixture.run([.sawOffer], in: found).model
+        let agreed = Fixture.run([.readOffer, .agreed(mayReplace: true)], in: found).model
+        let closed = Fixture.run([.closedWindow], in: found).model
+        #expect([checking, found, shown, agreed, closed].map(\.isOfferNew) == [false, true, false, false, false])
+        #expect([checking, found, agreed, closed].map(\.armsAt) == [nil, nil, nil, nil])
+        #expect(shown.armsAt == Fixture.now.addingTimeInterval(UpdateModel.armsAfter))
+        // The page of that moment is another one, and it is the first that is.
+        for (wait, isArmed) in [(0.49, false), (0.5, true)] {
+            let time = Fixture.now.addingTimeInterval(wait)
+            #expect(shown.windowContent(now: time, formatter: Fixture.formatter)?.isArmed == isArmed, "\(wait) s")
+        }
+    }
+
+    /// A daily check finds a newer version while the window is closed: nobody has to be shown anything.
+    @Test func `an offer that no window shows is not waited for`() {
+        let model = Fixture.run([.launched, .began, .found(Fixture.offer, date: Fixture.now)]).model
+        #expect(!model.isOfferNew && model.armsAt == nil)
+    }
+
     /// A window behind others, or in the Dock, has drawn the offer and shown it to nobody.
     @Test func `a window that comes to the front has its offer read again`() {
         let offered: [UpdateModel.Event] = [

@@ -124,7 +124,7 @@ struct UpdateModelTests {
 
     @Test func `pressing Check now answers in its row and opens nothing`() {
         let pressed = Fixture.run([.launched, .pressedCheckNow, .found(Fixture.offer, date: Fixture.now)])
-        #expect(pressed.steps == [.start, .check, .keep(Self.found), .putOff])
+        #expect(pressed.steps == [.start, .check, .keep(Self.found), .putOff, .sayAnswer])
         #expect(pressed.model.window == nil)
     }
 

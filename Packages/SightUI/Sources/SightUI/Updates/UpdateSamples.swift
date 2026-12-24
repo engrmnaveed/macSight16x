@@ -96,6 +96,46 @@
         /// The line at the foot of Glance.
         static let glance = GlanceUpdate(text: "Version 1.0.1 is available.", button: "Update…")
 
+        // MARK: The card in Settings
+
+        /// The card as the frame draws it (E1).
+        static let settings = settingsCard(line: "Up to date. Last checked today at 09:02.", button: "Check now")
+
+        /// The same in demo mode, where nothing of it can be used.
+        static let settingsInDemoMode = settingsCard(
+            line: "Up to date. Last checked today at 09:02.", button: "Check now", canBeUsed: false
+        )
+
+        static let settingsWithNewer = settingsCard(line: "Version 1.0.1 is available.", button: "Update…")
+
+        /// The longest line the version's row has.
+        static let settingsNotSigned = settingsCard(
+            line: """
+            Version 1.0.1 is available. The list of versions didn't carry Sight's signature, so it wasn't used.
+            """,
+            button: "Update…"
+        )
+
+        static let settingsFromSource = UpdateSettings(
+            automatic: nil, version: "Version 1.0.0",
+            line: "This copy was built from source. It doesn't check for updates.", button: nil
+        )
+
+        private static func settingsCard(line: String, button: String, canBeUsed: Bool = true) -> UpdateSettings {
+            UpdateSettings(
+                automatic: UpdateSettings.Switch(
+                    label: "Check for updates automatically",
+                    line: """
+                    Once a day. A check says which version of Sight you have, and nothing else about this Mac. The \
+                    server also sees your internet address, as any server does.
+                    """,
+                    isOn: true, canChange: canBeUsed
+                ),
+                version: "Version 1.0.0", line: line,
+                button: UpdateSettings.Button(title: button, isEnabled: canBeUsed)
+            )
+        }
+
         /// Each by a name for the tests.
         static let all: [(name: String, page: Page)] = [
             ("checking", checking), ("offered", offered), ("downloading", downloading), ("unpacking", unpacking),

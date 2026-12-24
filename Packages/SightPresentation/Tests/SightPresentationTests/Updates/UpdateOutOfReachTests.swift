@@ -35,7 +35,7 @@ struct UpdateOutOfReachTests {
         ])
         #expect(same.model.answer == UpdateAnswer(date: Fixture.now, newest: Fixture.running))
         let has = Fixture.model(Fixture.setup(running: Fixture.next), answer: Fixture.outOfReach())
-        #expect(row(has) == "Version 1.0.1. Up to date. Last checked today at 10:02.")
+        #expect(row(has) == "Up to date. Last checked today at 10:02.")
     }
 
     /// The person updated macOS since, or another release came out that runs here.
@@ -98,7 +98,7 @@ struct UpdateOutOfReachTests {
         )
         let setup = Fixture.setup(running: later.running, macOS: Fixture.system(later.macOS))
         let model = Fixture.model(setup, answer: answer)
-        let words = [UpdateText.version(later.running), later.said, "Last checked today at 10:02."]
+        let words = [later.said, "Last checked today at 10:02."]
         #expect(row(model) == words.compactMap(\.self).joined(separator: " "))
         #expect(model.newer == nil)
         #expect(model.menuLine?.text == "Check for updates…")
@@ -111,13 +111,13 @@ struct UpdateOutOfReachTests {
         let offer = UpdateOffer(release: Fixture.next, notes: Fixture.notes, beyond: Fixture.later)
         let before = Fixture.run([.launched, .pressedUpdate, .found(offer, date: Fixture.now)])
         #expect(before.model.newer == Fixture.next)
-        #expect(row(before.model) == "Version 1.0.0. Version 1.0.1 is available.")
+        #expect(row(before.model) == "Version 1.0.1 is available.")
         let after = Fixture.model(Fixture.setup(running: Fixture.next), answer: before.model.answer)
-        #expect(row(after) == "Version 1.0.1. Last checked today at 10:02.")
+        #expect(row(after) == "Last checked today at 10:02.")
         #expect(after.newer == nil)
         // With nothing newer still in the list it is, as before.
         let plain = Fixture.run([.launched, .began, .found(Fixture.offer, date: Fixture.now)]).model
         #expect(row(Fixture.model(Fixture.setup(running: Fixture.next), answer: plain.answer))
-            == "Version 1.0.1. Up to date. Last checked today at 10:02.")
+            == "Up to date. Last checked today at 10:02.")
     }
 }

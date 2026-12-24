@@ -88,5 +88,8 @@ public extension UpdateModel {
         case closeWindow
         /// Open the page that new versions are downloaded from.
         case openDownloadPage
+        /// Have VoiceOver say what the row in Settings says now: the person asked there, and nothing moves the focus to
+        /// the answer. It is the last step of the answer, and is never given for a check that the window shows.
+        case sayAnswer
     }
 }

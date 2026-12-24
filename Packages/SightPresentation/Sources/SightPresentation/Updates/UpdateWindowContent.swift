@@ -50,6 +50,19 @@ public extension UpdateModel {
         return shown < 0 || shown >= Self.armsAfter
     }
 
+    /// Whether the window has an offer that nobody said was drawn yet (`AppUpdates.showedOffer()`).
+    var isOfferNew: Bool {
+        guard case .offered = session, window == .live else { return false }
+        return offerShownAt == nil
+    }
+
+    /// When the page has to be made again although the model stands still: as "Update and reopen" begins to be taken.
+    /// There is no such moment without an offer that was drawn.
+    var armsAt: Date? {
+        guard case .offered = session, window == .live else { return nil }
+        return offerShownAt?.addingTimeInterval(Self.armsAfter)
+    }
+
     /// What the update window shows, or `nil` while it is closed.
     func windowContent(now: Date, formatter: SightFormatter) -> UpdateWindowContent? {
         switch window {

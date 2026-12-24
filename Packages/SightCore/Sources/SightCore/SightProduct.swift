@@ -21,4 +21,7 @@ public enum SightProduct {
 
     /// The address of the public repository, for the links to the source.
     public static let repository = "https://github.com/engrmnaveed/macSight16x"
+
+    /// The page of the newest release, which the disk image is downloaded from.
+    public static let downloadPage = repository + "/releases/latest"
 }

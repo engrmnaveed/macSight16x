@@ -81,6 +81,10 @@ public struct UpdateModel: Sendable, Hashable {
     /// Whether the person asked for a check that waits until the updater is done with the last one.
     private(set) var isWaiting = false
 
+    /// Whether the person pressed "Check now" and the answer is to be said, since nothing in Settings moves the focus
+    /// to it. A window that is asked for meanwhile says it instead.
+    private(set) var isAskedInSettings = false
+
     /// Makes the model of a run of the app. `isTold` is whether the first run was left in an earlier run, or counts as
     /// left; `answer` is what an earlier run kept.
     public init(setup: UpdateSetup, isTold: Bool, isAutomatic: Bool, answer: UpdateAnswer?) {
@@ -106,7 +110,8 @@ public struct UpdateModel: Sendable, Hashable {
         case .resumed:
             return resumed()
         case let .updater(report):
-            return handle(report)
+            let wasChecking = session == .checking
+            return handle(report) + (wasChecking && session != .checking ? sayAnswer() : [])
         case .pressedCheckNow, .pressedUpdate, .showedOffer, .agreed, .closedWindow, .pressedDownloadPage:
             return isStopped ? [] : pressed(event)
         }
@@ -115,9 +120,12 @@ public struct UpdateModel: Sendable, Hashable {
     private mutating func pressed(_ event: Event) -> [Step] {
         switch event {
         case .pressedCheckNow:
-            return start() + ask()
+            let steps = start() + ask()
+            isAskedInSettings = session == .checking || isWaiting
+            return steps
         case .pressedUpdate:
             window = .live
+            isAskedInSettings = false
             return start() + [.showWindow] + ask()
         case let .showedOffer(date):
             offerShownAt = date
@@ -191,6 +199,13 @@ public struct UpdateModel: Sendable, Hashable {
         case .checking, .offered, .working:
             return []
         }
+    }
+
+    /// The check has ended. Has its answer said, once, where the person waits for it in Settings.
+    private mutating func sayAnswer() -> [Step] {
+        guard isAskedInSettings else { return [] }
+        isAskedInSettings = false
+        return [.sayAnswer]
     }
 
     // MARK: - The updater's answers
@@ -282,7 +297,8 @@ public struct UpdateModel: Sendable, Hashable {
     private mutating func closedWindow() -> [Step] {
         guard let shown = window else { return [] }
         window = nil
-        isWaiting = false
+        // A question of the window's own is not asked any more. One from Settings is.
+        isWaiting = isWaiting && isAskedInSettings
         guard shown == .live else { return [.closeWindow] }
         switch session {
         case let .offered(offer):
@@ -318,6 +334,7 @@ private extension UpdateModel {
         guard !isStopped, uninstallStage != .beingInstalled else { return [] }
         isStopped = true
         isWaiting = false
+        isAskedInSettings = false
         let closing: [Step] = window == nil ? [] : [.closeWindow]
         window = nil
         switch session {

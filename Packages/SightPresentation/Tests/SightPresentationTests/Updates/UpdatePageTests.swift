@@ -101,6 +101,33 @@ struct UpdatePageTests {
         #expect(page([.launched]) == nil)
     }
 
+    // MARK: - Settings
+
+    private func card(_ model: UpdateModel) -> UpdateSettings {
+        model.updateSettings(now: Fixture.now, formatter: Fixture.formatter)
+    }
+
+    /// The day the frame draws: a check an hour ago that found nothing newer.
+    @Test func `the samples of the card in Settings are what it draws`() {
+        let upToDate = UpdateAnswer(date: Fixture.now.addingTimeInterval(-3600), newest: Fixture.running)
+        #expect(card(Fixture.model(answer: upToDate)) == UpdateSamples.settings)
+        #expect(card(Fixture.model(Fixture.setup(.demo), answer: upToDate)) == UpdateSamples.settingsInDemoMode)
+        #expect(card(Fixture.model(answer: UpdateAnswer(date: Fixture.yesterday, newest: Fixture.next)))
+            == UpdateSamples.settingsWithNewer)
+        let failed = Fixture.run(
+            [.launched, .began, .failed(.listNotSigned), .ended],
+            in: Fixture.model(answer: UpdateAnswer(date: Fixture.yesterday, newest: Fixture.next))
+        )
+        #expect(card(failed.model) == UpdateSamples.settingsNotSigned)
+        #expect(card(Fixture.model(Fixture.setup(hasAddress: false))) == UpdateSamples.settingsFromSource)
+    }
+
+    @Test func `the switch stands as it was turned`() {
+        for isAutomatic in [true, false] {
+            #expect(card(Fixture.model(isAutomatic: isAutomatic)).automatic?.isOn == isAutomatic)
+        }
+    }
+
     // MARK: - Glance
 
     @Test func `the sample of Glance's line is what Glance draws`() {

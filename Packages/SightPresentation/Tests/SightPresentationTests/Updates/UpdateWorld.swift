@@ -46,6 +46,10 @@ struct UpdateWorld: Hashable {
     /// Whether the person agreed to the release that the updater is at, and did not stop it since.
     private(set) var hasAgreed = false
 
+    /// Whether the person pressed "Check now" in Settings and waits there for the answer: they asked for no window
+    /// since, and nothing ended the check for an uninstall.
+    private(set) var isOwedAnAnswer = false
+
     /// Whether the updater has to run once updates go on again: it was let go for the uninstall, or the person did
     /// something meanwhile that starts it.
     private var isOwedAStart = false
@@ -150,8 +154,11 @@ struct UpdateWorld: Hashable {
         guard let event = move.event else { return ([], []) }
         let before = self
         note(event)
+        noteWhoWaits(for: event)
+        let isAwaited = isOwedAnAnswer
         let steps = model.handle(event)
-        var faults = steps.flatMap { step in
+        var faults = steps.contains(.sayAnswer) && !isAwaited ? ["an answer that nobody waits for"] : []
+        faults += steps.flatMap { step in
             [take(step)].compactMap(\.self) + before.rulesBroken(by: step, at: event)
         }
         faults += restFaults
@@ -176,6 +183,16 @@ struct UpdateWorld: Hashable {
         isOwedAStart = isOwedAStart || (model.isStopped && Self.startsByPress(event))
     }
 
+    /// Notes a press of "Check now" that a check answers, and what ends the wait for it.
+    private mutating func noteWhoWaits(for event: UpdateModel.Event) {
+        switch (event, model.session) {
+        case (.pressedCheckNow, .none), (.pressedCheckNow, .checking), (.pressedCheckNow, .ending):
+            isOwedAnAnswer = isOwedAnAnswer || !model.isStopped
+        case (.pressedUpdate, _), (.stopped, _): isOwedAnAnswer = false
+        default: break
+        }
+    }
+
     /// Whether an answer says that a newer release is out which this Mac can't take, or `nil` for what is no answer.
     private static func saysOutOfReach(_ event: UpdateModel.Event) -> Bool? {
         switch event {
@@ -198,7 +215,9 @@ struct UpdateWorld: Hashable {
         case (.cancel, .unpacking): hasAgreed = false
         case (.installAndReopen, .waitsToInstall) where hasAgreed, (.installAndReopen, .foundReady) where hasAgreed:
             updater = .installing
-        case (.setAutomatic, _), (.keep, _), (.showWindow, _), (.closeWindow, _), (.openDownloadPage, _): break
+        case (.setAutomatic, _), (.keep, _), (.showWindow, _), (.closeWindow, _), (.openDownloadPage, _),
+             (.sayAnswer, _):
+            isOwedAnAnswer = isOwedAnAnswer && step != .sayAnswer
         default: return "the updater cannot take \(step) while it is at \(updater)"
         }
         return nil
@@ -250,6 +269,9 @@ struct UpdateWorld: Hashable {
         if model.isWaiting, model.session != .ending {
             faults.append("a question that is never asked")
         }
+        if isAtRest, isOwedAnAnswer {
+            faults.append("an answer that is never said")
+        }
         return faults + stopFaults
     }
 
@@ -266,7 +288,11 @@ struct UpdateWorld: Hashable {
         }
         return faults
     }
+}
 
+// MARK: - What the person reads
+
+extension UpdateWorld {
     /// Where the window and the row in Settings do not say the same, now and once the last answer is old. That nothing
     /// newer was found may stand in the window only while the row says so too, or says that it checks again. Neither
     /// may say it while a newer release is known that this Mac can't take. The row then names that one, also after a

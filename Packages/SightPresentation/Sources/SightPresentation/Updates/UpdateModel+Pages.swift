@@ -12,6 +12,20 @@ public extension UpdateModel {
         windowContent(now: now, formatter: formatter).map(UpdatePage.init)
     }
 
+    /// The card in Settings. What its button does is `settingsRow`'s action.
+    func updateSettings(now: Date, formatter: SightFormatter) -> UpdateSettings {
+        let row = settingsRow(now: now, formatter: formatter)
+        return UpdateSettings(
+            automatic: hasSwitch ? UpdateSettings.Switch(
+                label: UpdateText.checkAutomatically, line: UpdateText.whatACheckSends, isOn: isAutomatic,
+                canChange: isSwitchEnabled
+            ) : nil,
+            version: UpdateText.versionTitle(setup.running),
+            line: row.text,
+            button: row.action.map { UpdateSettings.Button(title: $0.title, isEnabled: row.isEnabled) }
+        )
+    }
+
     /// The line at the foot of Glance, or `nil` while no newer version is known. Where its button could do nothing the
     /// line has none.
     var glanceUpdate: GlanceUpdate? {
