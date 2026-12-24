@@ -67,10 +67,13 @@ struct StoreTimeCorrection {
     // MARK: - Whether it may
 
     /// Whether an earlier run stands among what moves that may not move with it. Then nothing does, forward or back:
-    /// store time stays off by this correction for as long as this run of the app lasts.
+    /// store time stays off by this correction for as long as this run of the app lasts. The same is said while the
+    /// last run has not been ended, which this start's pipeline does as it opens: the next pull asks again.
     func isHeld(_ connection: Database) throws -> Bool {
         let statement = try connection.cachedStatement(sql: StoreSQL.fixedAmongThem)
-        let arguments: StatementArguments = ["from": from, "through": own.through, "before": runsBefore]
+        let arguments: StatementArguments = [
+            "from": from, "began": own.from, "through": own.through, "before": runsBefore,
+        ]
         return try Bool.fetchOne(statement, arguments: arguments) ?? true
     }
 
