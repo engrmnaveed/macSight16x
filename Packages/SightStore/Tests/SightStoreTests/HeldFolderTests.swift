@@ -29,21 +29,21 @@ struct HeldFolderTests {
 
     /// The folder itself, held open.
     private static func hold(_ world: TemporaryFolder) throws -> HeldFolder {
-        guard let held = HeldFolder(path: path(in: world)) else { throw CocoaError(.fileReadUnknown) }
+        guard let held = HeldFolder(followingLinksTo: path(in: world)) else { throw CocoaError(.fileReadUnknown) }
         return held
     }
 
-    @Test func `it is never opened through a link`() throws {
+    @Test func `it is opened through a link by its path, and never by its name in another`() throws {
         let world = try Self.world()
         let outer = try Self.hold(world)
-        for (name, opens) in [
-            ("folder", true), ("link to folder", false), ("file", false), ("link to file", false),
-            ("link to nothing", false), ("nothing", false),
+        for (name, opens, opensInside) in [
+            ("folder", true, true), ("link to folder", true, false), ("file", false, false),
+            ("link to file", false, false), ("link to nothing", false, false), ("nothing", false, false),
         ] {
-            let isOpen = HeldFolder(path: Self.path(name, in: world)) != nil
+            let isOpen = HeldFolder(followingLinksTo: Self.path(name, in: world)) != nil
             let isOpenInside = HeldFolder(name, in: outer) != nil
             #expect(isOpen == opens, "\(name)")
-            #expect(isOpenInside == opens, "\(name)")
+            #expect(isOpenInside == opensInside, "\(name)")
         }
     }
 

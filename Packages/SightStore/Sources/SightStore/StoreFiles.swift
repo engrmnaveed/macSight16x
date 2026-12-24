@@ -21,10 +21,14 @@ public struct StoreFiles: Sendable {
     /// The copy that a check reads (`SightDatabase.open(at:)`), in its own folder.
     static let checkCopy = "copy for checking.sqlite"
 
-    /// The folder, with no slash at its end.
+    /// The path of the folder that the data folder lies in. It is walked once, by each call, and may lead through links:
+    /// what is deleted is then deleted where it is.
+    private let outerFolder: String
+
+    /// The data folder's name in it.
     private let folder: String
 
-    /// The database's name in it.
+    /// The database's name in the data folder.
     private let name: String
 
     /// The name of the folder in it where the database is checked. It says what it is, so the copy in there is never
@@ -36,11 +40,9 @@ public struct StoreFiles: Sendable {
         let database = database.absoluteURL
         name = database.lastPathComponent
         checkFolder = database.deletingPathExtension().lastPathComponent + " check copy"
-        var folder = database.deletingLastPathComponent().path(percentEncoded: false)
-        while folder.count > 1, folder.hasSuffix("/") {
-            folder.removeLast()
-        }
-        self.folder = folder
+        let folder = database.deletingLastPathComponent()
+        self.folder = folder.lastPathComponent
+        outerFolder = folder.deletingLastPathComponent().path(percentEncoded: false)
     }
 
     /// The database and what SQLite keeps beside it, the database first.
@@ -55,15 +57,16 @@ public struct StoreFiles: Sendable {
 
     // MARK: - Looking
 
-    /// What of the record is a link to another place, or `nil` where nothing is. The folder that the data folder lies
-    /// in may be one: what is deleted is then deleted where it is.
+    /// What of the record is a link to another place, or `nil` where nothing is seen to be. The folder that the data
+    /// folder lies in may be one, which does not count.
     ///
     /// It changes nothing, and may be asked while the database is open.
     public func link() -> StoreLink? {
-        if HeldFolder.entry(atPath: folder) == .link {
+        guard let outer = HeldFolder(followingLinksTo: outerFolder) else { return nil }
+        if outer.entry(folder) == .link {
             return .folder
         }
-        guard let held = HeldFolder(path: folder) else { return nil }
+        guard let held = HeldFolder(folder, in: outer) else { return nil }
         return hasLink(held) ? .file : nil
     }
 
@@ -88,13 +91,15 @@ public struct StoreFiles: Sendable {
 
     /// Deletes them, and calls `after` with the name of each once it is gone.
     func delete(after: (String) -> Void) -> StoreDeletion {
-        switch HeldFolder.entry(atPath: folder) {
+        // Where this one can't be seen, as with the disk that it is on away, no file is seen to be gone.
+        guard let outer = HeldFolder(followingLinksTo: outerFolder) else { return .failed }
+        switch outer.entry(folder) {
         case .nothing: return .deleted
         case .link: return .linked(.folder)
         case .other, .unknown: return .failed
         case .folder: break
         }
-        guard let held = HeldFolder(path: folder) else { return .failed }
+        guard let held = HeldFolder(folder, in: outer) else { return .failed }
         guard !hasLink(held) else { return .linked(.file) }
         guard Self.deleteFile(name, in: held) else { return .failed }
         after(name)
@@ -134,6 +139,7 @@ public struct StoreFiles: Sendable {
 
     /// Deletes the data folder if nothing is left in it. One that is empty and stays holds no file of anybody's.
     private func deleteFolder() -> StoreDeletion {
+        let folder = outerFolder + "/" + folder
         if rmdir(folder) == 0 || errno == ENOENT {
             return .deleted
         }
