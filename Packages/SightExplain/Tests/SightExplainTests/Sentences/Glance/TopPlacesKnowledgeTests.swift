@@ -95,6 +95,29 @@ struct TopPlacesKnowledgeTests {
         #expect(known.map(\.spoken) == ["received 38 MB and sent 100 bytes", "not known"])
     }
 
+    // MARK: A session Sight treats as a browser
+
+    /// Sight could keep its places and does not, so the row says that and never "Sight couldn't keep where 5
+    /// connections went." The words are the Agents list's for such an agent. What the connections carried is kept.
+    @Test(arguments: [DayKnowledge.looks, .everything])
+    func `the open row of a session treated as a browser says that Sight doesn't keep its places`(
+        _ knowledge: DayKnowledge
+    ) throws {
+        let agent = try Sessions.claudeCode()
+        let records = try (0 ..< 5).map { _ in try Sessions.record(.notKept, sent: 10, received: 20) }
+        let top = try TopPlacesTests.top(records, knowing: knowledge, treatedAsBrowser: agent)
+        #expect(Self.rows(top) == [
+            "Not kept / Sight treats Claude Code as a browser and doesn't keep what it's connected to.",
+        ])
+        let detail = try #require(top.rows.first?.detail)
+        #expect(detail.content == .words)
+        #expect(detail.sentence == Sentence.treatedAsBrowser(agent, context: Sessions.context))
+        #expect(top.more == nil && top.rows.first?.received == (knowledge == .looks ? nil : "100 bytes"))
+        // One that Sight does not treat as one lost them.
+        let other = try TopPlacesTests.top(records, knowing: knowledge)
+        #expect(Self.rows(other) == ["Not kept / Sight couldn't keep where 5 connections went."])
+    }
+
     // MARK: Which time
 
     /// There the row over the places says which connections are open now, and these are the day's most used. "Today"

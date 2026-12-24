@@ -24,15 +24,28 @@ enum GlanceDay {
     }
 
     /// A reading as if its connections had only been looked at. The places keep apart: each has an address of its own.
+    /// One that did not end was there at the last look, whenever it last carried something.
     static func looked(_ reading: AgentsReading) throws -> AgentsReading {
         var places: [Destination.Naming] = []
+        var ended: Set<ConnectionID> = []
+        var lastLook: Date?
+        for input in reading.inputs {
+            if case let .connection(connection) = input, connection.end != nil {
+                ended.insert(connection.id)
+            } else if case let .watermark(mark) = input, case let .known(read) = mark.connections {
+                lastLook = read
+            }
+        }
         let inputs = try reading.inputs.map { input in
             guard case let .connection(connection) = input else { return input }
             let known = places.firstIndex(of: connection.destination.naming)
             if known == nil {
                 places.append(connection.destination.naming)
             }
-            return try .connection(connection.looked(at: UInt8(known ?? places.count - 1) + 1))
+            return try .connection(connection.looked(
+                at: UInt8(known ?? places.count - 1) + 1,
+                until: ended.contains(connection.id) ? nil : lastLook
+            ))
         }
         let looks = ProviderCapabilities.sampling
         return reading.with(
@@ -99,12 +112,14 @@ enum GlanceDay {
     }
 }
 
-private extension AgentsReading {
-    /// The same reading of other connections, by sources that can know so much of them.
+extension AgentsReading {
+    /// The same reading of other connections, by sources that can know so much of them, with these sessions treated as
+    /// browsers.
     func with(
         inputs: [BurstGrouper.Input],
         countedSince: Observed<Date>,
-        connections: AgentSessionReading.Connections
+        connections: AgentSessionReading.Connections,
+        treatedAsBrowsers: [Subject] = []
     ) -> AgentsReading {
         AgentsReading(
             inputs: inputs,
@@ -112,6 +127,7 @@ private extension AgentsReading {
             connectionsCountedSince: countedSince,
             connections: connections,
             sessions: sessions,
+            treatedAsBrowsers: treatedAsBrowsers,
             possibleAgents: possibleAgents,
             recognizesBots: recognizesBots,
             notices: notices
@@ -121,8 +137,8 @@ private extension AgentsReading {
 
 private extension ConnectionActivity {
     /// The same connection as a source that looks at intervals gives it: to an address, with no name, no amount, no
-    /// verdict and no hold.
-    func looked(at host: UInt8) throws -> ConnectionActivity {
+    /// verdict and no hold. `lastLook` is the look that saw it last, where that is later than its own last moment.
+    func looked(at host: UInt8, until lastLook: Date?) throws -> ConnectionActivity {
         let address = InternetAddress.ipv4(198, 51, 100, host)
         return try ConnectionActivity(
             id: id,
@@ -136,7 +152,7 @@ private extension ConnectionActivity {
             bytes: .unknown(.notCovered),
             firstSeen: firstSeen,
             firstSeenIsStart: false,
-            lastSeen: lastSeen,
+            lastSeen: max(lastSeen, lastLook ?? lastSeen),
             end: end,
             firstContact: firstContact,
             verdict: nil,

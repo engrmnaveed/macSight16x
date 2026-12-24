@@ -14,11 +14,13 @@ struct TopPlacesTests {
         start: AgentRun.Start = .began(Clock.at(0)),
         dayStart: Double = 0,
         limits: DestinationLedger.Limits = .standard,
-        knowing knowledge: DayKnowledge = .everything
+        knowing knowledge: DayKnowledge = .everything,
+        treatedAsBrowser browser: Subject? = nil
     ) throws -> TopPlaces {
         try TopPlaces(
             Sessions.day(records, and: others, start: start, dayStart: dayStart, limits: limits),
             knowing: knowledge,
+            treatedAsBrowser: browser,
             context: Sessions.context
         )
     }
@@ -236,9 +238,11 @@ struct TopPlacesTests {
         #expect(seen.period?.text == "Today")
         #expect(try Self.top([record], start: .began(Clock.at(1000)), dayStart: 1000).period == nil)
     }
+}
 
-    // MARK: A row
+// MARK: - A row
 
+extension TopPlacesTests {
     static func row(_ record: Record, _ others: [Record] = [], and inputs: [BurstGrouper.Input] = []) throws
         -> TopPlaceRow
     {

@@ -101,7 +101,13 @@ struct GlanceActorsWording: Sendable {
         var ledger = DestinationLedger(start: reading.dayStart, scope: LedgerScope(run.run.subject, life: life))
         ledger.apply(reading.inputs)
         let day = ledger.day(at: moment)
-        return GlancePlaces(TopPlaces(day, knowing: reading.knowledge(of: day), context: context))
+        let subject = run.run.subject
+        return GlancePlaces(TopPlaces(
+            day,
+            knowing: reading.knowledge(of: day),
+            treatedAsBrowser: reading.isTreatedAsBrowser(subject) ? subject : nil,
+            context: context
+        ))
     }
 }
 

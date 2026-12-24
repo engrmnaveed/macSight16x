@@ -32,3 +32,11 @@ extension ConnectionActivity {
         interval = other.interval
     }
 }
+
+extension BurstGrouper.Input {
+    /// The same input, a connection's with nothing of where it went.
+    var placeNotKept: BurstGrouper.Input {
+        guard case let .connection(record) = self else { return self }
+        return .connection(record.placeNotKept)
+    }
+}

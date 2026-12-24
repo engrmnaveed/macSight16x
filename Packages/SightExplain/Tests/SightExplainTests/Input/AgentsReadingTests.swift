@@ -8,11 +8,24 @@ import Testing
 
 /// What the Agents list reads of the day, which Glance's open rows are made from too.
 struct AgentsReadingTests {
-    static func reading(connections: AgentSessionReading.Connections) -> AgentsReading {
-        AgentsReading(
-            inputs: [], dayStart: Clock.at(0), connectionsCountedSince: .known(Clock.at(0)), connections: connections,
-            sessions: [], recognizesBots: true
+    static func reading(
+        _ records: [Record] = [],
+        connections: AgentSessionReading.Connections = AgentsReading.knowsAll,
+        treatedAsBrowsers: [Subject] = []
+    ) throws -> AgentsReading {
+        try AgentsReading(
+            inputs: records.map { try $0.input } + [Marks.watermark(3000)], dayStart: Clock.at(0),
+            connectionsCountedSince: .known(Clock.at(0)), connections: connections, sessions: [],
+            treatedAsBrowsers: treatedAsBrowsers, recognizesBots: true
         )
+    }
+
+    /// Each connection a reading holds, in the order given.
+    static func connections(_ reading: AgentsReading) -> [ConnectionActivity] {
+        reading.inputs.compactMap { input in
+            guard case let .connection(record) = input else { return nil }
+            return record
+        }
     }
 
     /// The places of a session's open row in Glance go by this and its page by its own reading, so one day must have
@@ -28,14 +41,57 @@ struct AgentsReadingTests {
             for records in try [[], [looked], [looked, Sessions.service("GitHub")]] {
                 let page = try AgentSessionReadingTests.reading(records, connections: connections)
                 let day = page.day(at: Clock.at(3000))
-                #expect(Self.reading(connections: connections).knowledge(of: day) == page.knowledge(of: day))
+                #expect(try Self.reading(connections: connections).knowledge(of: day) == page.knowledge(of: day))
             }
         }
         let looks = try Sessions.day([looked])
-        #expect(Self.reading(connections: sources[0]).knowledge(of: looks) == .looks)
+        #expect(try Self.reading(connections: sources[0]).knowledge(of: looks) == .looks)
         // The rows of this day show no name, and its source can have one.
-        #expect(Self.reading(connections: sources[1]).knowledge(of: looks) == .everything)
+        #expect(try Self.reading(connections: sources[1]).knowledge(of: looks) == .everything)
         #expect(try Self.reading(connections: sources[0]).knowledge(of: Sessions.day([Sessions.service("GitHub")]))
             == .everything)
+    }
+
+    // MARK: A session Sight treats as a browser
+
+    /// As the reading of its page (`AgentSessionReadingTests`): nothing here leans on the store to have cleared the
+    /// session. Another session of the same agent keeps its places, and so does one of another account.
+    @Test func `of a session treated as a browser it holds no place, and every other one's as given`() throws {
+        let browser = try Sessions.claudeCode()
+        func like(session: SessionID?, account: Subject.Account = .person) throws -> Subject {
+            try Subject(
+                id: browser.id, session: session, kind: browser.kind, name: browser.name, basis: browser.basis,
+                account: account
+            )
+        }
+        let others = try [like(session: SessionID()), like(session: browser.session, account: .another)]
+        // Of another account no service or host is ever kept.
+        let bare = try [Places.address(.ipv4(203, 0, 113, 42)), Places.thisMac(5432), .notKept]
+        let places = try [Sessions.service("GitHub").destination, Places.host("files.drop.example")] + bare
+        let records = [browser, others[0]].flatMap { subject in places.map { Record(subject, $0) } }
+            + bare.map { Record(others[1], $0) }
+        let given = try Self.connections(Self.reading(records))
+        #expect(given.map(\.destination) == places + places + bare)
+        let reading = try Self.reading(records, treatedAsBrowsers: [browser])
+        let held = Self.connections(reading)
+        #expect(held.prefix(places.count).allSatisfy {
+            $0.destination == .notKept && $0.remote == .unknown(.notReported) && $0.firstContact == .notKnown
+        })
+        #expect(held.prefix(places.count).map(\.id) == given.prefix(places.count).map(\.id))
+        #expect(held.dropFirst(places.count).elementsEqual(given.dropFirst(places.count)))
+        #expect(reading.inputs.count == records.count + 1, "the watermark stays")
+        #expect(reading.isTreatedAsBrowser(browser) && !others.contains(where: reading.isTreatedAsBrowser))
+    }
+
+    /// So the list says how many connections it had, and nothing of how many places.
+    @Test func `the day adds up such a session by its connections alone`() throws {
+        let browser = try Sessions.claudeCode()
+        let records = try [Sessions.service("GitHub"), Sessions.service("npm"), Sessions.record(Places.thisMac(5432))]
+        let reading = try Self.reading(records, treatedAsBrowsers: [browser])
+        let today = ActorsToday(
+            reading.inputs, dayStart: reading.dayStart, connections: reading.connections, at: Clock.at(3000)
+        )
+        let totals = try #require(today.actor(browser)?.totals)
+        #expect(totals.connections?.exact == 3 && totals.services.said == nil && totals.addresses.said == nil)
     }
 }

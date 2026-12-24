@@ -10,6 +10,11 @@ import SightCore
 /// `Codable`.
 public struct AgentsReading: Sendable {
     /// The day's connections, as the timeline's own inputs (`BurstGrouper.Input`), ending with the watermark.
+    ///
+    /// **Of a session Sight treats as a browser they hold no place** (`isTreatedAsBrowser(_:)`), whatever was given, as
+    /// in the reading of its page (`AgentSessionReading.inputs`): that none is kept is a promise (`../decisions.md`
+    /// #98), and the source may still have some, until it has cleared the session. So no row of the list, and no line
+    /// or place of Glance, can name one.
     public let inputs: [BurstGrouper.Input]
 
     /// When the day the totals are of began: at midnight, or when the person last erased the activity if that was later
@@ -30,6 +35,9 @@ public struct AgentsReading: Sendable {
     /// none of another account (`../decisions.md` #62 a).
     public let sessions: [OngoingSession]
 
+    /// The sessions of the day that Sight treats as a browser's, whether they go on or have ended.
+    private let browsers: Set<BurstKey.Subject>
+
     /// The programs that may be agents.
     public let possibleAgents: [PossibleAgentEvidence]
 
@@ -42,17 +50,29 @@ public struct AgentsReading: Sendable {
     public let notices: Set<AgentsNotice>
 
     /// Makes a reading.
+    ///
+    /// `treatedAsBrowsers` are the agents and bots, each with its session, whose program Sight treats as a browser
+    /// (`UnkeptPlaces.treatedAsBrowser`): every such session with a connection in the day, also one that has ended. It
+    /// has no default: a source that leaves it out would have the list name places that Sight says it does not keep.
     public init(
         inputs: [BurstGrouper.Input],
         dayStart: Date,
         connectionsCountedSince: Observed<Date>,
         connections: AgentSessionReading.Connections,
         sessions: [OngoingSession],
+        treatedAsBrowsers: [Subject],
         possibleAgents: [PossibleAgentEvidence] = [],
         recognizesBots: Bool,
         notices: Set<AgentsNotice> = []
     ) {
-        self.inputs = inputs
+        let browsers = Set(treatedAsBrowsers.map { BurstKey.Subject($0) })
+        self.inputs = inputs.map { input in
+            guard case let .connection(record) = input, browsers.contains(BurstKey.Subject(record.subject)) else {
+                return input
+            }
+            return input.placeNotKept
+        }
+        self.browsers = browsers
         self.dayStart = dayStart
         self.connectionsCountedSince = connectionsCountedSince
         self.connections = connections
@@ -66,6 +86,12 @@ public struct AgentsReading: Sendable {
     /// (`AgentSessionReading.knowledge(of:)`): the form of the places in its open row in Glance goes by it.
     public func knowledge(of day: LedgerDay) -> DayKnowledge {
         connections.knowledge(of: day)
+    }
+
+    /// Whether Sight treats the program of an agent's or a bot's session as a browser, so that no place of the session
+    /// is kept.
+    public func isTreatedAsBrowser(_ subject: Subject) -> Bool {
+        browsers.contains(BurstKey.Subject(subject))
     }
 }
 
