@@ -19,7 +19,9 @@ public extension Sentence {
     /// large to word and is left out as one not known. "Received 0 bytes" is said only beside what was sent: alone it
     /// would read as if nothing had moved. Counts and sizes come only from the formatter, and each part's plural from
     /// `Plural`. The agent is named as the session's (`Subject.agentPhrase`), whether or not its root still
-    /// runs.
+    /// runs. Of a session with no place kept, such as one Sight treats as a browser's, its connections stand where its
+    /// services would: "In this session Example Browser had 8 connections, sent 3.4 MB, …", or nothing would say that
+    /// it connected at all.
     static func sessionSummary(_ summary: SessionSummary, depth _: Depth, context: SentenceContext) -> Sentence? {
         let formatter = context.formatter
         var parts = [talkedTo(summary, formatter)].compactMap(\.self) + carried(summary, formatter)
@@ -50,8 +52,11 @@ public extension Sentence {
     }
 
     /// "talked to 14 services (2 new)", "talked to at least 3 services and 2 addresses", "talked to 2 addresses", or
-    /// `nil` when no count is known.
+    /// `nil` when no count is known. Where no place is kept, "had 8 connections".
     private static func talkedTo(_ summary: SessionSummary, _ formatter: SightFormatter) -> String? {
+        if let connections = summary.connections {
+            return connectionsPart(connections, leading: false, formatter).map { SummaryKey.had.text($0) }
+        }
         func number(_ count: (number: Int, isWhole: Bool)) -> String {
             part(formatter.count(count.number), isWhole: count.isWhole, leading: false)
         }
