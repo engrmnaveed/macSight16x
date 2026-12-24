@@ -30,8 +30,15 @@ class SightWindow: NSWindow {
         return super.performKeyEquivalent(with: event)
     }
 
-    /// Escape, and Command-period, that nothing in the window took: it does nothing, and there is no sound, which
-    /// AppKit would make for a key that nobody answers. A sheet over the window is a window of its own and gets the key
-    /// itself.
+    /// Escape that nothing in the window took does nothing here. It comes by two ways, this one and `keyDown`. A sheet
+    /// over the window is a window of its own and gets the key itself.
     override func cancelOperation(_: Any?) {}
+
+    /// Takes Escape and does nothing with it: AppKit makes a sound for a key that nobody took.
+    override func keyDown(with event: NSEvent) {
+        let isEscape = event.charactersIgnoringModifiers == "\u{1B}"
+        if !isEscape || !event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]) {
+            super.keyDown(with: event)
+        }
+    }
 }
