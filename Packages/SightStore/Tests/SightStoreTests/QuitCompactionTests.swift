@@ -8,7 +8,8 @@ import SightFlows
 import SightVitals
 import Testing
 
-/// What a quit does with the rebuild of the files that the erase of the vitals begins (store.md §6, §15.8).
+/// What a quit does with the rebuild of the files that the erase of the vitals begins, and with one that is whole when
+/// the quit comes (store.md §6, §15.8).
 /// The limit is a ceiling for a test that hangs, not a time the tests are held to.
 @Suite(.timeLimit(.minutes(10)))
 struct QuitCompactionTests {
@@ -87,5 +88,24 @@ struct QuitCompactionTests {
         #expect(try await erased == .erased)
         #expect(try await Self.mark(fixture.store.database) == nil)
         #expect(try Self.copies(in: fixture) == 0)
+    }
+
+    // MARK: - A rebuild that is whole
+
+    /// Only the log is left to empty then, which takes a moment. The next start would do all of it again.
+    @Test func `a file that is already rebuilt when the quit comes is kept`() async throws {
+        let (fixture, flows) = try await Self.stored()
+        let hold = Hold()
+        async let erased = fixture.store.eraseAll { connection in
+            try SightDatabase.rebuild(connection)
+            // A quit ends the wait, as it ends every statement.
+            try? hold.wait(connection)
+        }
+        #expect(await eventually { hold.isInside })
+        await flows.prepareToQuit(rebuilding: false)
+        #expect(try await erased == .erased)
+        #expect(try await Self.mark(fixture.store.database) == nil)
+        #expect(try Self.copies(in: fixture) == 0)
+        #expect(try await Self.nextStart(fixture) == .notOwed)
     }
 }
