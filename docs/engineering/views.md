@@ -3634,7 +3634,7 @@ E1 and E2 as release 1.0 has them, from the lead's rulings on M1-15's plan (24 D
 - **Not kept here:** whether Sight opens at login (§17.2), the tab last shown, and the value beside the meter, which is not in 1.0. An app that a person adds to the list of browsers is not a setting either (`../decisions.md` #175).
 - **Demo mode** gives `AppSettings` no storage. It reads and writes nothing, and a choice holds until the app quits.
 
-A test never touches a preferences file, since even a suite of its own would leave one behind: `SettingsStorage` is played in memory (`AppSettingsTests`), and what the user's defaults can hold is read from values made in the test and from a volatile domain (`SettingsStorageTests`).
+A test never touches a preferences file, since even a suite of its own would leave one behind: `SettingsStorage` is played in memory (`AppSettingsTests`), and what the user's defaults can hold is read from values made in the test and from a volatile domain, and written through a `UserDefaults` that answers in memory (`SettingsStorageTests`).
 
 ### 17.2 Open at login
 
