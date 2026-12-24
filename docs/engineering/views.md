@@ -3800,9 +3800,13 @@ What stands under the vitals (A3 §3 and §4, F1's six states) and the place abo
 - **"11 more services in Agents" is underlined in `ink-2`**, not in the accent, which means an agent, a bot or what is selected.
 - **Unavailable is one sentence with no "Turn on"**: what F1 says after it, and its button, turn on something that is not built.
 - **What tells a program apart is under its name**, "Another account on this Mac". No frame draws the open line.
-- **The skeleton's blocks stand 8 apart**, where F1 has 6, which is no step of the scale.
+- **The skeleton's blocks stand 8 apart**, where F1 has 6, which is no step of the scale. It has no block for the sparkline, since a row has none.
+- **The dashed circle stands 8 from Unavailable's sentence**, where F1 has 10, which is no step of the scale either.
+- **A tile draws the glyph of its kind**, an agent's or a bot's, where the frames draw a name's first letters: as in the Agents list (§14).
+- **Unavailable's region is named by its sentence**, where F1 names it "Network visibility is off", which is not what the sentence says.
+- **"Active now" is heard twice** by VoiceOver, as the region's name and as its heading, where a person at the frame reads it once.
 
-**What the frames show and a day of looks cannot** (the pictures `glance-actors-sampled`; §16.1 has the words). "Running now" over the rows (`GlanceActorsHeading`), and "Connected to 3 addresses" where the frame has "Talking to Anthropic"; an address in `data` where a service's name stands, with nothing under it; and no amounts, so the right side of each place is empty, and VoiceOver hears the address alone. **Which day a reader is looking at:** those pictures are of a day that connections are only sampled on. Demo mode's sample day has names, amounts, holds and stops, and is every other picture here. The vitals are the sample's calm ones in all of them, offline too.
+**What the frames show and a day of looks cannot** (the pictures `glance-actors-sampled`; §16.1 has the words). "Running now" over the rows (`GlanceActorsHeading`), and "Connected to 3 addresses" where the frame has "Talking to Anthropic"; an address in `data` where a service's name stands, with nothing under it; and no amounts, so the right side of each place is empty, and VoiceOver hears the address alone. **Which day a reader is looking at:** those pictures are of a day that connections are only sampled on. Demo mode's sample day has names, amounts, holds and stops, and is every other picture here.
 
 **VoiceOver meets a scroll area after the tiles**, with the agents in it. By macOS's convention a person goes into it to reach the rows, comes out of it, and goes on to "Open 16x Sight". The dropdowns' middles have been so since M1-12 (§6.11). No test hears it: a window that is never shown gives nothing of what scrolls (§5.4).
 

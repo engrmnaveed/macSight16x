@@ -103,8 +103,29 @@ import SightCore
             GlanceVitalsTile(kind: .battery, content: .single(battery)),
         ]
 
+        /// The same tiles half a minute after the Mac went offline: nothing moves (F1: "↓ 0 KB/s", "↑ 0 KB/s").
+        static let offlineTiles: [GlanceVitalsTile] = {
+            let stopped = { (metric: VitalMetric) in
+                let points = metric.series.points.map { point in
+                    point.time < now.addingTimeInterval(-30) ? point : VitalPoint(time: point.time, reading: .known(0))
+                }
+                return VitalMetric(
+                    unit: metric.unit,
+                    availability: .available,
+                    series: VitalSeries(readInterval: metric.series.readInterval, points: points)
+                )
+            }
+            let network = GlanceVitalsTile(
+                kind: .network, content: .receivedAndSent(received: stopped(received), sent: stopped(sent))
+            )
+            return tiles.map { $0.kind == .network ? network : $0 }
+        }()
+
         /// The calm meter of every mock-up (A1): CPU one cell, memory two, network two, agents three.
         static let calmMeter = MeterPicture(cpu: 1, memory: 2, network: 2, agents: 3)
+
+        /// The same with nothing moving on the network.
+        static let offlineMeter = MeterPicture(cpu: 1, memory: 2, network: 0, agents: 3)
 
         /// The first-run meter (A5): the agents row is empty, since agents are not visible yet.
         static let firstRunMeter = MeterPicture(cpu: 1, memory: 2, network: 2, agents: 0)
