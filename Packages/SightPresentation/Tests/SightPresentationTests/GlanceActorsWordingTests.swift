@@ -168,6 +168,21 @@ struct GlanceActorsWordingTests {
         }
     }
 
+    /// Where only the processes were read less far than now there is no line that says so, and a heading without its
+    /// "now" would have nothing under it to say why (the same ruling).
+    @Test(arguments: [false, true])
+    func `the heading keeps its "now" where only the processes are behind`(looked: Bool) async throws {
+        let day = try looked ? GlanceDay.looked() : GlanceDay.reading()
+        let now = Observed<Date>.known(AgentsDay.now)
+        for processes in [Observed.known(AgentsDay.at(9, 0)), .unknown(.notCovered)] {
+            let reading = GlanceDay.reading(day, connectionsThrough: now, processesThrough: processes)
+            #expect(!ListedDay(reading, at: AgentsDay.now).isCurrent, "the processes are behind")
+            let list = try await GlanceDay.list(GlanceDay.read(reading).actors)
+            #expect(list.notice == nil && !list.rows.isEmpty)
+            #expect(list.heading == (looked ? .runningNow : .activeNow))
+        }
+    }
+
     /// The line under the rows says how far the connections were read, and no row says anything of now.
     @Test func `behind, the rows say how long each has run, with the line that says why`() async throws {
         for reading in try [GlanceDay.reading(), GlanceDay.looked()] {
