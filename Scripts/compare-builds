@@ -11,15 +11,18 @@ one of three answers:
 
   - the same;
   - the same but for a named part, one of those below;
-  - different, or in only one of the two.
+  - different, or in only one of the two. Of an asset catalog it also says why, or that it could not be decided.
 
-It exits with 0 when no file is different, 1 when one is, and 2 when it could not compare.
+It also takes two single asset catalogs, whose names end with .car.
+
+It exits with 0 when no file is different, 1 when one is or could not be decided, and 2 when it could not compare.
 
 Two builds of one commit are not the same file for file: the first two of these parts come out otherwise each time, even
 on one Mac, and the third on a Mac with another build of macOS. They are left out of a second SHA-256, and only they:
 
-  linker   in a program, the identifier the linker gives it (LC_UUID), blanked, and the ad hoc signature the linker puts
-           at its end, which covers that identifier. Everything else in the program counts.
+  linker   in a program, the identifier the linker gives it (LC_UUID), blanked, and in the ad hoc signature the linker
+           puts at its end the digests of the program's pages, which cover that identifier. They are blanked only when
+           they are the right ones. Everything else counts, in the program and in the signature.
   order    in a compiled asset catalog (Assets.car), the order in which the names of the appearances (dark, high
            contrast) were written, which is another at each run of Apple's compiler. The names and what each stands for
            count, and so does every other byte.
@@ -31,20 +34,25 @@ Apple does not document how an asset catalog is laid out, so Apple's own tool is
 the same but for the order only when all that `assetutil --info` says of them is equal. What this script reads in the
 file itself is a second condition, which can only refuse: the bytes that differ must lie where that order is written.
 When the tool gives no answer, or the file is not laid out as this script expects, after a change of Xcode for one, two
-that differ are different. They are never called the same because something could not be read. The tool is macOS's, and
-says its own version too: on two versions of macOS its answers can differ, and then so do the catalogs.
+that differ are different. They are never called the same because something could not be read.
+
+The tool is macOS's, and two versions of it may say two things of one file. So the version that answered stands in the
+list, beside the SHA-256 of what it said. When two catalogs differ and two versions of the tool answered, this script
+does not decide: it says so, and ends with 1 as for a difference. On one Mac, one tool answers for both files: compare the
+two catalogs there.
 
 The list has a line for each file and each link, in the order of their paths: the SHA-256 of the file, the SHA-256 with
-the named part left out (the same one when nothing was; of an asset catalog, it covers what Apple's tool says too), its
-size, what it is (file, executable or link; of a link, the SHA-256 is that of the path it points at), the name of the
-part left out or a dash, and its path. The last line is one SHA-256 over what is compared in all the others. Two builds
-with the same last line have no file that is different, so two people can compare theirs by that line alone. When the
-lines differ, compare the lists: they say which file it is.
+the named part left out (the same one when nothing was), its size, what it is (file, executable or link; of a link, the
+SHA-256 is that of the path it points at), the name of the part left out or a dash, and its path. After an asset
+catalog's comes a line with what Apple's tool said of it. The last line is one SHA-256 over what is compared in all the
+others, and names the version of the tool if one was asked. Two builds with the same last line have no file that is
+different, so two people can compare theirs by that line alone. When the lines differ, compare the lists: they say which
+file it is. When the lines name two versions of the tool, they differ for that alone, and say nothing.
 
-What it does not say: that the builds are what the sources say. It does not look at a signature, and an empty folder is
-not in the list. The parts and how they are found come from builds of this app with Xcode 27.3, and the layout of the
-catalog's index from looking at those files: Apple does not document it. docs/engineering/releasing.md §3 has the
-measurements.
+What it does not say: that the builds are what the sources say. It does not judge a signature. It does not see an empty
+folder, an extended attribute, or a file's permissions beyond whether its owner can run it. The parts and how they are
+found come from builds of this app with Xcode 27.3, and the layout of the catalog's index from looking at those files:
+Apple does not document it. docs/engineering/releasing.md §3 has the measurements.
 
 Uses only the Python 3 standard library and macOS's assetutil. It changes nothing in what it compares. It writes one
 thing, a copy of the catalog in a temporary folder, with a fixed date: assetutil also says the date of the file it reads,
@@ -74,8 +82,10 @@ USAGE = "usage: python3 -I Scripts/compare-builds --list APP | ONE OTHER"
 HEADING = "# Every file of an app built without a signature. Scripts/compare-builds says what each column is."
 TOTAL = "# To compare: "
 ROW = re.compile(r"([0-9a-f]{64})  ([0-9a-f]{64})  (\d{1,15})  (file|executable|link)  (-|linker|order|macos)  (.+)\Z")
+SAID = "  of which assetutil {} says: {}"
+SAID_ROW = re.compile(r"  of which assetutil ([0-9.]{1,20}) says: ([0-9a-f]{64})\Z")
 PARTS = {
-    "linker": "the linker's identifier and signature",
+    "linker": "the linker's identifier and the page digests that cover it",
     "order": "the order of the appearances' names",
     "macos": "the build of macOS that made it",
 }
@@ -88,8 +98,8 @@ class CouldNotRun(Exception):
 
 
 def without_linker(data):
-    """A program without its LC_UUID and its signature, or None when it is not a program for one processor with both
-    where the linker puts them."""
+    """A program without its LC_UUID and the digests of its pages in its signature, or None when it is not a program for
+    one processor with both where the linker puts them, and with the right digests."""
     if len(data) < 32 or data[:4] != b"\xcf\xfa\xed\xfe":
         return None
     count, size = struct.unpack_from("<II", data, 16)
@@ -114,20 +124,40 @@ def without_linker(data):
     start, length = signatures[0]
     if start < end or start + length != len(data):
         return None
-    kept = bytearray(data[:start])
+    pages = page_digests(data, start)
+    if pages is None:
+        return None
+    kept = bytearray(data)
+    kept[pages[0]:pages[1]] = bytes(pages[1] - pages[0])
     kept[identifiers[0]:identifiers[0] + 16] = bytes(16)
     return bytes(kept)
 
 
-def without_order(data):
-    """What two asset catalogs must have in common to be the same but for the order of the appearances' names: all that
-    Apple's tool says of the file, and the file without that order. None when either is not to be had."""
-    said, kept = apples_listing(data), in_index_order(data)
-    return None if said is None or kept is None else hashlib.sha256(said).digest() + kept
+def page_digests(data, start):
+    """Where the digests of a program's pages begin and end in the signature at `start`. They follow from the program, so
+    leaving them out hides nothing, and None is given unless each is the right one. The layout is Apple's, in the open
+    sources of macOS (cs_blobs.h): a list of entries, and the one of kind 0 describes the program."""
+    try:
+        magic, _, count, kind, at = struct.unpack_from(">IIIII", data, start)
+        at += start
+        entry, _, _, _, digests, _, _, pages, limit, size, algorithm, _, page = struct.unpack_from(">9I4B", data, at)
+    except struct.error:
+        return None
+    # SHA-256, over pages of 4 to 64 KB, and over all of the program before the signature.
+    if (magic, kind, entry, limit, size, algorithm) != (0xFADE0CC0, 0, 0xFADE0C02, start, 32, 2) \
+            or count < 1 or not 12 <= page <= 16:
+        return None
+    first = at + digests
+    right = b"".join(hashlib.sha256(data[place:min(place + (1 << page), start)]).digest()
+                     for place in range(0, start, 1 << page))
+    if pages * 32 != len(right) or data[first:first + len(right)] != right:
+        return None
+    return first, first + len(right)
 
 
 def apples_listing(data):
-    """Everything that Apple's tool says of an asset catalog, or None when it does not list one."""
+    """What Apple's tool says of an asset catalog: the version of the tool, and the SHA-256 of every word of it. None when
+    it does not list one, or does not give its version."""
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "Assets.car")
         with open(path, "wb") as handle:
@@ -136,12 +166,14 @@ def apples_listing(data):
         try:
             result = subprocess.run([ASSETUTIL, "--info", path], env={}, stdin=subprocess.DEVNULL, capture_output=True,
                                     timeout=ASSETUTIL_LIMIT)
-            listing = json.loads(result.stdout)
-        except (OSError, ValueError, subprocess.TimeoutExpired):
+            # A version is kept as it is written: 1011.10 is not 1011.1.
+            listing = json.loads(result.stdout, parse_float=str)
+            # The first entry is on the file itself, and each of the others on one thing in it.
+            version = str(listing[0]["DumpToolVersion"])
+        except (OSError, ValueError, LookupError, TypeError, subprocess.TimeoutExpired):
             return None
-    # The first entry is on the file itself, and each of the others on one thing in it.
-    listed = result.returncode == 0 and isinstance(listing, list) and len(listing) > 1
-    return result.stdout if listed else None
+    listed = result.returncode == 0 and len(listing) > 1 and re.fullmatch(r"[0-9.]{1,20}", version)
+    return (version, hashlib.sha256(result.stdout).hexdigest()) if listed else None
 
 
 def in_index_order(data):
@@ -207,19 +239,46 @@ def without_macos(data):
     return kept if count == 1 and data.count(b"BuildMachineOSBuild") == 1 else None
 
 
-def compared(path, data):
-    """The name of the part left out of a file, or a dash, and what is left."""
-    for name, applies, leave_out in (("linker", True, without_linker), ("order", path.endswith(".car"), without_order),
-                                     ("macos", os.path.basename(path) == "Info.plist", without_macos)):
-        kept = leave_out(data) if applies else None
-        if kept is not None:
-            return name, kept
-    return "-", data
+class Row:
+    """What the list says of one file: its SHA-256, the one of what is compared, its size, what it is, the name of the
+    part left out or a dash, and of an asset catalog what Apple's tool said: its version and a SHA-256."""
+
+    def __init__(self, whole, kept, size, kind, part, said=None):
+        self.whole, self.kept, self.size, self.kind, self.part, self.said = whole, kept, size, kind, part, said
+
+    @classmethod
+    def of(cls, path, data, kind):
+        """The row of a file with these bytes. Nothing is left out unless it was found where it is expected, and of an
+        asset catalog only when Apple's tool answered too."""
+        part, kept, said = "-", None, None
+        if kind != "link":
+            for name, applies, leave_out in (("linker", True, without_linker),
+                                             ("order", path.endswith(".car"), in_index_order),
+                                             ("macos", os.path.basename(path) == "Info.plist", without_macos)):
+                kept = leave_out(data) if applies else None
+                said = apples_listing(data) if name == "order" and kept is not None else None
+                if kept is not None and (name != "order" or said is not None):
+                    part = name
+                    break
+        whole = hashlib.sha256(data).hexdigest()
+        return cls(whole, whole if part == "-" else hashlib.sha256(kept).hexdigest(), len(data), kind, part, said)
+
+    def difference(self, other):
+        """Why this file and another build's are different, or None when they are the same but for the named part."""
+        if self.part == other.part == "order":
+            if self.kept != other.kept:
+                return "more than the order of the appearances' names differs"
+            if self.said[0] != other.said[0]:
+                return ("not decided. Apple's assetutil is of version {} on one Mac and {} on the other, and may say two "
+                        "things of one file. Compare the two files on one Mac".format(self.said[0], other.said[0]))
+            if self.said[1] != other.said[1]:
+                return "Apple's assetutil does not say the same of the two"
+        same = self.part != "-" and (self.kept, self.kind, self.part) == (other.kept, other.kind, other.part)
+        return None if same else ""
 
 
 def rows_of_app(app):
-    """A row for every file and link in a built app, by path: [sha256, compared sha256, size, kind, part]. The paths
-    begin with the app's own name."""
+    """A row for every file and link in a built app, by path. The paths begin with the app's own name."""
     app = os.path.abspath(app)
     rows = {}
 
@@ -235,32 +294,34 @@ def rows_of_app(app):
                 raise CouldNotRun("a file's name holds a character that cannot be printed")
             mode = os.lstat(path).st_mode
             if stat.S_ISLNK(mode):
-                kind, data = "link", os.fsencode(os.readlink(path))
-                part, kept = "-", data
+                rows[shown] = Row.of(shown, os.fsencode(os.readlink(path)), "link")
             elif stat.S_ISREG(mode):
-                kind = "executable" if mode & 0o111 else "file"
                 with open(path, "rb") as handle:
-                    data = handle.read()
-                part, kept = compared(shown, data)
+                    rows[shown] = Row.of(shown, handle.read(), "executable" if mode & 0o100 else "file")
             else:
                 raise CouldNotRun("the app holds something that is neither a file, a folder nor a link")
-            rows[shown] = [hashlib.sha256(data).hexdigest(), hashlib.sha256(kept).hexdigest(), len(data), kind, part]
     if not rows:
         raise CouldNotRun("there is no file in the app")
     return rows
 
 
 def total(rows):
-    """One SHA-256 over what is compared in every file: its path, what it is and its second SHA-256."""
+    """One SHA-256 over what is compared in every file: its path, what it is, its second SHA-256 and what Apple's tool
+    said of it. After it stands the version of that tool, if it was asked, since it takes part."""
     digest = hashlib.sha256()
-    for path, (_, kept, _, kind, _) in sorted(rows.items()):
-        digest.update("{}  {}  {}\n".format(kept, kind, path).encode("utf-8"))
-    return digest.hexdigest()
+    for path, row in sorted(rows.items()):
+        said = " ".join(row.said) if row.said else "-"
+        digest.update("{}  {}  {}  {}\n".format(row.kept, row.kind, said, path).encode("utf-8"))
+    versions = {row.said[0] for row in rows.values() if row.said}
+    return " with assetutil ".join([digest.hexdigest(), *sorted(versions)])
 
 
 def text_of(rows):
     lines = [HEADING]
-    lines += ["{}  {}  {}  {}  {}  {}".format(*row, path) for path, row in sorted(rows.items())]
+    for path, row in sorted(rows.items()):
+        lines.append("{}  {}  {}  {}  {}  {}".format(row.whole, row.kept, row.size, row.kind, row.part, path))
+        if row.said:
+            lines.append(SAID.format(*row.said))
     return "\n".join([*lines, TOTAL + total(rows)]) + "\n"
 
 
@@ -272,20 +333,33 @@ def rows_of_list(path):
     except (OSError, UnicodeDecodeError):
         raise CouldNotRun("a list could not be read") from None
     rows = {}
+    last = None
     if len(data) <= LIST_BYTES and len(lines) >= 3 and lines[0] == HEADING:
         for line in lines[1:-1]:
+            said = SAID_ROW.match(line)
+            if said and last and last.part == "order" and not last.said:
+                last.said = said.groups()
+                continue
             match = ROW.match(line)
             if not match or match.group(6) in rows or not match.group(6).isprintable():
                 break
-            rows[match.group(6)] = [match.group(1), match.group(2), int(match.group(3)), match.group(4), match.group(5)]
+            whole, kept, size, kind, part, path = match.groups()
+            last = rows[path] = Row(whole, kept, int(size), kind, part)
         else:
-            if lines[-1] == TOTAL + total(rows):
+            answered = all((row.part == "order") == bool(row.said) for row in rows.values())
+            if answered and lines[-1] == TOTAL + total(rows):
                 return rows
     raise CouldNotRun("a list is not one that this script wrote, or was changed or cut short since")
 
 
 def rows_of(path):
-    return rows_of_app(path) if os.path.isdir(path) else rows_of_list(path)
+    if os.path.isdir(path):
+        return rows_of_app(path)
+    if path.endswith(".car"):
+        # One catalog, out of an app. Its name says nothing, and takes no part.
+        with open(path, "rb") as handle:
+            return {"Assets.car": Row.of("Assets.car", handle.read(), "file")}
+    return rows_of_list(path)
 
 
 def compare(one, other):
@@ -298,15 +372,16 @@ def compare(one, other):
             print("different: {} is only in the {} build".format(path, "first" if path in one else "second"))
             continue
         first, second = one[path], other[path]
-        # The SHA-256 of the whole file, its size and what it is.
-        if (first[0], first[2], first[3]) == (second[0], second[2], second[3]):
+        if (first.whole, first.size, first.kind) == (second.whole, second.size, second.kind):
             same += 1
-        elif (first[1], first[3], first[4]) == (second[1], second[3], second[4]) and first[4] != "-":
+            continue
+        why = first.difference(second)
+        if why is None:
             named += 1
-            print("the same but for {}: {}".format(PARTS[first[4]], path))
+            print("the same but for {}: {}".format(PARTS[first.part], path))
         else:
             different += 1
-            print("different: " + path)
+            print("different: " + path + (" ({})".format(why) if why else ""))
     print("{} files: {} the same, {} the same but for a named part, {} different.".format(
         same + named + different, same, named, different))
     return different == 0

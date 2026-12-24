@@ -59,22 +59,39 @@ def expect(name, ok, detail=""):
         failures.append(name)
 
 
-def program(identifier=b"\x11" * 16, code=b"code" * 20, signature=b"signed" * 8, after=b"", magic=0xFEEDFACF,
-            identifiers=1, length=None):
+def program(identifier=b"\x11" * 16, code=b"code" * 2000, after=b"", magic=0xFEEDFACF, identifiers=1, begins=0,
+            asks=b"", flags=0x20002, digested=None):
     """A program for one processor: a header, the linker's identifier, a command that stands for all others, the place
-    of the signature, the code, and the signature."""
+    of the signature, the code, and a signature as the linker makes one, with the digest of each 4 KB. `asks` stands in
+    the signature as a second entry, as a program's entitlements do; `digested` is digested in the program's place;
+    `begins` moves the place where the signature is said to begin."""
+    def signature(whole):
+        pages = b"".join(hashlib.sha256((digested or whole)[place:place + 4096]).digest()
+                         for place in range(0, len(whole), 4096))
+        name = b"Made Up\0"
+        entry = struct.pack(">9I4BI", 0xFADE0C02, 44 + len(name) + len(pages), 0x20400, flags, 44 + len(name), 44, 0,
+                            len(pages) // 32, len(whole), 32, 2, 0, 12, 0) + name + pages
+        entries = [(0, entry)] + ([(5, asks)] if asks else [])
+        at, index, body = 12 + 8 * len(entries), b"", b""
+        for kind, data in entries:
+            index += struct.pack(">II", kind, at + len(body))
+            body += data
+        return struct.pack(">III", 0xFADE0CC0, at + len(body), len(entries)) + index + body
+
     commands = struct.pack("<II16s", 0x1B, 24, identifier) * identifiers + struct.pack("<II8s", 0x32, 16, b"platform")
     start = 32 + len(commands) + 16 + len(code)
-    commands += struct.pack("<IIII", 0x1D, 16, start, len(signature) if length is None else length)
+    length = len(signature(bytes(start)))
+    commands += struct.pack("<IIII", 0x1D, 16, start + begins, length - begins)
     header = struct.pack("<IIIIIIII", magic, 0x0100000C, 0, 2, identifiers + 2, len(commands), 0, 0)
-    return header + commands + code + signature + after
+    whole = header + commands + code
+    return whole + signature(whole) + after
 
 
-def listing(stands_for=(1, 6, 0), names=NAMES, colors=b"colors" * 10, **more):
-    """What the stand-in says of a catalog: nothing of the order in it, as the real tool."""
+def listing(stands_for=(1, 6, 0), names=NAMES, colors=b"colors" * 10, version=1011.4, **more):
+    """What the stand-in says of a catalog: nothing of the order in it, as the real tool, and its own version."""
     said = {name.decode(): number for name, number in zip(names, stands_for)}
-    return json.dumps([{"Appearances": said, "Timestamp": "DATE", **more}, {"SHA1Digest": hashlib.sha1(colors).hexdigest()}],
-                      sort_keys=True)
+    return json.dumps([{"Appearances": said, "DumpToolVersion": version, "Timestamp": "DATE", **more},
+                       {"SHA1Digest": hashlib.sha1(colors).hexdigest()}], sort_keys=True)
 
 
 def catalog(order=(0, 1, 2), stands_for=(1, 6, 0), names=NAMES, colors=b"colors" * 10, before=0, answer=None):
@@ -164,9 +181,9 @@ def with_stand_in(folder, edits, there):
     return os.path.join(folder, "tool/compare-builds")
 
 
-def problems_of(answer, path, change, first=None, there=True, edits=()):
+def problems_of(answer, path, change, first=None, there=True, edits=(), why=""):
     """What a case finds wrong. `change` is made to the second app, and `first` to the first. `answer` is what must be
-    said of the file at `path`: None for the same, the words for a named part, or "different"."""
+    said of the file at `path`: None for the same, the words for a named part, or "different", with its `why`."""
     with tempfile.TemporaryDirectory() as folder:
         one, other = make_app(os.path.join(folder, "one")), make_app(os.path.join(folder, "other"))
         change(other)
@@ -184,7 +201,7 @@ def problems_of(answer, path, change, first=None, there=True, edits=()):
     lines = [line for line in said.splitlines() if path in line]
     if answer is None and lines:
         problems.append("said something of a file that is the same")
-    if answer is not None and (len(lines) != 1 or not lines[0].startswith(answer)):
+    if answer is not None and (len(lines) != 1 or not lines[0].startswith(answer) or why not in lines[0]):
         problems.append("did not say so of the file, and of it alone")
     if by_list != (code, said):
         problems.append("the lists do not give the answer that the apps do")
@@ -200,9 +217,9 @@ def case(name, answer, path, change, **how):
     expect(name, not problems, "; ".join(problems))
 
 
-def broken(name, old, new, answer, change, first=None):
-    """The script with one place broken: the case on the catalog, which passes without that, must fail."""
-    problems = problems_of(answer, CATALOG, change, first=first, edits=[(old, new)])
+def broken(name, old, new, answer, change, first=None, path=CATALOG, why=""):
+    """The script with one place broken: the case, which passes without that, must fail."""
+    problems = problems_of(answer, path, change, first=first, why=why, edits=[(old, new)])
     expect("broken: " + name, problems and not any("traceback" in problem for problem in problems),
            "no case noticed it, or the script stopped on an error of its own")
 
@@ -222,27 +239,33 @@ def file_for_link(app):
 
 
 def main():
-    linker = "the same but for the linker's identifier and signature"
+    linker = "the same but for the linker's identifier and the page digests that cover it"
     order = "the same but for the order of the appearances' names"
     macos = "the same but for the build of macOS that made it"
     case("two builds that are the same", None, "Contents", lambda app: None)
 
     print("The parts that differ from build to build, each named:")
-    case("another identifier and signature in the program", linker, PROGRAM,
-         put(PROGRAM, program(b"\x22" * 16, signature=b"SIGNED" * 8), True))
+    case("another identifier in the program, and so another digest in its signature", linker, PROGRAM,
+         put(PROGRAM, program(b"\x22" * 16), True))
     case("the appearances' names written in another order", order, CATALOG, put(CATALOG, catalog(order=(2, 0, 1))))
     case("another build of macOS", macos, SETTINGS, put(SETTINGS, settings("26A434")))
 
     print("Everything else is different:")
     case("one byte of the program's code", "different", PROGRAM,
-         put(PROGRAM, program(b"\x22" * 16, code=b"code" * 19 + b"cope"), True))
+         put(PROGRAM, program(b"\x22" * 16, code=b"code" * 1999 + b"cope"), True))
     case("a program with more after its signature", "different", PROGRAM, put(PROGRAM, program(after=b"more"), True))
-    case("a signature said to begin inside the code", "different", PROGRAM,
-         put(PROGRAM, program(code=b"code" * 10, signature=b"evil" * 10 + b"signed" * 8), True))
+    case("a signature said to begin inside the code", "different", PROGRAM, put(PROGRAM, program(begins=-40), True))
+    asking = put(PROGRAM, program(asks=b"<key>com.apple.security.get-task-allow</key><true/>"), True)
+    undigested = put(PROGRAM, program(b"\x22" * 16, digested=b"something else" * 700), True)
+    case("a signature that asks for an entitlement", "different", PROGRAM, asking)
+    another_kind = put(PROGRAM, program(flags=2), True)
+    case("a signature of another kind, of the same length", "different", PROGRAM, another_kind)
+    case("a signature whose digests are not the program's", "different", PROGRAM, undigested)
     case("a program with two identifiers", "different", PROGRAM, put(PROGRAM, program(identifiers=2), True))
     case("a program of another kind", "different", PROGRAM, put(PROGRAM, program(magic=0xFEEDFACE), True))
     case("a program that is a file one cannot run", "different", PROGRAM, put(PROGRAM, program()))
-    case("a color", "different", CATALOG, put(CATALOG, catalog(order=(2, 0, 1), colors=b"colors" * 9 + b"colour")))
+    case("a color", "different", CATALOG, put(CATALOG, catalog(order=(2, 0, 1), colors=b"colors" * 9 + b"colour")),
+         why="more than the order of the appearances' names differs")
     case("what an appearance's name stands for", "different", CATALOG, put(CATALOG, catalog(stands_for=(6, 1, 0))))
     case("an appearance's name", "different", CATALOG, put(CATALOG, catalog(names=(b"Dark", b"HighControst", b"System"))))
     case("a catalog whose index goes on elsewhere", "different", CATALOG, put(CATALOG, catalog(before=1)))
@@ -269,12 +292,24 @@ def main():
     more = put(CATALOG, catalog(order=(1, 0, 2), answer=(0, listing(More="made up"))))
     silent = put(CATALOG, catalog(colors=b"colors" * 9 + b"colour", answer=(0, listing())))
     unknown = {"first": put(CATALOG, catalog(before=1)), "change": put(CATALOG, catalog(order=(2, 0, 1), before=1))}
-    case("only the order differs, but the tool says something else of the two", "different", CATALOG, more)
+    newer = put(CATALOG, catalog(order=(0, 2, 1), answer=(0, listing(version=1012.2))))
+    newer_color = put(CATALOG, catalog(order=(0, 2, 1), colors=b"colors" * 9 + b"colour",
+                                       answer=(0, listing(colors=b"colors" * 9 + b"colour", version=1012.2))))
+    no_version = listing(version="made up")
+    not_the_same, undecided = "Apple's assetutil does not say the same of the two", "not decided. Apple's assetutil is of"
+    case("only the order differs, but the tool says something else of the two", "different", CATALOG, more,
+         why=not_the_same)
+    case("only the order differs, and the tool is of another version on the second Mac", "different", CATALOG, newer,
+         why=undecided + " version 1011.4 on one Mac and 1012.2 on the other")
+    case("a color differs, and so does the version of the tool", "different", CATALOG, newer_color,
+         why="more than the order of the appearances' names differs")
+    case("two of which the tool gives a list without its version", "different", CATALOG, **answered(0, no_version))
     case("a color differs, of which the tool says nothing", "different", CATALOG, silent)
     case("two that the tool cannot read", "different", CATALOG, **answered(1, ""))
     case("two of which the tool gives the same list, and an error", "different", CATALOG, **answered(1, listing()))
     case("two of which the tool gives an empty list", "different", CATALOG, **answered(0, "[]"))
-    case("two of which the tool lists nothing but the file itself", "different", CATALOG, **answered(0, "[{}]"))
+    alone = json.dumps(json.loads(listing())[:1])
+    case("two of which the tool lists nothing but the file itself", "different", CATALOG, **answered(0, alone))
     case("two of which the tool gives the same words, and no list", "different", CATALOG, **answered(0, "made up"))
     case("no tool", "different", CATALOG, another, there=False)
     case("two laid out in a way we do not know, of which the tool says the same", "different", CATALOG, **unknown)
@@ -283,27 +318,52 @@ def main():
     case("two that are the same file, and no tool", None, CATALOG, lambda app: None, there=False)
 
     print("The script, broken in one place at a time:")
-    asks, answers_line = "apples_listing(data), in_index_order(data)", "None if said is None or kept is None else "
-    broken("the tool not asked", asks, 'b"", in_index_order(data)', "different", more)
-    broken("the tool alone asked", asks, 'apples_listing(data), b""', "different", silent)
-    broken("a layout that is not known let through", answers_line + "hashlib.sha256(said).digest() + kept",
-           'None if said is None else hashlib.sha256(said).digest() + (kept or b"")', "different", **unknown)
-    broken("no answer let through", answers_line + "hashlib.sha256(said).digest() + kept",
-           'None if kept is None else hashlib.sha256(said or b"").digest() + kept', "different", **answered(1, ""))
+    reads = 'path.endswith(".car"), in_index_order)'
+    broken("the tool not asked", "said = apples_listing(data) if", 'said = ("1", "0") if', "different", more)
+    broken("the tool alone asked", reads, 'path.endswith(".car"), lambda data: in_index_order(data) and b"-")', "different",
+           silent)
+    broken("a layout that is not known let through", reads,
+           'path.endswith(".car"), lambda data: in_index_order(data) or b"-")', "different", **unknown)
+    broken("no answer let through", "            return None\n    listed = ", '            return "1", "0"\n    listed = ',
+           "different", **answered(1, ""))
     broken("an error let through", "result.returncode == 0 and ", "", "different", **answered(1, listing()))
-    broken("an empty list let through", "len(listing) > 1", "True", "different", **answered(0, "[]"))
+    broken("a list of the file alone let through", "len(listing) > 1", "True", "different", **answered(0, alone))
+    broken("a version that is none let through", 're.fullmatch(r"[0-9.]{1,20}", version)', "True", "different",
+           **answered(0, no_version))
     broken("the file's own date left in", "        os.utime(path, (0, 0))\n", "", order, another)
+    broken("what the tool said not compared", "if self.said[1] != other.said[1]:", "if False:", "different", more)
+    broken("two versions of the tool not told apart", "if self.said[0] != other.said[0]:", "if False:", "different", newer,
+           why=undecided)
+    broken("the digests in a signature not looked at", " or data[first:first + len(right)] != right", "", "different",
+           undigested, path=PROGRAM)
+    broken("the whole signature left out", "kept = bytearray(data)\n    kept[pages[0]:pages[1]]",
+           "kept = bytearray(data[:start])\n    kept[pages[0]:pages[1]]", "different", another_kind, path=PROGRAM)
+
+    print("Two single catalogs, as they are compared on one Mac:")
+    with tempfile.TemporaryDirectory() as folder:
+        write(folder, "one.car", catalog())
+        for name, file, code, says in (
+                ("another order", catalog(order=(2, 0, 1)), 0, order + ": Assets.car"),
+                ("another color", catalog(colors=b"colors" * 9 + b"colour"), 1, "different: Assets.car (more than"),
+                ("the same file", catalog(), 0, "1 the same, ")):
+            write(folder, "other.car", file)
+            script = with_stand_in(folder, (), True)
+            its, said = run(os.path.join(folder, "one.car"), os.path.join(folder, "other.car"), script=script)
+            expect(name, its == code and says in said, "exit {}: {}".format(its, said))
 
     print("What it cannot compare, it says so:")
     with tempfile.TemporaryDirectory() as folder:
         app = make_app(folder)
-        text = listed(app)
+        text = listed(app, with_stand_in(folder, (), True))
         good = os.path.join(folder, "good")
         write(folder, "good", text.encode())
         for name, changed in (
                 ("a list with a line changed", text.replace("  6  file  -", "  7  file  -", 1).replace(
                     "Resources/list.dat", "Resources/lost.dat")),
                 ("a list with a line taken out", "\n".join(line for line in text.splitlines() if PLAIN not in line)),
+                ("a list without what Apple's tool said", "\n".join(
+                    line for line in text.splitlines() if "of which assetutil" not in line)),
+                ("a list with another version of the tool", text.replace("assetutil 1011.4 says", "assetutil 1012.2 says")),
                 ("a list cut short", text[:len(text) // 2]),
                 ("something that is not a list", "hello\n"),
                 ("an empty file", "")):
