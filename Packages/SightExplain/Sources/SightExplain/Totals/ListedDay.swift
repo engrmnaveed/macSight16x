@@ -35,6 +35,11 @@ public struct ListedDay: Sendable {
     /// has only just opened. This is the one place that decides it.
     public let isOfLooks: Bool
 
+    /// Whether both streams were read as far as the moment the day is asked for, but for the two minutes allowed
+    /// (`CoveredTime.isBehind`), so that who runs or works now can be counted. That an agent runs is told by the
+    /// processes, and that it works by the connections.
+    public let isCurrent: Bool
+
     /// Whether the connections were read less far than the moment the day is asked for (`ActorsToday.isBehind`), so
     /// that nothing is said of now.
     public var isBehind: Bool {
@@ -63,6 +68,8 @@ public struct ListedDay: Sendable {
         case (true, .unknown), (false, _): watermark.readThrough
         }
         isOfLooks = !reading.connectionsCountedSince.isKnown
+        isCurrent = watermark.connections.isKnown && watermark.processes.isKnown && !today.isBehind
+            && !CoveredTime(dayStart: reading.dayStart).isBehind(readThrough: watermark.processes, at: moment)
         self.today = today
     }
 }

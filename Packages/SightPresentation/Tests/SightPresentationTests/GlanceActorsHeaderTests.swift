@@ -91,6 +91,21 @@ struct GlanceActorsHeaderTests {
         #expect(try await Self.status(looked) == GlanceStatus(sentence: "Vitals are live.", detail: nil))
     }
 
+    /// That an agent runs is told by the processes: read two hours less far, one that is counted may be gone, however
+    /// far the connections were read.
+    @Test func `while the processes are behind no agent is counted either`() async throws {
+        let (now, behind) = (Observed.known(AgentsDay.now), Observed.known(AgentsDay.at(8, 2)))
+        for processes in [behind, .unknown(.notReported)] {
+            for (reading, sentence) in try [
+                (GlanceDay.looked(), "Vitals are live."),
+                (GlanceDay.reading(), "Sight can't tell right now if all is quiet."),
+            ] {
+                let read = GlanceDay.reading(reading, connectionsThrough: now, processesThrough: processes)
+                #expect(try await Self.status(read) == GlanceStatus(sentence: sentence, detail: nil))
+            }
+        }
+    }
+
     /// With the connections never read, or a source that cannot look, no row lists the agents, so none is counted.
     @Test func `while no connection was read no agent is counted`() async throws {
         for reason in UnknownReason.allCases {
