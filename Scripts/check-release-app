@@ -1,0 +1,513 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Check that an app built without a signature is what a release must be, before anything is signed (M6-01).
+
+Usage:
+  python3 -I Scripts/check-release-app APP COMMIT [SETTING=VALUE...] [ARCHIVE...]
+  python3 -I Scripts/check-release-app --source
+
+The second form asks what can be asked with no app: whether project.yml puts LICENSE and NOTICE into it, and whether
+NOTICE names every third-party package and has the copyright line that the app shows. Scripts/check runs it, so that a
+missing notice is found with the pull request that brings a package, and not with a release.
+
+APP is a Release build made without a signature, as Scripts/make-release makes it. COMMIT is all 40 characters of the
+commit it was built from. What the app is held to is read from the clone this script lies in, so that clone must be at
+that commit: the script does not ask git. SETTING=VALUE is a build setting that the build was given on its command line,
+beside the commit: it goes before what project.yml sets, as it does for Xcode. For each library that comes built, ARCHIVE
+is the file at the address that a manifest under Packages/ names. One with another SHA-256 than the manifest's is refused.
+
+Every line is a question and its answer, yes or no, and under a no, what is wrong:
+
+  - its Info.plist says what the source says, and nothing else: the names, the identifier, the version, the build
+    number, the copyright, the commit, no local changes, the icon, and every other key that App/Info.plist and
+    project.yml set. The icon it names is in the app. Of what Xcode adds by itself a closed list of keys is let through.
+    Any other key is refused;
+  - its libraries are, file for file, the ones in the pinned archives: byte for byte, all of them and no other, but for
+    what only a compiler reads and for the update library's two services, which Sight does not use;
+  - the one other program in it is the app's own, for Apple silicon alone and for the oldest macOS that project.yml
+    names. A program is found by its first bytes and by the right to run it, not by its name or place. The programs of a
+    pinned archive are its publisher's, and may be for Intel too. That exception is by the archive: a program that is not
+    byte for byte the archive's is held to this question, wherever it lies;
+  - that program loads libraries from macOS and from inside the app, and from nowhere else;
+  - there is nothing in it that 1.0 does not have: no system extension, helper, service, plug-in, file for launchd or
+    provisioning profile, no link, nothing beside the known folders, and no file or folder that others than its owner
+    may change or that has any other right than to be read and run;
+  - LICENSE and NOTICE are in its resources, byte for byte the source's. NOTICE names every third-party package that a
+    manifest names, holds the text of the license in each pinned archive, and has the app's copyright line;
+  - no file of ours in it names a folder of the Mac that built it.
+
+What it does not answer: whether the app was built from the commit (Scripts/make-release sees to that, and
+Scripts/compare-builds lets anybody check it), whether the sources are good, and anything about a signature. The
+questions about a signed app come with the half of make-release that signs.
+
+It never opens the app, and reads nothing but the app, the clone and the archives. Exit status: 0 when every answer is
+yes, 1 when one is no, 2 when it could not check.
+
+Uses only the Python 3 standard library.
+"""
+
+import sys
+
+if not sys.flags.isolated:
+    print("Scripts/check-release-app: run it as python3 -I Scripts/check-release-app", file=sys.stderr)
+    sys.exit(2)
+
+import hashlib
+import io
+import os
+import plistlib
+import re
+import stat
+import struct
+import xml.parsers.expat
+import zipfile
+
+# What reading a list of settings can end with when the file is not one.
+UNREADABLE = (plistlib.InvalidFileException, xml.parsers.expat.ExpatError, ValueError, OverflowError, RecursionError,
+              IndexError, TypeError, AttributeError, struct.error)
+USAGE = "usage: python3 -I Scripts/check-release-app APP COMMIT [SETTING=VALUE...] [ARCHIVE...] | --source"
+COMMIT = re.compile(r"[0-9a-f]{40}")
+PASSED = re.compile(r"([A-Z][A-Z0-9_]*)=(.*)", re.DOTALL)
+# What stands after a setting's name in project.yml: a value in quotes or without, and a comment or none.
+VALUE = re.compile(r"""[ \t]*(?:"([^"\\]*)"|'([^']*)'|([^\s"'#][^#]*?))?(?:[ \t]+#.*)?[ \t]*""")
+# The one target of project.yml that a release holds.
+TARGET = "Sight"
+
+# What Xcode writes into Info.plist by itself: about itself, about macOS, and what is the same in every app.
+XCODES_KEYS = {
+    "BuildMachineOSBuild", "CFBundleDevelopmentRegion", "CFBundleInfoDictionaryVersion", "CFBundleSupportedPlatforms",
+    "DTCompiler", "DTPlatformBuild", "DTPlatformName", "DTPlatformVersion", "DTSDKBuild", "DTSDKName", "DTXcode",
+    "DTXcodeBuild",
+}
+# The setting that names the app's icon, and the two keys that Xcode makes of it.
+ICON_SETTING, ICON_KEYS = "ASSETCATALOG_COMPILER_APPICON_NAME", ("CFBundleIconFile", "CFBundleIconName")
+# All that lies in the app's Contents folder.
+CONTENTS = {"Frameworks", "Info.plist", "MacOS", "PkgInfo", "Resources"}
+# Everybody may read what is in the app and run its programs, and its owner alone may change it.
+RIGHTS = {0o644, 0o755}
+# What macOS takes for code of its own, and the two names of a provisioning profile.
+CODE_ENDINGS = (".app", ".appex", ".dext", ".dylib", ".framework", ".kext", ".plugin", ".systemextension", ".xpc",
+                ".provisionprofile", ".mobileprovision")
+LAUNCHD_KEYS = {"Label", "Program", "ProgramArguments", "MachServices", "BundleProgram", "RunAtLoad", "KeepAlive"}
+# What a library in the app does not have of the one in its archive: what only a compiler reads, which Xcode leaves out,
+# and the update library's two services, which make-release takes out.
+LEFT_OUT = ("Headers", "Modules", "PrivateHeaders", "XPCServices")
+# Where builds lie: a home folder, a temporary folder, and the folder make-release builds in.
+BUILD_FOLDERS = (b"/Users/", b"/var/folders/", b"/private/tmp/", b"/.build/")
+
+# The first bytes of a program: for one processor or for several, in either order of bytes, and a script.
+PROGRAMS = (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce", b"\xca\xfe\xba\xbe",
+            b"\xca\xfe\xba\xbf", b"\xbe\xba\xfe\xca", b"\xbf\xba\xfe\xca", b"#!")
+ARM64, EXECUTE, MACOS = 0x0100000C, 2, 1
+LOADS_LIBRARY = {0xC, 0x20, 0x80000018, 0x8000001F, 0x80000023}
+LOADER, BUILT_FOR, SEARCHES, LOADERS_SETTING = 0xE, 0x32, 0x8000001C, 0x27
+SEARCHED = "@executable_path/../Frameworks"
+OF_MACOS = re.compile(r"/(?:System/Library|usr/lib)(?:/[A-Za-z0-9_+-][A-Za-z0-9_+.-]*)+")
+
+BUILT_CODE = re.compile(r'\.binaryTarget\(\s*name: "([A-Za-z0-9]+)",\s*url: "(https://[^"\s\\]+)",\s*'
+                        r'checksum: "([0-9a-f]{64})",?\s*\)')
+PACKAGE = re.compile(r'\.package\(\s*url: "(https://[^"\s\\]+)"')
+
+
+class CouldNotCheck(Exception):
+    pass
+
+
+def shown(path):
+    """A path as it may be printed: a name in an app from elsewhere can hold anything."""
+    return path if path.isprintable() else "(a name that cannot be printed)"
+
+
+class Source:
+    """What the files of the clone say a release must be."""
+
+    def __init__(self, root, commit, passed=None):
+        self.root = root
+        # What the command line of the build gave goes before what project.yml sets. The commit is given to every build.
+        self.passed = {**(passed or {}), "SIGHT_BUILD_COMMIT": commit[:7], "SIGHT_BUILD_MODIFIED": ""}
+        self.spec = self.text("project.yml")
+        self.license, self.notice = self.data("LICENSE"), self.data("NOTICE")
+        self.product = self.resolved("$(SIGHT_PRODUCT_NAME)")
+        self.oldest = self.oldest_macos()
+        self.info = self.expected_info()
+        # The address of every third-party package, and (name, address, SHA-256) of every library that comes built.
+        self.packages, self.built = [], []
+        folder = os.path.join(root, "Packages")
+        for name in sorted(os.listdir(folder)):
+            if os.path.isfile(os.path.join(folder, name, "Package.swift")):
+                manifest = self.text("Packages/{}/Package.swift".format(name))
+                built = BUILT_CODE.findall(manifest)
+                packages = PACKAGE.findall(manifest)
+                if manifest.count("binaryTarget") != len(built) or manifest.count(".package(url") != len(packages):
+                    raise CouldNotCheck("a manifest under Packages/ names third-party code in a way this script does not "
+                                        "know")
+                self.built += built
+                self.packages += [address[:-4] if address.endswith(".git") else address for address in packages]
+        for _, address, _ in self.built:
+            self.packages.append("/".join(address.split("/")[:5]))
+
+    def data(self, path):
+        with open(os.path.join(self.root, path), "rb") as handle:
+            return handle.read()
+
+    def text(self, path):
+        return self.data(path).decode("utf-8")
+
+    def setting(self, name):
+        found = re.findall(r"^[ \t]+" + re.escape(name) + r":(.*)$", self.spec, re.MULTILINE)
+        if not found and name.endswith("_"):
+            # What is left of FEED_$(SWITCH) when the switch is empty. Xcode finds no such setting, and puts nothing.
+            return ""
+        if len(found) != 1:
+            raise CouldNotCheck("project.yml does not set {} exactly once".format(name))
+        value = plain(found[0])
+        return self.passed.get(name, value if isinstance(value, str) else str(value))
+
+    def resolved(self, value):
+        """A value with the build settings it names put in, from the inside out, so that $(FEED_$(SWITCH)) is read too."""
+        for _ in range(20):
+            name = re.search(r"\$\(([A-Za-z_][A-Za-z0-9_]*)\)", value) if isinstance(value, str) else None
+            if not name:
+                return value
+            value = value[:name.start()] + self.setting(name.group(1)) + value[name.end():]
+        raise CouldNotCheck("a setting in project.yml names others without an end")
+
+    def oldest_macos(self):
+        found = re.findall(r"^  deploymentTarget:\n    macOS: (\"[0-9.]+\")$", self.spec, re.MULTILINE)
+        if len(found) != 1:
+            raise CouldNotCheck("project.yml does not say once which macOS is the oldest")
+        return plain(found[0])
+
+    def target(self):
+        """What project.yml says of the app's target."""
+        targets = self.spec.partition("\ntargets:\n")[2]
+        found = re.search(r"^  " + TARGET + r":\n((?:(?:   .*)?\n)*)", targets, re.MULTILINE)
+        if not found:
+            raise CouldNotCheck("project.yml has no target " + TARGET)
+        return found.group(1)
+
+    def expected_info(self):
+        """Every key that the source sets in the app's Info.plist, with its value."""
+        # The format is named, since the file begins with a comment, and plistlib knows one by its first word.
+        info = plistlib.loads(self.data("App/Info.plist"), fmt=plistlib.FMT_XML)
+        info = {key: self.resolved(value) for key, value in info.items()}
+        for key, value in re.findall(r"^ +INFOPLIST_KEY_(\w+):(.*)$", self.target(), re.MULTILINE):
+            info[key] = self.resolved(plain(value))
+        for icon in re.findall(r"^ +" + ICON_SETTING + r":(.*)$", self.target(), re.MULTILINE):
+            info.update({key: self.resolved(plain(icon)) for key in ICON_KEYS})
+        info.update({
+            "CFBundleName": self.product, "CFBundleExecutable": self.product, "CFBundlePackageType": "APPL",
+            "CFBundleIdentifier": self.resolved("$(SIGHT_BUNDLE_ID_PREFIX)"),
+            "CFBundleShortVersionString": self.resolved("$(MARKETING_VERSION)"),
+            "CFBundleVersion": self.resolved("$(CURRENT_PROJECT_VERSION)"), "LSMinimumSystemVersion": self.oldest,
+        })
+        return info
+
+
+def plain(value):
+    """A value as project.yml writes it after the name: in quotes or not, or true or false, with a comment or without."""
+    found = VALUE.fullmatch(value)
+    if not found:
+        raise CouldNotCheck("project.yml writes a value in a way this script does not know")
+    quoted, single, bare = found.groups()
+    if bare is not None:
+        return {"true": True, "false": False}.get(bare, bare)
+    return next((text for text in (quoted, single) if text is not None), "")
+
+
+def of_archives(source, archives):
+    """Every file that the pinned libraries put into the app, by its path there, as `App.found` has it; and the text of
+    each archive's license."""
+    given = {}
+    for path in archives:
+        with open(path, "rb") as handle:
+            data = handle.read()
+        given[hashlib.sha256(data).hexdigest()] = data
+    files, licenses = {}, []
+    for name, address, sha256 in source.built:
+        # The bytes that were digested, and not the file once more: it could be another one by now.
+        data = given.pop(sha256, None)
+        if data is None:
+            raise CouldNotCheck("the library {} comes built: give its archive, the file at {}, with the SHA-256 in the "
+                                "manifest that names it".format(name, address))
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries = [entry for entry in archive.infolist() if not entry.is_dir()]
+            place = re.compile(re.escape(name) + r"\.xcframework/(macos-[^/]+)/(" + re.escape(name) + r"\.framework)/(.+)")
+            found = [(match, entry) for match, entry in ((place.fullmatch(entry.filename), entry) for entry in entries)
+                     if match]
+            if len({match.group(1) for match, _ in found}) != 1:
+                raise CouldNotCheck("the archive of {} has not exactly one form for a Mac".format(name))
+            for match, entry in found:
+                parts = match.group(3).split("/")
+                inside = parts[2:] if parts[0] == "Versions" and len(parts) > 2 else parts
+                if inside[0] not in LEFT_OUT:
+                    mode, held = entry.external_attr >> 16, archive.read(entry)
+                    files["Contents/Frameworks/{}/{}".format(match.group(2), match.group(3))] = (
+                        ("link", os.fsdecode(held)) if stat.S_ISLNK(mode)
+                        else (hashlib.sha256(held).hexdigest(), bool(mode & 0o111)))
+            licenses.append((name, archive.read("LICENSE").decode("utf-8") if "LICENSE" in archive.namelist() else ""))
+    if given:
+        raise CouldNotCheck("an archive was given that no manifest under Packages/ names by its SHA-256")
+    return files, licenses
+
+
+class App:
+    """What lies in the app. `found` has every file and link by its path: (SHA-256, whether it can be run), or where the
+    link points. `rights` has the permissions of every file and folder, the app's own folder among them, as "."."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.found, self.folders = {}, set()
+        self.rights = {".": stat.S_IMODE(os.lstat(folder).st_mode)}
+
+        def fail(error):
+            raise error
+
+        for place, folders, names in os.walk(folder, onerror=fail):
+            for name in folders + names:
+                path = os.path.join(place, name)
+                inside, mode = os.path.relpath(path, folder), os.lstat(path).st_mode
+                if stat.S_ISLNK(mode):
+                    self.found[inside] = ("link", os.readlink(path))
+                    continue
+                self.rights[inside] = stat.S_IMODE(mode)
+                if stat.S_ISREG(mode):
+                    self.found[inside] = (hashlib.sha256(self.data(inside)).hexdigest(), bool(mode & 0o111))
+                elif stat.S_ISDIR(mode):
+                    self.folders.add(inside)
+                else:
+                    raise CouldNotCheck("the app holds something that is neither a file, a folder nor a link")
+
+    def data(self, path):
+        with open(os.path.join(self.folder, path), "rb") as handle:
+            return handle.read()
+
+
+# MARK: The questions. Each gives what is wrong: a list of sentences, empty for a yes.
+
+
+def wrong_info(app, source):
+    try:
+        info = plistlib.loads(app.data("Contents/Info.plist"))
+    except (OSError, *UNREADABLE):
+        return ["there is no Info.plist, or it cannot be read"]
+    if not isinstance(info, dict):
+        return ["Info.plist is not a list of settings"]
+    wrong = []
+    if os.path.basename(app.folder) != source.product + ".app":
+        wrong.append("the app's folder does not have the product's name")
+    for key, value in sorted(source.info.items()):
+        if key not in info:
+            wrong.append("{} is missing".format(key))
+        elif (type(info[key]), info[key]) != (type(value), value):
+            wrong.append("{} is not what the source says".format(key))
+    wrong += ["{} is a key that nothing in the source sets".format(shown(str(key)))
+              for key in sorted(set(info) - set(source.info) - XCODES_KEYS)]
+    icon = source.info.get(ICON_KEYS[0])
+    if icon and not {"Contents/Resources/Assets.car", "Contents/Resources/{}.icns".format(icon)} <= set(app.found):
+        wrong.append("the icon it names is not in the app")
+    return wrong
+
+
+def wrong_libraries(app, pinned):
+    there = {path: what for path, what in app.found.items() if path.startswith("Contents/Frameworks/")}
+    return ["{}: {}".format(shown(path), "not in a pinned archive" if path not in pinned else "missing"
+                            if path not in there else "not byte for byte the pinned archive's")
+            for path in sorted(set(there) | set(pinned)) if there.get(path) != pinned.get(path)]
+
+
+def wrong_programs(app, source, ours):
+    own = "Contents/MacOS/" + source.product
+    wrong = [] if own in ours and app.found[own][1] else ["the app's own program is missing, or cannot be run"]
+    for path in ours:
+        data = app.data(path)
+        if path != own and (app.found[path][1] or data.startswith(PROGRAMS)):
+            wrong.append("{}: a program that is not on the list".format(shown(path)))
+        if path == own:
+            wrong += ["the app's own program: " + what for what in wrong_processor(data, source.oldest)]
+    return wrong
+
+
+def commands(data):
+    """The load commands of a program for one processor: (number, its bytes) each. None when it is not such a program."""
+    if len(data) < 32 or data[:4] != PROGRAMS[0]:
+        return None
+    count, size = struct.unpack_from("<II", data, 16)
+    found, at, end = [], 32, 32 + size
+    for _ in range(count):
+        if at + 8 > min(end, len(data)):
+            return None
+        number, length = struct.unpack_from("<II", data, at)
+        if length < 8 or at + length > min(end, len(data)):
+            return None
+        found.append((number, data[at:at + length]))
+        at += length
+    return found
+
+
+def wrong_processor(data, oldest):
+    found = commands(data)
+    if found is None or struct.unpack_from("<I", data, 4)[0] != ARM64 or struct.unpack_from("<I", data, 8)[0] & 0xFFFFFF:
+        return ["not a program for Apple silicon alone"]
+    wrong = [] if struct.unpack_from("<I", data, 12)[0] == EXECUTE else ["not a program that can be started"]
+    major, minor = (int(part) for part in oldest.split("."))
+    builds = [struct.unpack_from("<II", command, 8) for number, command in found
+              if number == BUILT_FOR and len(command) >= 16]
+    if builds != [(MACOS, major << 16 | minor << 8)]:
+        wrong.append("not built for macOS {} and later".format(oldest))
+    return wrong
+
+
+def named(command):
+    """The path a load command holds, or None."""
+    if len(command) < 12:
+        return None
+    start = struct.unpack_from("<I", command, 8)[0]
+    return command[start:].split(b"\0")[0].decode("utf-8", "replace") if 12 <= start < len(command) else None
+
+
+def wrong_loading(app, source, pinned):
+    try:
+        found = commands(app.data("Contents/MacOS/" + source.product))
+    except OSError:
+        found = None
+    if found is None:
+        return ["the app's own program cannot be read"]
+    wrong = []
+    for number, command in found:
+        path = named(command) or ""
+        if number in LOADS_LIBRARY:
+            inside = "Contents/Frameworks/" + path[len("@rpath/"):]
+            if not (OF_MACOS.fullmatch(path) or path.startswith("@rpath/") and inside in pinned and inside in app.found):
+                wrong.append("a library from elsewhere: " + shown(path))
+        elif number == SEARCHES and path != SEARCHED or number == LOADER and path != "/usr/lib/dyld":
+            wrong.append("a place to look for libraries that is not the app's own: " + shown(path))
+        elif number == LOADERS_SETTING:
+            wrong.append("a setting for macOS's loader")
+    return wrong
+
+
+def wrong_contents(app, source, ours, pinned):
+    # The pinned libraries are asked for their rights too: an archive is held to its own only as far as who may run what.
+    wrong = ["{}: others may change it, or it has a right that nothing here has".format(
+        "the app's own folder" if path == "." else shown(path)) for path, mode in sorted(app.rights.items())
+             if mode not in RIGHTS]
+    for path in sorted([*app.found, *app.folders]):
+        parts = path.split("/")
+        if path in pinned or any(known.startswith(path + "/") for known in pinned):
+            continue
+        if len(parts) == 1 and path != "Contents" or len(parts) == 2 and parts[1] not in CONTENTS \
+                or len(parts) == 3 and parts[1] == "MacOS" and parts[2] != source.product:
+            wrong.append("{}: nothing of ours".format(shown(path)))
+        elif path.lower().endswith(CODE_ENDINGS):
+            wrong.append("{}: code of its own, or a profile".format(shown(path)))
+        elif path in app.found and app.found[path][0] == "link":
+            wrong.append("{}: a link".format(shown(path)))
+        elif path in ours and holds_launchd_keys(app.data(path)):
+            wrong.append("{}: a file for launchd".format(shown(path)))
+    return wrong
+
+
+def holds_launchd_keys(data):
+    """Whether a file is a list of settings with a key of launchd's. Read as text and as Apple's other form."""
+    for form in (plistlib.FMT_XML, plistlib.FMT_BINARY):
+        try:
+            document = plistlib.loads(data, fmt=form)
+        except UNREADABLE:
+            continue
+        return isinstance(document, dict) and not LAUNCHD_KEYS.isdisjoint(document)
+    return False
+
+
+def wrong_notices(app, source, licenses):
+    wrong = []
+    for name, data in (("LICENSE", source.license), ("NOTICE", source.notice)):
+        path = "Contents/Resources/" + name
+        if path not in app.found or app.found[path][0] == "link" or app.data(path) != data:
+            wrong.append("{} is missing, or is not the source's".format(path))
+    # Spaces and line ends do not count in the text of a license.
+    text = " ".join(source.notice.decode("utf-8").split())
+    return wrong + wrong_in_notice(source) + [
+        "NOTICE does not hold the license of {}".format(name) for name, license_text in licenses
+        if not license_text.strip() or " ".join(license_text.split()) not in text]
+
+
+def wrong_in_notice(source):
+    text = source.notice.decode("utf-8")
+    wrong = ["NOTICE does not name the package at " + address for address in sorted(set(source.packages))
+             if "({})".format(address) not in text]
+    if "\n{}\n".format(source.info.get("NSHumanReadableCopyright")) not in text:
+        wrong.append("NOTICE does not have the copyright line that project.yml gives the app")
+    return wrong
+
+
+def not_put_in(source):
+    return ["project.yml does not put {} into the app".format(name) for name in ("LICENSE", "NOTICE")
+            if "      - path: {}\n        buildPhase: resources\n".format(name) not in source.target()]
+
+
+def wrong_paths(app, ours):
+    return ["{}: names a folder where something was built".format(shown(path)) for path in ours
+            if any(folder in app.data(path) for folder in BUILD_FOLDERS)]
+
+
+def questions(app, source, pinned, licenses):
+    # What is not, byte for byte, a pinned archive's is ours, wherever it lies.
+    ours = sorted(path for path, what in app.found.items() if what[0] != "link" and pinned.get(path) != what)
+    return [
+        ("its Info.plist says what the source says, and nothing else", wrong_info(app, source)),
+        ("its libraries are, file for file, the ones in the pinned archives", wrong_libraries(app, pinned)),
+        ("the one other program in it is the app's own, for Apple silicon alone", wrong_programs(app, source, ours)),
+        ("it loads libraries from macOS and from inside the app alone", wrong_loading(app, source, pinned)),
+        ("nothing is in it that a release does not have", wrong_contents(app, source, ours, pinned)),
+        ("the license and the notices are in it", wrong_notices(app, source, licenses)),
+        ("no file of ours names a folder of the Mac that built it", wrong_paths(app, ours)),
+    ]
+
+
+def main(arguments):
+    root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    source_alone = arguments == ["--source"]
+    settings = [match.groups() for match in map(PASSED.fullmatch, arguments[2:]) if match]
+    if not source_alone and (len(arguments) < 2 or any(argument.startswith("-") for argument in arguments)
+                             or not COMMIT.fullmatch(arguments[1]) or len(dict(settings)) != len(settings)):
+        print(USAGE, file=sys.stderr)
+        return 2
+    try:
+        if source_alone:
+            source = Source(root, "0" * 40)
+            answers = [("the license and the notices go into the app", not_put_in(source)),
+                       ("NOTICE names every third-party package, and the copyright", wrong_in_notice(source))]
+        else:
+            folder, commit, *rest = arguments
+            archives = [argument for argument in rest if not PASSED.fullmatch(argument)]
+            folder = os.path.abspath(folder)
+            if not os.path.isdir(folder) or os.path.islink(folder):
+                raise CouldNotCheck("there is no app at the path given")
+            source = Source(root, commit, dict(settings))
+            for name, _ in settings:
+                # One that project.yml does not have would change nothing here, and something in the build.
+                source.setting(name)
+            pinned, licenses = of_archives(source, archives)
+            answers = questions(App(folder), source, pinned, licenses)
+    except CouldNotCheck as failure:
+        print("Scripts/check-release-app: {}".format(failure), file=sys.stderr)
+        return 2
+    except (OSError, UnicodeDecodeError, zipfile.BadZipFile, plistlib.InvalidFileException, xml.parsers.expat.ExpatError):
+        print("Scripts/check-release-app: a file could not be read", file=sys.stderr)
+        return 2
+    for question, wrong in answers:
+        print("{}: {}".format(question, "no" if wrong else "yes"))
+        for sentence in wrong:
+            print("    " + sentence)
+    noes = sum(bool(wrong) for _, wrong in answers)
+    if noes:
+        print("{} answer(s) are no: this must not become a release.".format(noes))
+        return 1
+    print("The source has what a release needs." if source_alone
+          else "The app is what a release must be, before it is signed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,697 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Test Scripts/check-release-app on a made-up app, held to a made-up source.
+
+Usage:
+  Scripts/test-check-release-app
+
+Each case makes a small source folder, the archive of a library that comes built, and an app in a temporary folder,
+changes one thing, and runs the check there. The programs in them are made here byte by byte, and none can be run. A
+case names the questions that must get a no, and every other must get a yes: so a mistake is found by the question that
+is there for it. Then the script is broken in one place at a time, and a case must notice each.
+
+Scripts/test-make-release takes its made-up app and archive from here.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only the Python 3 standard library.
+"""
+
+import concurrent.futures
+import hashlib
+import io
+import os
+import plistlib
+import struct
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+TOP = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+TOOL = os.path.join(TOP, "Scripts/check-release-app")
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+PRODUCT = "Made Up"
+OWN = "Contents/MacOS/" + PRODUCT
+RESOURCES = "Contents/Resources/"
+LIBRARY = "Contents/Frameworks/Sparkle.framework/"
+SEARCHED = "@executable_path/../Frameworks"
+
+# The questions, by a word each. In the order of the answers.
+QUESTIONS = {
+    "info": "its Info.plist says", "libraries": "its libraries are", "programs": "the one other program",
+    "loads": "it loads libraries", "contents": "nothing is in it", "notices": "the license and the notices are in it",
+    "paths": "no file of ours names",
+}
+
+SPEC = """name: Sight
+
+options:
+  deploymentTarget:
+    macOS: "26.0"
+
+settings:
+  base:
+    SIGHT_PRODUCT_NAME: "Made Up"
+    SIGHT_BUNDLE_ID_PREFIX: com.example.made-up
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "7"  # raised by hand
+    SIGHT_BUILD_COMMIT: ""
+    SIGHT_BUILD_MODIFIED: ""
+    # As the settings of the app's updates are: a switch that is empty here, and values that only the switch opens.
+    MADE_UP_SWITCH: ""
+    MADE_UP_ADDRESS: $(MADE_UP_ADDRESS_$(MADE_UP_SWITCH))
+    MADE_UP_ADDRESS_YES: https://updates.example.com/1/list.xml
+
+targets:
+  Sight:
+    type: application
+    sources:
+      - path: App
+      - path: LICENSE
+        buildPhase: resources
+      - path: NOTICE
+        buildPhase: resources
+
+    settings:
+      base:
+        PRODUCT_NAME: $(SIGHT_PRODUCT_NAME)
+        INFOPLIST_KEY_CFBundleDisplayName: $(SIGHT_PRODUCT_NAME)
+        # A comment of ours.
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright 2026 Made Up"
+        INFOPLIST_KEY_LSUIElement: true
+        ASSETCATALOG_COMPILER_APPICON_NAME: MadeUpIcon
+
+  Another:
+    type: application
+    settings:
+      base:
+        INFOPLIST_KEY_NSAnother: "not the app's"
+"""
+# It begins as the app's own does, which has a comment before anything else.
+with open(os.path.join(TOP, "App/Info.plist"), encoding="utf-8") as own_file:
+    INFO = own_file.read().partition("<dict>")[0] + """<dict>
+<key>SightBuildCommit</key><string>$(SIGHT_BUILD_COMMIT)</string>
+<key>SightBuildModified</key><string>$(SIGHT_BUILD_MODIFIED)</string>
+<key>SUFeedURL</key><string>$(MADE_UP_ADDRESS)</string>
+<key>SUEnableAutomaticChecks</key><false/>
+</dict></plist>
+"""
+SWITCH = "MADE_UP_SWITCH=YES"
+ICON = "        ASSETCATALOG_COMPILER_APPICON_NAME: MadeUpIcon\n"
+TERMS = "Copyright (c) A Publisher\n\nAll may use it.  \nNobody is promised anything.\n"
+NOTICE = """Made Up
+Copyright 2026 Made Up
+
+GRDB.swift (https://example.com/one/Outside), version 1. Its license:
+
+All may use this one too.
+
+Sparkle (https://example.com/two/Sparkle), version 2. Its license:
+
+""" + TERMS.replace("  \n", "\n")
+MANIFEST = """targets: [
+    .binaryTarget(
+        name: "Sparkle",
+        url: "https://example.com/two/Sparkle/releases/download/2.0/Sparkle.zip",
+        checksum: "{}"
+    ),
+]
+"""
+
+
+class Program(bytes):
+    """What a file holds that has the right to be run."""
+
+
+class Link(str):
+    """Where a link points."""
+
+
+# MARK: What the made-up app is made of
+
+
+def named(number, path, start=12):
+    """A load command that holds a path."""
+    text = path.encode() + b"\0"
+    length = (start + len(text) + 7) // 8 * 8
+    return struct.pack("<III", number, length, start) + (bytes(start - 12) + text).ljust(length - 12, b"\0")
+
+
+def program(processor=0x0100000C, variant=0, kind=2, platform=1, oldest=26 << 16, libraries=("/usr/lib/libSystem.B.dylib",),
+            searched=(SEARCHED,), loader="/usr/lib/dyld", more=b"", code=b"code"):
+    """A program for one processor, with the commands the script looks at."""
+    commands = [named(0xE, loader), struct.pack("<IIIIII", 0x32, 24, platform, oldest, 0, 0),
+                *[named(0xC, path, 24) for path in libraries], *[named(0x8000001C, path) for path in searched]]
+    commands += [more] if more else []
+    held = b"".join(commands)
+    return Program(struct.pack("<IIIIIIII", 0xFEEDFACF, processor, variant, kind, len(commands), len(held), 0, 0)
+                   + held + code)
+
+
+def of_two(first, second):
+    """A program for two processors."""
+    return Program(struct.pack(">II", 0xCAFEBABE, 2) + struct.pack(">IIIII", 0x0100000C, 0, 48, len(first), 0)
+                   + struct.pack(">IIIII", 0x01000007, 3, 48 + len(first), len(second), 0) + first + second)
+
+
+def zipped(files):
+    """An archive with the files given: bytes or text, a `Program`, or a `Link`."""
+    held = io.BytesIO()
+    with zipfile.ZipFile(held, "w") as archive:
+        for path, what in sorted(files.items()):
+            entry = zipfile.ZipInfo(path)
+            entry.create_system = 3
+            entry.external_attr = (0o120755 if isinstance(what, Link) else 0o100755 if isinstance(what, Program)
+                                   else 0o100644) << 16
+            archive.writestr(entry, what)
+    return held.getvalue()
+
+
+# The library for a Mac, as its publisher packs it: programs for two processors, and one that names a folder where the
+# publisher built it.
+PUBLISHERS = of_two(program(code=b"/Users/publisher/library"), program(0x01000007, 3))
+FRAMEWORK = {
+    "Versions/B/Sparkle": of_two(program(kind=6), program(0x01000007, 3, kind=6)),
+    "Versions/B/Autoupdate": PUBLISHERS,
+    "Versions/B/Updater.app/Contents/MacOS/Updater": PUBLISHERS,
+    "Versions/B/Updater.app/Contents/Info.plist": "made up",
+    "Versions/B/Headers/Sparkle.h": "header",
+    "Versions/B/Resources/Info.plist": "settings",
+    "Versions/B/XPCServices/Installer.xpc/Contents/MacOS/Installer": PUBLISHERS,
+    "Versions/B/XPCServices/Downloader.xpc/Contents/MacOS/Downloader": PUBLISHERS,
+    "Versions/Current": Link("B"),
+    "Sparkle": Link("Versions/Current/Sparkle"),
+    "Autoupdate": Link("Versions/Current/Autoupdate"),
+    "Updater.app": Link("Versions/Current/Updater.app"),
+    "Headers": Link("Versions/Current/Headers"),
+    "Resources": Link("Versions/Current/Resources"),
+    "XPCServices": Link("Versions/Current/XPCServices"),
+}
+FOR_MACS = "Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework/"
+ARCHIVE = {"LICENSE": TERMS, "Sparkle.xcframework/Info.plist": "one form, for a Mac",
+           **{FOR_MACS + path: what for path, what in FRAMEWORK.items()}}
+
+
+def in_the_app(framework, left_out=("Headers", "XPCServices")):
+    return {LIBRARY + path: what for path, what in framework.items() if not any(name in path for name in left_out)}
+
+
+def info(**changes):
+    """The made-up app's Info.plist. A change of None takes a key away."""
+    held = {
+        "BuildMachineOSBuild": "26B131", "CFBundleDevelopmentRegion": "en", "CFBundleDisplayName": PRODUCT,
+        "CFBundleExecutable": PRODUCT, "CFBundleIdentifier": "com.example.made-up", "CFBundleName": PRODUCT,
+        "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "1.0.0", "CFBundleVersion": "7",
+        "CFBundleIconFile": "MadeUpIcon", "CFBundleIconName": "MadeUpIcon",
+        "LSMinimumSystemVersion": "26.0", "LSUIElement": True, "NSHumanReadableCopyright": "Copyright 2026 Made Up",
+        "SightBuildCommit": COMMIT[:7], "SightBuildModified": "", "SUFeedURL": "https://updates.example.com/1/list.xml",
+        "SUEnableAutomaticChecks": False, **changes}
+    return plistlib.dumps({key: value for key, value in held.items() if value is not None})
+
+
+def app_files(library=True):
+    libraries = ("/usr/lib/libSystem.B.dylib", "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit")
+    return {
+        "Contents/Info.plist": info(), "Contents/PkgInfo": "APPL????",
+        OWN: program(libraries=(*libraries, *(["@rpath/Sparkle.framework/Versions/B/Sparkle"] if library else []))),
+        RESOURCES + "LICENSE": "the license\n", RESOURCES + "NOTICE": NOTICE, RESOURCES + "agents.json": "{}\n",
+        RESOURCES + "MadeUpIcon.icns": "made up", RESOURCES + "Assets.car": "made up",
+        RESOURCES + "Made_Up.bundle/Contents/Info.plist": plistlib.dumps({"CFBundleName": "Made_Up"}),
+        **(in_the_app(FRAMEWORK) if library else {}),
+    }
+
+
+def source_files(archive):
+    return {
+        "project.yml": SPEC, "App/Info.plist": INFO, "LICENSE": "the license\n", "NOTICE": NOTICE,
+        "Packages/Store/Package.swift": '.package(url: "https://example.com/one/Outside.git", revision: "made up"),\n',
+        "Packages/Updates/Package.swift": MANIFEST.format(hashlib.sha256(archive).hexdigest()),
+        "Packages/.swiftlint.yml": "made up\n",
+    }
+
+
+def write_all(folder, files):
+    for path, what in files.items():
+        path = os.path.join(folder, path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if isinstance(what, Link):
+            os.symlink(what, path)
+            continue
+        with open(path, "wb") as handle:
+            handle.write(what if isinstance(what, bytes) else what.encode())
+        os.chmod(path, 0o755 if isinstance(what, Program) else 0o644)
+
+
+# MARK: The cases
+
+
+def changed(files, changes):
+    return {path: what for path, what in {**files, **(changes or {})}.items() if what is not None}
+
+
+class Case:
+    def __init__(self, name, noes, says=(), app=None, source=None, archive=None, name_of_app=PRODUCT + ".app",
+                 commit=COMMIT, arguments=None, given=1, before=None, library=True, passed=(SWITCH,)):
+        """`noes` are the questions that must get a no, or a number that the script must end with. `app`, `source` and
+        `archive` change files: a path, and what it holds or None. `given` is how many archives are named. `passed` are
+        the settings that the build is said to have been given."""
+        self.name, self.noes, self.name_of_app, self.commit = name, noes, name_of_app, commit
+        self.says = [says] if isinstance(says, str) else list(says)
+        self.app, self.source, self.archive, self.library = app, source, archive, library
+        self.arguments, self.given, self.before, self.passed = arguments, given, before, passed
+
+    def problems(self, edit=None):
+        with open(TOOL, encoding="utf-8") as handle:
+            script = handle.read()
+        if edit:
+            if script.count(edit[0]) != 1:
+                return ["the case could not run: the script holds {!r} {} times".format(edit[0], script.count(edit[0]))]
+            script = script.replace(*edit)
+            compile(script, "check-release-app", "exec")
+        with tempfile.TemporaryDirectory() as folder:
+            archive = zipped(changed(ARCHIVE, self.archive))
+            write_all(folder, {"source/" + path: what for path, what in
+                               changed({**source_files(archive), "Scripts/check-release-app": script}, self.source).items()})
+            app = os.path.join(folder, self.name_of_app)
+            write_all(app, changed(app_files(self.library), self.app))
+            write_all(folder, {"one.zip": archive, "two.zip": zipped({"another": "one"})})
+            if self.before:
+                self.before(app)
+            arguments = [argument.replace("APP", app) for argument in self.arguments] if self.arguments else [
+                app, self.commit, *self.passed,
+                *[os.path.join(folder, name) for name in ("one.zip", "two.zip")[:self.given]]]
+            result = subprocess.run([sys.executable, "-I", os.path.join(folder, "source/Scripts/check-release-app"),
+                                     *arguments], cwd="/", stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        return self.wrong(result.returncode, result.stdout + result.stderr, folder)
+
+    def wrong(self, code, said, folder):
+        found = ["does not say: " + text for text in self.says if text not in said]
+        if "Traceback" in said or folder in said:
+            found.append("prints a traceback or a path: " + said[-300:])
+        if isinstance(self.noes, int):
+            return found + ([] if code == self.noes else ["exit {}".format(code)])
+        noes = {word for word, question in QUESTIONS.items()
+                if any(line.startswith(question) and line.endswith(": no") for line in said.splitlines())}
+        yeses = {word for word, question in QUESTIONS.items()
+                 if any(line.startswith(question) and line.endswith(": yes") for line in said.splitlines())}
+        if noes != set(self.noes) or yeses != set(QUESTIONS) - noes or code != (1 if noes else 0):
+            found.append("exit {}, and a no to: {}".format(code, " ".join(sorted(noes)) or "nothing"))
+        return found
+
+
+def good_cases():
+    return [
+        Case("an app as it should be", [], "The app is what a release must be, before it is signed."),
+        Case("an app with no library that comes built", [], library=False, given=0,
+             source={"Packages/Updates/Package.swift": None}),
+        Case("an app built without the switch, which has nothing of what it opens", [], passed=(),
+             app={"Contents/Info.plist": info(SUFeedURL="")}),
+        Case("an app with no icon, of a source that names none", [], source={"project.yml": SPEC.replace(ICON, "")}, app={
+            "Contents/Info.plist": info(CFBundleIconFile=None, CFBundleIconName=None),
+            RESOURCES + "MadeUpIcon.icns": None, RESOURCES + "Assets.car": None}),
+    ]
+
+
+def info_cases():
+    def case(name, says, **changes):
+        return Case(name, ["info"], says, app={"Contents/Info.plist": info(**changes)})
+
+    return [
+        case("another version", "CFBundleShortVersionString is not", CFBundleShortVersionString="1.0.1"),
+        case("another build number", "CFBundleVersion is not", CFBundleVersion="8"),
+        case("another identifier", "CFBundleIdentifier is not", CFBundleIdentifier="com.example.another"),
+        case("another commit", "SightBuildCommit is not", SightBuildCommit="7654321"),
+        case("built with local changes", "SightBuildModified is not", SightBuildModified="1"),
+        case("for an older macOS", "LSMinimumSystemVersion is not", LSMinimumSystemVersion="15.0"),
+        case("another address for updates", "SUFeedURL is not", SUFeedURL="https://example.org/1/list.xml"),
+        case("no address for updates", "SUFeedURL is missing", SUFeedURL=None),
+        Case("an address for updates, in an app built without the switch", ["info"], "SUFeedURL is not", passed=()),
+        case("no address, in an app built with the switch", "SUFeedURL is not", SUFeedURL=""),
+        case("no icon named", "CFBundleIconFile is missing", CFBundleIconFile=None),
+        case("another icon named", "CFBundleIconName is not", CFBundleIconName="Another"),
+        Case("an icon named that the app does not have", ["info"], "the icon it names is not in the app", app={
+            RESOURCES + "MadeUpIcon.icns": None}),
+        Case("the icon's catalog missing", ["info"], "the icon it names is not in the app", app={RESOURCES + "Assets.car": None}),
+        Case("an icon named that the source does not name", ["info"], "CFBundleIconFile is a key", source={
+            "project.yml": SPEC.replace(ICON, "")}),
+        case("no copyright", "NSHumanReadableCopyright is missing", NSHumanReadableCopyright=None),
+        case("a yes in words in a yes's place", "LSUIElement is not", LSUIElement="true"),
+        case("a number in a no's place", "SUEnableAutomaticChecks is not", SUEnableAutomaticChecks=0),
+        case("one more setting for updates", "SUAllowsAutomaticUpdates is a key", SUAllowsAutomaticUpdates=True),
+        case("an exception to HTTPS", "NSAppTransportSecurity is a key", NSAppTransportSecurity={
+            "NSAllowsArbitraryLoads": True}),
+        case("a setting for what the app is started with", "LSEnvironment is a key", LSEnvironment={
+            "DYLD_INSERT_LIBRARIES": "/tmp/made-up"}),
+        case("a key of another target", "NSAnother is a key", NSAnother="not the app's"),
+        case("a key that cannot be printed", "(a name that cannot be printed) is a key", **{"two\nlines": "made up"}),
+        Case("no Info.plist", ["info"], "there is no Info.plist", app={"Contents/Info.plist": None}),
+        Case("an Info.plist that is none", ["info"], "cannot be read", app={"Contents/Info.plist": "made up"}),
+        Case("an Info.plist with a list in it", ["info"], "not a list of settings", app={
+            "Contents/Info.plist": plistlib.dumps(["made up"])}),
+        Case("another commit asked for", ["info"], "SightBuildCommit is not", commit="f" * 40),
+        Case("an app of another name", ["info"], "the product's name", name_of_app="Another.app"),
+    ]
+
+
+def library_cases():
+    program_of_it, own = LIBRARY + "Versions/B/Autoupdate", "Autoupdate: a program that is not on the list"
+    different = "not byte for byte the pinned archive's"
+    services = {LIBRARY + path: what for path, what in FRAMEWORK.items() if "XPCServices" in path}
+    return [
+        # A program of the publisher's names a folder where it was built. Changed, it is held to that question as well.
+        Case("a program of the library with one byte changed", ["libraries", "programs", "paths"], [different, own], app={
+            program_of_it: Program(PUBLISHERS[:-1] + b"x")}),
+        Case("a program of ours in the place of the library's", ["libraries", "programs"], [different, own], app={
+            program_of_it: program()}),
+        Case("a program of the library that names a folder of this Mac", ["libraries", "programs", "paths"], app={
+            program_of_it: Program(PUBLISHERS + b"/Users/maintainer/")}),
+        Case("a text of the library changed", ["libraries"], different, app={
+            LIBRARY + "Versions/B/Resources/Info.plist": "others"}),
+        Case("a program of the library that cannot be run", ["libraries", "programs", "paths"], different, app={
+            program_of_it: bytes(PUBLISHERS)}),
+        Case("a program of the library missing", ["libraries"], "Autoupdate: missing", app={program_of_it: None}),
+        Case("the library's own program missing", ["libraries", "loads"], ["Sparkle: missing", "a library from elsewhere"],
+             app={LIBRARY + "Versions/B/Sparkle": None}),
+        Case("a link of the library moved", ["libraries"], "Versions/Current: " + different, app={
+            LIBRARY + "Versions/Current": Link("../../../more")}),
+        Case("the two services left in", ["libraries", "programs", "contents", "paths"], "Installer: not in a pinned archive",
+             app=services),
+        Case("a header left in", ["libraries"], "Sparkle.h: not in a pinned archive", app={
+            LIBRARY + "Versions/B/Headers/Sparkle.h": "header"}),
+        Case("a second library", ["libraries", "programs", "contents"], "More: not in a pinned archive", app={
+            "Contents/Frameworks/More.framework/More": program(kind=6)}),
+        Case("a library that no manifest names", ["libraries", "programs", "loads", "contents", "paths"], given=0,
+             source={"Packages/Updates/Package.swift": None}),
+        Case("its archive not given", 2, "give its archive", given=0),
+        Case("an archive more", 2, "no manifest under Packages/ names", given=2),
+        Case("an archive with another SHA-256", 2, "give its archive", source={
+            "Packages/Updates/Package.swift": MANIFEST.format("0" * 64)}),
+        Case("an archive with two forms for a Mac", 2, "not exactly one form", archive={
+            "Sparkle.xcframework/macos-x86_64/Sparkle.framework/Sparkle": "more"}),
+        Case("an archive with no form for a Mac", 2, "not exactly one form", archive={
+            FOR_MACS + path: None for path in FRAMEWORK}),
+        Case("built code that is named in another way", 2, "in a way this script does not know", source={
+            "Packages/Updates/Package.swift": '.binaryTarget(name: "Sparkle", path: "Sparkle.xcframework")'}),
+        Case("a package that is named in another way", 2, "in a way this script does not know", source={
+            "Packages/Store/Package.swift": '.package(url: address, revision: "made up")'}),
+    ]
+
+
+def program_cases():
+    def own(name, says, **how):
+        return Case(name, ["programs"], says, library=False, given=0, app={OWN: program(**how)},
+                    source={"Packages/Updates/Package.swift": None})
+
+    def more(name, path, what, *noes):
+        return Case(name, ["programs", *noes], path.split("/")[-1] + ": a program that is not on the list", app={path: what})
+
+    return [
+        more("a program more", RESOURCES + "helper", program()),
+        more("a program that cannot be run, with a text's name", RESOURCES + "notes.txt", bytes(program())),
+        more("a program for two processors with a text's name", RESOURCES + "notes.txt", bytes(of_two(program(), program()))),
+        more("a program for an old processor", RESOURCES + "notes.txt", b"\xfe\xed\xfa\xce made up"),
+        more("a script with a text's name", RESOURCES + "notes.txt", "#!/bin/sh\n"),
+        more("a file of any kind that can be run", RESOURCES + "notes.txt", Program(b"made up")),
+        more("a program in a bundle of texts", RESOURCES + "Made_Up.bundle/Contents/MacOS/Made_Up", program()),
+        more("a program beside the app's own", "Contents/MacOS/more", program(), "contents"),
+        # A real one has the variant 3. This has none, so that the processor alone is what is wrong.
+        own("the app's program for Intel", "not a program for Apple silicon alone", processor=0x01000007),
+        own("the app's program for another kind of Apple silicon", "not a program for Apple silicon alone", variant=2),
+        own("the app's program is a library", "not a program that can be started", kind=6),
+        own("the app's program for a later macOS", "not built for macOS 26.0", oldest=27 << 16),
+        own("the app's program for an earlier macOS", "not built for macOS 26.0", oldest=15 << 16),
+        own("the app's program for an iPhone", "not built for macOS 26.0", platform=2),
+        own("the app's program built for macOS twice", "not built for macOS 26.0",
+            more=struct.pack("<IIIIII", 0x32, 24, 1, 15 << 16, 0, 0)),
+        Case("the app's program for Intel too", ["programs", "loads"], "not a program for Apple silicon alone", app={
+            OWN: of_two(program(), program(0x01000007, 3))}),
+        Case("the app's program cut short", ["programs", "loads"], "not a program for Apple silicon alone", app={
+            OWN: Program(program()[:60])}),
+        Case("no program of the app's own", ["programs", "loads"], "the app's own program is missing", app={OWN: None}),
+        Case("the app's program cannot be run", ["programs"], "cannot be run", app={OWN: bytes(program())}),
+    ]
+
+
+def loading_cases():
+    def case(name, says, **how):
+        return Case(name, ["loads"], says, app={OWN: program(**how)})
+
+    return [
+        case("a library from a folder of the Mac", "elsewhere: /opt/homebrew/lib/more.dylib",
+             libraries=("/opt/homebrew/lib/more.dylib",)),
+        case("a library by a way around", "elsewhere: /usr/lib/../../tmp/more.dylib",
+             libraries=("/usr/lib/../../tmp/more.dylib",)),
+        case("a library beside the program", "elsewhere: @loader_path/more.dylib", libraries=("@loader_path/more.dylib",)),
+        case("a library that is not in the app", "elsewhere: @rpath/More.framework/More",
+             libraries=("@rpath/More.framework/More",)),
+        case("a library that may be missing, from elsewhere", "elsewhere: /tmp/more.dylib",
+             more=named(0x80000018, "/tmp/more.dylib", 24)),
+        case("a library whose name cannot be printed", "elsewhere: (a name that cannot be printed)",
+             libraries=("/tmp/two\nlines",)),
+        case("a library with no name", "a library from elsewhere", more=struct.pack("<IIII", 0xC, 16, 99, 0)),
+        case("libraries looked for in a build folder", "not the app's own: /tmp/build",
+             searched=(SEARCHED, "/tmp/build")),
+        case("another loader", "not the app's own: /tmp/dyld", loader="/tmp/dyld"),
+        case("a setting for the loader", "a setting for macOS's loader", more=named(0x27, "DYLD_LIBRARY_PATH=/tmp")),
+    ]
+
+
+def contents_cases():
+    def case(name, path, what, says, *noes):
+        return Case(name, ["contents", *noes], says, app={path: what})
+
+    def rights(name, path, mode, says):
+        return Case(name, ["contents"], says + ": others may change it, or it has a right that nothing here has",
+                    before=lambda app: os.chmod(os.path.join(app, path), mode))
+
+    label = {"Label": "com.example.made-up", "ProgramArguments": ["/usr/bin/true"]}
+    of_ours, code = ": nothing of ours", ": code of its own, or a profile"
+    return [
+        rights("a program that everybody may change", OWN, 0o757, OWN),
+        rights("a text that the group may change", RESOURCES + "NOTICE", 0o664, RESOURCES + "NOTICE"),
+        rights("a program that runs with its owner's rights", OWN, 0o4755, OWN),
+        rights("a program of the library that everybody may change", LIBRARY + "Versions/B/Autoupdate", 0o777,
+               LIBRARY + "Versions/B/Autoupdate"),
+        rights("a folder that everybody may change", "Contents/MacOS", 0o777, "Contents/MacOS"),
+        rights("an app that everybody may change", "", 0o777, "the app's own folder"),
+        case("a system extension", "Contents/Library/SystemExtensions/made-up.systemextension/Contents/MacOS/made-up", program(),
+             "Contents/Library" + of_ours, "programs"),
+        case("a file for launchd in its place", "Contents/Library/LaunchDaemons/made-up.plist", plistlib.dumps(label),
+             "Contents/Library" + of_ours),
+        case("a service", "Contents/XPCServices/made-up.xpc/Contents/Info.plist", "made up", "Contents/XPCServices" + of_ours),
+        case("a plug-in", "Contents/PlugIns/made-up.appex/Contents/Info.plist", "made up", "Contents/PlugIns" + of_ours),
+        case("a provisioning profile", "Contents/embedded.provisionprofile", "made up",
+             "Contents/embedded.provisionprofile" + of_ours),
+        case("a signature", "Contents/_CodeSignature/CodeResources", "made up", "Contents/_CodeSignature" + of_ours),
+        case("a file beside Contents", "more.txt", "made up", "more.txt" + of_ours),
+        case("a text beside the program", "Contents/MacOS/notes.txt", "made up", "Contents/MacOS/notes.txt" + of_ours),
+        case("an app among the texts", RESOURCES + "More.app/Contents/Info.plist", "made up", "More.app" + code),
+        case("an app among the texts, in capitals", RESOURCES + "More.APP/Contents/Info.plist", "made up", "More.APP" + code),
+        case("a system extension among the texts", RESOURCES + "more.systemextension/Contents/Info.plist", "made up",
+             "more.systemextension" + code),
+        case("a profile among the texts", RESOURCES + "made-up.mobileprovision", "made up", "made-up.mobileprovision" + code),
+        case("a file for launchd among the texts", RESOURCES + "made-up.plist", plistlib.dumps(label),
+             "made-up.plist: a file for launchd"),
+        case("one in Apple's other form, with another name", RESOURCES + "notes.txt",
+             plistlib.dumps(label, fmt=plistlib.FMT_BINARY), "notes.txt: a file for launchd"),
+        case("a link", RESOURCES + "more", Link("/tmp"), "more: a link"),
+        case("a name that cannot be printed", "Contents/two\nlines", "made up", "(a name that cannot be printed)" + of_ours),
+    ]
+
+
+def notice_cases():
+    def with_notice(name, text, says, **how):
+        return Case(name, ["notices"], says, app={RESOURCES + "NOTICE": text}, source={"NOTICE": text}, **how)
+
+    return [
+        Case("no license", ["notices"], "LICENSE is missing", app={RESOURCES + "LICENSE": None}),
+        Case("another license", ["notices"], "LICENSE is missing, or", app={RESOURCES + "LICENSE": "the license"}),
+        Case("no notices", ["notices"], "NOTICE is missing", app={RESOURCES + "NOTICE": None}),
+        Case("the notices of an earlier version", ["notices"], "NOTICE is missing, or", app={
+            RESOURCES + "NOTICE": NOTICE.partition("Sparkle")[0]}),
+        Case("a link in the license's place", ["notices", "contents"], "LICENSE is missing, or", app={
+            RESOURCES + "LICENSE": Link("agents.json")}),
+        with_notice("a package that the notices do not name", NOTICE.replace("one/Outside", "one/Another"),
+                    "NOTICE does not name the package at https://example.com/one/Outside"),
+        with_notice("a library that the notices do not name", NOTICE.replace("two/Sparkle", "two/Another"),
+                    "NOTICE does not name the package at https://example.com/two/Sparkle"),
+        with_notice("a license with a sentence missing", NOTICE.replace("Nobody is promised anything.\n", ""),
+                    "NOTICE does not hold the license of Sparkle"),
+        with_notice("another copyright", NOTICE.replace("Copyright 2026 Made Up", "Copyright 2026 Another"),
+                    "NOTICE does not have the copyright line"),
+        Case("an archive with no license", ["notices"], "NOTICE does not hold the license of Sparkle", archive={"LICENSE": None}),
+    ]
+
+
+def path_cases():
+    def case(name, folder):
+        return Case(name, ["paths"], OWN + ": names a folder", library=False, given=0,
+                    app={OWN: program(code=b"code\0" + folder + b"\0code")}, source={"Packages/Updates/Package.swift": None})
+
+    return [
+        case("a home folder in the program", b"/Users/maintainer/App.swift"),
+        case("a temporary folder in the program", b"/private/tmp/build/App.swift"),
+        case("another temporary folder in the program", b"/var/folders/ab/App.swift"),
+        case("the release's own build folder in the program", b"/Volumes/Work/.build/releases/work/App.swift"),
+        Case("a home folder in a text", ["paths"], "agents.json: names a folder", app={
+            RESOURCES + "agents.json": "{\"made\": \"/Users/maintainer/\"}"}),
+    ]
+
+
+def other_cases():
+    def pipe(app):
+        os.mkfifo(os.path.join(app, "Contents/Resources/pipe"))
+
+    def link(app):
+        os.rename(app, app + ".real")
+        os.symlink(app + ".real", app)
+
+    def source(name, code, says, **changes):
+        return Case(name, code, says, arguments=["--source"], source=changes)
+
+    without = SPEC.replace("      - path: NOTICE\n        buildPhase: resources\n", "")
+    return [
+        Case("a pipe in the app", 2, "neither a file", before=pipe),
+        Case("a link to an app", 2, "there is no app", before=link),
+        Case("no app", 2, "there is no app", arguments=["APP.nothing", COMMIT]),
+        Case("a short commit", 2, "usage", commit=COMMIT[:12]),
+        Case("no commit", 2, "usage", arguments=["APP"]),
+        Case("a setting that the source does not have", 2, "does not set MADE_UP exactly once", passed=(SWITCH, "MADE_UP=YES")),
+        Case("a setting given twice", 2, "usage", passed=(SWITCH, "MADE_UP_SWITCH=")),
+        Case("a slip in the name of a setting", 2, "does not set MADE_UP_ADRESS exactly once", source={
+            "App/Info.plist": INFO.replace("$(MADE_UP_ADDRESS)", "$(MADE_UP_ADRESS)")}),
+        Case("a switch with a value that opens nothing", 2, "does not set MADE_UP_ADDRESS_NO exactly once",
+             passed=("MADE_UP_SWITCH=NO",)),
+        Case("another commit by a setting", ["info"], "SightBuildCommit is not", passed=(SWITCH, "SIGHT_BUILD_COMMIT=7654321"),
+             app={"Contents/Info.plist": info(SightBuildCommit="7654321")}),
+        Case("a setting that names itself", 2, "without an end", source={
+            "project.yml": SPEC.replace("https://updates.example.com/1/list.xml", "$(MADE_UP_ADDRESS)")}),
+        Case("an option that there is not", 2, "usage", arguments=["APP", COMMIT, "--quiet"]),
+        Case("a source with no target", 2, "no target", source={"project.yml": SPEC.replace("  Sight:\n", "  More:\n")}),
+        Case("a source that sets the version twice", 2, "exactly once", source={
+            "project.yml": SPEC.replace("targets:", "    MARKETING_VERSION: \"2.0.0\"\ntargets:")}),
+        Case("a source that cannot be read", 2, "could not be read", source={"App/Info.plist": "made up"}),
+        Case("the source alone, as it should be", 0, "The source has what a release needs", arguments=["--source"]),
+        source("the source alone, with a package that the notices do not name", 1, "NOTICE does not name the package at "
+               "https://example.com/three/More", **{"Packages/More/Package.swift":
+                                                    '.package(url: "https://example.com/three/More", revision: "made up")'}),
+        source("the source alone, with the notices left out of the app", 1, "does not put NOTICE into the app",
+               **{"project.yml": without}),
+        source("the source alone, with the notices in another target", 1, "does not put NOTICE into the app", **{
+            "project.yml": without.replace("  Another:\n", "  Another:\n    sources:\n      - path: NOTICE\n"
+                                           "        buildPhase: resources\n")}),
+    ]
+
+
+def broken():
+    """What is broken in the script, how, and the case that must notice it."""
+    return [
+        ("keys that nothing sets let through", ("set(info) - set(source.info) - XCODES_KEYS", "set()"),
+         "an exception to HTTPS"),
+        ("values compared without their kind", ("(type(info[key]), info[key]) != (type(value), value)", "info[key] != value"),
+         "a number in a no's place"),
+        ("the keys of every target taken", ('INFOPLIST_KEY_(\\w+):(.*)$", self.target()', 'INFOPLIST_KEY_(\\w+):(.*)$", self.spec'),
+         "a key of another target"),
+        ("the settings of the build left out", ("**(passed or {}), ", ""), "an app as it should be"),
+        ("a commit that a setting can change", (
+            '**(passed or {}), "SIGHT_BUILD_COMMIT": commit[:7],', '"SIGHT_BUILD_COMMIT": commit[:7], **(passed or {}),'),
+         "another commit by a setting"),
+        ("a setting that is not there let through", ("                source.setting(name)\n", "                pass\n"),
+         "a setting that the source does not have"),
+        ("a setting given twice let through", (" or len(dict(settings)) != len(settings)", ""), "a setting given twice"),
+        ("any name without a setting taken for an empty one", ('if not found and name.endswith("_"):', "if not found:"),
+         "a slip in the name of a setting"),
+        ("a setting within a setting's name not read", ("range(20)", "range(2)"), "an app as it should be"),
+        ("the icon taken as it is", ("info.update({key: self.resolved(plain(icon)) for key in ICON_KEYS})", "pass"),
+         "an app as it should be"),
+        ("the icon's files not asked for", ("if icon and not {", "if False and not {"), "the icon's catalog missing"),
+        ("a missing key let through", ("        if key not in info:\n", "        if key not in info:\n            continue\n"
+                                       "        if key not in info:\n"), "no address for updates"),
+        ("the exception for a place and not for the archive", ("pinned.get(path) != what)", "path not in pinned)"),
+         "a program of the library that names a folder of this Mac"),
+        ("the libraries not compared", ("if there.get(path) != pinned.get(path)]", "if False]"),
+         "a text of the library changed"),
+        ("the right to be run not compared", ("if there.get(path) != pinned.get(path)]",
+                                              "if there.get(path, \"-\")[0] != pinned.get(path, \"-\")[0]]"),
+         "a program of the library that cannot be run"),
+        ("the services let through", ('LEFT_OUT = ("Headers", "Modules", "PrivateHeaders", "XPCServices")',
+                                      'LEFT_OUT = ("Headers", "Modules", "PrivateHeaders")'), "an app as it should be"),
+        ("an archive not held to its SHA-256", ("given.pop(sha256, None)", "given.popitem()[1]"),
+         "an archive with another SHA-256"),
+        ("programs known by the right to be run alone", ("(app.found[path][1] or data.startswith(PROGRAMS))",
+                                                         "app.found[path][1]"), "a script with a text's name"),
+        ("programs known by their first bytes alone", ("(app.found[path][1] or data.startswith(PROGRAMS))",
+                                                       "data.startswith(PROGRAMS)"), "a file of any kind that can be run"),
+        ("any processor", ("struct.unpack_from(\"<I\", data, 4)[0] != ARM64 or ", ""), "the app's program for Intel"),
+        ("any version of macOS", ("if builds != [(MACOS, major << 16 | minor << 8)]:", "if not builds:"),
+         "the app's program for an earlier macOS"),
+        ("a library from anywhere", ("if number in LOADS_LIBRARY:", "if False:"), "a library from a folder of the Mac"),
+        ("a library of macOS known by how it begins", ("OF_MACOS.fullmatch(path)", 'path.startswith("/usr/lib/")'),
+         "a library by a way around"),
+        ("a library that is not in the app let through", (" and inside in pinned and inside in app.found", ""),
+         "a library that is not in the app"),
+        ("a place to look let through", ("number == SEARCHES and path != SEARCHED or ", ""),
+         "libraries looked for in a build folder"),
+        ("folders of any name", ("parts[1] not in CONTENTS", "False"), "a file for launchd in its place"),
+        ("code among the texts let through", ("elif path.lower().endswith(CODE_ENDINGS):", "elif False:"),
+         "an app among the texts"),
+        ("code known by small letters alone", ("elif path.lower().endswith(", "elif path.endswith("),
+         "an app among the texts, in capitals"),
+        ("files for launchd let through", ("holds_launchd_keys(app.data(path)):", "False:"),
+         "one in Apple's other form, with another name"),
+        ("links let through", ('elif path in app.found and app.found[path][0] == "link":', "elif False:"), "a link"),
+        ("any rights let through", ("if mode not in RIGHTS]", "if False]"), "a text that the group may change"),
+        ("the rights of the app's own folder not asked", ('{".": stat.S_IMODE(os.lstat(folder).st_mode)}', "{}"),
+         "an app that everybody may change"),
+        ("the license not compared", (" or app.data(path) != data:", ":"), "another license"),
+        ("the notices not asked for each package", ('if "({})".format(address) not in text]', "if False]"),
+         "a package that the notices do not name"),
+        ("the text of a license not asked for", ('" ".join(license_text.split()) not in text]', "False]"),
+         "a license with a sentence missing"),
+        ("the folders of this Mac not looked for", ("if any(folder in app.data(path) for folder in BUILD_FOLDERS)]",
+                                                    "if False]"), "a home folder in a text"),
+        ("a name printed as it is", ('return path if path.isprintable() else "(a name that cannot be printed)"', "return path"),
+         "a name that cannot be printed"),
+    ]
+
+
+def main():
+    # What is made here has the rights that a release's app has, whatever the caller's own rule is.
+    os.umask(0o022)
+    cases = [*good_cases(), *info_cases(), *library_cases(), *program_cases(), *loading_cases(), *contents_cases(),
+             *notice_cases(), *path_cases(), *other_cases()]
+    by_name = {case.name: case for case in cases}
+    assert len(by_name) == len(cases)
+    work = [(case.name, case.problems) for case in cases]
+
+    def notices(edit, name):
+        def look():
+            seen = by_name[name].problems(edit)
+            if any("traceback" in problem or "could not run" in problem for problem in seen):
+                return seen
+            return [] if seen else ["no case notices it"]
+        return look
+    work += [("broken: " + what, notices(edit, name)) for what, edit, name in broken()]
+
+    def not_isolated():
+        said = subprocess.run([sys.executable, TOOL, "--source"], capture_output=True, text=True)
+        return [] if said.returncode == 2 and "python3 -I" in said.stderr else ["it ran"]
+    work.append(("outside Python's isolated mode", not_isolated))
+
+    failures = 0
+    # A few side by side: Scripts/check builds packages at the same time.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        for (name, _), result in zip(work, pool.map(lambda item: item[1](), work)):
+            print("{} {}{}".format("FAIL" if result else "ok  ", name.replace("\n", " "),
+                                   "  [" + "; ".join(result) + "]" if result else ""), flush=True)
+            failures += bool(result)
+    if failures:
+        print("{} case(s) failed.".format(failures))
+        return 1
+    print("All {} cases passed.".format(len(work)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
