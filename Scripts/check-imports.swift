@@ -157,13 +157,16 @@
 //   file that has them keep Sight's settings and in its tests;
 // - no file at all names `AppStorage` or `SceneStorage`, with which SwiftUI saves by itself, in demo mode too;
 // - the tests of the app's own code compile its files, so they could go through them. No file under Tests/ names what
-//   in App/ does one of the first two by itself (`LoginItem`, `WindowsShare`, `MainWindowController`), but
-//   `WindowsShare(isDemo: true)`, which does neither. A new file of App/ that does one has to go on that list.
+//   in App/ reaches the login items or any defaults by itself (`LoginItem`, `WindowsShare`, `MainWindowController`), or
+//   makes one as `.init(isDemo:)`, but with `(isDemo: true)`, which reaches neither. A new file of App/ that reaches
+//   them has to go on that list.
 // The rule is proved on its own fixture (Scripts/fixtures/login-items-violations.swift), read as a source of a package,
 // as a test of one, as a second file of the app's, as a test of the app's own code, as the filter and the helper, and
 // as the files that may. It fails if one of those does not exist or `App/LoginItem.swift` does not hold what it may.
 // What spelling cannot catch: a bare `.standard` given to what another file calls by another name, since `.standard` is
-// a word of other types too; and a file of App/ that goes through one of the three in its turn.
+// a word of other types too; a file of App/ that goes through one of the three in its turn, or gives it another name; a
+// class named in a string; another program that is started; and the place of a window, which AppKit keeps in the
+// defaults by itself.
 //
 // Sight asks the network for nothing but its updates (docs/engineering/security-privacy.md §5, "Requests over the
 // network"; `NetworkRequestCheck`). So App/, Extensions/, Helper/ and Packages/, but not a package's tests, hold none
@@ -3626,14 +3629,17 @@ enum LoginItemsCheck {
         "Packages/SightPresentation/Tests/SightPresentationTests/SettingsStorageTests.swift",
     ]
 
-    /// The files of App/ that reach the login items or take the person's own defaults, each with the name of what does
-    /// it there. A test of the app may use that name only as `Name(isDemo: true)`, which reaches neither.
+    /// The files of App/ that reach the login items or defaults of any kind, each with the name of what does it there.
+    /// A test of the app may use that name only as `Name(isDemo: true)`, which reaches neither.
     static let reachThem = [
         "App/AppUpdates+App.swift": "AppUpdates.ofTheApp",
         loginItem: "LoginItem",
         "App/MainWindowController.swift": "MainWindowController",
         "App/WindowsShare.swift": "WindowsShare",
     ]
+
+    /// What puts a file of App/ on that list.
+    static let forTheList: [Finding] = [.loginItems, .ownDefaults, .defaults]
 
     /// Where the product's code is, and what in it a build leaves there.
     static let folders = ["App", "Extensions", "Helper", "Packages", "Tests"]
@@ -3685,7 +3691,8 @@ enum LoginItemsCheck {
 
     /// How a finding is written. The person's own defaults are `UserDefaults.standard`, or `.standard` alone: after the
     /// type's name, on its line or first in what the line opens, and where it is given to what is called defaults or
-    /// storage, or taken in its place.
+    /// storage, or taken in its place. What of the app's reaches them is written by its name, or as `.init(isDemo:)`
+    /// alone, where the type is known.
     static func pattern(of finding: Finding) -> String {
         switch finding {
         case .loginItems: #"\b(?:ServiceManagement|SMAppService|SMLoginItemSetEnabled)\b"#
@@ -3693,10 +3700,12 @@ enum LoginItemsCheck {
             #"\bUserDefaults\s*\.\s*standard\b"#
                 + #"|\bUserDefaults\b[^\n]*(?:[{(\[=]\s*)?"# + bareStandard
                 + #"|\b(?:\w*[dD]efaults|storage)\s*(?:[:=]|\?\?)\s*(?:[^,;(){}=\n]*[?:]\s*)?"# + bareStandard
-        case .defaults: #"\b(?:UserDefaults\b(?!\s*\.\s*standard\b)|CFPreferences\w+)"#
+        case .defaults:
+            #"\b(?:UserDefaults\b(?!\s*\.\s*standard\b)|NSUserDefaultsController\b|CFPreferences\w+)"#
         case .savedBySwiftUI: #"\b(?:AppStorage|SceneStorage|defaultAppStorage)\b"#
         case .throughTheApp:
             #"\b(?:"# + reachThem.values.sorted().joined(separator: "|") + #")\b(?!\s*\(\s*isDemo\s*:\s*true\s*\))"#
+                + #"|\.\s*init\s*\(\s*isDemo\s*:(?!\s*true\s*\))"#
         }
     }
 
@@ -3746,7 +3755,7 @@ enum LoginItemsCheck {
     static func lines(with findings: [Finding], in text: String) -> [(number: Int, finding: Finding)] {
         let words = [
             "ServiceManagement", "SMAppService", "SMLoginItem", "UserDefaults", "CFPreferences", "AppStorage",
-            "SceneStorage",
+            "SceneStorage", "standard", "isDemo",
         ] + reachThem.values
         guard words.contains(where: text.contains) else { return [] }
         let code = SourceCleaner.clean(text, keepingStrings: false)
@@ -3755,17 +3764,17 @@ enum LoginItemsCheck {
         }
     }
 
-    /// A violation for each file of App/ that reaches the login items or takes the person's own defaults and is not in
+    /// A violation for each file of App/ that reaches the login items or defaults of any kind and is not in
     /// `reachThem`, since a test could go through it, and for each that is there and does neither.
     static func listViolations(root: URL) -> [Violation] {
         let found = swiftFiles(in: root.appending(path: "App")).filter { file in
             let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
-            return !lines(with: [.loginItems, .ownDefaults], in: text).isEmpty
+            return !lines(with: forTheList, in: text).isEmpty
         }
         let paths = Set(found.map { ImportCheck.relativePath(of: $0, root: root) })
         let list = "`LoginItemsCheck.reachThem` in Scripts/check-imports.swift"
-        let missing = "it reaches the login items or takes the person's own defaults: name what does so in \(list), so "
-            + "that no test of the app goes through it"
+        let missing = "it reaches the login items or the defaults: name what does so in \(list), so that no test of "
+            + "the app goes through it"
         let idle = "it does neither of the two for which it is in \(list)"
         return paths.symmetricDifference(reachThem.keys).sorted().map { path in
             Violation(location: path, message: paths.contains(path) ? missing : idle)
@@ -3803,11 +3812,23 @@ enum LoginItemsCheck {
             }
             problems += reading.paths.flatMap { check(text, readAs: $0, refused: refused) }
         }
+        problems += unlisted(in: text, marked: forTheList.flatMap { marked[$0, default: []] })
         if problems.isEmpty {
             print("Refused all \(marked.values.map(\.count).reduce(0, +)) deliberate lines in \(fixture), each but "
                 + "where it may stand.")
         }
         return problems
+    }
+
+    /// A violation for each of these lines of the fixture that would not put a file of App/ on the list by itself. It
+    /// is read with the line after it, where some of them go on.
+    static func unlisted(in text: String, marked numbers: [Int]) -> [Violation] {
+        let all = text.components(separatedBy: "\n")
+        return numbers.sorted().filter { number in
+            lines(with: forTheList, in: all[(number - 1)...].prefix(2).joined(separator: "\n")).isEmpty
+        }.map {
+            Violation(location: "\(fixture):\($0)", message: "a file of App/ with this line alone would not be listed")
+        }
     }
 
     /// Checks that the rule refuses exactly these lines of the fixture, read as the file at a path.

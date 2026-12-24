@@ -45,6 +45,7 @@ struct Kept {
     func keep(_ store: UserDefaults) { // expect: defaults
         store.set(1, forKey: names[4])
         CFPreferencesSetAppValue(names[0] as CFString, nil, names[1] as CFString) // expect: defaults
+        NSUserDefaultsController.shared.defaults.set(1, forKey: names[4]) // expect: defaults
     }
 }
 
@@ -101,10 +102,16 @@ func goThrough(_ played: any LoginItemService, isDemo: Bool) async {
     )
     let share = WindowsShare.init // expect: through the app
     _ = MainWindowController(isDemo: true, handle: handle, windows: windows, feeds: feeds) // expect: through the app
+    _ = SettingsWindowController(.init(isDemo: false)) // expect: through the app
+    _ = SettingsWindowController(.init(isDemo: isDemo)) // expect: through the app
+    _ = SettingsWindowController(.init( // expect: through the app
+        isDemo: !true
+    ))
     _ = WindowsShare(isDemo: true)
     _ = WindowsShare(
         isDemo: true
     )
+    _ = SettingsWindowController(.init(isDemo: true))
     _ = LoginItemModel(service: played)
     _ = SettingsWindowController(names)
 }
