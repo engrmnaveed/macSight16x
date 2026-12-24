@@ -36,13 +36,13 @@ extension LiveForkWatchTests {
         _ = await processIterator.next()
         _ = await connectionIterator.next()
         await provider.switchOn()
-        await expectQuietly(eventually { await provider.looksCompleted == 1 }, "the first look completed")
-        await expectQuietly(Self.round(of: provider, on: clock), "the round after it ran")
+        try await eventually("the first look completed", of: provider) { $0.looksCompleted == 1 }
+        try await Self.round(of: provider, on: clock, "the round after it ran")
         await expectQuietly(provider.forkWatchState.watched[shellKey] != nil, "the shell is watched")
 
         shell.send("go")
-        await expectQuietly(eventually { listener.accepted == 1 }, "the child connected")
-        await expectQuietly(Self.round(of: provider, on: clock), "the fork gave a round")
+        try await eventually("the child connected", standing: shell.standing) { listener.accepted == 1 }
+        try await Self.round(of: provider, on: clock, "the fork gave a round")
         let remote = Endpoint(address: .ipv4(127, 0, 0, 1), port: listener.port)
         guard await provider.state.openConnections.contains(where: { $0.remote == .known(remote) }),
               let connection = await Self.first(to: remote, in: &connectionIterator),
@@ -54,8 +54,8 @@ extension LiveForkWatchTests {
         expectQuietly(child != shellKey, "the connection is the child's, not the shell's")
 
         listener.letGo()
-        await expectQuietly(shell.waitForLine("done"), "the child exited")
-        await expectQuietly(Self.round(of: provider, on: clock), "a round followed the exit")
+        try await shell.waitForLine("done", "the child exited")
+        try await Self.round(of: provider, on: clock, "a round followed the exit")
         guard await !provider.state.runningProcesses.contains(where: { $0.key == child }) else {
             Issue.record("The child's exit was not reported")
             return
@@ -68,12 +68,12 @@ extension LiveForkWatchTests {
         await provider.switchOff()
     }
 
-    /// Moves the clock on by one slot of the fork watch's grid, on which it runs one round at most, and gives whether
-    /// that round has ended.
-    static func round(of provider: SamplingProvider, on clock: HandClock) async -> Bool {
+    /// Moves the clock on by one slot of the fork watch's grid, on which it runs one round at most, and waits until
+    /// that round has ended, which says `what`.
+    static func round(of provider: SamplingProvider, on clock: HandClock, _ what: String) async throws {
         let before = await provider.forkWatchCounts.rounds
         clock.advance(by: ForkPolling.fastInterval)
-        return await eventually { await provider.forkWatchCounts.rounds > before }
+        try await eventually(what, of: provider) { $0.forkWatchCounts.rounds > before }
     }
 
     /// The live watch, given however long a busy Mac takes to register a process.

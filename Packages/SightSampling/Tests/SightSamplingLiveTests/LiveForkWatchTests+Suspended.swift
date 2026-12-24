@@ -22,19 +22,20 @@ extension LiveForkWatchTests {
             return
         }
         shell.send("go")
-        await expectQuietly(eventually { watch.eventsHandled >= 1 }, "the fork gave an event")
+        try await eventually("the fork gave an event", standing: watch.standing) { watch.eventsHandled >= 1 }
         expectQuietly(watch.eventsHandled == 1, "the fork gave one event, and the source is suspended")
         // The shell exits while its source is suspended.
+        let witness = try WatchWitness(of: key, beside: watch)
         shell.send("bye")
-        await expectQuietly(shell.waitUntilExitedNotReaped(), "the shell exited")
-        // Time for a source that was not suspended to hand the watch the exit's event.
-        try await Task.sleep(for: .milliseconds(300))
+        try await shell.waitUntilExitedNotReaped()
+        try await witness.waitFor(.exited(key), "the system told of the exit")
         expectQuietly(watch.eventsHandled == 1, "nothing came while the source was suspended")
         expectQuietly(watch.watchedCount == 1, "the source is still there")
         let first = watch.takeNotices().notices
         expectQuietly(first.contains(.forked(key)), "the event said the shell forked")
-        let rest = await Self.notices(from: watch) { $0.contains(.exited(key)) }
-        expectQuietly(rest.contains(.exited(key)), "the exit came once the notices were taken")
+        try await Self.notices(from: watch, until: "the exit came once the notices were taken") {
+            $0.contains(.exited(key))
+        }
         expectQuietly(watch.watchedCount == 0, "the exit ended the source")
     }
 
@@ -44,17 +45,23 @@ extension LiveForkWatchTests {
             return
         }
         defer { shell.stop() }
+        weak var released: LiveForkWatch?
+        let queue: DispatchQueue
         do {
             let watch = LiveForkWatch(personUserID: LiveProcessReader.currentUserID)
+            released = watch
+            queue = watch.queue
             guard watch.watch(key).failure == nil else {
                 Issue.record("The shell could not be watched")
                 return
             }
             shell.send("go")
-            await expectQuietly(eventually { watch.eventsHandled >= 1 }, "the fork gave an event")
+            try await eventually("the fork gave an event", standing: watch.standing) { watch.eventsHandled >= 1 }
             expectQuietly(watch.eventsHandled == 1, "the fork gave one event, and the source is suspended")
         }
-        // Releasing a suspended source would end the test process: reaching this line is the check.
-        try await Task.sleep(for: .milliseconds(200))
+        // Releasing a suspended source would end the test process. The watch lets its source go with itself, and the
+        // source is done with once the queue has run what its end put there: reaching the last line is the check.
+        try await eventually("the watch was let go", standing: "It is still there.") { released == nil }
+        try await LiveForkWatch.waitForTurn(of: queue, standing: "The watch is let go.")
     }
 }

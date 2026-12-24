@@ -216,7 +216,7 @@ struct LiveSocketReaderTests {
             return
         }
         kill(child.pid, SIGKILL)
-        await expectQuietly(child.waitUntilExitedNotReaped(), "the child exited")
+        try await child.waitUntilExitedNotReaped()
         expectQuietly(Self.reader.readSockets(of: childKey, limit: .max).reading == .failed(.gone), "a zombie is gone")
         child.reap()
         expectQuietly(Self.reader.readSockets(of: childKey, limit: .max).reading == .failed(.gone), "a reaped one too")

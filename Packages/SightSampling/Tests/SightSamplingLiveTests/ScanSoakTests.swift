@@ -138,14 +138,11 @@ struct ScanSoakTests {
     @Test(.timeLimit(.minutes(10)))
     func `the helper shell exits when its input closes before it is told to go`() async throws {
         // Nothing listens on the discard port of the loopback address, and the shell never gets that far. If it did,
-        // it is killed and reaped at the test's time limit, so the test leaves nothing running.
+        // it is killed and reaped at the tests' ceiling, so the test leaves nothing running.
         let shell = try ChildProcess("/bin/sh", ["-c", Self.script(url: "http://127.0.0.1:9/")])
         defer { shell.stop() }
         shell.closeInput()
-        guard await shell.waitUntilExitedNotReaped() else {
-            Issue.record("the shell went on after its input closed")
-            return
-        }
+        try await shell.waitUntilExitedNotReaped("the shell exited after its input closed")
         #expect(shell.exitStatus() == 1)
     }
 
