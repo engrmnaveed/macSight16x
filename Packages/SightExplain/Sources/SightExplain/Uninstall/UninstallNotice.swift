@@ -73,10 +73,8 @@ public struct UninstallNotice: Sendable, Hashable {
             self.init(title: Words.notYet, lines: [Words.updateUnderWay], buttons: [.ok])
         case .anotherCopyOpen:
             self.init(title: Words.notYet, lines: [Words.anotherCopyOpen], buttons: [.ok])
-        case .earlierDeletionUnfinished:
-            self.init(title: Words.nothingRemoved, lines: [Words.earlierDeletionUnfinished], buttons: [.ok])
-        case .recordNotOpen:
-            self.init(title: Words.nothingRemoved, lines: [Words.recordNotOpen], buttons: [.ok])
+        case .earlierDeletionUnfinished, .recordNotOpen, .recordIsLinked:
+            self.init(title: Words.nothingRemoved, lines: Self.recordReason(ending), buttons: [.ok])
         case .loginItemStillOn:
             self.init(
                 title: Words.nothingRemoved, lines: [Words.loginItemStillOn], buttons: [.cancel, .openLoginItems]
@@ -153,6 +151,17 @@ public struct UninstallNotice: Sendable, Hashable {
         }
     }
 
+    /// What about the record kept anything from being removed while Sight goes on running.
+    private static func recordReason(_ ending: UninstallEnding) -> [String] {
+        switch ending {
+        case .earlierDeletionUnfinished: [Words.earlierDeletionUnfinished]
+        case .recordNotOpen: [Words.recordNotOpen]
+        case .recordIsLinked(.folder): [Words.folderIsLinked]
+        case .recordIsLinked(.file): [Words.fileIsLinked]
+        default: []
+        }
+    }
+
     private static func appLine(_ app: UninstallEnding.App) -> String {
         switch app {
         case .inTrash: Words.appInTrash
@@ -222,6 +231,20 @@ private enum Words {
         """,
         comment: "Why an uninstall that keeps the data stopped: the app's database did not open."
     )
+    static let folderIsLinked = String(
+        localized: """
+        Sight's data folder is a link to another place, and Sight doesn't delete through a link. Uninstall and keep \
+        the data, then delete it yourself where the link leads.
+        """,
+        comment: "Why an uninstall that deletes the data stopped: the app's data folder is a symbolic link."
+    )
+    static let fileIsLinked = String(
+        localized: """
+        A file in Sight's data folder is a link to another place, and Sight doesn't delete through a link. Uninstall \
+        and keep the data, then delete it yourself, also where the link leads.
+        """,
+        comment: "Why an uninstall that deletes the data stopped: a file of the app's database is a symbolic link."
+    )
     static let loginItemStillOn = String(
         localized: "Sight couldn't turn off opening at login. Turn it off in System Settings, then try again.",
         comment: "Why an uninstall stopped: the app is still among the login items."
@@ -231,8 +254,10 @@ private enum Words {
         comment: "Why an uninstall stopped: the app's database did not close in time."
     )
     static let deletionStillOwed = String(
-        localized: "Sight still has something to clear from its record. Quit Sight, open it again, then try once more.",
-        comment: "Why an uninstall that keeps the data stopped: something in it is deleted when the app next starts."
+        localized: """
+        Sight may still have something to clear from its record. Quit Sight, open it again, then try once more.
+        """,
+        comment: "Why an uninstall that keeps the data stopped: something in it may go only when the app next starts."
     )
     static let anotherCopyOpened = String(
         localized: "Another copy of Sight was opened. Quit both, open Sight again, then try once more.",

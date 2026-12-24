@@ -20,6 +20,9 @@ import SightExplain
 /// stops, so the stop answers for it too. Then nothing is removed, and the next start clears it. It is not finished
 /// here: the store is closed by then, and a rebuild can take minutes with no window left to say so.
 ///
+/// **A record behind a link** is not deleted: Sight can't know what else is where the link leads. It is looked for as
+/// soon as the person has chosen to delete, before anything is touched, and once more before Sight begins to go.
+///
 /// **A second copy of Sight** would go on writing, so it is looked for again right before Sight begins to go, and once
 /// more after the stop, right before the first thing is removed. The limit: a copy that is opened after that last look
 /// is not seen. What it writes then is its own, and "deleted" is said of what this copy deleted.
@@ -88,7 +91,8 @@ public final class Uninstaller {
         }
         task = Task {
             defer { task = nil }
-            if let reason = Self.reasonNotToStart(parts) {
+            // Nobody has chosen yet to delete the record, so a link does not matter here.
+            if let reason = Self.reasonNotToStart(parts, keepsRecord: true) {
                 state = .ended(reason)
                 return
             }
@@ -152,7 +156,7 @@ public final class Uninstaller {
     /// removed, and Sight goes on running.
     private func prepare(_ parts: any UninstallParts, keepsRecord: Bool) async -> Preparation {
         // Looked at again, since the question may have stood for an hour.
-        if let reason = Self.reasonNotToStart(parts) {
+        if let reason = Self.reasonNotToStart(parts, keepsRecord: keepsRecord) {
             return .stopped(reason)
         }
         if parts.updateStage() == .canBeCancelled {
@@ -165,7 +169,7 @@ public final class Uninstaller {
             return interruption
         }
         // The waits above can take minutes. Nothing is waited for between this look and `removing`.
-        if let reason = Self.reasonNotToStart(parts) {
+        if let reason = Self.reasonNotToStart(parts, keepsRecord: keepsRecord) {
             return .stopped(reason)
         }
         state = .removing
@@ -227,11 +231,15 @@ public final class Uninstaller {
         return await parts.moveAppToTrash() ? .ended(moved, ifMoved) : .ended(notMoved, ifNotMoved)
     }
 
-    private static func reasonNotToStart(_ parts: any UninstallParts) -> UninstallEnding? {
+    private static func reasonNotToStart(_ parts: any UninstallParts, keepsRecord: Bool) -> UninstallEnding? {
         if parts.updateStage() == .beingInstalled {
             return .updateUnderWay
         }
-        return parts.isAnotherCopyOpen() ? .anotherCopyOpen : nil
+        if parts.isAnotherCopyOpen() {
+            return .anotherCopyOpen
+        }
+        guard !keepsRecord, let link = parts.recordLink() else { return nil }
+        return .recordIsLinked(link)
     }
 
     /// What keeps a stopped Sight from removing anything: an ending still to be told whether opening at login stays

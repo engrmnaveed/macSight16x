@@ -1,6 +1,6 @@
 # Metrics store
 
-`Packages/SightStore` keeps vitals history beyond the sampler's hour in memory, so charts can show 1 h, 24 h, 7 d and 30 d (VIT-8), and keeps a year of it (NFR-5). This file is the store's design and its measurements. Ticket M1-09; the decisions behind it are in the M1-09 review (`../decisions.md`, once recorded). The tables of connections that M2-07 adds to the same file are outlined in §15, and the person's answers about programs (M2-28) are in §16.
+`Packages/SightStore` keeps vitals history beyond the sampler's hour in memory, so charts can show 1 h, 24 h, 7 d and 30 d (VIT-8), and keeps a year of it (NFR-5). This file is the store's design and its measurements. Ticket M1-09; the decisions behind it are in the M1-09 review (`../decisions.md`, once recorded). The tables of connections that M2-07 adds to the same file are outlined in §15, the person's answers about programs (M2-28) are in §16, and what the store leaves on the disk, and deleting it for an uninstall (M6-03), is in §18.
 
 **In the app** (M1-10), live only: demo mode opens no store. The app opens the store at launch, off the main actor, at `Sight.sqlite` in a folder named for the app's bundle identifier in Application Support (`VitalsWiring.storeLocation`, from the `SightProduct` constants), feeds it from the sampler with `run(reading:)`, and closes it when the app quits, waiting for it at most two seconds ([architecture.md](architecture.md) §7). If the store cannot be opened, one log line names the failure's case (`StoreError`, which may be logged in the clear) and nothing else, and the app runs without history; the meter and the sampler's hour do not need it. Nothing in the app reads history yet: the meter and Glance read only the sampler's hour in memory. There is no control to erase it (E5).
 
@@ -14,6 +14,7 @@
 | `MetricsStore` | SightStore | An actor: the single writer of the vitals tables, and a `VitalsHistoryProvider` whose reads run outside the actor |
 | `FlowStore` | SightStore | An actor over the same database: the single writer of the connection tables, whose reads run outside the actor (§15.7) |
 | `ProgramAnswerStore` | SightStore | A value over the same database: the only reader and writer of what the person said programs are (§16) |
+| `StoreFiles` | SightStore | The database's files by name, and deleting them for an uninstall (§18) |
 
 `SightStore` may import `SightCore`, the model packages and GRDB. Nothing else may import GRDB: not the app, and never the network filter or the helper, which may import no third-party module at all. `Scripts/check-imports.swift` checks it (§12).
 
@@ -294,7 +295,7 @@ Every read is one key range per series, so the times depend on the rows of that 
 ## 11. Opening, migrations and the file
 
 - **Permissions.** The folder is created for its owner only (0700). The file is created with mode 0600 before SQLite opens it, so SQLite gives its WAL and shared-memory files the same mode. A file that already existed is narrowed to 0600 after it passes its checks. Tested on all three files.
-- **A file that cannot be used.** Before the database is opened, a copy of it and of its WAL is checked, so nothing of the real file changes, not even SQLite's shared-memory index of it, which even a read-only connection rewrites. The copy is made in a folder of its own beside the database, named for it (`Sight check copy` beside `Sight.sqlite`), so it is never taken for the database. On APFS the copy is a clone that shares the file's blocks, so it costs neither time nor space. On a volume without clones it is a full copy, which takes as much free space as the database while the check runs. The folder is removed afterwards; if the app dies during the check it is left behind, and the next open removes it before checking. The check is SQLite's `quick_check`, and whether the file has migrations this version does not know (a newer version wrote it). A file that fails either, or is not a database, or cannot be opened, gives a typed `StoreError`, and the database, its WAL and its shared memory are left exactly as they were, byte for byte. The store never deletes or replaces a database on its own: later tables in the same file will hold things a person cannot get back.
+- **A file that cannot be used.** Before the database is opened, a copy of it and of its WAL is checked, so nothing of the real file changes, not even SQLite's shared-memory index of it, which even a read-only connection rewrites. The copy is made in a folder of its own beside the database, named for it (`Sight check copy` beside `Sight.sqlite`), so it is never taken for the database. On APFS the copy is a clone that shares the file's blocks, so it costs neither time nor space. On a volume without clones it is a full copy, which takes as much free space as the database while the check runs. The folder is removed afterwards; if the app dies during the check it is left behind, and the next open removes it before checking. The check is SQLite's `quick_check`, and whether the file has migrations this version does not know (a newer version wrote it). A file that fails either, or is not a database, or cannot be opened, gives a typed `StoreError`, and the database, its WAL and its shared memory are left exactly as they were, byte for byte. The store never deletes or replaces a database on its own: later tables in the same file will hold things a person cannot get back. Only an uninstall deletes the files, when the person chose that (§18).
 - **A compaction still owed** for something that was cleared before a crash or a forced quit runs after the migrations and before anything else has the database (§15.8). So does the clean-up after an answer that was taken back or erased, if it is still owed (§16). Neither keeps the database from opening when it cannot run.
 - **Opening is asynchronous** and runs away from the caller's actor (`@concurrent`), never on the main one, because the check reads the whole file. At full size (250 series for a year, written directly in the order the jobs write it: 188 MB) opening took 1.27 s with a warm file cache. That is too long to keep at every launch. Proposed, and not built: open at once and run the check in the background before the store's first write; the intake waits for it, losing nothing because the sampler keeps an hour, so a damaged file is still never written to.
 - **Migrations** use GRDB's `DatabaseMigrator`. Each is named and its SQL is fixed text in `StoreSQL`. A released migration is never edited; a change is a new migration at the end of `StoreMigrations.identifiers`, with sample rows for it in `MigrationTests.sampleRows` and a new schema snapshot. The database is never erased because its schema changed. The list today: `metrics-1` (§3), then `flows-1` (§15), then `answers-1` (§16), then `flows-2` (§15.4). `EraseCoverageTests` fails when a migration adds a table that no erase empties. By default the migrator checks every reference in the file before it commits a migration, so one old row that names nothing would keep the whole file from opening. A migration that only adds tables holds its own references as it runs instead (`foreignKeyChecks: .immediate`), as `answers-1` does, and so does one that only adds columns which name no row, as `flows-2`; the old row stays as it was.
@@ -1090,3 +1091,43 @@ Two copies of Sight that both looked would store every connection twice, and eve
 - **Where the file cannot be made, opened or locked**, or is deleted each of the five times, it is not known whether another copy records. That reads as a database that could not be opened (`StoreError.cannotOpen`).
 - **Which locks.** The ones that belong to the opened file and not to the process (`F_OFD_SETLK`, fcntl(2)). A lock of the older kind is lost when anything in the process closes the file. `flock(2)` locks the whole file, so it would take two files.
 - **What it does not do.** It holds only copies that ask: an older version that does not know of it, or another program that opens the database, is not kept from anything. Each account of the Mac has its own database and its own file.
+
+## 18. The files, and deleting them
+
+For an uninstall that deletes what Sight recorded (M6-03). `StoreFiles` holds the list of every file that the store makes, and deletes them. Nothing in the app calls it yet.
+
+**The list,** in the data folder:
+
+| Name | What it is | When it is there |
+|---|---|---|
+| `Sight.sqlite` | The database | From the first start on |
+| `Sight.sqlite-wal`, `Sight.sqlite-shm` | Its log, and the memory its connections share | As above, also after a quit (§8) |
+| `Sight.sqlite-journal` | The journal that SQLite writes while a new file has no log yet | For a moment at the first start, and after it only if Sight died in that moment |
+| `Sight check copy`, a folder with `copy for checking.sqlite` and the same three beside it | The copy that is checked (§11) | During a start, and after it only if Sight died in the check |
+
+- **A later version may add a name and never takes one off:** somebody can still have the file. A test holds the names as they stand here.
+- **Whatever else of Sight comes to write into the data folder belongs on it too.** Otherwise an uninstall leaves that file, and says of it that Sight didn't make it.
+- The copy that a rebuild makes is not on it: it is in the user's temporary folder, under no name (§15.8).
+- `StoreFilesTests` fills the three stores, erases them and rebuilds the file, and looks at the folder as each statement of the writer begins, during a rebuild and during a check. Every file it finds is on the list.
+- Nothing else in the store deletes a file, but for the check, which takes its own copy away. A test reads the sources for it.
+
+**Deleting** (`StoreFiles.delete()`), once the database is closed or where it never opened:
+
+1. A link is looked for (below). Where there is one, nothing is deleted.
+2. `Sight.sqlite` goes. Where it can't, nothing else is tried, and the record is whole.
+3. The other files go. One that can't doesn't keep the rest.
+4. Every name is looked for again. "Deleted" is said only of what is seen to be gone, so a file that another copy of Sight has made meanwhile is a failure.
+5. The folder goes if it is empty. Only names on the list are ever deleted, so somebody else's file stays, and the folder with it. An empty folder that can't be removed is no failure.
+
+It needs no free room and no database that opens, and a caller that is cancelled does not cut it off.
+
+**Cut off anywhere,** it leaves the whole record or none that a start would show. After step 2 the log is still there and can hold recent rows. The next start makes a new, empty file, and SQLite deletes a log that stands beside an empty database before anything is read. Tested for every step: the folder as it was then is opened as a start opens it, and the old text is in none of its files. The start does not delete such a log by itself: another Sight could have made the database and its log in the same moment, and only SQLite's locks can tell.
+
+**Links.** The store works through a link, so where the data folder or a file of the record is one, the data lies where it leads. Deleting the link would leave the data there, and what else lies there nobody here can know. So `link()` says which of the two it is, and `delete()` refuses. A link further up, as for a home folder on another disk, does not matter: what is deleted is the record itself. In the place of the check's folder a link is deleted as a link, since a check never works through one.
+
+- *No path is followed twice.* The folder is opened once, not through a link, and everything is looked at and deleted from there by name (`HeldFolder`). A path that is swapped for a link meanwhile leads nowhere else.
+- *`link()` may be asked while the store is at work,* and is, before an uninstall begins. It opens the folder and none of the files: a process that closes any descriptor of a file loses all its locks on that file, and SQLite's are among them.
+
+**Closing** (`SightDatabase.close()`) says whether every connection is closed, since the files may be deleted only then. It waits for what is under way, a rebuild of the file too (§6). A connection with a statement that nobody let go of can't be closed. After that the answer stays "no", however often it is asked: the library's own second call finds nothing left to close and reports no error, though a reader is still open.
+
+**What it does not do.** What is deleted inside the file is overwritten (§15.8); a file that is deleted is not, and FileVault is what protects what the disk still holds. A backup, and a copy, a second hard link or a moved file that somebody made of the record, are theirs and stay.

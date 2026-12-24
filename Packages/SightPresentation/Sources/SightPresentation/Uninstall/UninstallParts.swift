@@ -24,6 +24,12 @@ public protocol UninstallParts: AnyObject {
     /// Whether a second copy of Sight is open in this account.
     func isAnotherCopyOpen() -> Bool
 
+    /// What of Sight's record is a link to another place, or `nil` where nothing is. The store works through one, so
+    /// the record then lies where it leads, and Sight does not delete it from there.
+    ///
+    /// It is asked while Sight runs, and opens no file of the record: closing one again would take SQLite's locks away.
+    func recordLink() -> UninstallRecordLink?
+
     /// Whether the app can be moved to the Trash.
     func app() async -> UninstallApp
 
@@ -90,7 +96,8 @@ public protocol UninstallParts: AnyObject {
     /// Deletes what Sight recorded, its database first, and says whether every file of it is seen to be gone.
     ///
     /// - **Where the data folder or a file of the record is a link, the answer is `.failed` and never "deleted".** The
-    ///   store works through a link, so removing it would leave the data where it leads.
+    ///   store works through a link, so removing it would leave the data where it leads. The link is looked for before
+    ///   the first file is deleted, so nothing is. It is seen here only if it was made after `recordLink()` was asked.
     /// - A folder that is empty and can't be removed is `.deleted`: it holds no file, so `.deletedButNotFolder` would
     ///   be false.
     func deleteRecord() async -> UninstallRecordDeletion

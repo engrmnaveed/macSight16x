@@ -207,8 +207,9 @@ public actor MetricsStore {
         memory = IntakeMemory()
     }
 
-    /// Closes the database. Everything after this fails.
-    public func close() {
+    /// Closes the database, and says whether it is closed (`SightDatabase.close()`). Everything after this fails.
+    @discardableResult
+    public func close() -> Bool {
         database.close()
     }
 

@@ -17,7 +17,7 @@ final class ScriptedUninstall: UninstallParts {
 
     /// What an uninstall looks at, a case a call.
     enum Look: Sendable, Hashable, CaseIterable {
-        case updateStage, anotherCopy, app, owedDeletion
+        case updateStage, anotherCopy, recordLink, app, owedDeletion
     }
 
     /// A call of either kind.
@@ -60,6 +60,8 @@ final class ScriptedUninstall: UninstallParts {
     /// Where the app is, as the look finds it.
     var place = UninstallApp.moves
     var hasAnotherCopy = false
+    /// What of the record is a link. A record behind one is never deleted.
+    var link: UninstallRecordLink?
     /// Whether the record's folder holds a file of the person's own.
     var folderHoldsOthers = false
     var failing: Set<Step> = []
@@ -110,6 +112,10 @@ final class ScriptedUninstall: UninstallParts {
 
     func isAnotherCopyOpen() -> Bool {
         look(.anotherCopy) { hasAnotherCopy }
+    }
+
+    func recordLink() -> UninstallRecordLink? {
+        look(.recordLink) { link }
     }
 
     func app() async -> UninstallApp {
@@ -164,6 +170,9 @@ final class ScriptedUninstall: UninstallParts {
     // MARK: Removing
 
     func deleteRecord() async -> UninstallRecordDeletion {
+        if link != nil {
+            failing.insert(.deleteRecord)
+        }
         guard take(.deleteRecord, { $0.recordIsWhole = false }) else { return .failed }
         return folderHoldsOthers ? .deletedButNotFolder : .deleted
     }
