@@ -53,11 +53,11 @@ struct TimelineCoverageTests {
         #expect(try Self.coverage([missing.input]).verb == .talking)
     }
 
-    /// A session can have started before anything connected. A day that was looked at has a source that counts nothing,
-    /// and takes the verb its first connection will have.
-    @Test func `with no connection yet the verb goes by whether the day was looked at`() throws {
+    /// A session can have started before anything connected, and before Sight's first look. Nothing shows then that a
+    /// source of the day counts, so its start says no more than a day of looks says.
+    @Test func `with no connection yet the verb is the one that says less`() throws {
         let counted = try Self.counted(by: Self.agent())
-        #expect(Self.coverage([]).verb == .talking)
+        #expect(Self.coverage([]).verb == .connected)
         for looked in try [Sampled.lookedAllDay(), .lookedOnly(Marks.looks(0, 600))] {
             #expect(Self.coverage([looked]).verb == .connected)
             #expect(Self.coverage([looked, counted]).verb == .talking)

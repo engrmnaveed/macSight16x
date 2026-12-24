@@ -188,7 +188,7 @@ struct ActivityEventLineFeedTests {
         )
         let timeline = try await Self.glance(feed)
         #expect(!timeline.isEmpty)
-        #expect(timeline.lines.map(\.spoken).first == "Claude Code started working in acme-api.")
+        #expect(timeline.lines.map(\.spoken).first == "Claude Code started in acme-api.")
     }
 
     /// 16× has no words for them as lines: it is worded as lines only until its table is built (P9), and the window

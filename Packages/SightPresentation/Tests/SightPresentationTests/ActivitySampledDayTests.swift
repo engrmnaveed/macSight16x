@@ -247,9 +247,9 @@ struct ActivitySampledDayTests {
         return (timeline.lines.map(\.spoken) + rows).filter { $0.contains("tarted") }
     }
 
-    /// A session's start goes by the day as every line does, so that nothing is said to work on a day of looks: from
-    /// the first look on, before anything connected, and until a source that counts has told of a connection. Those
-    /// already worded are worded again.
+    /// A session's start goes by the day as every line does, so that nothing is said to work on a day of looks: not
+    /// before the first look, nor before anything connected, but only once a source that counts has told of a
+    /// connection. Those already worded are worded again.
     @Test func `a session's start says no more than the day's other lines, at both depths`() async throws {
         let now = Demo.scenario.now
         let day = try Demo.activity()
@@ -270,9 +270,10 @@ struct ActivitySampledDayTests {
                 clock.set(now.addingTimeInterval(Double(second)))
                 try await words.append(Self.starts(feed, depth))
             }
-            #expect(words[0].count == count && words[0].allSatisfy { $0.contains("tarted working in ") })
-            let said = words[0].map { $0.replacing(" working in ", with: " in ") }
-            #expect(words[1] == said && words[2] == said && words[3] == words[0])
+            // Before the first look, looked at with nothing found, a day of looks, and once a source of it counts.
+            #expect(words[3].count == count && words[3].allSatisfy { $0.contains("tarted working in ") })
+            let said = words[3].map { $0.replacing(" working in ", with: " in ") }
+            #expect(words[0] == said && words[1] == said && words[2] == said)
         }
     }
 }
