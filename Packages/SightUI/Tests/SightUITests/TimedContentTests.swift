@@ -41,6 +41,13 @@ struct TimedContentTests {
         func endLastWait() {
             lastWait?.finish()
         }
+
+        /// Returns once content has begun as many waits, or the test was cancelled by its limit.
+        func begins(waits count: Int) async {
+            while waits.count < count, !Task.isCancelled {
+                await Task.yield()
+            }
+        }
     }
 
     /// Content that says how many seconds after the start it was made for.
@@ -56,9 +63,7 @@ struct TimedContentTests {
     private func said(ticks: Int, againAt moment: Date?) async -> (words: [String], waits: [TimeInterval]) {
         let clock = Clock(ticks: ticks)
         let tree = AccessibilityTree(content(clock, againAt: moment))
-        while clock.waits.count <= ticks {
-            await Task.yield()
-        }
+        await clock.begins(waits: ticks + 1)
         tree.settle()
         return (tree.elements.map(\.words), clock.waits)
     }
@@ -83,14 +88,10 @@ struct TimedContentTests {
     @Test(.readsAccessibilityTree) func `a moment that is named later takes the place of the minute`() async {
         let clock = Clock(ticks: 0)
         let tree = AccessibilityTree(content(clock, againAt: nil))
-        while clock.waits.isEmpty {
-            await Task.yield()
-        }
+        await clock.begins(waits: 1)
         tree.show(content(clock, againAt: Self.start.addingTimeInterval(0.5)))
         clock.endLastWait()
-        while clock.waits.count < 2 {
-            await Task.yield()
-        }
+        await clock.begins(waits: 2)
         #expect(clock.waits.prefix(2) == [50, 0.5])
     }
 
