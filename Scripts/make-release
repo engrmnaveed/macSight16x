@@ -43,11 +43,11 @@ The steps:
   4. the app    takes the app out of the archive, takes the update library's two services out of it, which Sight does
                 not use, refuses a library in it that is not, file for file, the pinned archive's, an app that is not
                 what a release must be (Scripts/check-release-app: its version, build number and commit, its programs, what
-                they load, the license and the notices, and nothing more), and one that does not name the address and the
-                key that step 1 read (or, without a tag, that names one). Of a version's app it then asks
-                Scripts/check-update-key.swift too. Each looks at this finished app, a no from any stops the run, and
-                nothing in the app is changed after that. Writes unsigned-files.txt, the list of every file with its
-                SHA-256.
+                they load, the license and the notices, every other file that the sources put into it, and nothing more),
+                and one that does not name the address and the key that step 1 read (or, without a tag, that names one).
+                Of a version's app it then asks Scripts/check-update-key.swift too. Each looks at this finished app, a no
+                from any stops the run, and nothing in the app is changed after that. Writes unsigned-files.txt, the list
+                of every file with its SHA-256.
 
 What the pinned archives hold is digested as they are unpacked, before anything of the commit has run, and kept in memory:
 code that runs in the build could change a copy on the disk.
@@ -837,7 +837,7 @@ def check_updates(checkout, xcodegen, tools, *what):
 
 
 def the_build(source, checkout, xcodegen, libraries, work, tools):
-    """Step 3. Gives the path of the archive."""
+    """Step 3. Gives the path of the archive, and of the folder with the packages that Xcode fetched for it."""
     changed = ("the checkout is not exactly the commit any more {}: a file was changed, added or removed. Nothing but this "
                "script may touch its folders while it runs. Start again")
     # With --no-env no text of the project comes from the environment: XcodeGen would put a variable where one is named.
@@ -891,7 +891,7 @@ def the_build(source, checkout, xcodegen, libraries, work, tools):
         raise Failed("the built code that Xcode unpacked is not, file for file, what is in the pinned archives. Do not use "
                      "what was built")
     say("The third-party packages are the ones that are pinned: yes")
-    return archive
+    return archive, packages
 
 
 # MARK: Step 4, the app
@@ -932,13 +932,13 @@ def refuse_other_libraries(app, libraries):
     say("The libraries in the app are the ones in the pinned archives: yes")
 
 
-def refuse_what_no_release_is(app, source, checkout, libraries, tools):
+def refuse_what_no_release_is(app, source, packages, checkout, libraries, tools):
     """Refuses an app that is not what a release must be: the commit's own check asks it for its version, its build number
-    and its commit, for every program and every library, for the license and the notices, and for anything more. It holds
+    and its commit, for every program and every library, for the license and the notices, and for every other file. It holds
     the libraries to their archives a second time, by the SHA-256 in the manifests; `refuse_other_libraries` has what this
-    script kept in memory from before the build."""
-    tools.expect([sys.executable, "-I", os.path.join(checkout.folder, APP_PLACE), app, source.commit, *source.switches,
-                  *[library.archive for library in libraries]],
+    script kept in memory from before the build. The files that a package puts into the app are held to its checkout."""
+    tools.expect([sys.executable, "-I", os.path.join(checkout.folder, APP_PLACE), app, source.commit, packages,
+                  *source.switches, *[library.archive for library in libraries]],
                  "the app is not what a release must be, or that could not be found out. The log says which question got a "
                  "no. Do not use what was built")
     say("The app is what a release must be, before it is signed: yes")
@@ -949,7 +949,8 @@ def refuse_other_updates(app, source, checkout, xcodegen, tools):
     commit without a tag that names any. What the sources say is not enough: the settings pass through Xcode, a script in
     the project can act in a release's build alone, and only the app itself shows what came out. Of a version's app, the
     commit's own check of the updates is asked too: it knows every setting of the update library, and this script only the
-    two. It looks at the very app that goes into the finished folder, after the last change this script makes to it."""
+    two. It looks at the very app that goes into the finished folder, after the last change this script makes to it. That no
+    other file in the app speaks before its Info.plist, `refuse_what_no_release_is` has seen to."""
     try:
         with open(os.path.join(app, "Contents", "Info.plist"), "rb") as handle:
             document = plistlib.load(handle)
@@ -964,7 +965,7 @@ def refuse_other_updates(app, source, checkout, xcodegen, tools):
         say("The app names the address and the key for its updates: yes")
 
 
-def the_app(source, archive, checkout, xcodegen, libraries, unfinished, tools):
+def the_app(source, archive, packages, checkout, xcodegen, libraries, unfinished, tools):
     """Step 4. Gives the one SHA-256 that says what was built, and after it a line for what that one leaves out of the
     icon's catalog: whoever compares by the SHA-256 alone reads it here."""
     products = os.path.join(archive, "Products")
@@ -980,7 +981,7 @@ def the_app(source, archive, checkout, xcodegen, libraries, unfinished, tools):
     shutil.copytree(os.path.join(products, "Applications", name), app, symlinks=True)
     without_services(app)
     refuse_other_libraries(app, libraries)
-    refuse_what_no_release_is(app, source, checkout, libraries, tools)
+    refuse_what_no_release_is(app, source, packages, checkout, libraries, tools)
     refuse_other_updates(app, source, checkout, xcodegen, tools)
     text = tools.expect([sys.executable, "-I", os.path.join(checkout.folder, COMPARE_PLACE), "--list", app],
                         "the app's files could not be listed")
@@ -1081,9 +1082,9 @@ def make(request, root):
         xcodegen = the_tools(work, tools)
         libraries = the_libraries(checkout, work, tools)
         step = "3, the build"
-        archive = the_build(source, checkout, xcodegen, libraries, work, tools)
+        archive, packages = the_build(source, checkout, xcodegen, libraries, work, tools)
         step = "4, the app"
-        total = the_app(source, archive, checkout, xcodegen, libraries, unfinished, tools)
+        total = the_app(source, archive, packages, checkout, xcodegen, libraries, unfinished, tools)
         write(os.path.join(unfinished, "facts.txt"), facts(request, source, tools))
         for folder in ("derived", "package-cache", "pinned", "xcodegen", "checkout", "home"):
             shutil.rmtree(os.path.join(work, folder), ignore_errors=True)

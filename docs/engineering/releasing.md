@@ -156,11 +156,25 @@ Two different Macs have not been compared yet. Builds on two versions of macOS m
 | Its libraries are, file for file, the ones in the pinned archives | A byte changed, a file more, a file missing |
 | The one other program in it is the app's own, for Apple silicon alone | A second program, whatever its name, place or permissions; a script; a half for Intel; another oldest macOS than the one in `project.yml` |
 | It loads libraries from macOS and from inside the app alone | A folder of the Mac it was built on among the places it looks in, as a Debug build has |
-| Nothing is in it that a release does not have | A system extension, a helper, a service, a file for `launchd`, a provisioning profile, a link; a file or folder that others than its owner may change |
+| It holds what the source puts into it, and nothing else | A file more, a file missing, one that is not byte for byte the source's; a system extension, a helper, a service, a file for `launchd`, a provisioning profile, a link; a file or folder that others than its owner may change; a file that macOS can read before `Info.plist` |
 | The license and the notices are in it | See below |
 | No file of ours names a folder of the Mac that built it | A path under `/Users` |
 
 What the app is held to is read from the commit's own files, so a new version number or a new setting needs no change to the script. What the build was given on its command line is told to the check in the same words, `NAME=VALUE`, and goes before what `project.yml` sets, as it does for Xcode; that is how it knows whether this app should have an address for its updates. Something new in kind does need a change: when a version brings a system extension, the script has to be told.
+
+**What lies in the app is a closed list,** read from the commit's own files. A file in `project.yml` with `buildPhase: resources` must be in the app byte for byte, and so must a file that a package's manifest copies (`.copy("…")`); for a package that is fetched, the check reads the build's own checkout of it, at the pinned commit. What Apple's tools make out of a source is asked for by its name: `Info.plist`, `PkgInfo`, the program, the icon's two files, and `Assets.car` for a manifest's `.process("….xcassets")`. Whether two builds have the same in those is for the comparison (§2). `project.yml` and the manifests have other ways to put a file into an app, a whole folder or one that is worked on first. The check does not guess at them. It says that it could not check, and the ticket that brings such a file teaches it.
+
+**A file can speak before `Info.plist`,** so that the app names another version, and another address for its updates, than the file that everybody reads. This was tried on December 24, 2026, with macOS 27.2.1, on made-up app folders. A small program asked each for its version with `Bundle.object(forInfoDictionaryKey:)`:
+
+| Where the other version stood | Which version macOS gave |
+|---|---|
+| `Resources/InfoPlist.strings`, `Resources/InfoPlist-macos.strings`, `Resources/InfoPlist.loctable`, or `InfoPlist.strings` in `Resources/en.lproj` or `Resources/Base.lproj` | The other |
+| `Contents/Info-macos.plist`, also written `info-macos.plist` | The other. macOS did not read `Info.plist` at all |
+| `Info.plist` in `Resources`, beside `Contents` or in `Support Files`; `Info-macosx.plist`, `Info-iphoneos.plist`, `Info~macos.plist`; `version.plist`; `InfoPlist.strings` beside `Info.plist` or beside `Contents`; `InfoPlist.stringsdict` | The app's |
+| The settings and the strings of a bundle or a framework inside the app | The app's: they speak for that bundle alone |
+| A preferences file with the app's identifier for its name, in `Resources` or in `Contents/Preferences` | The app's |
+
+The check refuses every one of them in the app, and a file named `InfoPlist` with any ending, `Info.plist` or `Info-….plist` also when the sources ask for it. A version with texts in a second language would bring such a file on purpose, and has to teach the check what may stand in it. The program can hold an `Info.plist` too, in a section of its own; that is refused as well. The pinned libraries are left out: each of their files is the archive's.
 
 The libraries are held to their archives twice, by two scripts that do not lean on each other: `make-release` compares with what it kept in memory from before the build, and this check with the archives themselves, by the SHA-256 in the manifests.
 

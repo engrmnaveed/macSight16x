@@ -3,7 +3,7 @@
 """Check that an app built without a signature is what a release must be, before anything is signed (M6-01).
 
 Usage:
-  python3 -I Scripts/check-release-app APP COMMIT [SETTING=VALUE...] [ARCHIVE...]
+  python3 -I Scripts/check-release-app APP COMMIT PACKAGES [SETTING=VALUE...] [ARCHIVE...]
   python3 -I Scripts/check-release-app --source
 
 The second form asks what can be asked with no app: whether project.yml puts LICENSE and NOTICE into it, and whether
@@ -12,9 +12,11 @@ missing notice is found with the pull request that brings a package, and not wit
 
 APP is a Release build made without a signature, as Scripts/make-release makes it. COMMIT is all 40 characters of the
 commit it was built from. What the app is held to is read from the clone this script lies in, so that clone must be at
-that commit: the script does not ask git. SETTING=VALUE is a build setting that the build was given on its command line,
-beside the commit: it goes before what project.yml sets, as it does for Xcode. For each library that comes built, ARCHIVE
-is the file at the address that a manifest under Packages/ names. One with another SHA-256 than the manifest's is refused.
+that commit: the script does not ask git. PACKAGES is the build's folder SourcePackages, where Xcode keeps the packages it
+fetched. Scripts/check-app-packages has to have said yes to it: this script asks only that each package is there at the
+commit it is pinned at. SETTING=VALUE is a build setting that the build was given on its command line, beside the commit:
+it goes before what project.yml sets, as it does for Xcode. For each library that comes built, ARCHIVE is the file at the
+address that a manifest under Packages/ names. One with another SHA-256 than the manifest's is refused.
 
 Every line is a question and its answer, yes or no, and under a no, what is wrong:
 
@@ -25,23 +27,34 @@ Every line is a question and its answer, yes or no, and under a no, what is wron
   - its libraries are, file for file, the ones in the pinned archives: byte for byte, all of them and no other, but for
     what only a compiler reads and for the update library's two services, which Sight does not use;
   - the one other program in it is the app's own, for Apple silicon alone and for the oldest macOS that project.yml
-    names. A program is found by its first bytes and by the right to run it, not by its name or place. The programs of a
-    pinned archive are its publisher's, and may be for Intel too. That exception is by the archive: a program that is not
-    byte for byte the archive's is held to this question, wherever it lies;
+    names, with no settings of its own in it (a section named __info_plist). A program is found by its first bytes and by
+    the right to run it, not by its name or place. The programs of a pinned archive are its publisher's, and may be for
+    Intel too. That exception is by the archive: a program that is not byte for byte the archive's is held to this
+    question, wherever it lies;
   - that program loads libraries from macOS and from inside the app, and from nowhere else;
-  - there is nothing in it that 1.0 does not have: no system extension, helper, service, plug-in, file for launchd or
-    provisioning profile, no link, nothing beside the known folders, and no file or folder that others than its owner
-    may change or that has any other right than to be read and run;
+  - it holds what the source puts into it, and nothing else. The list is closed: every file that project.yml names as a
+    resource, and every file that a package's manifest does, each byte for byte the source's; Info.plist, PkgInfo, the
+    program, the icon and the packages' compiled colors, which Apple's tools make; and the pinned libraries. A file
+    missing, a file more and an empty folder more are a no. Whatever the sources ask for, some things may be in no
+    release: a system extension, a helper, a service, a plug-in, a file for launchd, a provisioning profile, a link, a
+    file or folder that others than its owner may change or that has any other right than to be read and run, and a file
+    that macOS can read before the app's Info.plist or in its place (InfoPlist.strings is one: with it an app names another
+    version, and another address for its updates, than Info.plist does);
   - LICENSE and NOTICE are in its resources, byte for byte the source's. NOTICE names every third-party package that a
     manifest names, holds the text of the license in each pinned archive, and has the app's copyright line;
   - no file of ours in it names a folder of the Mac that built it.
 
 What it does not answer: whether the app was built from the commit (Scripts/make-release sees to that, and
-Scripts/compare-builds lets anybody check it), whether the sources are good, and anything about a signature. The
-questions about a signed app come with the half of make-release that signs.
+Scripts/compare-builds lets anybody check it), so neither what lies in the icon and in the compiled colors; whether the
+sources are good; what a file has beside its bytes and its rights (extended attributes, an access list); and anything about
+a signature. The questions about a signed app come with the half of make-release that signs.
 
-It never opens the app, and reads nothing but the app, the clone and the archives. Exit status: 0 when every answer is
-yes, 1 when one is no, 2 when it could not check.
+What the source puts into an app is read from project.yml and from the manifests by their text. A way of writing it that
+the script does not know, such as a resource that is worked on first or a whole folder, is not guessed at: the script says
+that it could not check, and has to be taught that way.
+
+It never opens the app, and reads nothing but the app, the clone, the packages and the archives. Exit status: 0 when every
+answer is yes, 1 when one is no, 2 when it could not check.
 
 Uses only the Python 3 standard library.
 """
@@ -65,7 +78,7 @@ import zipfile
 # What reading a list of settings can end with when the file is not one.
 UNREADABLE = (plistlib.InvalidFileException, xml.parsers.expat.ExpatError, ValueError, OverflowError, RecursionError,
               IndexError, TypeError, AttributeError, struct.error)
-USAGE = "usage: python3 -I Scripts/check-release-app APP COMMIT [SETTING=VALUE...] [ARCHIVE...] | --source"
+USAGE = "usage: python3 -I Scripts/check-release-app APP COMMIT PACKAGES [SETTING=VALUE...] [ARCHIVE...] | --source"
 COMMIT = re.compile(r"[0-9a-f]{40}")
 PASSED = re.compile(r"([A-Z][A-Z0-9_]*)=(.*)", re.DOTALL)
 # What stands after a setting's name in project.yml: a value in quotes or without, and a comment or none.
@@ -81,8 +94,19 @@ XCODES_KEYS = {
 }
 # The setting that names the app's icon, and the two keys that Xcode makes of it.
 ICON_SETTING, ICON_KEYS = "ASSETCATALOG_COMPILER_APPICON_NAME", ("CFBundleIconFile", "CFBundleIconName")
-# All that lies in the app's Contents folder.
-CONTENTS = {"Frameworks", "Info.plist", "MacOS", "PkgInfo", "Resources"}
+# What else Xcode writes into the Info.plist of the bundle of a package's resources.
+BUNDLES_KEYS = {"CFBundleIdentifier", "CFBundleName", "CFBundlePackageType", "LSMinimumSystemVersion"}
+RESOURCES = "Contents/Resources/"
+# The two texts that the sixth question asks for.
+ASKED_LATER = {RESOURCES + "LICENSE", RESOURCES + "NOTICE"}
+# A file that project.yml puts into the app as it is, and the line that every such entry has.
+RESOURCE = re.compile(r"^      - path: (.+)\n        buildPhase: resources$", re.MULTILINE)
+PHASE = re.compile(r"^[ \t-]*buildPhase:", re.MULTILINE)
+# What macOS can read before Info.plist or in its place, by the file's name: the texts for one language or for all
+# (InfoPlist.strings, .loctable), either for one kind of device (InfoPlist-macos.strings), and settings for one kind of
+# device (Info-macos.plist). More names than the ones that work, so that none is missed: docs/engineering/releasing.md §4
+# says which were tried.
+BEFORE_INFO = re.compile(r"infoplist.*|info([-~.].*)?\.plist", re.IGNORECASE | re.DOTALL)
 # Everybody may read what is in the app and run its programs, and its owner alone may change it.
 RIGHTS = {0o644, 0o755}
 # What macOS takes for code of its own, and the two names of a provisioning profile.
@@ -100,17 +124,29 @@ PROGRAMS = (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xf
             b"\xca\xfe\xba\xbf", b"\xbe\xba\xfe\xca", b"\xbf\xba\xfe\xca", b"#!")
 ARM64, EXECUTE, MACOS = 0x0100000C, 2, 1
 LOADS_LIBRARY = {0xC, 0x20, 0x80000018, 0x8000001F, 0x80000023}
-LOADER, BUILT_FOR, SEARCHES, LOADERS_SETTING = 0xE, 0x32, 0x8000001C, 0x27
+SEGMENT, LOADER, BUILT_FOR, SEARCHES, LOADERS_SETTING = 0x19, 0xE, 0x32, 0x8000001C, 0x27
 SEARCHED = "@executable_path/../Frameworks"
 OF_MACOS = re.compile(r"/(?:System/Library|usr/lib)(?:/[A-Za-z0-9_+-][A-Za-z0-9_+.-]*)+")
 
 BUILT_CODE = re.compile(r'\.binaryTarget\(\s*name: "([A-Za-z0-9]+)",\s*url: "(https://[^"\s\\]+)",\s*'
                         r'checksum: "([0-9a-f]{64})",?\s*\)')
-PACKAGE = re.compile(r'\.package\(\s*url: "(https://[^"\s\\]+)"')
+PACKAGE = re.compile(r'\.package\(\s*url: "(https://[^"\s\\]+?)(?:\.git)?",\s*revision: "([0-9a-f]{40})",?\s*\)')
+# What a manifest says of the files that a package puts into the app: the comments it may have, the package's name, where
+# one of its targets begins, what stands between two brackets, and the files, each by its kind and its path.
+COMMENT = re.compile(r'("(?:[^"\\\n]|\\.)*")|//[^\n]*')
+PACKAGES_NAME = re.compile(r'\bPackage\(\s*name: "([A-Za-z0-9._-]+)"')
+A_TARGET = re.compile(r'\.(target|executableTarget|testTarget)\(\s*name: "([A-Za-z0-9._-]+)"')
+BRACKET = re.compile(r'"(?:[^"\\\n]|\\.)*"|([(\[])|([)\]])')
+PUTS_IN = re.compile(r"\bresources:\s*\[([^\]]*)\]")
+FILE_PUT_IN = re.compile(r'\s*\.(copy|process)\("([^"\\]+)"\)\s*(?:,|$)\s*')
+TARGETS_PATH = re.compile(r'\bpath: "([^"\\]+)"')
 
 
 class CouldNotCheck(Exception):
     pass
+
+
+UNKNOWN_WAY = "in a way this script does not know"
 
 
 def shown(path):
@@ -130,21 +166,26 @@ class Source:
         self.product = self.resolved("$(SIGHT_PRODUCT_NAME)")
         self.oldest = self.oldest_macos()
         self.info = self.expected_info()
-        # The address of every third-party package, and (name, address, SHA-256) of every library that comes built.
-        self.packages, self.built = [], []
+        self.own = "Contents/MacOS/" + self.product
+        # Every file that project.yml puts into the app as it is, by the name it has there.
+        self.resources = {os.path.basename(path): path for path in map(plain, RESOURCE.findall(self.target()))}
+        if len(self.resources) != len(PHASE.findall(self.target())):
+            raise CouldNotCheck("project.yml puts a file into the app " + UNKNOWN_WAY)
+        # Our packages by their folders. Every third-party package that is built from its sources, by its address, with the
+        # commit it is pinned at; and (name, address, SHA-256) of every library that comes built.
+        self.ours, self.fetched, self.built = [], {}, []
         folder = os.path.join(root, "Packages")
         for name in sorted(os.listdir(folder)):
             if os.path.isfile(os.path.join(folder, name, "Package.swift")):
+                self.ours.append(os.path.join(folder, name))
                 manifest = self.text("Packages/{}/Package.swift".format(name))
-                built = BUILT_CODE.findall(manifest)
-                packages = PACKAGE.findall(manifest)
+                built, packages = BUILT_CODE.findall(manifest), PACKAGE.findall(manifest)
                 if manifest.count("binaryTarget") != len(built) or manifest.count(".package(url") != len(packages):
-                    raise CouldNotCheck("a manifest under Packages/ names third-party code in a way this script does not "
-                                        "know")
+                    raise CouldNotCheck("a manifest under Packages/ names third-party code " + UNKNOWN_WAY)
                 self.built += built
-                self.packages += [address[:-4] if address.endswith(".git") else address for address in packages]
-        for _, address, _ in self.built:
-            self.packages.append("/".join(address.split("/")[:5]))
+                self.fetched.update(packages)
+        # The address of every third-party package. Of a library that comes built, the one its archive lies under.
+        self.packages = [*self.fetched, *["/".join(address.split("/")[:5]) for _, address, _ in self.built]]
 
     def data(self, path):
         with open(os.path.join(self.root, path), "rb") as handle:
@@ -186,6 +227,45 @@ class Source:
             raise CouldNotCheck("project.yml has no target " + TARGET)
         return found.group(1)
 
+    def checkouts(self, packages):
+        """The folder of every third-party package that is built from its sources, in the folder where Xcode keeps what it
+        fetched. Each must be at the commit it is pinned at. That its files are that commit's is not asked here:
+        Scripts/check-app-packages holds every one of them to it, right after the build."""
+        found = []
+        for address, commit in sorted(self.fetched.items()):
+            folder = os.path.join(packages, "checkouts", address.split("/")[-1])
+            try:
+                with open(os.path.join(folder, ".git", "HEAD"), "rb") as handle:
+                    there = handle.read().strip() == commit.encode()
+            except OSError:
+                there = False
+            if not there:
+                raise CouldNotCheck("the package at {} is not there at the commit that its manifest pins. PACKAGES is the "
+                                    "folder SourcePackages of a build of this commit".format(address))
+            found.append(folder)
+        return found
+
+    def files(self, packages):
+        """Every file that the source puts into the app beside the pinned libraries, by its path there: its bytes, or None
+        for one that Apple's tools make. Those cannot be held to anything here (Scripts/compare-builds holds them to
+        another build's). And the bundles of the packages' resources: each one's Info.plist, and its name."""
+        files = {"Contents/Info.plist": None, "Contents/PkgInfo": b"APPL????", self.own: None}
+        files.update({RESOURCES + name: self.data(path) for name, path in self.resources.items()})
+        files.update(dict.fromkeys(self.icon()))
+        bundles = {}
+        for folder in [*self.ours, *self.checkouts(packages)]:
+            for name, held in put_in_by(folder).items():
+                inside = "{}{}.bundle/Contents/".format(RESOURCES, name)
+                bundles[inside + "Info.plist"] = name
+                files.update({inside + "Info.plist": None, **{inside + "Resources/" + its: data
+                                                              for its, data in held.items()}})
+        return files, bundles
+
+    def icon(self):
+        """The two files that Xcode makes of the icon the source names. None when it names none."""
+        icon = self.info.get(ICON_KEYS[0])
+        return {RESOURCES + "Assets.car", "{}{}.icns".format(RESOURCES, icon)} if icon else set()
+
     def expected_info(self):
         """Every key that the source sets in the app's Info.plist, with its value."""
         # The format is named, since the file begins with a comment, and plistlib knows one by its first word.
@@ -213,6 +293,61 @@ def plain(value):
     if bare is not None:
         return {"true": True, "false": False}.get(bare, bare)
     return next((text for text in (quoted, single) if text is not None), "")
+
+
+def put_in_by(folder):
+    """The bundles that a package's own targets put into an app, by their names: each file in one by its name, with its
+    bytes, or None for a compiled catalog. Read from the package's manifest. Two kinds of resources are known: one file
+    that is copied, and a catalog that is compiled. Anything else is not guessed at. What only the tests have is not in
+    an app."""
+    if any(name.startswith("Package@") for name in os.listdir(folder)):
+        raise CouldNotCheck("a package has more than one manifest, and chooses among them " + UNKNOWN_WAY)
+    with open(os.path.join(folder, "Package.swift"), "rb") as handle:
+        manifest = COMMENT.sub(lambda found: found.group(1) or "", handle.read().decode("utf-8"))
+    unknown = CouldNotCheck("a package puts something into the app " + UNKNOWN_WAY)
+    package, bundles, named, at = PACKAGES_NAME.search(manifest), {}, 0, 0
+    while True:
+        target = A_TARGET.search(manifest, at)
+        if not target:
+            break
+        # Up to the bracket that closes the target, so that a target it names among its dependencies is not taken for one.
+        at = closed(manifest, target.start())
+        text = manifest[target.start():at]
+        given = PUTS_IN.findall(text)
+        named += len(given)
+        if not given or target.group(1) == "testTarget":
+            continue
+        files, rest = {}, given[0]
+        if not package or len(given) != 1 or not rest.strip():
+            raise unknown
+        path = TARGETS_PATH.search(text)
+        place = os.path.join(folder, path.group(1) if path else os.path.join("Sources", target.group(2)))
+        while rest:
+            entry = FILE_PUT_IN.match(rest)
+            if not entry:
+                raise unknown
+            kind, its, rest = entry.group(1), os.path.join(place, entry.group(2)), rest[entry.end():]
+            if kind == "process" and its.endswith(".xcassets") and os.path.isdir(its):
+                files["Assets.car"] = None
+            elif kind == "copy" and os.path.isfile(its):
+                with open(its, "rb") as handle:
+                    files[os.path.basename(its)] = handle.read()
+            else:
+                raise unknown
+        bundles["{}_{}".format(package.group(1), target.group(2))] = files
+    if len(re.findall(r"\bresources\b", manifest)) != named:
+        raise unknown
+    return bundles
+
+
+def closed(text, start):
+    """Where the first bracket after `start` is closed. A bracket in a text between quotes is not one."""
+    depth = 0
+    for found in BRACKET.finditer(text, start):
+        depth += bool(found.group(1)) - bool(found.group(2))
+        if depth == 0 and found.group(2):
+            return found.end()
+    raise CouldNotCheck("a package's manifest is written " + UNKNOWN_WAY)
 
 
 def of_archives(source, archives):
@@ -303,8 +438,7 @@ def wrong_info(app, source):
             wrong.append("{} is not what the source says".format(key))
     wrong += ["{} is a key that nothing in the source sets".format(shown(str(key)))
               for key in sorted(set(info) - set(source.info) - XCODES_KEYS)]
-    icon = source.info.get(ICON_KEYS[0])
-    if icon and not {"Contents/Resources/Assets.car", "Contents/Resources/{}.icns".format(icon)} <= set(app.found):
+    if not source.icon() <= set(app.found):
         wrong.append("the icon it names is not in the app")
     return wrong
 
@@ -317,7 +451,7 @@ def wrong_libraries(app, pinned):
 
 
 def wrong_programs(app, source, ours):
-    own = "Contents/MacOS/" + source.product
+    own = source.own
     wrong = [] if own in ours and app.found[own][1] else ["the app's own program is missing, or cannot be run"]
     for path in ours:
         data = app.data(path)
@@ -325,7 +459,18 @@ def wrong_programs(app, source, ours):
             wrong.append("{}: a program that is not on the list".format(shown(path)))
         if path == own:
             wrong += ["the app's own program: " + what for what in wrong_processor(data, source.oldest)]
+            if b"__info_plist" in sections(data):
+                wrong.append("the app's own program: holds an Info.plist of its own")
     return wrong
+
+
+def sections(data):
+    """The name of every section of a program, by what its load commands say."""
+    found = set()
+    for number, command in commands(data) or []:
+        if number == SEGMENT:
+            found.update(command[at:at + 16].rstrip(b"\0") for at in range(72, len(command), 80))
+    return found
 
 
 def commands(data):
@@ -368,7 +513,7 @@ def named(command):
 
 def wrong_loading(app, source, pinned):
     try:
-        found = commands(app.data("Contents/MacOS/" + source.product))
+        found = commands(app.data(source.own))
     except OSError:
         found = None
     if found is None:
@@ -387,25 +532,53 @@ def wrong_loading(app, source, pinned):
     return wrong
 
 
-def wrong_contents(app, source, ours, pinned):
+def wrong_contents(app, source, files, bundles, ours, pinned):
+    """`files` and `bundles` are what `Source.files` gives. What the source itself puts there is held to the rules for
+    names and kinds too: a file that no release may have does not become right by being asked for."""
     # The pinned libraries are asked for their rights too: an archive is held to its own only as far as who may run what.
     wrong = ["{}: others may change it, or it has a right that nothing here has".format(
         "the app's own folder" if path == "." else shown(path)) for path, mode in sorted(app.rights.items())
              if mode not in RIGHTS]
-    for path in sorted([*app.found, *app.folders]):
-        parts = path.split("/")
-        if path in pinned or any(known.startswith(path + "/") for known in pinned):
+    places = {path[:at.start()] for path in [*files, *pinned] for at in re.finditer("/", path)}
+    unknown = "/"
+    # A folder comes before what lies in it. Of an unknown one, only the folder is named, and in it what is worse.
+    for path in sorted([*app.found, *app.folders], key=lambda path: path.split("/")):
+        name, what = path.split("/")[-1], app.found.get(path)
+        if path in pinned or path in app.folders and path in places:
             continue
-        if len(parts) == 1 and path != "Contents" or len(parts) == 2 and parts[1] not in CONTENTS \
-                or len(parts) == 3 and parts[1] == "MacOS" and parts[2] != source.product:
-            wrong.append("{}: nothing of ours".format(shown(path)))
-        elif path.lower().endswith(CODE_ENDINGS):
-            wrong.append("{}: code of its own, or a profile".format(shown(path)))
-        elif path in app.found and app.found[path][0] == "link":
-            wrong.append("{}: a link".format(shown(path)))
+        put_there, under_unknown = what is not None and path in files, path.startswith(unknown + "/")
+        says = None
+        if name.lower().endswith(CODE_ENDINGS):
+            says = "code of its own, or a profile"
+        elif BEFORE_INFO.fullmatch(name) and path != "Contents/Info.plist" and path not in bundles:
+            says = "macOS can read it before Info.plist, or in its place"
+        elif what and what[0] == "link":
+            says = "a link"
         elif path in ours and holds_launchd_keys(app.data(path)):
-            wrong.append("{}: a file for launchd".format(shown(path)))
-    return wrong
+            says = "a file for launchd"
+        elif not put_there:
+            says = None if under_unknown else "nothing in the source puts it there"
+        elif files[path] is not None and path not in ASKED_LATER and app.data(path) != files[path]:
+            says = "not byte for byte the source's"
+        elif path in bundles and not is_bundles_info(app.data(path), bundles[path]):
+            says = "not what Xcode writes there"
+        if says:
+            wrong.append("{}: {}".format(shown(path), says))
+        if not put_there and not under_unknown:
+            unknown = path
+    # The other questions ask for the app's own Info.plist, its program, its icon and the two texts.
+    asked = {"Contents/Info.plist", source.own, *ASKED_LATER, *source.icon()}
+    return wrong + ["{}: missing".format(shown(path)) for path in sorted(set(files) - set(app.found) - asked)]
+
+
+def is_bundles_info(data, name):
+    """Whether this is what Xcode writes into the Info.plist of a package's bundle of that name, and nothing more."""
+    try:
+        info = plistlib.loads(data, fmt=plistlib.FMT_XML)
+    except UNREADABLE:
+        return False
+    return (isinstance(info, dict) and set(info) <= XCODES_KEYS | BUNDLES_KEYS
+            and (info.get("CFBundleName"), info.get("CFBundlePackageType")) == (name, "BNDL"))
 
 
 def holds_launchd_keys(data):
@@ -451,15 +624,17 @@ def wrong_paths(app, ours):
             if any(folder in app.data(path) for folder in BUILD_FOLDERS)]
 
 
-def questions(app, source, pinned, licenses):
+def questions(app, source, packages, pinned, licenses):
+    files, bundles = source.files(packages)
     # What is not, byte for byte, a pinned archive's is ours, wherever it lies.
-    ours = sorted(path for path, what in app.found.items() if what[0] != "link" and pinned.get(path) != what)
+    ours =sorted(path for path, what in app.found.items() if what[0] != "link" and pinned.get(path) != what)
     return [
         ("its Info.plist says what the source says, and nothing else", wrong_info(app, source)),
         ("its libraries are, file for file, the ones in the pinned archives", wrong_libraries(app, pinned)),
         ("the one other program in it is the app's own, for Apple silicon alone", wrong_programs(app, source, ours)),
         ("it loads libraries from macOS and from inside the app alone", wrong_loading(app, source, pinned)),
-        ("nothing is in it that a release does not have", wrong_contents(app, source, ours, pinned)),
+        ("it holds what the source puts into it, and nothing else",
+         wrong_contents(app, source, files, bundles, ours, pinned)),
         ("the license and the notices are in it", wrong_notices(app, source, licenses)),
         ("no file of ours names a folder of the Mac that built it", wrong_paths(app, ours)),
     ]
@@ -468,9 +643,10 @@ def questions(app, source, pinned, licenses):
 def main(arguments):
     root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
     source_alone = arguments == ["--source"]
-    settings = [match.groups() for match in map(PASSED.fullmatch, arguments[2:]) if match]
-    if not source_alone and (len(arguments) < 2 or any(argument.startswith("-") for argument in arguments)
-                             or not COMMIT.fullmatch(arguments[1]) or len(dict(settings)) != len(settings)):
+    settings = [match.groups() for match in map(PASSED.fullmatch, arguments[3:]) if match]
+    if not source_alone and (len(arguments) < 3 or any(argument.startswith("-") for argument in arguments)
+                             or not COMMIT.fullmatch(arguments[1]) or PASSED.fullmatch(arguments[2])
+                             or len(dict(settings)) != len(settings)):
         print(USAGE, file=sys.stderr)
         return 2
     try:
@@ -479,7 +655,7 @@ def main(arguments):
             answers = [("the license and the notices go into the app", not_put_in(source)),
                        ("NOTICE names every third-party package, and the copyright", wrong_in_notice(source))]
         else:
-            folder, commit, *rest = arguments
+            folder, commit, packages, *rest = arguments
             archives = [argument for argument in rest if not PASSED.fullmatch(argument)]
             folder = os.path.abspath(folder)
             if not os.path.isdir(folder) or os.path.islink(folder):
@@ -489,7 +665,7 @@ def main(arguments):
                 # One that project.yml does not have would change nothing here, and something in the build.
                 source.setting(name)
             pinned, licenses = of_archives(source, archives)
-            answers = questions(App(folder), source, pinned, licenses)
+            answers = questions(App(folder), source, packages, pinned, licenses)
     except CouldNotCheck as failure:
         print("Scripts/check-release-app: {}".format(failure), file=sys.stderr)
         return 2
