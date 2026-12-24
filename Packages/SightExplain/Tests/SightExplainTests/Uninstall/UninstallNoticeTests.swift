@@ -28,9 +28,10 @@ struct UninstallNoticeTests {
 
     static let stopped: [UninstallEnding] = [
         .updateUnderWay, .anotherCopyOpen, .earlierDeletionUnfinished, .recordNotOpen, .loginItemStillOn,
-        .didNotStop(loginItemLeftOff: false), .didNotStop(loginItemLeftOff: true),
-        .recordLeft(loginItemLeftOff: false), .recordLeft(loginItemLeftOff: true),
-    ]
+    ] + [false, true].flatMap { [
+        .didNotStop(loginItemLeftOff: $0), .deletionStillOwed(loginItemLeftOff: $0),
+        .anotherCopyOpened(loginItemLeftOff: $0), .recordLeft(loginItemLeftOff: $0),
+    ] }
 
     static func words(_ notice: UninstallNotice) -> String {
         ([notice.title] + notice.lines + notice.paths + [notice.caption ?? ""] + notice.buttons.map(\.label))
@@ -59,7 +60,7 @@ struct UninstallNoticeTests {
         (
             .recordNotOpen, "Nothing was removed",
             [
-                "Sight couldn't open its record, so it can't be sure that what you deleted earlier is gone from it. "
+                "Sight couldn't open its record, so it can't tell whether anything you deleted earlier is still in it. "
                     + "Quit Sight, open it again and try once more, or delete the data too.",
             ],
             [.ok]
@@ -68,14 +69,6 @@ struct UninstallNoticeTests {
             .loginItemStillOn, "Nothing was removed",
             ["Sight couldn't turn off opening at login. Turn it off in System Settings, then try again."],
             [.cancel, .openLoginItems]
-        ),
-        (
-            .didNotStop(loginItemLeftOff: false), "Nothing was removed",
-            ["Sight couldn't close its record. Quit Sight, open it again, then try once more."], [.quit]
-        ),
-        (
-            .didNotStop(loginItemLeftOff: true), "Nothing was removed",
-            ["Sight couldn't close its record. Quit Sight, open it again, then try once more.", loginItemIsOff], [.quit]
         ),
     ])
     func `an uninstall that removed nothing says why and what to do`(
@@ -89,13 +82,37 @@ struct UninstallNoticeTests {
         #expect(notice.caption == nil)
     }
 
+    @Test(arguments: [
+        (UninstallEnding.didNotStop, "Sight couldn't close its record. Quit Sight, open it again, then try once more."),
+        (
+            UninstallEnding.deletionStillOwed,
+            "Sight still has something to clear from its record. Quit Sight, open it again, then try once more."
+        ),
+        (
+            UninstallEnding.anotherCopyOpened,
+            "Another copy of Sight was opened. Quit both, open Sight again, then try once more."
+        ),
+    ] as [(@Sendable (Bool) -> UninstallEnding, String)])
+    func `an uninstall that stopped Sight and removed nothing only quits`(
+        ending: @Sendable (Bool) -> UninstallEnding, reason: String
+    ) {
+        for loginItemLeftOff in [false, true] {
+            let notice = UninstallNotice(ending(loginItemLeftOff))
+            #expect(notice.title == "Nothing was removed")
+            #expect(notice.lines == [reason] + (loginItemLeftOff ? [Self.loginItemIsOff] : []))
+            #expect(notice.buttons.map(\.action) == [.quit])
+            #expect(notice.paths.isEmpty)
+            #expect(notice.caption == nil)
+        }
+    }
+
     @Test func `data that can't be deleted keeps the app, and the notice names the folder`() {
         let first = "Some of the data couldn't be deleted, so the app and its settings are still here."
         let last = "What is left is in this folder:"
         let notice = UninstallNotice(.recordLeft(loginItemLeftOff: false))
         #expect(notice.title == "Some of the data is left")
         #expect(notice.lines == [first, last])
-        #expect(notice.paths == ["Library/Application Support/\(SightProduct.appBundleIdentifier)"])
+        #expect(notice.paths == ["~/Library/Application Support/\(SightProduct.appBundleIdentifier)"])
         #expect(notice.buttons.map(\.action) == [.showInFinder, .quit])
         #expect(UninstallNotice(.recordLeft(loginItemLeftOff: true)).lines == [first, Self.loginItemIsOff, last])
     }
@@ -142,7 +159,7 @@ struct UninstallNoticeTests {
         let notice = UninstallNotice(.finished(app: .inTrash, record: .deleted, leftovers: [.settings, .caches]))
         let identifier = SightProduct.appBundleIdentifier
         #expect(notice.lines == [Self.inTrash, Self.deleted, Self.couldNotDelete])
-        #expect(notice.paths == ["Library/Caches/\(identifier)", "Library/Preferences/\(identifier).plist"])
+        #expect(notice.paths == ["~/Library/Caches/\(identifier)", "~/Library/Preferences/\(identifier).plist"])
         #expect(notice.buttons.map(\.action) == [.showInFinder, .done])
     }
 
@@ -169,7 +186,7 @@ struct UninstallNoticeTests {
         #expect(words.contains(Self.kept) == (record == .kept))
         #expect(words.contains("settings are") == (app != .inTrash && !leftovers.contains(.settings)))
         for leftover in UninstallLeftover.allCases {
-            #expect(words.contains("Library/\(leftover.pathInLibrary)\n") == leftovers.contains(leftover))
+            #expect(words.contains("\n~/Library/\(leftover.pathInLibrary)\n") == leftovers.contains(leftover))
         }
         #expect(words.contains(Self.couldNotDelete) == !leftovers.isEmpty)
     }
@@ -203,7 +220,7 @@ struct UninstallNoticeTests {
 
     @Test func `what is under way is said without a promise of how long`() {
         #expect(UninstallProgress.allCases.map(\.text) == [
-            "Cancelling the update…",
+            "Canceling the update…",
             "Finishing what you deleted earlier. This can take a few minutes.",
         ])
     }

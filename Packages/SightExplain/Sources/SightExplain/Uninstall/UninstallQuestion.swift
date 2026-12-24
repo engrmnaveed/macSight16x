@@ -106,10 +106,11 @@ private enum Words {
         localized: "Its settings are deleted, and it no longer opens at login.",
         comment: "Question before uninstalling: what happens to the app's settings and its login item."
     )
+    /// The answers about programs join the list with the question that takes them, in a later version.
     static let record = String(
         localized: """
-        What it recorded is yours to delete or keep: which programs connected where and when, this Mac's vitals, and \
-        your answers about programs.
+        What it recorded is yours to delete or keep: which apps and agents connected where and when, and this Mac's \
+        vitals.
         """,
         comment: "Question before uninstalling: what the app recorded, which the choices below delete or keep."
     )
@@ -126,11 +127,11 @@ private enum Words {
         comment: "Question before uninstalling: button that removes the app and leaves what it recorded."
     )
     static let removeAndDelete = String(
-        localized: "Remove them, and delete the data",
+        localized: "Remove the settings and delete the data",
         comment: "Question where the app stays: button that removes the settings and what the app recorded."
     )
     static let removeAndKeep = String(
-        localized: "Remove them, and keep the data",
+        localized: "Remove the settings and keep the data",
         comment: "Question where the app stays: button that removes the settings and leaves what the app recorded."
     )
     static let deleteConsequence = String(

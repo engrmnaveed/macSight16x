@@ -18,8 +18,8 @@ public enum UninstallText {
     /// What the row does.
     public static let rowCaption = String(
         localized: """
-        Removes the app and its settings, and stops it opening at login. You choose whether what Sight recorded on \
-        this Mac is deleted too.
+        Removes the app and its settings, and stops it opening at login. You choose whether what Sight recorded for \
+        this account is deleted too.
         """,
         comment: "Settings, Advanced: caption of the row that uninstalls the app."
     )

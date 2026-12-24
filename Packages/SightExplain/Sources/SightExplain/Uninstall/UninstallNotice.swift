@@ -17,7 +17,9 @@ public struct UninstallNotice: Sendable, Hashable {
         case cancel
         /// Opens Login Items & Extensions in System Settings.
         case openLoginItems
-        /// Shows what the notice speaks of in Finder.
+        /// Shows what is left in Finder. What that is stands in the ending and not in `paths`, which name only what
+        /// could not be deleted: an app that could not be moved, the record where it or its folder stays, and each
+        /// leftover.
         case showInFinder
         /// Quits Sight, which is still on this Mac.
         case quit
@@ -54,7 +56,8 @@ public struct UninstallNotice: Sendable, Hashable {
     /// What was removed and what was not, a line each.
     public let lines: [String]
 
-    /// The places that the last line speaks of, from the home folder. They are Sight's own names, never observed ones.
+    /// The places that the last line speaks of, as a person reads them, with "~" for the home folder: not for opening.
+    /// They are Sight's own names, never observed ones.
     public let paths: [String]
 
     /// What an app can't remove, or `nil` where there is nothing to say of it.
@@ -79,21 +82,30 @@ public struct UninstallNotice: Sendable, Hashable {
                 title: Words.nothingRemoved, lines: [Words.loginItemStillOn], buttons: [.cancel, .openLoginItems]
             )
         case let .didNotStop(loginItemLeftOff):
-            self.init(
-                title: Words.nothingRemoved,
-                lines: [Words.didNotStop] + (loginItemLeftOff ? [Words.loginItemIsOff] : []),
-                buttons: [.quit]
-            )
+            self.init(stoppedWith: Words.didNotStop, loginItemLeftOff: loginItemLeftOff)
+        case let .deletionStillOwed(loginItemLeftOff):
+            self.init(stoppedWith: Words.deletionStillOwed, loginItemLeftOff: loginItemLeftOff)
+        case let .anotherCopyOpened(loginItemLeftOff):
+            self.init(stoppedWith: Words.anotherCopyOpened, loginItemLeftOff: loginItemLeftOff)
         case let .recordLeft(loginItemLeftOff):
             self.init(
                 title: Words.recordLeftTitle,
                 lines: [Words.recordLeft] + (loginItemLeftOff ? [Words.loginItemIsOff] : []) + [Words.recordLeftIn],
-                paths: [Self.recordFolder],
+                paths: ["~/\(Self.recordFolder)"],
                 buttons: [.showInFinder, .quit]
             )
         case let .finished(app, record, leftovers):
             self.init(app: app, record: record, leftovers: leftovers)
         }
+    }
+
+    /// Sight has stopped and nothing was removed, for one reason.
+    private init(stoppedWith reason: String, loginItemLeftOff: Bool) {
+        self.init(
+            title: Words.nothingRemoved,
+            lines: [reason] + (loginItemLeftOff ? [Words.loginItemIsOff] : []),
+            buttons: [.quit]
+        )
     }
 
     private init(app: UninstallEnding.App, record: UninstallEnding.Record, leftovers: Set<UninstallLeftover>) {
@@ -113,7 +125,7 @@ public struct UninstallNotice: Sendable, Hashable {
         self.init(
             title: Self.title(app, settingsAreGone: settingsAreGone),
             lines: lines,
-            paths: left.map { "Library/\($0.pathInLibrary)" },
+            paths: left.map { "~/Library/\($0.pathInLibrary)" },
             caption: app == .inTrash ? Words.systemSettings : nil,
             buttons: (hasSomethingToShow ? [.showInFinder] : []) + [app == .inTrash ? .done : .quit]
         )
@@ -205,8 +217,8 @@ private enum Words {
     )
     static let recordNotOpen = String(
         localized: """
-        Sight couldn't open its record, so it can't be sure that what you deleted earlier is gone from it. Quit Sight, \
-        open it again and try once more, or delete the data too.
+        Sight couldn't open its record, so it can't tell whether anything you deleted earlier is still in it. Quit \
+        Sight, open it again and try once more, or delete the data too.
         """,
         comment: "Why an uninstall that keeps the data stopped: the app's database did not open."
     )
@@ -217,6 +229,14 @@ private enum Words {
     static let didNotStop = String(
         localized: "Sight couldn't close its record. Quit Sight, open it again, then try once more.",
         comment: "Why an uninstall stopped: the app's database did not close in time."
+    )
+    static let deletionStillOwed = String(
+        localized: "Sight still has something to clear from its record. Quit Sight, open it again, then try once more.",
+        comment: "Why an uninstall that keeps the data stopped: something in it is deleted when the app next starts."
+    )
+    static let anotherCopyOpened = String(
+        localized: "Another copy of Sight was opened. Quit both, open Sight again, then try once more.",
+        comment: "Why an uninstall stopped: a second copy of the app was started while this one was closing."
     )
     static let loginItemIsOff = String(
         localized: "Sight no longer opens at login. You can turn that on again in its settings.",
