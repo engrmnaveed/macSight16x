@@ -21,7 +21,9 @@ struct FirstRunKeySourceTests {
         let files = try ProductSources.files() + [ProductSources.file("project.yml")]
         let spelled = files.filter { $0.text.contains("FirstRun.finished") }.map(\.path)
         #expect(spelled == ["Packages/SightPresentation/Sources/SightPresentation/FirstRun/FirstRunFlow.swift"])
-        let named = files.filter { $0.text.contains("FirstRunFlow.key") && !$0.path.contains("/FirstRun/") }
+        // The flow's own folder alone: another one of that name, such as the window's, is no place for the key.
+        let own = "Packages/SightPresentation/Sources/SightPresentation/FirstRun/"
+        let named = files.filter { $0.text.contains("FirstRunFlow.key") && !$0.path.hasPrefix(own) }
         #expect(Set(named.map(\.path)) == Self.mayNameTheKey)
     }
 
