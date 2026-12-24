@@ -36,28 +36,33 @@ struct RandomDecision {
 
     /// The evaluator of the same inputs with another policy.
     func evaluator(changing change: (inout Policy) -> Void) throws -> PolicyEvaluator {
+        try PolicyEvaluator(table(changing: change))
+    }
+
+    /// The table of the same inputs with another policy.
+    func table(changing change: (inout Policy) -> Void) throws -> DecisionTable {
         var policy = inputs.policy
         change(&policy)
-        return try evaluator(of: policy, inputs.history, with: suffixes)
+        return try table(of: policy, inputs.history, with: suffixes)
     }
 
     /// The evaluator of the same policy with another history and public suffix list.
     func evaluator(of history: DestinationHistory, with list: PublicSuffixList) throws -> PolicyEvaluator {
-        try evaluator(of: inputs.policy, history, with: list)
+        try PolicyEvaluator(table(of: inputs.policy, history, with: list))
     }
 
-    private func evaluator(
+    private func table(
         of policy: Policy,
         _ history: DestinationHistory,
         with list: PublicSuffixList
-    ) throws -> PolicyEvaluator {
+    ) throws -> DecisionTable {
         let changed = RandomInputs(
             policy: policy,
             classes: inputs.classes,
             sessions: inputs.sessions,
             history: history
         )
-        return try PolicyEvaluator(changed.compile(suffixes: list))
+        return try changed.compile(suffixes: list)
     }
 
     // MARK: Asking
