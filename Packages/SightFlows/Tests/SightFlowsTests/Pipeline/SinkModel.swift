@@ -8,8 +8,7 @@ import SightNet
 
 /// The store as a plain model: it holds what it is given in dictionaries and refuses what the store's rules refuse
 /// (store.md §15.4 and §15.7), a whole batch at a time. The real store is held to the same steps in its own package's
-/// tests. One rule the store does not have yet, and is to get before anything live writes to it: no far end in a
-/// session that is not known to be no browser's.
+/// tests.
 struct SinkModel {
     /// Why a batch was refused, for the tests' messages.
     enum Refusal: Error, Hashable {
@@ -61,6 +60,8 @@ struct SinkModel {
     private(set) var steps: [String] = []
     /// What was refused by its own rules.
     private(set) var refusals: [Refusal] = []
+    /// How many far ends it left out because its session's row has another program than the connection's answer.
+    private(set) var farEndsLeftOut = 0
 
     /// Errors to answer the next steps with, the first first; `nil` lets a step through.
     var failures: [FlowSinkError?] = []
@@ -230,26 +231,46 @@ struct SinkModel {
         guard facts.end?.isInsideGap != true else { throw .endInsideGap }
     }
 
-    /// Notes what is told of the program a session was recognized by. What is known of it stays, whatever knows less.
-    private mutating func learn(_ program: FlowRootProgram) {
-        programs[program.session] = programs[program.session]?.completed(by: program) ?? program
+    /// Notes what is told of the program a session was recognized by. The first program stands: another word is taken
+    /// for it only where that has all that is stored, and the same.
+    private mutating func learn(_ told: FlowRootProgram) {
+        guard let stored = programs[told.session] else {
+            programs[told.session] = told
+            return
+        }
+        if Self.has(told, allOf: stored) {
+            programs[told.session] = told
+        }
     }
 
-    /// Refuses a far end that may not be stored: a listed browser's, and one of a session unless that is known to be
-    /// no browser's. A session goes by what is stored of its program, which may be more than the connection says.
-    private func checkFarEnd(by attribution: FlowAttribution) throws(Refusal) {
+    /// Whether one word about a session's program has every fact another has, and the same. Of the registry's agents
+    /// the list is asked about nothing but the signature, once there is one.
+    private static func has(_ one: FlowRootProgram, allOf other: FlowRootProgram) -> Bool {
+        let isSigned = !other.signing.isKnown || one.signing == other.signing
+        let isTold = other.session.agent.rawValue.hasPrefix(AgentKey.toldPrefix)
+        let needsPath = other.path.isKnown && (isTold || !other.signing.isKnown)
+        return isSigned && (!needsPath || one.path == other.path)
+    }
+
+    /// Whether a far end is stored. A listed browser's is refused, and so is one of a session unless that is known to
+    /// be no browser's. A session goes by what is stored of its program, which may be more than the connection says.
+    /// Where the connection names a program that is not the stored one, it is left out and nothing is refused.
+    private func keepsFarEnd(by attribution: FlowAttribution) throws(Refusal) -> Bool {
         guard let browsers, !browsers.holds(attribution.actor.key) else { throw .browserFarEnd }
-        guard let session = attribution.session else { return }
-        guard let program = programs[session], browsers.standing(of: program).keepsFarEnds else { throw .sessionFarEnd }
+        guard let told = attribution.rootProgram else { return true }
+        guard let stored = programs[told.session], Self.has(stored, allOf: told) else { return false }
+        guard browsers.standing(of: stored).keepsFarEnds else { throw .sessionFarEnd }
+        return true
     }
 
     private mutating func open(_ opening: FlowOpening) throws(Refusal) {
-        let facts = opening.facts
+        var facts = opening.facts
         guard rows[facts.connection] == nil else { throw .openTwice }
         try check(facts, opening.run)
         opening.attribution.rootProgram.map { learn($0) }
-        if !facts.isFarEndNotKept {
-            try checkFarEnd(by: opening.attribution)
+        if !facts.isFarEndNotKept, try !keepsFarEnd(by: opening.attribution) {
+            facts = facts.farEndNotKept()
+            farEndsLeftOut += 1
         }
         rows[facts.connection] = Row(run: opening.run, facts: facts, attribution: opening.attribution, end: nil)
     }
@@ -280,11 +301,13 @@ struct SinkModel {
         guard isProvisional else { throw .notProvisional }
         guard row.attribution.process?.key == revision.attribution.process?.key else { throw .otherProcess }
         revision.attribution.rootProgram.map { learn($0) }
-        if revision.keepsFarEnd {
-            try checkFarEnd(by: revision.attribution)
+        var isKept = revision.keepsFarEnd
+        if isKept, try !keepsFarEnd(by: revision.attribution) {
+            isKept = false
+            farEndsLeftOut += row.facts.isFarEndNotKept ? 0 : 1
         }
         rows[revision.connection]?.attribution = revision.attribution
-        if !revision.keepsFarEnd {
+        if !isKept {
             rows[revision.connection]?.facts = row.facts.farEndNotKept()
         }
     }
