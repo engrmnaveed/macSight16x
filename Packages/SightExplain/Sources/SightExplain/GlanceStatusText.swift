@@ -33,9 +33,17 @@ public enum GlanceStatusText {
     /// What VoiceOver reads for the menu bar item where nothing counts agents: the product, then vitals only (A5) or
     /// demo mode (copy guide §5).
     ///
+    /// `readsConnections` is whether the build has a source of connections, by looking or with a filter. With one,
+    /// "vitals only" is not true any more, so the label is the product's name alone (the lead's ruling (d) on a sampled
+    /// day's header, M2-14).
+    ///
     /// It names no value: the meter's vitals are not read aloud, and a row with no value is drawn unlit.
-    public static func statusItemLabel(isDemo: Bool) -> String {
-        isDemo ? demoModeLabel : vitalsOnlyLabel
+    public static func statusItemLabel(isDemo: Bool, readsConnections: Bool = false) -> String {
+        switch (isDemo, readsConnections) {
+        case (true, _): demoModeLabel
+        case (false, true): SightProduct.name
+        case (false, false): vitalsOnlyLabel
+        }
     }
 
     /// What VoiceOver reads for the menu bar item where something counts the agents and bots that run now: the
@@ -46,10 +54,11 @@ public enum GlanceStatusText {
     /// agents it recognizes, and another may be running.
     public static func statusItemLabel(
         isDemo: Bool,
+        readsConnections: Bool = false,
         running: Observed<RunningAgents>?,
         formatter: SightFormatter
     ) -> String {
-        guard let running else { return statusItemLabel(isDemo: isDemo) }
+        guard let running else { return statusItemLabel(isDemo: isDemo, readsConnections: readsConnections) }
         let item = isDemo ? demoModeLabel : SightProduct.name
         guard case let .known(running) = running else { return StatusItemKey.cannotTell.text(item) }
         let agents = counted(running.agents, one: StatusItemKey.agent, other: .agents, formatter)

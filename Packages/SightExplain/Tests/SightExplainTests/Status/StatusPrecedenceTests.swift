@@ -133,6 +133,14 @@ struct StatusPrecedenceTests {
         #expect(StatusSentence.lines(facts, in: .glance, context: Status.context).sentence.lead == "Busy:")
     }
 
+    /// Where the caller knows that something waits and not whose it is, the window leaves the name out.
+    @Test func `a hold whose actor is not known is said with nobody's name`() throws {
+        let holds = try StatusFacts.Holds(count: 1, first: nil)
+        let facts = try Status.facts(holds: holds, agentsWorking: .known(2))
+        #expect(Status.lines(facts, .glance) == ("One thing needs you now.", nil))
+        #expect(Status.lines(facts, .window) == ("One thing needs you now.", "2 agents are working."))
+    }
+
     @Test func `an agents count that is not known or zero has no line, never 0 agents`() throws {
         for count in [Observed<Int>.unknown(.notReported), .unknown(.notCovered), .known(0)] {
             for place in [StatusSentence.Place.glance, .window] {
