@@ -4262,3 +4262,85 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 - **Demo mode shows samples of these lines**, and none can be pressed.
 
 **Tests.** `SightExplain`: `UpdateReleaseTests` and `UpdateNotesTests` (shapes from a file or the network), `UpdateTextTests` (every line, word for word, and the words no line may have). `SightPresentation`: `UpdateModelTests` (the runs a person meets), `UpdateLinesTests` and `UpdateWindowContentTests` (what each place says and offers, against the guide's rows), and `UpdateModelOrderTests`, which goes through every state the model can come to. It does so twice: joined with a made-up updater that takes only what the table above says and offers a person only what is on the screen (`UpdateWorld`), and with any event at any time. In each state of the first kind it also compares the window with the row in Settings, on that day and once the answer is old. No rule above is held by an example alone.
+
+## 20. Settings: Privacy and data (M6-16)
+
+E5 as release 1.0 has it, from the lead's rulings on M6-16's plan (24 December 2026). **What stands so far** is the words, the times, and the models with their two seams. No window shows them yet, and nothing in the app deletes anything or changes the list of browsers.
+
+### 20.1 Rules of its words
+
+The words are in `SightExplain/PrivacyAndData`, and all but the footer, "Delete everything" and "What leaves this Mac" are proposals for the copy guide. `PrivacyAndDataRuleTests` reads every one of them at once.
+
+- **No sentence says that a program connected to a place, made a connection or reached a place.** Sight looks at which connections there are, and does not see who opened one. A program *had* connections, and *was connected* to a place.
+- **"Deleted" is said once the rows are gone,** and as long as copies may be left in the files the line says that too. No sentence says that everything is gone: a backup, or the disk itself, may hold a copy that no program can reach.
+- **Nothing is said of what 1.0 does not have:** no control, recordings, export or answers about programs. They are not promised for later either.
+- **An app's name is observed text,** so whatever holds one is a `Sentence` (§12.2). A program that calls itself "macOS" is "a program named macOS" here too.
+
+### 20.2 How long Sight keeps things
+
+Four rows by time and not by kind (`KeepingRow`), since nine kinds would be nine rows in Sight's own words. Each time is read from `KeptRecord` (`SightCore`), where the store reads it ([store.md](store.md) §15.11).
+
+| Row | Says |
+|---|---|
+| 30 days | “Each connection: which program, what it was connected to, and when. The folders agents worked in. When a program was first and last connected to a place, counted from the last time.” |
+| 31 days | “How many connections each program had, minute by minute, and what it was connected to.” |
+| 1 year | “How many connections each program had, hour by hour, with the service's name where Sight knows it and never an address. Agents' sessions. This Mac's vitals, by the hour after 31 days. When Sight was looking.” |
+| Never stored | “What browsers are connected to. Sight holds it in memory for 10 min after a connection ends.” |
+
+Under them: “Sight clears out what is past its time once a day, while it runs. If Sight is seldom open, things stay longer.”
+
+- **A new kind of record does not build before it has a place** (`KeptRecord.told`): in a row, in a row's sentence, or on the help page only. Two are only there: vitals by the minute, which are kept 48 hours, and where the program of a session is, which is kept 31 days.
+- **Every kind in a row has the row's time,** and a test fails when one gets another.
+- 365 days is "1 year" (`SightFormatter.retention(_:)`). A time that was measured is never said in years.
+
+### 20.3 Delete everything
+
+`DeleteEverythingModel` (`SightPresentation`) asks `DeleteEverythingQuestion` and deletes through a `RecordEraser`. The question names all that goes and all that stays before the act. Return and Escape both cancel.
+
+| How it stands | The row's line | The button |
+|---|---|---|
+| Never deleted, nothing to clear | None | On |
+| Being deleted | “Deleting. This can take a few minutes.” | Off |
+| The last try deleted nothing | “Nothing was deleted: Sight couldn't change its record. Quit Sight, open it again, then try once more.” | On |
+| Deleted, copies being cleared | “Deleted {day} at {time}. Sight is still clearing leftover copies from its files.” | On |
+| Deleted, too little room to clear them | “Deleted {day} at {time}. Leftover copies may still be in Sight's files: the disk needs more free space to clear them. Sight tries again while it's open.” | On |
+| Deleted, not cleared for another reason | “Deleted {day} at {time}. Leftover copies may still be in Sight's files. Sight tries again while it's open.” | On |
+| Deleted, and the files are clear | “Last deleted {day} at {time}.” | On |
+| Copies of something else to clear | The three lines above without their first sentence | On |
+| The record is being opened | “Sight is opening its record.” | Off |
+| The record could not be opened | “Sight couldn't open its record, so nothing can be deleted from here. Quit Sight and open it again.” | Off |
+| Demo mode | “Demo mode deletes nothing.” | Off |
+
+- **The page keeps no copy of how the record stands.** `RecordEraser` is observable, and the line is made from its `standing` each time, so it goes when the files are clear.
+- **One answer deletes once,** however often the button is pressed. A deletion that began goes on when the window closes. If it fails then, the row says so when the window opens again.
+- **It can be used while something is still to be cleared.** Where the disk has no room to clear one app's past, deleting everything is a way out.
+- **The order of the act is the app's,** in its own live part: the record first, and only when that worked, what is held in memory and on the pages.
+- **"Sight tries again while it's open" is a condition on the store:** whatever this line counts must be tried again without a restart.
+
+### 20.4 The list of browsers
+
+One row on the page, “Browsers”, says how many apps Sight treats as browsers. The list is in a sheet (`BrowserRow`): each app, why it is there, and what is still to be cleared.
+
+| Why it is there | Says | Can be taken off |
+|---|---|---|
+| Sight comes with it | “On Sight's own list.” | No |
+| macOS's own web engine, “Web pages inside other apps” | “Shown with macOS's own web engine. On Sight's own list.” | No |
+| It is the default browser | “Your default browser. It stays on the list while it is.” | No: it would be back at once |
+| It was the default browser | “It was your default browser.” | Yes |
+| The person added it | “You added it.” | Yes |
+
+- **Adding an app by hand asks first,** since it clears what was kept of the app for good. **A new default browser is not asked about** (the owner's ruling, 24 December 2026): choosing it is the person's own act. It joins the list, its past is cleared, and its row says so: “Sight is clearing what it was connected to.”
+- **What can't be added** is refused with a reason: an app on the list, a part of macOS, Sight itself, whose own connections stay in view (NFR-6), and an agent of the registry, for which the list would change nothing.
+- **The page learns no signature,** and shows where an app is only when two rows show one name.
+- `BrowserListModel` (`SightPresentation`) changes the list through a `BrowserListService`: one change at a time, one answer for one change. What is chosen after the sheet closed is dropped. A change that began goes on, and a refusal that comes then is said when the sheet opens again.
+
+### 20.5 What leaves this Mac
+
+`WhatLeaves` names every request Sight makes and then says "Nothing else." There are two: the check for updates, whose title and sentence are passed in from the updates' own words, and “An update you ask for”, which goes to another server. With the checks off both are still named, since the person can ask for either. A copy that was built from source makes neither, and says “Nothing.” Whoever gives the app another request adds it here in the same change.
+
+The footer is E5's: "No accounts, no telemetry, no advertising."
+
+### 20.6 Not on the page
+
+- **E5's two menus of days:** 1.0 gives no choice of how long things are kept. Recordings, export, the registry's updates and the column "What never leaves" are not on it either.
+- **For the help page:** how much longer things stay on a Mac that seldom runs Sight; the times left out in §20.2; that a count stays after deleting everything, of how many changes were ever recorded, which says nothing of what they were; and that an app made the default browser by mistake loses its past places for good.
