@@ -15,7 +15,9 @@ import SightCore
 /// - A browser's places are not kept and so are not counted (`../decisions.md` #98), nor are those of a program that
 ///   could not be told from one in time; and another account's never are, as reached or as stopped (`../decisions.md`
 ///   #62 a). This Mac talked to those too, so on a day with any the sentence says what Sight saw, and a line says that
-///   they are not in it. It names browsers only for a program Sight knows to be one.
+///   they are not in it. It names browsers only for a program Sight knows to be one. On a day with no names, whose list
+///   is by program (`LedgerByProgram`), that holds for what was seen of a browser before it was known to be one: an
+///   address that no other program used is not counted, however lately the store clears it.
 /// - "Talk" is said only where some source counts what a connection carries. Where none does (`hasNoAmounts`), Sight
 ///   sees that a connection was open and no more: "Sight saw this Mac connect to 214 addresses today."
 /// - "Services" is the guide's word for every place counted. Where each one is an address with no name, they are
@@ -88,7 +90,7 @@ public struct LedgerSummary: Sendable, Hashable {
 }
 
 /// What a day's sentences count: the places of the person's own account that are kept, listed or not, and of them, on a
-/// day whose source has no names, only those on the network.
+/// day whose source has no names, only those on the network that some program but a browser was connected to.
 private struct Counted {
     let places: Int
     /// Whether there may be more places past those listed than were told apart.
@@ -103,17 +105,22 @@ private struct Counted {
     let isStoppedAtLeast: Bool
 
     init(_ day: LedgerDay) {
-        let leavesOutThisMac = day.coverage.hasNoNames
-        let listed = day.entries.filter { entry in
-            entry.account == .person && !entry.place.isNotKept && !(leavesOutThisMac && entry.place.isThisMac)
+        let isByProgram = day.coverage.hasNoNames
+        // On a day by program no row has an address of a browser, whenever it was seen, so none is counted either.
+        let browsers = isByProgram ? day.browsers : []
+        let kept = day.entries.filter { entry in
+            entry.account == .person && !entry.place.isNotKept && !(isByProgram && entry.place.isThisMac)
         }
+        let listed = kept.filter { !$0.isUsed(onlyBy: browsers) }
         let rest = day.rest.filter { $0.account == .person }
         func counted(_ rest: LedgerRest) -> Int {
-            rest.places.number - (leavesOutThisMac ? rest.thisMacPorts : 0)
+            rest.places.number - (isByProgram ? rest.thisMacPorts : 0)
         }
-        places = rest.reduce(listed.count) { $0 + counted($1) }
-        // A rest that is this Mac's ports alone says nothing of the places counted.
-        isAtLeast = rest.contains { !$0.places.isExact && counted($0) > 0 }
+        // Whose the places past those listed are is not known, so beside a browser they only make the count the least
+        // there may be. A rest that is this Mac's ports alone says nothing of the places counted.
+        places = listed.count + (browsers.isEmpty ? rest.reduce(0) { $0 + counted($1) } : 0)
+        isAtLeast = rest.contains { counted($0) > 0 && !($0.places.isExact && browsers.isEmpty) }
+            || kept.contains { $0.users.leftOut > 0 && $0.isUsed(onlyBy: browsers) }
         // Services and named hosts are listed before addresses, so where every one listed is an address, those past
         // them are too.
         isAddresses = !listed.isEmpty && listed.allSatisfy(\.isAddressAlone)

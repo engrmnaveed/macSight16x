@@ -10,13 +10,16 @@ public extension LedgerDay {
     /// says no more than that.
     ///
     /// On a day of addresses alone this Mac's ports are not among the places counted, as they are not in the day's
-    /// sentence (`LedgerSummary`; the lead's ruling R2 on M2-13).
+    /// sentence (`LedgerSummary`; the lead's ruling R2 on M2-13). Beside a browser the person's places have no line at
+    /// all there: nothing says whose they were, and none of a browser's is counted (`../decisions.md` #98). The day's
+    /// sentence then says "at least". No policy decides on such a day, whose sources cover no names.
     ///
     /// Another account's are counted in a line of their own and nothing more is said of them (`../decisions.md` #62 a).
     /// A list `byProgram` (`LedgerByProgram`) has no row for any of them, so that line counts them all.
     func placesNotListed(byProgram: Bool = false, context: SentenceContext) -> [Sentence] {
         let formatter = context.formatter
-        let own = rest.first { $0.account == .person }.map { rest -> [String?] in
+        let mayBeOfBrowser = coverage.hasNoNames && !browsers.isEmpty
+        let own = rest.first { $0.account == .person && !mayBeOfBrowser }.map { rest -> [String?] in
             // The counts of what was found are of the same connections, so they are the least there may have been
             // wherever the count of connections is.
             let found = { LedgerCounted($0, isExact: rest.connections.isExact) }
