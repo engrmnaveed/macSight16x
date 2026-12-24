@@ -276,7 +276,7 @@ private enum Words {
         localized: """
         Sight's data can't be reached now. If it is on another disk, connect it, open Sight again and try once more.
         """,
-        comment: "Why an uninstall that keeps the data stopped: the folder above the data folder can't be opened."
+        comment: "Why an uninstall stopped, keeping or deleting the data: the folder above its folder can't be opened."
     )
     static let folderIsLinked = String(
         localized: """

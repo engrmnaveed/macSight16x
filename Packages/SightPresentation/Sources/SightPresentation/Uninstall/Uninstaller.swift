@@ -23,6 +23,7 @@ import SightExplain
 /// **A record behind a link** is not deleted: Sight can't know what else is where the link leads. It is looked for as
 /// soon as the person has chosen to delete, before anything is touched, and once more before Sight begins to go. Where
 /// they chose to keep it, a link matters only if the record did not open: then the disk that it leads to may be away.
+/// **A record that is out of reach,** as with the disk of the whole Library away, is looked for at the same moments.
 ///
 /// **A second copy of Sight** would go on writing, so it is looked for again right before Sight begins to go, and once
 /// more after the stop, right before the first thing is removed. The limit: a copy that is opened after that last look
@@ -92,7 +93,7 @@ public final class Uninstaller {
         }
         task = Task {
             defer { task = nil }
-            // Nobody has chosen yet to delete the record, so a link does not matter here.
+            // Nobody has chosen yet to delete the record, so where it lies does not matter here.
             if let reason = Self.reasonNotToStart(parts, keepsRecord: true) {
                 state = .ended(reason)
                 return
@@ -248,8 +249,11 @@ public final class Uninstaller {
         if parts.isAnotherCopyOpen() {
             return .anotherCopyOpen
         }
-        guard !keepsRecord, let link = parts.recordLink() else { return nil }
-        return .recordIsLinked(link)
+        guard !keepsRecord else { return nil }
+        if let link = parts.recordLink() {
+            return .recordIsLinked(link)
+        }
+        return parts.isRecordWithinReach() ? nil : .recordOutOfReach
     }
 
     /// What keeps a stopped Sight from removing anything: an ending still to be told whether opening at login stays
