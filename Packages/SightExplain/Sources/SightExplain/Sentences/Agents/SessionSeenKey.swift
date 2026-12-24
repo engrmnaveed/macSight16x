@@ -29,6 +29,13 @@ enum SessionSeenKey: WordsKey {
     /// "Sight hasn't seen any connections today.": the same of a session that began before today. Proposal.
     case noneSeenToday
 
+    // MARK: No command
+
+    /// "Sight hasn't seen any commands.": there may have been some. Proposal.
+    case noCommandsSeen
+    /// "Sight hasn't seen any commands today.": the same of a session that began before today. Proposal.
+    case noCommandsSeenToday
+
     // MARK: No name or no amount
 
     /// "Sight can't see the names of these addresses, or how much data moved." Proposal.
@@ -58,6 +65,13 @@ enum SessionSeenKey: WordsKey {
             )
         case .noConnections, .noConnectionsToday, .noneSeen, .noneSeenToday:
             noConnection
+        case .noCommandsSeen:
+            LocalizedStringResource("Sight hasn't seen any commands.", comment: "In place of an agent's commands.")
+        case .noCommandsSeenToday:
+            LocalizedStringResource(
+                "Sight hasn't seen any commands today.",
+                comment: "In place of an agent's commands."
+            )
         case .namesAndAmountsNotSeen, .nameAndAmountsNotSeen, .namesNotSeen, .nameNotSeen, .amountsNotSeen:
             notSeen
         }

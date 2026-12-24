@@ -68,6 +68,22 @@ public extension Sentence {
         return Sentence(body: key.text())
     }
 
+    /// In place of the Commands lane where Sight has none to show and cannot say that there were none, since an empty
+    /// lane says that nothing ran: "Sight hasn't seen any commands." where its source can miss one, and "Commands
+    /// aren't being watched." where no source tells of them. `nil` where the count can be said, zero included.
+    static func noCommands(_ summary: SessionSummary) -> Sentence? {
+        switch summary.commands.value {
+        case .unknown:
+            commandsNotWatched
+        case .known(0) where summary.commands.coverage != .exact:
+            Sentence(body: (summary.period == .today
+                    ? SessionSeenKey.noCommandsSeenToday
+                    : .noCommandsSeen).text())
+        case .known:
+            nil
+        }
+    }
+
     /// Under the rows, once: "Sight can't see the names of these addresses, or how much data moved." Each half is said
     /// only where no connection of the session has a source that sees it, so that it is true of every row above it.
     /// `nil` where neither is so.

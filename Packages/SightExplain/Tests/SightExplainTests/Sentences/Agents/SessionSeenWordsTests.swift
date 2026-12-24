@@ -94,6 +94,24 @@ struct SessionSeenWordsTests {
         #expect(try words(Self.day([Sessions.service("A")], limits: Ledgers.limits(places: 0)), .exact) == nil)
     }
 
+    // MARK: No command
+
+    @Test func `a lane with no command to show says why, unless Sight knows that there were none`() throws {
+        func words(_ commands: Figure<Int>, _ period: SessionSummary.Period = .session) throws -> String? {
+            let none = Figure(exactly: UInt64(0))
+            let summary = try SessionSummary(
+                subject: Sessions.claudeCode(), services: Figure(exactly: 0), newServices: Figure(exactly: 0),
+                sent: none, received: none, commands: commands, period: period
+            )
+            return Sentence.noCommands(summary)?.text
+        }
+        #expect(try words(Figure(counting: 0, weakest: .sampled)) == "Sight hasn't seen any commands.")
+        #expect(try words(Figure(counting: 0, weakest: .sampled), .today) == "Sight hasn't seen any commands today.")
+        #expect(try words(Figure(notKnown: .notCovered)) == "Commands aren't being watched.")
+        #expect(try words(Figure(exactly: 0)) == nil)
+        #expect(try words(Figure(counting: 1, weakest: .sampled)) == nil)
+    }
+
     // MARK: No name or no amount
 
     @Test func `what no source sees is said once under the rows`() throws {

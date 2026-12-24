@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+@testable import SightDemo
+import SightExplain
+import Testing
+
+/// What demo mode gives the page of each session of the sample day (B7): the session as the Agents list has it, with
+/// its commands and its reads.
+struct DemoSessionReadingTests {
+    /// The sessions the Agents list has at a moment, by name.
+    static func sessions(at moment: Date = Day.now) throws -> [String: OngoingSession] {
+        let sessions = try DemoAgentsTests.reading(at: moment).sessions
+        return Dictionary(uniqueKeysWithValues: sessions.map { (DemoAgentsTests.name($0.subject), $0) })
+    }
+
+    /// What demo mode gives for a session at a moment, if anything.
+    static func found(_ name: String, at moment: Date) throws -> AgentSessionReading? {
+        let session = try #require(sessions()[name]?.subject.session)
+        return try DemoAgentsTests.agents().sessionReading(of: session, at: moment)
+    }
+
+    static func reading(_ name: String, at moment: Date = Day.now) throws -> AgentSessionReading {
+        let reading = try found(name, at: moment)
+        return try #require(reading)
+    }
+
+    static func began(_ reading: AgentSessionReading) -> [Date]? {
+        guard case let .began(began, coverage: .exact) = reading.commands else { return nil }
+        return began
+    }
+
+    static func reads(_ reading: AgentSessionReading) -> [SensitiveRead]? {
+        guard case let .read(reads, coverage: .exact) = reading.files else { return nil }
+        return reads
+    }
+
+    @Test(arguments: ["Claude Code", "Cursor", "Codex", "OpenClaw"])
+    func `each session is the list's own, over the list's own inputs`(name: String) throws {
+        let reading = try Self.reading(name)
+        let list = try DemoAgentsTests.reading()
+        let session = try #require(Self.sessions()[name])
+        #expect(reading.session.subject == session.subject && reading.session.start == session.start)
+        #expect(reading.inputs.count == list.inputs.count && reading.dayStart == list.dayStart)
+        #expect(Activity.records(reading.inputs) == Activity.records(list.inputs))
+        #expect(reading.connectionsCountedSince == list.connectionsCountedSince)
+        #expect(reading.connections == .exact && !reading.isRecentInNetwork)
+    }
+
+    @Test func `the session of Claude Code ran the guide's 212 commands and read one sensitive file`() throws {
+        let reading = try Self.reading("Claude Code")
+        let began = try #require(Self.began(reading))
+        #expect(began.count == 212)
+        #expect(began.allSatisfy { $0 > Day.at(9, 12) && $0 <= Day.now })
+        #expect(Self.reads(reading)?.map(\.time) == [Day.at(9, 39, 55)])
+        for name in ["Cursor", "Codex", "OpenClaw"] {
+            let other = try Self.reading(name)
+            #expect(Self.began(other)?.isEmpty == true && Self.reads(other)?.isEmpty == true, "\(name)")
+        }
+    }
+
+    @Test func `a moment of the day has what had happened by then`() throws {
+        let reading = try Self.reading("Claude Code", at: Day.at(9, 26))
+        #expect(Self.began(reading)?.max() == Day.at(9, 26))
+        #expect(Self.reads(reading)?.isEmpty == true)
+    }
+
+    @Test func `a session that is not going on, or is not of the day, has no reading`() throws {
+        let before = try Self.found("Claude Code", at: Day.at(9, 11))
+        let asItBegan = try Self.found("Claude Code", at: Day.at(9, 12))
+        let unknown = try DemoAgentsTests.agents().sessionReading(of: SessionID(rawValue: UUID()), at: Day.now)
+        #expect(before == nil && asItBegan != nil && unknown == nil)
+    }
+
+    /// The figures of the lanes add up to the sentence's: 64.4 MB in 50 slices, and 212 commands in 10 stretches.
+    @Test func `the lanes of Claude Code's session add up to what its sentence says`() throws {
+        let reading = try Self.reading("Claude Code")
+        let day = reading.day(at: Day.now)
+        let traffic = SessionTraffic(reading.inputs, of: day)
+        #expect(traffic.measure == .data && traffic.slices.count == 50)
+        var moved: UInt64 = 0
+        for slice in traffic.slices {
+            guard case let .exact(bytes) = slice.amount else {
+                Issue.record("the slice from \(slice.start) is not exact")
+                continue
+            }
+            moved += bytes
+        }
+        let bytes = day.bytes(of: .person)
+        guard case let .exact(sent) = bytes.sent, case let .exact(received) = bytes.received else {
+            Issue.record("the day's amounts are not exact")
+            return
+        }
+        #expect(moved == sent + received)
+        let commands = try #require(reading.commands(in: day))
+        #expect(commands.total == Figure(exactly: 212))
+        let counts = commands.stretches.map(\.count)
+        #expect(counts.count == 10)
+        #expect(counts.compactMap(\.knownValue).reduce(0, +) == 212)
+    }
+}
