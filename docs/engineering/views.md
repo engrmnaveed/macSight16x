@@ -3503,6 +3503,14 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 
 **What else is online** is the Agents list's Apps row with a connection open now, by the row's own rule for its count, and macOS where Sight read it as macOS. A possible agent has a row of its own in the list and none here, so here it is one of the apps, named by its program and never called an agent. The line opens to the programs it counts, 40 at most and then how many more. At 10:02 the sample day has no app and nothing of macOS online, so demo mode has no line, where A3 draws one (ruling R4): the day stays as it is, and the line is tested apart.
 
+**With no names and no amounts**, as where connections are only sampled (`ProviderCapabilities.sampling`), every row still has its words (`GlanceSampledTests`): "Talking to an address Sight can't name yet (198.51.100.10)", "At least 5 addresses", "Not named yet" under a place, "At least 2 more addresses in Agents", "At least 3 apps and macOS are also online." What a frame shows and such a day cannot:
+
+- **A service under "Talking to"**, unless Sight recognizes it by its address. The words for an address are more than twice as long as "Talking to Anthropic", and a row of Glance is one line.
+- **The two amounts of a place** (A3) and its one amount (B1): none is drawn, and VoiceOver hears "not known".
+- **The three places with the most data.** With no amount every place ties, and the three that show are the first by their addresses, which says nothing of them.
+- **"14 services, 2 new"**: the count is of addresses, and at least.
+- **All of macOS that is online**: the looks cover the person's own account, so what runs under the system's accounts is not among what the line stands for.
+
 **Where the words depart from the frames**, at 10:02:
 
 - **Cursor is "Talking to Anthropic"**, where A3 and B1 have GitHub: of its connections that are open, the one to Anthropic was active last.
@@ -3523,4 +3531,4 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 
 The headings and the buttons with no name and no number in them ("Active now", "Working now") are the views' own, as Activity's are (§13), and come with the views.
 
-**Tests**, each written before its code. `ActorsTodayTalkingTests`: who an actor is talking to, over generated days against the timeline's own lines. `ActiveRunsTests` and `ActiveRunRowTests`: the order, the line for the rest in every form, each state in each place, offline and behind, names that pass for another's. `TopPlacesTests`: which places show, the line for the rest, each kind of place and amount. `AlsoOnlineTests`: every form of the line, and its count against the Apps row's. `GlanceWordsSourceTests`: every word is a frame's or the guide's whole string, or a proposal listed here. `DemoGlanceWordsTests` (`SightDemo`): the table above.
+**Tests.** `ActorsTodayTalkingTests`: who an actor is talking to, over generated days against the timeline's own lines. `ActiveRunsTests` and `ActiveRunRowTests`: the order, the line for the rest in every form, each state in each place, offline and behind, names that pass for another's. `TopPlacesTests`: which places show, the line for the rest, each kind of place and amount. `AlsoOnlineTests`: every form of the line, and its count against the Apps row's. `GlanceSampledTests`: a day with no names and no amounts. `GlanceWordsSourceTests`: every word is a frame's or the guide's whole string, or a proposal listed here. `DemoGlanceWordsTests` (`SightDemo`): the table above.
