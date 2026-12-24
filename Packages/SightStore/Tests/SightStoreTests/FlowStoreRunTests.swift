@@ -109,17 +109,18 @@ struct FlowStoreRunTests {
         #expect(after.gaps.isEmpty)
     }
 
-    @Test func `a minute read twice keeps its latest reading and its highest counts`() async throws {
+    @Test func `a minute read twice keeps its latest reading, longest interval and highest counts`() async throws {
         let fixture = try await FlowStoreFixture.make()
         func reading(
             _ unreadable: FlowFact<UInt32>,
             max highest: UInt32?,
-            _ state: CoverageState
+            _ state: CoverageState,
+            every milliseconds: Int = 5000
         ) throws -> CoverageReading {
             try CoverageReading(
                 run: fixture.looks,
                 minute: Made.minute,
-                interval: .milliseconds(2500),
+                interval: .milliseconds(milliseconds),
                 state: state,
                 unreadable: CountReading(latest: unreadable, maximum: highest),
                 overLimit: CountReading(latest: .unknown(.notReported), maximum: nil),
@@ -128,10 +129,10 @@ struct FlowStoreRunTests {
         }
         let none = FlowFact<UInt32>.unknown(.notReported)
         let steps: [(CoverageReading, CoverageReading)] = try [
-            (reading(none, max: nil, .overdue), reading(none, max: nil, .overdue)),
+            (reading(none, max: nil, .overdue, every: 2500), reading(none, max: nil, .overdue, every: 2500)),
             (reading(.known(5), max: 9, .looking), reading(.known(5), max: 9, .looking)),
-            (reading(.known(3), max: 4, .looking), reading(.known(3), max: 9, .looking)),
-            (reading(none, max: nil, .switchedOff), reading(none, max: 9, .switchedOff)),
+            (reading(.known(3), max: 4, .looking, every: 1000), reading(.known(3), max: 9, .looking)),
+            (reading(none, max: nil, .switchedOff, every: 2500), reading(none, max: 9, .switchedOff)),
             (reading(.known(.max), max: .max, .looking), reading(.known(.max), max: .max, .looking)),
         ]
         for (step, (written, expected)) in steps.enumerated() {

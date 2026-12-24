@@ -50,7 +50,8 @@ public struct CoverageReading: Sendable, Hashable {
     /// are.
     public let minute: Int64
 
-    /// The interval in force, or `nil` for a provider with exact times. What sampling could still miss follows from it.
+    /// The longest interval that was in force in the minute, or `nil` for a provider with exact times. What sampling
+    /// could still miss follows from it.
     public let interval: Duration?
 
     /// What the provider was doing.
