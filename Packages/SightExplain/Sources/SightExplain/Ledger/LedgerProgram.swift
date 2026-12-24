@@ -35,7 +35,7 @@ public struct LedgerProgram: Sendable, Equatable {
     public let user: LedgerUser
 
     /// The places it reached that are kept: those with a connection open now first, each where it was first seen
-    /// latest, then the rest, the one last seen latest first.
+    /// latest, then the rest, the one last seen latest first. None where any of its connections is a browser's.
     let places: [Place]
 
     /// Whether it may have reached places that are not here: the day names no more than so many programs a place, and

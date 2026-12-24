@@ -121,6 +121,8 @@ struct ProgramRowTests {
         var addresses = 0
         var ofBrowser = 0
         var notKept = 0
+        /// How many of the addresses the row lists, where that is not all of them.
+        var listed: Int?
         let title: String?
         let notes: [String]
     }
@@ -136,9 +138,19 @@ struct ProgramRowTests {
             testDescription: "beside one address", addresses: 1, notKept: 2,
             title: nil, notes: ["Sight couldn't keep where 2 connections went."]
         ),
+        // Sight never lists where a browser connected, and that is no less so of what it saw before it knew.
         NotKept(
             testDescription: "found to be a browser after its first addresses", addresses: 2, ofBrowser: 1,
-            title: "2 addresses", notes: [browsers]
+            listed: 0, title: "Not kept", notes: [browsers]
+        ),
+        NotKept(
+            testDescription: "found to be a browser after one address", addresses: 1, ofBrowser: 1,
+            listed: 0, title: "Not kept", notes: [browsers]
+        ),
+        NotKept(
+            testDescription: "found to be a browser after more than a row shows", addresses: 120, ofBrowser: 1,
+            notKept: 2, listed: 0,
+            title: "Not kept", notes: [browsers, "Sight couldn't keep where 2 connections went."]
         ),
     ]
 
@@ -151,7 +163,8 @@ struct ProgramRowTests {
         let words = try Self.only(records)
         #expect(words.title?.text == row.title)
         #expect(words.notes.map(\.text) == row.notes)
-        #expect(words.lines.count == row.addresses && words.linesWhenClosed == row.addresses)
+        let listed = row.listed ?? row.addresses
+        #expect(words.lines.count == listed && words.linesWhenClosed == listed)
         #expect(words.moreWhenClosed == nil && words.moreWhenOpened == nil)
     }
 

@@ -102,6 +102,22 @@ struct LedgerByProgramTests {
         #expect(day.programs.map(\.notKept) == [1, 0])
     }
 
+    /// Where a browser connects is not kept (`../decisions.md` #98), and the page does not wait for the store to clear
+    /// what was seen of it before Sight knew. Its connections and its times are still said.
+    @Test func `a program found to be a browser has none of the places seen before that`() throws {
+        let (late, mail) = try (Actors.app("late"), Actors.app("Mail"))
+        let before = try Sampled.addresses(4, by: late).map { $0.with { $0.firstSeen = 5 } }
+        let mails = try Sampled.addresses(1, by: mail)
+        let found = Sampled.record(late, .ofBrowser, at: 300)
+        #expect(try Self.byProgram(before + mails).programs.map(\.placeCount) == [4, 1])
+        for records in [before + mails + [found], [found] + mails + before] {
+            let day = try Self.byProgram(records)
+            #expect(day.programs.map(\.key) == [mail, late].map(LedgerProgram.Key.init))
+            #expect(day.programs.map(\.placeCount) == [1, 0] && day.programs.map(\.ofBrowser) == [0, 1])
+            #expect(day.programs.last?.user.connections == 5 && day.programs.last?.user.firstSeen == Clock.at(5))
+        }
+    }
+
     /// No program of another account is named (`../decisions.md` #62 a).
     @Test func `another account's connections are not here`() throws {
         let day = try Self.byProgram(Sampled.addresses(3, by: Actors.otherAccount()))
@@ -171,9 +187,9 @@ struct LedgerByProgramTests {
     // MARK: Any day
 
     /// Over generated days: every connection of a user the day names is in one program or in this Mac's row, once, and
-    /// the programs stand in their order.
+    /// the programs stand in their order. Every place of theirs is there, but for a browser's.
     @Test func `turning a day round loses no connection of a named user and adds none`() throws {
-        var reached = [0, 0, 0]
+        var reached = [0, 0, 0, 0]
         for offset in 0 ..< DestinationLedgerPropertyTests.count {
             let seed = DestinationLedgerPropertyTests.firstSeed &+ UInt64(offset)
             let generated = try GeneratedDay(seed: seed)
@@ -184,7 +200,12 @@ struct LedgerByProgramTests {
             let entries = day.entries.filter { $0.account == .person }
             let off = entries.filter { !$0.place.isThisMac }.flatMap(\.users.named)
             let local = entries.filter(\.place.isThisMac).flatMap(\.users.named)
-            let kept = entries.filter { !$0.place.isThisMac && !$0.place.isNotKept }.flatMap(\.users.named)
+            let browsers = Set(
+                entries.filter { $0.place.site == .browsers }.flatMap(\.users.named)
+                    .map { LedgerProgram.Key($0.subject) }
+            )
+            let all = entries.filter { !$0.place.isThisMac && !$0.place.isNotKept }.flatMap(\.users.named)
+            let kept = all.filter { !browsers.contains(LedgerProgram.Key($0.subject)) }
             let programs = turned.programs
             let isSame = programs.reduce(0) { $0 + $1.user.connections } == off.reduce(0) { $0 + $1.connections }
                 && programs.reduce(0) { $0 + $1.placeCount } == kept.count
@@ -201,6 +222,7 @@ struct LedgerByProgramTests {
             reached[0] += programs.count(where: { $0.placeCount > 1 })
             reached[1] += turned.thisMacOnly == nil ? 0 : 1
             reached[2] += turned.mayMissPrograms ? 1 : 0
+            reached[3] += all.count - kept.count
         }
         if DestinationLedgerPropertyTests.count >= 100 {
             #expect(reached.allSatisfy { $0 > 0 }, "the days do not reach every part: \(reached)")
