@@ -27,10 +27,13 @@
 /Scripts/fixtures/notify-only/                  @engrmnaveed
 /Config/S6Signing.local.xcconfig.example        @engrmnaveed
 
-# The script that runs every check, the spikes' guards and their proofs among them, and the script it runs before
-# them, which builds and tests packages side by side
+# The script that runs every check, the spikes' guards and their proofs among them; the script it runs before them, which
+# builds and tests packages side by side; and the one that runs the app's own tests, with its tests, which hold that a
+# failed test copies no system log
 /Scripts/check                  @engrmnaveed
 /Scripts/check-packages         @engrmnaveed
+/Scripts/check-app-tests        @engrmnaveed
+/Scripts/test-check-app-tests   @engrmnaveed
 
 # The script that decides when a pull request is built without the spikes' two steps, and its tests
 /Scripts/spikes-unchanged       @engrmnaveed
