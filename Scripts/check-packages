@@ -31,7 +31,24 @@ output is the same, in the same order, however the packages' times fall, and one
 another's.
 
 --failures FILE: one line per failed package, for Scripts/check's list of failed checks ("tests: NAME (full log:
-PATH)", or "tests: NAME has warnings (full log: PATH)"). Written even when nothing failed.
+PATH)", "tests: NAME gave up after N minutes (full log: PATH)", or "tests: NAME has warnings (full log: PATH)").
+Written even when nothing failed.
+
+Limits. A package's build, and then its tests, may each take so many minutes: LIMIT_MINUTES below for the packages it
+names, DEFAULT_LIMIT_MINUTES for every other. A step that is not over by then hangs: this script gives up on it, ends
+everything it started, says so where the package's results are printed ("gave up after N minutes"), marks the package
+as failed, and goes on with the others, so that a run names every failure and ends by itself. A test's own time limit
+cannot do that: a test that blocks its thread does not end at it.
+
+Each limit is at least three times the longest that step took in 12 green builds on GitHub's runner on 23 December 2026.
+The longest build and the longest tests, in seconds, and the limit, in minutes:
+  SightPolicy 441, 1111: 56        SightUI 842, 1110: 56            SightActors 416, 772: 40
+  SightPresentation 710, 202: 36   SightExplain 556, 446: 30        SightDemo 470, 386: 25
+  every other package 341 at the most: 20
+With those builds' times, three packages at a time and the order below, a run in which one package hangs ends after 70
+minutes at the latest (SightUI, in its tests), and one in which the tests of two hang after 78. The job on GitHub ends
+at 90, and then says nothing. So a limit that is raised, or an order that starts a long package late, can bring back a
+run that ends without a word.
 
 Stopping. SIGTERM, SIGHUP (the terminal closed) or SIGINT (Control-C) stops every package under way, with all it
 started. So does the end of the process that started this script, seen within two seconds, so that a Scripts/check that
@@ -80,6 +97,20 @@ LONGEST_FIRST = (
     "probe",
     "SightIPC",
 )
+# How many minutes a package's build may take, and then its tests; "Limits" above says where the figures come from. A
+# package that is near its limit in a green build needs a longer one. Scripts/test-check-packages fails for a name that is
+# no package any more.
+DEFAULT_LIMIT_MINUTES = 20
+LIMIT_MINUTES = {
+    "SightPolicy": 56,
+    "SightUI": 56,
+    "SightActors": 40,
+    "SightPresentation": 36,
+    "SightExplain": 30,
+    "SightDemo": 25,
+}
+# How often this script looks whether a step has ended or is over its limit.
+LOOK_SECONDS = 0.1
 # What holds `proc_listchildpids`, which the public header <libproc.h> declares.
 SYSTEM_LIBRARY = "/usr/lib/libSystem.B.dylib"
 # How long a swift whose run is ended has to end by itself, until it is killed once more.
@@ -290,6 +321,10 @@ class Package:
         self.cpu = 0.0
         self.status = None
         self.failed_step = None
+        self.limit = LIMIT_MINUTES.get(self.name, DEFAULT_LIMIT_MINUTES)
+        # When the step under way started, and when this script gave up on it, if it did.
+        self.step_started = None
+        self.gave_up = None
         # Of a run this script ended: the numbers of its processes, and whether it could ask for all of them.
         self.numbers = []
         self.asked_all = True
@@ -302,13 +337,19 @@ class Package:
 
     def start(self, phase):
         self.phase = phase
+        self.step_started = time.monotonic()
+        # A build that ended well in the moment it was given up on is a build that ended well.
+        self.gave_up = None
         with open(self.log, "a", encoding="utf-8") as handle:
             handle.write("$ {}\n".format(" ".join(self.command(phase))))
         log = open(self.log, "ab")
         try:
-            # A session of its own, so that no process group in it holds anything but what this swift started.
+            # A session of its own, so that no process group in it holds anything but what this swift started. With this
+            # variable swift and the test process write each line as it comes. Without it they keep what they write to a
+            # file until there is much of it, and the log of a run that is given up on can be empty.
             self.process = subprocess.Popen(self.command(phase), stdin=subprocess.DEVNULL, stdout=log,
-                                            stderr=subprocess.STDOUT, start_new_session=True)
+                                            stderr=subprocess.STDOUT, start_new_session=True,
+                                            env=dict(os.environ, NSUnbufferedIO="YES"))
         except OSError as error:
             log.write("check-packages: could not run swift: {}\n".format(error).encode())
             self.process = None
@@ -325,6 +366,19 @@ class Package:
     def end_run(self):
         """Ends its swift, which must not have been waited for yet, and everything it started."""
         self.numbers, self.asked_all = end_run(self.process.pid)
+
+    def is_over_limit(self, now):
+        """Whether the step under way has taken as long as it may."""
+        return now - self.step_started >= self.limit * 60
+
+    def look(self, now):
+        """Gives up on the step under way when it is over its limit. Its swift must not have been waited for yet."""
+        if self.gave_up is None:
+            if self.is_over_limit(now):
+                self.gave_up = now
+                self.end_run()
+        elif now - self.gave_up >= GRACE_SECONDS:
+            signal_group(self.process.pid, signal.SIGKILL)
 
     def lines(self):
         with open(self.log, "r", encoding="utf-8", errors="replace") as handle:
@@ -344,6 +398,13 @@ class Package:
         marked = "{} | ".format(self.name)
         if self.failed_step is not None:
             what = "build" if self.failed_step == "build" else "tests"
+            gave_up = ""
+            if self.gave_up is not None:
+                gave_up = " gave up after {:g} minutes".format(self.limit)
+                out.append("{}:{} on its {}, and {} of this package's run.".format(
+                    self.name, gave_up, what, ended_line(len(self.numbers))))
+                if not self.asked_all:
+                    out.append("{}: {}.".format(self.name, MAY_BE_LEFT))
             errors = error_lines(lines)[:ERROR_LINES]
             if errors:
                 out.append("{}: FAILED: its {}. Its log's lines with errors:".format(self.name, what))
@@ -352,7 +413,7 @@ class Package:
                 out.append("{}: FAILED: its {}.".format(self.name, what))
             out.append("{}: the last {} lines of its log (full log: {}):".format(self.name, TAIL_LINES, self.log))
             out += [marked + line for line in lines[-TAIL_LINES:]]
-            return out, "tests: {} (full log: {})".format(self.name, self.log)
+            return out, "tests: {}{} (full log: {})".format(self.name, gave_up, self.log)
         warnings = [line for line in lines if WARNING_PATTERN.search(line)]
         if warnings:
             out.append("{}: FAILED: warnings (full log: {}):".format(self.name, self.log))
@@ -453,7 +514,14 @@ def main(arguments):
     try:
         start_next()
         while running:
-            pid, wait_status, usage_info = os.wait4(-1, 0)
+            pid, wait_status, usage_info = os.wait4(-1, os.WNOHANG)
+            if pid == 0:
+                # None has ended that was not waited for, so each number below is still its swift's.
+                now = time.monotonic()
+                for package in running.values():
+                    package.look(now)
+                time.sleep(LOOK_SECONDS)
+                continue
             package = running.pop(pid, None)
             if package is None:
                 continue

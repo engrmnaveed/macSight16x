@@ -13,8 +13,10 @@ process of their own that leads a process group of its own, as those of the real
 script itself does: the order of what it prints, that a package's lines are printed whole and marked with its name, the
 exit status (of a swift killed by a signal too) and the list of failures, how many packages are under way at once, that
 no two share a build folder, the order they start in, whose list of the longest packages must name packages of this
-repository, and that a run that is stopped leaves no process behind and asks about none but its own. Building and
-testing for real are covered by Scripts/check, which runs the script on every package.
+repository, that a package that is over its limit is given up on and the others go on, and that a run that is stopped or
+given up on leaves no process behind and asks about none but its own. One case uses the real swift, on a package of one
+test that never ends; otherwise building and testing for real are covered by Scripts/check, which runs the script on
+every package.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
@@ -61,9 +63,11 @@ work() {
     echo "end $name $phase $(basename "$lane")" >>"$STUB_LOG"
 }
 # Never ends, and has a child that takes no notice of a signal that can be refused, as a process that a test starts may
-# not. Both end by themselves after ten minutes, should whoever is to end them fail.
+# not, and an orphan: a process whose own parent has ended, which is nobody's child here and only in the same process
+# group. All end by themselves after ten minutes, should whoever is to end them fail.
 hang() {
     echo "$name $phase waits for what never comes"
+    ( (trap '' INT TERM HUP; exec sleep 600) & echo "$name $phase orphan $!" >>"$STUB_PROCESSES" )
     (trap '' INT TERM HUP; exec sleep 600) &
     echo "$name $phase child $!" >>"$STUB_PROCESSES"
     wait
@@ -99,6 +103,9 @@ echo "$name test swift $$" >>"$STUB_PROCESSES"
 echo "$name test process $!" >>"$STUB_PROCESSES"
 wait $!
 """
+
+# Half a second, in minutes, for packages that never end.
+SHORT_LIMIT = {"A": 0.01, "B": 0.01, "D": 0.01, "Hangs": 0.01}
 
 failures = []
 
@@ -164,13 +171,20 @@ class Sandbox:
             return []
 
     def processes(self, name, phase):
-        """The processes a stand-in said it started, by what each is: "swift", "process" (the tests') and "child"."""
+        """The processes a stand-in said it started, by what each is: "swift", "process" (the tests'), "child" and
+        "orphan"."""
         try:
             with open(self.stub_processes, "r", encoding="utf-8") as handle:
                 lines = [line.split() for line in handle.read().splitlines()]
         except OSError:
             return {}
         return {line[2]: int(line[3]) for line in lines if len(line) == 4 and line[:2] == [name, phase]}
+
+    def marks(self, **phases):
+        """For DRIVER: each of these packages has come to what never ends once it has said all it starts there."""
+        kinds = {"build": ("swift", "child", "orphan"), "test": ("swift", "process", "child", "orphan")}
+        return {name: [self.stub_processes, ["{} {} {} ".format(name, phase, kind) for kind in kinds[phase]]]
+                for name, phase in phases.items()}
 
     def failure_lines(self):
         try:
@@ -366,6 +380,8 @@ def case_longest_first():
     present = {os.path.basename(folder) for folder in folders if os.path.isfile(os.path.join(folder, "Package.swift"))}
     gone = [name for name in listed if name not in present]
     expect("every name in it is a package Scripts/check tests", not gone, "no such package: {}".format(gone))
+    gone = [name for name in script().LIMIT_MINUTES if name not in present]
+    expect("so is every name with a limit of its own", not gone, "no such package: {}".format(gone))
 
     with tempfile.TemporaryDirectory() as folder:
         box = Sandbox(folder)
@@ -398,10 +414,12 @@ def case_order_by_times():
         expect("a run with a failure does not", code == 1 and line not in out, out)
 
 
-# Runs the script's main in this process with some of its values changed, given as JSON, and then says what is left of
-# its timer.
+# Runs the script's main in this process, two compile jobs at the most, with some of its values changed, given as JSON.
+# It also says which processes the script held when it ended a run, and at the end what is left of its timer. The limit
+# of a package that has a mark counts only once every text of the mark is in the mark's file, which says that the
+# package has come to what never ends: a short limit never runs out before, however long a busy Mac takes to get there.
 DRIVER = r"""
-import importlib.machinery, importlib.util, json, signal, sys
+import importlib.machinery, importlib.util, json, os, signal, sys
 sys.dont_write_bytecode = True
 loader = importlib.machinery.SourceFileLoader("check_packages", sys.argv[1])
 module = importlib.util.module_from_spec(importlib.util.spec_from_loader("check_packages", loader))
@@ -409,26 +427,52 @@ loader.exec_module(module)
 for name, value in json.loads(sys.argv[2]).items():
     assert hasattr(module, name), name
     setattr(module, name, value)
-status = module.main(sys.argv[3:])
+marks = json.loads(sys.argv[3])
+is_over_limit, end_run = module.Package.is_over_limit, module.end_run
+
+def is_marked_and_over_limit(package, now):
+    if package.name in marks:
+        path, texts = marks[package.name]
+        written = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+        if not all(text in written for text in texts):
+            return False
+    return is_over_limit(package, now)
+
+def end_run_and_say(swift):
+    numbers, asked_all = end_run(swift)
+    print("held:", *numbers, flush=True)
+    return numbers, asked_all
+
+module.Package.is_over_limit, module.end_run = is_marked_and_over_limit, end_run_and_say
+os.cpu_count = lambda: 2
+status = module.main(sys.argv[4:])
 print("timer left:", *signal.getitimer(signal.ITIMER_REAL))
 sys.exit(status)
 """
 
 
-def driven(command, values):
-    """The command of a sandbox, run through DRIVER with these of the script's values changed."""
-    return [command[0], "-c", DRIVER, command[1], json.dumps(values)] + command[2:]
+def driven(command, values, marks=None):
+    """The command of a sandbox, run through DRIVER with these of the script's values changed and these marks."""
+    return [command[0], "-c", DRIVER, command[1], json.dumps(values), json.dumps(marks or {})] + command[2:]
+
+
+def held_numbers(out):
+    """The processes the script held when it ended runs, as DRIVER says them."""
+    return {int(number) for line in out.splitlines() if line.startswith("held: ") for number in line.split()[1:]}
 
 
 def case_timer():
     # A timer that is still set when the script ends can kill it in the moment between Python's last work and its exit.
     # Whether it does is chance, so this looks at the timer and not at the exit.
     for name, path, test, wanted in (("that passed", None, "pass", 0), ("that failed", None, "fail", 1),
-                                     ("without swift", "/nonexistent", "pass", 1)):
+                                     ("without swift", "/nonexistent", "pass", 1),
+                                     ("with a package given up on", None, "hang", 1)):
         with tempfile.TemporaryDirectory() as folder:
             box = Sandbox(folder)
             command, env = box.command([box.package("A", test=test)], path=path)
-            result = subprocess.run(driven(command, {}), cwd=folder, env=env, capture_output=True, timeout=120)
+            command = driven(command, {"LIMIT_MINUTES": SHORT_LIMIT}, box.marks(A="test")) if test == "hang" \
+                else driven(command, {})
+            result = subprocess.run(command, cwd=folder, env=env, capture_output=True, timeout=120)
             out = result.stdout.decode(errors="replace")
             expect("after a run {}, its timer is off".format(name),
                    result.returncode == wanted and out.splitlines()[-1:] == ["timer left: 0.0 0.0"],
@@ -518,14 +562,14 @@ def case_stopped_in_tests():
                                        stderr=subprocess.PIPE)
             for _ in range(600):
                 started = [box.processes(package, "test") for package in "AB"]
-                if all(len(each) == 3 for each in started):
+                if all(len(each) == 4 for each in started):
                     break
                 time.sleep(0.1)
             process.send_signal(signal.SIGTERM)
             out, err = process.communicate(timeout=60)
             err = err.decode(errors="replace")
             numbers = [number for each in started for number in each.values()]
-            expect("two test processes that never end were under way" + name, len(set(numbers)) == 6, str(started))
+            expect("two test processes that never end were under way" + name, len(set(numbers)) == 8, str(started))
             expect("SIGTERM stops the script" + name, process.returncode == 128 + signal.SIGTERM,
                    "exit {}: {}".format(process.returncode, err))
             if not values:
@@ -538,6 +582,161 @@ def case_stopped_in_tests():
                 expect("swift is stopped" + name, none_left(swifts), str(swifts))
                 expect("it says that some may be left" + name, "may be left" in err, err)
             end_left(numbers)
+
+
+def case_limits():
+    # Times made up here, not taken: how long a stand-in takes says how busy this Mac is.
+    module = script()
+    ended = []
+    module.end_run = lambda swift: ended.append(swift) or ([swift], True)
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        for name, minutes in (("A", module.DEFAULT_LIMIT_MINUTES), ("SightUI", module.LIMIT_MINUTES["SightUI"])):
+            package = module.Package(os.path.join(folder, box.package(name)), folder, 1)
+            package.process = types.SimpleNamespace(pid=name)
+            package.step_started = 1000
+            package.look(1000 + minutes * 60 - 1)
+            expect("{} is not given up on one second inside its {} minutes".format(name, minutes),
+                   ended == [] and package.gave_up is None, str(ended))
+            package.look(1000 + minutes * 60)
+            package.look(1000 + minutes * 60 + 1)
+            expect("it is when they are over, once", ended == [name], str(ended))
+            ended.clear()
+            package.lane = folder
+            package.command = lambda phase: ["/usr/bin/true"]
+            before = time.monotonic()
+            package.start("test")
+            package.process.wait()
+            expect("its next step has its minutes anew", package.step_started >= before and package.gave_up is None,
+                   "{} {}".format(package.step_started, package.gave_up))
+    expect("a package with no limit of its own has the default, which is another", "A" not in module.LIMIT_MINUTES and
+           module.DEFAULT_LIMIT_MINUTES not in module.LIMIT_MINUTES.values(), str(module.LIMIT_MINUTES))
+
+
+def without_times(out, name):
+    """The lines printed for a package, with every time in them left out."""
+    return [re.sub(r"\b(?:\d+m )?\d+ s\b", "TIME", line) for line in out.splitlines() if owners(line) == [name]]
+
+
+def case_given_up():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package("A"), box.package("B", test="hang", noise=3), box.package("D", build="hang"),
+                   box.package("C", pause=0.1)]
+        command, env = box.command(folders, ["--jobs", "2"])
+        result = subprocess.run(driven(command, {"LIMIT_MINUTES": SHORT_LIMIT}, box.marks(B="test", D="build")),
+                                cwd=folder, env=env, capture_output=True, timeout=120)
+        out, err = result.stdout.decode(errors="replace"), result.stderr.decode(errors="replace")
+        lines = out.splitlines()
+        started = {**{"B " + kind: number for kind, number in box.processes("B", "test").items()},
+                   **{"D " + kind: number for kind, number in box.processes("D", "build").items()}}
+        expect("a run with packages that never end ends, and fails", result.returncode == 1,
+               "exit {}: {}{}".format(result.returncode, out, err))
+        expect("it says that it gave up on one's tests, after how many minutes, and how many processes it ended",
+               "B: gave up after 0.01 minutes on its tests, and ended 3 processes of this package's run." in lines, out)
+        expect("and on the other's build", "D: gave up after 0.01 minutes on its build, and ended 2 processes of this "
+               "package's run." in lines, out)
+        expect("both are marked as failed", "B: FAILED: its tests." in lines and "D: FAILED: its build." in lines, out)
+        expect("the last lines of their logs are printed", "B | B test waits for what never comes" in lines
+               and "D | D build waits for what never comes" in lines, out)
+        expect("a package whose build was given up on is not tested", box.processes("D", "test") == {}, str(started))
+        expect("the list of failures names them, says so, and names no other package", box.failure_lines() == [
+            "tests: B gave up after 0.01 minutes (full log: logs/test-B.log)",
+            "tests: D gave up after 0.01 minutes (full log: logs/test-D.log)"], str(box.failure_lines()))
+        expect("the script held every process that descends from the swift it started, and no other", len(started) == 7
+               and held_numbers(out) == {number for kind, number in started.items() if not kind.endswith("orphan")},
+               "{} {}".format(started, held_numbers(out)))
+        expect("none of them is left, nor one whose own parent had ended", none_left(started.values()),
+               str([kind for kind, number in started.items() if alive(number)]))
+        end_left(started.values())
+        expect("no other process is said to be left", "may be left" not in out, out)
+        expect("the package that waited for a build folder ran in the one of a package given up on",
+               lanes_problems([event for event in box.events() if event[1] == "C"]) == [] and
+               "C: ✔ Test run with 1 test in 1 suite passed after 0.001 seconds." in lines, out)
+
+        with tempfile.TemporaryDirectory() as other:
+            alone = Sandbox(other)
+            code, passing, err = alone.run([alone.package("A"), alone.package("C", pause=0.1)], ["--jobs", "2"])
+        expect("what is printed for the other packages is what a run without these two prints", code == 0 and
+               all(without_times(out, name) == without_times(passing, name) != [] for name in "AC"), out + passing)
+
+
+def case_given_up_unasked():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        command, env = box.command([box.package("A"), box.package("B", test="hang")])
+        values = {"LIMIT_MINUTES": SHORT_LIMIT, "SYSTEM_LIBRARY": "/nonexistent"}
+        result = subprocess.run(driven(command, values, box.marks(B="test")), cwd=folder, env=env, capture_output=True,
+                                timeout=120)
+        out = result.stdout.decode(errors="replace")
+        started = box.processes("B", "test")
+        expect("a package is given up on when the system cannot be asked, too", result.returncode == 1 and
+               "B: gave up after 0.01 minutes on its tests, and ended 1 process of this package's run." in out, out)
+        expect("its swift is ended", none_left([started["swift"]]), str(started))
+        expect("the package's results say that something may be left",
+               "B: the system could not be asked for every process swift had started, so some may be left running."
+               in out.splitlines(), out)
+        expect("the other package passes all the same", "A: FAILED" not in out and "A: ✔ Test run" in out, out)
+        end_left(started.values())
+
+
+REAL_MANIFEST = """// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(name: "Hangs", targets: [.target(name: "Hangs"), .testTarget(name: "HangsTests")])
+"""
+REAL_TEST = """import Darwin
+import Foundation
+import Testing
+
+@Test func `a test that never ends`() throws {
+    // Its child takes no notice of a signal that can be refused, and ends by itself after ten minutes.
+    let child = Process()
+    child.executableURL = URL(fileURLWithPath: "/bin/bash")
+    child.arguments = ["-c", "trap '' INT TERM HUP; exec sleep 600"]
+    try child.run()
+    try "process \\(getpid()) child \\(child.processIdentifier) end".write(
+        toFile: "MARK", atomically: true, encoding: .utf8
+    )
+    // Holds its thread, as a call that blocks does: no time limit of the test's own ends it. After ten minutes it ends
+    // all the same, should the script fail to end it.
+    for _ in 0 ..< 600 {
+        sleep(1)
+    }
+}
+"""
+
+
+def case_real_package():
+    # The real swift and a package of one test. Its limit counts only once the test runs, so the build may take long.
+    with tempfile.TemporaryDirectory() as folder:
+        folder = os.path.realpath(folder)
+        mark = os.path.join(folder, "mark")
+        for path, text in (("Package.swift", REAL_MANIFEST), ("Sources/Hangs/Hangs.swift", "public let one = 1\n"),
+                           ("Tests/HangsTests/HangsTests.swift", REAL_TEST.replace("MARK", mark))):
+            path = os.path.join(folder, "Hangs", path)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+        command = driven([sys.executable, SCRIPT, "--log-dir", "logs", "--scratch-dir", "lanes", "Hangs"],
+                         {"LIMIT_MINUTES": SHORT_LIMIT}, {"Hangs": [mark, ["process", "child", "end"]]})
+        result = subprocess.run(command, cwd=folder, capture_output=True, timeout=1200)
+        out = result.stdout.decode(errors="replace")
+        written = []
+        if os.path.exists(mark):
+            with open(mark, "r", encoding="utf-8") as handle:
+                written = [int(number) for number in re.findall(r"\d+", handle.read())]
+        held = held_numbers(out)
+        expect("a real package whose test never ends is given up on, and fails", result.returncode == 1 and
+               "Hangs: gave up after 0.01 minutes on its tests, and ended " in out and "Hangs: FAILED: its tests." in out,
+               "exit {}: {}{}".format(result.returncode, out, result.stderr.decode(errors="replace")))
+        expect("the script held the test process and what the test had started", len(written) == 2 and
+               set(written) <= held, "{} {}".format(written, held))
+        expect("nothing of it is left", held and none_left(held | set(written)),
+               str([number for number in held | set(written) if alive(number)]))
+        end_left(written)
+        expect("its log says which test was running", 'Hangs | ◇ Test "a test that never ends" started.' in out or
+               "Hangs | ◇ Test a test that never ends() started." in out, out)
 
 
 def case_only_its_own():
@@ -627,6 +826,10 @@ def main():
     case_stopped(signal.SIGTERM, "SIGTERM")
     case_stopped(signal.SIGHUP, "SIGHUP")
     case_stopped_in_tests()
+    case_limits()
+    case_given_up()
+    case_given_up_unasked()
+    case_real_package()
     case_only_its_own()
     case_parent_gone()
     case_usage()
