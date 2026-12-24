@@ -67,7 +67,7 @@ struct VitalsWiringLiveTests {
             began.fire()
             await untilCancelled()
             ended.fire()
-        })
+        }, forget: {})
     }
 
     /// A live wiring over stand-in sources and a stand-in per-process sampler, whose store session reports the
@@ -317,7 +317,7 @@ struct VitalsWiringLiveTests {
                 LiveProcesses(provider: ScriptedProcesses(), run: {
                     began.fire()
                     await Task.detached { for await _ in held {} }.value
-                })
+                }, forget: {})
             },
             storeSession: { _, _ in }
         )

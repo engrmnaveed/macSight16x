@@ -54,6 +54,10 @@ public actor ProcessSampler<SamplerClock: VitalsClock>: ProcessUsageProvider {
                 await read(at: now, run: run)
             }
         }
+        // Kept for the next pass's rates, and no pass of this run comes.
+        if run == runNumber {
+            lastRead = nil
+        }
     }
 
     public func latest() -> ProcessSnapshot? {
@@ -75,6 +79,19 @@ public actor ProcessSampler<SamplerClock: VitalsClock>: ProcessUsageProvider {
             continuation.yield(newest)
         }
         return stream
+    }
+
+    /// Forgets the newest pass and what the reader keeps of it, as when the person erases what Sight has stored. The
+    /// sampler runs only while a screen that lists processes is open, so that pass can be hours old. A run that is
+    /// going on reads when it would have, and has its rates.
+    public func forget() {
+        newest = nil
+        reader.forget()
+    }
+
+    /// Whether it holds anything of a pass: for tests.
+    var holdsAPass: Bool {
+        newest != nil || lastRead != nil
     }
 
     public func setWatched(_ watched: Bool) {

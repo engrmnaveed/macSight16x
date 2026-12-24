@@ -8,7 +8,7 @@ Measured on 4 December 2026 on one Mac: Apple M5 Pro, macOS 27.2.1, release buil
 
 ## 1. What it gives
 
-`ProcessSampler` reads every process it may, on a schedule (§6), and after each pass publishes a `ProcessSnapshot` through `ProcessUsageProvider`: `latest()`, `updates()` (a new stream that starts with the newest snapshot) and `setWatched(_:)`. Screens and demo mode depend on the protocol, as they do on `VitalsProvider` for metrics.
+`ProcessSampler` reads every process it may, on a schedule (§6), and after each pass publishes a `ProcessSnapshot` through `ProcessUsageProvider`: `latest()`, `updates()` (a new stream that starts with the newest snapshot) and `setWatched(_:)`. Screens and demo mode depend on the protocol, as they do on `VitalsProvider` for metrics. It keeps the newest snapshot when it stops, so when the person erases everything the wiring has it forget that one (`forget()`, [architecture.md](../architecture.md) §6.4).
 
 | Field of `ProcessSnapshot` | Meaning |
 |---|---|

@@ -24,6 +24,22 @@ struct LibprocProcessReaderTests {
         #expect(reader.heldProcesses <= pass.processes.count)
     }
 
+    /// Over a made-up process list: the names and paths it keeps from one pass to the next go too, and the next pass
+    /// looks them up again.
+    @Test func `told to forget, the reader holds no process until its next pass`() async throws {
+        let system = ScriptedProcessSystem()
+        system.add(10)
+        system.add(11)
+        let reader = LibprocProcessReader(system: system, user: ScriptedProcessSystem.user)
+        _ = try await reader.read()
+        #expect(reader.heldProcesses == 2)
+        reader.forget()
+        #expect(reader.heldProcesses == 0)
+        let next = try await reader.read()
+        #expect(next.processes.count == 2)
+        #expect(reader.heldProcesses == 2)
+    }
+
     @Test func `two passes give this process a CPU rate`() async throws {
         let reader = LibprocProcessReader()
         let first = try await reader.read()

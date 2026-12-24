@@ -144,6 +144,21 @@ struct EraseTests {
         #expect(await wiring.stop(within: VitalsWiringLiveTests.untilEnded))
     }
 
+    /// The per-process sampler runs only while the main window or Glance is open, so the list of programs it read last
+    /// can be hours old.
+    @Test func `the per-process sampler forgets its newest pass, once the store has erased`() async {
+        struct Refused: Error {}
+        let forgotten = CallCount()
+        let processes = LiveProcesses(provider: ScriptedProcesses(), run: {}, forget: { forgotten.add() })
+        let wiring = VitalsWiringLiveTests.liveWiring(factory: CallCount(), store: CallCount(), processes: processes)
+        await #expect(throws: Refused.self) {
+            try await wiring.erase { throw Refused() }
+        }
+        #expect(forgotten.value == 0)
+        await wiring.erase { #expect(forgotten.value == 0, "the store goes first") }
+        #expect(forgotten.value == 1)
+    }
+
     // MARK: - System out of sight
 
     @Test(arguments: [SystemRoute.overview, .cpu], [SystemRange.hour, .day, .month])

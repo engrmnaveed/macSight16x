@@ -5,11 +5,12 @@ import SightCore
 import Synchronization
 
 /// A reader that gives one scripted result per pass, the last one repeated, stamped with the time on the test's clock
-/// when it is read, and counts the passes.
+/// when it is read, and counts the passes and the times it was told to forget.
 final class ScriptedProcessReader: ProcessUsageReader {
     private struct State {
         var results: [Result<ProcessPass, SampleFailure>]
         var reads = 0
+        var timesForgotten = 0
     }
 
     private let state: Mutex<State>
@@ -30,6 +31,14 @@ final class ScriptedProcessReader: ProcessUsageReader {
 
     var reads: Int {
         state.withLock { $0.reads }
+    }
+
+    var timesForgotten: Int {
+        state.withLock { $0.timesForgotten }
+    }
+
+    func forget() {
+        state.withLock { $0.timesForgotten += 1 }
     }
 
     func read() async throws(SampleFailure) -> ProcessPass {
