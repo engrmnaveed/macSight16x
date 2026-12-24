@@ -58,12 +58,14 @@ Each of the two is a built app or an `unsigned-files.txt`. Every file gets one o
 
 The last line of a list, `# To compare:`, is one SHA-256 over everything that is compared. Two builds with the same line have no file that is different, so two people can compare by that line alone. When the lines differ, the lists say which file it is. The line also names the version of the tool that judged `Assets.car`. Two lines with two versions differ for that alone and say nothing: compare the lists.
 
-**The named parts.** Two builds of one commit are not the same files. Two parts come out otherwise each time, even on one Mac, and a third when the two Macs have different builds of macOS. These three, and no other, are left out of the second SHA-256 that the list gives each file:
+**Today every comparison ends with a difference, at the app's icon.** Two builds of one commit are not the same files, and the icon's compiled catalog differs in a way that has no name below yet. So the script calls that one file different each time, and is right to. How it is to be judged has to be settled before the first version (what differs is in §3).
+
+**The named parts.** Three parts are left out of the second SHA-256 that the list gives each file, and no other. The first two come out otherwise each time, even on one Mac, and the third when the two Macs have different builds of macOS:
 
 | Name | Where | What is left out |
 |---|---|---|
 | `linker` | A program | The identifier the linker gives it (`LC_UUID`), and in the linker's own signature the digests of the program's pages, which cover that identifier. They are left out only when they are the right ones for this program. The rest of the signature is compared |
-| `order` | `Assets.car`, the compiled colors | The order in which the names of the appearances (light, dark, high contrast) were written. The names and what each stands for are compared |
+| `order` | An `Assets.car`, a compiled catalog. The app has two: its icon, and the colors, which are in `SightUI`'s bundle | The order in which the names of the appearances (light, dark, high contrast) were written. The names and what each stands for are compared |
 | `macos` | An `Info.plist` | The build of macOS that made it (`BuildMachineOSBuild`) |
 
 A file in which such a part does not stand where it is expected is compared whole, so a change of Apple's tools shows as **different** and not as the same.
@@ -74,11 +76,11 @@ Of two that are different, the script says which case it met:
 
 | What it says | What it means |
 |---|---|
-| more than the order of the appearances' names differs | The bytes that differ lie elsewhere too, or the file is laid out in a way the script does not know |
-| Apple's `assetutil` does not say the same of the two | The colors themselves differ, or something else that the tool names |
+| more than the order of the appearances' names differs | The bytes that differ lie elsewhere too, as they always do in the icon's catalog, or the file is laid out in a way the script does not know |
+| Apple's `assetutil` does not say the same of the two | A color or a picture differs, or something else that the tool names |
 | not decided: `assetutil` is of one version on one Mac and of another on the other | `assetutil` is a part of macOS, and two versions of it may say two things of one file. So their answers are not compared |
 
-**To decide the last case, compare the two files on one Mac,** where one tool answers for both. `python3 -I Scripts/compare-builds ONE.car OTHER.car` takes the two files alone. The one of your own build is in the app the script made. GitHub's build of a tag is to offer no app, only its list and this one file (it comes with the workflow, M6-01's third piece). First hold the SHA-256 of the file you downloaded to the first column of GitHub's list, so that you compare the file the list speaks of.
+**To decide the last case, compare the two files on one Mac,** where one tool answers for both. `python3 -I Scripts/compare-builds ONE.car OTHER.car` takes the two files alone. The one of your own build is in the app the script made. GitHub's build of a tag is to offer no app, only its list and the two catalogs (they come with the workflow, M6-01's third piece). First hold the SHA-256 of the file you downloaded to the first column of GitHub's list, so that you compare the file the list speaks of.
 
 **A file that is different needs a person's reason, in writing.** No version is published while one is without ([decisions](../decisions.md) #182). That the two Macs have different versions of macOS is not a reason by itself: it says why the script could not decide, and not that the files hold the same. The reason names the file, what was compared on one Mac, and what differs.
 
@@ -86,13 +88,16 @@ Of two that are different, the script says which case it met:
 
 ## 3. What was measured
 
-`main` at `404378f09`, on December 24, 2026, built twice on one Mac with Xcode 27.3 by the build command of step 3, in two folders with names of different length. The app has nine files, 17 MB.
+The app of `4b8d6a06a`, the first commit on `main` with the app's icon, but with GRDB pinned by its commit. On December 24, 2026, it was built twice on one Mac with Xcode 27.3 by the build command of step 3, in two folders with names of different length. The app has 11 files, 20 MB.
 
 | Files | Answer |
 |---|---|
-| Seven | The same, byte for byte |
-| The program | 47 of its 17.8 million bytes differ: the identifier, and the part of the linker's signature that covers it. Without the two, the same |
-| `Assets.car` | 78 of its 39,256 bytes differ. Eight runs of Apple's compiler on the same sources gave eight different files. Each time only the order of the appearances' names was another, and `assetutil` said the same of all eight. There is no time in the file: the `Timestamp` that `assetutil` prints is the file's date on the disk |
+| Eight, `AppIcon.icns` among them | The same, byte for byte |
+| The program | 48 of its 17.8 million bytes differ: the identifier, and the part of the linker's signature that covers it. Without the two, the same |
+| The colors' `Assets.car` | 126 of its 39,256 bytes differ, and only the order of the appearances' names. Eight runs of Apple's compiler on the same colors gave eight different files, and `assetutil` said the same of all eight. There is no time in the file: the `Timestamp` that `assetutil` prints is the file's date on the disk |
+| The icon's `Assets.car` | **Different.** 323 of its 1,458,408 bytes differ, in three places. 298 are in the names of seven pictures that Apple's compiler renders from the icon: each name holds an identifier made for that run, of a random part, the number of a process and a clock. 24 are the order of the appearances' names. One is a byte in the entry for the name `AppIcon`, which has one of two values at random; `assetutil` says nothing of it |
+
+Until that afternoon the app had no icon, and only the program and the colors differed. Fifteen runs of Apple's compiler on the same icon gave fifteen different files. `assetutil` lists the pictures' names, and a digest of each picture that covers its name, so what it says differs each time as well.
 
 Two different Macs have not been compared yet. A Mac with another version of macOS may differ in more than the third part above: `Assets.car` names a version of one of Apple's libraries, for one.
 
