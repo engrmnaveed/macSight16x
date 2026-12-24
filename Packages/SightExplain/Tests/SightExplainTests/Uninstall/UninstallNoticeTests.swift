@@ -28,7 +28,7 @@ struct UninstallNoticeTests {
 
     static let stopped: [UninstallEnding] = [
         .updateUnderWay, .anotherCopyOpen, .earlierDeletionUnfinished, .recordNotOpen, .loginItemStillOn,
-    ] + [false, true].flatMap { [
+    ] + UninstallRecordLink.allCases.map { .recordIsLinked($0) } + [false, true].flatMap { [
         .didNotStop(loginItemLeftOff: $0), .deletionStillOwed(loginItemLeftOff: $0),
         .anotherCopyOpened(loginItemLeftOff: $0), .recordLeft(loginItemLeftOff: $0),
     ] }
@@ -40,44 +40,56 @@ struct UninstallNoticeTests {
 
     // MARK: - Nothing was removed
 
-    @Test(arguments: [
-        (
-            UninstallEnding.updateUnderWay, "Sight can't be uninstalled yet",
-            ["An update is being installed. Try again when it has finished."], [Action.ok]
+    /// An ending that leaves Sight running, and what a person reads for it.
+    struct Refusal {
+        let ending: UninstallEnding
+        var title = "Nothing was removed"
+        let line: String
+        var buttons = [Action.ok]
+    }
+
+    static let refusals: [Refusal] = [
+        Refusal(
+            ending: .updateUnderWay, title: "Sight can't be uninstalled yet",
+            line: "An update is being installed. Try again when it has finished."
         ),
-        (
-            .anotherCopyOpen, "Sight can't be uninstalled yet",
-            ["Another copy of Sight is open. Quit it, then try again."], [.ok]
+        Refusal(
+            ending: .anotherCopyOpen, title: "Sight can't be uninstalled yet",
+            line: "Another copy of Sight is open. Quit it, then try again."
         ),
-        (
-            .earlierDeletionUnfinished, "Nothing was removed",
-            [
-                "Sight couldn't finish deleting what you deleted earlier. Free some space and try again, or delete the "
-                    + "data too.",
-            ],
-            [.ok]
+        Refusal(
+            ending: .earlierDeletionUnfinished,
+            line: "Sight couldn't finish deleting what you deleted earlier. Free some space and try again, or delete "
+                + "the data too."
         ),
-        (
-            .recordNotOpen, "Nothing was removed",
-            [
-                "Sight couldn't open its record, so it can't tell whether anything you deleted earlier is still in it. "
-                    + "Quit Sight, open it again and try once more, or delete the data too.",
-            ],
-            [.ok]
+        Refusal(
+            ending: .recordNotOpen,
+            line: "Sight couldn't open its record, so it can't tell whether anything you deleted earlier is still in "
+                + "it. Quit Sight, open it again and try once more, or delete the data too."
         ),
-        (
-            .loginItemStillOn, "Nothing was removed",
-            ["Sight couldn't turn off opening at login. Turn it off in System Settings, then try again."],
-            [.cancel, .openLoginItems]
+        Refusal(
+            ending: .recordIsLinked(.folder),
+            line: "Sight's data folder is a link to another place, and Sight doesn't delete through a link. Uninstall "
+                + "and keep the data, then delete it yourself where the link leads."
         ),
-    ])
-    func `an uninstall that removed nothing says why and what to do`(
-        ending: UninstallEnding, title: String, lines: [String], buttons: [Action]
-    ) {
-        let notice = UninstallNotice(ending)
-        #expect(notice.title == title)
-        #expect(notice.lines == lines)
-        #expect(notice.buttons.map(\.action) == buttons)
+        Refusal(
+            ending: .recordIsLinked(.file),
+            line: "A file in Sight's data folder is a link to another place, and Sight doesn't delete through a link. "
+                + "Uninstall and keep the data, then delete it yourself, also where the link leads."
+        ),
+        Refusal(
+            ending: .loginItemStillOn,
+            line: "Sight couldn't turn off opening at login. Turn it off in System Settings, then try again.",
+            buttons: [.cancel, .openLoginItems]
+        ),
+    ]
+
+    @Test(arguments: refusals)
+    func `an uninstall that removed nothing says why and what to do`(_ refusal: Refusal) {
+        let notice = UninstallNotice(refusal.ending)
+        #expect(notice.title == refusal.title)
+        #expect(notice.lines == [refusal.line])
+        #expect(notice.buttons.map(\.action) == refusal.buttons)
         #expect(notice.paths.isEmpty)
         #expect(notice.caption == nil)
     }
@@ -86,7 +98,7 @@ struct UninstallNoticeTests {
         (UninstallEnding.didNotStop, "Sight couldn't close its record. Quit Sight, open it again, then try once more."),
         (
             UninstallEnding.deletionStillOwed,
-            "Sight still has something to clear from its record. Quit Sight, open it again, then try once more."
+            "Sight may still have something to clear from its record. Quit Sight, open it again, then try once more."
         ),
         (
             UninstallEnding.anotherCopyOpened,

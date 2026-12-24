@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+import SightExplain
+@testable import SightPresentation
+import Testing
+
+/// A record that lies behind a link: Sight does not delete it, says so while nothing is touched, and goes on running.
+extension UninstallerTests {
+    @Test(arguments: UninstallRecordLink.allCases)
+    func `a record behind a link is said before anything is touched`(link: UninstallRecordLink) async {
+        let before = Mac(update: .canBeCancelled, owesDeletion: .known(true))
+        let parts = ScriptedUninstall(before)
+        parts.link = link
+        let uninstaller = await Self.run(parts, .deleteData)
+        #expect(Self.ending(uninstaller) == .recordIsLinked(link))
+        // Not even the update is cancelled. Letting one go on that was never stopped does nothing.
+        #expect(parts.steps == [.resumeUpdates])
+        #expect(parts.mac == before)
+        #expect(uninstaller.allowsWindows)
+        uninstaller.closeNotice()
+        #expect(uninstaller.state == .idle)
+    }
+
+    /// It is what the notice tells the person to choose.
+    @Test(arguments: UninstallRecordLink.allCases)
+    func `a record behind a link can be kept`(link: UninstallRecordLink) async {
+        let parts = ScriptedUninstall()
+        parts.link = link
+        let uninstaller = await Self.run(parts, .keepData)
+        #expect(Self.ending(uninstaller) == .finished(app: .inTrash, record: .kept, leftovers: []))
+        #expect(!parts.calls.contains(.look(.recordLink)))
+        #expect(parts.mac.recordIsWhole)
+    }
+
+    @Test func `a link that is made during a wait is seen before Sight begins to go`() async {
+        let parts = ScriptedUninstall(Mac(update: .canBeCancelled))
+        parts.during = {
+            if $0 == .stopUpdates {
+                parts.link = .folder
+            }
+        }
+        let uninstaller = await Self.run(parts, .deleteData)
+        #expect(Self.ending(uninstaller) == .recordIsLinked(.folder))
+        #expect(parts.steps == [.stopUpdates, .resumeUpdates])
+        #expect(Self.isWhole(parts.mac) && parts.mac.isRunning)
+    }
+
+    /// The deletion looks for it too, so nothing is said to be deleted.
+    @Test func `a link that is made after that keeps the record, and the app with it`() async {
+        let parts = ScriptedUninstall()
+        parts.during = {
+            if $0 == .stopEverything {
+                parts.link = .folder
+            }
+        }
+        let uninstaller = await Self.run(parts, .deleteData)
+        #expect(Self.ending(uninstaller) == .recordLeft(loginItemLeftOff: true))
+        #expect(!parts.mac.isMissingSomething)
+    }
+
+    @Test func `with the data to be deleted every look comes right before what relies on it`() async {
+        let parts = ScriptedUninstall()
+        _ = await Self.run(parts, .deleteData)
+        let mayStart: [Call] = [.look(.updateStage), .look(.anotherCopy)]
+        let mayDelete = mayStart + [.look(.recordLink)]
+        let question = mayStart + [.look(.app)]
+        // The stage once more, to say what is waited for.
+        let updates = mayDelete + [.look(.updateStage), .step(.stopUpdates)]
+        let stop = mayDelete + [.step(.turnOffLoginItem), .step(.stopEverything)]
+        let removal: [Call] = [
+            .look(.anotherCopy), .step(.deleteRecord), .step(.deleteCaches), .step(.deleteSettings),
+            .step(.prepareLastWindow), .step(.moveAppToTrash),
+        ]
+        #expect(parts.calls == question + updates + stop + removal)
+    }
+}

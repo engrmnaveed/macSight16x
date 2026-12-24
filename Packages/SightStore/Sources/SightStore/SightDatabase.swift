@@ -41,6 +41,10 @@ public final class SightDatabase: Sendable {
 
     private let closed = Mutex(false)
 
+    /// Whether a connection could not be closed. It is held while one call of `close()` is at work, so that a second
+    /// waits for its answer.
+    private let failedToClose = Mutex(false)
+
     /// Whether `close()` has been called.
     public var isClosed: Bool {
         closed.withLock { $0 }
@@ -70,16 +74,17 @@ public final class SightDatabase: Sendable {
     }
 
     /// Opens the database as `open(at:)` does, and rebuilds its files as the caller says, on a disk that has as much
-    /// room as the caller says.
+    /// room as the caller says. `whileChecking` is called while the copy that is checked is open.
     @concurrent
     static func open(
         at url: URL,
         rebuild: @escaping Rebuild,
-        room: DiskRoom? = nil
+        room: DiskRoom? = nil,
+        whileChecking: @Sendable () -> Void = {}
     ) async throws(StoreError) -> SightDatabase {
         let path = url.path(percentEncoded: false)
         try createIfMissing(path: path, folder: url.deletingLastPathComponent())
-        try check(url: url)
+        try check(url: url, whileChecking)
         let pool: DatabasePool
         do {
             pool = try DatabasePool(path: path, configuration: configuration())
@@ -99,10 +104,23 @@ public final class SightDatabase: Sendable {
         return SightDatabase(url: url, pool: pool, compactionAtStart: compaction)
     }
 
-    /// Closes every connection. Reads and writes after this fail.
-    public func close() {
+    /// Closes every connection, and says whether all of them are closed. Reads and writes after this fail.
+    ///
+    /// It waits for what is under way, a rebuild of the file included. The files may be deleted only after `true`
+    /// (`StoreFiles.delete()`). Once a connection could not be closed the answer stays `false`: GRDB's second call
+    /// finds nothing left to close and reports no error, though that one is still open.
+    @discardableResult
+    public func close() -> Bool {
         closed.withLock { $0 = true }
-        try? pool.close()
+        return failedToClose.withLock { hasFailed in
+            do {
+                try pool.close()
+            } catch {
+                Self.log.error("Could not close the database (code \(Self.resultCode(error), privacy: .public))")
+                hasFailed = true
+            }
+            return !hasFailed
+        }
     }
 
     // MARK: - Opening
@@ -142,13 +160,9 @@ public final class SightDatabase: Sendable {
         }
     }
 
-    /// The folder beside a database where it is checked: its name says what it is, so the copy in it can never be
-    /// taken for the database.
+    /// The folder beside a database where it is checked.
     static func checkFolder(for url: URL) -> URL {
-        url.deletingLastPathComponent().appending(
-            path: url.deletingPathExtension().lastPathComponent + " check copy",
-            directoryHint: .isDirectory
-        )
+        url.deletingLastPathComponent().appending(path: StoreFiles(of: url).checkFolder, directoryHint: .isDirectory)
     }
 
     /// Checks a copy of the file and its WAL, so nothing of the real file changes, not even SQLite's shared-memory
@@ -156,7 +170,7 @@ public final class SightDatabase: Sendable {
     /// On APFS the copy is a clone that shares the file's blocks, so it costs neither time nor space. On a volume
     /// without clones it is a full copy, which takes as much free space as the database for the length of the check.
     /// It is removed afterwards, and a copy left by a check that never finished is removed before the next.
-    private static func check(url: URL) throws(StoreError) {
+    private static func check(url: URL, _ whileChecking: () -> Void) throws(StoreError) {
         let fileManager = FileManager.default
         let folder = checkFolder(for: url)
         do {
@@ -170,7 +184,7 @@ public final class SightDatabase: Sendable {
             throw .cannotOpen
         }
         defer { try? fileManager.removeItem(at: folder) }
-        let clone = folder.appending(path: "copy for checking.sqlite")
+        let clone = folder.appending(path: StoreFiles.checkCopy)
         do {
             try fileManager.copyItem(at: url, to: clone)
             let wal = url.path(percentEncoded: false) + "-wal"
@@ -189,6 +203,7 @@ public final class SightDatabase: Sendable {
             defer { try? queue.close() }
             (passed, superseded) = try queue.read { connection in
                 let results = try String.fetchAll(connection, sql: StoreSQL.quickCheck)
+                whileChecking()
                 return try (results == ["ok"], StoreMigrations.migrator().hasBeenSuperseded(connection))
             }
         } catch {
@@ -206,7 +221,8 @@ public final class SightDatabase: Sendable {
 
     /// Narrows an existing file and its companions to their owner, in case they were made before this rule.
     private static func restrictPermissions(path: String) {
-        for file in [path, path + "-wal", path + "-shm"] where FileManager.default.fileExists(atPath: file) {
+        let files = [path] + StoreFiles.companions.map { path + $0 }
+        for file in files where FileManager.default.fileExists(atPath: file) {
             _ = Darwin.chmod(file, 0o600)
         }
     }

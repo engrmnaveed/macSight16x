@@ -243,7 +243,7 @@ struct FlowRetentionWeeklyTests {
         let quit = Task.detached { database.close() }
         release.signal()
         try await work.value
-        await quit.value
+        #expect(await quit.value)
         let again = try await SightDatabase.open(at: database.url)
         #expect(try await Self.checks(again))
         let ids = try await FlowStoreFixture.rows("SELECT id FROM session", in: again)
