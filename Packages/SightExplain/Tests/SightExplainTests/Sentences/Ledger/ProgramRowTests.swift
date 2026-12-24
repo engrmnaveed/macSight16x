@@ -237,6 +237,24 @@ struct ProgramRowTests {
         #expect(rows.map(\.name.text) == ["Claude Code", "A program left over from Claude Code's session"])
     }
 
+    /// The accent of a mark says "agent or bot", and a row whose name says "a program" has none. It stands among the
+    /// agents all the same, before an app with more addresses: it is an agent's session that it came from.
+    @Test(arguments: [
+        (Observed.known(true), "Claude Code", Subject.Kind.agent),
+        (.known(false), "A program left over from Claude Code's session", .program),
+        (.unknown(.notCovered), "A program from Claude Code's session", .program),
+    ])
+    func `a row's mark is an agent's only where its name is the agent's`(
+        _ running: Observed<Bool>,
+        _ name: String,
+        _ kind: Subject.Kind
+    ) throws {
+        let subject = try Actors.agent(LedgerWords.agent, session: SessionID(), running: running)
+        let app = try Actors.app("app-a")
+        let rows = try Self.rows(Sampled.addresses(1, by: subject) + Sampled.addresses(3, by: app)).rows
+        #expect(rows.map(\.name.text) == [name, "app-a"] && rows.map(\.kind) == [kind, .app])
+    }
+
     @Test(arguments: ConnectionRowNameTests.names)
     func `a hostile name stays in its own line, in both readings`(
         _ hostile: HostileNameSentenceTests.Hostile

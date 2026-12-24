@@ -42,13 +42,21 @@ struct NetworkProgramsTests {
     static func connection(
         by subject: Subject, to destination: Destination = address(1), isOpen: Bool = false
     ) throws -> BurstGrouper.Input {
+        try connection(
+            by: subject, to: destination, from: NetworkDay.at(10, 0), until: isOpen ? nil : NetworkDay.at(10, 1)
+        )
+    }
+
+    /// One first seen at `first` and found gone at `last`, or open at the last look where there is no `last`.
+    static func connection(
+        by subject: Subject, to destination: Destination, from first: Date, until last: Date?
+    ) throws -> BurstGrouper.Input {
         let provider = ProviderCapabilities.sampling
-        let last = isOpen ? NetworkDay.at(10, 1, 58) : NetworkDay.at(10, 1)
         return try .connection(ConnectionActivity(
             id: ConnectionID(rawValue: UUID()), subject: subject, tool: .subjectItself, destination: destination,
             remote: .unknown(.notReported), direction: .unknown(.notReported), bytes: .unknown(.notCovered),
-            firstSeen: NetworkDay.at(10, 0), firstSeenIsStart: false, lastSeen: last,
-            end: isOpen ? nil : ConnectionEnd(time: last, isExact: false),
+            firstSeen: first, firstSeenIsStart: false, lastSeen: last ?? NetworkDay.at(10, 1, 58),
+            end: last.map { ConnectionEnd(time: $0, isExact: false) },
             firstContact: ConnectionActivity.FirstContact(
                 forActor: .unknown(.notCovered), forMac: .unknown(.notCovered)
             ),
