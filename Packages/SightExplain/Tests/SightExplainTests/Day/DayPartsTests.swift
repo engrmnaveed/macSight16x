@@ -142,11 +142,13 @@ struct DayPartsTests {
         #expect(page.gaps.map(\.reason) == [.unknown(.notReported)])
     }
 
-    /// The store says "not running" of a late look too. A page says it only where Sight was not running.
+    /// The store says "not running" of a late look too, also of a run's first, as when the Mac sleeps before it: that
+    /// gap begins with the run. A page says it only where Sight was not running.
     @Test func `a gap inside a run does not say that Sight was not running`() async throws {
         var day = MadeDay()
         let first = try day.open(at: 0)
         try day.read(first, through: 50)
+        try day.gap(0, 10)
         try day.gap(20, 30)
         try day.end(first, at: 50)
         try day.gap(50, 60)
@@ -154,8 +156,9 @@ struct DayPartsTests {
         try day.read(day.open(at: 70), through: 100)
         var page = DayPage(over: DayStore(day))
         try await page.read(at: 100)
-        #expect(page.gaps.map(\.from) == [20, 50, 60].map(Clock.at))
-        #expect(page.gaps.map(\.reason) == [.unknown(.notReported), .known(.notRunning), .known(.notLooking)])
+        #expect(page.gaps.map(\.from) == [0, 20, 50, 60].map(Clock.at))
+        let notKnown = Observed<GapReason>.unknown(.notReported)
+        #expect(page.gaps.map(\.reason) == [notKnown, notKnown, .known(.notRunning), .known(.notLooking)])
     }
 
     /// Of the time before Sight first ran nothing is stored, and the day says so by itself: of the processes too.
