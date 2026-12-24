@@ -252,7 +252,7 @@ struct FlowPipelineTests {
             .appeared(flows[0].record()), .appeared(flows[1].record()), .lookedAt(CoreBench.streamTime(0))
         )
         try await rig.eventually("They are held") { await rig.pipeline.core.waiting.count == 2 }
-        #expect(await rig.stop() == .notOwed)
+        #expect(await rig.stop(rebuilding: true) == .notOwed)
         // Nothing was asked yet, so neither is known not to be a browser's.
         #expect(await rig.rows().values.map(\.facts.isFarEndNotKept) == [true, true])
         #expect(await rig.pipeline.counts.farEndsNotKept.quitting == 2)
@@ -260,7 +260,7 @@ struct FlowPipelineTests {
         #expect(await rig.sink.compactions == 1)
 
         let steps = await rig.sink.model.steps.count
-        await rig.stop()
+        await rig.stop(rebuilding: true)
         await rig.pipeline.start()
         rig.clock.advance(by: .seconds(60))
         #expect(await rig.sink.compactions == 1)
@@ -275,7 +275,7 @@ struct FlowPipelineTests {
         rig.provider.send(.appeared(flow.record()), .lookedAt(CoreBench.streamTime(0)))
         try await rig.eventually("It is held") { await rig.pipeline.core.waiting.count == 1 }
         await rig.sink.hold()
-        let stopping = Task { await rig.pipeline.stop() }
+        let stopping = Task { await rig.pipeline.stop(rebuilding: true) }
         try await rig.eventually("The last write is under way") { await rig.sink.inside == 1 }
         stopping.cancel()
         await rig.sink.release()
@@ -293,7 +293,7 @@ struct FlowPipelineTests {
         try await rig.eventually("It is held") { await rig.pipeline.core.waiting.count == 1 }
         rig.provider.setOpen([flow.record()])
         let erasing = Task { try await rig.pipeline.erase { await rig.sink.erase() } }
-        let stopping = Task { await rig.pipeline.stop() }
+        let stopping = Task { await rig.pipeline.stop(rebuilding: false) }
         try await result(of: erasing)?.get()
         #expect(await result(of: stopping) != nil)
         await rig.stop()

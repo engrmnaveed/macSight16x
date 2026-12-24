@@ -28,9 +28,10 @@ extension PipelineStage {
         }
     }
 
-    /// Stops the pipeline.
-    func stop() async throws -> FlowCompaction {
-        try await finish("The pipeline stops") { await pipeline.stop() }
+    /// Stops the pipeline, and has it clear the files of what was cleared unless told otherwise, so that a test can
+    /// look for what is left in them.
+    func stop(rebuilding: Bool = true) async throws -> FlowCompaction {
+        try await finish("The pipeline stops") { await pipeline.stop(rebuilding: rebuilding) }
     }
 
     /// Changes the list of browsers, and nothing else.

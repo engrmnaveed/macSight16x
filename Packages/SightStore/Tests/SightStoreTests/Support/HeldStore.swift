@@ -56,8 +56,8 @@ actor HeldStore: FlowSink {
         }
     }
 
-    func prepareToQuit() async {
-        await store.prepareToQuit()
+    func prepareToQuit(rebuilding: Bool) async {
+        await store.prepareToQuit(rebuilding: rebuilding)
     }
 
     func compactIfOwed() async -> FlowCompaction {

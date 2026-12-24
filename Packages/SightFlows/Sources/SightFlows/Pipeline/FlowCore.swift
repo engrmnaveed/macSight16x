@@ -69,6 +69,9 @@ struct FlowCore: Sendable {
     var retryAt: Duration?
     var nextCommit: Duration
     var isCommitDue = false
+    /// Whether a commit was asked for while a batch was written that had not all that waited, so that the rest is not
+    /// left for the regular one.
+    var isCommitAsked = false
     /// Whether the providers are to be asked for their counts.
     var isPollDue = false
     /// The store's minute of the last commit that said how far each run was read.
@@ -136,6 +139,13 @@ struct FlowCore: Sendable {
         lanes[source]?.phase == .givenUp
     }
 
+    /// Whether the store knows the run of every provider, but for one it refused, and all that the last run of Sight
+    /// left has its end in the queue at least.
+    var isOpen: Bool {
+        leftovers != nil && nextEffect == effects.count
+            && lanes.values.allSatisfy { $0.run != nil || $0.phase == .givenUp }
+    }
+
     /// Whether the session feed's next event may be read: not before what the last run of Sight left is known, since
     /// the feed's opening says which of its sessions still go on.
     var canReadSessions: Bool {
@@ -167,6 +177,13 @@ struct FlowCore: Sendable {
             letGoOfEnded(at: moment)
             isCommitDue = isCommitDue || hasNews(at: moment)
         }
+    }
+
+    /// Has what waits written now, and not at the next regular commit.
+    mutating func commitNow(at moment: FlowMoment) {
+        guard hasNews(at: moment) else { return }
+        isCommitDue = true
+        isCommitAsked = queue.items.count > queue.inFlight
     }
 
     /// Drops the recent far ends whose ten minutes are over.

@@ -131,6 +131,7 @@ extension FlowCore {
     /// how far it was read. `nil` when there is nothing to write.
     private mutating func batch() -> FlowBatch? {
         let items = queue.take()
+        isCommitAsked = false
         isBatchWhole = items.count == queue.items.count && (items.isEmpty || !isSeekingRefused)
         let batch = FlowBatch(items, coverage: isBatchWhole ? coverage : [], runs: isBatchWhole ? progress : [])
         guard batch.isEmpty else { return batch }
@@ -168,7 +169,7 @@ extension FlowCore {
         }
         guard isBatchWhole else { return }
         // What came while it was written waits for the next commit, but for what takes a far end back.
-        isCommitDue = queue.takesBackFarEnd
+        isCommitDue = queue.takesBackFarEnd || isCommitAsked
         isSeekingRefused = false
         committedMinute = Self.minute(of: moment.store)
     }
@@ -181,7 +182,7 @@ extension FlowCore {
             counts.changesRefused += 1
             batch.coverage.forEach { forget($0) }
             isSeekingRefused = false
-            isCommitDue = queue.takesBackFarEnd
+            isCommitDue = queue.takesBackFarEnd || isCommitAsked
         } else if isBatchWhole, !batch.coverage.isEmpty || !batch.runs.isEmpty {
             isSeekingRefused = true
             queue.finishFailed()

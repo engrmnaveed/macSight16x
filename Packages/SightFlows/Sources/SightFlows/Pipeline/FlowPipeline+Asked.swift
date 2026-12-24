@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: Apache-2.0
+
+/// What the app asks of a pipeline that runs, and that changes nothing of what is stored in the end.
+public extension FlowPipeline {
+    /// Waits until the store knows this start's run of every provider and has been given the end of what the last
+    /// start left, and says whether it came to that. Before it the store follows no correction of the Mac's clock
+    /// (docs/engineering/store.md §7), so the app's first pull comes after.
+    ///
+    /// The runs are opened after the clearing at a start, which can take minutes, and does not end while the disk is
+    /// full. So the wait ends at a limit too. It also ends when the pipeline is stopped, or the caller cancelled.
+    func waitUntilOpen(atMost limit: Duration) async -> Bool {
+        let end = clock.elapsed() + limit
+        while !core.isOpen {
+            guard isRunning, clock.elapsed() < end else { return false }
+            do {
+                try await clock.sleep(min(end, clock.elapsed() + core.limits.checkOpening))
+            } catch {
+                return false
+            }
+        }
+        return await writeWhatWaits(atMost: end - clock.elapsed())
+    }
+
+    /// Writes what waits now, and not at the next regular commit, and comes back when the store has it or did not take
+    /// it. So what is read of the store next is as new as what was read of the providers, but for a connection that is
+    /// still held since it may turn out a browser's.
+    ///
+    /// It waits for what the store is doing for the pipeline already. At a start and after a change of the browsers
+    /// that can be a clearing, which can take minutes. So it comes back at a limit too, and says whether the store was
+    /// done by then. What is written is then written on.
+    @discardableResult
+    func writeWhatWaits(atMost limit: Duration) async -> Bool {
+        guard let writer = commitNow() else { return true }
+        let end = clock.elapsed() + limit
+        let sleep = clock.sleep
+        // Whichever comes first says so. The writer cannot be cancelled and is not waited for after the limit.
+        let (answers, answer) = AsyncStream<Bool>.makeStream()
+        Task {
+            await writer.value
+            answer.yield(true)
+        }
+        let limited = Task {
+            try? await sleep(end)
+            answer.yield(false)
+        }
+        defer { limited.cancel() }
+        for await isWritten in answers {
+            return isWritten
+        }
+        return false
+    }
+
+    /// What it did so far, as numbers.
+    var counts: FlowCounts {
+        core.counts
+    }
+}

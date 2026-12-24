@@ -12,14 +12,15 @@ import SightNet
 /// waits, each in a task of its own, so that a slow store holds up neither the reading, while there is room, nor the
 /// asking.
 ///
-/// One pipeline serves a provider for as long as that provider object lives, from `start()` to `stop()`.
+/// One pipeline serves a provider for as long as that provider object lives, from `start()` to
+/// `stop(rebuilding:)`.
 public actor FlowPipeline {
     static let log = SightLog(.flows)
 
     private let sources: [FlowSource]
     private let feed: FlowSessionFeed
     private let sink: any FlowSink
-    private let clock: FlowClock
+    let clock: FlowClock
 
     /// What it knows and decides. Tests read it.
     private(set) var core: FlowCore
@@ -82,16 +83,19 @@ public actor FlowPipeline {
         resume()
     }
 
-    /// Stops for good, as when Sight quits: hands over what is held, writes what waits, and rebuilds the store's files
-    /// if that is owed for something cleared. What a failing store does not take is lost, and the next start's gap says
-    /// so.
+    /// Stops for good, as when Sight quits: hands over what is held and writes what waits. What a failing store does
+    /// not take is lost, and the next start's gap says so.
+    ///
+    /// With `rebuilding` it then rebuilds the store's files, once, if that is owed for something cleared: as when Sight
+    /// is removed and its record kept, so that no start will do it. Without, no rebuild is waited for, one that is
+    /// under way is given up, and the next start pays what is owed. The answer says how that stands.
     ///
     /// It runs to its end though the caller is cancelled, since a cancelled write stores nothing. It waits for the
     /// store and for each provider and session seam to come back from what they were asked: one that never does hangs
     /// it, so a caller that quits within a time limit goes on without it when that is over.
     @discardableResult
-    public func stop() async -> FlowCompaction {
-        await Task { await writeAndClose() }.value
+    public func stop(rebuilding: Bool) async -> FlowCompaction {
+        await Task { await writeAndClose(rebuilding: rebuilding) }.value
     }
 
     /// Changes the browsers and the agents, as when the registry is refreshed or an app that opens web links comes or
@@ -131,7 +135,7 @@ public actor FlowPipeline {
     /// If the work throws, nothing here is forgotten, and reading goes on as after a stream that ended.
     ///
     /// So the work may throw only if it erased nothing. Were the runs gone and it threw, the store would refuse what
-    /// comes after them until the next start. It waits for what `stop()` waits for.
+    /// comes after them until the next start. It waits for what `stop(rebuilding:)` waits for.
     public func erase(by work: @Sendable () async throws -> Void) async throws {
         await close()
         defer {
@@ -149,17 +153,20 @@ public actor FlowPipeline {
         return core.tail.farEnd(of: connection)
     }
 
-    /// What it did so far, as numbers.
-    public var counts: FlowCounts {
-        core.counts
-    }
-
     // MARK: - Turns
 
-    /// The work of `stop()`.
-    private func writeAndClose() async -> FlowCompaction {
+    /// Has what waits written now, and gives the task that writes, if there is one.
+    func commitNow() -> Task<Void, Never>? {
+        guard isRunning else { return nil }
+        core.commitNow(at: clock.moment)
+        pump()
+        return writer
+    }
+
+    /// The work of `stop(rebuilding:)`.
+    private func writeAndClose(rebuilding: Bool) async -> FlowCompaction {
         // First of all: a write under way may be waiting for what this ends.
-        await sink.prepareToQuit()
+        await sink.prepareToQuit(rebuilding: rebuilding)
         await close()
         defer { reopen() }
         guard !isStopped else { return await sink.compaction }
@@ -169,7 +176,7 @@ public actor FlowPipeline {
         await takeSteps()
         core.countUnsettled()
         logCounts()
-        return await sink.compactIfOwed()
+        return rebuilding ? await sink.compactIfOwed() : await sink.compaction
     }
 
     /// Waits for an erase or a stop under way, then ends the reading and the writing.
@@ -206,7 +213,7 @@ public actor FlowPipeline {
     }
 
     /// Whether something new may be begun.
-    private var isRunning: Bool {
+    var isRunning: Bool {
         isStarted && !isClosed && !isStopped
     }
 }

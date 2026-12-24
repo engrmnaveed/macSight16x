@@ -82,6 +82,7 @@ extension FlowCore {
         scrubsFailed = 0
         retryAt = nil
         isCommitDue = false
+        isCommitAsked = false
         isSeekingRefused = false
         committedMinute = nil
     }

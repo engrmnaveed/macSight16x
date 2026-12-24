@@ -81,8 +81,8 @@ final class WatchedStore: FlowSink {
         }
     }
 
-    func prepareToQuit() async {
-        await note("prepare to quit") { await store.prepareToQuit() }
+    func prepareToQuit(rebuilding: Bool) async {
+        await note("prepare to quit") { await store.prepareToQuit(rebuilding: rebuilding) }
     }
 
     func compactIfOwed() async -> FlowCompaction {

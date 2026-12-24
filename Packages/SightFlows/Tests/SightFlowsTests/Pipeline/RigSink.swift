@@ -9,8 +9,10 @@ actor RigSink: FlowSink {
     /// How many calls are inside it now, and the most there ever were.
     private(set) var inside = 0
     private(set) var mostInside = 0
-    /// Whether it was told that Sight is about to quit.
-    private(set) var isToldOfQuit = false
+    /// What it was told of a quit: whether its files are still to be rebuilt. `nil` until it is told.
+    private(set) var toldOfQuit: Bool?
+    /// Whether its files still hold something that was cleared.
+    private(set) var compaction = FlowCompaction.notOwed
     private var isHeld = false
     private var isHeldUntilQuit = false
     private var isHeldFromRun = false
@@ -47,6 +49,11 @@ actor RigSink: FlowSink {
 
     func erase() {
         model.erase()
+    }
+
+    /// Holds what an earlier start of Sight left in another one.
+    func begin(after last: SinkModel) {
+        model = last
     }
 
     private func take(_ step: FlowStep) async throws(FlowSinkError) -> FlowStepResult {
@@ -90,13 +97,14 @@ actor RigSink: FlowSink {
         return FlowScrubResult(connections: 0, compaction: .notOwed)
     }
 
-    var compaction: FlowCompaction {
-        .notOwed
+    /// Its files hold something that was cleared from now on, until they are rebuilt.
+    func oweCompaction() {
+        compaction = .owed
     }
 
     /// What a write under way waits for ends, as a store gives up what may wait for another day.
-    func prepareToQuit() {
-        isToldOfQuit = true
+    func prepareToQuit(rebuilding: Bool) {
+        toldOfQuit = rebuilding
         if isHeldUntilQuit {
             release()
         }
@@ -104,6 +112,8 @@ actor RigSink: FlowSink {
 
     func compactIfOwed() async -> FlowCompaction {
         compactions += 1
-        return .notOwed
+        guard compaction == .owed else { return .notOwed }
+        compaction = .notOwed
+        return .done
     }
 }

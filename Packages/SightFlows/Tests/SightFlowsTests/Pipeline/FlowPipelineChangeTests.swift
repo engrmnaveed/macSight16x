@@ -96,7 +96,7 @@ struct FlowPipelineChangeTests {
         #expect(await rig.rows()[after.id]?.facts.isFarEndNotKept == false)
         #expect(await rig.rows()[during[1].id]?.facts.isFarEndNotKept == true, "nothing comes back")
         #expect(await rig.sink.model.refusals.isEmpty)
-        await rig.pipeline.stop()
+        await rig.pipeline.stop(rebuilding: false)
     }
 
     /// Two more are asked for while the first is under way, by callers of which one goes away.
@@ -131,7 +131,7 @@ struct FlowPipelineChangeTests {
         #expect(order.withLock(\.self) == [1, 2, 3])
         #expect(await rig.pipeline.core.browsers == MadeProcess.browsers)
         #expect(await rig.pipeline.core.joiner.agents == Self.agents)
-        await rig.pipeline.stop()
+        await rig.pipeline.stop(rebuilding: false)
     }
 
     /// The recognizer must follow the lists though the pipeline is not running: others read what it recognizes.
@@ -143,7 +143,7 @@ struct FlowPipelineChangeTests {
         #expect(await rig.sink.model.steps.isEmpty)
         await rig.pipeline.start()
         try await rig.eventually("The store is told the new list") { await rig.sink.model.browsers == Self.appOnly }
-        await rig.pipeline.stop()
+        await rig.pipeline.stop(rebuilding: false)
         await rig.pipeline.change(to: Self.nobody, agents: .none) { count.withLock { $0 += 1 } }
         #expect(count.withLock(\.self) == 2)
         #expect(await rig.sink.model.browsers == Self.appOnly)
