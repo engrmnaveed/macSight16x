@@ -20,8 +20,9 @@ struct FlowOwner: Sendable, Hashable {
     }
 
     /// Whether a list says that the row is a browser's: by its session, or outside one by its actor. Of what only may
-    /// be one it says no, since the store clears only what is one. The connection's own program is not asked about,
-    /// which the store does by itself.
+    /// be one it says no. Where a row went is forgotten by this, and it must then be gone from the store too, or the
+    /// store refuses the row's later records; the other way round it leaves out what it has cleared. The connection's
+    /// own program is not asked about, which the store does by itself.
     func isBrowsers(by list: BrowserList) -> Bool {
         rootProgram.map { list.standing(of: $0).isBrowser } ?? list.holds(actor)
     }
