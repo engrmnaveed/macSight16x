@@ -259,18 +259,26 @@ struct UpdateWorld: Hashable {
 
     /// Where the window and the row in Settings do not say the same, now and once the last answer is old. That nothing
     /// newer was found may stand in the window only while the row says so too, or says that it checks again. Neither
-    /// may say it while a newer release is known that this Mac can't take, and then nothing offers to install one.
+    /// may say it while a newer release is known that this Mac can't take. The row then names that one, also after a
+    /// check that failed, and nothing offers to install it.
     var contradictions: [String] {
         [0, UpdateModel.answerLasts + 120].compactMap { later in
             let moment = UpdateFixtures.now.addingTimeInterval(later)
             let window = model.windowContent(now: moment, formatter: UpdateFixtures.formatter)
             let row = model.settingsRow(now: moment, formatter: UpdateFixtures.formatter).text
+            let (next, running) = (UpdateFixtures.next, UpdateFixtures.running)
+            let known = isOutOfReach
+                ? UpdateText.outOfReach(next, UpdateFixtures.obstacle, over: running)
+                : UpdateText.isAvailable(next, over: running)
             if isOutOfReach {
                 let isSaid = window?.headline == UpdateText.noNewerFound || row.contains(UpdateText.upToDate)
                 let isOffered = model.newer != nil || window?.actions.contains(.updateAndReopen) == true
-                return isSaid || isOffered ? "a newer release out of reach, and the row says: \(row)" : nil
+                let isHidden = later == 0 && !row.contains(known) && !row.contains(UpdateText.checking)
+                if isSaid || isOffered || isHidden {
+                    return "a newer release out of reach, and the row says: \(row)"
+                }
             }
-            if let fault = Self.contradiction(aboutFault: window, row: row) {
+            if let fault = Self.contradiction(aboutFault: window, row: row, known: known) {
                 return fault
             }
             guard window?.headline == UpdateText.noNewerFound,
@@ -280,10 +288,11 @@ struct UpdateWorld: Hashable {
         }
     }
 
-    /// While the window tells of a check that failed, it names the newer version if the row does, and the row says that
-    /// the list was not signed, unless it checks again.
-    private static func contradiction(aboutFault window: UpdateWindowContent?, row: String) -> String? {
-        let known = UpdateText.isAvailable(UpdateFixtures.next, over: UpdateFixtures.running)
+    /// While the window tells of a check that failed, it says what is known of a newer version if the row does, and the
+    /// row says that the list was not signed, unless it checks again.
+    private static func contradiction(
+        aboutFault window: UpdateWindowContent?, row: String, known: String
+    ) -> String? {
         let faults = [UpdateFault.noAnswer, .listNotSigned].map {
             UpdateText.fault($0, release: nil, running: UpdateFixtures.running)
         }

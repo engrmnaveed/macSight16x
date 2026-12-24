@@ -4240,6 +4240,7 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 | | Version 1.0.0. Version 1.0.1 is available. The list of versions didn't carry Sight's signature, so it wasn't used. (the last check, with the version known from one before it) | proposal |
 | | Version 1.0.0. Version 1.0.1 needs macOS 27 or later. Last checked today at 09:02. | proposal |
 | | Version 1.0.0. Couldn't check. Last checked yesterday at 09:02. | proposal |
+| | Version 1.0.0. Couldn't check. Version 1.0.1 needs macOS 27 or later. Last checked yesterday at 09:02. (the last check, with the version known from one before it) | proposal |
 | | Version 1.0.0. This copy was built from source. It doesn't check for updates. | proposal |
 | E1, the first run, the login switch | Move Sight to Applications first. | proposal |
 | Beside the row | Check now | guide |
@@ -4264,6 +4265,7 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 | A list that was not signed, or was changed | The list of versions didn't carry Sight's signature, so it wasn't used. · Try again · Close | proposal |
 | Under either of the two | Last checked yesterday at 09:02. (nothing newer is known) | proposal |
 | | Version 1.0.1 is available. Last checked yesterday at 09:02. | proposal |
+| | Version 1.0.1 needs macOS 27 or later. Last checked yesterday at 09:02. (or any other sentence for a version that this copy can't take) | proposal |
 | A download that failed | Couldn't download version 1.0.1. (Couldn't download the new version.) · Try again · Close | proposal |
 | A download that was not signed, was changed or was damaged | The download didn't carry Sight's signature, so it wasn't installed. · Try again · Close | proposal |
 | An installation that failed | Couldn't install version 1.0.1. (Couldn't install the new version.) · Try again · Open the download page · Close | proposal |
@@ -4273,7 +4275,7 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 - **"Up to date" is about now.** It is said for two days after an answer, so one missed check does not change the line; after that the row and the window only say when the answer came.
 - **A check finds what the list names, and no more.** Whoever runs the address can hold a new version back, and Sight then finds none. So the window says "No newer version was found." The row's "Up to date." is the guide's word for the same thing.
 - **Neither is said while a newer version is known that this copy can't take.** The row and the window name that version and what it needs, for the same two days. Where nobody says what it needs, the line claims no reason, and the window opens the download page. Nothing offers to install such a version: the menus go on saying "Check for updates…", and Glance has no line. "27.0" is said as "27" before "or later", and "26" as "26.0" before "or earlier", since people take "26" for every 26 there is.
-- **A check that fails takes nothing back.** With a newer version known from an earlier check, the row and the window go on naming it. The row then also says that a list wasn't signed, since a person should hear of that whatever else is known. That a check had no answer it leaves to the window: the version is still out, and "Update…" asks afresh.
+- **A check that fails takes nothing back.** With a newer version known from an earlier check, the row and the window go on naming it, also one that this copy can't take, for the same two days. Beside a version that it offers the row then also says that a list wasn't signed, since a person should hear of that whatever else is known. That a check had no answer it leaves to the window: the version is still out, and "Update…" asks afresh. Beside one that nothing offers it says both faults: its button is "Check now".
 - **The window is never called "Software Update"**, the name of macOS's own pane, and no line says that an update or a check is safe.
 - **The meter shows nothing.** Its corner means that something needs the person, and an update does not.
 - **Demo mode shows samples of these lines**, and none can be pressed. The switch is shown there and can't be turned (`isSwitchEnabled`), or it would jump back. While Sight is about to be removed it can: what the person chose is stored, and holds if Sight stays.
@@ -4298,7 +4300,7 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 No frame draws it. It is our own and not the update library's, so that it says only what §19.3 says, opens only by a press, and shows notes as plain text and never as a web page. It takes the distances of what it is nearest to: the footer of the hold prompt and the cards of Settings.
 
 - **440 pt wide, as high as its words.** The words are on `surface-1` with 20 around them: the headline in `heading` and `ink`, the line under it in `body` and `ink-2`. The footer is `surface-0` under a line, 52 high, and stays when it has no button.
-- **It keeps its height, 154, from a check to its answer and through an update.** The words have room for a headline of two lines and a line under it, whatever they are. Only an offer is taller: it has what changed, and what the button does. So nothing jumps under the pointer when an answer comes, except for an offer.
+- **It keeps its height, 154, from a check to its answer and through an update.** The words have room for a headline of two lines and a line under it, or for a headline of one line and two lines under it. Two things are taller. An offer is: it has what changed, and what the button does. And a list that wasn't signed is a line taller, 172, where what is known of a newer version takes two lines under it. So nothing jumps under the pointer when any other answer comes.
 - **What changed** stands in a card on `surface-0`, one line of the notes under another. Past nine and a half lines the card scrolls, so the buttons stay on the smallest display. The card cuts what is drawn outside it: marks that are stacked on one letter reach far above and below their line, and would else stand over Sight's own words.
 - **The bar of a download** is 4 pt high, in the meter's two inks (`cell-on`, `cell-off`). The accent would say that an agent did it. There is a bar only where the whole is known. A check, unpacking and installing have none, and no spinner either: the headline says what is under way. Before the first amount the bar is already in its place, with room for the line above it.
 - **Nothing moves by itself**, so Reduce Motion has nothing to turn off.
