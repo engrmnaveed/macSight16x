@@ -78,6 +78,38 @@ struct UpdateWindowFillTests {
         }
     }
 
+    /// A mark that is put on one letter again and again is drawn far above the line or under it, and the line is no
+    /// higher for it. The notes came over the network, so nothing of them may reach the words that are Sight's own.
+    @Test(arguments: ["\u{0310}", "\u{0316}"], schemes)
+    func `nothing of a note is drawn outside its card`(mark: String, scheme: ColorScheme) throws {
+        func offer(_ marks: Int) -> UpdateSamples.Page {
+            UpdateSamples.Page(
+                headline: UpdateSamples.offered.headline, detail: UpdateSamples.offered.detail,
+                notes: UpdateSamples.Page.Notes(
+                    heading: "What changed", lines: ["a" + String(repeating: mark, count: marks)]
+                ),
+                explanation: UpdateSamples.offered.explanation, buttons: UpdateSamples.offered.buttons
+            )
+        }
+        let plain = try draw(offer(0), scheme: scheme)
+        let marked = try draw(offer(60), scheme: scheme)
+        let card = try #require(marked.rects["notes.card"])
+        #expect(plain.rects["notes.card"] == card)
+        #expect(marked.pixels.width == plain.pixels.width && marked.pixels.height == plain.pixels.height)
+
+        let scale = ReferenceImages.scale
+        let rows = Int(card.minY * scale) ..< Int(card.maxY * scale)
+        let changed = (0 ..< plain.pixels.height).filter {
+            !marked.pixels.hasSameBytes(as: plain.pixels, inRow: $0)
+        }
+        #expect(!changed.isEmpty, "no mark was drawn")
+        let outside = changed.filter { !rows.contains($0) }
+        #expect(outside.isEmpty, "marks are drawn in \(outside.count) rows over or under the card")
+        for columns in [0 ..< Int(card.minX * scale), Int(card.maxX * scale) ..< plain.pixels.width] {
+            #expect(changed.allSatisfy { marked.pixels.run($0, columns) == plain.pixels.run($0, columns) })
+        }
+    }
+
     /// One button is filled, the one that goes on.
     @Test(arguments: schemes)
     func `the main button is filled with ink and the others are not`(scheme: ColorScheme) throws {

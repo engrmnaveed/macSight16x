@@ -42,9 +42,8 @@ struct UpdateBar: View {
     }
 }
 
-/// What changed in the version that is offered: a heading, and a card with the lines. The text came over the network,
-/// so
-/// it is drawn as it is and nothing in it is read as markup, and past a height it scrolls.
+/// What changed in the version that is offered: a heading, and a card with the lines. The text came over the network.
+/// So nothing in it is read as markup, nothing of it is drawn outside the card, and past a height it scrolls.
 struct UpdateNotesCard: View {
     let heading: String
     let lines: [String]
@@ -63,6 +62,8 @@ struct UpdateNotesCard: View {
                     ScrollView(.vertical) { list }
                 }
             }
+            // Marks stacked on one letter are drawn far outside its line, and would stand over Sight's own words.
+            .clipShape(RoundedRectangle(cornerRadius: SightRadius.radiusLg, style: .continuous))
             .systemCard(fill: SightColor.surface0)
             .frameProbe("notes.card")
         }
