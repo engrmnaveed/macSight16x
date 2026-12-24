@@ -61,7 +61,7 @@ public final class GlanceActorsFeed {
     @ObservationIgnored private let waitForLimit: @Sendable () async -> Void
     @ObservationIgnored let firstRead: GlanceFirstRead
 
-    /// The heading the rows had last, which the ones that load have too.
+    /// The heading of the kind of day that was read last, which the rows that load have too.
     @ObservationIgnored private var heading: GlanceActorsHeading
 
     // Of the read published last.
@@ -334,7 +334,7 @@ private extension GlanceActorsFeed {
         header = result.header
         opened = result.opened
         if case let .listed(list) = result.actors {
-            heading = list.heading
+            heading = list.heading.ofNow
         }
         publish(result.actors)
         onRead?()

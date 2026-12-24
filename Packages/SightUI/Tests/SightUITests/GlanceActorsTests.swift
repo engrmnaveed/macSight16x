@@ -169,12 +169,13 @@ struct GlanceActorsTests {
 
     // MARK: The words of the views
 
-    /// The headings and the buttons with no name in them, as the frames have them (A3, F1). "Running now" and the last
-    /// are proposals.
+    /// The headings and the buttons with no name in them, as the frames have them (A3, F1). The headings but the first
+    /// and the last button are proposals.
     @Test func `the views' own words are the frames'`() {
         #expect(GlanceText.activeNow == "Active now")
-        #expect(GlanceActorsHeading.allCases.map(\.words) == ["Active now", "Running now"])
-        #expect(GlanceActorsHeading.allCases.map(\.loading) == ["Active now, loading", "Running now, loading"])
+        #expect(GlanceActorsHeading.allCases.map(\.words) == ["Active now", "Running now", "Active", "Running"])
+        #expect(GlanceActorsHeading.allCases.map(\.ofNow) == [.activeNow, .runningNow, .activeNow, .runningNow])
+        #expect(GlanceActorsHeading.allCases.allSatisfy { $0.loading == "\($0.ofNow.words), loading" })
         #expect(GlanceText.loadingStatus == "Loading status")
         #expect(GlanceText.openAgents == "Open Agents to see all of them")
         #expect(GlanceText.showOnline == "Show the apps that are online")

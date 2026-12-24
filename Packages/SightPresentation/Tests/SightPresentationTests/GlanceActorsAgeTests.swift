@@ -77,7 +77,8 @@ struct GlanceActorsAgeTests {
         let ids = try GlanceDay.list(shown).rows.map(\.id)
         await Self.build(feed, clock, at: 180)
         try Self.saysNothingOfNow(feed)
-        #expect(try GlanceDay.list(feed.actors).heading == (looked ? .runningNow : .activeNow))
+        #expect(try GlanceDay.list(shown).heading == (looked ? .runningNow : .activeNow))
+        #expect(try GlanceDay.list(feed.actors).heading == (looked ? .running : .active), "nor in the heading")
         #expect(try Set(GlanceDay.list(feed.actors).rows.map(\.id)) == Set(ids), "each row is the one it was")
         let sentence = looked ? "Vitals are live." : "Sight can't tell right now if all is quiet."
         #expect(feed.status.sentence == sentence)
@@ -140,6 +141,9 @@ struct GlanceActorsAgeTests {
         #expect(try GlanceActorsFeedTests.places(feed) == places && reads.value == 2)
         feed.toggle(.row(row))
         #expect(try GlanceActorsFeedTests.places(feed) == nil)
+        #expect(try GlanceDay.list(feed.actors).heading == .active)
+        feed.close()
+        #expect(feed.actors == .loading(.activeNow), "what loads next is of now")
     }
 
     /// The Mac slept with Glance open, or its clock was set back by as much: neither says that the day is as it was.

@@ -211,7 +211,7 @@ import Foundation
         /// A day of looks whose connections were read more than two minutes less far than now. (On a day that has names
         /// the header then says that it can't tell if all is quiet.)
         static let behind = GlanceActors.listed(GlanceActorList(
-            heading: .runningNow,
+            heading: .running,
             rows: [
                 row(
                     1, .agent, "Claude Code", project: "acme-api", line: plain("Running for 50 min"),
