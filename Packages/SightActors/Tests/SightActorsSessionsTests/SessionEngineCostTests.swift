@@ -180,9 +180,9 @@ struct SessionEngineCostTests {
     @Test func `the memory alone, reserved when made or as it fills`() {
         for reserving in [AttributionMemory.Reservation.whenMade, .asNeeded] {
             let start = Self.heap()
-            let memory = AttributionMemory(capacity: 12286, began: EngineWorld.began, reserving: reserving)
+            let memory = AttributionMemory(capacity: 2 * Self.places, began: EngineWorld.began, reserving: reserving)
             let made = Self.heap()
-            print("Attribution memory of 12,286, reserved \(reserving): made,", made.bytes - start.bytes, "bytes")
+            print("Attribution memory of 24,572, reserved \(reserving): made,", made.bytes - start.bytes, "bytes")
             withExtendedLifetime(memory) {}
         }
     }
