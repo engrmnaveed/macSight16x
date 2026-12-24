@@ -109,8 +109,8 @@ struct DeleteEverythingTextTests {
         #expect(Self.line(.open(deleted: never, leftovers: .clearing)) == Self.clearing)
     }
 
-    /// As long as copies may be left, the line says so: the time alone would read as if nothing were. It never says that
-    /// Sight clears them now, since the clean-up can be waiting for its turn.
+    /// As long as copies may be left, the line says so: the time alone would read as if nothing were. It never says
+    /// that Sight clears them now, since the clean-up can be waiting for its turn.
     @Test(arguments: Leftovers.allCases)
     func `leftover copies are never left out`(leftovers: Leftovers) throws {
         for deleted in [nil, SampleTime.at(9, 12)] {
