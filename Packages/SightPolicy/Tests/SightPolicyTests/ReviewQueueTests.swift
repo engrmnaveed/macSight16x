@@ -171,6 +171,28 @@ struct ReviewQueueTests {
         #expect(bench.queue.items.map(\.flows) == [34])
     }
 
+    /// One answer ends every hold at the address, and each covers the names its own flows had. They leave one item.
+    @Test func `a retry is counted, whichever of the holds at one address its name waited on`() throws {
+        var bench = ReviewBench()
+        let names = (0 ..< HoldQueue.mostForOneActor * WaitingHold.mostFlows).map { Fixture.name("n\($0).example") }
+        let server = Fixture.name("noted.example", .tlsClientHello)
+        var holds: Set<HoldID> = []
+        for (index, name) in names.enumerated() {
+            let reason = index.isMultiple(of: 2) ? ReasonCode.scored : .rule
+            let flow = bench.flows.flow(to: Fixture.destination([name, server]), reason: reason)
+            try holds.insert(bench.flows.wait(flow))
+        }
+        let prompt = try #require(bench.flows.queue.prompt)
+        bench.end(bench.flows.answer(prompt.hold, .keepStopped).ends)
+        #expect(holds.count == HoldQueue.mostForOneActor)
+        #expect(bench.queue.items.map(\.flows) == [names.count])
+        for name in names {
+            let retry = bench.flows.flow(to: Fixture.destination([name]))
+            try bench.queue.count(#require(bench.flows.hold(retry).keptStop, "\(name)"))
+        }
+        #expect(bench.queue.items.map(\.flows) == [2 * names.count])
+    }
+
     /// A flow the person's own rule notes still goes through, and the answer still stops the others.
     @Test func `a note after Keep stopped leaves the item to count the retries still stopped`() throws {
         var bench = ReviewBench()
