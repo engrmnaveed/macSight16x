@@ -152,4 +152,22 @@ struct SightDatabaseTests {
         let left = try FileManager.default.contentsOfDirectory(atPath: folder.url.path(percentEncoded: false))
         #expect(left.allSatisfy { $0.hasPrefix("Sight.sqlite") }, "only the database's own files: \(left)")
     }
+
+    /// The check makes its own folder there, and what the link led to is somebody else's.
+    @Test(arguments: ["a file", "a folder", "nothing"])
+    func `in the place of the check copy a link goes as a link at the next open`(target: String) async throws {
+        let (folder, other) = try (TemporaryFolder(), TemporaryFolder())
+        let bytes = Data("theirs".utf8)
+        try bytes.write(to: other.file("a file"))
+        try FileManager.default.createDirectory(at: other.file("a folder"), withIntermediateDirectories: false)
+        try bytes.write(to: other.file("a folder/copy for checking.sqlite"))
+        try FileManager.default.createSymbolicLink(
+            at: folder.file("Sight check copy"), withDestinationURL: other.file(target)
+        )
+        #expect(try await SightDatabase.open(at: folder.file("Sight.sqlite")).close())
+        #expect(try LeftRecord.contents(of: folder.url).keys.allSatisfy { $0.hasPrefix("Sight.sqlite") })
+        #expect(try LeftRecord.contents(of: other.url) == [
+            "a file": bytes, "a folder": nil, "a folder/copy for checking.sqlite": bytes,
+        ])
+    }
 }

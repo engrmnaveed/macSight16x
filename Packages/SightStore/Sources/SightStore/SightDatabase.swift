@@ -160,21 +160,22 @@ public final class SightDatabase: Sendable {
         }
     }
 
-    /// The folder beside a database where it is checked.
+    /// The folder beside a database where it is checked, with no slash at its end: with one, macOS follows a link.
     static func checkFolder(for url: URL) -> URL {
-        url.deletingLastPathComponent().appending(path: StoreFiles(of: url).checkFolder, directoryHint: .isDirectory)
+        url.deletingLastPathComponent().appending(path: StoreFiles(of: url).checkFolder, directoryHint: .notDirectory)
     }
 
     /// Checks a copy of the file and its WAL, so nothing of the real file changes, not even SQLite's shared-memory
     /// index of it: SQLite's quick check, and whether a newer version has migrated it further than this one knows.
     /// On APFS the copy is a clone that shares the file's blocks, so it costs neither time nor space. On a volume
     /// without clones it is a full copy, which takes as much free space as the database for the length of the check.
-    /// It is removed afterwards, and a copy left by a check that never finished is removed before the next.
+    /// It is removed afterwards, and a copy left by a check that never finished is removed before the next. So is a
+    /// link that stands in the folder's place, wherever it leads, and what it leads to stays.
     private static func check(url: URL, _ whileChecking: () -> Void) throws(StoreError) {
         let fileManager = FileManager.default
         let folder = checkFolder(for: url)
         do {
-            if fileManager.fileExists(atPath: folder.path(percentEncoded: false)) {
+            if HeldFolder.entry(atPath: folder.path(percentEncoded: false)) != .nothing {
                 try fileManager.removeItem(at: folder)
             }
             try fileManager.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [
