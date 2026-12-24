@@ -29,4 +29,9 @@ class SightWindow: NSWindow {
         }
         return super.performKeyEquivalent(with: event)
     }
+
+    /// Escape, and Command-period, that nothing in the window took: it does nothing, and there is no sound, which
+    /// AppKit would make for a key that nobody answers. A sheet over the window is a window of its own and gets the key
+    /// itself.
+    override func cancelOperation(_: Any?) {}
 }
