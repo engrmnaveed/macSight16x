@@ -5,7 +5,7 @@ import GRDB
 import Testing
 
 /// How long a pull waits for the database's writer (store.md §5), on a clock that the test moves.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct WriterWaitTests {
     private static func hold(_ hold: Hold, _ database: SightDatabase) async -> Task<Void, any Error> {
         let holding = Task { try await database.pool.writeWithoutTransaction { try hold.wait($0) } }

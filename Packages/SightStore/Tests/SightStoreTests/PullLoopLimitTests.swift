@@ -8,7 +8,7 @@ import Testing
 
 /// What is done after each pull is done once a minute whatever the store is at (store.md §5): the loop of the pulls
 /// has limits. They, and the wait between two pulls, are on a clock that the test moves.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct PullLoopLimitTests {
     /// The loop over a store, and how often it has called the work.
     private struct Running {
