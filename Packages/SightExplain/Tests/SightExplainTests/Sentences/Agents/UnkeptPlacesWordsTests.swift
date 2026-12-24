@@ -30,15 +30,18 @@ struct UnkeptPlacesWordsTests {
         Sentence.treatedAsBrowser(agent, context: Words.context).reading(kind).text
     }
 
+    /// Sight does not see who opened a connection, so each says what the session was connected to and none that it
+    /// connected.
     @Test func `a session's page says why it has no places`() throws {
         let agent = try Self.told("Example Browser")
-        let treated = "Sight treats Example Browser as a browser, so it doesn't keep where this session connected. "
-            + "Its times are kept, and its amounts where Sight could see them."
+        let treated = "Sight treats Example Browser as a browser, so it doesn't keep what this session was connected "
+            + "to. Its times are kept, and its amounts where Sight could see them."
         #expect(Self.every.map { Self.page($0, agent) } == [
             treated,
             treated,
-            "Sight couldn't check in time which program started this session, so it didn't keep where it connected.",
-            "Sight didn't keep where this session connected.",
+            "Sight couldn't check in time which program started this session, so it didn't keep what the session was "
+                + "connected to.",
+            "Sight didn't keep what this session was connected to.",
         ])
     }
 
@@ -53,7 +56,7 @@ struct UnkeptPlacesWordsTests {
 
     @Test func `the agent's row in the list says it too`() throws {
         #expect(try Self.row(Self.told("Example Browser"))
-            == "Sight treats Example Browser as a browser and doesn't keep where it connects.")
+            == "Sight treats Example Browser as a browser and doesn't keep what it is connected to.")
     }
 
     @Test func `where the recent ones are shown is said with its limit`() {

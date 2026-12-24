@@ -3,7 +3,8 @@
 /// What stands where the places of an agent's session would, when none was kept: that it is Sight's doing, and why.
 public extension Sentence {
     /// On the session's page, in place of the rows of "Talked to": "Sight treats Example Browser as a browser, so it
-    /// doesn't keep where this session connected. Its times are kept, and its amounts where Sight could see them."
+    /// doesn't keep what this session was connected to. Its times are kept, and its amounts where Sight could see
+    /// them."
     static func placesNotKept(_ why: UnkeptPlaces, of agent: Subject, context: SentenceContext) -> Sentence {
         switch why {
         case .treatedAsBrowser:
@@ -27,7 +28,7 @@ public extension Sentence {
     }
 
     /// Under the agent's row in the list, whose count is of connections and not of services: "Sight treats Example
-    /// Browser as a browser and doesn't keep where it connects."
+    /// Browser as a browser and doesn't keep what it is connected to."
     static func treatedAsBrowser(_ agent: Subject, context: SentenceContext) -> Sentence {
         Sentence(body: UnkeptPlacesKey.treatedAsBrowser.text(agent.agentPhrase(atStart: false, context: context)))
     }
