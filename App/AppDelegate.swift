@@ -10,8 +10,9 @@ import SightVitals
 /// the app quits.
 ///
 /// The main window never opens at launch (copy guide E1: "No window opens."). It opens from Glance ("Open 16x Sight" on
-/// the strip, "Open System" in a dropdown), from the item's menu, and by the app being opened again while it runs. The
-/// hold prompt comes by itself, and for now only in demo mode, where a launch argument asks for it (`--demo-hold`).
+/// the strip, "Open System" in a dropdown), from the item's menu, and by the app being opened again while it runs and
+/// none of its windows is open. The hold prompt comes by itself, and for now only in demo mode, where a launch argument
+/// asks for it (`--demo-hold`).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// How long quitting waits for the sampler to stop and the history store to close.
@@ -195,10 +196,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.show()
     }
 
-    /// The app opened again while it runs (from Finder, Spotlight or its Dock icon): the main window shows, and nothing
-    /// else happens.
+    /// The app opened again while it runs (from Finder, Spotlight or its Dock icon): the window that was in front last
+    /// comes forward, and only when no window of Sight's is open does the main one open. macOS's own answer about
+    /// visible windows is not used, since it counts panels too.
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
-        mainWindow?.show()
+        switch mainWindow?.windows.front {
+        case .settings: settingsWindow?.show()
+        case .main, nil: mainWindow?.show()
+        }
         return false
     }
 

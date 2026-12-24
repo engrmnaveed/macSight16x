@@ -52,7 +52,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private let network: NetworkSectionController
     private let handle: MainWindowHandle
     private let isDemo: Bool
-    private let windows: OpenWindows
+    /// The count of Sight's windows, which also says which of them was in front last.
+    let windows: OpenWindows
     private var window: MainWindow?
 
     /// Makes the controller, with the section kept from the last live run and the sections' ways to make their feeds.
@@ -123,6 +124,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     }
 
     // MARK: NSWindowDelegate
+
+    func windowDidBecomeKey(_: Notification) {
+        windows.cameForward(.main)
+    }
 
     /// Keeps the section, in live mode only, stops the sections' feeds, lets the window and its content go, and puts
     /// Sight back in the menu bar only.
