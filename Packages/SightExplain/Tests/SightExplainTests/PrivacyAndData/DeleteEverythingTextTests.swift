@@ -44,9 +44,19 @@ struct DeleteEverythingTextTests {
 
     @Test func `while it deletes, when it failed, and in demo mode`() {
         #expect(DeleteEverythingText.deleting == "Deleting. This can take a few minutes.")
-        #expect(DeleteEverythingText.nothingDeleted == "Nothing was deleted: Sight couldn't change its record. Quit "
-            + "Sight, open it again, then try once more.")
+        #expect(EraseFailure.other.text == "Nothing was deleted: Sight couldn't change its record. Quit Sight, open it "
+            + "again, then try once more.")
         #expect(DeleteEverythingText.demoMode == "Demo mode deletes nothing.")
+    }
+
+    /// To quit and open Sight again frees no space, so that advice is not given where the disk is full.
+    @Test func `with no room on the disk, the advice is to make some`() {
+        #expect(EraseFailure.noRoom.text == "Nothing was deleted: the disk needs more free space for that. Free some "
+            + "space, then try once more.")
+        for failure in EraseFailure.allCases {
+            #expect(failure.text.hasPrefix("Nothing was deleted: "))
+            #expect(failure.text.contains("Quit Sight") == (failure == .other))
+        }
     }
 
     @Test func `a record that is not open says why nothing can be deleted`() {
