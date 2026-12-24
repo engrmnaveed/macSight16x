@@ -7,9 +7,10 @@ import SightCore
 ///
 /// **One rule for both places** (the lead's ruling R2 on M2-14). An agent with a connection open now is talking to
 /// where it goes, in the timeline's own words for a place; with none open the row says its state, in the Agents list's
-/// words. A bot is always on. The Now view has a bot's state and how long an agent has run beside the name, so there a
-/// bot's line is who it is talking to, or none. It says nothing of what an agent did inside a service, such as when it
-/// last checked its mail, since Sight does not see that.
+/// words. A bot is always on. The Now view has a bot's state and how long an agent has run beside the name, and says
+/// neither twice: there a bot's line is who it is talking to, or none, and an agent's has its state without the length,
+/// "Working." It says nothing of what an agent did inside a service, such as when it last checked its mail, since Sight
+/// does not see that.
 ///
 /// **An agent the list calls idle is idle here** (`AgentGroup`), whatever connection it keeps open: one that carries
 /// nothing is no talk.
@@ -125,8 +126,11 @@ public struct ActiveRunRow: Sendable, Equatable {
             state()
         } else if let destination = moment.talkingTo {
             SentenceKey.talkingToRow.text(destination.sentencePhrase(context))
+        } else if place == .window {
+            // Its length is beside the project (`about`), and is said once.
+            isBot ? nil : AgentGroup(run).word.text()
         } else {
-            isBot ? nil : state()
+            state()
         }
         return words.map { Sentence(body: place == .window ? AgentStatusKey.oneClause.text($0) : $0) }
     }

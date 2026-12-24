@@ -89,6 +89,15 @@ struct GlanceWordsSourceTests {
         }
     }
 
+    /// The state alone as the Now view's sentence. Its words are the Agents list's (`AgentStatusKey`), whose table has
+    /// them with no full stop.
+    @Test(arguments: [AgentGroup.working, .running])
+    func `a state that is a whole sentence is a proposal`(_ group: AgentGroup) throws {
+        let words = AgentStatusKey.oneClause.text(group.word.text())
+        #expect(try Self.section().contains("\u{201C}\(words)\u{201D}"), "not listed as a proposal: \(words)")
+        #expect(try !Self.wholeStrings().contains(words), "a proposal the guide or a frame already has: \(words)")
+    }
+
     @Test(arguments: Key.all)
     func `every word is the guide's or a frame's, or a proposal listed in views.md 16.1`(_ key: Key) throws {
         let doc = try #require(try Self.comments(of: key.file)[key.name], "\(key.name) has no comment")

@@ -3488,6 +3488,7 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 - With a connection open now: "Talking to Anthropic", with the timeline's words at 1× for the place, so a host Sight does not recognize, an address, this Mac and a place that is not kept read as they do there.
 - With none: its state, in the Agents list's words, without how long an idle agent was active today, which the row has no room for.
 - **An agent the list calls idle is idle here**, "Idle 22 min", whatever connection it keeps open: one that carries nothing is no talk. Only the list's own reading decides (`AgentGroup`).
+- **A length is said once.** Now has how long an agent has run beside its project ("acme-api · 50 min"), so its sentence there has the state alone: “Working.” Glance has the length nowhere else, and says "Working for 50 min".
 - A bot is always on. Now has that beside its name, so there its sentence is who it is talking to, or none.
 - **"Last checked Gmail at 03:10." (B1) is not built.** It would say what an agent did inside a service, which Sight does not see; the guide has no pattern for it; and on the sample day the bot has a connection open to Telegram.
 
@@ -3524,6 +3525,7 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 **Words proposed**, each on its key in `ActiveRunKey` and `AlsoOnlineKey` or put together of words the guide has, for the owner's batch:
 
 - Beside a name in Now: “acme-api · at least 50 min”, for a run Sight saw only after it began.
+- An agent's sentence in Now with no connection open: “Working.” and “Running.”, since its length is beside its name.
 - The rows that do not show: “5 more agents”, “1 more agent”, “3 more bots”, “1 more bot”, “5 more agents and 1 bot”, “1 more agent and 3 bots”; after "and", “1 bot”.
 - The places that do not show: “1 more service in Agents”, “At least 6 more services in Agents”, “2 more addresses in Agents”, “1 more address in Agents”, “11 more services and 2 addresses in Agents”, and “More in Agents” where how many cannot be said.
 - A session older than today: “Today: at least 9 services”, and “Today” over the places of an open row.

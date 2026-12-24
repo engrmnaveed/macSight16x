@@ -85,7 +85,7 @@ struct DemoGlanceWordsTests {
             "Working for 50 min", "Working for 1 h 15 min", "Always on · 19 days", "Idle 22 min",
         ])
         #expect(runs(in: .window, late: 600).rows.map { $0.line?.text } == [
-            "Working for 50 min.", "Working for 1 h 15 min.", nil,
+            "Working.", "Working.", nil,
         ])
     }
 

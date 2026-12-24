@@ -90,15 +90,30 @@ struct ActiveRunRowTests {
         }
     }
 
+    /// In the Now view the length stands beside the project, "acme-api · 50 min", so its sentence has the state alone.
+    /// It is the state there whether the length is known, is a part, or cannot be said.
+    @Test func `a length is said once`() throws {
+        let began = SampleTime.at(9, 12)
+        for start in [AgentRun.Start.began(began), .seenSince(began), .began(SampleTime.now)] {
+            for (activity, words) in [(AgentRun.Activity.working, "Working."), (.notCovered, "Running.")] {
+                let run = try Agents.run(Agents.observed("agent-a"), start: start, activity: activity)
+                #expect(try Self.line(run, in: .window) == words)
+                let glance = try #require(try Self.line(run))
+                let isSaid = glance.contains("50 min")
+                #expect(isSaid == (start != .began(SampleTime.now)), "in Glance nothing else says it")
+                let about = try #require(try Self.row(run, in: .window).about?.text)
+                #expect(about.contains("50 min") == isSaid)
+            }
+        }
+    }
+
     /// The list's own words, without how long an idle agent was active today, which Glance has no room for. An agent
     /// idle at 09:40 is not in the Now view.
     @Test func `an agent with none open says its state`() throws {
         let working = try AgentsGoldenTests.claudeCode()
         #expect(try Self.line(working) == "Working for 50 min")
-        #expect(try Self.line(working, in: .window) == "Working for 50 min.")
         let running = try Agents.run(Agents.observed("agent-a"), activity: .notCovered)
         #expect(try Self.line(running) == "Running for 50 min")
-        #expect(try Self.line(running, in: .window) == "Running for 50 min.")
         #expect(try Self.line(AgentsGoldenTests.codex()) == "Idle 22 min")
         let seenIdle = try Agents.run(
             Agents.observed("agent-a"),
@@ -180,7 +195,7 @@ struct ActiveRunRowTests {
         }
         #expect(try line(2) == "Talking to Anthropic")
         #expect(try line(3) == "Working for 50 min")
-        #expect(try line(3, in: .window) == "Working for 50 min.")
+        #expect(try line(3, in: .window) == "Working.")
     }
 
     // MARK: Beside the name
