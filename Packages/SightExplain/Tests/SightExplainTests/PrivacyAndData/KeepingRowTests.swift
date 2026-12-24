@@ -11,16 +11,27 @@ struct KeepingRowTests {
     @Test func `the rows, word for word`() {
         #expect(Self.rows.map(\.title) == ["30 days", "31 days", "1 year", "Never stored"])
         #expect(Self.rows.map(\.text) == [
-            "Each connection: which program, what it was connected to, and when. The folders agents worked in. When a "
-                + "program was first and last connected to a place, counted from the last time.",
-            "How many connections each program had, minute by minute, and what it was connected to.",
-            "How many connections each program had, hour by hour, with the service's name where Sight knows it and "
-                + "never an address. Agents' sessions. This Mac's vitals, by the hour after 31 days. When Sight was "
-                + "looking.",
+            "Each connection Sight saw: which program, what it was connected to, and when. The folders agents worked in. "
+                + "When Sight first and last saw that a program was connected to a place, counted from the last time.",
+            "How many of each program's connections Sight saw, minute by minute, and what the program was connected to.",
+            "How many of each program's connections Sight saw, hour by hour, and never an address. Agents' sessions. "
+                + "This Mac's vitals, by the hour after 31 days. When Sight was looking.",
             "What browsers are connected to, unless an agent opened them. Sight holds it in memory for up to 10 min after "
                 + "a connection ends.",
         ])
         #expect(Self.rows.map(\.id) == KeepingRow.Span.allCases)
+    }
+
+    /// This version looks at intervals, so a connection that was over before the next look is in no row. Each row that
+    /// has connections says that they are those Sight saw. None speaks of a service's name, which it does not know.
+    @Test func `the connections of a row are those that were seen`() {
+        let rows = Self.rows.filter { $0.id != .neverStored }
+        #expect(rows.count == 3)
+        for row in rows {
+            let first = row.text.prefix { $0 != ":" && $0 != "," && $0 != "." }
+            #expect(first.contains("connection") && first.hasSuffix("Sight saw"), "\(first)")
+            #expect(!row.text.contains("service"), "\(row.text)")
+        }
     }
 
     /// What a browser is connected to in an agent's session is kept with the agent, so no place on the page may say

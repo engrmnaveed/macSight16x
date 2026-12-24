@@ -4162,7 +4162,8 @@ E5 as release 1.0 has it, from the lead's rulings on M6-16's plan (24 December 2
 
 The words are in `SightExplain/PrivacyAndData`, and all but the footer, "Delete everything" and "What leaves this Mac" are proposals for the copy guide. `PrivacyAndDataRuleTests` reads every one of them at once.
 
-- **No sentence says that a program connected to a place, made a connection or reached a place.** Sight looks at which connections there are, and does not see who opened one. A program *had* connections, and *was connected* to a place.
+- **No sentence says that a program connected to a place, made a connection or reached a place.** Sight looks at which connections there are, and does not see who opened one. A program *was connected* to a place.
+- **No sentence says that the connections Sight kept are all there were.** 1.0 looks at intervals, and a connection that is over before the next look is never seen. So the rows speak of the connections *Sight saw*.
 - **"Deleted" is said once the rows are gone,** and as long as copies may be left in the files the line says that too. No sentence says that everything is gone: a backup, or the disk itself, may hold a copy that no program can reach.
 - **Nothing is said of what 1.0 does not have:** no control, recordings, export or answers about programs. They are not promised for later either.
 - **An app's name is observed text,** so whatever holds one is a `Sentence` (§12.2). A program that calls itself "macOS" is "a program named macOS" here too.
@@ -4173,15 +4174,16 @@ Four rows by time and not by kind (`KeepingRow`), since a row for each kind woul
 
 | Row | Says |
 |---|---|
-| 30 days | “Each connection: which program, what it was connected to, and when. The folders agents worked in. When a program was first and last connected to a place, counted from the last time.” |
-| 31 days | “How many connections each program had, minute by minute, and what it was connected to.” |
-| 1 year | “How many connections each program had, hour by hour, with the service's name where Sight knows it and never an address. Agents' sessions. This Mac's vitals, by the hour after 31 days. When Sight was looking.” |
+| 30 days | “Each connection Sight saw: which program, what it was connected to, and when. The folders agents worked in. When Sight first and last saw that a program was connected to a place, counted from the last time.” |
+| 31 days | “How many of each program's connections Sight saw, minute by minute, and what the program was connected to.” |
+| 1 year | “How many of each program's connections Sight saw, hour by hour, and never an address. Agents' sessions. This Mac's vitals, by the hour after 31 days. When Sight was looking.” |
 | Never stored | “What browsers are connected to, unless an agent opened them. Sight holds it in memory for up to 10 min after a connection ends.” |
 
 Under them: “Sight clears out what is past its time once a day, while it runs. If Sight is seldom open, things stay longer.”
 
 - **A new kind of record does not build before it has a place** (`KeptRecord.told`): in a row, in a row's sentence, or on the help page only. Two are only there: vitals by the minute, which are kept 48 hours, and where the program of a session is, which is kept 31 days.
 - **Every kind in a row has the row's time,** and a test fails when one gets another.
+- **The year's row names no service.** 1.0 knows no service by name (`../decisions.md` #176). When a version does, its hours keep that name, and the row says so then.
 - **What is never stored is said with its one exception.** A browser that an agent opens is part of the agent's session, and what it is connected to is kept as the agent's is (`../decisions.md` #98). The row says so, and so does the caption of the list of browsers (§20.4). "Up to" 10 minutes, since the oldest go first when there are too many, and all go when Sight quits.
 - 365 days is "1 year" (`SightFormatter.retention(_:)`). A time that was measured is never said in years.
 
