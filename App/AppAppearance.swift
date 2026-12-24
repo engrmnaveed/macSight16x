@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
-import Observation
 import SightPresentation
 import SightUI
 
@@ -11,21 +10,13 @@ import SightUI
 /// image and takes its color from the menu bar, whatever is set here (**Verify**).
 @MainActor
 final class AppAppearance {
-    private let settings: AppSettings
+    private let following: Following<AppearanceChoice>
 
     /// Follows the choice from now on, and gives it at once, before the first window is made.
     init(settings: AppSettings) {
-        self.settings = settings
-        follow()
-    }
-
-    private func follow() {
-        let choice = withObservationTracking {
-            settings.appearance
-        } onChange: { [weak self] in
-            Task { @MainActor [weak self] in self?.follow() }
+        following = Following { settings.appearance } take: { choice in
+            NSApplication.shared.appearance = Self.appearance(for: choice)
         }
-        NSApplication.shared.appearance = Self.appearance(for: choice)
     }
 
     /// The system's appearance for a choice; `nil` follows macOS.

@@ -18,7 +18,7 @@ struct WindowsShare {
 
     /// Makes them, at launch. Demo mode reads and writes no setting, and cannot reach the login items.
     init(isDemo: Bool) {
-        settings = AppSettings(storage: isDemo ? nil : UserDefaults.standard)
+        settings = AppSettings(storage: isDemo ? nil : UserDefaults.standard, meterRows: MeterSources.rows)
         loginItem = LoginItemModel(service: isDemo ? nil : LoginItem())
         loginItem.onAnnounce = { Announcement.post($0) }
         windows = .ofTheApp()

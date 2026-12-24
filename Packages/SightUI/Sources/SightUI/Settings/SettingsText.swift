@@ -14,6 +14,11 @@ enum SettingsText {
         bundle: .module,
         comment: "Settings tab: opening at login, the appearance, and what the app is."
     )
+    static let menuBar = String(
+        localized: "Menu bar",
+        bundle: .module,
+        comment: "Settings tab: the app's meter in the menu bar."
+    )
 
     // MARK: Appearance (E1)
 

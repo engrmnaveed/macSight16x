@@ -8,7 +8,7 @@ import Testing
 /// How the app joins Settings to macOS, read from its sources (docs/engineering/views.md §17.4). No package has the
 /// app's windows or its way to the login items, and no test may add a login item to the Mac it runs on. So these tests
 /// hold what has one place, what demo mode is not given, and what is never saved. They do not show that macOS does as
-/// it is told: a person does (views.md §17.7).
+/// it is told: a person does (views.md §17.8).
 struct SettingsWindowSourceTests {
     /// Every Swift file of the app, by its name, with its lines of code.
     private static func sources() throws -> [(file: String, code: [String])] {
@@ -61,7 +61,7 @@ struct SettingsWindowSourceTests {
         ], in: "AppDelegate.swift"))
         #expect(try Self.holds([
             "init(isDemo: Bool) {",
-            "settings = AppSettings(storage: isDemo ? nil : UserDefaults.standard)",
+            "settings = AppSettings(storage: isDemo ? nil : UserDefaults.standard, meterRows: MeterSources.rows)",
             "loginItem = LoginItemModel(service: isDemo ? nil : LoginItem())",
             "loginItem.onAnnounce = { Announcement.post($0) }",
             "windows = .ofTheApp()",
@@ -131,15 +131,32 @@ struct SettingsWindowSourceTests {
         ], in: "GeneralSettings.swift"))
     }
 
+    /// `Following` takes the choice as it stands and again each time it changes (`FollowingTests`).
     @Test func `every choice of an appearance is taken, not the first alone`() throws {
+        #expect(try Self.holds(["private let following: Following<AppearanceChoice>"], in: "AppAppearance.swift"))
         #expect(try Self.holds([
-            "let choice = withObservationTracking {",
-            "settings.appearance",
-            "} onChange: { [weak self] in",
-            "Task { @MainActor [weak self] in self?.follow() }",
-            "}",
+            "following = Following { settings.appearance } take: { choice in",
             "NSApplication.shared.appearance = Self.appearance(for: choice)",
+            "}",
         ], in: "AppAppearance.swift"))
+    }
+
+    // MARK: The meter
+
+    /// The meter in the menu bar follows the same choices the tab shows, from the start: they are made once in the app,
+    /// and no other way to give the meter its rows is public (`MeterPresenter`, `MeterFeed`).
+    @Test func `the meter and the Menu bar tab have one set of choices`() throws {
+        for made in ["WindowsShare(", "AppSettings("] {
+            #expect(try Self.sources().flatMap(\.code).count { $0.contains(made) } == 1, "\(made)")
+        }
+        #expect(try Self.holds(["feed.start(following: shared.settings)"], in: "AppDelegate.swift"))
+        #expect(try Self.holds([
+            "case .menuBar:", "Self.item(showing: MenuBarSettings(settings: shared.settings))",
+        ], in: "SettingsWindowController.swift"))
+        #expect(try Self.holds([
+            "@Bindable var settings: AppSettings", "var body: some View {",
+            "MenuBarSettingsView(meter: $settings.meter, pace: $settings.meterPace)", "}",
+        ], in: "MenuBarSettings.swift"))
     }
 
     // MARK: The ways in
@@ -175,6 +192,17 @@ struct SettingsWindowSourceTests {
 
     // MARK: The window
 
+    /// Without it the window keeps the size of the tab it opened with.
+    @Test func `the window takes the size of the tab that is open`() throws {
+        #expect(try Self.holds([
+            "private static func item(showing content: some View) -> NSTabViewItem {",
+            "let hosting = NSHostingController(rootView: content)",
+            "hosting.sizingOptions = .preferredContentSize",
+            "return NSTabViewItem(viewController: hosting)",
+            "}",
+        ], in: "SettingsWindowController.swift"))
+    }
+
     /// Every titled window of Sight's is of the one kind that macOS never brings back by itself.
     @Test func `no window of Sight's is restored`() throws {
         #expect(try Self.holds(["isRestorable = false"], in: "SightWindow.swift"))
@@ -207,7 +235,9 @@ struct SettingsWindowSourceTests {
     /// Nothing of the Settings window is kept, so nothing of it can come back after an uninstall.
     @Test(arguments: ["UserDefaults", "AutosaveName", "saveFrame", "setFrameUsingName", "AppStorage", "SceneStorage"])
     func `the Settings window saves nothing`(text: String) throws {
-        for file in ["SettingsWindowController.swift", "GeneralSettings.swift", "SightWindow.swift"] {
+        for file in [
+            "SettingsWindowController.swift", "GeneralSettings.swift", "MenuBarSettings.swift", "SightWindow.swift",
+        ] {
             #expect(try !HoldWindowSourceTests.code(file).contains { $0.contains(text) }, "\(file)")
         }
     }
