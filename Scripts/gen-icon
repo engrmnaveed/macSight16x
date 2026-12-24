@@ -1,0 +1,15 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# Draws the app's icon, App/AppIcon.icon, from docs/design/design-system/tokens.json.
+# The work is done by gen-icon.swift, which says what it writes and how.
+#
+#   Scripts/gen-icon                 write the icon's files
+#   Scripts/gen-icon --check         exit 1 if they are not what this draws; write nothing
+#   Scripts/gen-icon --tokens FILE   read FILE (a path from the repository root) instead
+#
+# Needs Xcode. If it is not the selected developer directory, run with
+# DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer.
+
+cd "$(dirname "$0")/.." || exit 1
+exec swift Scripts/gen-icon.swift "$@"
