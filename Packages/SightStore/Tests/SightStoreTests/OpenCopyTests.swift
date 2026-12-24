@@ -131,6 +131,55 @@ struct OpenCopyTests {
         #expect(throws: StoreError.cannotOpen) { try OpenCopy(beside: database) }
     }
 
+    // MARK: - A file that is deleted
+
+    /// An uninstall deletes the file and ends. The locks of a file that has no name any more say nothing to the next
+    /// copy, which would make a new file and record as well.
+    @Test func `a copy that opened the file just before it was deleted takes the new one`() throws {
+        let file = OpenCopy.file(beside: database)
+        var first: OpenCopy? = try OpenCopy(beside: database)
+        #expect(first?.mayRecord == true)
+        var openings = 0
+        let second = try OpenCopy(beside: database) {
+            openings += 1
+            guard openings == 1 else { return }
+            try? FileManager.default.removeItem(at: file)
+            first = nil
+        }
+        #expect(openings == 2)
+        #expect(second.mayRecord)
+        let third = try OpenCopy(beside: database)
+        #expect(!third.mayRecord)
+        #expect(second.isAnotherOpen)
+        #expect(third.isAnotherOpen)
+    }
+
+    @Test func `where another copy made the new file first, that one records`() throws {
+        let file = OpenCopy.file(beside: database)
+        var other: OpenCopy?
+        let copy = try OpenCopy(beside: database) { [database] in
+            guard other == nil else { return }
+            try? FileManager.default.removeItem(at: file)
+            other = try? OpenCopy(beside: database)
+        }
+        #expect(other?.mayRecord == true)
+        #expect(!copy.mayRecord)
+        #expect(copy.isAnotherOpen)
+    }
+
+    /// It is then not known whether another copy records.
+    @Test func `where the file is deleted every time it throws`() throws {
+        let file = OpenCopy.file(beside: database)
+        var openings = 0
+        #expect(throws: StoreError.cannotOpen) {
+            try OpenCopy(beside: database) {
+                openings += 1
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
+        #expect(openings == OpenCopy.tries)
+    }
+
     // MARK: - A lock that fails
 
     /// Makes a pipe with a name. It opens as a file does, and the system locks no part of it.

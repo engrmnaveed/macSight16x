@@ -20,6 +20,9 @@ public final class OpenCopy: Sendable {
         case open = 1
     }
 
+    /// How often the file is opened at the most, where it is deleted each time before it has its locks.
+    static let tries = 5
+
     /// Whether this copy may open the database and record.
     public let mayRecord: Bool
 
@@ -29,23 +32,23 @@ public final class OpenCopy: Sendable {
     /// Says that this copy is open over the database at a file URL, making the folder if needed, and tries for the
     /// place of the one that records.
     ///
-    /// It throws `cannotOpen` where the file cannot be made, opened or locked. Then it is not known whether another
-    /// copy records, so this one does not.
-    public init(beside database: URL) throws(StoreError) {
+    /// It throws `cannotOpen` where the file cannot be made, opened or locked, or is deleted each time it tries. Then
+    /// it is not known whether another copy records, so this one does not.
+    public convenience init(beside database: URL) throws(StoreError) {
+        try self.init(beside: database) {}
+    }
+
+    /// The same. A test says what happens each time between the opening of the file and its locks.
+    init(beside database: URL, onceOpened: () -> Void) throws(StoreError) {
         let file = Self.file(beside: database)
-        let path = file.path(percentEncoded: false)
-        try SightDatabase.createIfMissing(path: path, folder: file.deletingLastPathComponent())
-        // A program that this copy starts does not get the file, or the locks would stay for as long as that runs.
-        let descriptor = Darwin.open(path, O_RDWR | O_CLOEXEC | O_NOFOLLOW)
-        guard descriptor >= 0 else { throw .cannotOpen }
-        do {
-            guard try Self.lock(.open, of: descriptor, as: F_RDLCK) else { throw StoreError.cannotOpen }
-            mayRecord = try Self.lock(.recorder, of: descriptor, as: F_WRLCK)
-        } catch {
-            Darwin.close(descriptor)
-            throw .cannotOpen
+        for _ in 0 ..< Self.tries {
+            if let taken = try Self.take(file, onceOpened: onceOpened) {
+                descriptor = taken.descriptor
+                mayRecord = taken.mayRecord
+                return
+            }
         }
-        self.descriptor = descriptor
+        throw .cannotOpen
     }
 
     deinit {
@@ -63,6 +66,44 @@ public final class OpenCopy: Sendable {
     /// The file whose locks say which copies are open over a database. It holds nothing.
     public static func file(beside database: URL) -> URL {
         database.deletingPathExtension().appendingPathExtension("lock")
+    }
+
+    /// Opens the file, makes it if it is not there, and takes its locks. It gives `nil` if the file was deleted
+    /// meanwhile, as an uninstall does.
+    private static func take(
+        _ file: URL,
+        onceOpened: () -> Void
+    ) throws(StoreError) -> (descriptor: Int32, mayRecord: Bool)? {
+        let path = file.path(percentEncoded: false)
+        try SightDatabase.createIfMissing(path: path, folder: file.deletingLastPathComponent())
+        // A program that this copy starts does not get the file, or the locks would stay for as long as that runs.
+        let descriptor = Darwin.open(path, O_RDWR | O_CLOEXEC | O_NOFOLLOW)
+        guard descriptor >= 0 else {
+            guard errno == ENOENT else { throw .cannotOpen }
+            return nil
+        }
+        onceOpened()
+        do {
+            guard try lock(.open, of: descriptor, as: F_RDLCK) else { throw StoreError.cannotOpen }
+            let mayRecord = try lock(.recorder, of: descriptor, as: F_WRLCK)
+            // The locks of a file that is not at its path any more keep no other copy from recording.
+            guard isFile(descriptor, at: path) else {
+                Darwin.close(descriptor)
+                return nil
+            }
+            return (descriptor, mayRecord)
+        } catch {
+            Darwin.close(descriptor)
+            throw .cannotOpen
+        }
+    }
+
+    /// Whether the open file is the one that stands at a path now.
+    private static func isFile(_ descriptor: Int32, at path: String) -> Bool {
+        var opened = stat()
+        var standing = stat()
+        guard fstat(descriptor, &opened) == 0, lstat(path, &standing) == 0 else { return false }
+        return opened.st_dev == standing.st_dev && opened.st_ino == standing.st_ino
     }
 
     /// Takes a lock if no other copy has one in its way, and says whether it did.
