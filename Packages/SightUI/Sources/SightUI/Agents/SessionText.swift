@@ -174,12 +174,23 @@ enum SessionText {
             )
     }
 
-    /// Said when a bar other than the tallest stands for a lower bound. Proposed.
-    static let lowerBounds = String(
-        localized: "Some amounts are at least what is drawn.",
-        bundle: .module,
-        comment: "Under a session's timeline, when some of the data behind some bars was not counted."
-    )
+    /// Said when a bar other than the tallest stands for a lower bound, of what the lane's bars are. Proposed.
+    static func lowerBounds(of measure: AgentSessionTimeline.Measure) -> String {
+        switch measure {
+        case .data:
+            String(
+                localized: "Some amounts are at least what is drawn.",
+                bundle: .module,
+                comment: "Under a session's timeline, when some of the data behind some bars was not counted."
+            )
+        case .connections:
+            String(
+                localized: "Some counts are at least what is drawn.",
+                bundle: .module,
+                comment: "Under a session's timeline of connections, when some behind some bars may have been missed."
+            )
+        }
+    }
 
     /// Said when a count or an amount is not known. Proposed.
     static let unknown = String(

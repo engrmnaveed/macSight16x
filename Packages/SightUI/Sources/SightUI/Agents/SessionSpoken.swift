@@ -161,8 +161,8 @@ enum SessionSpoken {
             }
             sentences.append(words)
         }
-        if layout.network.hasLowerBounds {
-            sentences.append(SessionText.lowerBounds)
+        if layout.network.hasLowerBounds, case let .seen(_, measure, _, _) = timeline.network {
+            sentences.append(SessionText.lowerBounds(of: measure))
         }
         if layout.hasUnknown {
             sentences.append(SessionText.unknown)
