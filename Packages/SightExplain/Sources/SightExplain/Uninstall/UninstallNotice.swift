@@ -73,7 +73,7 @@ public struct UninstallNotice: Sendable, Hashable {
             self.init(title: Words.notYet, lines: [Words.updateUnderWay], buttons: [.ok])
         case .anotherCopyOpen:
             self.init(title: Words.notYet, lines: [Words.anotherCopyOpen], buttons: [.ok])
-        case .earlierDeletionUnfinished, .recordNotOpen, .recordIsLinked:
+        case .earlierDeletionUnfinished, .recordNotOpen, .linkedRecordNotOpen, .recordIsLinked:
             self.init(title: Words.nothingRemoved, lines: Self.recordReason(ending), buttons: [.ok])
         case .loginItemStillOn:
             self.init(
@@ -156,6 +156,8 @@ public struct UninstallNotice: Sendable, Hashable {
         switch ending {
         case .earlierDeletionUnfinished: [Words.earlierDeletionUnfinished]
         case .recordNotOpen: [Words.recordNotOpen]
+        case .linkedRecordNotOpen(.folder): [Words.linkedFolderNotOpen]
+        case .linkedRecordNotOpen(.file): [Words.linkedFileNotOpen]
         case .recordIsLinked(.folder): [Words.folderIsLinked]
         case .recordIsLinked(.file): [Words.fileIsLinked]
         default: []
@@ -231,6 +233,26 @@ private enum Words {
         """,
         comment: "Why an uninstall that keeps the data stopped: the app's database did not open."
     )
+    static let linkedFolderNotOpen = String(
+        localized: """
+        Sight's data folder is a link to another place, and Sight can't open what is there. If it is on another disk, \
+        connect it, open Sight again and try once more.
+        """,
+        comment: """
+        Why an uninstall that keeps the data stopped: the app's data folder is a symbolic link, and the database there \
+        did not open.
+        """
+    )
+    static let linkedFileNotOpen = String(
+        localized: """
+        A file in Sight's data folder is a link to another place, and Sight can't open what is there. If it is on \
+        another disk, connect it, open Sight again and try once more.
+        """,
+        comment: """
+        Why an uninstall that keeps the data stopped: a file of the app's database is a symbolic link, and the \
+        database did not open.
+        """
+    )
     static let folderIsLinked = String(
         localized: """
         Sight's data folder is a link to another place, and Sight doesn't delete through a link. Uninstall and keep \
@@ -304,7 +326,7 @@ private enum Words {
         What it recorded for this account is deleted. Its folder stays, because it holds files that Sight didn't \
         make. Finder may hide them.
         """,
-        comment: "Last window after an uninstall: the app's data folder holds files of others, perhaps only hidden ones."
+        comment: "Last window after an uninstall: the app's data folder holds others' files, perhaps only hidden ones."
     )
     static let recordKept = String(
         localized: "What it recorded is still in your Library folder.",

@@ -28,7 +28,8 @@ struct UninstallNoticeTests {
 
     static let stopped: [UninstallEnding] = [
         .updateUnderWay, .anotherCopyOpen, .earlierDeletionUnfinished, .recordNotOpen, .loginItemStillOn,
-    ] + UninstallRecordLink.allCases.map { .recordIsLinked($0) } + [false, true].flatMap { [
+        .linkedRecordNotOpen(.folder), .linkedRecordNotOpen(.file), .recordIsLinked(.folder), .recordIsLinked(.file),
+    ] + [false, true].flatMap { [
         .didNotStop(loginItemLeftOff: $0), .deletionStillOwed(loginItemLeftOff: $0),
         .anotherCopyOpened(loginItemLeftOff: $0), .recordLeft(loginItemLeftOff: $0),
     ] }
@@ -68,6 +69,16 @@ struct UninstallNoticeTests {
                 + "it. Quit Sight, open it again and try once more, or delete the data too."
         ),
         Refusal(
+            ending: .linkedRecordNotOpen(.folder),
+            line: "Sight's data folder is a link to another place, and Sight can't open what is there. If it is on "
+                + "another disk, connect it, open Sight again and try once more."
+        ),
+        Refusal(
+            ending: .linkedRecordNotOpen(.file),
+            line: "A file in Sight's data folder is a link to another place, and Sight can't open what is there. If it "
+                + "is on another disk, connect it, open Sight again and try once more."
+        ),
+        Refusal(
             ending: .recordIsLinked(.folder),
             line: "Sight's data folder is a link to another place, and Sight doesn't delete through a link. Uninstall "
                 + "and keep the data, then delete it yourself where the link leads."
@@ -93,6 +104,16 @@ struct UninstallNoticeTests {
         #expect(notice.buttons.map(\.action) == refusal.buttons)
         #expect(notice.paths.isEmpty)
         #expect(notice.caption == nil)
+    }
+
+    /// Through a link Sight deletes nothing, and says to keep the data. So where that fails too, nothing sends the
+    /// person back to deleting it.
+    @Test(arguments: UninstallRecordLink.allCases)
+    func `of a record behind a link no notice sends the person round in a circle`(link: UninstallRecordLink) {
+        let whenDeleting = Self.words(UninstallNotice(.recordIsLinked(link)))
+        let whenKeeping = Self.words(UninstallNotice(.linkedRecordNotOpen(link)))
+        #expect(whenDeleting.contains("Uninstall and keep the data"))
+        #expect(!whenKeeping.localizedCaseInsensitiveContains("delete"))
     }
 
     @Test(arguments: [

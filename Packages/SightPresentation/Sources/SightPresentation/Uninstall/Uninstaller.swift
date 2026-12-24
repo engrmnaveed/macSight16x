@@ -21,7 +21,8 @@ import SightExplain
 /// here: the store is closed by then, and a rebuild can take minutes with no window left to say so.
 ///
 /// **A record behind a link** is not deleted: Sight can't know what else is where the link leads. It is looked for as
-/// soon as the person has chosen to delete, before anything is touched, and once more before Sight begins to go.
+/// soon as the person has chosen to delete, before anything is touched, and once more before Sight begins to go. Where
+/// they chose to keep it, a link matters only if the record did not open: then the disk that it leads to may be away.
 ///
 /// **A second copy of Sight** would go on writing, so it is looked for again right before Sight begins to go, and once
 /// more after the stop, right before the first thing is removed. The limit: a copy that is opened after that last look
@@ -188,7 +189,7 @@ public final class Uninstaller {
         guard !Task.isCancelled else { return .cancelled }
         switch isOwed {
         case .known(false): return nil
-        case .unknown: return .stopped(.recordNotOpen)
+        case .unknown: return .stopped(parts.recordLink().map(UninstallEnding.linkedRecordNotOpen) ?? .recordNotOpen)
         case .known(true): break
         }
         state = .preparing(.finishingEarlierDeletion)

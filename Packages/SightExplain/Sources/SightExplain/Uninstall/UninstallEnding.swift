@@ -2,7 +2,7 @@
 
 /// How an uninstall ended, or why it did not start (M6-03): what `UninstallNotice` words.
 ///
-/// The first six leave Sight running and nothing removed. After the others Sight has stopped and only quits.
+/// The first seven leave Sight running and nothing removed. After the others Sight has stopped and only quits.
 public enum UninstallEnding: Sendable, Hashable {
     /// An update is at a point where it can't be cancelled.
     case updateUnderWay
@@ -13,6 +13,9 @@ public enum UninstallEnding: Sendable, Hashable {
     /// The data was to be kept, and Sight could not open it, so it can't tell whether something the person deleted
     /// earlier is still in it.
     case recordNotOpen
+    /// The same, where the data lies behind a link: the disk that it leads to may be away. It has its own words, since
+    /// those for `recordNotOpen` say to delete the data instead, which Sight does not do through a link.
+    case linkedRecordNotOpen(UninstallRecordLink)
     /// The data was to be deleted, and it lies behind a link, through which Sight deletes nothing.
     case recordIsLinked(UninstallRecordLink)
     /// Opening at login could not be turned off.
@@ -54,8 +57,8 @@ public enum UninstallEnding: Sendable, Hashable {
     /// Whether Sight has stopped, so that all it can still do is quit.
     public var hasStopped: Bool {
         switch self {
-        case .updateUnderWay, .anotherCopyOpen, .earlierDeletionUnfinished, .recordNotOpen, .recordIsLinked,
-             .loginItemStillOn: false
+        case .updateUnderWay, .anotherCopyOpen, .earlierDeletionUnfinished, .recordNotOpen, .linkedRecordNotOpen,
+             .recordIsLinked, .loginItemStillOn: false
         case .didNotStop, .deletionStillOwed, .anotherCopyOpened, .recordLeft, .finished: true
         }
     }
