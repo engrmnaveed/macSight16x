@@ -151,8 +151,11 @@ extension StoreSQL {
 
     // MARK: - First sightings, once what moved has passed an earlier run
 
-    /// Whether a run that did not move began in a stretch that what moved went through.
-    static let runPassed = "SELECT EXISTS (SELECT 1 FROM flow_run WHERE started >= :low AND started < :high)"
+    /// Whether a run from before this start, so up to `:before`, began in the stretch that what moved went through or
+    /// came to stand in.
+    static let runPassed = """
+    SELECT EXISTS (SELECT 1 FROM flow_run WHERE id <= :before AND started >= :low AND started < :high)
+    """
 
     /// Of what the connections that moved name, now between `:from` and `:through`: when it was first seen, as the
     /// connections still stored tell it, where that is earlier than what is said.
@@ -169,11 +172,15 @@ extension StoreSQL {
     WHERE id IN (SELECT destination FROM flow WHERE first_seen BETWEEN :from AND :through)
     """
 
+    /// An agent is heard of from the session feed too, whether it connects or not. So this goes by the sessions as
+    /// well, after them, and is for every actor whose first sighting is one of what moved.
     static let actorsFirst = """
     UPDATE actor SET first_seen = min(first_seen,
-      (SELECT min(flow.first_seen) FROM flow WHERE flow.actor = actor.id),
-      ifnull((SELECT min(contact.first_seen) FROM contact WHERE contact.actor = actor.id), first_seen))
+      ifnull((SELECT min(flow.first_seen) FROM flow WHERE flow.actor = actor.id), first_seen),
+      ifnull((SELECT min(contact.first_seen) FROM contact WHERE contact.actor = actor.id), first_seen),
+      ifnull((SELECT min(session.first_seen) FROM session WHERE session.actor = actor.id), first_seen))
     WHERE id IN (SELECT actor FROM flow WHERE first_seen BETWEEN :from AND :through)
+      OR first_seen BETWEEN :from AND :through
     """
 
     static let processesFirst = """
@@ -182,11 +189,13 @@ extension StoreSQL {
     WHERE id IN (SELECT process FROM flow WHERE first_seen BETWEEN :from AND :through)
     """
 
-    /// A session seen before what was called its start did not start then.
+    /// Those too that were only heard of from the session feed. A session seen before what was called its start did not
+    /// start then.
     static let sessionsFirst = """
     UPDATE session SET first_seen = earliest.time, first_seen_is_start = 0
     FROM (SELECT session AS id, min(first_seen) AS time FROM flow WHERE session IN
-        (SELECT session FROM flow WHERE first_seen BETWEEN :from AND :through) GROUP BY session) AS earliest
+        (SELECT session FROM flow WHERE first_seen BETWEEN :from AND :through
+          UNION SELECT id FROM session WHERE first_seen BETWEEN :from AND :through) GROUP BY session) AS earliest
     WHERE session.id = earliest.id AND earliest.time < session.first_seen
     """
 

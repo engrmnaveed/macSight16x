@@ -106,7 +106,9 @@ struct StoreTimeCorrection {
         for move in seconds < 0 ? moves : moves.reversed() {
             try move.run(connection)
         }
-        try start.keepFirstSightings(connection)
+        for move in moves {
+            try move.keepFirstSightings(before: runsBefore, connection)
+        }
         return others.map(\.landed).filter { $0.moved < 0 }
     }
 }
