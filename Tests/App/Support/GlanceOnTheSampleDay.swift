@@ -50,6 +50,29 @@ final class GlanceOnTheSampleDay {
         controller.feed
     }
 
+    /// Where Glance stands, in short. A test compares this and not what is in the feed: a comparison that fails prints
+    /// what it compared, and the feed holds the whole sample day.
+    enum Standing: Equatable {
+        case closed
+        case open(GlanceFeed.Route)
+        /// Open with nothing to show, or closed with something left in the feed.
+        case between
+    }
+
+    /// Where Glance stands now.
+    var standing: Standing {
+        switch (feed.isOpen, feed.content != nil) {
+        case (true, true): .open(feed.route)
+        case (false, false): .closed
+        default: .between
+        }
+    }
+
+    /// Whether its panel was made.
+    var hasPanel: Bool {
+        controller.shown != nil
+    }
+
     /// Glance's panel, once it was opened.
     var panel: GlancePanel {
         get throws {
@@ -68,7 +91,8 @@ final class GlanceOnTheSampleDay {
     func open() async throws {
         item.onPrimaryClick?()
         await settle()
-        try #require(feed.route == .strip && feed.content != nil && controller.shown != nil)
+        try #require(standing == .open(.strip))
+        try #require(hasPanel == true)
     }
 
     /// Presses a tile of the strip: its dropdown then stands in the strip's place.
@@ -76,7 +100,7 @@ final class GlanceOnTheSampleDay {
         let kind = try #require(DropdownKind(tile: tile))
         try actions.onSelectTile(tile)
         await settle()
-        try #require(feed.route == .dropdown(kind) && feed.content != nil)
+        try #require(standing == .open(.dropdown(kind)))
     }
 
     /// Returns once the last opening or change of route asked for has been done.
@@ -84,8 +108,17 @@ final class GlanceOnTheSampleDay {
         await controller.latest?.value
     }
 
-    /// Presses Escape in the panel, a new press each time.
-    func pressEscape() throws {
+    /// The two ways Escape arrives.
+    enum Escape: CaseIterable {
+        /// The key, pressed while the panel has the keyboard.
+        case key
+        /// An assistive app asks the panel to cancel, with no key behind it.
+        case cancel
+    }
+
+    /// Gives the panel Escape, a new press each time.
+    func escape(by way: Escape) throws {
+        guard way == .key else { return try panel.cancelOperation(nil) }
         escapes += 1
         let event = try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: escapes, windowNumber: 0, context: nil,
@@ -95,6 +128,32 @@ final class GlanceOnTheSampleDay {
     }
 
     private var escapes: TimeInterval = 0
+
+    /// Something that closes Glance from the strip and from a dropdown alike.
+    enum Closing: CaseIterable {
+        case lostKey, menu, space, displays, meterHidden
+    }
+
+    /// Lets one of those happen, as the app or macOS reports it. Glance has to have been open once: the panel is made
+    /// then.
+    func happens(_ closing: Closing) throws {
+        switch closing {
+        case .lostKey:
+            try panel.resignKey()
+        case .menu:
+            item.onMenuOpening?()
+        case .space:
+            NSWorkspace.shared.notificationCenter.post(
+                name: NSWorkspace.activeSpaceDidChangeNotification, object: nil
+            )
+        case .displays:
+            NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        case .meterHidden:
+            var visibility = MeterVisibility()
+            visibility.screensAreAwake = false
+            controller.meterVisibilityChanged(visibility)
+        }
+    }
 }
 
 /// An item that is in no menu bar: it hears what the app's own would hear and has no place on the screen.
@@ -104,13 +163,15 @@ final class ItemInNoBar: MenuBarItem, MeterDisplay {
     var onMenuOpening: (() -> Void)?
     /// What it was told of standing pressed, in order.
     private(set) var highlights: [Bool] = []
+    /// The window it says is its own, if a test gives it one.
+    var window: NSWindow?
 
     var buttonFrameOnScreen: CGRect? {
         nil
     }
 
-    func isItemWindow(_: NSWindow) -> Bool {
-        false
+    func isItemWindow(_ window: NSWindow) -> Bool {
+        window === self.window
     }
 
     func setHighlighted(_ isHighlighted: Bool) {

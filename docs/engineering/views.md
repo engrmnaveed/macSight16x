@@ -161,11 +161,20 @@ What joins the parts lives in `App/`: Glance's controller and its panel, the win
 - **Run them by that script,** not by an `xcodebuild` command of your own. When a test fails, `xcodebuild` collects diagnostics of the whole Mac unless it is told not to, a copy of the system log among them, and that names programs that ran there. The script tells it not to (`-collect-test-diagnostics never`), and `Scripts/test-check-app-tests` holds it to that. What Xcode collects when it runs them from its own window has not been looked at.
 - **No host app.** The usual test bundle of an app runs inside the app, which is started for it. Here that would put a second Sight in the menu bar of whoever runs the tests, with its samplers reading that Mac. So this bundle has none: it compiles the files of `App/` beside the tests, and `xctest` runs it.
 - **What it leaves out** is named in `project.yml`: the entry point and the app's delegate, which start everything, the file that opens the person's own database, and the one that makes the updater (§19). So what the delegate joins is not tested here.
-- **What it may import** is what the app may, but for `SightSamplingLive`, the live readers of processes and connections (`architecture.md` §3).
+- **What it may import** is what the app may, but for two modules: `SightSamplingLive`, the live readers of processes and connections, and `SightUpdates`, which asks the network (`architecture.md` §3). One reader of every process is within its reach all the same: `VitalsWiring.liveProcesses()`, which `VitalsWiring.init` takes when it is given no other. So a test here always hands in its own, as `GlanceOnTheSampleDay` does.
 - **What it can run:** all that asks for no place on the screen. Glance takes its menu bar item as a `MenuBarItem`; the tests' own is in no menu bar and says that it has no place, so the panel is made, its route and Escape work, and it is never shown.
 - **What it cannot show:** a real menu bar item, a panel in front, where it stands, which window is key, a click that reaches a control, VoiceOver. Those stay with a person.
 
-`GlanceControllerTests` is the first suite: a click on the item, each tile, the back button, Escape, both footers, and each of the five things that close Glance, on the strip and from a dropdown. It fails when a join in `GlanceController` is taken out or crossed. Ten were tried: the way back, a tile that leads to another's dropdown, Escape, a lost key read the wrong way round, a footer that opens the window before Glance has closed, an opening that no longer asks whether it is still wanted, the meter's visibility turned round, and no word of the menu, of the Space or of the displays. `HoldWindowSourceTests` still reads the hold prompt's code as text (§12.14): most of what it holds is what that code must never spell, which running it would not show.
+`GlanceControllerTests` is the first suite: a click on the item, each tile, the back button, both ways Escape arrives, both footers, and each of the five things that close Glance, on the strip, from a dropdown and while it is closed. These breaks of `GlanceController` and its panel were tried, and each failed a test case of its own:
+
+- the way back taken out, a tile that leads to another's dropdown, and Escape taken out, the key's and an assistive app's;
+- a lost key read the wrong way round, and a panel that does not know the item's window;
+- a footer that opens the window before Glance has closed;
+- an opening that no longer asks whether it is still wanted;
+- no word of the menu, of the Space or of the displays, and the meter's visibility turned round;
+- each of those four taken for a click on the item, which would open a closed Glance.
+
+`HoldWindowSourceTests` still reads the hold prompt's code as text (§12.14). Most of what it holds is joins, twenty blocks of lines, and one of its tests holds what that code must never spell. Nothing here asks for any of it yet. Some of it could be asked here with nothing shown: that the prompt's window can be neither the key nor the main one, its properties, its role in the accessibility tree, and the level Glance takes under it.
 
 ## 6. Where the build departs from the frames
 
