@@ -205,31 +205,32 @@ enum SessionText {
             )
     }
 
-    /// The most connections in one slice, and when, where nothing says how much data moved. Proposed, four strings: one
-    /// connection or several, each as it is or as the least there were.
-    static func busiest(_ count: String, isOne: Bool, at time: String, isAtLeast: Bool) -> String {
+    /// The most connections seen in one slice, and when, where nothing says how much data moved: what Sight saw, and
+    /// never how busy the session was. Proposed, four strings: one connection or several, each as it is or as the least
+    /// there were.
+    static func mostSeen(_ count: String, isOne: Bool, at time: String, isAtLeast: Bool) -> String {
         switch (isOne, isAtLeast) {
         case (true, false):
             String(
-                localized: "Busiest: \(count) connection, at \(time)",
+                localized: "Most seen: \(count) connection, at \(time)",
                 bundle: .module,
                 comment: "VoiceOver, a timeline's Network lane where data isn't counted: the number 1, then a time."
             )
         case (false, false):
             String(
-                localized: "Busiest: \(count) connections, at \(time)",
+                localized: "Most seen: \(count) connections, at \(time)",
                 bundle: .module,
                 comment: "VoiceOver, a timeline's Network lane where data isn't counted: a count, then a clock time."
             )
         case (true, true):
             String(
-                localized: "Busiest: at least \(count) connection, at \(time)",
+                localized: "Most seen: at least \(count) connection, at \(time)",
                 bundle: .module,
                 comment: "VoiceOver, a timeline's Network lane, not all seen: the number 1, then a clock time."
             )
         case (false, true):
             String(
-                localized: "Busiest: at least \(count) connections, at \(time)",
+                localized: "Most seen: at least \(count) connections, at \(time)",
                 bundle: .module,
                 comment: "VoiceOver, a timeline's Network lane, not all seen: a count, then a clock time."
             )
@@ -256,10 +257,22 @@ enum SessionText {
 
     // MARK: The ledger (B7)
 
-    /// The ledger's title, and its card's name (B7).
-    static let talkedTo = String(
-        localized: "Talked to",
-        bundle: .module,
-        comment: "Title of the list of services and addresses a session talked to (B7)."
-    )
+    /// The ledger's title, and its card's name: B7's, or on a day whose sources only see that a connection is open one
+    /// that says no more than that. The second is proposed.
+    static func title(_ title: AgentSessionLedger.Title) -> String {
+        switch title {
+        case .talkedTo:
+            String(
+                localized: "Talked to",
+                bundle: .module,
+                comment: "Title of the list of services and addresses a session talked to (B7)."
+            )
+        case .connectedTo:
+            String(
+                localized: "Connected to",
+                bundle: .module,
+                comment: "Title of the list of addresses a session connected to, where Sight sees no data move."
+            )
+        }
+    }
 }

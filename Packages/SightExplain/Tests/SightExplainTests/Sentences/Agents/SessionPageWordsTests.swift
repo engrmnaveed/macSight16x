@@ -116,7 +116,7 @@ struct SessionPageWordsTests {
         let day = try Sessions.day([Sessions.service("GitHub")])
         let other = try Actors.agent(LedgerWords.agent, session: SessionID())
         #expect(throws: InputRefusal.ledgerOfAnotherSubject) {
-            try SessionSummary(day, of: other, commands: Figure(exactly: 0))
+            try SessionSummary(day, of: other, commands: Figure(exactly: 0), knowing: .everything)
         }
         // The same session, as another account's.
         let another = try Subject(
@@ -124,19 +124,67 @@ struct SessionPageWordsTests {
             account: .another
         )
         #expect(throws: InputRefusal.ledgerOfAnotherSubject) {
-            try SessionSummary(day, of: another, commands: Figure(exactly: 0))
+            try SessionSummary(day, of: another, commands: Figure(exactly: 0), knowing: .everything)
         }
         let theirs = LedgerScope(another, life: LedgerScope.Life(start: .began(Clock.at(0))))
         #expect(throws: InputRefusal.ledgerOfAnotherSubject) {
-            try SessionSummary(Ledgers.day([], scope: theirs), of: claude, commands: Figure(exactly: 0))
+            try SessionSummary(
+                Ledgers.day([], scope: theirs), of: claude, commands: Figure(exactly: 0), knowing: .everything
+            )
         }
         let whole = try Ledgers.day(of: [Sessions.service("GitHub")])
         #expect(throws: InputRefusal.ledgerOfAnotherSubject) {
-            try SessionSummary(whole, of: claude, commands: Figure(exactly: 0))
+            try SessionSummary(whole, of: claude, commands: Figure(exactly: 0), knowing: .everything)
         }
         #expect(throws: InputRefusal.negativeCount) {
-            try SessionSummary(day, of: claude, commands: Figure(exactly: -1))
+            try SessionSummary(day, of: claude, commands: Figure(exactly: -1), knowing: .everything)
         }
+    }
+
+    // MARK: A day of looks
+
+    /// Sight saw that connections were open, and no talk. A port of this Mac is no service, and no address the session
+    /// reached.
+    @Test func `on a day only looked at the session connected to addresses, and this Mac is not one of them`() throws {
+        let addresses = try (1 ... 3).map { try Sessions.sampled(LedgerWords.address($0, .notCovered), from: 0) }
+        let mac = try Sessions.sampled(Places.thisMac(5432), from: 0)
+        let ran = Figure(counting: 212, weakest: .sampled)
+        func words(_ records: [Record], _ knowledge: DayKnowledge = .looks) throws -> [String] {
+            try Self.words(Sessions.summary(records, commands: ran, knowing: knowledge))
+        }
+        #expect(try words(addresses + [mac]) == [
+            "In this session Claude Code connected to at least 3 addresses and ran at least 212 commands.",
+            "At least 3 addresses",
+            "At least 3 addresses",
+        ])
+        #expect(try words([mac] + addresses.prefix(1))[0].contains(" connected to at least 1 address and ran "))
+        // Nothing is said of where it connected, and never that it was to no address.
+        #expect(try words([mac]) == ["In this session Claude Code ran at least 212 commands.", "-", "-"])
+        let unkept = try Sessions.sampled(.notKept, from: 0)
+        #expect(try words([unkept])[0].contains(" had at least 1 connection and ran "))
+        // Some source of the day names and counts: the guide's own words, and this Mac is a service as ever.
+        #expect(try words(addresses + [mac], .everything) == [
+            "In this session Claude Code talked to at least 1 service and at least 3 addresses and ran at least 212 "
+                + "commands.",
+            "At least 1 service and at least 3 addresses, grouped by what they are",
+            "At least 1 service and at least 3 addresses",
+        ])
+    }
+
+    /// By what the day can know and never by a figure: nothing here says how much was sent.
+    @Test func `the verb goes by whether the day's sources count data`() throws {
+        let records = try [Sessions.service("GitHub").with { $0.bytes = .unknown(.notReported) }]
+        let counts = DayKnowledge(names: true, amounts: true, decisions: false)
+        #expect(try Self.words(Sessions.summary(records, knowing: counts))[0]
+            == "In this session Claude Code talked to 1 service.")
+        let looks = DayKnowledge(names: true, amounts: false, decisions: false)
+        #expect(try Self.words(Sessions.summary(records, knowing: looks))[0]
+            == "In this session Claude Code connected to 1 service.")
+        let new = try Sessions.service("New").with {
+            $0.firstContact = try ConnectionActivity.FirstContact(forActor: .known(true), forMac: .known(true))
+        }
+        #expect(try Self.words(Sessions.summary(records + [new], knowing: looks))[0]
+            .hasPrefix("In this session Claude Code connected to 2 services (1 new)"))
     }
 
     // MARK: The caption
@@ -201,12 +249,17 @@ struct SessionPageWordsTests {
         #expect(Sentence.filesNotWatched.text == "Sight isn't watching files.")
     }
 
-    /// The sentence's own keys are the copy guide's session summary's, but for the three this page needed, which
+    /// The sentence's own keys are the copy guide's session summary's, but for the four this page needed, which
     /// `docs/engineering/views.md` §14.9 lists among its proposals.
     @Test func `the words the sentence gained are listed as proposals`() throws {
         let section = try AgentsWordsSourceTests.section()
-        let today = SummaryKey.today.text("Claude Code", "talked to 14 services")
-        for words in [today, SummaryKey.talkedTo.text("2 addresses"), SummaryKey.had.text("8 connections")] {
+        let all = [
+            SummaryKey.today.text("Claude Code", "talked to 14 services"),
+            SummaryKey.talkedTo.text("2 addresses"),
+            SummaryKey.connectedTo.text("at least 16 addresses"),
+            SummaryKey.had.text("8 connections"),
+        ]
+        for words in all {
             #expect(section.contains("\u{201C}\(words)\u{201D}"), "not listed as a proposal: \(words)")
         }
     }

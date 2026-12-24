@@ -125,7 +125,7 @@ import SwiftUI
             _ id: String,
             _ group: NetworkGroup,
             _ name: String,
-            _ amount: String?,
+            _ amount: String,
             content: NetworkRow.Content = .words,
             detail: String? = nil,
             status: NetworkStatus = .inScope,
@@ -173,17 +173,32 @@ import SwiftUI
             filesDrop,
         ]
 
+        /// B7's columns, which a day has whose sources name, decide and count.
+        static let columns = AgentSessionLedger.Columns(category: true, status: true, amount: true)
+
+        /// A ledger with B7's title and columns.
+        static func ledger(
+            caption: String?,
+            _ rows: [AgentSessionRow],
+            fold: AgentSessionLedger.Fold? = nil,
+            notes: [String] = []
+        ) -> AgentSessionLedger {
+            AgentSessionLedger(
+                title: .talkedTo, caption: caption, columns: columns, rows: rows, fold: fold,
+                notes: notes.map { AgentWords(plain: $0) }
+            )
+        }
+
         /// B7's ledger: eight rows, and six in scope folded.
-        static let ledger = AgentSessionLedger(
+        static let ledger = ledger(
             caption: "14 services, grouped by what they are",
-            rows: rows,
+            rows,
             fold: AgentSessionLedger.Fold(
                 rows: Set(
                     ["crates", "rubygems", "mdn", "read-the-docs", "jsdelivr", "unpkg"].map(NetworkRow.Identity.init)
                 ),
                 words: "6 more, all in scope."
-            ),
-            notes: []
+            )
         )
 
         /// B7 at 10:02 as the live app has it: files are not watched.
@@ -239,18 +254,14 @@ import SwiftUI
                 ),
                 files: .notWatched(filesOff)
             ),
-            ledger: AgentSessionLedger(
-                caption: "At least 2 services and at least 1 address, grouped by what they are",
-                rows: [
-                    row("gmail", NetworkSamples.messaging, "Gmail", "received at least 3.9 MB"),
-                    row("telegram", NetworkSamples.messaging, "Telegram", "received at least 900 KB"),
-                    row(
-                        "address", NetworkSamples.unrecognized, "198.51.100.77", "not known", content: .address,
-                        status: .held, word: "Held"
-                    ),
-                ],
-                notes: []
-            )
+            ledger: ledger(caption: "At least 2 services and at least 1 address, grouped by what they are", [
+                row("gmail", NetworkSamples.messaging, "Gmail", "received at least 3.9 MB"),
+                row("telegram", NetworkSamples.messaging, "Telegram", "received at least 900 KB"),
+                row(
+                    "address", NetworkSamples.unrecognized, "198.51.100.77", "not known", content: .address,
+                    status: .held, word: "Held"
+                ),
+            ])
         )
     }
 
@@ -284,15 +295,11 @@ import SwiftUI
                 marks: [],
                 total: "At least 3 services"
             )),
-            ledger: AgentSessionLedger(
-                caption: "At least 3 services, grouped by what they are",
-                rows: [
-                    row("anthropic", NetworkSamples.modelProviders, "Anthropic", "received at least 6.2 MB"),
-                    row("github", NetworkSamples.codeHosting, "GitHub", "received at least 14 MB"),
-                    row("pypi", NetworkSamples.packageRegistries, "PyPI", "received at least 2.1 MB"),
-                ],
-                notes: []
-            )
+            ledger: ledger(caption: "At least 3 services, grouped by what they are", [
+                row("anthropic", NetworkSamples.modelProviders, "Anthropic", "received at least 6.2 MB"),
+                row("github", NetworkSamples.codeHosting, "GitHub", "received at least 14 MB"),
+                row("pypi", NetworkSamples.packageRegistries, "PyPI", "received at least 2.1 MB"),
+            ])
         )
     }
 

@@ -68,7 +68,7 @@ enum SessionSpoken {
         case .data:
             SessionText.mostData(formatter.byteSize(most), at: time, isAtLeast: isAtLeast)
         case .connections:
-            SessionText.busiest(formatter.count(Int(most)), isOne: most == 1, at: time, isAtLeast: isAtLeast)
+            SessionText.mostSeen(formatter.count(Int(most)), isOne: most == 1, at: time, isAtLeast: isAtLeast)
         }
     }
 
@@ -173,9 +173,16 @@ enum SessionSpoken {
     // MARK: The ledger
 
     /// A row, as one element: its category on every row, whether or not it is drawn there, since a row read alone has
-    /// no group above it; then its name with what goes with it, its status and its amount, in the order drawn.
-    static func row(_ row: AgentSessionRow) -> SpokenElement {
-        let parts = [row.group.title, row.name.spoken, row.detail?.spoken, row.statusText, row.amount]
+    /// no group above it; then its name with what goes with it, its status and its amount, in the order drawn. A column
+    /// the ledger does not have is not read either.
+    static func row(_ row: AgentSessionRow, _ columns: AgentSessionLedger.Columns) -> SpokenElement {
+        let parts = [
+            columns.category ? row.group.title : nil,
+            row.name.spoken,
+            row.detail?.spoken,
+            columns.status ? row.statusText : nil,
+            columns.amount ? row.amount : nil,
+        ]
         return SpokenElement(label: VitalsText.listing(parts.compactMap(\.self)))
     }
 }

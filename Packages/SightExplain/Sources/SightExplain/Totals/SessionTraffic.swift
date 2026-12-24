@@ -20,16 +20,16 @@ import SightNet
 /// **A slice in which something may have been missed is never whole,** and never reads as one where nothing moved: one
 /// with a gap in it, one seen only at looks, one a connection with no count was open in, and one not read yet.
 ///
-/// **A source that counts no data** (`ConnectionCoverage.bytes`) leaves nothing of that to draw, so for a session seen
-/// only by one the slices say how many connections Sight saw (`Measure.connections`): how many of them were open at
-/// some moment of the slice. That is a count of what was seen, and is whole though a short connection can have been
-/// missed; a slice Sight did not look in, or not all through, is not known, or the least it saw.
+/// **Where no source of the day counts data** (`DayKnowledge.amounts`) there is nothing of that to draw, so the slices
+/// say how many connections Sight saw (`Measure.connections`): how many of them were open at some moment of the slice.
+/// That is a count of what was seen, and is whole though a short connection can have been missed; a slice Sight did not
+/// look in, or not all through, is not known, or the least it saw.
 public struct SessionTraffic: Sendable, Equatable {
     /// What a slice counts.
     public enum Measure: Sendable, Hashable, CaseIterable {
         /// Bytes, both ways together.
         case data
-        /// Connections seen, where the source counts no bytes.
+        /// Connections seen, where no source counts bytes.
         case connections
     }
 
@@ -59,27 +59,19 @@ public struct SessionTraffic: Sendable, Equatable {
     /// The slices, one after another from the start of the time drawn to its end.
     public let slices: [Slice]
 
-    /// The traffic of the session a ledger's day is of, from the inputs the ledger was made from, in any order.
-    public init(_ inputs: [BurstGrouper.Input], of day: LedgerDay) {
+    /// The traffic of the session a ledger's day is of, from the inputs the ledger was made from, in any order, and
+    /// from what the day's sources can know.
+    public init(_ inputs: [BurstGrouper.Input], of day: LedgerDay, knowing knowledge: DayKnowledge) {
         let unseen = UnseenTime(inputs)
         let connections = SessionConnection.all(in: inputs, of: day)
         var lane = Lane(cut: SessionSlices(of: day))
         lane.leaveOpen(what: unseen.gaps, of: day.coverage)
-        measure = Self.measure(connections, unseen)
+        measure = knowledge.amounts ? .data : .connections
         switch measure {
         case .data: lane.addData(of: connections, since: day.start, unseen)
         case .connections: lane.addSightings(of: connections, since: day.start)
         }
         slices = lane.slices
-    }
-
-    /// Connections are counted only where no source of the session's counts what one carries. With no connection yet,
-    /// what is going on now says which kind the source is.
-    private static func measure(_ connections: [SessionConnection], _ unseen: UnseenTime) -> Measure {
-        guard !connections.isEmpty else {
-            return unseen.looks.contains { $0.to == nil } ? .connections : .data
-        }
-        return connections.allSatisfy { $0.connection.coverage.bytes == .unavailable } ? .connections : .data
     }
 
     /// A slice as it is added up.

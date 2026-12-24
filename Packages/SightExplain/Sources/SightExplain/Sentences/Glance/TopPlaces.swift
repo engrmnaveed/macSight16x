@@ -41,8 +41,10 @@ public struct TopPlaces: Sendable, Equatable {
         let shown = ordered.filter { $0.place.isNotKept || first.contains($0.place) }
         rows = shown.map { TopPlaceRow($0, context: context) }
         let hidden = ordered.count - shown.count
+        // Glance isn't told yet what the day can know (`DayKnowledge`), so a port of this Mac counts here on every day.
+        let places = SessionPlaces(day, haveNames: true)
         more = hidden > 0 || !day.rest.isEmpty
-            ? Sentence(body: Self.more(SessionPlaces(day), shown: shown, context.formatter))
+            ? Sentence(body: Self.more(places, shown: shown, context.formatter))
             : nil
         let isOlder = day.scope.life?.start.isBefore(day.start) ?? false
         period = isOlder && !shown.isEmpty

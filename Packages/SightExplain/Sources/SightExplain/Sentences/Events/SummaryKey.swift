@@ -12,17 +12,16 @@ enum SummaryKey: WordsKey {
     /// "Today in this session Claude Code talked to 14 services (2 new), sent 3.4 MB, …": of a session older than the
     /// day, whose figures count from the day's start. Proposal, listed in `docs/engineering/views.md` §14.9.
     case today
-    /// "talked to 14 services (2 new)" (§3).
-    case servicesWithNew
-    /// "talked to 1 service (1 new)". Proposal.
-    case serviceWithNew
-    /// "talked to 14 services", with no new one, or none known. Proposal (plan part 3: §3's part with "(0 new)" left
-    /// out), listed in `docs/engineering/views.md` §12.7.
-    case services
-    /// "talked to 1 service". Proposal.
-    case service
-    /// "talked to 2 addresses": of a session that reached no service. Proposal, listed in §14.9.
+    /// "talked to 14 services (2 new)" (§3), "talked to 2 addresses". Without a new one, "talked to 14 services" is a
+    /// proposal, listed in `docs/engineering/views.md` §12.7.
     case talkedTo
+    /// "connected to at least 15 addresses": where no source counts what a connection carries. Proposal, listed in
+    /// §14.9.
+    case connectedTo
+    /// "14 services (2 new)", after "talked to" (§3).
+    case servicesWithNew
+    /// "1 service (1 new)". Proposal.
+    case serviceWithNew
     /// "had 8 connections": of a session with no place kept. Proposal, listed in §14.9.
     case had
     /// "sent 3.4 MB" (§3).
@@ -47,30 +46,25 @@ enum SummaryKey: WordsKey {
                 "Today in this session \(first) \(second).",
                 comment: "What an agent did today in one session that began before. Args: the agent, then the list."
             )
-        case .servicesWithNew:
-            LocalizedStringResource(
-                "talked to \(first) services (\(second) new)",
-                comment: "Part of a session's summary. Args: how many services, how many of them new."
-            )
-        case .serviceWithNew:
-            LocalizedStringResource(
-                "talked to \(first) service (\(second) new)",
-                comment: "Part of a session's summary: one service, and it was new. Args: 1, and 1."
-            )
-        case .services:
-            LocalizedStringResource(
-                "talked to \(first) services",
-                comment: "Part of a session's summary. The argument is how many services."
-            )
-        case .service:
-            LocalizedStringResource(
-                "talked to \(first) service",
-                comment: "Part of a session's summary: one service. The argument is 1."
-            )
         case .talkedTo:
             LocalizedStringResource(
                 "talked to \(first)",
-                comment: "Part of a session's summary. The argument is such as '2 addresses'."
+                comment: "Part of a session's summary. The argument is such as '14 services (2 new)' or '2 addresses'."
+            )
+        case .connectedTo:
+            LocalizedStringResource(
+                "connected to \(first)",
+                comment: "Part of a session's summary, where Sight can't tell talk. The argument is as '2 addresses'."
+            )
+        case .servicesWithNew:
+            LocalizedStringResource(
+                "\(first) services (\(second) new)",
+                comment: "What a session talked to. Args: how many services, how many of them new."
+            )
+        case .serviceWithNew:
+            LocalizedStringResource(
+                "\(first) service (\(second) new)",
+                comment: "What a session talked to: one service, and it was new. Args: 1, and 1."
             )
         case .had:
             LocalizedStringResource(

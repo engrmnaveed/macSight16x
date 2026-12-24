@@ -33,29 +33,26 @@ struct SessionTreeTests {
             timeline: sampled.timeline,
             ledger: sampled.ledger
         )
-        let addresses = [
-            ("198.51.100.10", 118), ("104.16.3.35", 41), ("198.51.100.21", 13), ("198.51.100.40", 12),
-            ("198.51.100.22", 7), ("198.51.100.23", 3), ("198.51.100.31", 3),
-        ].map { "Not named yet, \($0), Seen only, at least \($1) connections" }
         #expect(Self.readings(of: page) == [
             "Claude Code, Agent, “acme-api”, Working for 50 min, as of 10:02\u{202F}AM",
             "Sight couldn't read this session again. This is how it was at 10:02\u{202F}AM.",
-            "In this session Claude Code talked to at least 1 service and at least 16 addresses and ran at least 212 "
-                + "commands.",
+            "In this session Claude Code connected to at least 16 addresses and ran at least 212 commands.",
             "Sight looks every 5 seconds, so short connections can be missed.",
             "Session timeline",
             "Timeline | 9:12\u{202F}AM to now",
             "Commands | At least 212 commands",
-            "Network | At least 1 service and at least 16 addresses. Busiest: 45 connections, at 9:14\u{202F}AM.",
+            "Network | At least 16 addresses. Most seen: 45 connections, at 9:14\u{202F}AM.",
             "Each line is up to 2 commands. Each bar is how many connections Sight saw. The tallest is 45.",
             "Files | Sight isn't watching files.",
-            "Talked to",
-            "Talked to | At least 1 service and at least 16 addresses, grouped by what they are",
-            "This Mac, This Mac, this Mac only, Seen only, at least 9 connections",
-        ] + addresses + [
+            "Connected to",
+            "Connected to | At least 16 addresses",
+            "198.51.100.10", "104.16.3.35", "198.51.100.21", "198.51.100.40", "198.51.100.22", "198.51.100.23",
+            "198.51.100.31",
+            "This Mac, this Mac only",
             "9 more.",
             "Show all 17",
-            "Sight can't see the names of these addresses, or how much data moved.",
+            "Sight can't see lookups on this Mac, so it has no names for these addresses.",
+            "Sight can't see yet how much each app sends or receives.",
         ])
     }
 
@@ -65,7 +62,7 @@ struct SessionTreeTests {
         let lines = ["Sight hasn't seen any connections.", "Another line."]
         let page = Samples.page(
             timeline: nil,
-            ledger: AgentSessionLedger(caption: nil, rows: [], notes: lines.map { AgentWords(plain: $0) })
+            ledger: Samples.ledger(caption: nil, [], notes: lines)
         )
         #expect(Self.readings(of: page).suffix(4) == ["Talked to", "Talked to"] + lines)
     }

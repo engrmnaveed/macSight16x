@@ -71,24 +71,33 @@ enum Sessions {
         )
     }
 
-    /// The session's summary over the records given.
+    /// The session's summary over the records given, on a day whose sources can know everything unless a test says
+    /// otherwise.
     static func summary(
         _ records: [Record],
         and others: [BurstGrouper.Input] = [],
         start: AgentRun.Start = .began(Clock.at(0)),
         dayStart: Double = 0,
         limits: DestinationLedger.Limits = .standard,
-        commands: Figure<Int> = Figure(notKnown: .notCovered)
+        commands: Figure<Int> = Figure(notKnown: .notCovered),
+        knowing knowledge: DayKnowledge = .everything
     ) throws -> SessionSummary {
         let day = try day(records, and: others, start: start, dayStart: dayStart, limits: limits)
-        return try SessionSummary(day, of: claudeCode(), commands: commands)
+        return try SessionSummary(day, of: claudeCode(), commands: commands, knowing: knowledge)
     }
 }
 
+extension DayKnowledge {
+    /// A day with a source that names, counts and decides, whatever else looked at it.
+    static let everything = DayKnowledge(names: true, amounts: true, decisions: true)
+
+    /// A day only looked at, as the first release sees every one: no name, no amount, no decision.
+    static let looks = DayKnowledge(names: false, amounts: false, decisions: false)
+}
+
 extension SessionPlaceRow {
-    /// The row as it reads: its group, its name and what goes with it, its status and its amount, empty for one it does
-    /// not have.
+    /// The row as it reads: its group, its name and what goes with it, its status and its amount.
     var words: [String] {
-        [group.title, title.sentence.text, detail?.sentence.text ?? "", status.text, amount?.text ?? ""]
+        [group.title, title.sentence.text, detail?.sentence.text ?? "", status.text, amount.text]
     }
 }

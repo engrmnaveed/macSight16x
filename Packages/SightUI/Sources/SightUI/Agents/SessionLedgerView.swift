@@ -3,9 +3,9 @@
 import SightCore
 import SwiftUI
 
-/// Who a session talked to (B7: "Talked to"): the title with its caption, a row a destination grouped by category, a
-/// line for the rows out of sight with "Show all", which draws every row in its place, and the ledger's notes under a
-/// hairline, or in the rows' place where there is none.
+/// Who a session talked to (B7: "Talked to"), or on a day only looked at what it connected to: the title with its
+/// caption, a row a destination grouped by category, a line for the rows out of sight with "Show all", which draws
+/// every row in its place, and the ledger's notes under a hairline, or in the rows' place where there is none.
 ///
 /// The rows are the ledger's, in its order. "Show all" is drawn only while a row is out of sight, and it does not come
 /// back: the page has nothing to gain from hiding them again.
@@ -24,7 +24,7 @@ struct SessionLedgerView: View {
     var body: some View {
         let shown = ledger.shown(all: showsAll)
         VStack(alignment: .leading, spacing: 0) {
-            SessionCardTitle(title: SessionText.talkedTo, caption: ledger.caption)
+            SessionCardTitle(title: SessionText.title(ledger.title), caption: ledger.caption)
                 .frameProbe("ledger.title")
                 .padding(.horizontal, SessionLayout.rowPadding)
                 .padding(.bottom, SessionLayout.ledgerTitleBottom)
@@ -51,7 +51,7 @@ struct SessionLedgerView: View {
         .systemCard()
         .frameProbe("ledger")
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(SessionText.talkedTo)
+        .accessibilityLabel(SessionText.title(ledger.title))
     }
 
     private func rows(_ entries: [AgentSessionLedger.Entry]) -> some View {
@@ -61,7 +61,9 @@ struct SessionLedgerView: View {
                     HairlineDivider()
                         .frameProbe("row.\(entry.place).line")
                 }
-                SessionRowView(row: entry.row, namesGroup: entry.startsGroup, place: entry.place)
+                SessionRowView(
+                    row: entry.row, columns: ledger.columns, namesGroup: entry.startsGroup, place: entry.place
+                )
             }
         }
     }
@@ -73,58 +75,90 @@ struct SessionLedgerView: View {
 /// (`NetworkServiceCell.line`); the status's word in `caption`; and how much moved in `caption` and `ink-2` at the
 /// trailing edge.
 ///
+/// A column the ledger does not have is not there, and leaves its room to the name: the category's, the status's with
+/// its glyph, the amount's.
+///
 /// Nothing in a row is cut: what does not fit wraps, and the row grows. New, Held and Stopped are in their color at
 /// weight 600 with a glyph and a word; every other status is neutral. One element for VoiceOver.
 struct SessionRowView: View {
     let row: AgentSessionRow
+    let columns: AgentSessionLedger.Columns
     let namesGroup: Bool
     let place: Int
 
     var body: some View {
         HStack(spacing: SessionLayout.rowGap) {
-            Text(verbatim: namesGroup ? row.group.title : "")
-                .sightType(.caption)
-                .foregroundStyle(SightColor.ink3)
-                .agentsWrapped()
-                .frame(width: SessionLayout.categoryWidth, alignment: .leading)
-                .frameProbe("row.\(place).category")
+            if columns.category {
+                category
+            }
             name
-            Text(verbatim: row.statusText)
-                .networkType(.caption, weight: row.status.weight)
-                .foregroundStyle(row.status.ink)
-                .agentsWrapped()
-                .frameProbe("row.\(place).word")
-                .frame(width: SessionLayout.statusWidth, alignment: .leading)
-                .frameProbe("row.\(place).status")
-            Text(verbatim: row.amount ?? "")
-                .sightType(.caption)
-                .foregroundStyle(SightColor.ink2)
-                .multilineTextAlignment(.trailing)
-                .agentsWrapped()
-                .frame(width: SessionLayout.amountWidth, alignment: .trailing)
-                .frameProbe("row.\(place).amount")
+            if columns.status {
+                status
+            }
+            if columns.amount {
+                amount
+            }
         }
         .padding(.horizontal, SessionLayout.rowPadding)
         .padding(.vertical, SessionLayout.rowVertical)
         .frame(maxWidth: .infinity, minHeight: SessionLayout.rowHeight)
         .frameProbe("row.\(place)")
-        .sessionElement(SessionSpoken.row(row))
+        .sessionElement(SessionSpoken.row(row, columns))
     }
 
-    /// The glyph and the destination. A status with no glyph keeps its space, so that names line up.
+    /// The category, on the first row of its group.
+    private var category: some View {
+        Text(verbatim: namesGroup ? row.group.title : "")
+            .sightType(.caption)
+            .foregroundStyle(SightColor.ink3)
+            .agentsWrapped()
+            .frame(width: SessionLayout.categoryWidth, alignment: .leading)
+            .frameProbe("row.\(place).category")
+    }
+
+    /// The status's word.
+    private var status: some View {
+        Text(verbatim: row.statusText)
+            .networkType(.caption, weight: row.status.weight)
+            .foregroundStyle(row.status.ink)
+            .agentsWrapped()
+            .frameProbe("row.\(place).word")
+            .frame(width: SessionLayout.statusWidth, alignment: .leading)
+            .frameProbe("row.\(place).status")
+    }
+
+    /// How much moved.
+    private var amount: some View {
+        Text(verbatim: row.amount)
+            .sightType(.caption)
+            .foregroundStyle(SightColor.ink2)
+            .multilineTextAlignment(.trailing)
+            .agentsWrapped()
+            .frame(width: SessionLayout.amountWidth, alignment: .trailing)
+            .frameProbe("row.\(place).amount")
+    }
+
+    /// The status's glyph. A status with none keeps its space, so that names line up.
+    private var glyph: some View {
+        Group {
+            if let symbol = row.status.symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: NetworkLayout.statusGlyph, weight: .semibold))
+                    .foregroundStyle(row.status.ink)
+                    .frameProbe("row.\(place).glyph")
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: SessionLayout.statusGlyphBox, height: SessionLayout.statusGlyphBox)
+    }
+
+    /// The glyph and the destination.
     private var name: some View {
         HStack(spacing: SessionLayout.statusGlyphGap) {
-            Group {
-                if let symbol = row.status.symbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: NetworkLayout.statusGlyph, weight: .semibold))
-                        .foregroundStyle(row.status.ink)
-                        .frameProbe("row.\(place).glyph")
-                } else {
-                    Color.clear
-                }
+            if columns.status {
+                glyph
             }
-            .frame(width: SessionLayout.statusGlyphBox, height: SessionLayout.statusGlyphBox)
             Text(NetworkServiceCell.line(title: row.name, owner: row.detail))
                 .sightType(row.content == .words ? .body : .dataSmall)
                 .foregroundStyle(SightColor.ink)

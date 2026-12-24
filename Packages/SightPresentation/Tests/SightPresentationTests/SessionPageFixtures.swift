@@ -22,9 +22,16 @@ enum SessionPageDay {
     )
 
     /// What demo mode gives for a session of the sample day, by its agent's name.
-    static func reading(_ name: String = "Claude Code", at moment: Date = now) throws -> AgentSessionReading {
+    static func reading(
+        _ name: String = "Claude Code",
+        at moment: Date = now,
+        seenBy observer: DemoObserver = .everything
+    ) throws -> AgentSessionReading {
         let session = try #require(AgentsDay.session(named: name).subject.session)
-        return try #require(AgentsDay.agents().sessionReading(of: session, at: moment))
+        let agents = try DemoAgents(
+            scenario: ActivityDemoTests.scenario, activity: ActivityDemoTests.activity(seenBy: observer)
+        )
+        return try #require(agents.sessionReading(of: session, at: moment))
     }
 
     static func maker(
@@ -55,8 +62,8 @@ enum SessionPageDay {
             lines += ["Timeline: \(timeline.caption)"] + lanes(timeline)
         }
         if let ledger = page.ledger {
-            lines.append("Talked to: \(ledger.caption ?? "no caption")")
-            lines += ledger.shown(all: false).entries.map { row($0.row) }
+            lines.append("\(SessionText.title(ledger.title)): \(ledger.caption ?? "no caption")")
+            lines += ledger.shown(all: false).entries.map { row($0.row, ledger.columns) }
             lines += [ledger.fold?.words].compactMap(\.self) + ledger.notes.map(\.spoken)
         }
         return lines
@@ -79,10 +86,16 @@ enum SessionPageDay {
         return commands + network + files
     }
 
-    /// A row's words: its group, its name with what goes with it, its status and its amount.
-    static func row(_ row: AgentSessionRow) -> String {
+    /// The words of a row its ledger has a column for: its group, its name with what goes with it, its status and its
+    /// amount.
+    static func row(_ row: AgentSessionRow, _ columns: AgentSessionLedger.Columns) -> String {
         let name = [row.name.spoken, row.detail?.spoken].compactMap(\.self).joined(separator: " / ")
-        return [row.group.title, name, row.statusText, row.amount ?? "no amount"].joined(separator: " | ")
+        return [
+            columns.category ? row.group.title : nil,
+            name,
+            columns.status ? row.statusText : nil,
+            columns.amount ? row.amount : nil,
+        ].compactMap(\.self).joined(separator: " | ")
     }
 
     /// The slices of a page's Network lane and what they count, or none where it has no lane.
@@ -99,7 +112,7 @@ extension AgentSessionReading {
     func with(
         inputs: [BurstGrouper.Input]? = nil,
         countedSince: Observed<Date>? = nil,
-        connections: Coverage?? = nil,
+        connections: Connections? = nil,
         commands: Commands? = nil,
         files: Files? = nil,
         unkeptPlaces: UnkeptPlaces? = nil,
@@ -130,14 +143,24 @@ extension AgentSessionReading {
     /// The same session as the first release sees it, with no system extension: connections and processes are looked
     /// for every five seconds, so an address is all there is of a place, nothing says how much was carried or what was
     /// decided, and no file is watched.
-    func sampled() throws -> AgentSessionReading {
+    ///
+    /// Every connection is there, a short one too, which tells the difference between a day that can know and one that
+    /// cannot apart from what looks miss. Demo mode's own (`DemoObserver.sampler`) misses them.
+    ///
+    /// With `end`, only the day up to then is so, and the day has been told of whole since.
+    func sampled(until end: Date? = nil) throws -> AgentSessionReading {
         let looks = try #require(LookedOnly(
-            from: dayStart, to: nil, interval: ProviderCapabilities.sampling.interval
+            from: dayStart, to: end, interval: ProviderCapabilities.sampling.interval
         ))
         let connections = try inputs.map { input -> BurstGrouper.Input in
-            guard case let .connection(record) = input else { return input }
+            guard case let .connection(record) = input, end.map({ record.firstSeen < $0 }) ?? true
+            else { return input }
             return try .connection(record.sampled())
         }
+        if let end {
+            return with(inputs: [.lookedOnly(looks)] + connections, countedSince: .known(end))
+        }
+        let sampling = ProviderCapabilities.sampling
         let commands: Commands = switch commands {
         case let .began(began, _): .began(began, coverage: .sampled)
         case .notWatched: .notWatched
@@ -145,7 +168,7 @@ extension AgentSessionReading {
         return with(
             inputs: [.lookedOnly(looks)] + connections,
             countedSince: .unknown(.notCovered),
-            connections: .some(.sampled),
+            connections: .seen(sampling.coverage, areDecided: sampling.canEnforce),
             commands: commands,
             files: .notWatched
         )

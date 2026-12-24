@@ -75,7 +75,9 @@ extension SessionPagePropertyTests {
                     at: moment.timeIntervalSince(Clock.start)
                 )
                 let today = ActorsToday(Self.inputsOfTheDay(inputs, start: start), dayStart: start, at: moment)
-                let page = try SessionSummary(day, of: session.subject, commands: Figure(exactly: 0))
+                let page = try SessionSummary(
+                    day, of: session.subject, commands: Figure(exactly: 0), knowing: .everything
+                )
                 let row = try #require(today.totals(of: session.subject, during: session.life))
                 let seed = "seed \(session.seed), \(reading)"
                 #expect(page.services == row.services, "\(seed)")

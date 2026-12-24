@@ -2,6 +2,7 @@
 
 import Foundation
 import SightCore
+import SightNet
 
 /// Everything the page of one session going on reads, at one moment (B7; docs/engineering/views.md §14.11). One value,
 /// so that a page is never made from two moments.
@@ -10,6 +11,22 @@ import SightCore
 /// when each command began, which sensitive files were read, and why no place is kept where none is. None of these has
 /// a default: a source that leaves one out would otherwise be read as one that saw nothing. It is not `Codable`.
 public struct AgentSessionReading: Sendable {
+    /// What the day's sources can know of its connections, whether or not the session made any: a session with none
+    /// has no connection to say it.
+    public enum Connections: Sendable, Equatable {
+        /// How surely the sources learn each fact, the best any source of the day does, and whether one of them decides
+        /// on connections (`ProviderCapabilities.canEnforce`).
+        case seen(ConnectionCoverage, areDecided: Bool)
+        /// Connections are not watched.
+        case notWatched
+
+        /// How the sources learn that a connection was made, or `nil` where connections are not watched.
+        public var existence: Coverage? {
+            guard case let .seen(coverage, _) = self else { return nil }
+            return coverage.existence
+        }
+    }
+
     /// What the source knows of the commands the session ran.
     public enum Commands: Sendable, Equatable {
         /// When each began, in any order, and how surely the source tells of every one.
@@ -37,8 +54,8 @@ public struct AgentSessionReading: Sendable {
     /// (`AgentsReading.connectionsCountedSince`).
     public let connectionsCountedSince: Observed<Date>
 
-    /// How the source learns that a connection was made, or `nil` where connections are not watched.
-    public let connections: Coverage?
+    /// What the day's sources can know of its connections.
+    public let connections: Connections
 
     /// The session.
     public let session: OngoingSession
@@ -60,7 +77,7 @@ public struct AgentSessionReading: Sendable {
         inputs: [BurstGrouper.Input],
         dayStart: Date,
         connectionsCountedSince: Observed<Date>,
-        connections: Coverage?,
+        connections: Connections,
         session: OngoingSession,
         commands: Commands,
         files: Files,
@@ -84,6 +101,14 @@ public struct AgentSessionReading: Sendable {
         var ledger = DestinationLedger(start: dayStart, scope: LedgerScope(session.subject, life: life))
         ledger.apply(inputs)
         return ledger.day(at: moment)
+    }
+
+    /// What a day of its ledger can know of its connections, which decides the form of the page.
+    public func knowledge(of day: LedgerDay) -> DayKnowledge {
+        switch connections {
+        case let .seen(coverage, areDecided): DayKnowledge(day, sources: coverage, decide: areDecided)
+        case .notWatched: DayKnowledge(day, sources: nil, decide: false)
+        }
     }
 
     /// The commands it ran in the time a day of its ledger covers, or `nil` where commands are not watched.

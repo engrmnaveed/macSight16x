@@ -55,22 +55,59 @@ extension SessionGeometryTests {
         let seen = SessionSamples.row(
             "seen", NetworkSamples.codeHosting, "Sample", "not known", status: .seenOnly, word: "Seen only"
         )
-        let ledger = AgentSessionLedger(
-            caption: "", rows: [SessionSamples.telemetry, seen, SessionSamples.filesDrop], notes: []
-        )
+        let ledger = SessionSamples.ledger(caption: "", [SessionSamples.telemetry, seen, SessionSamples.filesDrop])
         let rects = rects(SessionSamples.page(timeline: nil, ledger: ledger))
         #expect(rects["row.0.glyph"] != nil && rects["row.1.glyph"] == nil)
         let names = try (0 ..< 3).map { try part(rects, "row.\($0).name").minX }
         #expect(Set(names).count == 1)
     }
 
+    /// With none of the three a row is its name alone, from the card's edge to the card's edge, and one hairline stands
+    /// above them all: no column says what parts one row from the next.
+    @Test(arguments: windows)
+    func `a day that can know neither names nor amounts has the destination's column alone`(window: Window) throws {
+        let rects = rects(SessionSamples.sampled, size: window.size)
+        let card = try part(rects, "ledger")
+        for place in 0 ..< 8 {
+            #expect((rects["row.\(place).line"] != nil) == (place == 0))
+            expectRect(rects, "row.\(place)", left: card.minX, width: card.width, height: 28)
+            expectRect(rects, "row.\(place).name", left: card.minX + 16, right: card.maxX - 16)
+            for column in ["category", "glyph", "word", "status", "amount"] {
+                #expect(rects["row.\(place).\(column)"] == nil, "row \(place) has a \(column)")
+            }
+        }
+        #expect(rects["row.8"] == nil && rects["fold"] != nil && rects["note.1"] != nil)
+    }
+
+    /// Each column leaves alone and takes its room with it, the status's glyph too.
+    @Test func `a column a day cannot have leaves its room to the name`() throws {
+        func name(category: Bool = true, status: Bool = true, amount: Bool = true) throws -> CGRect {
+            let ledger = AgentSessionLedger(
+                title: .talkedTo,
+                caption: nil,
+                columns: AgentSessionLedger.Columns(category: category, status: status, amount: amount),
+                rows: [SessionSamples.telemetry, SessionSamples.filesDrop],
+                notes: []
+            )
+            let rects = rects(SessionSamples.page(timeline: nil, ledger: ledger))
+            #expect((rects["row.0.category"] != nil) == category && (rects["row.0.amount"] != nil) == amount)
+            #expect((rects["row.0.word"] != nil) == status && (rects["row.0.glyph"] != nil) == status)
+            #expect((rects["row.1.line"] != nil) == category)
+            return try part(rects, "row.0.name")
+        }
+        let all = try name()
+        let (noCategory, noStatus) = try (name(category: false), name(status: false))
+        #expect(abs(all.minX - noCategory.minX - (124 + 12)) <= 0.5 && abs(all.maxX - noCategory.maxX) <= 0.5)
+        #expect(abs(all.minX - noStatus.minX - (12 + 8)) <= 0.5 && abs(noStatus.maxX - all.maxX - (92 + 12)) <= 0.5)
+        let noAmount = try name(amount: false)
+        #expect(abs(noAmount.minX - all.minX) <= 0.5 && abs(noAmount.maxX - all.maxX - (112 + 12)) <= 0.5)
+    }
+
     /// Under the rows a hairline parts the notes from the last group; with no row they stand where the first would.
     @Test(arguments: windows)
     func `the ledger's notes are under its rows, or in their place`(window: Window) throws {
         let ledger = { (rows: [AgentSessionRow], notes: [String]) in
-            SessionSamples.page(timeline: nil, ledger: AgentSessionLedger(
-                caption: nil, rows: rows, notes: notes.map { AgentWords(plain: $0) }
-            ))
+            SessionSamples.page(timeline: nil, ledger: SessionSamples.ledger(caption: nil, rows, notes: notes))
         }
         let under = rects(ledger([SessionSamples.telemetry], ["One.", "Another."]), size: window.size)
         let (row, card) = try (part(under, "row.0"), part(under, "ledger"))

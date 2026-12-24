@@ -114,37 +114,43 @@ struct SessionSeenWordsTests {
 
     // MARK: No name or no amount
 
-    @Test func `what no source sees is said once under the rows`() throws {
-        func words(_ records: [Record], limits: DestinationLedger.Limits = .standard) throws -> String? {
-            try Sentence.notSeenOfPlaces(Self.day(records, limits: limits))?.text
+    /// In the words of the day's own list, so that a session's page and Network say one thing alike.
+    @Test func `what no source of the day can know is said once under the rows`() throws {
+        func words(
+            _ records: [Record],
+            limits: DestinationLedger.Limits = .standard,
+            knowing knowledge: DayKnowledge = .looks
+        ) throws -> [String] {
+            try Sentence.notSeen(Self.day(records, limits: limits), knowing: knowledge).map(\.text)
         }
         func sampled(_ address: UInt8) throws -> Record {
             try Sessions.sampled(LedgerWords.address(address, .notCovered), from: 0)
         }
-        #expect(try words([sampled(1), sampled(2)])
-            == "Sight can't see the names of these addresses, or how much data moved.")
-        #expect(try words([sampled(1)]) == "Sight can't see the name of this address, or how much data moved.")
-        #expect(try words([sampled(1), sampled(2)], limits: Ledgers.limits(places: 1))
-            == "Sight can't see the names of these addresses, or how much data moved.")
-        #expect(try words([Sessions.sampled(Places.thisMac(5432), from: 0)])
-            == "Sight can't see how much data moved.")
-        let counted = try [1, 2].map { number in
-            try Sessions.record(LedgerWords.address(number, .notCovered)).with {
-                $0.coverage = ProviderCapabilities.sampling.coverage
-                $0.coverage.bytes = .exact
-            }
-        }
-        #expect(try words(counted) == "Sight can't see the names of these addresses.")
-        #expect(try words(Array(counted.prefix(1))) == "Sight can't see the name of this address.")
-        #expect(try words([Sessions.service("GitHub"), Sessions.record(LedgerWords.address(9))]) == nil)
-        #expect(try words([]) == nil)
+        let names = "Sight can't see lookups on this Mac, so it has no names for these addresses."
+        let name = "Sight can't see lookups on this Mac, so it has no name for this address."
+        let amounts = "Sight can't see yet how much each app sends or receives."
+        #expect(try words([sampled(1), sampled(2)]) == [names, amounts])
+        #expect(try words([sampled(1)]) == [name, amounts])
+        #expect(try words([sampled(1), sampled(2)], limits: Ledgers.limits(places: 1)) == [names, amounts])
+        // This Mac needs no name.
+        let mac = try Sessions.sampled(Places.thisMac(5432), from: 0)
+        #expect(try words([mac]) == [amounts] && words([mac, sampled(1)]) == [name, amounts])
+        #expect(try words([sampled(1), mac], limits: Ledgers.limits(thisMacPorts: 0)) == [name, amounts])
+        #expect(try words([Sessions.sampled(.notKept, from: 0)]) == [amounts])
+        let onlyNames = DayKnowledge(names: true, amounts: false, decisions: false)
+        let onlyAmounts = DayKnowledge(names: false, amounts: true, decisions: true)
+        #expect(try words([sampled(1)], knowing: onlyNames) == [amounts])
+        #expect(try words([sampled(1)], knowing: onlyAmounts) == [name])
+        #expect(try words([]).isEmpty)
+        let day = try Ledgers.day(of: [sampled(1), sampled(2)])
+        let list = LedgerSummary(day, source: .sampled, beganAtErase: false, context: Sessions.context)
+        let notes = try #require(list).notes.map(\.text)
+        #expect(notes.contains(names) && notes.contains(amounts))
     }
 
-    /// One connection a source did name or count makes the sentence untrue of a row above it.
-    @Test func `nothing is said of a session some of whose connections were named and counted`() throws {
-        let day = try Self.day([
-            Sessions.sampled(LedgerWords.address(1, .notCovered), from: 0), Sessions.service("GitHub"),
-        ])
-        #expect(Sentence.notSeenOfPlaces(day) == nil)
+    /// The day can know, so a row without a name or an amount says so itself, and that Sight can't see any is untrue.
+    @Test func `nothing is said on a day some source of which can know, whatever this session's rows have`() throws {
+        let day = try Self.day([Sessions.sampled(LedgerWords.address(1, .notCovered), from: 0)])
+        #expect(Sentence.notSeen(day, knowing: .everything).isEmpty)
     }
 }

@@ -11,19 +11,24 @@ import Testing
 struct SessionTrafficTests {
     static let length = 3000.0
 
-    /// The traffic of records and other inputs, read up to the moment it is asked for unless `read` says less.
+    /// The traffic of records and other inputs, read up to the moment it is asked for unless `read` says less. What the
+    /// day can know is what its connections show, and what `sources` can.
     static func traffic(
         _ records: [Record],
         and others: [BurstGrouper.Input] = [],
         start: AgentRun.Start = .began(Clock.at(0)),
         dayStart: Double = 0,
         at moment: Double = length,
-        read: Double? = nil
+        read: Double? = nil,
+        sources: ConnectionCoverage? = nil
     ) throws -> SessionTraffic {
         let inputs = try records.map { try $0.input } + others + [Marks.watermark(read ?? moment)]
         let life = LedgerScope.Life(start: start)
         let scope = try LedgerScope(Sessions.claudeCode(), life: life)
-        return SessionTraffic(inputs, of: Ledgers.day(inputs, start: dayStart, scope: scope, at: moment))
+        let day = Ledgers.day(inputs, start: dayStart, scope: scope, at: moment)
+        return SessionTraffic(
+            inputs, of: day, knowing: DayKnowledge(day, sources: sources, decide: false)
+        )
     }
 
     /// The slices that are not exactly nothing, by their number.
@@ -190,7 +195,7 @@ struct SessionTrafficTests {
         // Two minutes less is what a page is in the ordinary course.
         #expect(try Self.notable(Self.traffic(records, read: 2880)) == [1: .exact(6)])
         let scope = try LedgerScope(Sessions.claudeCode(), life: LedgerScope.Life(start: .began(Clock.at(0))))
-        let never = SessionTraffic([], of: Ledgers.day([], scope: scope, at: Self.length))
+        let never = SessionTraffic([], of: Ledgers.day([], scope: scope, at: Self.length), knowing: .everything)
         #expect(never.slices.allSatisfy { $0.amount == .notKnown })
     }
 
@@ -276,22 +281,28 @@ struct SessionTrafficSampledTests {
         ])
     }
 
-    @Test func `with no connection yet, the looks that go on say what is counted`() throws {
-        let traffic = try SessionTrafficTests.traffic([], and: Self.looking())
+    @Test func `with no connection yet, the day's sources say what is counted`() throws {
+        let sampling = ProviderCapabilities.sampling.coverage
+        let traffic = try SessionTrafficTests.traffic([], and: Self.looking(), sources: sampling)
         #expect(traffic.measure == .connections && SessionTrafficTests.notable(traffic).isEmpty)
-        let told = try SessionTrafficTests.traffic([])
+        let told = try SessionTrafficTests.traffic([], sources: Record.coverage())
         #expect(told.measure == .data && SessionTrafficTests.notable(told).isEmpty)
         // The night's looks are over, and what tells of connections now counts them.
-        let over = try SessionTrafficTests.traffic([], and: [.lookedOnly(Marks.looks(0, 60))])
+        let night = try BurstGrouper.Input.lookedOnly(Marks.looks(0, 60))
+        let over = try SessionTrafficTests.traffic([], and: [night], sources: Record.coverage())
         #expect(over.measure == .data && SessionTrafficTests.notable(over) == [0: .notKnown])
     }
 
-    /// A day of both: data is drawn, and where only looks were taken it is not known, whatever was seen.
-    @Test func `one connection that is counted makes the lane one of data`() throws {
+    /// A day of both: data is drawn, and where only looks were taken it is not known, whatever was seen. It is so
+    /// before the first counted connection too, so that the lane does not turn from one kind into the other with it.
+    @Test func `on a day some source of which counts data the lane is one of data`() throws {
         let counted = try SessionTrafficTests.counted([(700, 0), (710, 9)], from: 700)
         let night = try BurstGrouper.Input.lookedOnly(Marks.looks(0, 60))
-        let traffic = try SessionTrafficTests.traffic([Self.seen(10, 15, gone: 20)] + counted, and: [night])
-        #expect(traffic.measure == .data)
-        #expect(SessionTrafficTests.notable(traffic) == [0: .notKnown, 11: .exact(9)])
+        let seen = try Self.seen(10, 15, gone: 20)
+        let both = try SessionTrafficTests.traffic([seen] + counted, and: [night])
+        #expect(both.measure == .data)
+        #expect(SessionTrafficTests.notable(both) == [0: .notKnown, 11: .exact(9)])
+        let before = try SessionTrafficTests.traffic([seen], and: [night], sources: Record.coverage())
+        #expect(before.measure == .data && SessionTrafficTests.notable(before) == [0: .notKnown])
     }
 }

@@ -39,11 +39,11 @@ struct SessionWrapTests {
                 [AgentSessionTimeline.Read(time: samples.time(9, 39), words: AgentWords(plain: words))],
                 total: "at least 1,204 sensitive reads"
             )),
-            ledger: AgentSessionLedger(caption: "3 services", rows: [
+            ledger: samples.ledger(caption: "3 services", [
                 samples.row("host", NetworkSamples.unrecognized, host, "sent at least 1,023 MB", content: .host),
                 samples.row("address", NetworkSamples.unrecognized, address, "nothing was sent", content: .address),
                 samples.row("service", NetworkSamples.analytics, service, "received 1 KB", detail: service),
-            ], notes: [AgentWords(plain: notice), AgentWords(plain: "The next one.")])
+            ], notes: [notice, "The next one."])
         )
     }()
 

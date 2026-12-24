@@ -11,7 +11,8 @@ import SightCore
 /// **The order.** The groups as `SessionGroup` lists them, so that rows of one group follow each other; within a group
 /// the most data first, by the amount the destinations card shows of a place, and those whose amount is not known last,
 /// the one with the most connections first: where no source counts data that is the whole order. Places that carried
-/// the same stand by their own bytes, so the order never changes by itself.
+/// the same stand by their own bytes, so the order never changes by itself. On a day no source has names there are no
+/// groups (`DayKnowledge.names`): the addresses come first, then what is not kept, and this Mac last.
 ///
 /// **What is in sight.** Every place worth a look, however many there are and however little they carried: a note, a
 /// hold, a stop; and what is not kept, since nothing else on the page says so. Then the largest of the rest, whatever
@@ -37,8 +38,8 @@ public struct SessionFold: Sendable, Equatable {
     }
 
     /// Orders and folds the places of a session's ledger.
-    public init(_ day: LedgerDay, context: SentenceContext) {
-        let ordered = day.entries.map(Place.init).sorted(by: Place.comesFirst)
+    public init(_ day: LedgerDay, knowing knowledge: DayKnowledge, context: SentenceContext) {
+        let ordered = day.entries.map { Place($0, haveNames: knowledge.names) }.sorted(by: Place.comesFirst)
         let calm = ordered.indices.filter { !ordered[$0].staysInSight }.sorted { one, other in
             // Of two that carried the same, the one that stands first in the list.
             Place.isLarger(ordered[one], ordered[other]) ?? (one < other)
@@ -69,13 +70,23 @@ private struct Place {
     /// Orders places that nothing else tells apart, the same way every time.
     let orderBytes: [UInt8]
 
-    init(_ entry: LedgerEntry) {
+    init(_ entry: LedgerEntry, haveNames: Bool) {
         self.entry = entry
         status = VerdictWord(entry)
         staysInSight = status.isWorthALook || entry.place.isNotKept
-        groupOrder = SessionGroup.allCases.firstIndex(of: SessionGroup(entry)) ?? 0
+        groupOrder = Self.order(of: SessionGroup(entry), haveNames: haveNames)
         amount = entry.shownAmount.number
         orderBytes = entry.place.orderBytes
+    }
+
+    /// Where a group stands in the list, or with no names where a kind of place does.
+    private static func order(of group: SessionGroup, haveNames: Bool) -> Int {
+        guard !haveNames else { return SessionGroup.allCases.firstIndex(of: group) ?? 0 }
+        return switch group {
+        case .ledger(.thisMac): 2
+        case .ledger(.notKept): 1
+        case .ledger, .notNamed: 0
+        }
     }
 
     /// Whether one place stands before another in the list.

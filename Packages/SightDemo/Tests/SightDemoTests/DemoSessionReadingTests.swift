@@ -4,6 +4,7 @@ import Foundation
 import SightCore
 @testable import SightDemo
 import SightExplain
+import SightNet
 import Testing
 
 /// What demo mode gives the page of each session of the sample day (B7): the session as the Agents list has it, with
@@ -45,7 +46,27 @@ struct DemoSessionReadingTests {
         #expect(reading.inputs.count == list.inputs.count && reading.dayStart == list.dayStart)
         #expect(Activity.records(reading.inputs) == Activity.records(list.inputs))
         #expect(reading.connectionsCountedSince == list.connectionsCountedSince)
-        #expect(reading.connections == .exact && !reading.isRecentInNetwork)
+        #expect(reading.connections == .seen(ProviderCapabilities.demo.coverage, areDecided: true))
+        #expect(!reading.isRecentInNetwork)
+    }
+
+    /// The first release's day (`--demo-sampled`): what no look can tell is not known of it, a command between two
+    /// looks can have been missed, and no file is seen.
+    @Test func `the day the sampler alone sees can know no name, amount or decision, and no file`() throws {
+        let agents = try DemoAgents(scenario: Day.scenario, activity: Activity.make(observer: .sampler))
+        let id = try #require(Self.sessions()["Claude Code"]?.subject.session)
+        let reading = try #require(agents.sessionReading(of: id, at: Day.now))
+        #expect(reading.connections == .seen(ProviderCapabilities.sampling.coverage, areDecided: false))
+        let known = reading.knowledge(of: reading.day(at: Day.now))
+        #expect(known == DayKnowledge(names: false, amounts: false, decisions: false))
+        guard case let .began(began, coverage) = reading.commands else {
+            Issue.record("commands are watched")
+            return
+        }
+        #expect(began.count == 212 && coverage == .sampled && reading.files == .notWatched)
+        let whole = try Self.reading("Claude Code")
+        #expect(whole.knowledge(of: whole.day(at: Day.now))
+            == DayKnowledge(names: true, amounts: true, decisions: true))
     }
 
     @Test func `the session of Claude Code ran the guide's 212 commands and read one sensitive file`() throws {
@@ -77,7 +98,7 @@ struct DemoSessionReadingTests {
     @Test func `the lanes of Claude Code's session add up to what its sentence says`() throws {
         let reading = try Self.reading("Claude Code")
         let day = reading.day(at: Day.now)
-        let traffic = SessionTraffic(reading.inputs, of: day)
+        let traffic = SessionTraffic(reading.inputs, of: day, knowing: reading.knowledge(of: day))
         #expect(traffic.measure == .data && traffic.slices.count == 50)
         var moved: UInt64 = 0
         for slice in traffic.slices {

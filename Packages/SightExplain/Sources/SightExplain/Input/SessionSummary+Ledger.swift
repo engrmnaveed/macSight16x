@@ -14,14 +14,21 @@ public extension SessionSummary {
     ///   With no place kept, how many there were is not known, and the connections are counted instead.
     /// - **They are the least there were** also when the ledger lists only some of the places, or when connections may
     ///   have been missed (`LedgerCoverage`).
+    /// - **Where no source has names it counts addresses alone:** how many services they are is not known, and a port
+    ///   of this Mac is neither a service nor an address the session reached (`LedgerSummary` counts a day alike).
     /// - **A ledger with no connection gives no figure:** it says nothing of what its source would have seen.
     /// - **The time is today** when the session began before the day did, since the ledger counts from there on.
-    init(_ day: LedgerDay, of subject: Subject, commands: Figure<Int>) throws(InputRefusal) {
+    init(
+        _ day: LedgerDay,
+        of subject: Subject,
+        commands: Figure<Int>,
+        knowing knowledge: DayKnowledge
+    ) throws(InputRefusal) {
         guard let session = subject.session else { throw .subjectHasNoSession }
         guard let life = day.scope.life,
               day.scope == .session(session, actor: subject.id, account: subject.account, life: life)
         else { throw .ledgerOfAnotherSubject }
-        let places = SessionPlaces(day)
+        let places = SessionPlaces(day, haveNames: knowledge.names)
         let bytes = day.bytes(of: subject.account)
         try self.init(
             subject: subject,
@@ -32,7 +39,8 @@ public extension SessionSummary {
             sent: Figure(bytes.sent, seen: day.seen),
             received: Figure(bytes.received, seen: day.seen),
             commands: commands,
-            period: life.start.isBefore(day.start) ? .today : .session
+            period: life.start.isBefore(day.start) ? .today : .session,
+            knowsAmounts: knowledge.amounts
         )
     }
 }
@@ -45,7 +53,7 @@ struct SessionPlaces {
     let addresses: Figure<Int>
     let connections: Figure<Int>?
 
-    init(_ day: LedgerDay) {
+    init(_ day: LedgerDay, haveNames: Bool) {
         let seen = day.seen
         let kept = day.entries.filter { !$0.place.isNotKept }
         guard !kept.isEmpty else {
@@ -60,6 +68,13 @@ struct SessionPlaces {
         let isPart = kept.count < day.entries.count || !day.rest.isEmpty
         let weakest = isPart ? seen.weaker(.sampled) : seen
         let named = kept.filter { !$0.isAddressAlone }
+        guard haveNames else {
+            // With no name only a port of this Mac is told from an address, and it is no service.
+            services = Figure(notKnown: .notCovered)
+            newServices = Figure(notKnown: .notCovered)
+            addresses = Figure(counting: kept.count - named.count, weakest: weakest)
+            return
+        }
         services = Figure(counting: named.count, weakest: weakest)
         addresses = Figure(counting: kept.count - named.count, weakest: weakest)
 

@@ -22,6 +22,10 @@ public extension Sentence {
     /// runs. Of a session with no place kept, such as one Sight treats as a browser's, its connections stand where its
     /// services would: "In this session Example Browser had 8 connections, sent 3.4 MB, …", or nothing would say that
     /// it connected at all.
+    ///
+    /// The verb goes by what the day's sources can know and never by a figure (`SessionSummary.knowsAmounts`): where
+    /// none counts data Sight saw that connections were open and no talk, so it says "connected to at least 15
+    /// addresses".
     static func sessionSummary(_ summary: SessionSummary, depth _: Depth, context: SentenceContext) -> Sentence? {
         let formatter = context.formatter
         var parts = [talkedTo(summary, formatter)].compactMap(\.self) + carried(summary, formatter)
@@ -52,7 +56,8 @@ public extension Sentence {
     }
 
     /// "talked to 14 services (2 new)", "talked to at least 3 services and 2 addresses", "talked to 2 addresses", or
-    /// `nil` when no count is known. Where no place is kept, "had 8 connections".
+    /// `nil` when no count is known. Where no source counts data, "connected to at least 15 addresses", and where no
+    /// place is kept, "had 8 connections".
     private static func talkedTo(_ summary: SessionSummary, _ formatter: SightFormatter) -> String? {
         if let connections = summary.connections {
             return connectionsPart(connections, leading: false, formatter).map { SummaryKey.had.text($0) }
@@ -63,18 +68,19 @@ public extension Sentence {
         let addresses = summary.addresses.said.flatMap { $0.number > 0 ? $0 : nil }.map { addresses in
             Plural.key(for: addresses.number, one: AgentRowKey.address, other: .addresses).text(number(addresses))
         }
+        let verb: SummaryKey = summary.knowsAmounts ? .talkedTo : .connectedTo
         // With addresses, "0 services" would claim that none of them is one.
         guard let services = summary.services.said, services.number > 0 || addresses == nil else {
-            return addresses.map { SummaryKey.talkedTo.text($0) }
+            return addresses.map { verb.text($0) }
         }
         let new = summary.newServices.said.flatMap { $0.number > 0 && $0.number <= services.number ? $0 : nil }
         let named = if let new {
             Plural.key(for: services.number, one: SummaryKey.serviceWithNew, other: .servicesWithNew)
                 .text(number(services), number(new))
         } else {
-            Plural.key(for: services.number, one: SummaryKey.service, other: .services).text(number(services))
+            Plural.key(for: services.number, one: AgentRowKey.service, other: .services).text(number(services))
         }
-        return addresses.map { JoinPhrase.twoNames.text(named, $0) } ?? named
+        return verb.text(addresses.map { JoinPhrase.twoNames.text(named, $0) } ?? named)
     }
 }
 

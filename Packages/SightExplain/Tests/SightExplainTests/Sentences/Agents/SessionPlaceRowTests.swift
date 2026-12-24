@@ -68,7 +68,7 @@ struct SessionPlaceRowTests {
     @Test func `the amount is the larger direction, and says which`() throws {
         let place = try LedgerWords.service("svc", "Svc", owner: nil, category: .codeHosting)
         func amount(_ sent: UInt64, _ received: UInt64) throws -> String {
-            try #require(Sessions.row([Sessions.record(place, sent: sent, received: received)]).amount).text
+            try Sessions.row([Sessions.record(place, sent: sent, received: received)]).amount.text
         }
         #expect(try amount(8000, 200) == "sent 8.0 KB")
         #expect(try amount(200, 8000) == "received 8.0 KB")
@@ -80,13 +80,13 @@ struct SessionPlaceRowTests {
     /// What left this Mac is the question at a place Sight does not recognize, as on the destinations card.
     @Test func `an unrecognized place says what was sent, however much came back`() throws {
         func amount(_ sent: UInt64, _ received: UInt64) throws -> String {
-            let record = try Sessions.record(Places.host("api.b.example"), sent: sent, received: received)
-            return try #require(Sessions.row([record]).amount).text
+            try Sessions.row([Sessions.record(Places.host("api.b.example"), sent: sent, received: received)])
+                .amount.text
         }
         #expect(try amount(8000, 9_000_000) == "sent 8.0 KB")
         #expect(try amount(0, 9_000_000) == "nothing was sent")
         let open = try Sessions.record(Places.host("api.b.example"), sent: 0).open(at: 30)
-        #expect(try Sessions.row([open]).amount?.text == "nothing was sent yet")
+        #expect(try Sessions.row([open]).amount.text == "nothing was sent yet")
     }
 
     /// "Held" and "Stopped" say what left, never what would have been sent.
@@ -112,7 +112,7 @@ struct SessionPlaceRowTests {
         let service = try LedgerWords.service("svc", "Svc", owner: nil, category: .codeHosting)
         let host = try Places.host("api.b.example")
         func amount(_ place: Destination, _ sent: UInt64, _ received: UInt64) throws -> SessionAmount {
-            try #require(Sessions.row([Sessions.record(place, sent: sent, received: received)], and: [gap]).amount)
+            try Sessions.row([Sessions.record(place, sent: sent, received: received)], and: [gap]).amount
         }
         #expect(try amount(service, 10, 8000).text == "received at least 8.0 KB")
         #expect(try amount(host, 8000, 10).text == "sent at least 8.0 KB")
@@ -120,34 +120,23 @@ struct SessionPlaceRowTests {
         #expect(try amount(service, 0, 0).text == "not known")
         #expect(try amount(host, 0, 10).kind == .notKnown && amount(host, 8000, 10).kind == .atLeast)
         let blind = try Sessions.record(service).with { $0.bytes = .unknown(.notReported) }
-        #expect(try Sessions.row([blind]).amount?.text == "not known")
+        #expect(try Sessions.row([blind]).amount.text == "not known")
         let huge = try Sessions.record(service, sent: 0, received: .max)
-        #expect(try Sessions.row([huge]).amount?.text == "not known")
+        #expect(try Sessions.row([huge]).amount.text == "not known")
     }
 
-    // MARK: A source that gives addresses alone
+    // MARK: A day looked at until noon and told of exactly since
 
-    /// "Not known" in every row would say nothing of any of them, so each says how many connections there were.
-    @Test func `where no source counts data a row says how many connections there were`() throws {
-        func words(_ places: [Destination]) throws -> [String] {
-            try Sessions.row(places.enumerated().map { number, place in
-                try Sessions.sampled(place, from: Double(number) * 10)
-            }).words
-        }
+    /// On such a day other rows have a name, an amount and a decision, so one without says so. It never says how many
+    /// connections there were in an amount's place. On a day no source knows them the page has no place for the three
+    /// (`DayKnowledge`).
+    @Test func `a place seen only at looks says what is not known of it, among others of which it is`() throws {
         let address = try LedgerWords.address(9, .notCovered)
-        #expect(try words([address]) == ["Not named yet", "203.0.113.9", "", "Seen only", "at least 1 connection"])
-        #expect(try words([address, address, address]).last == "at least 3 connections")
-        let service = try LedgerWords.service("svc", "Svc", owner: nil, category: .codeHosting)
-        #expect(try words([service, service]) == ["Code hosting", "Svc", "", "Seen only", "at least 2 connections"])
-        #expect(try words([Places.thisMac(5432)]).suffix(3) == ["this Mac only", "Seen only", "at least 1 connection"])
-    }
-
-    /// Its own sentence has the count.
-    @Test func `a place not kept has no amount where no source counts data`() throws {
-        let row = try Sessions.row([Sessions.sampled(.notKept, from: 0), Sessions.sampled(.notKept, from: 10)])
-        #expect(row.amount == nil)
-        #expect(row.detail?.sentence.text == "Sight couldn't keep where at least 2 connections went.")
-        #expect(try Sessions.row([Sessions.record(.notKept)]).amount?.kind == .exact)
+        let row = try Sessions.row([Sessions.sampled(address, from: 0), Sessions.sampled(address, from: 10)])
+        #expect(row.words == ["Not named yet", "203.0.113.9", "", "Seen only", "not known"])
+        let unkept = try Sessions.row([Sessions.sampled(.notKept, from: 0), Sessions.sampled(.notKept, from: 10)])
+        #expect(unkept.words.dropFirst(2)
+            == ["Sight couldn't keep where at least 2 connections went.", "Seen only", "not known"])
     }
 
     /// The night's looks and the morning's counts: what the counted one carried is the least there was.
@@ -158,7 +147,7 @@ struct SessionPlaceRowTests {
             $0.end = 110
         }
         let row = try Sessions.row([Sessions.sampled(service, from: 0), counted])
-        #expect(row.amount?.text == "received at least 8.0 KB")
+        #expect(row.amount.text == "received at least 8.0 KB")
     }
 
     @Test func `the groups are the ledger's, with "Not named yet" before "Unrecognized"`() {
@@ -174,7 +163,7 @@ struct SessionPlaceRowTests {
         let before = ended.open(at: -10).with { $0.bytes = Record.carrying(100, 300) }
         let entry = try Ledgers.only(Sessions.day([before, ended]))
         #expect(entry.bytes == LedgerBytes(sent: .notKnown(.notReported), received: .exact(0)))
-        #expect(SessionPlaceRow(entry, context: Sessions.context).amount?.text == "not known")
+        #expect(SessionPlaceRow(entry, context: Sessions.context).amount.text == "not known")
     }
 
     // MARK: Privacy

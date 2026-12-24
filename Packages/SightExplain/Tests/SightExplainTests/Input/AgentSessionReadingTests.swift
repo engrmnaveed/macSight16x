@@ -4,12 +4,14 @@ import Foundation
 import SightActorsSessions
 import SightCore
 @testable import SightExplain
+import SightNet
 import Testing
 
 /// What the page of a session reads, and the one day of its ledger everything on the page is made from.
 struct AgentSessionReadingTests {
     static func reading(
         _ records: [Record],
+        connections: AgentSessionReading.Connections = .seen(Record.coverage(), areDecided: true),
         commands: AgentSessionReading.Commands = .notWatched,
         files: AgentSessionReading.Files = .notWatched
     ) throws -> AgentSessionReading {
@@ -17,7 +19,7 @@ struct AgentSessionReadingTests {
             inputs: records.map { try $0.input } + [Marks.watermark(3000)],
             dayStart: Clock.at(0),
             connectionsCountedSince: .known(Clock.at(0)),
-            connections: .exact,
+            connections: connections,
             session: OngoingSession(
                 subject: Sessions.claudeCode(), project: .none, start: .began(Clock.at(100)),
                 activity: SessionActivity(covering: [.process]), exposure: .known(.none)
@@ -36,6 +38,21 @@ struct AgentSessionReadingTests {
         #expect(day.start == Clock.at(0) && day.coverage.time.from == Clock.at(100))
         #expect(day.scope.life?.start == .began(Clock.at(100)))
         #expect(day.coverage.moment == Clock.at(3000))
+    }
+
+    /// A session with no connection cannot say itself what a connection of it would show.
+    @Test func `what its day can know is the sources' to say, and nothing where none is watched`() throws {
+        func known(_ connections: AgentSessionReading.Connections) throws -> DayKnowledge {
+            let reading = try Self.reading([], connections: connections)
+            return reading.knowledge(of: reading.day(at: Clock.at(3000)))
+        }
+        let sampling = ProviderCapabilities.sampling
+        let looks = AgentSessionReading.Connections.seen(sampling.coverage, areDecided: sampling.canEnforce)
+        #expect(try known(looks) == .looks && looks.existence == .sampled)
+        let told = AgentSessionReading.Connections.seen(Record.coverage(), areDecided: true)
+        #expect(try known(told) == .everything && told.existence == .exact)
+        #expect(try known(.seen(Record.coverage(), areDecided: false)).decisions == false)
+        #expect(try known(.notWatched) == .looks && AgentSessionReading.Connections.notWatched.existence == nil)
     }
 
     @Test func `its commands and reads are of that day's time, and there are none where none are watched`() throws {

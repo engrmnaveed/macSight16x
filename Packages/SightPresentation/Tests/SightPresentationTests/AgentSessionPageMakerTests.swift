@@ -11,7 +11,8 @@ import SightNet
 import Testing
 
 /// The page of one session (B7) as the app makes it from what a source gives (views.md §14.11): on the sample day, on
-/// the same day seen with no system extension, and wherever a part of it is not known.
+/// the same day seen with no system extension (`AgentSessionPageMakerTests+Coverage`), and wherever a part of it is not
+/// known.
 @MainActor
 struct AgentSessionPageMakerTests {
     typealias Day = SessionPageDay
@@ -91,54 +92,11 @@ struct AgentSessionPageMakerTests {
         #expect(notKnown.contains { $0.start <= AgentsDay.at(5, 0) && $0.end > AgentsDay.at(5, 0) })
     }
 
-    // MARK: With no system extension
-
-    /// The first release sees connections by looking. "Not known" is nowhere: what stands in its place is said once.
-    @Test func `the same session with no system extension has addresses, and says what it cannot see once`() throws {
-        let page = try Day.page(Day.reading().sampled())
-        let lines = Day.lines(page)
-        #expect(lines == [
-            "Claude Code | acme-api | Working for 50 min",
-            "In this session Claude Code talked to at least 1 service and at least 16 addresses and ran at least 212 "
-                + "commands.",
-            "Sight looks every 5 seconds, so short connections can be missed.",
-            "Timeline: 09:12 to now",
-            "Commands: At least 212 commands",
-            "Network: At least 1 service and at least 16 addresses",
-            "Sight isn't watching files.",
-            "Talked to: At least 1 service and at least 16 addresses, grouped by what they are",
-            "This Mac | This Mac / this Mac only | Seen only | at least 9 connections",
-            "Not named yet | 198.51.100.10 | Seen only | at least 118 connections",
-            "Not named yet | 104.16.3.35 | Seen only | at least 41 connections",
-            "Not named yet | 198.51.100.21 | Seen only | at least 13 connections",
-            "Not named yet | 198.51.100.40 | Seen only | at least 12 connections",
-            "Not named yet | 198.51.100.22 | Seen only | at least 7 connections",
-            "Not named yet | 198.51.100.23 | Seen only | at least 3 connections",
-            "Not named yet | 198.51.100.31 | Seen only | at least 3 connections",
-            "9 more.",
-            "Sight can't see the names of these addresses, or how much data moved.",
-        ])
-        #expect(try #require(Day.bars(page)).measure == .connections)
-        #expect(!lines.contains { $0.localizedCaseInsensitiveContains("not known") })
-    }
-
-    /// The sample day lists no command of Cursor's. With no system extension Sight can have missed one, so an empty
-    /// lane would say more than it knows.
-    @Test func `a lane of commands is empty only where none can have been missed`() throws {
-        #expect(try Day.lines(Day.page(Day.reading("Cursor"))).contains("Commands: 0 commands"))
-        let sampled = try Day.lines(Day.page(Day.reading("Cursor").sampled()))
-        #expect(sampled.contains("Sight hasn't seen any commands."))
-        #expect(sampled.contains("In this session Cursor talked to at least 6 addresses."))
-        #expect(!sampled.contains { $0.contains("no total") })
-        let older = try Day.lines(Day.page(Day.reading("OpenClaw").sampled()))
-        #expect(older.contains("Sight hasn't seen any commands today."))
-    }
-
     // MARK: What is not watched, and what did not happen
 
     @Test func `what is not watched is said in place of its lane, and connections have no card then`() throws {
         let reading = try Day.reading().with(
-            connections: .some(nil), commands: .notWatched, files: .notWatched
+            connections: .notWatched, commands: .notWatched, files: .notWatched
         )
         let page = try Day.page(reading.with(inputs: reading.withoutConnections))
         #expect(page.ledger == nil && page.notice == nil && page.summary == nil)
@@ -271,12 +229,14 @@ struct AgentSessionPageMakerTests {
         #expect(folded.count == 6 && folded.isSubset(of: Set(after.rows.map(\.id))))
     }
 
-    /// Every row moves up when the first place leaves the day, as at midnight. Each is still the row it was, and nothing
+    /// Every row moves up when the first place leaves the day, as at midnight. Each is still the row it was, and none
     /// takes the number of the one that went, or the focus would stay on a row and find another place in it.
     @Test func `a row that moves is the same row, and none takes the number of one that went`() throws {
         let reading = try Day.reading()
         let first = try Day.maker(reading)
-        let gone = try #require(SessionFold(reading.day(at: Day.now), context: ActivityDemoTests.context).all.first)
+        let day = reading.day(at: Day.now)
+        let fold = SessionFold(day, knowing: reading.knowledge(of: day), context: ActivityDemoTests.context)
+        let gone = try #require(fold.all.first)
         let left = reading.with(inputs: reading.inputs.filter { input in
             guard case let .connection(record) = input else { return true }
             return LedgerPlace(record.destination, account: record.subject.account) != gone.place

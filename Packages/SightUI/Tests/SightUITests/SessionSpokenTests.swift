@@ -94,19 +94,19 @@ struct SessionSpokenTests {
         #expect(network(timeline).value == "2 services.")
     }
 
-    /// Where nothing counts data the bars are connections, and are read as connections.
-    @Test func `the busiest slice is read in connections where they are what is counted`() {
+    /// Where nothing counts data the bars are the connections Sight saw, and are read as that: seen, and not busy.
+    @Test func `the tallest slice is read in connections where they are what is counted`() {
         let value = { (amount: Timeline.Bar.Amount) in
             network(Samples.timeline(network: .seen(
                 [Samples.bar(14, amount), Samples.bar(20, .exact(1))], of: .connections, marks: [],
                 total: "At least 5 addresses"
             ))).value
         }
-        #expect(value(.exact(4)) == "At least 5 addresses. Busiest: 4 connections, at 9:14\(space)AM.")
-        #expect(value(.exact(1)) == "At least 5 addresses. Busiest: 1 connection, at 9:14\(space)AM.")
-        #expect(value(.atLeast(1)) == "At least 5 addresses. Busiest: at least 1 connection, at 9:14\(space)AM.")
+        #expect(value(.exact(4)) == "At least 5 addresses. Most seen: 4 connections, at 9:14\(space)AM.")
+        #expect(value(.exact(1)) == "At least 5 addresses. Most seen: 1 connection, at 9:14\(space)AM.")
+        #expect(value(.atLeast(1)) == "At least 5 addresses. Most seen: at least 1 connection, at 9:14\(space)AM.")
         #expect(value(.atLeast(1204))
-            == "At least 5 addresses. Busiest: at least 1,204 connections, at 9:14\(space)AM.")
+            == "At least 5 addresses. Most seen: at least 1,204 connections, at 9:14\(space)AM.")
     }
 
     @Test func `a lane with no total is read as its name and what stands out on it`() {
@@ -257,16 +257,33 @@ struct SessionSpokenTests {
     // MARK: The ledger
 
     @Test func `a row reads its category, its name, its status and its amount, on every row`() {
-        #expect(SessionSpoken.row(Samples.rows[3]).label == "Package registries, PyPI, In scope, received 2.1 MB")
-        #expect(SessionSpoken.row(Samples.filesDrop).label
+        #expect(SessionSpoken.row(Samples.rows[3], Samples.columns).label
+            == "Package registries, PyPI, In scope, received 2.1 MB")
+        #expect(SessionSpoken.row(Samples.filesDrop, Samples.columns).label
             == "Unrecognized, files.drop.example, Stopped by you, nothing was sent")
+    }
+
+    /// What no column says is not read either: each column alone, and none.
+    @Test func `a row reads the columns its ledger has, and no other`() {
+        func label(category: Bool = false, status: Bool = false, amount: Bool = false) -> String {
+            let columns = AgentSessionLedger.Columns(category: category, status: status, amount: amount)
+            return SessionSpoken.row(Samples.rows[3], columns).label
+        }
+        #expect(label() == "PyPI")
+        #expect(label(category: true) == "Package registries, PyPI")
+        #expect(label(status: true) == "PyPI, In scope")
+        #expect(label(amount: true) == "PyPI, received 2.1 MB")
+        let mac = Samples.rows[12]
+        let none = AgentSessionLedger.Columns(category: false, status: false, amount: false)
+        #expect(SessionSpoken.row(mac, none).label == "This Mac, this Mac only")
     }
 
     /// The category, the name and what goes with it are the destinations card's own words (`NetworkSamples`), drawn and
     /// read.
     @Test func `what stays on this Mac is told as on the destinations card`() throws {
         let row = try #require(Samples.rows.first { $0.group.kind == .thisMac })
-        #expect(SessionSpoken.row(row).label == "This Mac, This Mac, this Mac only, In scope, received 96 KB")
+        #expect(SessionSpoken.row(row, Samples.columns).label
+            == "This Mac, This Mac, this Mac only, In scope, received 96 KB")
         let card = try #require(NetworkSamples.rows.first { $0.group.kind == .thisMac })
         #expect(row.group == card.group && row.name == card.title && row.detail == card.detail)
     }
@@ -277,15 +294,7 @@ struct SessionSpokenTests {
             id: .init("row"), group: NetworkSamples.unrecognized, name: cell("drawn", "“plain name”"),
             content: .words, detail: cell("drawn too", "plain detail"), status: .new, statusText: "New", amount: "1 KB"
         )
-        #expect(SessionSpoken.row(row).label == "Unrecognized, “plain name”, plain detail, New, 1 KB")
-    }
-
-    /// Its name has the count already, so nothing is read in the amount's place, as nothing is drawn there.
-    @Test func `a row with no amount of its own reads none`() {
-        let row = Samples.row(
-            "not-kept", NetworkGroup(kind: .notKept, title: "Not kept"), "At least 3 connections, places not kept", nil,
-            status: .seenOnly, word: "Seen only"
-        )
-        #expect(SessionSpoken.row(row).label == "Not kept, At least 3 connections, places not kept, Seen only")
+        #expect(SessionSpoken.row(row, Samples.columns).label
+            == "Unrecognized, “plain name”, plain detail, New, 1 KB")
     }
 }

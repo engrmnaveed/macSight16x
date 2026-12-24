@@ -3,8 +3,8 @@
 import Foundation
 
 /// The words of one session's page (B7) for what Sight could and could not see of it: a page that stands as it was last
-/// read, a session with no connection, and connections with no name or no amount (`WordsKey` says how they are looked
-/// up). `SessionKey` has the rest of the page's.
+/// read, and a session with no connection or no command (`WordsKey` says how they are looked up). `SessionKey` has the
+/// rest of the page's, and `LedgerNotes` the lines for names and amounts that no source sees.
 ///
 /// All of them are proposals, listed in `docs/engineering/views.md` §14.9.
 enum SessionSeenKey: WordsKey {
@@ -36,19 +36,6 @@ enum SessionSeenKey: WordsKey {
     /// "Sight hasn't seen any commands today.": the same of a session that began before today. Proposal.
     case noCommandsSeenToday
 
-    // MARK: No name or no amount
-
-    /// "Sight can't see the names of these addresses, or how much data moved." Proposal.
-    case namesAndAmountsNotSeen
-    /// "Sight can't see the name of this address, or how much data moved." Proposal.
-    case nameAndAmountsNotSeen
-    /// "Sight can't see the names of these addresses." Proposal.
-    case namesNotSeen
-    /// "Sight can't see the name of this address." Proposal.
-    case nameNotSeen
-    /// "Sight can't see how much data moved." Proposal.
-    case amountsNotSeen
-
     func resource(_ first: String, _ second: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
         case .notReadAgain:
@@ -72,8 +59,6 @@ enum SessionSeenKey: WordsKey {
                 "Sight hasn't seen any commands today.",
                 comment: "In place of an agent's commands."
             )
-        case .namesAndAmountsNotSeen, .nameAndAmountsNotSeen, .namesNotSeen, .nameNotSeen, .amountsNotSeen:
-            notSeen
         }
     }
 
@@ -89,29 +74,6 @@ enum SessionSeenKey: WordsKey {
             LocalizedStringResource("Sight hasn't seen any connections today.", comment: comment)
         default:
             LocalizedStringResource("Sight hasn't seen any connections.", comment: comment)
-        }
-    }
-
-    /// The words of connections with no name or no amount.
-    private var notSeen: LocalizedStringResource {
-        let comment: StaticString = "Under an agent's destinations, without network visibility."
-        return switch self {
-        case .namesAndAmountsNotSeen:
-            LocalizedStringResource(
-                "Sight can't see the names of these addresses, or how much data moved.",
-                comment: comment
-            )
-        case .nameAndAmountsNotSeen:
-            LocalizedStringResource(
-                "Sight can't see the name of this address, or how much data moved.",
-                comment: comment
-            )
-        case .namesNotSeen:
-            LocalizedStringResource("Sight can't see the names of these addresses.", comment: comment)
-        case .nameNotSeen:
-            LocalizedStringResource("Sight can't see the name of this address.", comment: comment)
-        default:
-            LocalizedStringResource("Sight can't see how much data moved.", comment: comment)
         }
     }
 }
