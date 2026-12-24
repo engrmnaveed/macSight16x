@@ -246,7 +246,7 @@ private struct Run {
 
     private mutating func toggleStep() -> HoldPanel.Change? {
         guard let hold = eye.prompt?.hold else { return nil }
-        return bench.panel.setAddingToScope(!bench.panel.isAddingToScope, on: hold, at: bench.now.steady)
+        return bench.panel.setAddingToScope(!bench.panel.isAddingToScope, on: hold)
     }
 
     /// A click on the hold on screen, or now and then on one that was there before.

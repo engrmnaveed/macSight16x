@@ -11,6 +11,8 @@ import SightPolicy
 /// - `settled` starts again with whatever a program can do, as often as it likes: any change of the prompt, which the
 ///   one that is held causes by opening and closing connections, and a move or a covering of the panel, which any may.
 ///   Only the answers that allow wait their second from it, or a program could keep the person from ever stopping it.
+///
+/// Neither runs before what started it is on the screen: it stands still until the window says that it drew (`drew`).
 struct DrawnHold: Sendable, Equatable {
     /// How long changes must have followed each other before a line says so: three seconds.
     static let busyAfter: Int64 = 3 * PolicyTime.microsecondsPerSecond
@@ -32,10 +34,11 @@ struct DrawnHold: Sendable, Equatable {
     /// Whether it could be seen at any time since it came.
     private var wasInSight: Bool
 
-    /// Since when every control has stood where Sight put it.
-    private(set) var still: Int64
-    /// Since when nothing on the hold has changed, and the panel has stood in sight where it is.
-    private(set) var settled: Int64
+    /// Since when every control has stood where Sight put it, or `nil` until that is drawn.
+    private var still: Int64?
+    /// Since when nothing on the hold has changed, and the panel has stood in sight where it is, or `nil` until that is
+    /// drawn.
+    private var settled: Int64?
     /// When the panel last moved or came back in sight, while a line says so.
     private var disturbed: Int64?
 
@@ -56,10 +59,27 @@ struct DrawnHold: Sendable, Equatable {
         self.prompt = prompt
         self.isInSight = isInSight
         wasInSight = isInSight
-        still = now
-        settled = now
         firstChange = now
         lastChange = now
+    }
+
+    /// Whether something waits to be drawn before a second starts.
+    var awaitsDrawing: Bool {
+        still == nil || settled == nil
+    }
+
+    /// Whether every control had stood its second when a click was made.
+    func isStill(at click: Int64) -> Bool {
+        Self.hasStood(since: still, at: click)
+    }
+
+    /// Whether everything on the hold had stood its second in sight when a click was made.
+    func isSettled(at click: Int64) -> Bool {
+        isInSight && Self.hasStood(since: settled, at: click)
+    }
+
+    private static func hasStood(since start: Int64?, at click: Int64) -> Bool {
+        start.map { click.since($0) >= HoldPanel.settlesAfter } ?? false
     }
 
     /// Whether a line says that the panel moved or was out of sight.
@@ -87,13 +107,19 @@ struct DrawnHold: Sendable, Equatable {
 
     // MARK: What happens to it
 
+    /// The hold is on the screen as it stands. Each second that waited for that starts.
+    mutating func drew(at now: Int64) {
+        still = still ?? now
+        settled = settled ?? now
+    }
+
     /// Takes in the prompt as it stands. Any difference counts, one that lets less go included: a line or an answer
     /// that goes can move another under the pointer. One that comes with the prompt going out of sight or back is this
     /// Mac's, a new deadline, and says nothing of a program that keeps changing it.
     mutating func follow(_ new: HoldPrompt, isInSight isSeen: Bool, at now: Int64) {
         if new != prompt {
             prompt = new
-            settled = now
+            settled = nil
             if isSeen == isInSight {
                 change(at: now)
             }
@@ -104,8 +130,8 @@ struct DrawnHold: Sendable, Equatable {
             } else {
                 // The first time it can be seen is its first drawing.
                 wasInSight = true
-                still = now
-                settled = now
+                still = nil
+                settled = nil
             }
         }
         isInSight = isSeen
@@ -113,7 +139,7 @@ struct DrawnHold: Sendable, Equatable {
 
     /// Something that is read before an answer changed.
     mutating func change(at now: Int64) {
-        settled = now
+        settled = nil
         if now.since(lastChange) >= Self.calmAfter {
             firstChange = now
             isBusy = false
@@ -134,21 +160,21 @@ struct DrawnHold: Sendable, Equatable {
 
     /// The panel moved, or came back in sight.
     mutating func disturb(at now: Int64) {
-        settled = now
+        settled = nil
         disturbed = now
     }
 
     /// The line about the last answer came or went. The person did not make the prompt busy, so it counts for nothing
     /// else.
-    mutating func changeLine(at now: Int64) {
-        settled = now
+    mutating func changeLine() {
+        settled = nil
     }
 
     // MARK: What the person does
 
-    mutating func setAddingToScope(_ isAdding: Bool, at now: Int64) {
+    mutating func setAddingToScope(_ isAdding: Bool) {
         isAddingToScope = isAdding
-        still = now
+        still = nil
         if setback == .stepChanged {
             setback = nil
         }
@@ -160,14 +186,14 @@ struct DrawnHold: Sendable, Equatable {
     }
 
     /// The last answer came to nothing, and the person may give another.
-    mutating func askAgain(_ setback: Setback?, at now: Int64) {
+    mutating func askAgain(_ setback: Setback?) {
         answered = nil
         self.setback = setback
-        settled = now
+        settled = nil
         guard isAddingToScope else { return }
         // The step's words are new, or the line speaks of the answers, which take the step's place again.
         isAddingToScope = setback == .stepChanged
-        still = now
+        still = nil
     }
 }
 

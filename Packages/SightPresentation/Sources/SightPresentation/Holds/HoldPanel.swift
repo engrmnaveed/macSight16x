@@ -7,12 +7,15 @@ import SightPolicy
 /// What the hold prompt's panel shows, and which clicks on it count (C1, `docs/engineering/views.md` §12.12).
 ///
 /// The app's panel only reports what happens to it and draws what this says, so a test can drive every rule without a
-/// window. It has no clock: every call takes the steady reading it is made at (`HoldMoment.steady`), in microseconds.
+/// window. It has no clock: a call takes the steady reading it is made at (`HoldMoment.steady`), in microseconds, where
+/// that matters.
 ///
 /// Its rules are there so that nobody's click answers something they had not read:
 /// - A click counts once what Sight put under the pointer has stood there for a second (`settlesAfter`): since the hold
 ///   was first drawn where it can be seen, and since the step for the scope opened or closed. Before that, the controls
 ///   look the same and do nothing.
+/// - A second starts when what it is for is on the screen (`drew`), and a click is judged by when it was made, not by
+///   when it is handled. So time the app's main thread is busy is taken off nobody's second.
 /// - An answer that allows waits its second again with every change of the prompt, whatever it is, once the panel has
 ///   moved, and once it is back in sight. None is taken while the prompt cannot be seen. **Keep stopped and the pause
 ///   do not wait again**: the program that is held can cause the changes by opening and closing connections, any
@@ -128,6 +131,12 @@ public struct HoldPanel: Sendable, Equatable {
         }
     }
 
+    /// Whether something came that has to be on the screen before a second starts. The window draws, and says so
+    /// (`drew`).
+    public var awaitsDrawing: Bool {
+        drawn?.awaitsDrawing ?? false
+    }
+
     private var drawn: DrawnHold? {
         guard case let .hold(drawn) = state else { return nil }
         return drawn
@@ -157,6 +166,13 @@ public extension HoldPanel {
         guard drawn != before else { return nil }
         state = .hold(drawn)
         return .redraw
+    }
+
+    /// Takes in that the window has drawn what the panel holds. Each second that waited for it starts now.
+    mutating func drew(at now: Int64) {
+        guard var drawn, drawn.awaitsDrawing else { return }
+        drawn.drew(at: now)
+        state = .hold(drawn)
     }
 
     /// Takes in that the words of the hold were made anew and say something else, though the prompt is as it was: its
@@ -249,39 +265,39 @@ public extension HoldPanel {
     ///   - target: What the step for the scope names (`HoldText.ScopeStep.target`). An Add to scope does not count
     ///     without it, and no other answer has one.
     ///   - hold: The hold the control was drawn for (`HoldText.hold`).
-    ///   - now: The moment.
+    ///   - click: The reading at which the click was made.
+    ///   - now: The moment. The deadline is judged by it: a hold that is over is answered by no click.
     mutating func press(
         _ choice: HoldChoice,
         adding target: AnswerTarget? = nil,
         on hold: HoldID,
+        made click: Int64,
         at now: Int64
     ) -> PromptAnswer? {
-        guard var drawn = still(hold, at: now), !isAnswerOut, drawn.answered == nil,
+        guard var drawn = still(hold, at: click), !isAnswerOut, drawn.answered == nil,
               drawn.prompt.choices.contains(choice), drawn.isAddingToScope == (choice == .addToScope),
-              (target != nil) == (choice == .addToScope), now < drawn.prompt.deadline
+              (target != nil) == (choice == .addToScope), now < drawn.prompt.deadline,
+              choice == .keepStopped || drawn.isSettled(at: click)
         else { return nil }
-        if choice != .keepStopped {
-            guard drawn.isInSight, now.since(drawn.settled) >= Self.settlesAfter else { return nil }
-        }
         drawn.answer(choice)
         state = .hold(drawn)
         isAnswerOut = true
         return PromptAnswer(prompt: drawn.prompt, choice: choice, adding: target)
     }
 
-    /// Takes a click on the pause, and gives whom to pause, or `nil` for a click that does not count. It is no answer
-    /// to the hold: a pause ends it, and the queue says so.
-    func pressPause(on hold: HoldID, at now: Int64) -> ActorRef? {
-        still(hold, at: now)?.prompt.owner
+    /// Takes a click on the pause, made at a reading, and gives whom to pause, or `nil` for a click that does not
+    /// count. It is no answer to the hold: a pause ends it, and the queue says so.
+    func pressPause(on hold: HoldID, made click: Int64) -> ActorRef? {
+        still(hold, at: click)?.prompt.owner
     }
 
     /// Takes a click on "Add to scope…" or on "Back": the step opens in place of the answers, or closes. What comes
     /// under the pointer then waits its second, so that a double click answers nothing.
-    mutating func setAddingToScope(_ isAdding: Bool, on hold: HoldID, at now: Int64) -> Change? {
+    mutating func setAddingToScope(_ isAdding: Bool, on hold: HoldID) -> Change? {
         guard var drawn, drawn.prompt.hold == hold, drawn.answered == nil, drawn.isAddingToScope != isAdding,
               !isAdding || drawn.prompt.choices.contains(.addToScope)
         else { return nil }
-        drawn.setAddingToScope(isAdding, at: now)
+        drawn.setAddingToScope(isAdding)
         state = .hold(drawn)
         return .redraw
     }
@@ -311,36 +327,36 @@ public extension HoldPanel {
             owed = nil
         }
         let followed = follow(queue, ends: outcome.ends, at: now)
-        let relined = lineChanged(from: line, at: now)
+        let relined = lineChanged(from: line)
         guard var drawn, drawn.prompt.hold == answer.prompt.hold, outcome.mayAnswerAgain else {
             return followed ?? relined
         }
-        drawn.askAgain(outcome.setback, at: now)
+        drawn.askAgain(outcome.setback)
         state = .hold(drawn)
         return .redraw
     }
 
     /// Takes in that a change which could not be taken back has been since, everywhere. The line about it goes from a
     /// hold. A notice that stands already stands its time.
-    mutating func undone(at now: Int64) -> Change? {
+    mutating func undone() -> Change? {
         let line = refusal
         owed = nil
-        return lineChanged(from: line, at: now)
+        return lineChanged(from: line)
     }
 
     /// Where the line about the last answer is another than it was, or gone, the answers that allow wait again.
-    private mutating func lineChanged(from line: HoldNotice?, at now: Int64) -> Change? {
+    private mutating func lineChanged(from line: HoldNotice?) -> Change? {
         guard refusal != line else { return nil }
         if var drawn {
-            drawn.changeLine(at: now)
+            drawn.changeLine()
             state = .hold(drawn)
         }
         return .redraw
     }
 
-    /// The hold a control was drawn for, if it is still the one on screen and has stood long enough.
-    private func still(_ hold: HoldID, at now: Int64) -> DrawnHold? {
-        guard let drawn, drawn.prompt.hold == hold, now.since(drawn.still) >= Self.settlesAfter else { return nil }
+    /// The hold a control was drawn for, if it is still the one on screen and had stood long enough at a click.
+    private func still(_ hold: HoldID, at click: Int64) -> DrawnHold? {
+        guard let drawn, drawn.prompt.hold == hold, drawn.isStill(at: click) else { return nil }
         return drawn
     }
 }

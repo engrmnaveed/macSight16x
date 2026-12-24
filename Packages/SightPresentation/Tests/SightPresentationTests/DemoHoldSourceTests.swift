@@ -62,7 +62,11 @@ struct DemoHoldSourceTests {
             feed.start()
         }
 
+        /// What changed is drawn as the main thread's turn ends, and then the time passes.
         func pass(_ time: Duration) {
+            if feed.awaitsDrawing {
+                feed.windowDrew()
+            }
             self.time.passed += time
             feed.look()
         }
