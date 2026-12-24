@@ -18,10 +18,25 @@ It needs Apple silicon, the version of Xcode that CI uses (27.3 today), the inte
 
 What it does, step by step, and everything it refuses, is at the top of [`Scripts/make-release`](../../Scripts/make-release). In short:
 
-1. **The source.** It clones the public repository anew, so it builds what everybody can fetch. It refuses a commit that is not on `main`. For a tag it also asks that the tag names the version in `project.yml`, that the build number is above that of every earlier tag, that `CHANGELOG.md` has a text for the version, and that the app has an address and a key for its updates. **No tag passes these today:** there is no change log, and the app has no updates yet.
+1. **The source.** It clones the public repository anew, so it builds what everybody can fetch. It refuses a commit that is not on `main`. For a tag it also asks the questions below.
 2. **The tools.** It refuses another Xcode than CI's, and fetches the XcodeGen that CI uses, by its SHA-256.
-3. **The build.** Release, for any Apple silicon Mac, with signing off, in new folders that only this run uses. A warning stops it, and so does a third-party package at another commit than the pinned one ([store.md](store.md) §13), or a checkout in which any file was changed or added.
-4. **The app.** It takes the app out of the archive and writes the list of its files (§2).
+3. **The build.** Release, for any Apple silicon Mac, with signing off, in new folders that only this run uses. A warning stops it, and so does a third-party package at another commit than the pinned one ([store.md](store.md) §13). Before the build and after it, the script digests every file of the checkout itself and holds each to the digest that the commit has of it; one that was changed, added or removed stops it. It does not ask git what changed, because a person's own settings can make git say that nothing did.
+4. **The app.** It takes the app out of the archive, holds it to the address and the key for its updates, and writes the list of its files (§2).
+
+**What it asks of a tag:**
+
+- **The tag names the version** in that commit's `project.yml`, and `CHANGELOG.md` has a text under a heading with its three numbers alone, `## 1.0.0`.
+- **The build number is above that of every other tag that begins with a v,** wherever its commit stands. Updates go by this number alone: whoever has an app with a higher one is never offered this one. One exception, for building an old version again without a signature: a later version on a later commit of `main` is left out, and the script says so. For a release there is none.
+- **The version is its last candidate** but for the two numbers in `project.yml` and the change log, so that what people tried is what goes out. If no candidate was tagged, the script says so and goes on.
+- **The app has an address and a key for its updates.** `project.yml` has a place for each, and only a build with the switch `SIGHT_UPDATES=YES` gets what stands there. The script passes the switch for a tag and for nothing else, so an app built from a commit alone never asks for an update. An empty place is refused with that reason, and one that the script cannot read with another, since a different person mends each. It then runs `Scripts/check-update-key.swift` of the same commit, on the sources and on the finished app.
+
+**No tag passes these today:** there is no change log on `main`, and no updates yet (M6-02).
+
+**What a tool is given.** Every tool gets an environment that the script makes: a fixed `PATH`, an empty home folder of the run's own, no settings of the caller's for git, and of the caller's own variables only the name, the folder for temporary files and `DEVELOPER_DIR`. Apple's tools are run by their full paths. What the script takes on trust is macOS, Python, and the Xcode that `DEVELOPER_DIR` names, of which it asks only the version.
+
+**One thing on the Mac that a new folder does not shut out** is what Xcode remembers of the packages' manifests, in `~/Library/Caches/org.swift.swiftpm/manifests` of the account. We found no documented way to give a build its own. Xcode goes by an entry there only for a manifest at the very same path, so the names of the run's folders end with 16 random characters, and no entry from before the run fits.
+
+**What it fetches:** the project's own repository; XcodeGen; GRDB's repository, and the one that GRDB has in it as a submodule, `swiftlyfalling/SQLiteLib`, which GRDB's commit pins and the app does not use (our builds take the system's SQLite); and each library that comes built.
 
 **A library that comes built** is one whose publisher gives an archive of finished programs and not its sources. A manifest under `Packages/` names it by an address and a SHA-256. There is none on `main` yet; the update library will be the first. SwiftPM compares the SHA-256 when it unpacks the archive, and never looks at the unpacked files again: an app builds without a word from a copy in which a file was changed afterwards. So the script fetches the archive once more itself, and compares file by file, twice: what Xcode unpacked, and what lies in the finished app. Two things may be missing from the app, and nothing else: what only a compiler reads (`Headers`, `PrivateHeaders`, `Modules`), which Xcode leaves out, and the update library's two services, which the script takes out. A build in Xcode or by `Scripts/check` makes no such comparison.
 
@@ -39,15 +54,15 @@ What it leaves in `.build/releases/`:
 python3 -I Scripts/compare-builds ONE OTHER
 ```
 
-Each of the two is a built app or an `unsigned-files.txt`. Every file gets one of three answers: **the same**; **the same but for a named part**; or **different**, which includes a file that only one of the two has. The command ends with 0 when no file is different and with 1 when one is.
+Each of the two is a built app or an `unsigned-files.txt`. Every file gets one of three answers: **the same**; **the same but for a named part**; or **different**, which includes a file that only one of the two has, and one that could not be decided. The command ends with 0 when no file is different and with 1 when one is.
 
-The last line of a list, `# To compare:`, is one SHA-256 over everything that is compared. Two builds with the same line have no file that is different, so two people can compare by that line alone. When the lines differ, the lists say which file it is.
+The last line of a list, `# To compare:`, is one SHA-256 over everything that is compared. Two builds with the same line have no file that is different, so two people can compare by that line alone. When the lines differ, the lists say which file it is. The line also names the version of the tool that judged `Assets.car`. Two lines with two versions differ for that alone and say nothing: compare the lists.
 
 **The named parts.** Two builds of one commit are not the same files. Two parts come out otherwise each time, even on one Mac, and a third when the two Macs have different builds of macOS. These three, and no other, are left out of the second SHA-256 that the list gives each file:
 
 | Name | Where | What is left out |
 |---|---|---|
-| `linker` | A program | The identifier the linker gives it (`LC_UUID`), and the linker's own signature, which covers that identifier |
+| `linker` | A program | The identifier the linker gives it (`LC_UUID`), and in the linker's own signature the digests of the program's pages, which cover that identifier. They are left out only when they are the right ones for this program. The rest of the signature is compared |
 | `order` | `Assets.car`, the compiled colors | The order in which the names of the appearances (light, dark, high contrast) were written. The names and what each stands for are compared |
 | `macos` | An `Info.plist` | The build of macOS that made it (`BuildMachineOSBuild`) |
 
@@ -55,9 +70,19 @@ A file in which such a part does not stand where it is expected is compared whol
 
 **Of `Assets.car`, Apple's own tool is the judge,** since Apple does not document how the file is laid out. Two that differ are the same but for the order only when everything that `assetutil --info` says of them is equal. What our script reads in the file itself, known only from looking at our own files, is a second condition that can only refuse: the bytes that differ must lie where that order is written. When the tool gives no answer, or the file is laid out in another way, as after a change of Xcode, two that differ are different.
 
-`assetutil` is a part of macOS and also says its own version. So the lists of two Macs with different versions of macOS can say **different** of an `Assets.car` for that alone. To find out, compare the two apps themselves on one Mac: then one tool answers for both.
+Of two that are different, the script says which case it met:
 
-**What a comparison shows, and what not.** When nothing is different, two machines made the same files from the same commit, but for the parts named. It does not show that the sources are good, and it says nothing about what is added afterwards: the signature, Apple's ticket and the disk image. It is not what is called a reproducible build, in which the two would be the same byte for byte.
+| What it says | What it means |
+|---|---|
+| more than the order of the appearances' names differs | The bytes that differ lie elsewhere too, or the file is laid out in a way the script does not know |
+| Apple's `assetutil` does not say the same of the two | The colors themselves differ, or something else that the tool names |
+| not decided: `assetutil` is of one version on one Mac and of another on the other | `assetutil` is a part of macOS, and two versions of it may say two things of one file. So their answers are not compared |
+
+**To decide the last case, compare the two files on one Mac,** where one tool answers for both. `python3 -I Scripts/compare-builds ONE.car OTHER.car` takes the two files alone. The one of your own build is in the app the script made. GitHub's build of a tag is to offer no app, only its list and this one file (it comes with the workflow, M6-01's third piece). First hold the SHA-256 of the file you downloaded to the first column of GitHub's list, so that you compare the file the list speaks of.
+
+**A file that is different needs a person's reason, in writing.** No version is published while one is without ([decisions](../decisions.md) #182). That the two Macs have different versions of macOS is not a reason by itself: it says why the script could not decide, and not that the files hold the same. The reason names the file, what was compared on one Mac, and what differs.
+
+**What a comparison shows, and what not.** When nothing is different, two machines made the same files from the same commit, but for the parts named. It does not show that the sources are good, and it says nothing about what is added afterwards: the signature, Apple's ticket and the disk image. It does not look at a file's permissions beyond whether its owner can run it, nor at extended attributes or empty folders. It is not what is called a reproducible build, in which the two would be the same byte for byte.
 
 ## 3. What was measured
 
@@ -75,4 +100,4 @@ Two different Macs have not been compared yet. A Mac with another version of mac
 
 The versions of Xcode and XcodeGen, and XcodeGen's SHA-256, stand in `.github/workflows/ci.yml` and in `Scripts/make-release`. `Scripts/test-make-release` fails when the two files do not say the same. The script also names the build of Xcode (`27C47`), which GitHub's list of what is on its machines gives. After a change of Xcode, compare two builds again before trusting the named parts of §2.
 
-`Scripts/check` runs the tests of both scripts, with made-up repositories and stand-ins for the tools. They show what the scripts do with an answer, not that the real tools give it.
+`Scripts/check` runs the tests of both scripts, with made-up repositories and stand-ins for the tools. They show what the scripts do with an answer, not that the real tools give it. One case runs `make-release` on this repository's own files as they are, with stand-ins only for what fetches and builds, so a file here that the script cannot read fails a test before anybody needs a release.
