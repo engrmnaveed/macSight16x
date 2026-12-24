@@ -8,9 +8,11 @@ import SightVitals
 ///
 /// Each consumer that shows fresh values claims what it shows while it can be seen: the menu bar meter its three
 /// sources; Glance its fourth tile's on the strip, and while a dropdown shows that source, the dropdown's own, and the
-/// process list where the dropdown has one (`GlanceFeed`); and the main window's System section its page's sources and
-/// the process list (`SystemPresence.claim(for:)`). The board tells the vitals provider the union, and the per-process
-/// provider whether any claim asks for processes. While the displays sleep or the person's session is switched out,
+/// process list where the dropdown has one (`GlanceFeed`); the main window's System section its page's sources and
+/// the process list (`SystemPresence.claim(for:)`); and the window's pages of connections, connections
+/// (`SystemPresence.connectionsClaim`). The board tells the vitals provider the union, the per-process
+/// provider whether any claim asks for processes, and whoever looks at connections whether any asks for those
+/// (`tellConnections(to:)`). While the displays sleep or the person's session is switched out,
 /// nobody can see any of them, so nothing is watched whatever is claimed (`MeterVisibility`).
 ///
 /// A change is told in a task of its own, at once: the sampler reads a newly watched source at its next whole second,
@@ -24,7 +26,7 @@ public final class AttentionBoard {
         SightLog(.presentation)
     }
 
-    /// Who claims: the three things that show fresh values.
+    /// Who claims: the things that show fresh values.
     public enum Consumer: String, Sendable, Hashable, CaseIterable {
         /// The menu bar meter.
         case meter
@@ -32,9 +34,13 @@ public final class AttentionBoard {
         case glance
         /// The main window's System section, while it can be seen.
         case window
+        /// The main window's pages that show connections, while one can be seen. Apart from `window`, whose claim the
+        /// System section makes and takes back by itself.
+        case connections
     }
 
-    /// What one consumer shows while it can be seen: the sources it reads, and whether it lists processes.
+    /// What one consumer shows while it can be seen: the sources it reads, and whether it lists processes or
+    /// connections.
     public struct Claim: Sendable, Hashable {
         /// The sources whose values it shows.
         public var sources: Set<MetricSourceID>
@@ -42,10 +48,14 @@ public final class AttentionBoard {
         /// Whether it shows a list of processes.
         public var processes: Bool
 
+        /// Whether it shows connections that have to be looked at often.
+        public var connections: Bool
+
         /// Makes a claim.
-        public init(sources: Set<MetricSourceID> = [], processes: Bool = false) {
+        public init(sources: Set<MetricSourceID> = [], processes: Bool = false, connections: Bool = false) {
             self.sources = sources
             self.processes = processes
+            self.connections = connections
         }
 
         /// A claim of nothing.
@@ -78,6 +88,9 @@ public final class AttentionBoard {
     public private(set) var visibility = MeterVisibility()
 
     private var claims: [Consumer: Claim] = [:]
+
+    /// Tells whoever looks at connections, apart from the providers.
+    private let connections = ConnectionWatch()
 
     /// What the providers were last told, or `nil` before the first time.
     public private(set) var applied: Attention?
@@ -112,6 +125,23 @@ public final class AttentionBoard {
             processes = processes || claim.processes
         }
         return Attention(vitals: VitalsAttention(watched: sources), processes: processes)
+    }
+
+    /// Whether connections are to be watched now: some claim asks for them, and they can be seen.
+    public var wantsConnections: Bool {
+        visibility.canBeSeen && claims.values.contains(where: \.connections)
+    }
+
+    /// Tells `listener` whether connections are watched, at each change from now on; `nil` tells nobody. It can be set
+    /// after pages have claimed, and replaced: a new one is taken to know of nobody looking, and is told at once if
+    /// somebody is. The vitals never wait for it.
+    public func tellConnections(to listener: (@Sendable (Bool) async -> Void)?) {
+        connections.setListener(listener)
+    }
+
+    /// Returns once the connections' listener has been told what is wanted now. For tests.
+    func settleConnections() async {
+        await connections.settle()
     }
 
     /// Takes what a consumer shows while it can be seen, replacing its last claim.
@@ -186,6 +216,7 @@ public final class AttentionBoard {
     }
 
     private func changed() {
+        connections.want(wantsConnections)
         Task { await self.settle() }
     }
 }
