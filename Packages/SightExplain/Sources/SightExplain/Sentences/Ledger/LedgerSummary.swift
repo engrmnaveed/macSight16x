@@ -16,6 +16,8 @@ import SightCore
 ///   could not be told from one in time; and another account's never are, as reached or as stopped (`../decisions.md`
 ///   #62 a). This Mac talked to those too, so on a day with any the sentence says what Sight saw, and a line says that
 ///   they are not in it. It names browsers only for a program Sight knows to be one.
+/// - "Talk" is said only where some source counts what a connection carries. Where none does (`hasNoAmounts`), Sight
+///   sees that a connection was open and no more: "Sight saw this Mac connect to 214 addresses today."
 /// - "Services" is the guide's word for every place counted. Where each one is an address with no name, they are
 ///   called addresses, since one service can be many of them. On a day whose source has no names at all
 ///   (`LedgerCoverage.hasNoNames`) this Mac's own ports are not counted: it is a day of addresses, and none of them is
@@ -92,6 +94,9 @@ private struct Counted {
     /// Whether there may be more places past those listed than were told apart.
     let isAtLeast: Bool
     let isAddresses: Bool
+    /// Whether the day's sources count what a connection carries. Where none does, one was open and nothing says that
+    /// anything went over it, so no sentence says that this Mac talked.
+    let isTalk: Bool
     /// The listed places Sight does not recognize whose row reads "Stopped" or "Stopped by you".
     let stopped: Int
     /// Whether there may be more of them: in a time of the day Sight missed, or among the places not listed.
@@ -112,6 +117,7 @@ private struct Counted {
         // Services and named hosts are listed before addresses, so where every one listed is an address, those past
         // them are too.
         isAddresses = !listed.isEmpty && listed.allSatisfy(\.isAddressAlone)
+        isTalk = !day.coverage.hasNoAmounts
         stopped = listed.count { entry in
             let status = VerdictWord(entry)
             return LedgerGroup(entry) == .unrecognized && (status == .stopped || status == .stoppedByYou)
@@ -129,6 +135,10 @@ private struct Counted {
             ? Plural.key(for: places, one: .address, other: .addresses)
             : Plural.key(for: places, one: .service, other: .services)
         let phrase = key.text(number)
+        guard isTalk else {
+            return since.map { LedgerSummaryKey.sawConnectedSince.text(phrase, $0) }
+                ?? LedgerSummaryKey.sawConnected.text(phrase)
+        }
         if let since {
             return (isWhole ? LedgerSummaryKey.talkedSince : .sawSince).text(phrase, since)
         }
