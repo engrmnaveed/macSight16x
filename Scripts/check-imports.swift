@@ -33,7 +33,9 @@
 // proved on a fixture of its own (`AppImportCheck`, Scripts/fixtures/app-imports-violations.swift). It keeps a pipeline
 // from being started by an oversight. Values of SightFlows still reach the app through SightStore, and there the
 // compiler goes on: project.yml has the app built so that a file may use a member only of a module it imports itself,
-// so without the import nothing can make a batch of connections for the store, nor read one it gives.
+// so without the import nothing can make a batch of connections for the store, nor read one it gives. The tests of the
+// app's own code (Tests/App) are under the same rule and are built the same way, and may import neither the live
+// readers of the sampling provider, SightSamplingLive, nor the update library's package, SightUpdates.
 // Outside Packages/ it checks that:
 // - App/ imports no third-party module, and every file of code that runs as root (Extensions/ and Helper/, once they
 //   hold any) imports only Sight modules that link no third-party code, and system modules. That is proved on a fixture
@@ -45,8 +47,8 @@
 //   compiles only folders with a rule here, and has XcodeGen write or run nothing. That is proved on made-up projects
 //   (`ProjectCheck`, in this script; it asks `xcodegen`);
 // - no target but the app links a product of a package that holds third-party code, whatever package the dependency
-//   names. That is read in the project `xcodegen` generates, and proved on one of deliberate mistakes
-//   (`LinkedProductCheck`).
+//   names, except that the app's tests link SightStore, as the files of App/ need. That is read in the project
+//   `xcodegen` generates, and proved on one of deliberate mistakes (`LinkedProductCheck`).
 // Demo mode reads nothing of the Mac, its settings or its clock (architecture §15.1): SightDemo's own code, with its
 // comments taken out, imports no system module but Foundation and Synchronization, and not SightSampling; names no type
 // that SightVitals declares as a source or a sampler; and uses nothing `import Foundation` brings in that reads the Mac
@@ -361,6 +363,17 @@ enum ImportRules {
         FolderRule(
             path: "App",
             sight: Set(sightImports.keys).subtracting(notYetInTheApp.keys),
+            interface: appFrameworks,
+            runsAsRoot: false,
+            notYet: notYetInTheApp
+        ),
+        // The tests of the app's own code (project.yml, SightAppTests) read what the app reads, but for two modules.
+        // The live readers of processes and connections look at every process, and a test looks only at one it started
+        // itself (docs/decisions.md #64). The update library asks the network, which no test does.
+        FolderRule(
+            path: "Tests/App",
+            sight: Set(sightImports.keys).subtracting(notYetInTheApp.keys)
+                .subtracting(["SightSamplingLive", "SightUpdates"]),
             interface: appFrameworks,
             runsAsRoot: false,
             notYet: notYetInTheApp
@@ -896,10 +909,33 @@ enum AppImportCheck {
         for module in ImportRules.sightImports.keys.sorted() where !named.contains(module) {
             problems.append(Violation(location: fixture, message: "\(module) has no line of its own"))
         }
+        problems += readAsTheTests(text, refusedInTheApp: marked)
         if problems.isEmpty {
-            print("Refused what the app may not import yet in \(fixture), and no other Sight module.")
+            print("Refused what the app and its tests may not import in \(fixture), and no other Sight module.")
         }
         return problems
+    }
+
+    /// The tests of the app's own code: refused is what the app may not import, and the lines marked for them.
+    static let tests = "Tests/App"
+    static let markInTheTests = "// expect in the app's tests: refused"
+
+    private static func readAsTheTests(_ text: String, refusedInTheApp: Set<Int>) -> [Violation] {
+        guard let rule = ImportRules.folderRules.first(where: { $0.path == tests }) else {
+            return [Violation(location: fixture, message: "the tests of the app have no rule")]
+        }
+        let own = FileImportCheck.lines(of: text, marked: markInTheTests)
+        guard !own.isEmpty else {
+            return [Violation(location: fixture, message: "no line shows what the tests of the app may not import")]
+        }
+        let violations = ImportCheck.checkImports(
+            in: text, readAs: "\(tests)/Fixture.swift", owner: tests, allowed: rule.allowed
+        )
+        let found = Set(violations.compactMap { $0.location.split(separator: ":").last.flatMap { Int($0) } })
+        return refusedInTheApp.union(own).symmetricDifference(found).sorted().map { line in
+            let message = "read as the app's tests, the rule \(found.contains(line) ? "refused" : "missed") this line"
+            return Violation(location: "\(fixture):\(line)", message: message)
+        }
     }
 }
 
@@ -1451,13 +1487,14 @@ enum RootCodeCheck {
 
 /// The app's project file, as XcodeGen reads it with its templates and included files worked in. Third-party code comes
 /// into the project through two packages under Packages/ (`ImportRules.modulesWithOutsideCode`), which the app alone
-/// links. So
+/// links, but that its tests link the store. So
 /// - every package it names is a folder under Packages/, where the rules above read its manifest;
 /// - every target links such packages, targets of this project and frameworks of the system, and nothing else. What it
 ///   links of a package, and that only the app links one of those two, is `LinkedProductCheck`'s: this reading does not
 ///   say it;
 /// - every target compiles the files of folders that have an import rule (`ImportRules.folderRules`): the app those of
-///   App, any other target those of another folder. So a target of tests is refused until its folder has a rule;
+///   App, its tests those and Tests/App's, any other target those of another folder. So another target of tests is
+///   refused until its folder has a rule;
 /// - nothing in it has XcodeGen write a file beside the project or run a command, since this script has the project
 ///   generated too (`LinkedProductCheck`), and may change nothing here.
 /// A framework of the system is one that the macOS SDK holds by that name. Xcode takes any name, and looks for it among
@@ -1468,6 +1505,8 @@ enum RootCodeCheck {
 enum ProjectCheck {
     static let file = "project.yml"
     static let app = "Sight"
+    /// The tests of the app's own code, which compile the app's files and so link the store as well (Tests/App).
+    static let testsOfTheApp = "SightAppTests"
 
     static func run(root: URL) -> [Violation] {
         guard let project = dumpProject(root.appending(path: file)) else {
@@ -1542,6 +1581,8 @@ enum ProjectCheck {
         else {
             return ["the target \(name) has no list of dependencies or sources, as this check reads it"]
         }
+        // A bundle of tests and nothing else, so that nothing that ships can come in under their name.
+        let isOfTheTests = name == testsOfTheApp && target["type"] as? String == "bundle.unit-test"
         var messages: [String] = []
         for dependency in dependencies {
             if let package = dependency["package"] as? String, packages.contains(package) {
@@ -1557,17 +1598,28 @@ enum ProjectCheck {
         }
         for source in sources where !["resources", "none"].contains(source["buildPhase"] as? String) {
             let path = source["path"] as? String ?? ""
-            let rule = path.split(separator: "/").contains("..") ? nil : ImportRules.folderRule(for: path)
-            if rule == nil || (rule?.path == "App") != (name == app) {
+            if !mayCompile(path, isApp: name == app, isOfTheTests: isOfTheTests) {
                 messages.append("the target \(name) compiles \(path), which has no import rule for it: the app "
-                    + "compiles App, and any other target a folder with a rule of its own. A new folder, that of a "
-                    + "test target too, gets its rule in `ImportRules.folderRules` in Scripts/check-imports.swift")
+                    + "compiles App, its tests that and Tests/App, and any other target a folder with a rule of its "
+                    + "own. A new folder, that of another test target too, gets its rule in `ImportRules.folderRules` "
+                    + "in Scripts/check-imports.swift")
             }
         }
         return messages
     }
 
-    /// A made-up project in the shape XcodeGen gives, with nothing wrong: the app, and a helper.
+    /// Whether the folder has an import rule that is meant for this target.
+    private static func mayCompile(_ path: String, isApp: Bool, isOfTheTests: Bool) -> Bool {
+        let rule = path.split(separator: "/").contains("..") ? nil : ImportRules.folderRule(for: path)
+        return switch rule?.path {
+        case nil: false
+        case AppImportCheck.folder: isApp || isOfTheTests
+        case AppImportCheck.tests: isOfTheTests
+        default: !isApp && !isOfTheTests
+        }
+    }
+
+    /// A made-up project in the shape XcodeGen gives, with nothing wrong: the app, its tests, and a helper.
     static func madeUp() -> [String: Any] {
         let phase: [String: Any] = ["path": "Resources/made-up.json", "buildPhase": "resources"]
         let linked: [[String: Any]] = ["SightCore", "SightStore", "SightUpdates"].map {
@@ -1582,6 +1634,10 @@ enum ProjectCheck {
                 app: [
                     "type": "application", "sources": [["path": "App"], phase],
                     "dependencies": linked + [["target": "MadeHelper"]],
+                ],
+                testsOfTheApp: [
+                    "type": "bundle.unit-test", "sources": [["path": "App"], ["path": "Tests/App"]],
+                    "dependencies": [["package": "SightCore"], ["package": "SightStore"]],
                 ],
                 "MadeHelper": [
                     "type": "tool", "sources": [["path": "Helper"]],
@@ -1598,14 +1654,6 @@ enum ProjectCheck {
             var packages = project["packages"] as? [String: Any] ?? [:]
             packages[name] = value
             project["packages"] = packages
-            return project
-        }
-        func target(_ name: String, _ key: String, _ value: [String: Any]) -> [String: Any] {
-            var project = madeUp()
-            var targets = project["targets"] as? [String: [String: Any]] ?? [:]
-            let values = targets[name]?[key] as? [[String: Any]] ?? []
-            targets[name]?[key] = values + [value]
-            project["targets"] = targets
             return project
         }
         func written(_ key: String) -> [String: Any] {
@@ -1640,7 +1688,29 @@ enum ProjectCheck {
             ("a helper compiled from the app's folder", target("MadeHelper", "sources", ["path": "App/Made.swift"])),
             ("a helper compiled from outside", target("MadeHelper", "sources", ["path": "Helper/../Vendor"])),
             ("an app compiled from another folder", target(app, "sources", ["path": "Vendor/Other"])),
+            ("an app compiled with its tests", target(app, "sources", ["path": "Tests/App"])),
+            ("a helper compiled from the app's tests", target("MadeHelper", "sources", ["path": "Tests/App"])),
+            ("the app's tests, with a helper's files", target(testsOfTheApp, "sources", ["path": "Helper"])),
+            ("a tool under the name of the app's tests, compiled from the app's folder", toolNamedAsTheTests()),
         ]
+    }
+
+    /// The made-up project with one more value in a list of a target's.
+    private static func target(_ name: String, _ key: String, _ value: [String: Any]) -> [String: Any] {
+        var project = madeUp()
+        var targets = project["targets"] as? [String: [String: Any]] ?? [:]
+        let values = targets[name]?[key] as? [[String: Any]] ?? []
+        targets[name]?[key] = values + [value]
+        project["targets"] = targets
+        return project
+    }
+
+    private static func toolNamedAsTheTests() -> [String: Any] {
+        var project = madeUp()
+        var targets = project["targets"] as? [String: [String: Any]] ?? [:]
+        targets[testsOfTheApp] = ["type": "tool", "sources": [["path": "App"]], "dependencies": [[String: Any]]()]
+        project["targets"] = targets
+        return project
     }
 
     static func selfTest() -> [Violation] {
@@ -1669,14 +1739,22 @@ enum ProjectCheck {
 /// it: `xcodegen dump` leaves the product out where it works templates in, and the templates where it keeps the
 /// product. So this rule has the project generated in a temporary folder and reads there what Xcode will read:
 /// - every product a target links, or only depends on, is declared by exactly one package under Packages/;
-/// - only the app links one of a package that holds third-party code (`ImportRules.modulesWithOutsideCode`).
+/// - only the app links one of a package that holds third-party code (`ImportRules.modulesWithOutsideCode`), but for
+///   its tests, which compile its files and so link SightStore. They are a bundle of unit tests and nothing else, so
+///   that nothing that ships can come in under their name.
 /// First the rule runs on a project of deliberate mistakes, which goes through XcodeGen the same way, and fails unless
 /// it refuses each of them and nothing else.
 enum LinkedProductCheck {
+    /// The products a target links or depends on, and whether it is a bundle of unit tests.
+    struct Target {
+        var products: Set<String> = []
+        var isUnitTests = false
+    }
+
     static func run(root: URL, packages: [String: PackageManifest]) -> [Violation] {
         let selfTest = selfTest()
         guard let linked = linkedProducts(of: root.appending(path: ProjectCheck.file)),
-              linked[ProjectCheck.app]?.isEmpty == false
+              linked[ProjectCheck.app]?.products.isEmpty == false
         else {
             return selfTest + [Violation(
                 location: ProjectCheck.file,
@@ -1695,18 +1773,20 @@ enum LinkedProductCheck {
     }
 
     static func check(
-        _ linked: [String: Set<String>], owners: [String: [String]]
+        _ linked: [String: Target], owners: [String: [String]]
     ) -> [(target: String, message: String)] {
-        linked.sorted { $0.key < $1.key }.flatMap { target, products in
-            products.sorted().compactMap { product in
+        linked.sorted { $0.key < $1.key }.flatMap { name, target in
+            let isOfTheTests = name == ProjectCheck.testsOfTheApp && target.isUnitTests
+            return target.products.sorted().compactMap { product in
                 let packages = (owners[product] ?? []).sorted()
-                let start = "the target \(target) links the product \(product)"
+                let start = "the target \(name) links the product \(product)"
                 guard let package = packages.first, packages.count == 1 else {
                     let found = packages.isEmpty ? "none does" : packages.joined(separator: " and ") + " do"
-                    return (target, "\(start), which exactly one package under Packages/ has to declare: \(found)")
+                    return (name, "\(start), which exactly one package under Packages/ has to declare: \(found)")
                 }
-                guard target == ProjectCheck.app || !ImportRules.modulesWithOutsideCode.contains(package) else {
-                    return (target, "\(start) of \(package), and through it third-party code: only the app may")
+                let mayLinkIt = name == ProjectCheck.app || (isOfTheTests && package == "SightStore")
+                guard mayLinkIt || !ImportRules.modulesWithOutsideCode.contains(package) else {
+                    return (name, "\(start) of \(package), and through it third-party code: only the app may")
                 }
                 return nil
             }
@@ -1715,7 +1795,7 @@ enum LinkedProductCheck {
 
     /// The products each target links or depends on, by the target's name, or `nil` when the project cannot be read, or
     /// would write or run something when it is generated (`ProjectCheck` says what).
-    static func linkedProducts(of spec: URL) -> [String: Set<String>]? {
+    static func linkedProducts(of spec: URL) -> [String: Target]? {
         let manager = FileManager.default
         let folder = manager.temporaryDirectory.appending(path: "sight-project-\(UUID().uuidString)")
         defer { try? manager.removeItem(at: folder) }
@@ -1736,17 +1816,19 @@ enum LinkedProductCheck {
 
     /// A target names a product in its own list, in a dependency, or in a file of a build phase. A name that cannot be
     /// read is kept as a question mark, which no package declares.
-    static func linkedProducts(in objects: [String: [String: Any]]) -> [String: Set<String>] {
+    static func linkedProducts(in objects: [String: [String: Any]]) -> [String: Target] {
         func identifiers(_ object: [String: Any]?, _ key: String) -> [String] {
             object?[key] as? [String] ?? []
         }
-        var linked: [String: Set<String>] = [:]
+        var linked: [String: Target] = [:]
         for object in objects.values where (object["isa"] as? String)?.hasSuffix("Target") ?? false {
             let files = identifiers(object, "buildPhases").flatMap { identifiers(objects[$0], "files") }
             let products = identifiers(object, "packageProductDependencies")
                 + (files + identifiers(object, "dependencies")).compactMap { objects[$0]?["productRef"] as? String }
-            linked[object["name"] as? String ?? "?", default: []]
+            let name = object["name"] as? String ?? "?"
+            linked[name, default: Target()].products
                 .formUnion(products.map { objects[$0]?["productName"] as? String ?? "?" })
+            linked[name]?.isUnitTests = object["productType"] as? String == "com.apple.product-type.bundle.unit-test"
         }
         return linked
     }
@@ -1797,6 +1879,11 @@ enum LinkedProductCheck {
       Plugin:
         templates: [Tool]
         buildToolPlugins: [{package: SightCore, plugin: MadePlugin}]
+      SightAppTests:
+        type: bundle.unit-test
+        platform: macOS
+        sources: [Code]
+        dependencies: [{package: SightCore}, {package: SightStore}, {package: SightUpdates}]
     """
 
     static func selfTest() -> [Violation] {
@@ -1826,11 +1913,15 @@ enum LinkedProductCheck {
         var problems = wrong.symmetricDifference(refused).sorted().map { target in
             "the product rule \(refused.contains(target) ? "refused" : "let through") the made-up target \(target)"
         }
-        // Nine targets with a mistake each, and the app and the helper with none: the count shows that all were read.
-        if linked.count != 11 || refused.count != 9 {
+        // Ten targets with a mistake each, and the app and the helper with none: the count shows that all were read.
+        // The app's tests are refused once, for the update library, and not for the store.
+        if linked.count != 12 || refused.count != 10 {
             problems.append("the product rule read \(linked.count) made-up targets, and refused \(refused.count) times")
         }
-        if check([ProjectCheck.app: ["GRDB"]], owners: owners).count != 1 {
+        if let tool = linked["StoreByPackage"], check([ProjectCheck.testsOfTheApp: tool], owners: owners).count != 1 {
+            problems.append("the product rule let a tool link the store under the name of the app's tests")
+        }
+        if check([ProjectCheck.app: Target(products: ["GRDB"])], owners: owners).count != 1 {
             problems.append("the product rule let the app link a product that no package of ours declares")
         }
         if problems.isEmpty {
