@@ -50,6 +50,13 @@
 /Scripts/check-app-packages             @engrmnaveed
 /Scripts/test-check-app-packages        @engrmnaveed
 
+# How a release is made, and how a build is compared with one
+/Scripts/make-release                   @engrmnaveed
+/Scripts/test-make-release              @engrmnaveed
+/Scripts/compare-builds                 @engrmnaveed
+/Scripts/test-compare-builds            @engrmnaveed
+/docs/engineering/releasing.md          @engrmnaveed
+
 # The policy evaluator and the interfaces between the app, the filter and the helper
 /Packages/SightPolicy/          @engrmnaveed
 /Packages/SightIPC/             @engrmnaveed

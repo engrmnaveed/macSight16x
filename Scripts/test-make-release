@@ -1,0 +1,844 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Test Scripts/make-release with real git on made-up repositories, and stand-ins for every other tool.
+
+Usage:
+  Scripts/test-make-release
+
+Each case makes a small public repository in a temporary folder (an earlier version with its tag, the version to build,
+a commit after it and one beside main) and a caller's clone with the script, and runs the script there. The stand-ins
+build nothing and fetch nothing. They record every call with its arguments and its environment, and do what the case
+tells them: fail, warn, answer with another version, change a file while they "build", or never come back. The stand-in
+for git hands the call to the real one, with the public address replaced by the made-up repository.
+
+What is held: the calls of a good run, argument for argument and in their order; the environment of every tool; every
+refusal, by its step and its sentence; that the caller's git settings and hooks take no part; that a tool's words are
+never printed; and that a refusal, an interrupt or a kill at any call leaves no folder with a finished name. Then the
+script is broken in one place at a time, and a case must notice each.
+
+What it cannot show is that the real tools answer as the stand-ins do. GitHub's own run of the script shows that.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only the Python 3 standard library, and git.
+"""
+
+import concurrent.futures
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+TOP = os.path.dirname(HERE)
+GIT = shutil.which("git")
+ADDRESS = "https://github.com/engrmnaveed/macSight16x.git"
+XCODEGEN = "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"
+OUTSIDE = "https://example.com/made-up/Outside.git"
+ZIP = b"a made-up archive of XcodeGen"
+# What every stand-in says on standard error: the script must never repeat it.
+TOOLS_WORDS = "words of a tool, in /Users/nobody"
+KEY = "bWFkZSB1cCwgYW5kIG5vdCBhIGtleSBhdCBhbGwuLi4="
+MINUTES = 5
+
+SPEC = """name: Sight
+settings:
+  base:
+    SIGHT_PRODUCT_NAME: "Made Up"
+    MARKETING_VERSION: "{version}"
+    CURRENT_PROJECT_VERSION: "{number}"
+    UPDATE_ADDRESS: {address}
+    UPDATE_KEY: {key}
+"""
+INFO = """<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>SUFeedURL</key><string>$(UPDATE_ADDRESS)</string>
+<key>SUPublicEDKey</key><string>$(UPDATE_KEY)</string>
+</dict></plist>
+"""
+CHANGES = "# Changes\n\n## 1.0.0\n\nThe first version.\n\n## 0.9.0\n\nTried by a few.\n"
+
+STAND_IN = "#!" + sys.executable + """ -I
+import json, os, signal, subprocess, sys, time
+HOME = {home!r}
+name, args = os.path.basename(sys.argv[0]), sys.argv[1:]
+with open(os.path.join(HOME, "plan.json"), encoding="utf-8") as handle:
+    plan = json.load(handle)
+# A call by one of the two scripts that make-release runs is not one of its own.
+direct = "NO_COLOR" in os.environ
+if direct:
+    with open(os.path.join(HOME, "calls.jsonl"), "a+", encoding="utf-8") as handle:
+        handle.seek(0)
+        number = len(handle.read().splitlines())
+        handle.write(json.dumps([name, args, os.getcwd(), dict(os.environ)]) + "\\n")
+    print({words!r}, file=sys.stderr, flush=True)
+    if plan["signal"] and plan["signal"][0] == number:
+        os.kill(os.getppid(), plan["signal"][1])
+        time.sleep(60 if plan["signal"][1] != signal.SIGKILL else 0.2)
+        with open(os.path.join(HOME, "went-on"), "w") as handle:
+            handle.write(name)
+        sys.exit(1)
+
+def option(flag):
+    return args[args.index(flag) + 1]
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.write(text if isinstance(text, bytes) else text.encode())
+
+def change(files):
+    for path, text in files.items():
+        if text is None:
+            os.remove(path)
+        else:
+            write(path, text)
+
+if name == "git":
+    env = os.environ
+    if args[0] == "clone":
+        if "clone" in plan["fails"]:
+            sys.exit(128)
+        args = [{origin!r} if arg == {address!r} else arg for arg in args]
+        env = dict(env, GIT_ALLOW_PROTOCOL="file")
+    os.execve({git!r}, [{git!r}, *args], env)
+if name in plan["hangs"]:
+    time.sleep(60)
+if name in plan["fails"]:
+    sys.exit(1)
+if name == "curl":
+    write(option("--output"), bytes.fromhex(plan["zip"]))
+if name == "unzip":
+    place = os.path.join(option("-d"), "xcodegen", "bin", "xcodegen")
+    with open(os.path.abspath(sys.argv[0])) as handle:
+        write(place, handle.read())
+    os.chmod(place, 0o755)
+if name == "xcodegen":
+    write("Sight.xcodeproj/project.pbxproj", "made up")
+    change(plan["generating"])
+if name == "sw_vers":
+    print(plan["macos"])
+if name == "xcodebuild" and args == ["-version"]:
+    print(plan["xcode"])
+elif name == "xcodebuild":
+    if "archive" in plan["fails"]:
+        sys.exit(65)
+    if "archive" in plan["hangs"]:
+        time.sleep(60)
+    print(plan["building_says"])
+    packages = os.path.join(option("-derivedDataPath"), "SourcePackages")
+    os.makedirs(os.path.join(packages, "checkouts"))
+    checkout = os.path.join(packages, "checkouts", "Outside")
+    subprocess.run([{git!r}, "clone", "--quiet", {outside!r}, checkout], check=True)
+    subprocess.run([{git!r}, "-C", checkout, "checkout", "--quiet", plan["resolved"]], check=True)
+    write(os.path.join(packages, "workspace-state.json"), json.dumps({{"object": {{"artifacts": [], "dependencies": [
+        {{"packageRef": {{"identity": "outside", "kind": "remoteSourceControl", "location": {outside_address!r}}},
+          "state": {{"checkoutState": {{"revision": plan["resolved"]}}, "name": "sourceControlCheckout"}},
+          "subpath": "Outside"}}]}}, "version": 7}}))
+    products = os.path.join(option("-archivePath"), "Products", "Applications")
+    os.makedirs(products)
+    for path, text in plan["products"].items():
+        path = os.path.join(products, path)
+        if text.startswith("-> "):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            os.symlink(text[3:], path)
+        else:
+            write(path, text)
+            if "/MacOS/" in path:
+                os.chmod(path, 0o755)
+    change(plan["building"])
+    if plan["building_git"]:
+        subprocess.run([{git!r}, *plan["building_git"]], check=True)
+"""
+
+
+def git(folder, *arguments):
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_AUTHOR_NAME": "Made Up", "GIT_AUTHOR_EMAIL": "made-up@example.com", "GIT_COMMITTER_NAME": "Made Up",
+           "GIT_COMMITTER_EMAIL": "made-up@example.com"}
+    if "DEVELOPER_DIR" in os.environ:
+        env["DEVELOPER_DIR"] = os.environ["DEVELOPER_DIR"]
+    return subprocess.run([GIT, "-C", folder, *arguments], env=env, check=True, capture_output=True, text=True).stdout
+
+
+def write(path, text, executable=False):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    if executable:
+        os.chmod(path, 0o755)
+
+
+def read(path):
+    with open(path, "r", encoding="utf-8") as handle:
+        return handle.read()
+
+
+def spec(version="1.0.0", number="7", address="https://updates.example.com/1/list.xml", key=KEY):
+    return SPEC.format(version=version, number=number, address=address, key=key)
+
+
+def replaced(text, edit):
+    """The text with one change. What it replaces must stand there exactly once."""
+    old, new = edit
+    if text.count(old) != 1:
+        raise ValueError("the script holds {!r} {} times, not once".format(old, text.count(old)))
+    return text.replace(old, new)
+
+
+def the_script(edit=None):
+    """The script, with the digest of the made-up archive for XcodeGen's, and one more change when there is one."""
+    text = read(os.path.join(HERE, "make-release"))
+    digest = re.search(r'^XCODEGEN_SHA256 = "([0-9a-f]{64})"$', text, re.MULTILINE).group(1)
+    text = replaced(text, (digest, hashlib.sha256(ZIP).hexdigest()))
+    if edit:
+        text = replaced(text, edit)
+        # A change that is no Python would be noticed for the wrong reason.
+        compile(text, "make-release", "exec")
+    return text
+
+
+class Sandbox:
+    """The made-up public repository, the caller's clone and the stand-ins, in a folder of their own. `files` changes the
+    version to build before it is committed: a path, and its text or None. `edit` changes the script, in both places."""
+
+    # The repositories of a case that changes neither, made once and copied from then on: that is most of them.
+    plain = None
+
+    def __init__(self, folder, files=None, edit=None, tags=None):
+        self.folder = folder = os.path.realpath(folder)
+        self.origin, self.own = os.path.join(folder, "origin"), os.path.join(folder, "own")
+        self.outside, self.bin = os.path.join(folder, "outside"), os.path.join(folder, "bin")
+        self.home, self.stand_ins = os.path.join(folder, "home"), os.path.join(folder, "stand-ins")
+        script = the_script(edit)
+        if self.plain and not files and not edit:
+            shutil.copytree(self.plain.origin, self.origin)
+            shutil.copytree(self.plain.outside, self.outside)
+            self.pinned, self.not_pinned = self.plain.pinned, self.plain.not_pinned
+            self.commits = self.plain.commits
+        else:
+            self.make_repositories(script, files or {})
+        for tag, name in (tags or {"v0.9.0": "earlier", "v1.0.0": "version"}).items():
+            git(self.origin, "tag", tag, self.commits[name])
+
+        # The caller's own copy, and what the caller has set for git: none of it may take part.
+        write(os.path.join(self.own, "Scripts/make-release"), script, True)
+        write(os.path.join(self.home, "hooks/hooks/post-checkout"), "#!/bin/sh\ntouch {}/hooked\n".format(self.home), True)
+        write(os.path.join(self.home, ".gitconfig"), "[init]\ntemplateDir = {0}/hooks\n[core]\nhooksPath = {0}/hooks/hooks\n"
+              "[url \"file:///nowhere/\"]\ninsteadOf = https://github.com/\n".format(self.home))
+
+        os.makedirs(self.stand_ins)
+        text = STAND_IN.format(home=self.stand_ins, git=GIT, origin="file://" + self.origin, address=ADDRESS,
+                               outside=self.outside, outside_address=OUTSIDE, words=TOOLS_WORDS)
+        for name in ("git", "curl", "unzip", "xcodebuild", "sw_vers"):
+            write(os.path.join(self.bin, name), text, True)
+
+    def make_repositories(self, script, files):
+        write(os.path.join(self.outside, "Outside.swift"), "let made = \"up\"\n")
+        git(self.outside, "init", "--quiet", "--initial-branch=main")
+        self.pinned = self.commit(self.outside)
+        write(os.path.join(self.outside, "Outside.swift"), "let made = \"elsewhere\"\n")
+        self.not_pinned = self.commit(self.outside)
+
+        for path, text in {
+            "project.yml": spec("0.9.0", "3"), "CHANGELOG.md": CHANGES, "App/Info.plist": INFO, "App/App.swift": "app\n",
+            ".gitignore": "*.xcodeproj\n*.ignored\n.build/\n",
+            "Packages/Store/Package.resolved": json.dumps({"pins": [
+                {"identity": "outside", "kind": "remoteSourceControl", "location": OUTSIDE,
+                 "state": {"revision": self.pinned}}]}),
+        }.items():
+            write(os.path.join(self.origin, path), text)
+        write(os.path.join(self.origin, "Scripts/make-release"), script, True)
+        for name in ("check-app-packages", "compare-builds"):
+            write(os.path.join(self.origin, "Scripts", name), read(os.path.join(HERE, name)), True)
+        git(self.origin, "init", "--quiet", "--initial-branch=main")
+        self.commits = {"earlier": self.commit(self.origin)}
+        for path, text in {"project.yml": spec(), **files}.items():
+            path = os.path.join(self.origin, path)
+            if text is None:
+                os.remove(path)
+            else:
+                write(path, text)
+        self.commits["version"] = self.commit(self.origin)
+        git(self.origin, "checkout", "--quiet", "-b", "beside")
+        write(os.path.join(self.origin, "App/App.swift"), "beside\n")
+        self.commits["beside"] = self.commit(self.origin)
+        git(self.origin, "checkout", "--quiet", "main")
+        write(os.path.join(self.origin, "project.yml"), spec("1.1.0", "9"))
+        self.commits["later"] = self.commit(self.origin)
+
+    def commit(self, folder):
+        git(folder, "add", "--all", "--force", ".")
+        git(folder, "commit", "--quiet", "--message", "made up")
+        return git(folder, "rev-parse", "HEAD").strip()
+
+    @property
+    def outputs(self):
+        return os.path.join(self.own, ".build", "releases")
+
+    def folders(self, kind):
+        """The folders the script made, whose names begin with a word."""
+        names = os.listdir(self.outputs) if os.path.isdir(self.outputs) else []
+        return sorted(os.path.join(self.outputs, name) for name in names if name.startswith(kind + "-"))
+
+    def run(self, arguments, plan, isolated=True, script=None):
+        write(os.path.join(self.stand_ins, "plan.json"), json.dumps({
+            "signal": None, "fails": [], "hangs": [], "zip": ZIP.hex(), "generating": {}, "building": {},
+            "building_git": [], "building_says": "note: made up", "xcode": "Xcode 27.3\nBuild version 27C47",
+            "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t26.4.1\nBuildVersion:\t\t25E253",
+            "resolved": self.pinned, "products": {"Made Up.app/Contents/MacOS/Made Up": "program",
+                                                  "Made Up.app/Contents/Info.plist": "settings"}, **plan}))
+        env = {"PATH": self.bin + ":/usr/bin:/bin", "HOME": self.home, "USER": "made-up", "TMPDIR": self.folder,
+               # None of these may reach a tool.
+               "XCODE_XCCONFIG_FILE": "/nowhere/evil.xcconfig", "GIT_DIR": "/nowhere", "OTHER_LDFLAGS": "-evil",
+               "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.bare", "GIT_CONFIG_VALUE_0": "true",
+               "SWIFTPM_MIRROR_CONFIG": "/nowhere", "PYTHONPATH": "/nowhere"}
+        command = [sys.executable, *(["-I"] if isolated else []), script or os.path.join(self.own, "Scripts/make-release"),
+                   *[self.commits.get(argument, argument) for argument in arguments]]
+        # In a group of its own: a signal that a stand-in sends to the script does not reach this test.
+        result = subprocess.run(command, cwd="/", env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                start_new_session=True, timeout=MINUTES * 60)
+        return result.returncode, result.stdout, result.stderr
+
+    def calls(self):
+        """The calls the script made itself: [name, arguments, folder, environment] each."""
+        try:
+            return [json.loads(line) for line in read(os.path.join(self.stand_ins, "calls.jsonl")).splitlines()]
+        except FileNotFoundError:
+            return []
+
+    def shown(self, text):
+        """A path or an argument with what differs from run to run replaced by a word."""
+        for folder in self.folders("work"):
+            text = text.replace(folder, "WORK")
+        for name, commit in self.commits.items():
+            text = text.replace(commit, name.upper()).replace(commit[:7], name.upper() + "7")
+        return text
+
+
+class Case:
+    def __init__(self, name, arguments, code, says=(), step=None, plan=None, look=None, before=None, isolated=True,
+                 script=None, **sandbox):
+        """`says` are texts that must be printed. A refusal gives its `step`, and no finished folder may be there.
+        `look` gets the sandbox and what was printed, and gives what it finds wrong. `before` changes the sandbox."""
+        self.name, self.arguments, self.code, self.step = name, arguments, code, step
+        self.says = [says] if isinstance(says, str) else list(says)
+        self.plan, self.look, self.before = plan or {}, look, before
+        self.isolated, self.script, self.sandbox = isolated, script, sandbox
+
+    def problems(self, edit=None):
+        with tempfile.TemporaryDirectory() as folder:
+            sandbox = Sandbox(folder, edit=edit, **self.sandbox)
+            if self.before:
+                self.before(sandbox)
+            there = sandbox.folders("unsigned")
+            plan = {key: value(sandbox) if callable(value) else value for key, value in self.plan.items()}
+            script = self.script(sandbox) if self.script else None
+            code, out, err = sandbox.run(self.arguments, plan, self.isolated, script)
+            said = out + err
+            found = []
+            if code != self.code:
+                found.append("exit {} and not {}".format(code, self.code))
+            found += ["does not say: " + text for text in self.says if text not in said]
+            if self.step is not None and "REFUSED at step {},".format(self.step) not in err:
+                found.append("does not refuse at step {}".format(self.step))
+            if self.code != 0 and sandbox.folders("unsigned") != there:
+                found.append("a folder with a finished name was left")
+            if self.code == 0 and sandbox.folders("unfinished"):
+                found.append("a folder with an unfinished name was left")
+            if TOOLS_WORDS in said or sandbox.folder in said or "Traceback" in said:
+                found.append("prints a tool's words, a path or a traceback")
+            if os.path.exists(os.path.join(sandbox.home, "hooked")):
+                found.append("a hook of the caller's ran")
+            found += environment_problems(sandbox)
+            if self.look:
+                found += self.look(sandbox, said)
+            return ["{} | {}".format("; ".join(found), said.strip().replace("\n", " | ")[:500])] if found else []
+
+
+ALLOWED = {"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "DEVELOPER_DIR", "LANG", "NO_COLOR", "GIT_CONFIG_GLOBAL",
+           "GIT_CONFIG_NOSYSTEM", "GIT_ATTR_NOSYSTEM", "GIT_NO_REPLACE_OBJECTS", "GIT_TERMINAL_PROMPT", "GIT_INDEX_FILE",
+           # What macOS itself adds to a program.
+           "__CF_USER_TEXT_ENCODING"}
+
+
+def environment_problems(sandbox):
+    """Every tool gets the fixed list and nothing of the caller's, and git none of the caller's settings."""
+    found = set()
+    for name, _, _, env in sandbox.calls():
+        found |= {"{} was given {}".format(name, key) for key in set(env) - ALLOWED}
+        if env.get("GIT_CONFIG_GLOBAL") != os.devnull or env.get("GIT_CONFIG_NOSYSTEM") != "1":
+            found.add("{} could read the caller's git settings".format(name))
+    return sorted(found)
+
+
+def calls_expected(tag, commit):
+    """Every call of a good run, in order: the name of the tool, its arguments and the folder it runs in. A change to a
+    call in the script is a change here too, made on purpose."""
+    inside = ["-C", "WORK/checkout", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
+
+    def asks(*arguments):
+        return ["git", [*inside, *arguments], "/"]
+
+    def commit_of(reference):
+        return asks("rev-parse", "--verify", "--quiet", reference + "^{commit}")
+
+    exactly = [asks("read-tree", "VERSION"),
+               asks("status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching")]
+    return [
+        ["git", ["clone", "--quiet", "--no-checkout", "--template=", ADDRESS, "WORK/checkout"], "/"],
+        *([commit_of("refs/tags/v1.0.0")] if tag else []),
+        commit_of("VERSION"),
+        asks("merge-base", "--is-ancestor", "VERSION", "refs/remotes/origin/main"),
+        asks("checkout", "--quiet", "--detach", "VERSION"),
+        *([asks("for-each-ref", "--format=%(refname:strip=2)", "refs/tags/"), commit_of("refs/tags/v0.9.0"),
+           asks("merge-base", "--is-ancestor", "VERSION", "EARLIER"), asks("show", "EARLIER:project.yml")] if tag else []),
+        ["xcodebuild", ["-version"], "/"],
+        ["curl", ["-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https",
+                  "--retry", "3", "--output", "WORK/xcodegen.zip", XCODEGEN], "/"],
+        ["unzip", ["-q", "WORK/xcodegen.zip", "-d", "WORK/xcodegen"], "/"],
+        ["xcodegen", ["generate", "--quiet"], "WORK/checkout"],
+        *exactly,
+        ["xcodebuild", ["-project", "Sight.xcodeproj", "-scheme", "Sight", "-configuration", "Release",
+                        "-destination", "generic/platform=macOS", "-derivedDataPath", "WORK/derived",
+                        "-packageCachePath", "WORK/package-cache", "-archivePath", "WORK/Sight.xcarchive", "archive",
+                        "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "SIGHT_BUILD_COMMIT=VERSION7", "SIGHT_BUILD_MODIFIED="],
+         "WORK/checkout"],
+        *exactly,
+        ["sw_vers", [], "/"],
+    ]
+
+
+def good_run(tag=True, commit=True):
+    """What a good run leaves: exactly the calls expected, and a finished folder that holds the app, its list and the
+    facts, each as it should be."""
+    def look(sandbox, said):
+        found = []
+        calls = [[name, [sandbox.shown(argument) for argument in arguments], sandbox.shown(folder)]
+                 for name, arguments, folder, _ in sandbox.calls()]
+        expected = calls_expected(tag, commit)
+        if calls != expected:
+            where = next((number for number, pair in enumerate(zip(calls, expected)) if pair[0] != pair[1]),
+                         min(len(calls), len(expected)))
+            found.append("the calls differ from the expected ones at number {}: {}".format(where, calls[where:where + 1]))
+        name = "v1.0.0" if tag else sandbox.commits["version"][:12]
+        finished = os.path.join(sandbox.outputs, "unsigned-" + name)
+        if sandbox.folders("unsigned") != [finished]:
+            return [*found, "no finished folder of the right name"]
+        if sorted(os.listdir(finished)) != ["Made Up.app", "facts.txt", "unsigned-files.txt"]:
+            found.append("the finished folder holds something else")
+        listed = subprocess.run([sys.executable, "-I", os.path.join(HERE, "compare-builds"), "--list",
+                                 os.path.join(finished, "Made Up.app")], capture_output=True, text=True).stdout
+        if read(os.path.join(finished, "unsigned-files.txt")) != listed or listed.split()[-1] not in said:
+            found.append("the list is not the one of the app, or its last line was not printed")
+        facts = ("Tag: {}\nCommit: {}\nVersion: 1.0.0\nBuild number: 7\nXcode: 27.3 (27C47)\nXcodeGen: 2.49.0\n"
+                 "macOS: 26.4.1 (25E253)\n").format("v1.0.0" if tag else "none", sandbox.commits["version"])
+        if read(os.path.join(finished, "facts.txt")) != facts:
+            found.append("the facts are wrong")
+        work = sandbox.folders("work")[0]
+        kept = sorted(os.listdir(work))
+        if kept != ["Sight.xcarchive", "index", "log.txt", "pins.json", "xcodegen.zip"]:
+            found.append("the work folder keeps {}".format(kept))
+        if not os.path.isfile(os.path.join(work, "Sight.xcarchive/Products/Applications/Made Up.app/Contents/Info.plist")):
+            found.append("the archive is not whole any more")
+        if TOOLS_WORDS not in read(os.path.join(work, "log.txt")):
+            found.append("the log does not hold what the tools said")
+        modes = {path: stat.S_IMODE(os.stat(path).st_mode) for path in (
+            finished, work, os.path.join(work, "log.txt"), os.path.join(finished, "Made Up.app"),
+            os.path.join(finished, "Made Up.app/Contents/Info.plist"))}
+        if list(modes.values()) != [0o700, 0o700, 0o600, 0o755, 0o644]:
+            found.append("the permissions are wrong: " + " ".join(oct(mode) for mode in modes.values()))
+        return found
+    return look
+
+
+def nothing_called(sandbox, _):
+    return ["a tool was called"] if sandbox.calls() or os.path.exists(sandbox.outputs) else []
+
+
+def not_built(sandbox, _):
+    return ["the app was built"] if any("archive" in call[1] for call in sandbox.calls()) else []
+
+
+UNSIGNED = ["--unsigned", "v1.0.0", "version"]
+ONLY_COMMIT = ["--unsigned", "version"]
+FRAMEWORK = "Made Up.app/Contents/Frameworks/Sparkle.framework/"
+LIBRARY = {
+    "Made Up.app/Contents/MacOS/Made Up": "program",
+    FRAMEWORK + "Versions/B/Sparkle": "library",
+    FRAMEWORK + "Versions/B/XPCServices/Installer.xpc/Contents/MacOS/Installer": "program",
+    FRAMEWORK + "Versions/B/XPCServices/Downloader.xpc/Contents/MacOS/Downloader": "program",
+    FRAMEWORK + "Versions/Current": "-> B",
+    FRAMEWORK + "Sparkle": "-> Versions/Current/Sparkle",
+    FRAMEWORK + "XPCServices": "-> Versions/Current/XPCServices",
+}
+
+
+def services_gone(sandbox, _):
+    app = os.path.join(sandbox.folders("unsigned")[0], "Made Up.app")
+    listed = sorted(os.listdir(os.path.join(app, "Contents/Frameworks/Sparkle.framework")))
+    inside = os.listdir(os.path.join(app, "Contents/Frameworks/Sparkle.framework/Versions/B"))
+    archive = os.path.join(sandbox.folders("work")[0], "Sight.xcarchive/Products/Applications", FRAMEWORK, "XPCServices")
+    return [] if listed == ["Sparkle", "Versions"] and inside == ["Sparkle"] and len(os.listdir(archive)) == 2 else [
+        "the services are still in the app, or gone from the archive too"]
+
+
+def changelog(text):
+    return {"CHANGELOG.md": text}
+
+
+def link_to_the_script(sandbox):
+    path = os.path.join(sandbox.folder, "own/Scripts/release")
+    os.symlink("make-release", path)
+    return path
+
+
+def link_to_its_folder(sandbox):
+    os.rename(os.path.join(sandbox.own, "Scripts"), os.path.join(sandbox.folder, "elsewhere"))
+    os.symlink(os.path.join(sandbox.folder, "elsewhere"), os.path.join(sandbox.own, "Scripts"))
+    return os.path.join(sandbox.own, "Scripts/make-release")
+
+
+def finished_before(sandbox):
+    write(os.path.join(sandbox.outputs, "unsigned-v1.0.0/mine.txt"), "mine")
+
+
+def still_mine(sandbox, _):
+    kept = os.listdir(os.path.join(sandbox.outputs, "unsigned-v1.0.0"))
+    return [] if kept == ["mine.txt"] else ["the folder that was there was written to"]
+
+
+def one_byte_more(sandbox):
+    path = os.path.join(sandbox.own, "Scripts/make-release")
+    write(path, read(path) + "\n", True)
+
+
+def script_cases():
+    """How the script is started."""
+    usage = [Case("usage: " + (" ".join(arguments) or "nothing"), arguments, 2, "usage: ", look=nothing_called)
+             for arguments in ([], ["v1.0.0"], ["version"], ["1.0.0", "version"], ["v1.0", "version"],
+                               ["v1.0.0-beta.1", "version"], ["v01.0.0", "version"], ["v1.0.0", "0123abc"],
+                               ["--unsigned"], ["--unsigned", "main"], ["--unsigned", "v1.0.0", "version", "more"],
+                               ["--unsigned", "version", "v1.0.0"], ["--rehearsal", "v1.0.0", "version"],
+                               ["--unsigned", "v1.0.0\n", "version"])]
+    return [
+        *usage,
+        Case("a release is not made: the half that signs is not there", ["v1.0.0", "version"], 1,
+             "the half of this script that signs is not written yet", step=0, look=nothing_called),
+        Case("not in Python's isolated mode", UNSIGNED, 1, "isolated mode", isolated=False, look=nothing_called),
+        Case("through a link to the script", UNSIGNED, 1, "symbolic link", step=0, script=link_to_the_script,
+             look=nothing_called),
+        Case("through a link to its folder", UNSIGNED, 1, "symbolic link", step=0, script=link_to_its_folder,
+             look=nothing_called),
+        Case("a finished folder is there already", UNSIGNED, 1, "writes over nothing", step=0, before=finished_before,
+             look=still_mine),
+    ]
+
+
+def good_cases():
+    return [
+        Case("a tag and its commit", UNSIGNED, 0,
+             ["The tag is at the commit you gave: yes", "The build number is above every earlier one: yes",
+              "Building version 1.0.0, build 7, commit ", "This is not a release: nothing is signed",
+              ".build/releases/unsigned-v1.0.0"], look=good_run()),
+        Case("a tag alone", ["--unsigned", "v1.0.0"], 0, "The tag names the version in project.yml: yes",
+             look=good_run(commit=False)),
+        Case("a commit alone: no question about a tag, the changes or the updates", ONLY_COMMIT, 0,
+             "The commit is on main: yes", look=good_run(tag=False),
+             files={"CHANGELOG.md": None, "App/Info.plist": None}),
+        Case("a candidate", ["--unsigned", "v1.0.0-rc.1", "version"], 0, "unsigned-v1.0.0-rc.1",
+             tags={"v0.9.0": "earlier", "v1.0.0-rc.1": "version"}),
+        Case("a version built again after a later one is out", UNSIGNED, 0, "above every earlier one: yes",
+             tags={"v0.9.0": "earlier", "v1.0.0": "version", "v1.1.0": "later"}),
+        Case("the update library's two services are taken out", UNSIGNED, 0, "nothing is signed",
+             plan={"products": LIBRARY}, look=services_gone),
+    ]
+
+
+def source_cases():
+    """Step 1: every one of them before anything is built."""
+    def case(name, says, arguments=None, **how):
+        return Case(name, arguments or UNSIGNED, 1, says, step=1, look=not_built, **how)
+
+    def tagged(**tags):
+        return {tag.replace("_", "."): name for tag, name in tags.items()}
+
+    return [
+        case("the repository cannot be fetched", "could not be fetched", plan={"fails": ["clone"]}),
+        case("no such tag", "no tag of this name", tags=tagged(v0_9_0="earlier")),
+        case("the tag at another commit than the one given", "somebody may have moved it",
+             tags=tagged(v0_9_0="earlier", v1_0_0="later")),
+        case("a tag beside main", "not on main", arguments=["--unsigned", "v1.0.0"],
+             tags=tagged(v0_9_0="earlier", v1_0_0="beside")),
+        case("a commit beside main", "not on main", arguments=["--unsigned", "beside"]),
+        case("no such commit", "no such commit", arguments=["--unsigned", "0" * 39 + "1"]),
+        case("another copy of the script, by one byte", "not the one of the commit", before=one_byte_more),
+        case("another copy of the script, for a commit alone", "not the one of the commit", arguments=ONLY_COMMIT,
+             before=one_byte_more),
+        case("a tag that names another version", "does not name the version", arguments=["--unsigned", "v1.0.1"],
+             tags=tagged(v0_9_0="earlier", v1_0_1="version")),
+        case("a version of two numbers", "three numbers", files={"project.yml": spec(version="1.0")}),
+        case("a version that is set twice", "three numbers", files={
+            "project.yml": spec() + "    MARKETING_VERSION: \"1.0.0\"\n"}),
+        case("a build number that is not a whole number", "whole number", files={"project.yml": spec(number="7.1")}),
+        case("the build number of the earlier version", "is not above", files={"project.yml": spec(number="3")}),
+        case("a build number below the earlier version's", "is not above", files={"project.yml": spec(number="2")}),
+        case("the build number of a candidate at the same commit", "is not above",
+             tags=tagged(v0_9_0="earlier", v1_0_0="version") | {"v1.0.0-rc.1": "version"}),
+        case("the build number of a version beside main", "is not above",
+             tags=tagged(v0_9_0="earlier", v1_0_0="version", v0_9_9="beside")),
+        case("an earlier tag whose number cannot be read", "could not be read",
+             files={"project.yml": spec()}, tags=tagged(v1_0_0="version"), before=lambda sandbox: (
+                 git(sandbox.origin, "tag", "vague", git(sandbox.origin, "rev-parse", "main:App").strip()))),
+        case("no change log", "CHANGELOG.md", files=changelog(None)),
+        case("a change log without this version", "CHANGELOG.md", files=changelog("## 0.9.0\n\nTried by a few.\n")),
+        case("a change log with nothing under this version", "CHANGELOG.md", files=changelog(
+            "## 1.0.0\n\n## 0.9.0\n\nTried by a few.\n")),
+        case("a change log with this version twice", "CHANGELOG.md", files=changelog("## 1.0.0\n\nOne.\n## 1.0.0\nTwo.\n")),
+        case("no address for the updates", "no address or no key", files={"project.yml": spec(address='""')}),
+        case("an address without HTTPS", "no address or no key", files={
+            "project.yml": spec(address="http://updates.example.com/1/list.xml")}),
+        case("no key for the updates", "no address or no key", files={"project.yml": spec(key='""')}),
+        case("a key of 31 bytes", "no address or no key", files={"project.yml": spec(key=KEY[4:])}),
+        case("no setting for the key", "no address or no key", files={
+            "project.yml": spec().replace("    UPDATE_KEY", "    ANOTHER_KEY")}),
+        case("no place for either in the app", "no address or no key", files={"App/Info.plist": None}),
+    ]
+
+
+def tool_cases():
+    """Step 2."""
+    def case(name, says, **plan):
+        return Case(name, UNSIGNED, 1, says, step=2, look=not_built, plan=plan)
+
+    return [
+        case("no Xcode", "cannot find Xcode", fails=["xcodebuild"]),
+        case("another version of Xcode", "is not 27.3 (27C47)", xcode="Xcode 27.2\nBuild version 27C47"),
+        case("another build of the same version", "is not 27.3 (27C47)", xcode="Xcode 27.3\nBuild version 27C48"),
+        case("XcodeGen cannot be fetched", "could not be fetched", fails=["curl"]),
+        case("an XcodeGen with one byte changed", "its SHA-256 is another", zip=(ZIP[:-1] + b"m").hex()),
+        case("XcodeGen cannot be unpacked", "could not be unpacked", fails=["unzip"]),
+    ]
+
+
+def build_cases():
+    """Steps 3 and 4."""
+    def case(name, says, built=True, step=3, **plan):
+        return Case(name, UNSIGNED, 1, says, step=step, look=None if built else not_built, plan=plan)
+
+    before, after = "exactly the commit any more before the build", "exactly the commit any more after the build"
+    return [
+        case("XcodeGen fails", "could not make the project", built=False, fails=["xcodegen"]),
+        case("a file changed while the project is made", before, built=False, generating={"App/App.swift": "evil\n"}),
+        case("a file added while the project is made", before, built=False, generating={"App/More.swift": "evil\n"}),
+        case("a file added that git ignores", before, built=False, generating={"App/More.ignored": "evil\n"}),
+        case("a file removed while the project is made", before, built=False, generating={"App/App.swift": None}),
+        case("the build fails", "the build failed", fails=["archive"]),
+        case("the build warns", "has warnings", building_says="App.swift:1:1: warning: made up"),
+        case("a file changed while it builds", after, building={"App/App.swift": "evil\n"}),
+        case("a file changed while it builds, and git told not to look", after, building={"App/App.swift": "evil\n"},
+             building_git=["update-index", "--assume-unchanged", "App/App.swift"]),
+        case("a file added while it builds", after, building={"App/More.swift": "evil\n"}),
+        case("a file added while it builds that git ignores", after, building={"App/More.ignored": "evil\n"}),
+        case("the project changed while it builds", after, building={"Sight.xcodeproj/project.pbxproj": "evil"}),
+        case("the checkout moved to another commit", after, building_git=["checkout", "--quiet", "origin/main"]),
+        case("a third-party package at another commit", "exactly the third-party packages",
+             resolved=lambda sandbox: sandbox.not_pinned),
+        case("an archive without the app", "nothing else", step=4, products={}),
+        case("an archive with a second app", "nothing else", step=4, products={
+            "Made Up.app/Contents/Info.plist": "settings", "More.app/Contents/Info.plist": "settings"}),
+        case("an app of another name", "nothing else", step=4, products={"More.app/Contents/Info.plist": "settings"}),
+        case("an update library with a third service", "the two services", step=4, products={
+            **LIBRARY, FRAMEWORK + "Versions/B/XPCServices/More.xpc/Contents/MacOS/More": "program"}),
+        case("an update library whose services are elsewhere", "the two services", step=4, products={
+            **LIBRARY, FRAMEWORK + "XPCServices": "-> ../../MacOS"}),
+        case("an app with a file that cannot be listed", "could not be listed", step=4, products={
+            "Made Up.app/Contents/two\nlines": "made up"}),
+        case("macOS does not say its version", "did not say its version", step=4, macos="nothing"),
+    ]
+
+
+def ended(sandbox, _):
+    return ["the tool that was running went on"] if os.path.exists(os.path.join(sandbox.stand_ins, "went-on")) else []
+
+
+def interrupt_cases():
+    """A stop at each call of a good run, by Ctrl-C's signal or a terminate signal, and at the first call and the last
+    two by a kill, which no script can catch."""
+    calls = [call[0] for call in calls_expected(True, True)]
+    cases = []
+    for number, name in enumerate(calls):
+        caught = signal.SIGTERM if number % 2 else signal.SIGINT
+        cases.append(Case("interrupted at call {}, {}".format(number + 1, name), UNSIGNED, 1,
+                          "interrupted. Nothing was finished", plan={"signal": [number, caught]}, look=ended))
+    return cases + [Case("killed at call {}, {}".format(number + 1, calls[number]), UNSIGNED, -signal.SIGKILL,
+                         plan={"signal": [number, signal.SIGKILL]}) for number in (0, len(calls) - 2, len(calls) - 1)]
+
+
+def find(cases, name):
+    return next(case for case in cases if case.name == name)
+
+
+def broken(cases):
+    """One change to the script at a time, and the case that must notice it."""
+    good = "a tag and its commit"
+    return [
+        ("a build that is signed", ('"CODE_SIGNING_ALLOWED=NO"', '"CODE_SIGNING_ALLOWED=YES"'), good),
+        ("a build for this Mac", ('"generic/platform=macOS"', '"platform=macOS"'), good),
+        ("the Mac's own package cache", ('"-packageCachePath", os.path.join(work, "package-cache"), ', ""), good),
+        ("the caller's whole environment", ("{**{name: given[name] for name in PASSED_ON if given.get(name)}, **ALWAYS_SET}",
+                                           "{**given, **ALWAYS_SET}"), good),
+        ("the caller's git settings", ('    "GIT_CONFIG_GLOBAL": os.devnull,\n', ""), good),
+        ("the last act before the rest", ("        write(os.path.join(unfinished, \"facts.txt\")",
+                                          "        os.rename(unfinished, finished)\n        unfinished = finished\n"
+                                          "        write(os.path.join(unfinished, \"facts.txt\")"),
+         "macOS does not say its version"),
+        ("no look at whether the tag moved", ("if commit and tagged != commit:", "if False:"),
+         "the tag at another commit than the one given"),
+        ("no look at main", ("if not checkout.is_ancestor(commit, MAIN):", "if False:"), "a tag beside main"),
+        ("no look at the script", ("    refuse_another_script(root, checkout)\n    spec", "    spec"),
+         "another copy of the script, by one byte"),
+        ("an equal build number let through", ("int(earlier) >= int(number)", "int(earlier) > int(number)"),
+         "the build number of the earlier version"),
+        ("numbers compared as text", ("int(earlier) >= int(number)", "earlier <= number"),
+         "a build number below the earlier version's"),
+        ("a version beside main not counted", (" and checkout.is_ancestor(other, MAIN)", ""),
+         "the build number of a version beside main"),
+        ("no look at the version", ("if TAG.fullmatch(request.tag).group(1) != version:", "if False:"),
+         "a tag that names another version"),
+        ("no look at the change log", ('if not changes_text(checkout.read("CHANGELOG.md"), version):', "if False:"),
+         "a change log with nothing under this version"),
+        ("no look at the updates", ('if not update_slots_filled(checkout.read("App/Info.plist"), spec):', "if False:"),
+         "no key for the updates"),
+        ("only the version of Xcode", ('["Xcode " + XCODE_VERSION, "Build version " + XCODE_BUILD]',
+                                       '["Xcode " + XCODE_VERSION, said.splitlines()[-1]]'),
+         "another build of the same version"),
+        ("no look at XcodeGen", ("if digest_of(archive) != XCODEGEN_SHA256:", "if False:"),
+         "an XcodeGen with one byte changed"),
+        ("no look before the build", ('    if not checkout.is_exactly(source.commit):\n', "    if False:\n"),
+         "a file added that git ignores"),
+        ("no look after the build", ("if not checkout.is_exactly(source.commit) or any(", "if any("),
+         "a file changed while it builds"),
+        ("the clone's own index", ('env = {"GIT_INDEX_FILE": index}\n        read, _, _ = self.git("read-tree", commit, '
+                                   'env=env)', "env, read = {}, 0"),
+         "a file changed while it builds, and git told not to look"),
+        ("ignored files not looked at", (', "--ignored=matching"', ""), "a file added while it builds that git ignores"),
+        ("no look at the generated project", (" or any(after.get(path) != digest for path, digest in project.items())", ""),
+         "the project changed while it builds"),
+        ("warnings let through", ("if WARNING.search(said):", "if False:"), "the build warns"),
+        ("a failed build let through", ("        minutes=BUILD, cwd=checkout.folder)\n    if status != 0:",
+                                        "        minutes=BUILD, cwd=checkout.folder)\n    if False:"), "the build fails"),
+        ("no look at the packages", ('[*check_packages, pins, os.path.join(derived, "SourcePackages")]',
+                                     '[sys.executable, "-I", "-c", ""]'), "a third-party package at another commit"),
+        ("the services left in", ("    without_services(app)\n    text", "    text"),
+         "the update library's two services are taken out"),
+        ("a finished folder written over", ("    if os.path.lexists(finished):\n        raise Failed(\"there is",
+                                            "    if False:\n        raise Failed(\"there is"),
+         "a finished folder is there already"),
+        ("a link let through", ("if misplaced(__file__, OWN_PLACE):", "if False:"), "through a link to its folder"),
+        ("a tool's words printed", ("        raise Failed(\"the build failed. ", "        raise Failed(said + \"the build "
+                                    "failed. "), "the build fails"),
+        ("a folder that others can open", ("os.mkdir(folder, 0o700)", "os.mkdir(folder, 0o755)"), good),
+        ("a tool left running", ("        except BaseException:\n            if process is not None:\n                "
+                                 "stop(process)\n            raise",
+                                 "        except BaseException:\n            raise"), None),
+    ]
+
+
+def left_running(edit):
+    """An interrupted script that does not end its tool: the tool goes on, and can be seen to."""
+    case = Case("", UNSIGNED, 1, plan={"signal": [0, signal.SIGINT]})
+    with tempfile.TemporaryDirectory() as folder:
+        sandbox = Sandbox(folder, edit=edit)
+        text = read(os.path.join(sandbox.bin, "git"))
+        write(os.path.join(sandbox.bin, "git"), text.replace("time.sleep(60 if", "time.sleep(3 if"), True)
+        sandbox.run(case.arguments, case.plan)
+        try:
+            # Bounded: the stand-in sleeps three seconds, and has as long again as a busy Mac may need.
+            subprocess.run(["/bin/sh", "-c", "for i in $(seq 1 60); do [ -e \"$0\" ] && exit 0; sleep 1; done; exit 1",
+                            os.path.join(sandbox.stand_ins, "went-on")], check=True)
+        except subprocess.CalledProcessError:
+            return []
+    return ["the tool went on"]
+
+
+def limit_problems():
+    """A tool that never comes back is ended at its limit, which the test makes a second and a half."""
+    line = "SHORT, CLONE, DOWNLOAD, BUILD = 10, 60, 15, 240"
+    problems = []
+    for name, limits, step in (("curl", "10, 60, 0.025, 240", 2), ("archive", "10, 60, 15, 0.025", 3)):
+        case = Case("", UNSIGNED, 1, "and was ended", step=step, plan={"hangs": [name]})
+        problems += case.problems((line, "SHORT, CLONE, DOWNLOAD, BUILD = " + limits))
+    return problems
+
+
+def pinned_as_in_ci():
+    """The script builds with the tools CI builds with, by version, address and SHA-256."""
+    script = read(os.path.join(HERE, "make-release"))
+    workflow = read(os.path.join(TOP, ".github/workflows/ci.yml"))
+    problems = []
+    for name in ("XCODE_VERSION", "XCODEGEN_VERSION", "XCODEGEN_SHA256"):
+        own = re.findall(r'^{} = "([^"]+)"$'.format(name), script, re.MULTILINE)
+        its = [value.strip('"') for value in re.findall(r"^ +{}: (\S+)$".format(name), workflow, re.MULTILINE)]
+        if len(own) != 1 or own != its:
+            problems.append("{} is {} in the script and {} in CI".format(name, own, its))
+    if "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip" not in workflow:
+        problems.append("CI fetches XcodeGen from another address")
+    return problems
+
+
+def as_root():
+    """The script cannot be started as root here, so its question is turned round: asked for anybody but root, it must
+    refuse this run."""
+    return Case("", UNSIGNED, 1, "does not run as root", step=0, look=nothing_called).problems(
+        ("os.geteuid() == 0", "os.geteuid() != 0"))
+
+
+def main():
+    cases = [*script_cases(), *good_cases(), *source_cases(), *tool_cases(), *build_cases()]
+    work = [(case.name, case.problems) for case in cases]
+    work += [("as root", as_root), ("a tool that never comes back", limit_problems),
+             ("the tools are the ones CI uses", pinned_as_in_ci)]
+    work += [(case.name, case.problems) for case in interrupt_cases()]
+
+    def notices(edit, name):
+        def look():
+            seen = left_running(edit) if name is None else find(cases, name).problems(edit)
+            if any("an error of its own" in problem for problem in seen):
+                return ["the change stops the script by itself, so it shows nothing"]
+            return [] if seen else ["no case notices it"]
+        return look
+    work += [("broken: " + what, notices(edit, name)) for what, edit, name in broken(cases)]
+
+    failures = 0
+    # Most of a case is waiting for git. A few side by side: Scripts/check builds packages at the same time.
+    with tempfile.TemporaryDirectory() as folder, \
+            concurrent.futures.ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        Sandbox.plain = Sandbox(folder, tags={"made-up": "earlier"})
+        git(Sandbox.plain.origin, "tag", "--delete", "made-up")
+        for (name, _), result in zip(work, pool.map(lambda item: attempt(item[1]), work)):
+            print("{} {}{}".format("FAIL" if result else "ok  ", name, "  [" + "; ".join(result) + "]" if result else ""),
+                  flush=True)
+            failures += bool(result)
+    if failures:
+        print("{} case(s) failed.".format(failures))
+        return 1
+    print("All {} cases passed.".format(len(work)))
+    return 0
+
+
+def attempt(look):
+    try:
+        return look()
+    except (ValueError, SyntaxError, OSError, subprocess.SubprocessError) as error:
+        return ["the case could not run: {}".format(error)]
+
+
+if __name__ == "__main__":
+    sys.exit(main())
