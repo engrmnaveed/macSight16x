@@ -2,7 +2,7 @@
 
 import Darwin
 
-/// A folder held open, to look at what lies in it by name and to delete that, without ever following a link.
+/// A folder held open, to look at what lies in it by name and to delete that, without ever following a link there.
 ///
 /// Everything goes through the one open folder, so whatever becomes of its path meanwhile, nothing outside it is
 /// touched. A name is one of `StoreFiles`' own and has no slash in it.
@@ -17,21 +17,21 @@ struct HeldFolder: ~Copyable {
         case unknown
     }
 
-    private static let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+    private static let flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC
 
     private let descriptor: Int32
 
-    /// Opens the folder at a path, or gives `nil` where it is a link, no folder, or can't be opened. The path has no
-    /// slash at its end: with one, macOS follows a link.
-    init?(path: String) {
+    /// Opens the folder at a path, or gives `nil` where there is none or it can't be opened. A link is followed, on the
+    /// way there and at its end.
+    init?(followingLinksTo path: String) {
         let descriptor = open(path, Self.flags)
         guard descriptor >= 0 else { return nil }
         self.descriptor = descriptor
     }
 
-    /// Opens a folder in another, under the same conditions.
+    /// Opens a folder in another, or gives `nil` where it is a link, no folder, or can't be opened.
     init?(_ name: String, in folder: borrowing HeldFolder) {
-        let descriptor = openat(folder.descriptor, name, Self.flags)
+        let descriptor = openat(folder.descriptor, name, Self.flags | O_NOFOLLOW)
         guard descriptor >= 0 else { return nil }
         self.descriptor = descriptor
     }
