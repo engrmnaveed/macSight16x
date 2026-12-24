@@ -120,6 +120,8 @@ It can name a folder too, and a test that lists a folder outside its package mus
 
 **A test that cannot read its file must fail.** One that reads it with `try?` goes on with nothing, and can pass with nothing tested. The lint rule `silent_file_read` refuses `try?` in front of one of Foundation's readers in a test. It is a rule of reading: it catches the honest mistake and not a determined one, and it does not see a `try?` further away or a reader that gives `nil` by itself. What catches a read that nobody declared is the folder, as long as the test fails without the file. If a file may be missing on purpose, end the line with `// may be missing: <why>`.
 
+**A helper that gives a test its arguments must throw** when it cannot read its file: `@Test(arguments: try lines())`. Swift Testing asks for the arguments before the test starts, loses an issue recorded there, and passes a test that has no case. So `Scripts/check` fails a package in which a test found no case. It cannot see two forms that are close to it, so they rest on you: a helper asked in a test's condition (`.enabled(if:)`) must throw too, since the test is then skipped like any other, and so must one that gives only a part of the arguments, since the test then runs with the rest.
+
 For a pull request, CI leaves out what the change cannot reach:
 
 - the two steps that check spikes S1 and S6, when only files under `Packages/`, `App/`, `Tests/`, `docs/` or `Resources/` changed, which those steps do not read;
