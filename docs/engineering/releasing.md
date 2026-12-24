@@ -156,7 +156,7 @@ Two different Macs have not been compared yet. Builds on two versions of macOS m
 | Its `Info.plist` says what the source says, and nothing else | Another version, build number, identifier, copyright line or commit; local changes; another icon, or one that is not in the app; a key that neither `App/Info.plist` nor `project.yml` sets, unless it is one Xcode always adds |
 | Its libraries are, file for file, the ones in the pinned archives | A byte changed, a file more, a file missing |
 | The one other program in it is the app's own, for Apple silicon alone | A second program, whatever its name, place or permissions; a script; a half for Intel; another oldest macOS than the one in `project.yml` |
-| It loads libraries from macOS and from inside the app alone | A folder of the Mac it was built on among the places it looks in, as a Debug build has |
+| It loads libraries from macOS and from inside the app alone | A folder of the Mac it was built on among the places it looks in, as a Debug build has; a load command that the script does not know, since one can name a library in a new way |
 | It holds what the source puts into it, and nothing else | A file more, a file missing, one that is not byte for byte the source's; a system extension, a helper, a service, a file for `launchd`, a provisioning profile, a link; a file or folder that others than its owner may change; a file that macOS can read before `Info.plist` |
 | The license and the notices are in it | See below |
 | No file of ours names a folder of the Mac that built it | A path under `/Users` |
@@ -189,13 +189,13 @@ python3 -I Scripts/check-release-app --source PACKAGES
 
 This form needs no app, and asks what can be asked before there is a release. `PACKAGES` is the folder `SourcePackages` of a build of the same commit, for its checkouts. `Scripts/check` runs it after it has built the app. So a pull request that brings a package without its notice, shortens a license, or moves a pin to a version with another license fails there, and not at a release. The license of a library that comes built is compared only with its archive, so only in a release.
 
-**What a yes does not say:** that the app was made from the commit (the other steps of `Scripts/make-release` see to that, and §2 lets anybody check it), that the sources are good, or anything about a signature.
+**What a yes does not say:** that the app was made from the commit (the other steps of `Scripts/make-release` see to that, and §2 lets anybody check it), that the sources are good, what the program opens while it runs, or anything about a signature.
 
 ## 5. Changing the tools
 
 The versions of Xcode and XcodeGen, and XcodeGen's SHA-256, stand in `.github/workflows/ci.yml` and in `Scripts/make-release`. `Scripts/test-make-release` fails when the two files do not say the same. The script also names the build of Xcode (`27C47`), which GitHub's list of what is on its machines gives.
 
-**A new Xcode means measuring again, before the first release made with it:** build the app twice, compile the icon ten times, look at every byte that differs, and write the result into §3. `ICON_MEASURED_WITH` in `Scripts/compare-builds` names the version the icon's parts were measured with. `Scripts/test-compare-builds` fails when the release script asks for another, so that the change cannot be forgotten. Do not raise that number without the measurement. If the new Xcode adds a key of its own to `Info.plist`, the check of §4 refuses the app until the key is on its list.
+**A new Xcode means measuring again, before the first release made with it:** build the app twice, compile the icon ten times, look at every byte that differs, and write the result into §3. `ICON_MEASURED_WITH` in `Scripts/compare-builds` names the version the icon's parts were measured with. `Scripts/test-compare-builds` fails when the release script asks for another, so that the change cannot be forgotten. Do not raise that number without the measurement. If the new Xcode adds a key of its own to `Info.plist`, or a load command of a new kind to the program, the check of §4 refuses the app until somebody has looked at it and put it on the check's list.
 
 **The list of tags that do not count keeps its place, its name and the way its lines are written.** The script of a version that is out already reads that file on `main` when somebody builds the version again.
 
