@@ -32,10 +32,12 @@ public actor MetricsStore {
     var progress: StoreProgress?
     var memory = IntakeMemory()
     var previousReading: ClockReading?
-    /// The wall-clock time of the pull at which the skew last changed in this run. The sampler stamps each reading
-    /// with the wall clock when it is taken, and its ring drops readings stamped after a newer one, so everything it
-    /// stamped before the change is earlier than this and nothing after is. Points and gaps before it are not taken:
-    /// moved by the new skew, they would land at the wrong time.
+    /// The wall-clock time before which no point and no gap is taken from the sampler, set by what came last in this
+    /// run of two things.
+    /// - The pull at which the skew last changed. The sampler stamps each reading with the wall clock when it is taken,
+    ///   and its ring drops readings stamped after a newer one, so everything it stamped before the change is earlier
+    ///   than this and nothing after is. Moved by the new skew, those would land at the wrong time.
+    /// - The start of the minute of the last erase. What the sampler holds from before it was erased.
     var continuityFrom: Date?
     var seriesIDs: [MetricID: Int64] = [:]
     /// Metrics refused since launch because of `seriesLimit`.
@@ -224,7 +226,7 @@ public actor MetricsStore {
     }
 
     /// Reads each source's points and gaps from the sampler, moved from the wall clock to store time by `skew`, and
-    /// none stamped before the skew last changed (`continuityFrom`).
+    /// none stamped before the skew last changed or the vitals were last erased (`continuityFrom`).
     private func fetch(
         from provider: any VitalsProvider,
         since start: Int64,

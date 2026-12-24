@@ -75,6 +75,57 @@ struct ErasePullTests {
         #expect(try await fixture.count("metric_1m_recent") == 5 * 10, "the next pull goes on from the erase")
     }
 
+    /// The app pulls ten seconds into each minute, and each pull but the first looks back a minute for late readings.
+    /// An erase comes before the pull of its own minute or after it, with the wall clock where it always was, or set
+    /// two hours away from store time.
+    @Test(arguments: [5.0, 30], [0.0, 7200, -7200])
+    func `the pulls after an erase bring back no minute from before it`(second: Double, set: Double) async throws {
+        let fixture = try await StoreFixture()
+        let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(5)) { _, time in
+            .known(time)
+        }
+        fixture.clock.advance(by: 10)
+        try await fixture.pull(20, from: provider)
+        fixture.clock.setWall(fixture.clock.wall.addingTimeInterval(set))
+        try await fixture.pull(40, from: provider)
+        let erased = try #require(try await fixture.progress().pulledThrough) + 60
+        fixture.clock.advance(by: second - 10)
+        #expect(try await fixture.store.eraseAll() == .erased)
+        #expect(try await fixture.count("metric_1m_recent") == 0)
+        #expect(try await fixture.progress().pulledThrough == erased)
+
+        fixture.clock.advance(by: second < 10 ? 10 - second : 70 - second)
+        try await fixture.pull(3, from: provider)
+        #expect(try await fixture.dump("metric_1m_recent", where: "start < \(erased)").isEmpty)
+        #expect(try await fixture.count("metric_1m_recent") == 5 * (second < 10 ? 2 : 3), "it records again")
+        // The minute it came in is whole: six readings, some of them from before the erase.
+        #expect(try await fixture.dump("metric_1m_recent", where: "start = \(erased) AND readings = 6").count == 5)
+    }
+
+    /// The sampler hands over the gaps of its last hour at every pull, whatever the store took before.
+    @Test func `the first pull after an erase brings back no gap from before it`() async throws {
+        let fixture = try await StoreFixture()
+        let source = TestSource.cpu
+        let rule = SamplingRule(whileWatched: .seconds(1), otherwise: .seconds(10))
+        await fixture.provider.setCapabilities(source.capabilities(rule), of: source.id)
+        for (start, end) in [(0.0, 1200.0), (1800, 3000)] {
+            let points = StoreFixture.points(from: start, to: end, every: 10)
+            await fixture.provider.record(source.metric, of: source.id, points)
+        }
+        let gap = ObservationGap(from: StoreFixture.at(1200), to: StoreFixture.at(1800), reason: .fellBehind)
+        try await fixture.provider.record(#require(gap), of: source.id)
+        fixture.clock.advance(by: 2400)
+        try await fixture.store.pull(from: fixture.provider)
+        #expect(try await fixture.count("metric_gap") == 1)
+
+        #expect(try await fixture.store.eraseAll() == .erased)
+        #expect(try await fixture.count("metric_gap") == 0)
+        fixture.clock.advance(by: 120)
+        try await fixture.store.pull(from: fixture.provider)
+        #expect(try await fixture.dump("metric_gap").isEmpty)
+        #expect(try await fixture.count("metric_1m_recent") == 2, "it records again")
+    }
+
     /// The app has one store of the vitals. Were there another, the first would find out at its next write.
     @Test func `a store that did not do the erase itself goes on from it too`() async throws {
         let fixture = try await StoreFixture()
@@ -93,6 +144,14 @@ struct ErasePullTests {
 }
 
 extension StoreFixture {
+    /// Pulls some times, with a minute after each.
+    func pull(_ times: Int, from provider: any VitalsProvider) async throws {
+        for _ in 0 ..< times {
+            try await store.pull(from: provider)
+            clock.advance(by: 60)
+        }
+    }
+
     /// How far the store got, as it is stored.
     func progress() async throws -> StoreProgress {
         try await store.database.pool.read(StoreProgress.load)

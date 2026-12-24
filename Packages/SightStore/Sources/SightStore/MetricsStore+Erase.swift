@@ -7,8 +7,9 @@ import SightCore
 /// Erasing vitals history from Settings (security-privacy §4).
 public extension MetricsStore {
     /// Deletes every vitals row and where each job had reached, then rebuilds the file and empties the WAL, so the
-    /// database file keeps nothing that was deleted. The next pull takes only minutes that close after now: the
-    /// sampler's last hour is not brought back.
+    /// database file keeps nothing that was deleted. The pulls after it take only minutes that close after now, and no
+    /// gap from before: the sampler's last hour is not brought back. The minute in progress is recorded whole, with
+    /// its readings from before the erase.
     ///
     /// It throws only when nothing was erased. Once the rows are deleted it runs to its end though the caller is
     /// cancelled, and answers when the files are done with. Reads go on while the file is rebuilt, and find no vitals.
@@ -21,7 +22,8 @@ public extension MetricsStore {
         let step = try await stepClock(loadedProgress(), now: clock.now())
         var next = StoreProgress()
         next.clock = step.state
-        next.pulledThrough = minuteStart(Date(timeIntervalSince1970: step.storeTime))
+        let minute = minuteStart(Date(timeIntervalSince1970: step.storeTime))
+        next.pulledThrough = minute
         let saved = next
         do {
             try await database.pool.write { [database] connection in
@@ -35,6 +37,9 @@ public extension MetricsStore {
             throw .writeFailed
         }
         startAfresh(from: saved)
+        // The sampler still holds its last hour. A pull looks back a minute, and asks for the gaps of that hour.
+        let begins = Date(timeIntervalSince1970: TimeInterval(minute) + saved.clock.skew)
+        continuityFrom = max(continuityFrom ?? begins, begins)
         // Only this takes them out of the files, so it is no part of the caller's task.
         switch await Task(operation: { [database] in await database.compact(by: SightDatabase.rebuild) }).value {
         case .done: return .erased
