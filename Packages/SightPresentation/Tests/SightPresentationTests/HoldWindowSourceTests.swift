@@ -163,15 +163,9 @@ extension HoldWindowSourceTests {
         })
     """)
 
-    private static let voice = Wiring("VoiceOver says what the feed gives it, before what else waits", controller, """
-        feed.onAnnounce = { Self.announce($0) }
-
-    private static func announce(_ words: String) {
-        NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested, userInfo: [
-            .announcement: words,
-            .priority: NSAccessibilityPriorityLevel.high.rawValue,
-        ])
-    }
+    /// How an announcement is made is held by `SettingsWindowSourceTests`, whose window makes them too.
+    private static let voice = Wiring("what the feed gives VoiceOver to say is announced", controller, """
+        feed.onAnnounce = { Announcement.post($0) }
     """)
 
     // MARK: What macOS says of the window
