@@ -48,6 +48,17 @@ struct HoldTarget: Sendable, Hashable {
         return byName == own ? [own] : [own, byName]
     }
 
+    /// The targets a flow is looked for under among what the person kept stopped: those it has (`all(_:)`), and the
+    /// address it goes to, if that is known. The address is where the flow goes, and the name is what the program
+    /// asked for, so no name leads to an address that was kept stopped.
+    ///
+    /// The address is not one of those it is remembered under: other hosts are at it, which nobody answered for.
+    static func sought(_ destination: FlowDestination) -> [HoldTarget] {
+        let all = all(destination)
+        let bare = HoldTarget(destination, host: nil)
+        return destination.address == nil || all.contains(bare) ? all : all + [bare]
+    }
+
     /// The target of a destination that goes by the name `host`, or by no name.
     private init(_ destination: FlowDestination, host: HostName?) {
         direction = destination.direction

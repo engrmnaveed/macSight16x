@@ -30,4 +30,10 @@ struct RetryKey: Sendable, Hashable {
     static func all(_ held: HeldFlow) -> [RetryKey] {
         HoldTarget.all(held.key.destination).map { RetryKey(held, target: $0) }
     }
+
+    /// The keys that an answer which covers a flow may be remembered under, those of the flow first: one for each of
+    /// the targets it is looked for under (`HoldTarget.sought(_:)`).
+    static func sought(_ held: HeldFlow) -> [RetryKey] {
+        HoldTarget.sought(held.key.destination).map { RetryKey(held, target: $0) }
+    }
 }

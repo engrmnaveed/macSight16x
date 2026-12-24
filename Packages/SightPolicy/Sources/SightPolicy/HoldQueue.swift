@@ -157,11 +157,12 @@ public extension HoldQueue {
     /// Takes the person's answer to a hold.
     ///
     /// Keep stopped covers every hold for the prompt's actor and destination, whatever the prompt had drawn and
-    /// whatever server name a program gave (`HoldTarget.all(_:)`), and is remembered for the retries of each. Allow
-    /// once covers the flows it names on this hold. What waits on it besides, which the person was not shown, waits on,
-    /// on a hold of its own. A session grant or a scope entry covers this session's holds for the same destination that
-    /// offer it too, whole: it is in force by then. None ends what the person kept stopped at another destination. The
-    /// record of a hold says how many of its flows the prompt had not drawn yet.
+    /// whatever server name a program gave (`HoldTarget.all(_:)`), and is remembered for the retries of each. A hold
+    /// whose flows would all be stopped now if they were tried again ends with it. Allow once covers the flows it names
+    /// on this hold. What waits on it besides, which the person was not shown, waits on, on a hold of its own. A
+    /// session grant or a scope entry covers this session's holds for the same destination that offer it too, whole: it
+    /// is in force by then. None ends what the person kept stopped at another destination. The record of a hold says
+    /// how many of its flows the prompt had not drawn yet.
     ///
     /// - Parameters:
     ///   - resolution: The answer.
@@ -187,8 +188,9 @@ public extension HoldQueue {
             for hold in waiting where hold.isKeptStopped(with: named.key, at: targets) {
                 keptStops.remember(hold, named: named.key.retry.target, covering: targets, at: now)
             }
-            ends += end(at: now, drawn: drawn) {
-                $0.isKeptStopped(with: named.key, at: targets) ? .keptStopped : nil
+            ends += end(at: now, drawn: drawn) { [keptStops] in
+                $0.isKeptStopped(with: named.key, at: targets) || $0.isKeptStopped(by: keptStops, at: now.steady)
+                    ? .keptStopped : nil
             }
         case let .allowOnce(flows):
             guard flows.contains(where: named.holds) else {
@@ -282,10 +284,11 @@ public extension HoldQueue {
     /// held. What a rule or a scope entry surely covers is not stopped, and nor is anything in Watch, which stops only
     /// for a pause and the person's Stop rules (`docs/decisions.md` #51): the evaluator says so
     /// (`Decision.outweighsKeepStopped`). What a grant lets through is stopped: one for this very destination ended the
-    /// memory when it was given, so while the memory stands the grant is for another, such as this host's address.
+    /// memory when it was given, so while the memory stands the grant is for another, such as this host's address. But
+    /// it goes through where only its address was kept stopped, since the grant may be for the host.
     func keptStop(letThrough flow: HeldFlow, by decision: Decision) -> KeptStop? {
         guard !keptStops.isEmpty, !flow.isOtherAccount, !decision.outweighsKeepStopped,
-              let hold = keptStops.hold(for: flow, at: flow.paused.steady)
+              let hold = keptStops.hold(for: flow, at: flow.paused.steady, isGranted: decision.reason == .grant)
         else { return nil }
         return KeptStop(hold: hold, flow: flow.flow, stopped: flow.paused)
     }

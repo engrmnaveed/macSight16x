@@ -61,6 +61,24 @@ struct KeptStopOuterTests {
         }
     }
 
+    /// The entry covers the host wherever it is, and a rule may note the place where it is. For a session by itself the
+    /// entry is enough. One around it may be held to that Note, and a program could hide the address as well.
+    @Test func `a session inside another can be stopped though its program claims nothing`() throws {
+        let policy = Case.policy(
+            scopes: [Case.scope(mayReach: [Case.host("kept.example")])],
+            rules: [Case.rule(KeptStopClaimTests.block, .note)]
+        )
+        let hidden = Fixture.destination([KeptStopClaimTests.own], address: nil)
+        for (session, fate) in [(Case.session(), KeptStopBench.Fate.goesThrough), (Self.inside, .isStopped)] {
+            let known = [session, Case.session(Self.around)]
+            var bench = KeptStopBench(Case.evaluator(policy, sessions: known))
+            try bench.keep(hidden, from: .session(session))
+            let retry = bench.fate(of: hidden, from: .session(session))
+            #expect(retry.decision.answer == Self.byRule && !retry.decision.isConfirmed)
+            #expect(retry.fate == fate, "\(retry.decision.summary)")
+        }
+    }
+
     /// The person's rule for everyone surely covers the flow, and asks no more of the session around it.
     @Test func `a rule for everyone lets a retry through, whatever sessions are around it`() throws {
         for (verdict, target) in [(Verdict.note, ScopeEntry.Target.anywhere), (.pass, Case.host("kept.example"))] {

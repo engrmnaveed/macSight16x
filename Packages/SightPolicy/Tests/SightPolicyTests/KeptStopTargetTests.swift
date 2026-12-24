@@ -50,14 +50,17 @@ struct KeptStopTargetTests {
             (KeptStopsEndTests.host, DecisionCase.host("drop.example"), false),
         ] {
             let entry = ScopeEntry(target)
-            for change in [
-                KeptStopsEndTests.grant(.actor(Fixture.agentActor), allowed), KeptStopsEndTests.addition(entry: entry),
+            for (change, reason) in [
+                (KeptStopsEndTests.grant(.actor(Fixture.agentActor), allowed), ReasonCode.grant),
+                (KeptStopsEndTests.addition(entry: entry), .inScope),
             ] {
                 var (bench, hold) = try KeptStopsTests.kept(to: Self.claiming())
                 #expect(Self.stop(&bench, Self.kept) == hold && Self.stop(&bench, Self.address) == hold)
                 bench.queue.allow(change)
-                #expect(Self.stop(&bench, Self.kept) == nil)
+                #expect(bench.keptStop(letThrough: bench.flow(to: Self.kept, reason: reason)) == nil)
                 #expect(Self.stop(&bench, Self.address) == (isAddress ? nil : hold))
+                // What would be held for something else goes to the address all the same.
+                #expect(Self.stop(&bench, Self.kept) == (isAddress ? nil : hold))
             }
         }
     }
@@ -108,7 +111,10 @@ struct KeptStopTargetTests {
         var bench = HoldBench()
         let bare = try bench.wait(bench.flow(to: Self.claiming()))
         let host = try bench.wait(bench.flow(to: Self.kept))
-        let neighbor = try bench.wait(bench.flow(to: Fixture.destination([Fixture.name("neighbor.example")])))
+        let elsewhere = Fixture.destination(
+            [Fixture.name("neighbor.example")], address: Address.v4("198.51.100.9")
+        )
+        let neighbor = try bench.wait(bench.flow(to: elsewhere))
         #expect(bench.answer(bare, .keepStopped).ends.map(\.hold) == [bare, host])
         #expect(bench.queue.prompt?.hold == neighbor && bench.queue.count == 1)
     }
@@ -134,6 +140,31 @@ struct KeptStopTargetTests {
             }
             #expect((Self.stop(&bench, Fixture.at(address(index))) != nil) == isKept)
         }
+    }
+
+    /// What an app has waiting when the person answers once: flows with names of their own at one address, each with
+    /// another server name, and as many with their own names alone. All but the first of the latter have a hold of
+    /// their own, and the one answer ends them all.
+    static let waiting = [(names: 15, answers: 17), (names: 1, answers: KeptStops.most - 1)]
+
+    /// The app decides how many flows wait when the person answers. It must not decide how soon an older answer is
+    /// forgotten.
+    @Test(arguments: waiting)
+    func `a kept stop outlasts 255 answers, however many holds each of them ended`(
+        _ waiting: (names: Int, answers: Int)
+    ) throws {
+        let server = Fixture.name("noted.example", .tlsClientHello)
+        var (bench, kept) = try KeptStopsTests.kept(Holder.signedApp, to: Self.kept)
+        for answer in 1 ... waiting.answers {
+            let address = Address.v4("10.0.\(answer / 250).\(answer % 250 + 1)")
+            let names = (1 ... waiting.names).map { Fixture.name("n\(answer)-\($0).example") }
+            let flows = names.map { [$0, server] } + names.map { [$0] }
+            let holds = try flows.map { names in
+                try bench.wait(bench.flow(Holder.signedApp, to: Fixture.destination(names, address: address)))
+            }
+            #expect(bench.answer(holds[0], .keepStopped).ends.count == waiting.names + 1)
+        }
+        #expect(bench.hold(bench.flow(Holder.signedApp, to: Self.kept)).keptStop?.hold == kept)
     }
 
     @Test func `it is gone with its session, and after an hour with none`() throws {

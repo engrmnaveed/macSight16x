@@ -21,12 +21,15 @@ public struct KeptStop: Sendable, Hashable, Codable {
 ///
 /// It only ever stops, and only what the person said to keep stopped: the same subject and target. A flow has a second
 /// target where the program gave a server name other than the flow's own (`HoldTarget.all(_:)`), and either will do,
-/// on the flow kept stopped and on its retry. It lives in the hold queue, never in the decision table, and is gone when
-/// the filter restarts. Two things end an entry: the person allowing that destination, and its horizon, which is the
-/// session's end or, for a program with no session, an hour from the answer. A pause, or the end of one, does not.
+/// on the flow kept stopped and on its retry. A retry is looked for under the address it goes to as well
+/// (`HoldTarget.sought(_:)`). It lives in the hold queue, never in the decision table, and is gone when the filter
+/// restarts. Two things end an entry: the person allowing that destination, and its horizon, which is the session's end
+/// or, for a program with no session, an hour from the answer. A pause, or the end of one, does not.
 struct KeptStops: Sendable, Equatable {
-    /// The most answers remembered. Past it the oldest is forgotten, so the person is asked about that one again. One
-    /// answer has the prompt's target and at most one more for each flow of its hold.
+    /// The most holds whose answer is remembered for what the prompt named: one for each program or session and each
+    /// destination. Past it the oldest is forgotten, so the person is asked about that one again. What the flows of
+    /// those holds have besides, at most one target each, is remembered for as many holds and counted by itself, so
+    /// that a program cannot push an answer out by how many flows it has waiting.
     static let most = 256
 
     /// How long an answer about a program with no session lasts, in microseconds: one hour, as the one-hour grant. So
@@ -47,8 +50,13 @@ struct KeptStops: Sendable, Equatable {
         let named: HoldReach
         /// The steady reading it ends at, or `nil` for a session, whose end ends it.
         let until: Int64?
-        /// Where its answer stands in the order they were given.
+        /// Where its hold stands in the order they were answered.
         let order: UInt64
+
+        /// Whether it is for what the prompt named, and not for what a flow has besides.
+        var isNamed: Bool {
+            reach.target == named.target
+        }
     }
 
     private var entries: [RetryKey: Entry] = [:]
@@ -57,9 +65,9 @@ struct KeptStops: Sendable, Equatable {
     /// The sessions that ended last, the last one last.
     private var ended: [SessionRoot] = []
 
-    /// How many answers are remembered.
+    /// How many holds are remembered for what the prompt named, at most `most`.
     var count: Int {
-        Set(entries.values.map(\.order)).count
+        entries.values.count(where: \.isNamed)
     }
 
     /// Whether nothing is remembered.
@@ -67,9 +75,12 @@ struct KeptStops: Sendable, Equatable {
         entries.isEmpty
     }
 
-    /// The hold whose answer covers a flow at a steady reading, or `nil` if none does.
-    func hold(for flow: HeldFlow, at steady: Int64) -> HoldID? {
-        RetryKey.all(flow).lazy.compactMap { entries[$0] }.first { Self.isLive($0, at: steady) }?.hold
+    /// The hold whose answer covers a flow at a steady reading, or `nil` if none does. `isGranted` says that a grant
+    /// lets the flow through: an answer for the address it goes to does not cover it then, or the person could allow a
+    /// host there and it would still be stopped.
+    func hold(for flow: HeldFlow, at steady: Int64, isGranted: Bool = false) -> HoldID? {
+        let keys = isGranted ? RetryKey.all(flow) : RetryKey.sought(flow)
+        return keys.lazy.compactMap { entries[$0] }.first { Self.isLive($0, at: steady) }?.hold
     }
 
     /// Remembers that a hold was kept stopped by the answer to a prompt that named `named`, for those of its flows'
@@ -96,10 +107,15 @@ struct KeptStops: Sendable, Equatable {
             )
         }
         given &+= 1
-        let orders = Set(entries.values.map(\.order))
-        if orders.count > Self.most, let oldest = orders.min() {
-            entries = entries.filter { $0.value.order != oldest }
-        }
+        trim { $0.isNamed }
+        trim { !$0.isNamed }
+    }
+
+    /// Forgets the oldest hold of the entries that `kind` accepts, if they are of more than `most` holds.
+    private mutating func trim(_ kind: (Entry) -> Bool) {
+        let orders = Set(entries.values.filter(kind).map(\.order))
+        guard orders.count > Self.most, let oldest = orders.min() else { return }
+        entries = entries.filter { !kind($0.value) || $0.value.order != oldest }
     }
 
     /// Forgets the answers whose hour is over.
