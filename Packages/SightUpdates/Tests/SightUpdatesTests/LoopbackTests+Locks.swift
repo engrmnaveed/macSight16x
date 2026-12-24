@@ -53,6 +53,27 @@ extension LoopbackTests {
             }
         }
 
+        // MARK: - The switch
+
+        /// `defaults write` and an argument at the start of the app leave a text where Sight writes a yes or a no.
+        @Test(arguments: [("YES", true), ("NO", false), ("0", false), ("false", false)])
+        func `the switch says what the updater does, however the choice was written`(
+            text: String, isOn: Bool
+        ) async throws {
+            let written = [UpdatePreferences.isAutomatic: text]
+            try await withMadeUpApp(.same, preferences: written) { app, server in
+                #expect(app.updater.isAutomatic == isOn)
+                app.updater.start()
+                if isOn {
+                    try await app.end()
+                } else {
+                    try await Task.sleep(for: LoopbackTests.quiet)
+                }
+                #expect(server.requests.count == (isOn ? 1 : 0))
+                #expect(app.updater.isAutomatic == isOn)
+            }
+        }
+
         // MARK: - An updater that can't start
 
         /// The library refuses to start with a key that is none. `Scripts/check-update-key.swift` stops a release that

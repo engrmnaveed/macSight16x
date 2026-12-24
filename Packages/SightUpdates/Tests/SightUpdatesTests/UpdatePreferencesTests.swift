@@ -46,7 +46,17 @@ struct UpdatePreferencesTests {
 
     // MARK: - The switch
 
-    @Test func `a number is a choice, and a list is none`() {
+    /// `defaults write` and an argument at the start of the app both leave a text. The library reads one as
+    /// Foundation does, and asks by itself or not as it finds: Sight's switch has to say the same.
+    @Test(arguments: [
+        ("YES", true), ("yes", true), ("true", true), ("1", true), ("Y", true), ("NO", false), ("no", false),
+        ("false", false), ("0", false), ("", false), ("off", false),
+    ])
+    func `a choice that was written as a text is read as the library reads it`(text: String, isOn: Bool) {
+        #expect(UpdatePreferences.isOn(.text(text)) == isOn)
+    }
+
+    @Test func `a number is a choice too, and nothing else is one`() {
         #expect(UpdatePreferences.isOn(.number(0)) == false)
         #expect(UpdatePreferences.isOn(.number(1)) == true)
         #expect(UpdatePreferences.isOn(.texts(["YES"])) == nil)
