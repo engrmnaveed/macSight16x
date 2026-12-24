@@ -13,15 +13,14 @@ command it runs, and what it makes of a run that passes, fails, finds no test or
 The command matters for one of its options above all, `-collect-test-diagnostics never`. Without it, xcodebuild answers
 a failed test with diagnostics of the whole Mac, a copy of its system log among them, which names programs that ran
 there. Copies of the script with that option left out or turned round show that the stand-in refuses them. The last cases
-look for another way to run a project's tests: no script of this repository's checks, no workflow and no document may
-give an xcodebuild command that tests without that option, and Scripts/check runs the app's tests by the script alone.
+look for another way to run a project's tests: no file of this repository may give an xcodebuild command that tests
+without that option (`tests_in` says what is searched), and Scripts/check runs the app's tests by the script alone.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
 Uses only the Python 3 standard library.
 """
 
-import glob
 import json
 import os
 import re
@@ -34,6 +33,8 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.dirname(HERE)
 SCRIPT = "check-app-tests"
 NO_DIAGNOSTICS = ["-collect-test-diagnostics", "never"]
+# The made-up commands below are put together from this, so that none of them reads as a command of this file.
+TOOL = "xcodebuild"
 
 REFUSED = "refused: the stand-in xcodebuild does not expect this call"
 XCODEBUILD = "#!" + sys.executable + """
@@ -117,12 +118,51 @@ def commands_that_test(text):
             if re.search(r"(^|\s)test(-without-building)?(\s|$)", command) and re.search(r"\s-(project|workspace|scheme|xctestrun)\s", command)]
 
 
-def places():
-    """What a person or a build reads a command from, as paths from the repository's root."""
-    found = [os.path.join(HERE, name) for name in ("check", "check-app-tests", "build-app")]
-    found += glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml")) + glob.glob(os.path.join(ROOT, "*.md"))
-    found += glob.glob(os.path.join(ROOT, "docs", "**", "*.md"), recursive=True)
-    return sorted(os.path.relpath(path, ROOT) for path in found)
+def git(root, *arguments):
+    """What a git command says in a folder, whatever repository the caller's own environment names."""
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    return subprocess.run(["git", *arguments], cwd=root, env=env, check=True, capture_output=True, timeout=60).stdout
+
+
+def tests_in(root):
+    """Every command that tests in a repository's files, as pairs of a file's path from the root and the command.
+
+    Every file that git tracks is searched, and every one that is not added yet, whatever its name, kind or folder. Left
+    out are what git ignores, since a build wrote it or it is one person's own and nobody is handed it, and links, since
+    a link has no text of its own. A command that a program puts together from parts is not seen."""
+    listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split(b"\0")
+    found = []
+    for place in sorted(os.fsdecode(entry) for entry in listed if entry):
+        path = os.path.join(root, place)
+        # A file that git tracks may have been deleted here.
+        if os.path.isfile(path) and not os.path.islink(path):
+            with open(path, "rb") as handle:
+                found += [(place, command) for command in commands_that_test(handle.read().decode(errors="replace"))]
+    return found
+
+
+def planted():
+    """Searches a made-up repository with a bare command in one file of each kind, two of them not added yet, and one in
+    a build's output, which git ignores. All but the last must be found."""
+    bare = TOOL + " -project Sight.xcodeproj -scheme SightAppTests test"
+    files = {
+        "CONTRIBUTING.md": "Run `" + bare + "`.\n",
+        "Scripts/test-app-fast": "#!/bin/bash\n" + bare + " >fast.log\n",
+        ".github/workflows/fast.yaml": "jobs:\n  fast:\n    steps:\n      - run: " + bare + "\n",
+        "Tests/App/README.md": "```\n" + bare.replace(" -scheme", " \\\n  -scheme") + "\n```\n",
+        "Tests/App/Made Up.swift": "// " + bare + "\n",
+    }
+    ignored = {".gitignore": ".build/\n", ".build/left-over": bare + "\n"}
+    with tempfile.TemporaryDirectory() as root:
+        for place, content in {**files, **ignored}.items():
+            os.makedirs(os.path.dirname(os.path.join(root, place)), exist_ok=True)
+            with open(os.path.join(root, place), "w", encoding="utf-8") as handle:
+                handle.write(content)
+        git(root, "init", "--quiet", "--template=")
+        git(root, "add", "CONTRIBUTING.md", ".github", "Tests/App/Made Up.swift")
+        found = [place for place, _ in tests_in(root)]
+    expect("a bare command is found in any file that git does not ignore, added or not", found == sorted(files),
+           "not found: " + ", ".join(sorted(set(files) - set(found))) + "; found: " + ", ".join(found))
 
 
 def main():
@@ -140,18 +180,14 @@ def main():
         case("a script {} is refused".format(what), 1, edit=(option, new))
     case("a script that names the app's own scheme is refused", 1, edit=("-scheme SightAppTests", "-scheme Sight"))
 
-    seen = {}
-    for place in places():
-        with open(os.path.join(ROOT, place), "r", encoding="utf-8") as handle:
-            seen[place] = handle.read()
-    found = [(place, command) for place, text in seen.items() for command in commands_that_test(text)]
+    planted()
+    found = tests_in(ROOT)
     bad = [place for place, command in found if " ".join(NO_DIAGNOSTICS) not in command]
-    expect("no command that a check, a workflow or a document gives tests without that option", not bad, ", ".join(bad))
-    expect("the script's own command is among those looked at",
+    expect("no command in this repository's files tests without that option", not bad, ", ".join(bad))
+    expect("the script's own command is the only one that tests",
            [place for place, _ in found] == [os.path.join("Scripts", SCRIPT)], str([place for place, _ in found]))
-    made_up = "Run `xcodebuild -scheme A -destination 'b' test`, or:\nxcodebuild \\\n    -project A \\\n    test >log\n"
-    expect("a command in a document and one split over lines are both seen", len(commands_that_test(made_up)) == 2)
-    lines = [line.strip() for line in seen[os.path.join("Scripts", "check")].splitlines()]
+    with open(os.path.join(HERE, "check"), "r", encoding="utf-8") as handle:
+        lines = [line.strip() for line in handle]
     order = [index for index, line in enumerate(lines)
              if line.startswith(("if Scripts/test-check-app-tests;", "Scripts/check-app-tests ||"))]
     expect("Scripts/check runs these tests, and then the app's", len(order) == 2 and order[1] == order[0] + 1)
