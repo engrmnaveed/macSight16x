@@ -43,6 +43,8 @@ On December 24, 2026 that was 2.10.1, and Sparkle had published eight advisories
 | GHSA-4v99-qgq9-6pxp (CVE-2026-137939) | Clearing a cache as root followed a link | 2.9.6 |
 | GHSA-3x7w-j75x-ppq5 (CVE-2026-137938) | A file was checked at one path and moved from another | 2.9.6 |
 
+The releases are the ones the advisories name. The archive's own change log names no advisory; its lines fit four of the five, and for GHSA-4v99-qgq9-6pxp it says only that a tool is no longer copied for root (2.9.6), so that row rests on the advisory alone.
+
 The other three are mended only in newer releases, 2.11.0 (December 13) and 2.11.1 (December 23), so 2.10.1 has them. None reaches Sight:
 
 | Fault | What it needs | Why it does not reach Sight |
