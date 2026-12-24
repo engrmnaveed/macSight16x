@@ -75,3 +75,16 @@ custom_rules:
     match_kinds: identifier
     message: "Give a test five minutes or more, as a plain number, or end the line with \"// limit: <why>\"."
     severity: error
+  # A test that reads a file with try? goes on with nothing when the file is not there, and can pass with nothing
+  # tested. Every package is tested in a folder that holds only the files it may read (Scripts/package-files), so a file
+  # that nobody declared is not there. This rule catches the honest mistake: a try? in the same expression as one of
+  # Foundation's readers. It does not see one that is further away, such as in a helper that throws, or a reader that
+  # gives nil by itself, such as FileManager's contents(atPath:). A line whose file may be missing says so at its end,
+  # as `// may be missing: <why>`.
+  silent_file_read:
+    name: "No file read behind try? in a test"
+    regex: '\btry\?(?:(?!\b(?:let|var|try)\b)(?:[^;{}=\n]|(?<=[(\[,])\n|\n(?=\s*[.)\]])))*?\b(?:contentsOf|contentsOfFile|forReadingFrom|contentsOfDirectory\s*\(\s*at(?:Path)?)\s*:(?![^\n]*// may be missing: \S)'
+    included: '/Tests/'
+    excluded_match_kinds: [comment, doccomment]
+    message: "Let a file that cannot be read fail the test: use try, or end the line with \"// may be missing: <why>\"."
+    severity: error
