@@ -739,6 +739,15 @@ def case_its_files():
         with open(os.path.join(lane, "docs/both.md"), encoding="utf-8") as handle:
             text = handle.read()
         expect("a file that changed is copied again", code == 0 and text == "changed in the repository\n", text)
+        # Its size alone tells of one edit, and its date alone of the next, which is made in the same second.
+        for what, wanted, date in (("changed", "one\n", 10**18), ("changed and kept its date", "three\n", 10**18),
+                                   ("changed and kept its size", "seven\n", 10**18 + 1)):
+            box.add("docs/both.md", wanted)
+            os.utime(os.path.join(box.folder, "docs/both.md"), ns=(date, date))
+            code, out, err = run([folders[1]])
+            with open(os.path.join(lane, "docs/both.md"), encoding="utf-8") as handle:
+                text = handle.read()
+            expect("a file that {} is copied again".format(what), code == 0 and text == wanted, text)
         expect("the build products stay", all(os.path.exists(os.path.join(lane, place)) for place in (
             ".build/product", "Packages/B/.build/product")), "")
 
