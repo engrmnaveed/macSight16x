@@ -4154,7 +4154,7 @@ Sight looks at connections from its first start, before anybody has read the thi
 
 ## 19. Updates (M6-02)
 
-What Sight says about its own updates and when it does something about them. It is built in pieces, each of which adds here what it built. §19.1 to §19.3 are the model and the words: they hold no update library, no window and no network call. The updater and the views come after them.
+What Sight says about its own updates and when it does something about them. It is built in pieces, each of which adds here what it built. §19.1 to §19.3 are the model and the words: they hold no update library, no window and no network call. The updater behind the model is in [updates.md](updates.md) §4. The views come after it.
 
 ### 19.1 When the updater starts, and what a press does
 
@@ -4176,22 +4176,27 @@ Never by a clock. The menus' line and Glance's have no such sentence beside them
 
 **An update that nobody agreed to is never installed.** Closing the window stops a download. Where the updater finished it in that moment, the model gives the ready update up (`abandon`), since one that is only put off would be installed when Sight quits. Once it unpacks, closing only closes the window: it was agreed to and is over in a moment.
 
+**One that was made ready in an earlier run is found again**, for example when Sight was ended while it installed (`UpdateOffer.isReady`). The person is asked as about any other. A yes installs it, with nothing to download; every way to a no gives it up.
+
+**Before Sight removes itself, everything about updates ends** (`stopped`). Each stage ends in its own way ([updates.md](updates.md) §4.5), the window closes, and no press begins anything. The updater is let go once nothing is under way (`stop`). If Sight stays after all, `resumed` starts it again where it ran before, or where the person turned the switch on meanwhile. An update that is being installed can't be ended: then `stopped` changes nothing.
+
 **A press waits its turn.** One made while a check is under way waits for that check's answer. One made between an answer and the updater's word that it is done waits for that word (`isWaiting`), since the library drops a check it is asked for too early. Closing the update window in that moment takes the question back, also one that was asked in Settings: the row then shows the last answer again.
 
-**"Last checked" is our own record** (`UpdateAnswer`): when the list of versions last answered, and the newest release it named. The library's own date is set when a check begins, so also for one that got no answer. The record names a release and not "newer" or "not newer", so it stays true when another version of Sight reads it.
+**"Last checked" is our own record** (`UpdateAnswer`): when the list of versions last answered, and the newest release it named. The library's own date is set when a check begins, so also for one that got no answer. The record names a release and not "newer" or "not newer", so it stays true when another version of Sight reads it. `UpdateAnswerStore` keeps it beside the settings of §17.1, under `Updates.answer`. Anything else that stands there reads as no answer.
 
-**What an updater has to keep to**, for whoever wraps the library:
+**What an updater has to keep to.** `UpdaterService` is the seam, `AppUpdates` hands it the steps, and `SparkleUpdater` is the one that wraps the library:
 
 | The model gives | The updater |
 |---|---|
-| `start` | starts. At most once, and before anything else but `setAutomatic`. A `check` that comes with it is asked in the same turn of the main run loop, or the library's own first check goes before it |
+| `start` | starts, before anything else but `setAutomatic`. At most once, or once more after each `stop`. A `check` that comes with it is asked in the same turn of the main run loop, or the library's own first check goes before it |
+| `stop` | ends a check that is under way and says nothing more. It comes only while nothing is being downloaded or installed |
 | `setAutomatic` | stores the setting, also before it was started |
 | `check` | asks now. The model gives it only after `start` or `ended`; if the library is not ready yet, whoever wraps it holds the question and does not drop it |
 | `putOff` | leaves the release that was found, to be found again at the next check. Never "skip this version" |
 | `download`, `cancel` | fetches the release that was found; stops that. A stop that comes too late is followed by `ready`, which the model answers |
-| `installAndReopen`, `abandon` | installs what is ready; gives it up so that it is not installed when Sight quits either |
+| `installAndReopen`, `abandon` | installs what is ready; gives it up so that it is not installed when Sight quits either. Both also come for a release that was found ready, in place of `download` and `putOff` |
 
-It says `began` for a check of its own, one answer (`nothingNewer`, `found`, `failed`) for each check, and `ended` when it can take the next. An end with no answer is a fault to the person ("Couldn't check."), so no window waits for good.
+It says `began` for a check of its own, one answer (`nothingNewer`, `found`, `failed`) for each check, and `ended` when it can take the next. `found` says whether the release has been ready since an earlier run. An end with no answer is a fault to the person ("Couldn't check."), so no window waits for good.
 
 ### 19.2 The sentence about what a check sends
 
@@ -4205,7 +4210,7 @@ It says `began` for a check of its own, one answer (`nothingNewer`, `found`, `fa
 - **no remembered answers.** A server can mark a Mac without a cookie: it sends a mark with its answer (`ETag`, `Last-Modified`), and a client that keeps the answer sends the mark back the next time (`If-None-Match`, `If-Modified-Since`). So no answer is kept;
 - none of the library's optional facts about the Mac.
 
-The piece that brings the updater holds the whole request in a test, and the second request after an answer with such marks.
+`LoopbackTests` holds the whole request, and the second request after an answer with such marks ([updates.md](updates.md) §4.3).
 
 What the words mean:
 
@@ -4261,7 +4266,7 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 - **The meter shows nothing.** Its corner means that something needs the person, and an update does not.
 - **Demo mode shows samples of these lines**, and none can be pressed.
 
-**Tests.** `SightExplain`: `UpdateReleaseTests` and `UpdateNotesTests` (shapes from a file or the network), `UpdateTextTests` (every line, word for word, and the words no line may have). `SightPresentation`: `UpdateModelTests` (the runs a person meets), `UpdateLinesTests` and `UpdateWindowContentTests` (what each place says and offers, against the guide's rows), and `UpdateModelOrderTests`, which goes through every state the model can come to. It does so twice: joined with a made-up updater that takes only what the table above says and offers a person only what is on the screen (`UpdateWorld`), and with any event at any time. In each state of the first kind it also compares the window with the row in Settings, on that day and once the answer is old. No rule above is held by an example alone.
+**Tests.** `SightExplain`: `UpdateReleaseTests` and `UpdateNotesTests` (shapes from a file or the network), `UpdateTextTests` (every line, word for word, and the words no line may have). `SightPresentation`: `UpdateModelTests` (the runs a person meets), `UpdateLinesTests` and `UpdateWindowContentTests` (what each place says and offers, against the guide's rows), and `UpdateModelOrderTests`, which goes through every state the model can come to. It does so twice: joined with a made-up updater that takes only what the table above says and offers a person only what is on the screen (`UpdateWorld`), and with any event at any time. In each state of the first kind it also compares the window with the row in Settings, on that day and once the answer is old. No rule above is held by an example alone. `UpdateStopTests` has the uninstall's table stage by stage, and `AppUpdatesTests` what joins the model with an updater. The library's own tests are in [updates.md](updates.md) §4.6.
 
 ## 20. Settings: Privacy and data (M6-16)
 

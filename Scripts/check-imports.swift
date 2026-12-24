@@ -236,8 +236,9 @@ enum ImportRules {
         // import its live target; the live readers may import the pure target (architecture §16.9).
         "SightSampling": ["SightCore", "SightNet", "SightActorsCore"],
         "SightSamplingLive": ["SightCore", "SightNet", "SightActorsCore", "SightSampling"],
-        // How the app updates itself (M6-02): the one module that links Sparkle. Only the app imports it.
-        "SightUpdates": ["SightCore"],
+        // How the app updates itself (M6-02): the one module that links Sparkle. Only the app imports it. It carries
+        // out what the model of updates decides (SightPresentation), in that model's words (SightExplain).
+        "SightUpdates": ["SightCore", "SightExplain", "SightPresentation"],
     ]
 
     /// Sight modules a test target may import beyond its own module's rule. SightPresentation's tests check the meter

@@ -15,10 +15,21 @@ let package = Package(
     products: [
         .library(name: "SightUpdates", targets: ["SightUpdates"]),
     ],
+    dependencies: [
+        .package(path: "../SightCore"),
+        .package(path: "../SightExplain"),
+        // The rules for updates, which this package carries out with the library (`UpdaterService`).
+        .package(path: "../SightPresentation"),
+    ],
     targets: [
         .target(
             name: "SightUpdates",
-            dependencies: ["Sparkle"],
+            dependencies: [
+                "Sparkle",
+                .product(name: "SightCore", package: "SightCore"),
+                .product(name: "SightExplain", package: "SightExplain"),
+                .product(name: "SightPresentation", package: "SightPresentation"),
+            ],
             swiftSettings: strictSettings
         ),
         // App only (architecture §3). The archive its publisher builds for one release, pinned by its SHA-256 here: any
@@ -31,7 +42,13 @@ let package = Package(
         ),
         .testTarget(
             name: "SightUpdatesTests",
-            dependencies: ["SightUpdates"],
+            dependencies: [
+                "SightUpdates",
+                "Sparkle",
+                .product(name: "SightCore", package: "SightCore"),
+                .product(name: "SightExplain", package: "SightExplain"),
+                .product(name: "SightPresentation", package: "SightPresentation"),
+            ],
             swiftSettings: strictSettings
         ),
     ],

@@ -6,7 +6,8 @@ How Sight replaces itself with a newer release (M6-02). It uses Sparkle 2, a lib
 
 - The package `SightUpdates` holds the library, pinned to one release, and the app links it.
 - The settings that hold the library are in the app's `Info.plist`, and a check keeps them as they are (§3). The address of the list of versions and the update key have their places, which are empty.
-- **Nothing makes or starts an updater yet.** The app makes no request, reads no list of versions and offers no update. The code that starts it and what a person sees of it come with the next parts of M6-02.
+- The updater itself, behind the model that decides when it asks and what it does (§4, and [views.md](views.md) §19 for the model). Its tests run the library against a server on the same Mac.
+- **The app neither makes nor starts it yet.** So the app makes no request, reads no list of versions and offers no update. Joining the updater with the app, and what a person sees of it, come with the next parts of M6-02 and with M6-14.
 
 ## 2. The library
 
@@ -115,7 +116,7 @@ They are in `App/Info.plist`, the same in every build.
 | `SUScheduledCheckInterval` | 86400 | Once a day |
 
 - **The first three and the public key are read from the app itself**, and from no preference. The last two are what holds until the person chooses otherwise.
-- **The address is not.** The library looks in the app's preferences first, where another program of the same person could write one. The code that starts the updater must answer with the address in this file, and must make no updater where the file has none.
+- **The address is not.** The library looks in the app's preferences first, where another program of the same person could write one. So the updater answers with the address in this file, and none is made where the file has none (§4.2).
 - **In the app, two other files go before `Info.plist`.** The library asks for each setting with `objectForInfoDictionaryKey:`, and that call gives the text of a localized `InfoPlist.strings` first, or of the `InfoPlist.loctable` that Xcode may make of it. (`infoDictionary` gives the value in `Info.plist` whatever a strings file says, so a test that reads that one would see nothing wrong.) The library takes a text for a yes or no as well, so `"NO"` there would turn a lock off. And the system reads a whole `Info-macos.plist`, if there is one, in place of `Info.plist`. All of this but the library's own reading was tried on a made-up app on December 24, 2026; what the library does is read in its source at the pinned tag. So no strings file, in any language, may hold a name of the library's settings, nor a build number or a version, which the library reads the same way; and no such second file may exist (§3.3).
 - **What happens after 20 days.** When a list fails its signature, the library notes the day. If every list since then has failed too, and 20 days (1,728,000 seconds) have passed, it reads the list all the same: without its words and links, and with no update marked as urgent. This is its way back for an app whose maintainer has lost the update key. What such a list offers must still be a newer version, and the download must still be signed with the update key or, failing that, with a Developer ID of the app's own team. `SUSignedFeedFailureExpirationInterval` could change the wait. It is left out on purpose, and the check refuses it.
 - **Two settings are owed.** `SURequireFeedBundleIdentifier` and `SUAllowsPackageUpdates` come with 2.11.0 (§2.2). The check refuses them while 2.10.1 is pinned, and asks for them once the pin moves.
@@ -152,3 +153,93 @@ The private half of the update key is to stand in a keychain file of its own, wi
 `.github/workflows/try-update-keychain.yml` finds out, on one of GitHub's machines, with a key that is made in the run and is good for nothing. A maintainer starts it by hand. It runs on no pull request and on no push, has no secret, and its token can only read. `Scripts/try-update-keychain` asks the questions and prints each with a yes or a no: whether the key lands in that file and in no other, whether a copy of the file opens elsewhere with the same key, whether a signature made with it fits, and whether the key is of no use while the file is locked or before somebody allows it. The script starts nothing on any other machine, because it changes which keychain is the default one. It knows GitHub's machine by two variables and by the account's home as the system gives it, which no variable can change; its first lines say what it would change on a person's Mac.
 
 It has not been run yet. Its answers are written here once it has, and it is run again when the pin moves.
+
+## 4. How the app uses the library
+
+Three parts, each of which knows only the next:
+
+| Part | Where | What it does |
+|---|---|---|
+| `UpdateModel` | `SightPresentation/Updates/` | Decides: when Sight asks, what a press does, what is said. A value, with no library in it ([views.md](views.md) §19.1) |
+| `AppUpdates` | the same | Hands the model what happens, one thing after the other, and has each step it gives carried out |
+| `SparkleUpdater` | `SightUpdates` | The one that knows Sparkle, behind `UpdaterService` |
+
+### 4.1 When it starts
+
+**Sight makes no check by itself before the person has left the last screen of the first run.** No clock, no start of the app and no opening of a window starts the updater before that. That screen has the switch "Check for updates automatically" and the sentence that says what a check sends.
+
+**A press of the person's own may start it earlier**: "Check now" in Settings, or a change of the switch there. The same sentence stands beside both, and the first run counts a person who was in Settings › General as having seen it. After such a press, with the switch on as it is at first, the daily checks go on for as long as Sight runs, also if the first run is not left meanwhile: the person has seen the switch and the sentence. At the next start of Sight the rule above holds again.
+
+It matters because **starting the library's updater for the first time checks at once**, and no setting of the library's holds that back. Making one does nothing. What holds the rule:
+
+- the model gives `start` for those acts alone, and for a launch after the first run was left in an earlier run. Its tests go through every state;
+- `AppUpdates` is the only code that passes `start` on, and one file makes the library's updater (`UpdateStartTests` reads the sources for it);
+- in demo mode, in a test, in a copy built from source and on the disk image no updater is made at all;
+- with the library itself: no request reaches the server before the first run is left, and one does after (`LoopbackTests`).
+
+### 4.2 What it takes from the preferences
+
+The library reads its settings from the app's preferences before the app's own file, and any program of the same person can write there. Sight has one setting of its own among them, `SUEnableAutomaticChecks`.
+
+| Another program writes | What Sight does |
+|---|---|
+| Another address (`SUFeedURL`) | It is never asked for: the updater answers with the address built into the app. The value is removed too |
+| Another interval, "send facts about the Mac", "download by itself" | Removed before the updater is made, at each start and after each check. What comes from the preferences of every app of the account can't be removed, so it is covered with the right value |
+| A version to skip | Removed likewise. Sight never offers to skip a version. One in the preferences of every app is not covered: the daily check then passes that version over, and "Check now" still finds it |
+
+This keeps the sentence true against a stray value. It is no defense against a program that means harm and runs as the person: that one can replace the app.
+
+### 4.3 What a request says
+
+`UpdateRequest` and the updater's delegate hold it, and `LoopbackTests` compares every header of the request for the list, of a second request after it, and of the one for a new version:
+
+| Header | Value |
+|---|---|
+| `User-Agent` | `16x Sight/1.0.0`: the app's name and version |
+| `Accept-Language` | `en`, on every Mac. Without it the system would send the languages the Mac is set to |
+| `Accept` | `application/rss+xml,*/*;q=0.1` for the list, `*/*` for a new version. The library's, the same for everybody |
+| `Accept-Encoding`, `Connection`, `Host` | What macOS sends with any request |
+
+No cookie is taken or sent, and no answer is kept. So the marks that a server gives with an answer (`Set-Cookie`, `ETag`, `Last-Modified`) do not come back with the next request. The library asks through the stores that macOS keeps for the whole app and has no setting for them, so Sight sets the stores themselves: they hold for every request the app makes, and nothing in Sight needs a cookie or a kept answer.
+
+**What the test cannot see** is the encrypted connection itself, since the server on the same Mac speaks plain HTTP. macOS can pick up an earlier connection with a ticket that the server gave it, and a server can recognize that ticket for as long as macOS keeps it.
+
+### 4.4 What is taken from an answer
+
+The library decides whether a list is signed and whether a release in it is newer, by the build number. Sight takes these from it and nothing else:
+
+| The list says | Sight takes it |
+|---|---|
+| A version (`sparkle:shortVersionString`) and a build (`sparkle:version`) | Three numbers with points between them, and one whole number. A release that is named otherwise is not offered, and the check counts as one with no answer |
+| What changed (`description`) | Only where the list says `sparkle:format="plain-text"`. Without that it is left out, so no markup is ever read or shown |
+| A page to read in place of a download | It is not offered, and counts as no answer |
+| A release that needs a newer macOS | The library calls that "nothing newer", and so does Sight. **Open:** whether to say more ([views.md](views.md) §19.3 has no words for it) |
+
+An error of the library's is a fault by where the check or the update was when it came (`UpdateFault+Library`). The library's own words are never shown: they can hold an address, and were not written for this app. A list that was not signed, was signed with another key or was changed is told apart from one that did not come. A list that has not been signed for 20 days is read without its words (§3.2), which a test holds with a date in the past.
+
+### 4.5 When Sight is uninstalled during an update
+
+`AppUpdates.stopUpdates(within:)` ends everything about updates and says whether nothing is under way any more; `resumeUpdates()` lets them go on where Sight stays. Meanwhile no press begins anything.
+
+| Where the update is | What is done |
+|---|---|
+| Nothing, a check, or a version that is only offered | It ends at once |
+| Downloading | It is cancelled, and its end is waited for |
+| Unpacking | The library has no way back here. Its end is waited for as long as the uninstall allows. If it becomes ready in that time, it is given up as in the next row. If not, the answer is no, and the update that the person agreed to goes on |
+| Ready to install, also since an earlier run | It is given up. The library's word for that is "skip"; "dismiss" would install it when Sight quits, and Sight would be back |
+| Being installed | It can't be ended. The answer is no, and nothing is changed |
+
+Nothing of it is saved. The library writes down a version to skip when a release that was found ready is given up, and that is removed again before the end is told. The person's setting stays as it was.
+
+### 4.6 What is tried, and what is not
+
+`Packages/SightUpdates/Tests` runs the library with the app's own `Info.plist`, a key that is made in memory and a made-up app in a temporary folder, which holds that app's preferences as well. The server listens on `127.0.0.1` and at no other address.
+
+**No test lets a download finish**, because the library then starts its installer. What comes after it (unpacking, installing, giving up what is ready) is tried with the calls that the library would make, and not with the library. So with the first signed build, on the test Mac: **Verify**
+
+- that an update is installed and Sight opens again;
+- that one that is given up when it is ready is not installed when Sight quits, and one that was found ready neither;
+- that an uninstall during each stage leaves no Sight behind;
+- that an account which may not replace the app is told so before anything is downloaded. `UpdatePlace` looks at the same things as the library, and the two are separate code: if the library finds an administrator is needed where `UpdatePlace` did not, macOS asks for a password.
+
+The tests leave one trace on a Mac: macOS keeps a folder and a file for the web requests of the program that runs Swift tests (`~/Library/HTTPStorages/swiftpm-testing-helper`), as for any test that makes one.
