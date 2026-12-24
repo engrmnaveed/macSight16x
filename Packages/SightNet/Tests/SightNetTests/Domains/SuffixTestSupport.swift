@@ -89,10 +89,14 @@ enum BundledList {
 
     static let path = "Resources/Registry/public_suffix_list.dat"
 
-    /// The file's bytes, exactly as they are on disk.
+    /// The file's bytes, exactly as they are on disk. If it is not there, the test that asks first fails.
     static let bytes: [UInt8] = {
-        guard let data = try? Data(contentsOf: repositoryRoot.appending(path: path)) else { return [] }
-        return [UInt8](data)
+        do {
+            return try [UInt8](Data(contentsOf: repositoryRoot.appending(path: path)))
+        } catch {
+            Issue.record(error, "\(path) could not be read")
+            return []
+        }
     }()
 
     /// The file as text. It is UTF-8; the reader's tests check that.
