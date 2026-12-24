@@ -28,6 +28,11 @@ struct FlowPipelineWriteTests {
         _ = await result(of: Task { await rig.pipeline.writeWhatWaits(atMost: .seconds(600)) })
     }
 
+    /// How many batches the store was given.
+    private static func writes(_ rig: PipelineRig) async -> Int {
+        await rig.sink.model.steps.count { $0 == "write" }
+    }
+
     /// Whether the store has a connection as over.
     private static func isEnded(_ flow: MadeFlow, in rig: PipelineRig) async -> Bool {
         await rig.rows()[flow.id]?.isOpen == false
@@ -80,12 +85,14 @@ struct FlowPipelineWriteTests {
         await rig.stop()
     }
 
-    /// A clearing can take minutes, and the pages are told once a minute whatever the store is at.
-    @Test func `it comes back at its limit while the store is busy, and what waits is written after all`()
+    /// A clearing can take minutes, and the pages are told once a minute whatever the store is at. The batch that the
+    /// store had at the limit is not handed to it again.
+    @Test func `it comes back at its limit while the store is busy, and what waits is written once after all`()
         async throws
     {
         let flow = MadeFlow(1, Self.app)
         let rig = try await Self.started(storing: [flow])
+        let writes = await Self.writes(rig)
         await rig.sink.hold()
         rig.provider.send(.ended(flow.record(end: rig.clock.seconds)))
         try await rig.eventually("Its end is read") { rig.provider.isRead }
@@ -98,6 +105,8 @@ struct FlowPipelineWriteTests {
         #expect(await !Self.isEnded(flow, in: rig))
         await rig.sink.release()
         try await rig.eventually("It is written") { await Self.isEnded(flow, in: rig) }
+        await Self.write(rig)
+        #expect(await Self.writes(rig) == writes + 1)
         await rig.stop()
     }
 
