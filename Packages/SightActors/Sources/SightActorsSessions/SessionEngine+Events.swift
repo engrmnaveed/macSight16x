@@ -101,12 +101,20 @@ extension SessionEngine {
     mutating func resolveMoment() {
         restatesAwaitNextMoment = false
         guard !news.isEmpty || !released.isEmpty || keptAnswersWait else { return }
+        moments += 1
         var touched: Set<SessionRoot> = []
-        for key in news.keys.sorted(by: Self.startsFirst) {
-            if let item = news[key] {
-                resolve(key, item, touched: &touched)
+        var turns = news.keys.sorted(by: Self.startsFirst)
+        var index = 0
+        while index < turns.count {
+            if let item = news[turns[index]] {
+                resolve(turns[index], item, touched: &touched)
+                takeTurns(after: index, in: &turns)
             }
+            index += 1
         }
+        letGoOfReadings()
+        doubtAnswers()
+        corrections = Corrections()
         news.removeAll(keepingCapacity: true)
         finalRecords.removeAll()
         forgetReleased(touched: &touched)
@@ -156,11 +164,13 @@ extension SessionEngine {
         var item = news[key].flatMap { $0.isRestated ? nil : $0 } ?? News(moment: moment)
         item.moment = moment
         item.isLive = item.isLive && run == nil
+        let leftItsProgram = before.map { Self.leftProgram($0, after) } ?? false
+        item.ranAnother = item.ranAnother || leftItsProgram
         switch event {
         case .appeared:
             item.started = item.started || before == nil
         case .changed:
-            item.leftItsProgram = item.leftItsProgram || before.map { Self.leftProgram($0, after) } ?? false
+            item.leftItsProgram = item.leftItsProgram || leftItsProgram
         case .exited:
             item.exited = true
             finalRecords[key] = after
@@ -283,6 +293,9 @@ extension SessionEngine {
             var item = news[key] ?? News(isLive: false, isRestated: true, moment: now)
             item.sightedBefore = item.sightedBefore ?? sightedBefore[key]?.lastSeen
             item.leftOutOfRun = item.leftOutOfRun || leftOut.contains(key)
+            if let before = sightedBefore[key], let after = table.process(key), Self.leftProgram(before, after) {
+                item.ranAnother = true
+            }
             news[key] = item
         }
     }

@@ -168,7 +168,8 @@ struct SessionRootSignatureTests {
     }
 
     @Test func `a signature that shows the program to be another agent's is added to the session it began`() throws {
-        // The process is in the other agent's session from then on; the first was of this same program all along.
+        // The process is in the other agent's session from then on, and so is what it started since it ran the program
+        // (`SessionLateReadingTests`); the first was of this same program all along.
         var run = FirstFile.whole()
         let other = EngineProgram(path: EngineProgram.pathAgent.path, signing: EngineProgram.otherAgent.signing)
         let agent = run.world.start(700, other.unread)
@@ -177,9 +178,10 @@ struct SessionRootSignatureTests {
         run.exec(agent, [other])
 
         let first = engineRoot(agent, EngineRegistry.pathAgent, rule: .executablePath)
-        #expect(try #require(run.engine.sessions[first]).rootNowIn == engineRoot(agent, EngineRegistry.otherAgent))
+        let second = engineRoot(agent, EngineRegistry.otherAgent)
+        #expect(try #require(run.engine.sessions[first]).rootNowIn == second)
         #expect(run.engine.sessions[first]?.rootProgram == other.ofASession)
-        #expect(run.engine.answer(for: tool)?.attribution.session == first)
+        #expect(run.engine.answer(for: tool)?.attribution.session == second)
         #expect([agent, tool].map { run.program($0) } == [other.ofASession, other.ofASession])
     }
 

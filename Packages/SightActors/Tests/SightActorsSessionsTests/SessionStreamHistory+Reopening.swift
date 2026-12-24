@@ -16,6 +16,26 @@ extension SessionStreamHistory {
         "a process event came first after a second opening",
     ]
 
+    /// Each hard case that a share of the streams must reach.
+    static let hardCases = [
+        "pid reused", "parent exits before its children", "names an exited parent", "names a parent past its time",
+        "child runs its parent's program", "an agent runs another in its place", "changed folder",
+        "registry changed", "registry changed inside a moment", "a gap",
+        "the owner settled while the stream was quiet",
+        "a resync", "a resync voided by falling behind again", "a resync left out an exit",
+        "a change waited for the next moment", "a change waited after a gap", "33-deep chain", "an end timed",
+        "a session ended", "a member outlived its session", "a session dropped", "memory dropped a process",
+        "an answer in doubt", "a chain possibly incomplete", "an agent process in a session of its own",
+        "an agent process in a session inside one the engine never kept",
+        "after a change, a chain reads complete", "after a change, a chain keeps the change's doubt alone",
+        "after a change, an answer of no session not in doubt", "a session kept at a change",
+        "after a change, a walk met the change's very microsecond", "a start shares the latest start's microsecond",
+        "a start reads earlier than the latest", "a change put a kept answer's chain in doubt",
+        "a change put a kept answer of no session in doubt", "a kept answer of no session left its doubt",
+        "a kept answer of no session stayed in doubt", "after a change, no session known below one read before it",
+        "after a change, a process above left an agent of the file in use",
+    ] + secondOpeningCases
+
     /// One stream of the contract, for the audit: from an opening to where the provider ended it, or to the end.
     struct Stream {
         var name: String

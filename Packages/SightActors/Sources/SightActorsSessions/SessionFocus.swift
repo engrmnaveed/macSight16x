@@ -55,8 +55,14 @@ struct SessionFocus: Sendable {
     }
 
     /// Looks at the processes whose answers the engine has worked out: those of the moments that have ended, or, when
-    /// `everythingResolved`, every process noted, and after a change of file every running process.
-    mutating func update(from engine: SessionEngine<some SessionAgentRecognizer>, everythingResolved: Bool) {
+    /// `everythingResolved`, every process noted, and after a change of file every running process. Those
+    /// `answeredAgain` had no news of their own: a program above them was read late.
+    mutating func update(
+        from engine: SessionEngine<some SessionAgentRecognizer>,
+        answeredAgain: Set<ProcessKey>,
+        everythingResolved: Bool
+    ) {
+        ready += answeredAgain
         if everythingResolved {
             ready += waiting
             waiting.removeAll(keepingCapacity: true)

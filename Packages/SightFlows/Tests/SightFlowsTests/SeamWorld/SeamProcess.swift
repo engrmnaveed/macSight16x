@@ -27,8 +27,8 @@ struct SeamProcess {
 
     /// What a look can bring of a process.
     enum News {
-        case first, signature, program
-        /// What recognizes the agents changed, which is news of every process.
+        case first, signature, program, exit
+        /// What recognizes the agents changed, which is news of every process that runs.
         case change
     }
 
@@ -38,9 +38,17 @@ struct SeamProcess {
         let from: Double
         /// The session, `nil` for none; more than one where the world does not say which.
         let roots: Set<SeamRoot?>
-        /// Whether the engine is told. It works a process out when there is news of that process, and not when only the
-        /// signature of one above it is read. Until then it says of such a process that it is in no session.
-        let isTold: Bool
+        /// When the engine first had news of the process while it was in it, or `nil` for the time before it had. It
+        /// works a process out when there is news of it, and once more when the signature of a program above it is
+        /// read, as of the time of that news. So of one that was there before the program above it began it says until
+        /// there is news of it that it is in no session, and that is final.
+        let toldAt: Double?
+        /// Whether that was learned only after the process had exited.
+        var isAfterExit = false
+
+        var isTold: Bool {
+            toldAt != nil
+        }
     }
 
     let key: ProcessKey
@@ -53,6 +61,8 @@ struct SeamProcess {
     private(set) var isReported = false
     /// The sessions it was in, one after the other.
     private(set) var sessions: [Membership] = []
+    /// When there was news of it.
+    private var told: [(at: Double, news: News)] = []
 
     init(
         pid: Int32,
@@ -137,24 +147,63 @@ struct SeamProcess {
 
     /// Works out whose session it is in now, after the one that started it. This is the rule of actors-and-agents §2,
     /// step 3, said plainly: a process that runs an agent starts a session, or stays in one of that agent; any other
-    /// is in its parent's; and once in a session it stays there, whatever is learned later of a process above it.
+    /// is in its parent's; and once in a session it stays there. What is learned later of a process above it moves it
+    /// only as far as the engine had news of it by then (§4, "Members"), and one that has exited too.
     mutating func workOut(_ known: SeamKnowledge, under parent: SeamProcess?, at now: Double, _ news: News?) {
-        guard isReported, isRunning, let run = runs.last else { return }
-        let above = parent?.sessions.last ?? Membership(from: started, roots: [nil], isTold: true)
-        if !run.isRecognized, run.program.isAgent(isSigned: run.isSigned, known) {
+        guard isReported, let run = runs.last else { return }
+        let news = isRunning || news == .exit ? news : nil
+        if let news {
+            told.append((now, news))
+        }
+        let above = parent?.session ?? Membership(from: started, roots: [nil], toldAt: started)
+        if isRunning, !run.isRecognized, run.program.isAgent(isSigned: run.isSigned, known) {
             runs[runs.count - 1].isRecognized = true
             // Whether a session of the same agent that may be over takes it is not said here: it may be either.
             let same = (sessions.last?.roots ?? above.roots).filter { $0?.program.agent == run.program.agent }
             let roots = same.union([SeamRoot(process: key, program: run.program)])
-            sessions.append(Membership(from: news == .change ? now : run.from, roots: roots, isTold: true))
-        } else if sessions.isEmpty || sessions.last?.roots == [nil] && above.roots != [nil] {
-            sessions.append(Membership(from: max(started, above.from), roots: above.roots, isTold: news != nil))
+            let from = news == .change ? now : run.from
+            sessions.append(Membership(from: from, roots: roots, toldAt: from))
+        } else if goesWith(above) {
+            let since = max(started, above.from)
+            let first = told.first { $0.at >= since }
+            let from = first.map { Self.isFinal(before: $0.news) ? $0.at : since }
+            if from != since {
+                sessions.append(Membership(from: since, roots: above.roots, toldAt: nil))
+            }
+            if let first, let from {
+                let isAfterExit = !isRunning && news == nil
+                sessions.append(
+                    Membership(from: from, roots: above.roots, toldAt: first.at, isAfterExit: isAfterExit)
+                )
+            }
         } else if let last = sessions.last, !last.isTold, let news {
-            // What it was told before that was final, unless its own signature was missing.
-            sessions.append(Membership(
-                from: news == .signature ? last.from : now, roots: last.roots, isTold: true
-            ))
+            let from = Self.isFinal(before: news) ? now : last.from
+            sessions.append(Membership(from: from, roots: last.roots, toldAt: now))
         }
+    }
+
+    /// Whether what was said of a process before this news of it was final: not if it was not reported yet, or if its
+    /// own signature was missing.
+    private static func isFinal(before news: News) -> Bool {
+        switch news {
+        case .first, .signature: false
+        case .program, .exit, .change: true
+        }
+    }
+
+    /// The session it is in now, from the time it truly came into it.
+    private var session: Membership? {
+        guard let last = sessions.last else { return nil }
+        let first = sessions.lastIndex { $0.roots != last.roots }.map { $0 + 1 } ?? 0
+        return Membership(from: min(sessions[first].from, last.from), roots: last.roots, toldAt: last.toldAt)
+    }
+
+    /// Whether it is in the session its parent is in now: it was in none, or the engine has not been asked about it
+    /// since, or it came into the one it is in when its parent, as is known only now, was in this one already.
+    private func goesWith(_ above: Membership) -> Bool {
+        guard let last = sessions.last, last.roots != above.roots else { return sessions.isEmpty }
+        guard last.roots != [nil], let mine = last.toldAt else { return true }
+        return above.from <= mine && !last.roots.contains { $0?.process == key }
     }
 
     /// The sessions that a connection of it can truly be of; `nil` among them for none. There is more than one where
@@ -163,13 +212,15 @@ struct SeamProcess {
         memberships(opened: opened).reduce(into: []) { $0.formUnion($1.roots) }
     }
 
-    /// Whether the engine can know what a connection is of.
-    func isTold(opened: Double) -> Bool {
-        memberships(opened: opened).first?.isTold ?? false
+    /// Whether the engine can know what a connection is of. What is learned only after its process has exited reaches
+    /// it if the engine still holds that process, which one without room may not.
+    func isTold(opened: Double, hasRoom: Bool) -> Bool {
+        guard let held = memberships(opened: opened).first, held.isTold else { return false }
+        return hasRoom || !held.isAfterExit
     }
 
     private func memberships(opened: Double) -> ArraySlice<Membership> {
-        guard !sessions.isEmpty else { return [Membership(from: started, roots: [nil], isTold: false)] }
+        guard !sessions.isEmpty else { return [Membership(from: started, roots: [nil], toldAt: nil)] }
         return sessions[(sessions.lastIndex { $0.from <= opened } ?? 0)...]
     }
 }

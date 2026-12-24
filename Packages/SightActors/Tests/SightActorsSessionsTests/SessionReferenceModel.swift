@@ -11,7 +11,8 @@ import SightCore
 /// memory and resolver, and keeps every answer. Then it works out each session's members, life and counts from
 /// scratch: from the answers and the table alone, never from what it worked out before. Only what history fixes is
 /// carried: when a session was first seen and from what, how it ended, and whether its chain was ever in doubt. It
-/// drops no session, so the engine's dropped sessions are checked against it separately.
+/// drops no session, so the engine's dropped sessions are checked against it separately. An answer is worked out again
+/// when a program above it is read late, by a rule stated on its own too (`PastWalks`).
 ///
 /// A change of registry file is told to the memory and to every session at once. What it resolves again is the moment
 /// under way's news; but once the owner settled that moment, the moment is over, so the change belongs to the next one:
@@ -32,7 +33,8 @@ struct SessionReferenceModel {
         var firstSeen: Date
         var firstSeenIsStart: Bool
         var host: HostApp
-        /// What its root ran when it was found. No signature comes late in the streams this model is given.
+        /// What its root ran when it was found. In the streams this model is given, the path and the signature of a
+        /// program come together, so nothing of it comes later.
         var rootProgram: SessionRootProgram
         var project = SessionProject()
         var chain: SessionChain
@@ -65,6 +67,10 @@ struct SessionReferenceModel {
     var holderExits: [SessionRoot: AgentSession.End] = [:]
     /// The session each process held open when last resolved, as a member that runs its agent.
     var holding: [ProcessKey: SessionRoot] = [:]
+    /// Its own statement of what a program read late changes, with every walk it ever made.
+    var past = PastWalks()
+    /// What is still promised once a program read late has come to where the document says an answer is not exact.
+    var weaker = WeakerForm()
     /// What each process the current moment reported did.
     struct Report {
         var started = false
@@ -74,6 +80,8 @@ struct SessionReferenceModel {
         var live = true
         /// Only noted to be resolved again: an event that comes after it is news of its own.
         var restated = false
+        /// Noted for no other reason than that a program read late moved it.
+        var isCorrection = false
         var time: Date
         /// From a resync, or for a program only its final record gives: when the process was last seen before it.
         var since: Date?
@@ -227,9 +235,7 @@ struct SessionReferenceModel {
     /// Resolves what the moment reported, and works every session out again.
     mutating func endMoment() {
         guard !inOpening else { return }
-        for key in reported.keys.sorted(by: { ($0.startMicroseconds, $0.pid) < ($1.startMicroseconds, $1.pid) }) {
-            resolve(key)
-        }
+        takeTurns()
         reported = [:]
         forgetLetGo()
         askKeptAnswers()
@@ -250,6 +256,7 @@ struct SessionReferenceModel {
         for key in released {
             memory.forget(key)
             doubt.forget(key)
+            past.forget(key)
             answers[key] = nil
             doubts[key] = nil
             holding[key] = nil
@@ -279,7 +286,8 @@ struct SessionReferenceModel {
         if let named = answer.session, sessions[named] == nil,
            table.isRunning(named.process) || (named.process == key && report.started)
         {
-            sessions[named] = found(named, by: key, answer: answer, report: report, left: before)
+            // One that turned out to have been in another session all along leaves that one.
+            sessions[named] = found(named, by: key, answer: answer, report: report, left: past.movedTo[key] ?? before)
         }
         // A session whose root no longer runs and that does not go on has ended, whether or not it was ever kept.
         if let named = answer.session, !table.isRunning(named.process), sessions[named]?.life.isEnded ?? true {

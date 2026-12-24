@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import SightActorsCore
+import SightCore
 
 /// The answers kept for processes that had exited when the registry file changed (actors-and-agents §4, "End").
 ///
@@ -41,7 +42,37 @@ extension SessionEngine {
     }
 }
 
-private extension SessionEngine.Tracked {
+extension SessionEngine {
+    /// Whether a process had exited before the file in use made its program known as an agent. If a program read late
+    /// moves it into another session, it is worked out again (`SessionEngine+DecidingAgain`), but still as under the
+    /// file used while it ran: it began no session that anybody saw.
+    func exitedUnknown(_ record: ObservedProcess) -> Bool {
+        record.exit != nil && notes[record.key]?.isKnownAgent == false
+    }
+
+    /// The table, with nothing known of the program that one process ran.
+    struct TableWithoutProgram: ProcessTable {
+        let table: ProcessTableState
+        let process: ProcessKey
+
+        func process(_ key: ProcessKey) -> ObservedProcess? {
+            guard key == process, var record = table.process(key) else { return table.process(key) }
+            record.executablePath = .unknown(.notReported)
+            record.signing = .unknown(.notReported)
+            return record
+        }
+
+        func started(_ earlier: ProcessKey, before later: ProcessKey) -> Bool {
+            table.started(earlier, before: later)
+        }
+
+        func past(of key: ProcessKey) -> ProcessPast {
+            table.past(of: key)
+        }
+    }
+}
+
+extension SessionEngine.Tracked {
     /// Says that the answer may have missed a session: its chain may be incomplete from now on; or, when it names no
     /// session, there may have been one, until that is asked about. One that was in doubt before stays so whatever the
     /// answer to that, since the doubt had another cause, or an earlier change of file showed a session missed.

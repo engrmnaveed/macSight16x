@@ -21,4 +21,10 @@ public struct ProcessAnswer: Sendable, Hashable {
     /// engine could not tell the program it is `SessionRootProgram.notKnown`. Every answer about a session gives the
     /// one program or says that it is not known, whatever became of the session's root since.
     public let rootProgram: SessionRootProgram?
+
+    /// Whether the answer is not final: a signature it rests on is still to be read, the process's own or that of a
+    /// program above it that was not read when the answer was given. If it shows an agent, the process was in that
+    /// agent's session all along. A signature that never comes keeps this set for as long as the program runs. An
+    /// answer without it changes only by news of the process itself, or by a change of registry file.
+    public internal(set) var awaitsSignature = false
 }

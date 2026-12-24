@@ -61,7 +61,8 @@ public struct AgentSession: Sendable, Hashable {
         /// that the session had ended; a process counted then never makes the session go on again.
         public internal(set) var agentMembersRunning = 0
 
-        /// How many times a process joined it.
+        /// How many times a process joined it. One no longer counts once a program read late shows that it was in
+        /// another session all along.
         public internal(set) var joined = 0
     }
 

@@ -20,12 +20,17 @@ import Testing
 struct SessionEnginePropertyTests {
     static let defaultCount = 300
 
-    static let histories: [SessionStreamHistory] = {
+    static let histories = seeds().map { SessionStreamHistory(seed: $0) }
+
+    /// One for every three of those, of the same seeds, with many programs read late.
+    static let lateHistories = seeds(oneIn: 3).map { SessionStreamHistory(seed: $0, areReadLate: true) }
+
+    private static func seeds(oneIn part: Int = 1) -> Range<UInt64> {
         let environment = ProcessInfo.processInfo.environment
         let first = environment["SIGHT_FUZZ_SEED"].flatMap { UInt64($0) } ?? 0
         let count = environment["SIGHT_FUZZ_COUNT"].flatMap { Int($0) } ?? defaultCount
-        return (first ..< first + UInt64(max(0, count))).map { SessionStreamHistory(seed: $0) }
-    }()
+        return first ..< first + UInt64(max(0, count) + part - 1) / UInt64(part)
+    }
 
     @Test func `every generated stream keeps the contract, with its resyncs and without falling behind`() {
         var broken: [String] = []
@@ -45,10 +50,13 @@ struct SessionEnginePropertyTests {
         #expect(broken.isEmpty, "\(broken.prefix(5))")
     }
 
-    @Test func `after every event, the engine equals the reference model`() async {
+    /// Over the streams of every test here, and over others in which four programs in ten are read late.
+    @Test(arguments: [false, true])
+    func `after every event, the engine equals the reference model`(areReadLate: Bool) async {
+        let histories = areReadLate ? Self.lateHistories : Self.histories
         var mismatches: [String] = []
         var reached: [String: Int] = [:]
-        for history in Self.histories {
+        for history in histories {
             await Task.yield()
             var run = Run(history: history)
             for (index, event) in history.events.enumerated() {
@@ -68,32 +76,15 @@ struct SessionEnginePropertyTests {
             }
         }
         #expect(mismatches.isEmpty, "\(mismatches.prefix(5))")
-        // Each hard case is reached by a share of the streams (the counts are printed for the record).
-        let cases = [
-            "pid reused", "parent exits before its children", "names an exited parent", "names a parent past its time",
-            "child runs its parent's program", "an agent runs another in its place", "changed folder",
-            "registry changed", "registry changed inside a moment", "a gap",
-            "the owner settled while the stream was quiet",
-            "a resync", "a resync voided by falling behind again", "a resync left out an exit",
-            "a change waited for the next moment", "a change waited after a gap", "33-deep chain", "an end timed",
-            "a session ended", "a member outlived its session", "a session dropped", "memory dropped a process",
-            "an answer in doubt", "a chain possibly incomplete", "an agent process in a session of its own",
-            "an agent process in a session inside one the engine never kept",
-            "after a change, a chain reads complete", "after a change, a chain keeps the change's doubt alone",
-            "after a change, an answer of no session not in doubt", "a session kept at a change",
-            "after a change, a walk met the change's very microsecond", "a start shares the latest start's microsecond",
-            "a start reads earlier than the latest", "a change put a kept answer's chain in doubt",
-            "a change put a kept answer of no session in doubt", "a kept answer of no session left its doubt",
-            "a kept answer of no session stayed in doubt", "after a change, no session known below one read before it",
-            "after a change, a process above left an agent of the file in use",
-        ] + SessionStreamHistory.secondOpeningCases
-        let enough = min(5, Self.histories.count / 20)
-        for name in cases {
+        // Each hard case is reached by a share of the streams (the counts are printed for the record). The rarest of a
+        // program read late comes in about 6 of 100, so 100 other seeds than the usual ones may well have only 3.
+        let enough = min(5, histories.count / (areReadLate ? 50 : 20))
+        for name in areReadLate ? PastWalks.cases + [WeakerForm.Case.letGo.rawValue] : SessionStreamHistory.hardCases {
             let streams = reached[name, default: 0]
-            #expect(streams >= enough, "\(name): \(streams) of \(Self.histories.count)")
+            #expect(streams >= enough, "\(name): \(streams) of \(histories.count)")
         }
         print(
-            "Session engine streams reaching each case, of \(Self.histories.count):",
+            "Session engine streams reaching each case, of \(histories.count)\(areReadLate ? ", read late" : ""):",
             reached.sorted { $0.key < $1.key }
         )
     }
@@ -217,6 +208,11 @@ private struct Run {
     /// What differs between the engine and the reference, or `nil`.
     mutating func compare() -> String? {
         noteEndedSessions()
+        let weaker = reference.problemInWeakerForm(engine)
+        guard !reference.weaker.isReached else {
+            let problem = weaker ?? gapProblem ?? endWatch.check(engine)
+            return engine.sessions.values.reduce(problem) { $0 ?? history(of: $1) }
+        }
         return gapProblem ?? reference.doubt.problem ?? endWatch.check(engine) ?? compareSessions() ?? compareAnswers()
     }
 

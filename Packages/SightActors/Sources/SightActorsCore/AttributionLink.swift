@@ -26,4 +26,12 @@ extension AttributionLink {
         case .remembered, .responsibleProcess: self
         }
     }
+
+    /// Whether it leads along the process's own walk, by parent links the table held.
+    package var isOnWalk: Bool {
+        switch self {
+        case .itself, .ancestor: true
+        case .remembered, .responsibleProcess: false
+        }
+    }
 }

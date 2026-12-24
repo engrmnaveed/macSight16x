@@ -53,14 +53,9 @@ extension SessionEngine {
     /// its place, so that says nothing here: the record must give the same path, and the process must not have left
     /// the program since, as far as the table can tell. A signature that is known is never replaced.
     mutating func completeRootProgram(of root: SessionRoot, from record: ObservedProcess) {
-        guard let kept = sessions.index(forKey: root), !sessions.values[kept].rootProgram.signing.isKnown,
-              case let .known(path) = sessions.values[kept].rootProgram.path,
-              record.signing.isKnown, record.executablePath.isKnown(as: path)
+        guard let kept = sessions.index(forKey: root), record.signing.isKnown,
+              lacksOnlyItsSignature(sessions.values[kept].rootProgram, in: record)
         else { return }
-        let past = table.past(of: record.key)
-        guard past.hasEveryProgram, !past.programs.contains(where: { $0.executablePath.isKnown(as: path) }) else {
-            return
-        }
         sessions.values[kept].rootProgram.signing = record.signing
         var index = tracked.startIndex
         while index != tracked.endIndex {
@@ -69,6 +64,25 @@ extension SessionEngine {
             }
             tracked.formIndex(after: &index)
         }
+    }
+
+    /// Whether a session's program has a path and no signature, and its root process, by this record, never ran another
+    /// one.
+    private func lacksOnlyItsSignature(_ program: SessionRootProgram, in record: ObservedProcess) -> Bool {
+        guard !program.signing.isKnown, case let .known(path) = program.path, record.executablePath.isKnown(as: path)
+        else { return false }
+        let past = table.past(of: record.key)
+        return past.hasEveryProgram && !past.programs.contains { $0.executablePath.isKnown(as: path) }
+    }
+
+    /// The root of the session an answer names, if the signature of the program that session was recognized by is still
+    /// to be read, and so still to be added to the answer.
+    func rootToBeRead(for held: Tracked) -> ProcessKey? {
+        guard let program = held.rootProgram, !program.signing.isKnown, let root = held.answer.session?.process,
+              notes[root]?.isToCome == true, let record = table.process(root),
+              lacksOnlyItsSignature(program, in: record)
+        else { return nil }
+        return root
     }
 }
 

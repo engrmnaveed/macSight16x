@@ -175,12 +175,17 @@ extension SessionSeam {
         if let from = started.from, let to = engine.table.latest {
             resumed = ObservationGap(from: min(from, to), to: to, reason: started.reason)
         }
-        focus.update(from: engine, everythingResolved: true)
+        updateFocus(everythingResolved: true)
         publish(publisher.step(engine.sessions, at: engine.table.latest, after: resumed))
     }
 
+    private mutating func updateFocus(everythingResolved: Bool) {
+        let answeredAgain = engine.takeAnsweredAgain()
+        focus.update(from: engine, answeredAgain: answeredAgain, everythingResolved: everythingResolved)
+    }
+
     private mutating func publishStep(everythingResolved: Bool) {
-        focus.update(from: engine, everythingResolved: everythingResolved)
+        updateFocus(everythingResolved: everythingResolved)
         publish(publisher.step(engine.sessions, at: engine.table.latest))
     }
 
@@ -192,7 +197,7 @@ extension SessionSeam {
     /// false. Gaps of another reason inside the resync, which the provider's contract rules out, are covered by one
     /// gap that starts a resync.
     private mutating func publishResync() {
-        focus.update(from: engine, everythingResolved: true)
+        updateFocus(everythingResolved: true)
         var gaps = heldGaps
         heldGaps = []
         if let first = gaps.first, let last = gaps.last {
@@ -295,7 +300,7 @@ extension SessionSeam {
         if isInRun, known || engine.heldOpening.contains(where: { Self.reports($0, process) }) {
             return .notYetResolved
         }
-        if engine.news[process] != nil {
+        if engine.hasNews(bearingOn: process) {
             return .notYetResolved
         }
         if let answer = engine.answer(for: process) {
