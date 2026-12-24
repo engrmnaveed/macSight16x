@@ -3660,7 +3660,7 @@ The six states of a list (screen specification, section F) are not built here: F
 
 ## 16. Glance and Now with actors (M2-14)
 
-A3 whole, with the agents and bots that are active now under the vitals, and B1, the window's Now view, built in pieces, each of which adds here what it built, where it departs from the frame, the words it proposes and what is still to verify. §16.1 is the first piece: the words and the values under them. §16.2 is the second: Glance's regions as views. Nothing joins the two yet, so the app shows neither.
+A3 whole, with the agents and bots that are active now under the vitals, and B1, the window's Now view, built in pieces, each of which adds here what it built, where it departs from the frame, the words it proposes and what is still to verify. §16.1 is the first piece: the words and the values under them. §16.2 is the second: Glance's regions as views. §16.3 is the third: what feeds them, and what Glance's header says. The app gives them no source yet, so it shows none of it.
 
 ### 16.1 The words and their values
 
@@ -3717,7 +3717,7 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 - **The line for the rest counts addresses alone,** since a port of this Mac is no service. With this Mac alone out of sight it reads "More in Agents".
 - **"Today" always stands over them** (`period`), also of a session that began today. The row above says which connections are open now, and these are the places the session used the most in the day. On a day with names it stays the word of a session older than today.
 
-It is a fact about what feeds the day and not about demo mode, whose sample day has names, amounts, holds and stops. What a frame shows and such a day cannot:
+It is a fact about what feeds the day and not about demo mode, whose sample day has names, amounts, holds and stops, and is a day of looks only with `--demo-sampled`. What a frame shows and such a day cannot:
 
 - **Whether an agent works, waits or is idle**, so Now's group is of the agents that run, and a bot that is on.
 - **Who it is talking to**, for the reason above.
@@ -3825,6 +3825,42 @@ And in demo mode, of the agents:
 - VoiceOver by ear: each row, then what its button does, then the places of an open row with both amounts; after a press the new words of the same button. "Active now" is heard twice, as the name of the region and as its heading.
 - "11 more services in Agents" and the chevron of the line for the rest close Glance and open the window at the Agents list.
 - The accent shows on agents and bots only, in light and dark, with Increase Contrast and with Reduce Transparency.
+
+### 16.3 Glance in the app
+
+What feeds §16.2's regions and says Glance's header. `GlanceActorsFeed` (`SightPresentation`) is told by `GlanceFeed` that the strip shows. **The app gives it no source yet,** so Glance there is its vitals, as before.
+
+**Which day a reader is looking at.** Three can feed Glance, and the header tells them apart:
+
+| Day | The header, calm | Over the rows |
+|---|---|---|
+| The sample day of demo mode: names, amounts, holds and stops, every connection told of | "All quiet.", "2 agents working." | "Active now" |
+| A day of looks (`ListedDay.isOfLooks`, §16.1), as with `--demo-sampled`: no filter runs, and connections are looked at now and then | "Vitals are live.", "3 agents running." | "Running now" |
+| None, as in live mode today | "Vitals are live." | no rows: "Connections aren't visible yet." |
+
+Whoever makes the feed has to say whether the day is one of looks. Every read says so too, but what loads before the first one stands under a heading already.
+
+**One day, read by one clock.** The day is the Agents list's (`AgentsSource`, `ListedDay`), so Glance says of an agent what the list says, and nothing is added up a second time in another way. A read is asked for as Glance opens, and at once when the network path is lost or found, so that no row goes on saying "Talking to Anthropic" under "This Mac is offline." The header says that in the same turn, and the rows once the read has answered: ordinarily a moment later. It runs off the main actor (`GlanceActorsWording`), has ten seconds to answer in, as the list's has, and then Glance says "Sight couldn't read today's connections." until the next. While the strip stays, one of two things makes it read again (`GlanceActorsFeed.Refresh`), and never both:
+
+- **`everyMinute`:** the feed's own minute. Demo mode's, where nothing says when there is new data.
+- **`whenTold`:** `dayHasNewData()` alone, which the side that brings the data calls. It is for live mode, once that has a source. A call reads at once while the strip shows. Behind a dropdown it reads nothing, and the strip reads as it comes back; while Glance is closed it does nothing. A call while a read is out lets that finish and has one more follow it, or reads slower than the calls would never be shown.
+
+**How old a row can get** while Glance stays open: the time between two reads, and the ten seconds the next one has to answer in. With calls a minute apart that is at most 70 seconds, counted from when its read was asked for, and with the feed's own minute 71, since the strip looks once a second. The words are in the present ("Running now", "Connected to Anthropic"), and nothing in Glance says how old they are. In live mode what a read finds is itself behind what is so, by a look and by the time a connection takes to reach the store (`store.md` §15.7). With `whenTold` this holds only as long as the calls come: were they to stop, the rows would stand as they are until Glance is closed or a dropdown is opened. So whoever makes them has to make them each minute, also when there was nothing new or the data could not be brought; the read then finds how far the connections were read, and says so once that is two minutes back.
+
+**What is kept.** While a dropdown shows nothing is read. If what was shown is less than a minute old when the strip is back, it is there again. Otherwise rows and header load as at an opening, and the row that was open opens again with the new read: what was so ten minutes ago is not shown under "Running now". Closed, the feed lets go of all of it, so Glance never opens on what was so an hour ago: the skeletons stand there until the first read is in. The strip does not wait for it.
+
+**What opens.** One part at a time. A row's places are read from the session's own ledger only for the row that is opened, so the row opens a moment after the press, with its places there. A press on another row leaves the first open until the second can take its place.
+
+**The header** is `StatusSentence`'s (§12.8), of the facts one read gives (`GlanceActorsHeader`), and is said in the turn the rows are published, so the two are never of different reads.
+
+- **"All quiet." is said only where Sight is told of every connection.** With no source, with the connections read more than two minutes less far than now, or on a day of looks, no path leads to it (`GlanceFeedStatusTests`, `GlanceActorsHeaderTests`). It goes by the day and never by the rows, so a day of looks on which no agent runs is not called quiet either. A named day read too short a way reads "Sight can't tell right now if all is quiet.", with the notice under the rows that says how far the connections were read.
+- **Agents are counted, bots are not** (copy guide §8). None is counted while either stream was read more than two minutes less far than now (`ListedDay.isCurrent`): that an agent runs is told by the processes, and that it works by the connections. The rows stay, and where only the processes are behind no line says why.
+- **What nothing tells yet is said as it is, and not guessed:** nothing was stopped (until M3-02), nothing waits for review (M3-08), no agent is paused (M3-11), and nobody is named as keeping the Mac busy (M2-15). Each has its ticket beside it in `GlanceActorsHeader.swift`.
+- **It never contradicts the hold prompt.** "One thing needs you now." stands from the turn the prompt's window comes to the turn it goes. It goes by the window, since the queue behind the prompt tells nobody how much it holds or for whom. So it stands too while the window shows only a notice of how a hold ended, for four seconds, or ten where nobody answered, and it always says one. The piece with Glance's card (M3-11) reads the queue.
+
+**Where this departs from the frames:** F1's Empty has "Vitals are live." over "Nothing yet. Activity appears here as soon as something on your Mac goes online." On a day on which every connection is told of, that is a quiet Mac, and the header says "All quiet." And on a day of looks with no agent running and nothing online there is no region at all, since a look can miss what was online: Glance is then its strip.
+
+**Tests.** `GlanceActorsWordingTests` (what one read gives: the sample day as A3 has it, the same day only looked at, offline, behind, never read), `GlanceActorsHeaderTests` (each header, and what it never says), `GlanceActorsFeedTests` (when it reads, what is dropped, which part is open, the limit), `GlanceActorsRefreshTests` (what stands there after a dropdown, and a feed that is told of new data), `GlanceFeedStatusTests` (with the strip: opening, a dropdown in between, the hold prompt, live mode, and demo mode's whole Glance through the app's own wiring), `GlanceNoticeTests` (`SightExplain`).
 
 ## 17. Settings (M1-15)
 
