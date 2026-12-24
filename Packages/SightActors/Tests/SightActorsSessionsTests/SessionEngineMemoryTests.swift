@@ -124,11 +124,16 @@ struct SessionEngineMemoryTests {
         #expect(engine.memory.session(of: shell) == nil)
     }
 
-    @Test func `the engine's memory holds every process the stream can ask about, and reserves as it fills`() {
+    @Test func `the engine's memory holds twice every process the stream can ask about, and reserves as it fills`() {
         let engine = Engine.fixture()
 
-        #expect(engine.memory.capacity == ProviderStream.openRecordLimit + ProcessTableState.defaultExitedLimit)
+        #expect(engine.memory.capacity == 2 * (ProviderStream.openRecordLimit + ProcessTableState.defaultExitedLimit))
+        #expect(engine.memory.capacity == 24572)
         #expect(engine.memory.reservation == .asNeeded)
+        // A table that keeps other exits moves it.
+        var limits = SessionEngineLimits()
+        limits.exitedLimit = 100
+        #expect(Engine.fixture(limits: limits).memory.capacity == 2 * (ProviderStream.openRecordLimit + 100))
     }
 
     @Test func `a session whose root started before the memory began reads possibly incomplete`() throws {

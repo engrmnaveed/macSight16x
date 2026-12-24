@@ -9,7 +9,8 @@ import Testing
 
 @Suite("When the memory sets its storage aside")
 struct AttributionMemoryReservationTests {
-    static let capacity = 12286
+    /// As much room as the session engine asks for.
+    static let capacity = 24572
 
     @Test func `a memory reserves for its whole capacity when it is made, unless told to reserve as it fills`() {
         let upFront = AttributionMemory(capacity: Self.capacity, began: Tree.memoryBegan)

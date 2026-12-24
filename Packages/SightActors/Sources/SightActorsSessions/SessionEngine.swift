@@ -92,8 +92,8 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     ///   times come from: sessions whose root started no later read as possibly incomplete.
     /// - `home` is the rule made with the account's real home folder.
     /// - `startsAreExact` says whether the provider reports every start and exit as it happens.
-    /// - The memory holds `memoryCapacity` processes, by default every process a stream can still ask about: the most
-    ///   it holds running and the most exited records the table keeps.
+    /// - The memory holds `memoryCapacity` processes, by default twice every process a stream can still ask about: the
+    ///   most it holds running and the most exited records the table keeps, before a moment and after it.
     public init(
         recognizer: Recognizer,
         began: Date,
@@ -107,7 +107,7 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
         // Room is set aside as the memory fills: nothing here must not allocate, and a stream rarely holds near the
         // most processes it can.
         memory = AttributionMemory(
-            capacity: limits.memoryCapacity ?? ProviderStream.openRecordLimit + table.exitedLimit,
+            capacity: limits.memoryCapacity ?? 2 * (ProviderStream.openRecordLimit + table.exitedLimit),
             began: began,
             reserving: .asNeeded
         )
@@ -161,7 +161,20 @@ public struct SessionEngineLimits: Sendable, Hashable {
     /// How long its table keeps an exited record that nothing names as a parent.
     public var keptAfterExit = ProcessTableState.defaultKeptAfterExit
 
-    /// How many processes its memory holds, or `nil` for every process the stream can still ask about.
+    /// How many processes its memory holds, or `nil` for as many as it can need: twice the most a stream holds running
+    /// (`ProviderStream.openRecordLimit`) and the table keeps exited (`exitedLimit`) together.
+    ///
+    /// Twice, because the engine remembers what is new at a moment before it forgets what is gone, and each can be all
+    /// that the table holds: for a moment, both are in the memory. So with `nil` it lets go of nothing on a stream that
+    /// keeps its contract, and no program can push another out of it. It is worked out from the two limits, so a change
+    /// to either moves it.
+    ///
+    /// **A smaller number decides how much Sight can store.** From the first process the memory lets go of, every
+    /// answer of no session that is worked out says that it may have lost one (`ProcessAnswer.mayHaveLostSession`), for
+    /// as long as the engine runs. The other thing that sets it is a change of registry file or of the person's
+    /// answers, for the answers it puts in doubt (docs/engineering/actors-and-agents.md §2). The flow pipeline keeps no
+    /// far end of a connection whose process has such an answer (docs/engineering/store.md §15.9). So before setting
+    /// this, count those answers. `SessionCounts.memoryEvictions` says how many processes were let go of.
     public var memoryCapacity: Int?
 
     /// How many ended sessions with no member still running it keeps; older ones are dropped. The store keeps history.

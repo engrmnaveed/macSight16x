@@ -30,7 +30,8 @@ public struct ProcessTableState: ProcessTable, Sendable, Equatable {
     ///
     /// A bound, so that a burst of short-lived processes (a build that starts thousands of compilers) cannot grow the
     /// table without limit. An attribution memory that is to drop nothing still asked about needs room for the
-    /// system's limit on processes plus this many (actors-and-agents §2, Memory).
+    /// system's limit on processes plus this many, or for twice that if its owner remembers what is new before it
+    /// forgets what is gone (actors-and-agents §2, Memory).
     public static let defaultExitedLimit = 4096
 
     /// How long a table keeps an exited record that nothing names as a parent, unless told otherwise.
