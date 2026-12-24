@@ -39,7 +39,7 @@ It is planned to come out version by version ([decision 169](docs/decisions.md))
 | Version | What it is planned to add |
 |---|---|
 | **1.0** (being built) | Vitals: the menu bar meter, Glance, the System section and history. And who is connected to where, by app and agent, with its history. It only watches, and it needs no system extension and no helper |
-| **1.1** | A network extension that still only watches: connections with their names and sizes, where they can be seen |
+| **1.1** | A network extension that still only watches: connections with their names and sizes, where they can be seen. And the 4× and 16× depths of the pages that show connections, which 1.0 shows at 1× alone |
 | **1.2** | Control: scopes per agent, Watch, Guard and Lockdown modes, a review queue, a hold prompt, pause |
 | **1.3** | Inspection: packet recording scoped to one agent session, a packet view, export in the pcapng format Wireshark opens |
 | **1.4** | Access and the permission watch: keys (names and locations only, never values), connected tools, programs reachable from the network, startup items. Permission grants and observed use where macOS gives a signal, which depends on an entitlement from Apple, granted on 15 December 2026 |

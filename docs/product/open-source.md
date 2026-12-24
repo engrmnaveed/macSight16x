@@ -147,9 +147,13 @@ Be direct about Apple's requirements. They are the main surprise for contributor
 
 ## 10. Release integrity
 
-- Official builds are produced by CI from a tagged commit, signed and notarized by 16xBrains, and published with checksums and build provenance, so a download can be traced to the source that produced it.
-- The update feed and the data files are signed with keys kept outside the repository.
-- Pull requests from forks never run with access to secrets. The release job needs a maintainer's approval.
+There is no release yet. For 1.0 this is decided (`../decisions.md` #171, #172), and not built:
+
+- An official build is made from a tagged commit, by a script on the owner's Mac, signed and notarized by 16xBrains, and published with its checksums, so a download can be traced to the source that produced it. The owner's credentials stay in that Mac's keychain.
+- CI builds the same tag unsigned, and the checksums of the two builds are compared where they can be: a signature changes the files it signs. What was compared, and what was not, is published with the build.
+- The list of updates is signed with a key that the owner keeps outside the repository. The data files of 1.0 are built into the app. When they are published between releases as well, from 1.1 on, they are signed with a key kept the same way.
+- Pull requests from forks never run with access to secrets.
+- Signing in CI, with a maintainer's approval for each release, is a later choice.
 - The README says where official builds come from, and that anything else is not 16x Sight.
 
 ## 11. Security reports

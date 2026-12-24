@@ -29,7 +29,7 @@ You may fork the code, change it, and publish or sell your version, as the licen
 
 ## Packages and downloads
 
-There are no official builds yet. When there are, they will be built by this project's CI from a tagged commit and signed by 16xBrains, and the README will say where to get them.
+There are no official builds yet. When there are, they will be built from a tagged commit of this repository and signed by 16xBrains, and the README will say where to get them.
 
 - A package or listing that installs the official signed build, unchanged, may use the name. Say that you maintain the package, and link to this repository.
 - A build you compiled or signed yourself is not an official build, even from unchanged source, because people cannot check that it came from this project. You may distribute it under a different name, as with a fork.
