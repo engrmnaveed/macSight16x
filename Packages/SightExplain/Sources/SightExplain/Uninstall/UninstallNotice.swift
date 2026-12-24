@@ -72,6 +72,8 @@ public struct UninstallNotice: Sendable, Hashable {
             self.init(title: Words.notYet, lines: [Words.anotherCopyOpen], buttons: [.ok])
         case .earlierDeletionUnfinished:
             self.init(title: Words.nothingRemoved, lines: [Words.earlierDeletionUnfinished], buttons: [.ok])
+        case .recordNotOpen:
+            self.init(title: Words.nothingRemoved, lines: [Words.recordNotOpen], buttons: [.ok])
         case .loginItemStillOn:
             self.init(
                 title: Words.nothingRemoved, lines: [Words.loginItemStillOn], buttons: [.cancel, .openLoginItems]
@@ -200,6 +202,13 @@ private enum Words {
         Sight couldn't finish deleting what you deleted earlier. Free some space and try again, or delete the data too.
         """,
         comment: "Why an uninstall that keeps the data stopped: data deleted before is not cleared from the file yet."
+    )
+    static let recordNotOpen = String(
+        localized: """
+        Sight couldn't open its record, so it can't be sure that what you deleted earlier is gone from it. Quit Sight, \
+        open it again and try once more, or delete the data too.
+        """,
+        comment: "Why an uninstall that keeps the data stopped: the app's database did not open."
     )
     static let loginItemStillOn = String(
         localized: "Sight couldn't turn off opening at login. Turn it off in System Settings, then try again.",

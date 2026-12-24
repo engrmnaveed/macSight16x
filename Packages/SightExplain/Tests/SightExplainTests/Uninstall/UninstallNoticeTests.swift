@@ -27,7 +27,7 @@ struct UninstallNoticeTests {
     }
 
     static let stopped: [UninstallEnding] = [
-        .updateUnderWay, .anotherCopyOpen, .earlierDeletionUnfinished, .loginItemStillOn,
+        .updateUnderWay, .anotherCopyOpen, .earlierDeletionUnfinished, .recordNotOpen, .loginItemStillOn,
         .didNotStop(loginItemLeftOff: false), .didNotStop(loginItemLeftOff: true),
         .recordLeft(loginItemLeftOff: false), .recordLeft(loginItemLeftOff: true),
     ]
@@ -53,6 +53,14 @@ struct UninstallNoticeTests {
             [
                 "Sight couldn't finish deleting what you deleted earlier. Free some space and try again, or delete the "
                     + "data too.",
+            ],
+            [.ok]
+        ),
+        (
+            .recordNotOpen, "Nothing was removed",
+            [
+                "Sight couldn't open its record, so it can't be sure that what you deleted earlier is gone from it. "
+                    + "Quit Sight, open it again and try once more, or delete the data too.",
             ],
             [.ok]
         ),

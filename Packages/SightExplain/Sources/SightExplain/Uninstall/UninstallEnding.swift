@@ -2,7 +2,7 @@
 
 /// How an uninstall ended, or why it did not start (M6-03): what `UninstallNotice` words.
 ///
-/// The first four leave Sight running and nothing removed. After the others Sight has stopped and only quits.
+/// The first five leave Sight running and nothing removed. After the others Sight has stopped and only quits.
 public enum UninstallEnding: Sendable, Hashable {
     /// An update is at a point where it can't be cancelled.
     case updateUnderWay
@@ -10,6 +10,9 @@ public enum UninstallEnding: Sendable, Hashable {
     case anotherCopyOpen
     /// The data was to be kept, and a deletion the person asked for earlier could not be finished in it.
     case earlierDeletionUnfinished
+    /// The data was to be kept, and Sight could not open it, so it can't tell whether something the person deleted
+    /// earlier is still in it.
+    case recordNotOpen
     /// Opening at login could not be turned off.
     case loginItemStillOn
     /// Sight did not stop in time, so nothing was removed. `loginItemLeftOff` when opening at login had been on and
@@ -44,7 +47,7 @@ public enum UninstallEnding: Sendable, Hashable {
     /// Whether Sight has stopped, so that all it can still do is quit.
     public var hasStopped: Bool {
         switch self {
-        case .updateUnderWay, .anotherCopyOpen, .earlierDeletionUnfinished, .loginItemStillOn: false
+        case .updateUnderWay, .anotherCopyOpen, .earlierDeletionUnfinished, .recordNotOpen, .loginItemStillOn: false
         case .didNotStop, .recordLeft, .finished: true
         }
     }
