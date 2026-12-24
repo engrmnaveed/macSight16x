@@ -69,16 +69,6 @@ struct UninstallNoticeTests {
                 + "it. Quit Sight, open it again and try once more, or delete the data too."
         ),
         Refusal(
-            ending: .linkedRecordNotOpen(.folder),
-            line: "Sight's data folder is a link to another place, and Sight can't open what is there. If it is on "
-                + "another disk, connect it, open Sight again and try once more."
-        ),
-        Refusal(
-            ending: .linkedRecordNotOpen(.file),
-            line: "A file in Sight's data folder is a link to another place, and Sight can't open what is there. If it "
-                + "is on another disk, connect it, open Sight again and try once more."
-        ),
-        Refusal(
             ending: .recordIsLinked(.folder),
             line: "Sight's data folder is a link to another place, and Sight doesn't delete through a link. Uninstall "
                 + "and keep the data, then delete it yourself where the link leads."
@@ -106,14 +96,43 @@ struct UninstallNoticeTests {
         #expect(notice.caption == nil)
     }
 
+    /// What the link leads to can be gone for good, and then only deleting the link helps. So its place is named.
+    @Test(arguments: [
+        (
+            UninstallRecordLink.folder,
+            "Sight's data folder is a link to another place, and Sight can't open what is there. If it is on another "
+                + "disk, connect it, open Sight again and try once more. If it is gone for good, delete the link, then "
+                + "try once more.",
+            "This is the link:"
+        ),
+        (
+            .file,
+            "A file in Sight's data folder is a link to another place, and Sight can't open what is there. If it is on "
+                + "another disk, connect it, open Sight again and try once more. If it is gone for good, delete the "
+                + "link, then try once more.",
+            "The link is in this folder:"
+        ),
+    ])
+    func `where what a link leads to does not open, both ways on are said and the link's place is named`(
+        link: UninstallRecordLink, reason: String, place: String
+    ) {
+        let notice = UninstallNotice(.linkedRecordNotOpen(link))
+        #expect(notice.title == "Nothing was removed")
+        #expect(notice.lines == [reason, place])
+        #expect(notice.paths == ["~/Library/Application Support/\(SightProduct.appBundleIdentifier)"])
+        #expect(notice.caption == nil)
+        #expect(notice.buttons.map(\.action) == [.showInFinder, .ok])
+    }
+
     /// Through a link Sight deletes nothing, and says to keep the data. So where that fails too, nothing sends the
-    /// person back to deleting it.
+    /// person back to deleting it: only the link is spoken of.
     @Test(arguments: UninstallRecordLink.allCases)
     func `of a record behind a link no notice sends the person round in a circle`(link: UninstallRecordLink) {
         let whenDeleting = Self.words(UninstallNotice(.recordIsLinked(link)))
         let whenKeeping = Self.words(UninstallNotice(.linkedRecordNotOpen(link)))
         #expect(whenDeleting.contains("Uninstall and keep the data"))
-        #expect(!whenKeeping.localizedCaseInsensitiveContains("delete"))
+        #expect(!whenKeeping.localizedCaseInsensitiveContains("the data"))
+        #expect(!whenKeeping.replacing("delete the link", with: "").localizedCaseInsensitiveContains("delete"))
     }
 
     @Test(arguments: [

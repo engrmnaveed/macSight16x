@@ -17,9 +17,11 @@ public struct UninstallNotice: Sendable, Hashable {
         case cancel
         /// Opens Login Items & Extensions in System Settings.
         case openLoginItems
-        /// Shows what is left in Finder. What that is stands in the ending and not in `paths`, which name only what
-        /// could not be deleted: an app that could not be moved, the record where it or its folder stays, and each
-        /// leftover.
+        /// Shows what is left in Finder. What that is stands in the ending and not in `paths`, which do not name all of
+        /// it: an app that could not be moved, the record where it or its folder stays, and each leftover.
+        ///
+        /// For a link that does not open it is the link itself, selected where it lies: opening it would lead to a
+        /// place that is not there. The notice stays, since Sight goes on running.
         case showInFinder
         /// Quits Sight, which is still on this Mac.
         case quit
@@ -73,8 +75,15 @@ public struct UninstallNotice: Sendable, Hashable {
             self.init(title: Words.notYet, lines: [Words.updateUnderWay], buttons: [.ok])
         case .anotherCopyOpen:
             self.init(title: Words.notYet, lines: [Words.anotherCopyOpen], buttons: [.ok])
-        case .earlierDeletionUnfinished, .recordNotOpen, .linkedRecordNotOpen, .recordIsLinked:
+        case .earlierDeletionUnfinished, .recordNotOpen, .recordIsLinked:
             self.init(title: Words.nothingRemoved, lines: Self.recordReason(ending), buttons: [.ok])
+        case .linkedRecordNotOpen:
+            self.init(
+                title: Words.nothingRemoved,
+                lines: Self.recordReason(ending),
+                paths: ["~/\(Self.recordFolder)"],
+                buttons: [.showInFinder, .ok]
+            )
         case .loginItemStillOn:
             self.init(
                 title: Words.nothingRemoved, lines: [Words.loginItemStillOn], buttons: [.cancel, .openLoginItems]
@@ -156,8 +165,8 @@ public struct UninstallNotice: Sendable, Hashable {
         switch ending {
         case .earlierDeletionUnfinished: [Words.earlierDeletionUnfinished]
         case .recordNotOpen: [Words.recordNotOpen]
-        case .linkedRecordNotOpen(.folder): [Words.linkedFolderNotOpen]
-        case .linkedRecordNotOpen(.file): [Words.linkedFileNotOpen]
+        case .linkedRecordNotOpen(.folder): [Words.linkedFolderNotOpen, Words.thisIsTheLink]
+        case .linkedRecordNotOpen(.file): [Words.linkedFileNotOpen, Words.linkIsIn]
         case .recordIsLinked(.folder): [Words.folderIsLinked]
         case .recordIsLinked(.file): [Words.fileIsLinked]
         default: []
@@ -236,7 +245,7 @@ private enum Words {
     static let linkedFolderNotOpen = String(
         localized: """
         Sight's data folder is a link to another place, and Sight can't open what is there. If it is on another disk, \
-        connect it, open Sight again and try once more.
+        connect it, open Sight again and try once more. If it is gone for good, delete the link, then try once more.
         """,
         comment: """
         Why an uninstall that keeps the data stopped: the app's data folder is a symbolic link, and the database there \
@@ -246,11 +255,23 @@ private enum Words {
     static let linkedFileNotOpen = String(
         localized: """
         A file in Sight's data folder is a link to another place, and Sight can't open what is there. If it is on \
-        another disk, connect it, open Sight again and try once more.
+        another disk, connect it, open Sight again and try once more. If it is gone for good, delete the link, then \
+        try once more.
         """,
         comment: """
         Why an uninstall that keeps the data stopped: a file of the app's database is a symbolic link, and the \
         database did not open.
+        """
+    )
+    static let thisIsTheLink = String(
+        localized: "This is the link:",
+        comment: "After why an uninstall stopped: the app's data folder is a symbolic link. Its path follows."
+    )
+    static let linkIsIn = String(
+        localized: "The link is in this folder:",
+        comment: """
+        After why an uninstall stopped: a file of the app's database is a symbolic link. The path of the folder that \
+        it is in follows.
         """
     )
     static let folderIsLinked = String(
@@ -360,7 +381,7 @@ private enum Words {
     )
     static let showInFinder = String(
         localized: "Show in Finder",
-        comment: "Button that shows in Finder what an uninstall left."
+        comment: "Button that shows in Finder what an uninstall left, or the link that kept it from starting."
     )
     static let quit = String(
         localized: "Quit",
