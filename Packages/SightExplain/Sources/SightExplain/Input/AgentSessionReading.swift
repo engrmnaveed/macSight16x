@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+
+/// Everything the page of one session going on reads, at one moment (B7; docs/engineering/views.md §14.11). One value,
+/// so that a page is never made from two moments.
+///
+/// It is the Agents list's reading (`AgentsReading`) for one session, with what the page shows and the list does not:
+/// when each command began, which sensitive files were read, and why no place is kept where none is. None of these has
+/// a default: a source that leaves one out would otherwise be read as one that saw nothing. It is not `Codable`.
+public struct AgentSessionReading: Sendable {
+    /// What the source knows of the commands the session ran.
+    public enum Commands: Sendable, Equatable {
+        /// When each began, in any order, and how surely the source tells of every one.
+        case began([Date], coverage: Coverage)
+        /// Commands are not watched.
+        case notWatched
+    }
+
+    /// What the source knows of the sensitive files the session read.
+    public enum Files: Sendable, Equatable {
+        /// Each read, in any order, and how surely the source tells of every one.
+        case read([SensitiveRead], coverage: Coverage)
+        /// Files are not watched.
+        case notWatched
+    }
+
+    /// The day's connections, as the timeline's own inputs, ending with the watermark: the whole day's, as the list has
+    /// them, or the session's alone with every gap, look and watermark.
+    public let inputs: [BurstGrouper.Input]
+
+    /// When the day the totals are of began (`AgentsReading.dayStart`).
+    public let dayStart: Date
+
+    /// Since when the source has told of every connection and counted what each carries, or why it does not
+    /// (`AgentsReading.connectionsCountedSince`).
+    public let connectionsCountedSince: Observed<Date>
+
+    /// How the source learns that a connection was made, or `nil` where connections are not watched.
+    public let connections: Coverage?
+
+    /// The session.
+    public let session: OngoingSession
+
+    /// The commands it ran.
+    public let commands: Commands
+
+    /// The sensitive files it read.
+    public let files: Files
+
+    /// Why no place of the session is kept, read only where none is.
+    public let unkeptPlaces: UnkeptPlaces
+
+    /// Whether Sight still has in memory where one of the session's connections goes, so that Network shows it.
+    public let isRecentInNetwork: Bool
+
+    /// Makes a reading.
+    public init(
+        inputs: [BurstGrouper.Input],
+        dayStart: Date,
+        connectionsCountedSince: Observed<Date>,
+        connections: Coverage?,
+        session: OngoingSession,
+        commands: Commands,
+        files: Files,
+        unkeptPlaces: UnkeptPlaces,
+        isRecentInNetwork: Bool
+    ) {
+        self.inputs = inputs
+        self.dayStart = dayStart
+        self.connectionsCountedSince = connectionsCountedSince
+        self.connections = connections
+        self.session = session
+        self.commands = commands
+        self.files = files
+        self.unkeptPlaces = unkeptPlaces
+        self.isRecentInNetwork = isRecentInNetwork
+    }
+
+    /// The session's own ledger as of a moment, which every figure, row and slice of the page is made from.
+    public func day(at moment: Date) -> LedgerDay {
+        let life = LedgerScope.Life(start: session.start)
+        var ledger = DestinationLedger(start: dayStart, scope: LedgerScope(session.subject, life: life))
+        ledger.apply(inputs)
+        return ledger.day(at: moment)
+    }
+}
+
+extension AgentSessionReading: PlaceholderPrinting {
+    /// A fixed placeholder. The names are never printed.
+    public static let placeholder = "<session reading>"
+}
