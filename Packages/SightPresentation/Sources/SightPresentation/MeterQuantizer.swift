@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightCore
+import SightExplain
 import SightUI
 
 /// Turns the vitals into the meter's picture: one level from 0 to 4 per row, damped at the boundaries.
@@ -11,7 +13,8 @@ import SightUI
 ///   one cell below half the memory in use and two from half.
 /// - **Network**: received plus sent, on a log scale from 1 KB/s to the last hour's peak. The peak is kept as the
 ///   highest rate of each of the last 60 minutes, filled from the hour at start (`recordNetworkHour`).
-/// - **Agents**: none until M2.
+/// - **Agents**: one cell for each agent or bot that runs now, idle or not, four meaning four or more. It is a count,
+///   so it is not damped: a session that began or ended shows at once.
 ///
 /// A row with no current value is unlit (docs/decisions.md #43). A row changes level only past the damping of
 /// spike S5 §6.2 (`MeterRowDamper`). The quantizer keeps that state from one picture to the next, so one value serves
@@ -54,7 +57,18 @@ public struct MeterQuantizer: Sendable {
         )
         let memoryLevel = memoryRow(readings)
         let networkLevel = networkRow(readings)
-        return MeterPicture(cpu: cpuLevel, memory: memoryLevel, network: networkLevel, agents: 0)
+        return MeterPicture(
+            cpu: cpuLevel,
+            memory: memoryLevel,
+            network: networkLevel,
+            agents: Self.agentsRow(readings.agents)
+        )
+    }
+
+    /// A cell for each that runs, up to four; none lit where nothing counts them or how many run is not known.
+    private static func agentsRow(_ agents: Observed<RunningAgents>?) -> Int {
+        guard case let .known(running)? = agents else { return 0 }
+        return min(running.total, MeterPicture.size)
     }
 
     private mutating func memoryRow(_ readings: MeterReadings) -> Int {
