@@ -59,6 +59,30 @@ struct GlanceActorsTests {
         #expect(GlanceActorList(rows: Self.rows([1]), online: macOS, open: .online).open == nil)
     }
 
+    /// A row's button says that it shows what was reached. With nothing to show it would leave an empty gap, or
+    /// "Today" over nothing.
+    @Test func `a row is not opened to nothing`() {
+        let rows = Self.samples.rows
+        for places in [GlancePlaces(rows: []), GlancePlaces(rows: [], period: "Today")] {
+            #expect(GlanceActorList(rows: rows, open: .row(rows[0].id, places)).open == nil)
+        }
+        let only = GlancePlaces(rows: [], more: "More in Agents")
+        #expect(GlanceActorList(rows: rows, open: .row(rows[0].id, only)).places(of: rows[0]) == only)
+    }
+
+    /// Opening a part changes nothing else, and takes the place of the one that was open.
+    @Test func `a list opens another part and is otherwise the same`() throws {
+        guard case let .listed(list) = Self.samples.withApps else {
+            Issue.record("the sample is no list")
+            return
+        }
+        let row = try #require(list.rows.first)
+        let opened = list.opening(.online).opening(.row(row.id, Self.places))
+        #expect(opened.places(of: row) == Self.places && !opened.isOnlineOpen)
+        #expect(opened.opening(nil) == list)
+        #expect(opened != list && opened.heading == list.heading && opened.online == list.online)
+    }
+
     /// The pictures are shown to a person as what a day looks like, so none has what the words cannot give: a line for
     /// the rest stands only under the three places that show (`TopPlaces.most`), and a line that opens lists every
     /// program that it counts.

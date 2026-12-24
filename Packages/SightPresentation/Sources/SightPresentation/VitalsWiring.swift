@@ -273,15 +273,21 @@ public final class VitalsWiring {
     }
 
     /// Glance's feed, from this wiring's provider and per-process provider, claiming on `board`. The per-process
-    /// sampler runs while Glance is open, as it does while a main window is (vitals/processes.md §6).
-    public func makeGlanceFeed(board: AttentionBoard, meter: @escaping @MainActor () -> MeterPicture?) -> GlanceFeed {
-        makeGlanceFeed(board: board, meter: meter, refreshInterval: .seconds(1))
+    /// sampler runs while Glance is open, as it does while a main window is (vitals/processes.md §6). `agents` feeds
+    /// what stands under the strip, and the header's sentence.
+    public func makeGlanceFeed(
+        board: AttentionBoard,
+        meter: @escaping @MainActor () -> MeterPicture?,
+        agents: GlanceActorsFeed
+    ) -> GlanceFeed {
+        makeGlanceFeed(board: board, meter: meter, agents: agents, refreshInterval: .seconds(1))
     }
 
     /// Glance's feed, built every `refreshInterval` while open: for tests and measurement.
     func makeGlanceFeed(
         board: AttentionBoard,
         meter: @escaping @MainActor () -> MeterPicture?,
+        agents: GlanceActorsFeed = .unavailable(),
         refreshInterval: Duration
     ) -> GlanceFeed {
         let owner = newProcessOwner()
@@ -290,6 +296,7 @@ public final class VitalsWiring {
             now: now,
             meter: meter,
             board: board,
+            agents: agents,
             processes: processes,
             holdProcesses: { [weak self] hold in
                 if hold {

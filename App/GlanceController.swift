@@ -49,7 +49,9 @@ final class GlanceController {
         board: AttentionBoard,
         statusItem: StatusItemController
     ) {
-        let feed = wiring.makeGlanceFeed(board: board, meter: { [weak presenter] in presenter?.picture })
+        let feed = wiring.makeGlanceFeed(
+            board: board, meter: { [weak presenter] in presenter?.picture }, agents: .unavailable()
+        )
         self.init(feed: feed, statusItem: statusItem)
     }
 

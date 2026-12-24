@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightExplain
+@testable import SightPresentation
+import SightUI
+import Testing
+
+/// What one read of a day puts under Glance's strip (views.md §16.3): the sample day at 10:02 as A3 has it, the same
+/// day only looked at, and what stands there when nothing can be listed. The words themselves are `SightExplain`'s and
+/// are tested there; here, that each arrives where it belongs.
+@MainActor
+struct GlanceActorsWordingTests {
+    // MARK: The sample day
+
+    @Test func `at 10-02 the sample day's agents are A3's`() async throws {
+        let list = try await GlanceDay.list(GlanceDay.read(GlanceDay.reading()).actors)
+        #expect(list.heading == .activeNow)
+        #expect(GlanceDay.names(list) == ["Claude Code", "Cursor", "OpenClaw", "Codex"])
+        #expect(list.rows.map { AgentsDay.drawn($0.project) } == ["acme-api", "storefront-web", nil, "infra-scripts"])
+        #expect(GlanceDay.lines(list) == [
+            "Talking to Anthropic", "Talking to Anthropic", "Always on · 19 days", "Idle 22 min",
+        ])
+        #expect(list.rows.map(\.kind) == [.agent, .agent, .bot, .agent])
+        #expect(AgentsDay.drawn(list.rows.first?.opens?.show) == "Show what Claude Code is talking to")
+        #expect(AgentsDay.drawn(list.rows.first?.opens?.hide) == "Hide what Claude Code is talking to")
+        // Nothing else is online at 10:02 (ruling R4: the sample day stays as it is), and nothing is behind.
+        #expect(list.more == nil && list.online == nil && list.notice == nil && list.open == nil)
+    }
+
+    /// Every number is the row's own, and a row that stays keeps it in the next read.
+    @Test func `the rows have a number each, which the next read keeps`() async throws {
+        let agents = try AgentsDay.agents()
+        let wording = GlanceActorsWording(
+            source: AgentsSource { agents.reading(at: $0) }, context: ActivityDemoTests.context
+        )
+        let first = await wording.read(
+            at: AgentsDay.now, isOffline: false, opening: nil, identities: AgentsIdentities()
+        )
+        let next = await wording.read(
+            at: AgentsDay.at(10, 3), isOffline: false, opening: nil, identities: first.identities
+        )
+        let ids = try GlanceDay.list(first.actors).rows.map(\.id)
+        #expect(Set(ids).count == 4)
+        #expect(try GlanceDay.list(next.actors).rows.map(\.id) == ids)
+    }
+
+    @Test func `the row asked for has its places, and no other is read`() async throws {
+        let reading = try GlanceDay.reading()
+        #expect(await GlanceDay.read(reading).opened == nil)
+        let rows = try await GlanceDay.list(GlanceDay.read(reading).actors).rows
+        let opened = try #require(await GlanceDay.read(reading, opening: rows[0].id).opened)
+        #expect(opened.row == rows[0].id)
+        let places = opened.places
+        #expect(GlanceDay.titles(places) == ["npm", "GitHub", "Anthropic"])
+        #expect(places.rows.map(\.titleContent) == [.words, .words, .words])
+        let npm = try #require(places.rows.first)
+        #expect(npm.detail?.spoken == "registry.npmjs.org" && npm.detailContent == .host)
+        #expect(places.rows.allSatisfy { $0.received != nil && $0.sent != nil && $0.spokenAmounts != nil })
+        #expect(places.more == "11 more services in Agents")
+        // One that no row has any more has none.
+        #expect(await GlanceDay.read(reading, opening: AgentRow.Identity(99)).opened == nil)
+    }
+
+    @Test func `offline, those with nothing on this Mac wait for a connection`() async throws {
+        let list = try await GlanceDay.list(GlanceDay.read(GlanceDay.reading(), isOffline: true).actors)
+        #expect(GlanceDay.lines(list).prefix(2) == ["Waiting for a connection", "Waiting for a connection"])
+        #expect(GlanceDay.lines(list).last == "Idle 22 min")
+    }
+
+    // MARK: A day of looks
+
+    /// The same day as a source that only looks gives it: no name, no amount, no talk, no work and no idleness (the
+    /// lead's rulings N1 and N2 on M2-14). What stands under a place there, and what is said of its amount, is
+    /// `TopPlaces`', which does not go by the day yet.
+    @Test func `the same day only looked at says what a look sees`() async throws {
+        let reading = try GlanceDay.looked()
+        let list = try await GlanceDay.list(GlanceDay.read(reading).actors)
+        #expect(list.heading == .runningNow)
+        #expect(Set(GlanceDay.names(list)) == ["Claude Code", "Cursor", "Codex", "OpenClaw"])
+        let row = try #require(list.rows.first { AgentsDay.drawn($0.name) == "Claude Code" })
+        #expect(AgentsDay.drawn(row.opens?.show) == "Show what Claude Code was connected to")
+        for line in GlanceDay.lines(list) {
+            let line = try #require(line)
+            #expect(["Connected to ", "Running for ", "Always on"].contains { line.hasPrefix($0) }, "\(line)")
+        }
+        let places = try #require(await GlanceDay.read(reading, opening: row.id).opened?.places)
+        #expect(places.rows.count == 3 && places.more?.hasPrefix("At least ") == true)
+        #expect(GlanceDay.titles(places).allSatisfy { $0.hasPrefix("198.51.100.") })
+        for place in places.rows {
+            #expect(place.titleContent == .address && place.received == nil && place.sent == nil)
+        }
+    }
+
+    // MARK: Nothing to list
+
+    /// Ruling (c) on a sampled day's header: the first before anything was read, the second where the source cannot
+    /// look.
+    @Test func `with no connections read Glance says which it is`() async throws {
+        for reading in try [GlanceDay.reading(), GlanceDay.looked()] {
+            for (connections, words) in [
+                (Observed<Date>.unknown(.notReported), "Connections aren't visible yet."),
+                (.unknown(.notCovered), "Connections aren't being watched right now."),
+            ] {
+                let actors = await GlanceDay.read(GlanceDay.reading(reading, connectionsThrough: connections)).actors
+                #expect(actors == .unavailable(words))
+            }
+        }
+        let bare = AgentsDay.reading(watermark: nil)
+        #expect(await GlanceDay.read(bare).actors == .unavailable("Connections aren't visible yet."))
+    }
+
+    /// "Nothing yet." is true only where every connection is told of: a look can miss one.
+    @Test func `nothing was online is said only by a source that tells of everything`() async throws {
+        let nothing = AgentsDay.reading()
+        #expect(await GlanceDay.read(nothing).actors == .empty(
+            "Nothing yet. Activity appears here as soon as something on your Mac goes online."
+        ))
+        let looked = try GlanceDay.looked(nothing)
+        #expect(await GlanceDay.read(looked).actors == .listed(GlanceActorList(heading: .runningNow, rows: [])))
+    }
+
+    /// The line under the rows says how far the connections were read, and no row says anything of now.
+    @Test func `behind, the rows say how long each has run, with the line that says why`() async throws {
+        for reading in try [GlanceDay.reading(), GlanceDay.looked()] {
+            let behind = GlanceDay.reading(reading, connectionsThrough: .known(AgentsDay.at(9, 30)))
+            let list = try await GlanceDay.list(GlanceDay.read(behind).actors)
+            #expect(list.notice?.hasPrefix("Sight has read connections only through 09:30") == true)
+            #expect(list.online == nil)
+            for line in GlanceDay.lines(list) {
+                let line = try #require(line)
+                #expect(line.hasPrefix("Running for ") || line.hasPrefix("Always on"), "\(line)")
+            }
+        }
+    }
+}

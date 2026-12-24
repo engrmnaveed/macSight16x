@@ -45,6 +45,7 @@ struct GlanceAttentionTests {
             now: now,
             meter: { presenter.picture },
             board: board,
+            agents: .unavailable(),
             processes: processes,
             holdProcesses: { _ in },
             refreshInterval: refreshInterval
@@ -226,7 +227,7 @@ struct GlanceAttentionTests {
         let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
         let meter = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter, board: board)
         _ = await meter.begin()
-        let glance = wiring.makeGlanceFeed(board: board, meter: { presenter.picture })
+        let glance = wiring.makeGlanceFeed(board: board, meter: { presenter.picture }, agents: .unavailable())
         await glance.open()
         let model = try #require(glance.model)
         #expect(model.now == VitalsWiringTests.now)

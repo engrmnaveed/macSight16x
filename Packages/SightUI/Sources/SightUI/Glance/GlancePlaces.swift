@@ -20,6 +20,11 @@ public struct GlancePlaces: Sendable, Hashable {
         self.more = more
         self.period = period
     }
+
+    /// Whether there is nothing to show of what was reached. "Today" alone is over nothing.
+    var isEmpty: Bool {
+        rows.isEmpty && more == nil
+    }
 }
 
 /// One place an agent reached, in an open row of Glance: its name, what goes with it, and how much came and went.
