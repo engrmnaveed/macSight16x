@@ -159,11 +159,12 @@ struct FlowCompactionHoldTests {
 
     // MARK: - A quit
 
-    @Test func `a quit does not wait for one owed by age, which stays owed`() async throws {
+    @Test(arguments: [false, true])
+    func `no quit waits for one owed by age, which stays owed`(rebuilding: Bool) async throws {
         let clock = HandClock()
         let rebuilds = Rebuilds()
         let fixture = try await Self.owedByAge(clock, rebuild: rebuilds.run)
-        await fixture.store.prepareToQuit()
+        await fixture.store.prepareToQuit(rebuilding: rebuilding)
         #expect(await eventually { clock.waiting.isEmpty })
         try await fixture.open([MadeFlow.seen(1, at: 5)])
         #expect(await fixture.store.compactIfOwed() == .owed)
@@ -172,14 +173,17 @@ struct FlowCompactionHoldTests {
         #expect(try await Self.mark(fixture.flows.database) == .aged)
     }
 
-    @Test func `a quit gives up one owed by age that is under way, and the last writes go on`() async throws {
+    @Test(arguments: [false, true])
+    func `every quit gives up one owed by age that is under way, and the last writes go on`(
+        rebuilding: Bool
+    ) async throws {
         let clock = HandClock()
         let hold = Hold()
         let fixture = try await Self.owedByAge(clock, rebuild: hold.rebuild)
         clock.advance(by: Self.interval)
         #expect(await eventually { hold.isInside })
         async let written: Void = fixture.open([MadeFlow.seen(1, at: 5)])
-        await fixture.store.prepareToQuit()
+        await fixture.store.prepareToQuit(rebuilding: rebuilding)
         try await written
         #expect(hold.begun == 1)
         #expect(try await fixture.number("SELECT count(*) FROM flow") == 1)
@@ -188,7 +192,8 @@ struct FlowCompactionHoldTests {
         #expect(clock.waiting.isEmpty)
     }
 
-    @Test func `a quit waits for one that something cleared asked for`() async throws {
+    /// Cleared rows are gone from the tables, and the mark has the next start clear the files.
+    @Test func `a quit gives up one that something cleared asked for, and the next start runs it`() async throws {
         let hold = Hold()
         let clock = HandClock()
         let fixture = try await FlowStoreFixture.make(clock: clock, rebuild: hold.rebuild)
@@ -196,7 +201,48 @@ struct FlowCompactionHoldTests {
         #expect(await eventually { clock.waiting == [Self.interval] })
         clock.advance(by: Self.interval)
         #expect(await eventually { hold.isInside })
-        await fixture.store.prepareToQuit()
+        async let written: Void = fixture.open([MadeFlow.seen(2, at: 5)])
+        await fixture.store.prepareToQuit(rebuilding: false)
+        try await written
+        #expect(try await fixture.number("SELECT count(*) FROM flow") == 2)
+        #expect(await fixture.store.compactIfOwed() == .owed)
+        #expect(hold.begun == 1, "and none is begun for the asking")
+        #expect(clock.waiting.isEmpty)
+        #expect(try await Self.mark(fixture.flows.database) == .cleared)
+
+        let url = fixture.flows.database.url
+        fixture.flows.database.close()
+        let database = try await SightDatabase.open(at: url)
+        defer { database.close() }
+        #expect(database.compactionAtStart == .done)
+    }
+
+    /// Whoever asked for the erase or the scrub is answered, and what it cleared is gone from the tables.
+    @Test(arguments: [false, true])
+    func `a quit gives up the one that an erase or a scrub waits for`(isErase: Bool) async throws {
+        let hold = Hold()
+        let fixture = try await FlowStoreFixture.make(clock: HandClock(), rebuild: hold.rebuild)
+        let attribution = try Made.app("/Applications/Browser.app", process: Made.process(4242))
+        try await fixture.write(MadeFlow.exact(1, attribution).opened(fixture.exact))
+        let store = fixture.store
+        async let outcome = isErase
+            ? store.eraseActivity(at: Made.time(500))
+            : store.scrubFarEnds(of: [Self.browser]).compaction
+        #expect(await eventually { hold.isInside })
+        await store.prepareToQuit(rebuilding: false)
+        #expect(try await outcome == .owed)
+        #expect(try await Self.mark(fixture.flows.database) == .cleared)
+    }
+
+    @Test func `a quit that asks for it waits for one that something cleared asked for`() async throws {
+        let hold = Hold()
+        let clock = HandClock()
+        let fixture = try await FlowStoreFixture.make(clock: clock, rebuild: hold.rebuild)
+        try await Self.reviseToBrowser(1, in: fixture)
+        #expect(await eventually { clock.waiting == [Self.interval] })
+        clock.advance(by: Self.interval)
+        #expect(await eventually { hold.isInside })
+        await fixture.store.prepareToQuit(rebuilding: true)
         async let outcome = fixture.store.compactIfOwed()
         hold.letGo()
         #expect(await [.done, .notOwed].contains(outcome), "the one under way pays it, or the one the quit asks for")

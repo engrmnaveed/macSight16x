@@ -7,9 +7,10 @@ import SightFlows
 ///
 /// SQLite leaves old copies of rows it moved in the unused part of a page, where overwriting what is deleted does not
 /// reach. Only rebuilding the file clears them. A scrub or an erase does it at once. A revision that cleared one
-/// connection owes it: that is done once for all the revisions of an interval, or at an orderly quit. One still owed
-/// when Sight stops in any other way is done when the database is next opened. What goes by its age owes it once in
-/// thirty days (`FlowRetention.compactionDays`), and neither a quit nor a start waits for that.
+/// connection owes it: that is done once for all the revisions of an interval. A quit does not wait for it, and one
+/// still owed is done when the database is next opened. Only as Sight is removed with its record kept is it tried
+/// before the store closes (`prepareToQuit(rebuilding:)`). What goes by its age owes it once in thirty days
+/// (`FlowRetention.compactionDays`), and neither a quit nor a start waits for that.
 extension FlowStore {
     /// How long after something asked for a compaction the files are rebuilt. So a copy that a revision left stays no
     /// longer while Sight runs, and no two compactions that revisions asked for come closer together. After one that
@@ -30,20 +31,22 @@ extension FlowStore {
         return await compact()
     }
 
-    /// Sight is about to quit. A compaction for age alone that is under way is given up and stays owed, so that the
-    /// last writes need not wait for it, and none is begun.
-    public func prepareToQuit() {
-        isQuitting = true
-        guard database.debt.withLock(\.reason) == .aged else { return }
+    /// Sight is about to quit. From then on a compaction is run only for what was cleared, and only if `rebuilding`.
+    /// Any other that is under way is given up and stays owed, so that the last writes need not wait for it.
+    public func prepareToQuit(rebuilding: Bool) {
+        reasonsToCompact = rebuilding ? [.cleared] : []
+        guard compactionToRun == nil else { return }
         compactionTimer?.cancel()
         compactionTimer = nil
         compactionUnderWay?.cancel()
     }
 
-    /// Rebuilds the files if it is still owed when the writer is free, and tries again later if they could not be.
+    /// Rebuilds the files if it is still owed when the writer is free, and tries again later if they could not be. It
+    /// does nothing where a quit has left it to the next start.
     ///
     /// It runs to its end though the caller is cancelled: the tables are clear, and only this clears the files.
     func compact() async -> FlowCompaction {
+        guard compactionToRun != nil else { return compaction }
         let work = Task { [database, rebuild, room] in await database.compact(by: rebuild, room: room) }
         compactionUnderWay = work
         let outcome = await work.value
@@ -89,7 +92,6 @@ extension FlowStore {
 
     /// Why one is owed that is not left to the next time Sight runs, or `nil`.
     private var compactionToRun: CompactionReason? {
-        let reason = database.debt.withLock(\.reason)
-        return reason == .aged && isQuitting ? nil : reason
+        database.debt.withLock(\.reason).flatMap { reasonsToCompact.contains($0) ? $0 : nil }
     }
 }

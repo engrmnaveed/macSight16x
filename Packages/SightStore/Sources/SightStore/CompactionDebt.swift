@@ -4,7 +4,7 @@
 /// §15.8). The number is the mark in the file.
 enum CompactionReason: Int {
     /// Something was cleared that a person erased or took back, or that Sight may not keep. The next start does not go
-    /// on without it, and a quit pays it.
+    /// on without it.
     case cleared = 1
 
     /// Rows went by their age, as every day. Neither a start nor a quit waits for it.

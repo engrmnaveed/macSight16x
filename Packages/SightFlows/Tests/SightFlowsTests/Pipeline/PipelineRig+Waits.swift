@@ -88,9 +88,9 @@ extension PipelineRig {
         await pipeline.core.lanes[.sampling]?.phase == .live
     }
 
-    /// Stops the pipeline. `nil` when the test was cancelled before it had.
+    /// Stops the pipeline, as at a quit unless told otherwise. `nil` when the test was cancelled before it had.
     @discardableResult
-    func stop() async -> FlowCompaction? {
-        await result(of: Task { await pipeline.stop() })?.get()
+    func stop(rebuilding: Bool = false) async -> FlowCompaction? {
+        await result(of: Task { await pipeline.stop(rebuilding: rebuilding) })?.get()
     }
 }

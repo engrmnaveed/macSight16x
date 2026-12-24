@@ -76,15 +76,33 @@ public actor MetricsStore {
 
     /// Pulls once a minute, a little after each minute closes, until the task is cancelled. The wait has leeway, so
     /// the system can join the wakeup to another one; there is at most one wakeup a minute.
-    public func run(reading provider: any VitalsProvider) async {
+    ///
+    /// `work` is what else is done once a minute: it is called when each pull is over, also one that failed, and the
+    /// next pull waits for it. So it never runs beside a pull. It is not called any more once the task is cancelled.
+    public func run(
+        reading provider: any VitalsProvider,
+        afterEachPull work: @Sendable () async -> Void = {}
+    ) async {
+        await run(reading: provider, afterEachPull: work) { delay in
+            try await Task.sleep(for: .milliseconds(Int64(delay * 1000)), tolerance: .seconds(5))
+        }
+    }
+
+    /// The same, waiting between two pulls as the caller says.
+    func run(
+        reading provider: any VitalsProvider,
+        afterEachPull work: @Sendable () async -> Void,
+        waiting wait: @Sendable (_ seconds: TimeInterval) async throws -> Void
+    ) async {
         while !Task.isCancelled {
             do {
                 try await pull(from: provider)
             } catch {
                 Self.log.error("A pull did not complete; the next one tries again")
             }
-            let delay = Self.delayToNextPull(after: clock.now().wall)
-            try? await Task.sleep(for: .milliseconds(Int64(delay * 1000)), tolerance: .seconds(5))
+            guard !Task.isCancelled else { return }
+            await work()
+            try? await wait(Self.delayToNextPull(after: clock.now().wall))
         }
     }
 

@@ -63,6 +63,9 @@ struct FlowLimits: Sendable, Hashable {
     /// provider's interval in the background, since news comes with a look.
     var askForFinal = Duration.seconds(5)
 
+    /// How often it is looked at whether the store knows this start's runs, while the app waits for that.
+    var checkOpening = Duration.seconds(1)
+
     /// How long after a provider's stream ends it is subscribed to again.
     var resubscribeAfter = Duration.seconds(1)
 
