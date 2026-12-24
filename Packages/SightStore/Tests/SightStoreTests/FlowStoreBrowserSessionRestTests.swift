@@ -137,6 +137,27 @@ struct FlowStoreBrowserSessionRestTests {
         #expect(try await fixture.rows(Self.contacts) == rows { $0.after == [1, 1] ? nil : $0.after })
     }
 
+    /// The browser's session was first seen as an hour began, and connected once, half an hour later. That connection
+    /// is gone by its age, and only the hour still tells of it. It could have been at any moment to the hour's end, so
+    /// the contact it made is not taken for the honest session's, which came to the place two weeks later.
+    @Test func `a contact made late in a cleared session's last hour begins with the honest one`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        try await fixture.ageContactHistory()
+        let (browsers, honest) = (MadeRoot.added, MadeRoot.addedHonest)
+        try await fixture.store.write(FlowBatch(sessions: [
+            MadeSession(root: browsers.session, program: browsers.program, firstSeen: 5 * Self.day).session(),
+        ]))
+        try await fixture.open([
+            MadeFlow.seen(1, at: 5 * Self.day + 1800, to: 1, browsers.tool(5001)).ended(at: 5 * Self.day + 1860),
+            MadeFlow.seen(2, at: 20 * Self.day, to: 1, honest.tool(5002)).ended(at: 20 * Self.day + 60),
+        ])
+        try await fixture.runDay(at: 40 * Self.day)
+        #expect(try await fixture.number("SELECT count(*) FROM flow") == 1)
+        #expect(try await fixture.rows(Self.contacts) == [["01", "5", "20"]])
+        try await fixture.store.scrubFarEnds(of: MadeRoot.browsers)
+        #expect(try await fixture.rows(Self.contacts) == [["01", "20", "20"]])
+    }
+
     /// Two sessions of one agent in one minute, of which a connection of each is gone. Nothing could make the minute or
     /// its hour again. Each row counts for one session, so those of the other go on saying where.
     @Test func `a minute that lost connections keeps the places of the other session`() async throws {
