@@ -9,7 +9,7 @@ import Testing
 
 /// What the keeper of System's charts does between two rounds that the feed's own tests cannot hold still
 /// (docs/engineering/views.md §11.4): a page gone while its charts are worked out, and an answer that no longer fits.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct SystemChartKeeperTests {
     typealias World = SystemWorld

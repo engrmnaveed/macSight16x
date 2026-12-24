@@ -11,7 +11,7 @@ import Testing
 
 /// What the page says when its source is behind, or has stopped: the day is held against the moment it was asked for,
 /// and never reads as a whole one (views.md §15.1, §15.5).
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct NetworkReadThroughTests {
     static let nothingSeen = "Sight has seen nothing go online today."

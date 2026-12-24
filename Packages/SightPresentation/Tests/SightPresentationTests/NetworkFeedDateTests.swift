@@ -8,7 +8,7 @@ import Testing
 
 /// Which day a read is of (views.md §15.4): the date where the Mac is, by the calendar the words are made with. A read
 /// on another date than the last one begins the day again, whether the time went on, went back or moved with the Mac.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct NetworkFeedDateTests {
     /// Two reads, one after the other, and whether the second is of another day.

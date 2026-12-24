@@ -10,7 +10,7 @@ import SightNet
 import Testing
 
 /// The card of a day whose sources have no names: by program (views.md §15.9), through the feed's own keeper.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct NetworkProgramsTests {
     /// The sample day as the sampling provider alone would see it.

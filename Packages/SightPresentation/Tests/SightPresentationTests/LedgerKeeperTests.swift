@@ -11,7 +11,7 @@ import Testing
 /// How the day's ledger is kept from read to read (views.md §15.4): each input counted once, whatever is dropped,
 /// given in parts or told again; and which rows are worded, and when again. `NetworkDayPageTests` holds what page a day
 /// becomes.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct LedgerKeeperTests {
     /// A read, or a failed test when there was nothing to give.

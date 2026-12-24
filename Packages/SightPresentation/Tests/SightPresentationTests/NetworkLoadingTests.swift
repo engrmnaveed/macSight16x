@@ -10,7 +10,7 @@ import SightNet
 import Testing
 
 /// Which card the page says will come, before the day is read: the one that comes (views.md §15.5, §15.9).
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct NetworkLoadingTests {
     /// The feed of a source that covers this much of the names, over a day of these connections.

@@ -6,7 +6,7 @@ import Testing
 
 /// How long the meter's last row goes by an answer (docs/engineering/views.md §6.3): ten seconds after it came,
 /// whether the source is slow since or nobody asked it.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct MeterAgentsAgeTests {
     private typealias Row = MeterAgentsTests

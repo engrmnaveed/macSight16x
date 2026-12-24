@@ -15,7 +15,7 @@ import Testing
 /// or never answers, cannot do, `NetworkFeedOpenTests` what "Show all" does, `NetworkDayPageTests` what page a day
 /// becomes, and `LedgerKeeperTests` how its ledger is kept. A test waits for things to happen, never for time to pass,
 /// and has a limit, so that one waiting for what never comes fails.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct NetworkFeedTests {
     typealias Clock = ActivityFeedTests.Clock

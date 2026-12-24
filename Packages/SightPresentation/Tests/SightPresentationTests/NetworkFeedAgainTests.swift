@@ -9,7 +9,7 @@ import Testing
 
 /// When the day begins again, at an erase and at midnight (views.md §15.4): the page and the ledger go at once, seen or
 /// not, and nothing of what was before is shown, brought out by "Show all" or kept.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct NetworkFeedAgainTests {
     typealias Clock = ActivityFeedTests.Clock
