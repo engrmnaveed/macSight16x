@@ -69,9 +69,11 @@
 #  17. release script   the tests of Scripts/make-release (Scripts/test-make-release, on made-up repositories and with
 #                       stand-ins for every tool but git: nothing is fetched, built or signed), of
 #                       Scripts/compare-builds (Scripts/test-compare-builds, which compiles the app's icon a few times)
-#                       and of Scripts/check-release-app (Scripts/test-check-release-app); and what that last one asks
+#                       and of Scripts/check-release-app (Scripts/test-check-release-app); what that last one asks
 #                       without an app: that the license is unchanged and goes into the app with the notices, and that
-#                       NOTICE names every third-party package and holds the license in step 15's checkout of it
+#                       NOTICE names every third-party package and holds the license in step 15's checkout of it; and
+#                       the test of the workflow in which GitHub builds a tag without a signature
+#                       (Scripts/test-build-to-compare)
 #  18. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
 #                       in the probe tool (Scripts/probe) and in spike S3's tools (Scripts/spikes/s3-capture; neither
 #                       tool is run and nothing is captured), a few packages side by side (Scripts/check-packages, and
@@ -407,6 +409,11 @@ release_log="$log_dir/test-make-release.log"
 Scripts/test-make-release >"$release_log" 2>&1 && tail -n 1 "$release_log" || {
     grep -E '^FAIL' "$release_log" || tail -n 20 "$release_log"
     fail "release script: the tests of Scripts/make-release (full log: $release_log)"
+}
+to_compare_log="$log_dir/test-build-to-compare.log"
+Scripts/test-build-to-compare >"$to_compare_log" 2>&1 && tail -n 1 "$to_compare_log" || {
+    grep -E '^FAIL' "$to_compare_log" || tail -n 20 "$to_compare_log"
+    fail "release script: the test of .github/workflows/build-to-compare.yml (full log: $to_compare_log)"
 }
 
 step "Package tests (Packages/, the probe tool and spike S3's tools, side by side)"

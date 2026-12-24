@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Test the workflow that builds the app without a signature on GitHub's machine (.github/workflows/build-to-compare.yml).
+
+Usage:
+  Scripts/test-build-to-compare [WORDS]      with WORDS, only the cases whose names hold them
+
+The workflow makes what a version is compared with (docs/engineering/releasing.md §2). It cannot be tried before it is on
+main, so this test holds what can be held without GitHub, in two ways.
+
+By reading the file: what starts it, and that a pull request does not; that its token can only read and that it names no
+secret; that each action is pinned by its commit, the one that CI uses; that it builds with CI's Xcode; that no step pastes
+a name from outside, such as a tag's, into a command; which steps there are, and what each offers for download.
+
+By running its two steps of our own, taken out of the file as they stand, in a clone of a made-up repository: with the
+real Scripts/make-release and the stand-ins of its own test for every tool but git. What is offered must be the list, the
+facts and the compiled catalogs, byte for byte those of the app that was built, and nothing else of that app.
+
+Then the file is broken in one place at a time, and one of these must notice each.
+
+What it cannot show: that GitHub starts the workflow when it should, that its machine has what the script needs, and that
+the two actions do what they are asked. The first run on main shows that.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only the Python 3 standard library, bash and git.
+"""
+
+import concurrent.futures
+import hashlib
+import os
+import re
+import runpy
+import signal
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+TOP = os.path.dirname(HERE)
+WORKFLOW = os.path.join(TOP, ".github/workflows/build-to-compare.yml")
+CI = os.path.join(TOP, ".github/workflows/ci.yml")
+MINUTES = 5
+
+RELEASE = runpy.run_path(os.path.join(HERE, "test-make-release"))
+SANDBOX, READ, GIT_IN = RELEASE["Sandbox"], RELEASE["read"], RELEASE["git"]
+STEP = runpy.run_path(os.path.join(HERE, "test-spikes-unchanged"))["workflow_step"]
+
+# What starts the workflow, what its token can do, and which runs wait for which: the whole of the file between its name
+# and its job. Anything else there is a change made on purpose, here too.
+HEAD = """
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths:
+      - .github/workflows/build-to-compare.yml
+      - project.yml
+      - Scripts/check-app-packages
+      - Scripts/check-release-app
+      - Scripts/compare-builds
+      - Scripts/make-release
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+"""
+CHECKOUT, BUILD = "Check out the commit", "Build the app as a release is built"
+ASIDE, OFFER, LOG = "Put aside what is offered", "Offer it for download", "Keep the log of a failed run"
+# The steps in their order, each with the keys it has.
+STEPS = {CHECKOUT: ["uses", "with"], BUILD: ["run"], ASIDE: ["run"], OFFER: ["uses", "with"], LOG: ["if", "uses", "with"]}
+# What the two steps that upload are given: nothing here may lead to the app.
+UPLOADS = {
+    OFFER: "name: to-compare\npath: ${{ runner.temp }}/offered/\nretention-days: 90\nif-no-files-found: error",
+    LOG: "name: log\npath: .build/releases/work-*/log.txt\nretention-days: 7\nif-no-files-found: ignore",
+}
+# Words that have no place in it, outside its comments: other ways to start it, a key, a way to write, and signing.
+FORBIDDEN = ("pull_request", "workflow_run", "schedule", "repository_dispatch", "secrets", "token", "write", "environment:",
+             "continue-on-error", "codesign", "notarytool", "stapler", "security ", "cache")
+
+ICON, COLORS = "Contents/Resources/Assets.car", "Contents/Resources/Made_Up.bundle/Contents/Resources/Assets.car"
+PRODUCTS = {**RELEASE["APP"], "Made Up.app/" + ICON: "the icon", "Made Up.app/" + COLORS: "the colors"}
+
+
+def code_of(text):
+    """The file without its comments."""
+    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#")) + "\n"
+
+
+def steps_of(text):
+    """Every step by its name, each with its keys."""
+    lines = text.splitlines()
+    names = [line.partition("- name: ")[2] for line in lines if line.startswith("      - ")]
+    return {name: {key: value.strip("\n") for key, value in STEP(lines, name).items()} for name in names if name}
+
+
+def written_problems(text):
+    """What is wrong with the file as it is written."""
+    code, steps, found = code_of(text), steps_of(text), []
+    if code.count("\non:") != 1 or HEAD not in code:
+        found.append("it is started, allowed or held back in another way")
+    if re.findall(r"(?m)^  (\w[\w-]*):", code.partition("\njobs:\n")[2]) != ["build"]:
+        found.append("it has another job than the one")
+    if code.count("\npermissions:") != 1 or re.search(r"(?m)^ +permissions:", code):
+        found.append("a job has a token of its own")
+    found += ["it names " + word.strip() for word in FORBIDDEN if word in code.replace(HEAD, "")]
+    if code.count("      - ") - HEAD.count("      - ") != len(STEPS) or list(steps) != list(STEPS):
+        found.append("its steps are {}".format(", ".join(steps)))
+        return found
+    found += ["the step {} has {}".format(name, ", ".join(keys)) for name, keys in steps.items() if [*keys] != STEPS[name]]
+    found += ["the step {} pastes something into its command".format(name) for name, keys in steps.items()
+              if "${{" in keys.get("run", "")]
+    ours, its = (sorted(set(re.findall(r"uses: (\S+)( # v[0-9.]+)?$", each, re.MULTILINE))) for each in (code, READ(CI)))
+    if not ours or not set(ours) <= set(its) or not all(re.fullmatch(r"actions/[a-z-]+@[0-9a-f]{40}", use) for use, _ in ours):
+        found.append("an action is not pinned by its commit, or not the one that CI uses")
+    if steps[CHECKOUT].get("with") != "persist-credentials: false":
+        found.append("the first step leaves the token behind, or takes another commit")
+    found += ["the step {} takes something else".format(name) for name, its in UPLOADS.items() if steps[name]["with"] != its]
+    if steps[LOG].get("if") != "failure()" or len(re.findall(r"(?m)^\s*(?:- )?if:", code)) != 1:
+        found.append("a step is held back by another condition")
+    for name in ("runs-on", "DEVELOPER_DIR"):
+        own, other = (re.findall(r"(?m)^ +{}: (.*)$".format(name), each) for each in (code, code_of(READ(CI))))
+        if len(own) != 1 or own != other:
+            found.append("its {} is not CI's".format(name))
+    if "\n    defaults:\n      run:\n        shell: bash\n" not in code:
+        found.append("its steps do not run in the shell that stops at a pipe's failure")
+    return found
+
+
+class Run:
+    """The two steps of our own, run one after the other in a clone of the made-up repository, as GitHub's machine has it:
+    at the commit of the tag or the branch, and without the names of any tag but the one."""
+
+    def __init__(self, text, folder, kind="tag", name="v1.0.0", at=None, annotated=False, plan=None, **sandbox):
+        self.sandbox = SANDBOX(os.path.join(folder, "sandbox"), **sandbox)
+        origin, self.clone = self.sandbox.origin, os.path.join(folder, "clone")
+        self.commit = self.sandbox.commits[at or "version"]
+        if annotated:
+            GIT_IN(origin, "tag", "--delete", name)
+            GIT_IN(origin, "tag", "--annotate", "--message", "made up", name, self.commit)
+        GIT_IN(folder, "clone", "--quiet", origin, self.clone)
+        GIT_IN(self.clone, "checkout", "--quiet", "--detach", "refs/tags/" + name if kind == "tag" else self.commit)
+        self.temp, self.page = os.path.join(folder, "temp"), os.path.join(folder, "page.md")
+        os.mkdir(self.temp)
+        # The run's folders are in this clone, and not in the one that the sandbox has for a caller.
+        self.sandbox.own = self.clone
+        self.sandbox.tell({"products": PRODUCTS, **(plan or {})})
+        env = {"PATH": "/usr/bin:/bin", "HOME": self.temp, "USER": "made-up", "TMPDIR": self.sandbox.folder,
+               "GITHUB_REF_TYPE": kind, "GITHUB_REF_NAME": name, "RUNNER_TEMP": self.temp, "GITHUB_STEP_SUMMARY": self.page,
+               "ACTIONS_RUNTIME_TOKEN": "a word that no tool may get"}
+        if "DEVELOPER_DIR" in os.environ:
+            env["DEVELOPER_DIR"] = os.environ["DEVELOPER_DIR"]
+        self.said, self.failed = "", None
+        for step in (BUILD, ASIDE):
+            script = os.path.join(folder, "step.sh")
+            RELEASE["write"](script, steps_of(text)[step]["run"] + "\n")
+            # As GitHub runs a step whose shell is bash.
+            result = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-e", "-o", "pipefail", script], cwd=self.clone,
+                                    env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, start_new_session=True,
+                                    timeout=MINUTES * 60)
+            self.said += result.stdout + result.stderr
+            if result.returncode != 0:
+                self.failed = step
+                break
+
+    def offered(self):
+        """Every file that is offered, by its path, with its bytes."""
+        top, found = os.path.join(self.temp, "offered"), {}
+        for place, _, names in os.walk(top):
+            for name in names:
+                with open(os.path.join(place, name), "rb") as handle:
+                    found[os.path.relpath(os.path.join(place, name), top)] = handle.read()
+        return found
+
+
+def run_problems(text, says, listed_as="v1.0.0", **how):
+    """What is wrong with a run that must go through."""
+    with tempfile.TemporaryDirectory() as folder:
+        run = Run(text, os.path.realpath(folder), **how)
+        if run.failed:
+            return ["the step {} failed: {}".format(run.failed, run.said[-400:].replace("\n", " | "))]
+        found = ["does not say: " + word for word in says if word not in run.said]
+        found += RELEASE["environment_problems"](run.sandbox)
+        offered = run.offered()
+        if sorted(offered) != sorted(["facts.txt", "unsigned-files.txt", "catalogs/" + ICON, "catalogs/" + COLORS]):
+            return [*found, "it offers {}".format(", ".join(sorted(offered)) or "nothing")]
+        facts, listed = offered["facts.txt"].decode(), offered["unsigned-files.txt"].decode()
+        if "Tag: {}\nCommit: {}\n".format(listed_as, run.commit) not in facts:
+            found.append("the facts are of another build")
+        # Whoever downloads a catalog holds its SHA-256 to the first column of the list, by its path in the app.
+        rows = {row[5].partition("/")[2]: row[0] for row in (line.split("  ", 5) for line in listed.splitlines())
+                if len(row) == 6 and not row[0].startswith("#") and row[0]}
+        found += ["{} is not the one of the list".format(path) for path in (ICON, COLORS)
+                  if rows.get(path) != hashlib.sha256(offered["catalogs/" + path]).hexdigest()]
+        page = READ(run.page) if os.path.exists(run.page) else ""
+        found += ["the page does not have the {}".format(what) for what, words in (
+            ("facts", facts), ("list", listed), ("sentence that this is not a release", "This is not a release"))
+                  if words not in page]
+        return found
+
+
+def refused_problems(text, says, **how):
+    """What is wrong with a run whose build must be refused: it fails there, and nothing is offered."""
+    with tempfile.TemporaryDirectory() as folder:
+        run = Run(text, os.path.realpath(folder), **how)
+        found = [] if run.failed == BUILD else ["the step {} does not fail".format(BUILD)]
+        found += [] if says in run.said else ["does not say: {} | {}".format(says, run.said[-400:].replace("\n", " | "))]
+        return found + (["something is offered"] if run.offered() or os.path.exists(run.page) else [])
+
+
+# A name that a shell would run if it were pasted into a command. git allows it.
+EVIL = "v1.0.0$(touch${IFS}evil)"
+
+
+def evil_problems(text):
+    with tempfile.TemporaryDirectory() as folder:
+        run = Run(text, os.path.realpath(folder), name=EVIL, tags={"v1.0.0": "version", EVIL: "version"})
+        found = [] if run.failed == BUILD else ["a tag that names no version is built"]
+        return found + (["the tag's name was run"] if "evil" in os.listdir(run.clone) else [])
+
+
+CASES = {
+    "as it is written": written_problems,
+    "a tag": lambda text: run_problems(text, ["The tag is at the commit you gave: yes", "This is not a release"]),
+    "a tag with a message of its own": lambda text: run_problems(
+        text, ["The tag is at the commit you gave: yes"], annotated=True),
+    "a commit of main": lambda text: run_problems(
+        text, ["The commit is on main: yes"], listed_as="none", kind="branch", name="main"),
+    "a commit of main that main has gone on from": lambda text: run_problems(
+        text, ["The commit is on main: yes"], listed_as="none", kind="branch", name="main", at="earlier"),
+    "a tag beside main": lambda text: refused_problems(
+        text, "not on main", tags={"v0.9.0": "earlier", "v1.0.0": "beside"}),
+    "a build that fails": lambda text: refused_problems(text, "the build failed", plan={"fails": ["archive"]}),
+    "a tag whose name a shell would run": evil_problems,
+}
+
+
+def broken():
+    """One change to the file at a time, and the case that must notice it."""
+    written, tag = "as it is written", "a tag"
+    adds_app = '          cp -R .build/releases/unsigned-*/*.app "$offered/"\n'
+    return [
+        ("started by a pull request", ("  workflow_dispatch:\n", "  workflow_dispatch:\n  pull_request:\n"), written),
+        ("started by any tag", ('    tags: ["v*"]\n', '    tags: ["*"]\n'), written),
+        ("not started by a tag", ('    tags: ["v*"]\n', ""), written),
+        ("a token that can write", ("  contents: read\n", "  contents: write\n"), written),
+        ("a job with a token of its own", ("    runs-on: ", "    permissions: write-all\n    runs-on: "), written),
+        ("a second job", ("\njobs:\n", "\njobs:\n  more:\n    runs-on: ubuntu-latest\n"), written),
+        ("a secret", ("    defaults:\n", "      KEY: ${{ secrets.KEY }}\n    defaults:\n"), written),
+        ("the token left behind", ("persist-credentials: false", "persist-credentials: true"), written),
+        ("an action by its version", (re.compile(r"actions/checkout@[0-9a-f]{40} # v7\.0\.1"), "actions/checkout@v7"), written),
+        ("an action at another commit", (re.compile(r"checkout@[0-9a-f]{40}"), "checkout@" + "0" * 40), written),
+        ("a step more", ("      - name: " + OFFER, "      - run: echo more\n\n      - name: " + OFFER), written),
+        ("a failure that does not count", ("      - name: {}\n".format(BUILD),
+                                           "      - name: {}\n        continue-on-error: true\n".format(BUILD)), written),
+        ("another Xcode than CI's", ("/Applications/Xcode_27.3.app/", "/Applications/Xcode_27.4.app/"), written),
+        ("the whole folder offered", ("path: ${{ runner.temp }}/offered/", "path: .build/releases/"), written),
+        ("another shell", ("        shell: bash\n", "        shell: sh\n"), written),
+        ("the tag pasted into the command", ('"$GITHUB_REF_NAME"', "${{ github.ref_name }}"), written),
+        ("a release asked for", (re.compile(r'make-release --unsigned "\$GITHUB_REF_NAME"'), 'make-release "$GITHUB_REF_NAME"'),
+         tag),
+        ("a tag built as a commit alone", ('--unsigned "$GITHUB_REF_NAME" "$commit"', '--unsigned "$commit"'), tag),
+        ("the tag's name without its quotes", ('--unsigned "$GITHUB_REF_NAME"', "--unsigned $(eval echo $GITHUB_REF_NAME)"),
+         "a tag whose name a shell would run"),
+        ("the app put aside too", ('          offered="$RUNNER_TEMP/offered"\n          mkdir "$offered"\n',
+                                   '          offered="$RUNNER_TEMP/offered"\n          mkdir "$offered"\n' + adds_app), tag),
+        ("the catalogs left out", ("-name Assets.car", "-name None.car"), tag),
+        ("the list not on the page", (' "$offered/unsigned-files.txt"\n', ' /dev/null\n'), tag),
+        ("a failed build that goes on", (re.compile(r'(--unsigned "\$commit")'), r"\1 || true"), None),
+    ]
+
+
+def changed(text, edit):
+    old, new = edit
+    found = old.findall(text) if isinstance(old, re.Pattern) else [old] * text.count(old)
+    if len(found) != 1:
+        raise ValueError("the file holds {!r} {} times, not once".format(old, len(found)))
+    return old.sub(new, text) if isinstance(old, re.Pattern) else text.replace(old, new)
+
+
+def goes_on(text):
+    """A build of main that fails and goes on: the next step must not find something to offer."""
+    return refused_problems(text, "the build failed", kind="branch", name="main", plan={"fails": ["archive"]})
+
+
+def main():
+    # A shell starts a command in the background with an interrupt ignored, and the steps would inherit that.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    text = READ(WORKFLOW)
+    work = [(name, lambda look=look: look(text)) for name, look in CASES.items()]
+    work.append(("a build of main that fails", lambda: goes_on(text)))
+
+    def notices(edit, name):
+        def look():
+            seen = (CASES[name] if name else goes_on)(changed(text, edit))
+            return [] if seen else ["no case notices it"]
+        return look
+    work += [("broken: " + what, notices(edit, name)) for what, edit, name in broken()]
+    work = [(name, look) for name, look in work if " ".join(sys.argv[1:]) in name]
+
+    failures = 0
+    with tempfile.TemporaryDirectory() as folder, \
+            concurrent.futures.ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        SANDBOX.put_tools(folder)
+        for (name, _), result in zip(work, pool.map(lambda item: RELEASE["attempt"](item[1]), work)):
+            print("{} {}{}".format("FAIL" if result else "ok  ", name, "  [" + "; ".join(result) + "]" if result else ""),
+                  flush=True)
+            failures += bool(result)
+    if failures or not work:
+        print("{} case(s) failed.".format(failures) if work else "No case has these words in its name.")
+        return 1
+    print("All {} cases passed.".format(len(work)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
