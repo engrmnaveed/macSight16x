@@ -9,12 +9,13 @@ import Testing
 /// Which agents and bots Glance and the Now view list, in which order, and the line that stands for the rest (A3, B1,
 /// F1).
 struct ActiveRunsTests {
-    /// A run that began at 09:12, in a group, as the Agents list gives it.
+    /// A run that began at 09:12, or at `start`, in a group, as the Agents list gives it.
     static func listed(
         _ name: String,
         _ group: AgentGroup = .working,
         project: String? = "acme-api",
-        reached: Bool = true
+        reached: Bool = true,
+        start: Date = SampleTime.at(9, 12)
     ) throws -> ListedRun {
         let activity: AgentRun.Activity = switch group {
         case .working, .bots: .working
@@ -24,6 +25,7 @@ struct ActiveRunsTests {
         let run = try Agents.run(
             Agents.observed(name, kind: group == .bots ? .bot : .agent),
             project: project.map { .named(ObservedString($0), parent: nil) } ?? .none,
+            start: .began(start),
             activity: activity
         )
         #expect(AgentGroup(run) == group)
@@ -131,6 +133,42 @@ struct ActiveRunsTests {
         // One whose name is alone among the rows is told apart by it, whoever is in the line for the rest.
         let five = try (1 ... 4).map { try Self.listed("agent-\($0)") } + [Self.listed("agent-1")]
         #expect(Self.runs(five).rows.first?.opens?.show.text == "Show what agent-1 is talking to")
+    }
+
+    /// Two sessions of one agent in one project, or in none, have the same words: a number tells their buttons apart,
+    /// by which began first, so that it stays with its row when the rows change places.
+    @Test func `rows with one name and one project are numbered, the first to begin first`() throws {
+        let early = try Self.listed("agent-a", start: SampleTime.at(8, 0))
+        let late = try Self.listed("agent-a", start: SampleTime.at(9, 0))
+        let elsewhere = try Self.listed("agent-a", project: "billing-service")
+        let words = "what agent-a is talking to in acme-api"
+        for (rows, numbers) in [([early, late, elsewhere], [1, 2]), ([late, early, elsewhere], [2, 1])] {
+            let opens = Self.runs(rows).rows.map(\.opens)
+            #expect(opens.map { $0?.show.text } == numbers.map { "Show \(words), \($0) of 2" }
+                + ["Show what agent-a is talking to in billing-service"])
+            #expect(opens.first??.hide.text == "Hide \(words), \(numbers[0]) of 2")
+        }
+        let none = try [9, 8, 7].map { try Self.listed("agent-a", project: nil, start: SampleTime.at($0, 0)) }
+        #expect(Self.runs(none, isOffline: true).rows.map { $0.opens?.show.text } == [3, 2, 1].map {
+            "Show what agent-a was talking to, \($0) of 3"
+        })
+    }
+
+    /// Whatever the rows are, no two buttons have the same words. Two that began at one moment are told apart too, the
+    /// same way in whatever order they come.
+    @Test func `no two buttons have the same words`() throws {
+        let start = SampleTime.at(9, 0)
+        let two = try (1 ... 2).map { _ in try Self.listed("agent-a", start: start) }
+        func words(_ rows: [ListedRun]) -> [SessionID?: String] {
+            Dictionary(uniqueKeysWithValues: Self.runs(rows).rows.map {
+                ($0.listed.run.subject.session, $0.opens?.show.text ?? "")
+            })
+        }
+        #expect(Set(words(two).values).count == 2)
+        #expect(words(two) == words(two.reversed()))
+        // One that opens to nothing has no button, so it is not counted among them.
+        let quiet = try Self.listed("agent-a", reached: false, start: start)
+        #expect(words([two[0], quiet]).values.sorted() == ["", "Show what agent-a is talking to in acme-api"])
     }
 
     /// F1, Offline; and the same while the connections are read less far than now, when nobody is said to be talking.

@@ -72,12 +72,26 @@ public struct ActiveRunRow: Sendable, Equatable {
         }
     }
 
-    /// The row of a run. `saysProject` is whether its button names its project too, to tell it from another row's.
+    /// Which of several rows it is whose buttons would have the same words: the first to begin is 1.
+    struct Number: Equatable {
+        let number: Int
+        let count: Int
+    }
+
+    /// What its button says besides the agent's name to tell it from another row's.
+    struct TellApart {
+        /// Whether it names its project too.
+        let saysProject: Bool
+        /// Its number, where the name and the project are another row's too.
+        let number: Number?
+    }
+
+    /// The row of a run.
     init(
         _ listed: ListedRun,
         _ moment: Moment,
         in place: StatusSentence.Place,
-        saysProject: Bool,
+        tellApart: TellApart,
         context: SentenceContext
     ) {
         let run = listed.run
@@ -90,7 +104,8 @@ public struct ActiveRunRow: Sendable, Equatable {
             ? Button(
                 run,
                 isPast: moment.isPast,
-                project: saysProject ? Self.projectPhrase(run, context) : nil,
+                project: tellApart.saysProject ? Self.projectPhrase(run, context) : nil,
+                number: tellApart.number,
                 context: context
             )
             : nil
@@ -158,7 +173,13 @@ public struct ActiveRunRow: Sendable, Equatable {
 
 private extension ActiveRunRow.Button {
     /// The words for a run, in the past while nothing can be said of now.
-    init(_ run: AgentRun, isPast: Bool, project: String?, context: SentenceContext) {
+    init(
+        _ run: AgentRun,
+        isPast: Bool,
+        project: String?,
+        number: ActiveRunRow.Number?,
+        context: SentenceContext
+    ) {
         let agent = run.subject.agentPhrase(atStart: false, context: context)
         let keys: (show: ActiveRunKey, hide: ActiveRunKey) = switch (isPast, project) {
         case (false, nil): (.show, .hide)
@@ -166,8 +187,14 @@ private extension ActiveRunRow.Button {
         case (true, nil): (.showPast, .hidePast)
         case (true, _?): (.showPastIn, .hidePastIn)
         }
-        show = Sentence(body: keys.show.text(agent, project ?? ""))
-        hide = Sentence(body: keys.hide.text(agent, project ?? ""))
+        func words(_ key: ActiveRunKey) -> Sentence {
+            let words = key.text(agent, project ?? "")
+            guard let number else { return Sentence(body: words) }
+            let count = context.formatter.count
+            return Sentence(body: ActiveRunKey.numbered.text(words, count(number.number), count(number.count)))
+        }
+        show = words(keys.show)
+        hide = words(keys.hide)
     }
 }
 
