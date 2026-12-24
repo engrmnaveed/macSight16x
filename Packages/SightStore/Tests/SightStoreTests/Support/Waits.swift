@@ -6,8 +6,12 @@ import Testing
 /// often a wait has looked says how busy the machine is, and not whether what it waits for is still being worked on.
 ///
 /// A wait is given up when the ceiling is reached, which all of them share: a fault that makes many tests hang costs
-/// the run nine minutes, and not nine for each. A test that waits has a limit of ten minutes too, for what hangs
-/// elsewhere in it.
+/// the run nine minutes, and not nine for each. The test goes on after it. With a clock that it moves by hand, every
+/// later wait may then look for what can no longer come: read a test's first issue, since the later ones may only
+/// follow from it.
+///
+/// A test that waits has a limit of ten minutes too. That cancels the test, so it does not end a call that does not
+/// answer a cancel.
 enum Waits {
     /// Nine minutes after the first wait of them all first looked in vain.
     static let ceiling = ContinuousClock.now + .seconds(540)
