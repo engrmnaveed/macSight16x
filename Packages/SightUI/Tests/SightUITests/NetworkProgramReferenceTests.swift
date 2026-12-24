@@ -41,7 +41,8 @@ struct NetworkProgramReferenceTests {
             local, NetworkSamples.programs.rows[9],
         ],
         thisMac: NetworkThisMacRow(
-            title: "This Mac only", users: usersOfThisMac, lastSeen: "Now"
+            title: "This Mac only", users: usersOfThisMac,
+            spoken: "Claude Code, Mail, and 3 more connected to a program on this Mac.", lastSeen: "Now"
         )
     )
 

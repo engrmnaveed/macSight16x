@@ -37,6 +37,11 @@ extension NetworkProgramRow.Line {
 extension NetworkThisMacRow {
     /// The row of what never left this Mac, from its words.
     init(_ row: ThisMacRow) {
-        self.init(title: row.title.text, users: ActivityCellText(row.users.text), lastSeen: row.lastSeen)
+        self.init(
+            title: row.title.text,
+            users: ActivityCellText(row.users.text),
+            spoken: row.sentence.text,
+            lastSeen: row.lastSeen
+        )
     }
 }

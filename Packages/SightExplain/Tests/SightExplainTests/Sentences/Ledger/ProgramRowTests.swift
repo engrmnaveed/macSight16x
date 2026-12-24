@@ -184,6 +184,37 @@ struct ProgramRowTests {
         #expect(try Self.rows(Sampled.addresses(1, by: programs[0])).thisMac == nil)
     }
 
+    struct Users: Sendable, CustomTestStringConvertible {
+        let programs: Int
+        let text: String
+
+        var testDescription: String {
+            "\(programs) programs"
+        }
+    }
+
+    /// The names stand in the column of addresses, so the row has a sentence that says what they are. It says neither
+    /// how many programs of this Mac they connected to nor that they connected nowhere else.
+    @Test(arguments: [
+        Users(programs: 1, text: "Claude Code"), Users(programs: 2, text: "Claude Code and app-1"),
+        Users(programs: 3, text: "Claude Code, app-1, and app-2"),
+        Users(programs: 5, text: "Claude Code, app-1, and 3 more"),
+    ])
+    func `this Mac's row has a sentence that says its names are not addresses`(_ users: Users) throws {
+        let programs = try [LedgerWords.claudeCode()] + (1 ..< users.programs).map { try Actors.app("app-\($0)") }
+        let elsewhere = try Sampled.addresses(2, by: programs[0])
+        // Each a minute after the one before, since the order of those first seen at one moment is no fixed one.
+        let ports = programs.enumerated().map { place, program in
+            Sampled.record(program, Places.thisMac(5000), at: 11000 + Double(place) * 60)
+        }
+        let thisMac = try #require(Self.rows(elsewhere + ports).thisMac)
+        #expect(thisMac.users.text.text == users.text)
+        #expect(thisMac.sentence.text == "\(users.text) connected to a program on this Mac.")
+        for sentence in [thisMac.users.text, thisMac.sentence] {
+            #expect(sentence.reading(.styled).names.count == (users.programs > 4 ? 2 : users.programs))
+        }
+    }
+
     // MARK: Names
 
     @Test func `a program left over from a session is a row of its own, and is not called the agent`() throws {
@@ -201,7 +232,7 @@ struct ProgramRowTests {
         let rows = try Self.rows(Sampled.addresses(1, by: program) + Sampled.ports(1, by: program))
         let row = try #require(rows.rows.first)
         let thisMac = try #require(rows.thisMac)
-        for sentence in [row.name, thisMac.users.text] {
+        for sentence in [row.name, thisMac.users.text, thisMac.sentence] {
             for kind in SentenceReading.Kind.allCases {
                 let text = sentence.reading(kind).text
                 #expect(Scalars.directionIsPaired(text) && !Scalars.hasControlOrBreak(text))

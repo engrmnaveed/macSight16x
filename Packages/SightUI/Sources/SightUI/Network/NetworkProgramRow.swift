@@ -96,13 +96,18 @@ public struct NetworkThisMacRow: Sendable, Hashable {
     /// "Claude Code, Mail, and 3 more".
     public let users: ActivityCellText
 
+    /// "Claude Code, Mail, and 3 more connected to a program on this Mac.", which VoiceOver reads in place of the
+    /// names, since they stand in the column of addresses.
+    public let spoken: String
+
     /// "Now", or a time.
     public let lastSeen: String
 
     /// Makes the row.
-    public init(title: String, users: ActivityCellText, lastSeen: String) {
+    public init(title: String, users: ActivityCellText, spoken: String, lastSeen: String) {
         self.title = title
         self.users = users
+        self.spoken = spoken
         self.lastSeen = lastSeen
     }
 }

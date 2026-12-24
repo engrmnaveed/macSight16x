@@ -53,6 +53,10 @@ enum LedgerKey: WordsKey {
     case onLocalNetwork
     /// "On a private network": beside a private address (`LocalNetwork.privateUse`). Proposal.
     case onPrivateNetwork
+    /// "Claude Code, Mail, and 3 more connected to a program on this Mac.": the row of what never left this Mac, as
+    /// VoiceOver reads it. Proposal, with the sentences' phrase for this Mac's ports
+    /// (`ConnectionPhrase.programOnThisMac`). Each connected to one at least, so it is true however many there are.
+    case usersOfThisMac
     /// "Now": a connection is open. The copy guide's word for the moment shown (§8), which no frame has in a cell.
     case now
 
@@ -135,6 +139,11 @@ enum LedgerKey: WordsKey {
             LocalizedStringResource(
                 "On a private network",
                 comment: "Beside a private address an app connected to, perhaps a VPN's."
+            )
+        case .usersOfThisMac:
+            LocalizedStringResource(
+                "\(first) connected to a program on this Mac.",
+                comment: "Who connected to this Mac itself today. The argument is one or more names of apps and agents."
             )
         case .now:
             LocalizedStringResource("Now", comment: "When an app was last seen connected: it is connected now.")

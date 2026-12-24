@@ -24,12 +24,13 @@ extension NetworkSpoken {
         VitalsText.listing([line.text.spoken, line.network].compactMap(\.self))
     }
 
-    /// The row of what never left this Mac: "This Mac only, Used by Claude Code and Mail, Last seen Now".
+    /// The row of what never left this Mac, in sentences: "This Mac only. Claude Code, Mail, and 3 more connected to a
+    /// program on this Mac. Last seen Now." Its names stand where the other rows have addresses, so they are read with
+    /// no column's title.
     static func thisMac(_ row: NetworkThisMacRow) -> SpokenElement {
-        SpokenElement(label: VitalsText.listing([
-            row.title,
-            NetworkText.labelled(NetworkText.columnUsedBy, row.users.spoken),
-            NetworkText.labelled(NetworkText.columnLastSeen, row.lastSeen),
-        ]))
+        let lastSeen = NetworkText.labelled(NetworkText.columnLastSeen, row.lastSeen)
+        return SpokenElement(label: [
+            VitalsText.sentences([row.title]), row.spoken, VitalsText.sentences([lastSeen]),
+        ].joined(separator: " "))
     }
 }

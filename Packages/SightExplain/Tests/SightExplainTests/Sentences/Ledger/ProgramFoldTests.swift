@@ -65,6 +65,38 @@ struct ProgramFoldTests {
         #expect(open.footer?.text == row.footerOpen && open.showAll == nil)
     }
 
+    /// How many a line says there are.
+    static func number(in words: Sentence) -> Int? {
+        Int(words.text.filter(\.isNumber))
+    }
+
+    /// What a person adds up. The apps above the line and those it counts are all there are, before the list is opened
+    /// and after, and "Show all" names that number, or the most the list can show, which it then shows. The row of this
+    /// Mac stands under the apps in every one of these days, and is in none of the numbers.
+    @Test(arguments: [0, 1, 11, 12, 13, 28, 199, 201])
+    func `the apps that show and the ones the line counts are as many as the button says`(_ agents: Int) throws {
+        for apps in [0, 1, 2, 11, 12, 13, 28, 54, 187, 188, 189, 200, 230] where 1 ... 250 ~= agents + apps {
+            let all = agents + apps
+            let day = try Self.day(agents: agents, apps: apps, ports: 2)
+            #expect(day.thisMacOnly != nil)
+            let (closed, open) = (
+                ProgramFold(day, context: LedgerWords.context),
+                ProgramFold(day, isOpen: true, context: LedgerWords.context)
+            )
+            for fold in [closed, open] {
+                let more = try fold.footer.map { try #require(Self.number(in: $0)) } ?? 0
+                #expect(fold.shown.count + more == all, "\(agents) agents and \(apps) apps")
+            }
+            #expect(open.showAll == nil && (closed.footer == nil) == (closed.shown.count == all))
+            guard let button = closed.showAll else {
+                #expect(closed.shown == open.shown, "with no button there is nothing more to show")
+                continue
+            }
+            #expect(button.text == (all > 200 ? "Show the first 200" : "Show all \(all)"))
+            #expect(Self.number(in: button) == open.shown.count && closed.shown.count < open.shown.count)
+        }
+    }
+
     @Test func `a program that may be missing is said once, under the list`() throws {
         let program = try Actors.app("app-a")
         let records = try Sampled.addresses(3, by: program)

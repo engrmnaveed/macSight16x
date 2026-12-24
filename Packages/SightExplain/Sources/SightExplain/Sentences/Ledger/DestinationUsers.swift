@@ -38,7 +38,8 @@ public struct DestinationUsers: Sendable, Hashable {
     /// The most users the line names when it names every one.
     private static let most = 4
 
-    private static func line(_ users: LedgerUsers, _ context: SentenceContext) -> String {
+    /// All of them in one line, each name between its markers, for a sentence that begins with them (`ThisMacRow`).
+    static func line(_ users: LedgerUsers, _ context: SentenceContext) -> String {
         let count = users.named.count
         let isWhole = users.leftOut == 0
         // Every one of up to four, or the first two and how many more there are, or at least are.
