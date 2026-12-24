@@ -61,6 +61,11 @@
 /App/Info.plist                 @engrmnaveed
 /Scripts/check-update-key.swift @engrmnaveed
 
+# The trial of how the update key will be kept, which runs on GitHub's machine only, and its tests. The workflow that
+# runs it is under /.github/, below
+/Scripts/try-update-keychain            @engrmnaveed
+/Scripts/test-try-update-keychain       @engrmnaveed
+
 # The agent registry and the service knowledge base
 /Resources/Registry/            @engrmnaveed
 

@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Tries, on a machine that is thrown away after the run, whether Sparkle's tools can keep and use an update key in a
+# keychain file of its own (docs/engineering/updates.md §3). It answers questions about macOS and the tools before the
+# maintainer is asked to make the real key, and it is run again when the pinned release of Sparkle moves.
+#
+# Only a maintainer starts it, by hand: it runs on no pull request and on no push. It has no secret, and a token that
+# can only read. The key it uses is made in the run and is good for nothing. Scripts/try-update-keychain prints
+# questions with a yes or a no and nothing else, and a no fails the run.
+#
+# Sparkle's tools come from the archive that Packages/SightUpdates pins by its SHA-256: SwiftPM fetches it, and refuses
+# any other bytes.
+
+name: Try the update key's keychain
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  try:
+    name: Sparkle's tools and a keychain file
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the pinned archive
+        run: swift package --package-path Packages/SightUpdates resolve
+
+      - name: Ask the questions
+        run: Scripts/try-update-keychain Packages/SightUpdates/.build/artifacts/sightupdates/Sparkle/bin
