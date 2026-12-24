@@ -155,7 +155,9 @@ struct AgentSessionPageMaker {
     private func networkLane(standingAt now: Date?) -> AgentSessionTimeline.Network {
         guard case .seen = reading.connections else { return .notWatched(Sentence.connectionsNotWatched.text) }
         let traffic = SessionTraffic(reading.inputs, of: day, knowing: knowledge)
-        let marks = SessionMark.all(in: reading.inputs, of: day, isLastRead: now != nil, context: context)
+        let marks = SessionMark.all(
+            in: reading.inputs, of: day, knowing: knowledge, isLastRead: now != nil, context: context
+        )
         return .seen(
             traffic.slices.map(AgentSessionTimeline.Bar.init),
             of: AgentSessionTimeline.Measure(traffic.measure),

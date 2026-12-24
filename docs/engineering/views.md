@@ -2956,7 +2956,7 @@ None has a default: one left out would be read as "nothing happened".
 
 **The Files lane** (`SessionReads`) has the reads in the ledger's time, each in the timeline's words.
 
-**The marks** (`SessionMark`) are the timeline's own lines of the session's connections that have a notice: the same bursts, the same sentence and the same time as in Activity. One from before the time drawn is left out.
+**The marks** (`SessionMark`) are the timeline's own lines of the session's connections that have a notice: the same bursts, the same sentence and the same time as in Activity. One from before the time drawn is left out. **"New" is a mark only on a day that can know names and amounts**, though a look can find a connection whose first contact is known: with no name it is an address that is new, and "contacted" would say that the session opened the connection. A hold or a stop is a mark on any day.
 
 **A page that could not be read again** is made by the maker kept from the last read that answered: `page(standingAt:)` gives the same page with its line, its state "as of" then, its caption with an end, and an axis that does not end now. A hold that waited is not said to wait: how it ended is not known.
 

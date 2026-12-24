@@ -12,12 +12,15 @@ struct SessionMarkTests {
     static func marks(
         _ records: [Record],
         start: AgentRun.Start = .began(Clock.at(0)),
+        knowing knowledge: DayKnowledge = .everything,
         isLastRead: Bool = false
     ) throws -> [SessionMark] {
         let inputs = try records.map { try $0.input } + [Marks.watermark(3000)]
         let scope = try LedgerScope(Sessions.claudeCode(), life: LedgerScope.Life(start: start))
         let day = Ledgers.day(inputs, scope: scope, at: 3000)
-        return SessionMark.all(in: inputs, of: day, isLastRead: isLastRead, context: Sessions.context)
+        return SessionMark.all(
+            in: inputs, of: day, knowing: knowledge, isLastRead: isLastRead, context: Sessions.context
+        )
     }
 
     static func words(_ marks: [SessionMark]) -> [String] {
@@ -90,6 +93,26 @@ struct SessionMarkTests {
         #expect(try Self.marks([other, first, late]).map(\.time) == [Clock.at(205)])
         let before = try Self.new("Stripe", at: -100).with { $0.end = 50 }
         #expect(try Self.marks([before], start: .began(Clock.at(-500))).isEmpty)
+    }
+
+    /// A look can find a connection whose first contact is known. With no name it is of an address, which says nothing
+    /// of whether the service was new; and "contacted" says that the session opened it, which no look sees. What was
+    /// held or stopped is a mark on any day.
+    @Test func `where names or amounts cannot be known nothing is new, and a hold is still a mark`() throws {
+        let looked = try Sessions.sampled(LedgerWords.address(9, .notCovered), from: 100).with {
+            $0.firstContact = try ConnectionActivity.FirstContact(forActor: .known(true), forMac: .known(true))
+        }
+        let records = try [looked, Self.held(.waiting, at: 2000)]
+        #expect(try Self.marks(records).map(\.notice) == [.new, .held])
+        for knowledge in [
+            DayKnowledge.looks,
+            DayKnowledge(names: false, amounts: true, decisions: true),
+            DayKnowledge(names: true, amounts: false, decisions: true),
+        ] {
+            let marks = try Self.marks(records, knowing: knowledge)
+            #expect(marks.map(\.notice) == [.held])
+            #expect(!Self.words(marks).contains { $0.contains("talked") || $0.contains("contacted") })
+        }
     }
 
     @Test func `nothing of a mark is printed`() throws {

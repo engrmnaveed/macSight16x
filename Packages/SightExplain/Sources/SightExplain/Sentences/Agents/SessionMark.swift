@@ -22,9 +22,14 @@ public struct SessionMark: Sendable, Hashable {
     ///
     /// One from before the time the page draws is left out: it was another day's. With `isLastRead` the page stands as
     /// it was last read, and a hold that waited then is not said to wait now: how it ended is not known.
+    ///
+    /// **A first contact is one only on a day that can know names and amounts.** With no name only an address is new,
+    /// and a service has many. With no amount the line's "contacted" would say that the session opened the connection,
+    /// which a look does not see.
     public static func all(
         in inputs: [BurstGrouper.Input],
         of day: LedgerDay,
+        knowing knowledge: DayKnowledge,
         isLastRead: Bool,
         context: SentenceContext
     ) -> [SessionMark] {
@@ -43,7 +48,8 @@ public struct SessionMark: Sendable, Hashable {
             .filter { day.scope.holds(BurstKey.Subject($0.subject)) }
             .compactMap { burst -> SessionMark? in
                 guard let form = ConnectionForm(burst, at: watermark, formatter: context.formatter),
-                      let notice = ConnectionTimeline.notice(form)
+                      let notice = ConnectionTimeline.notice(form),
+                      notice != .new || knowledge.names && knowledge.amounts
                 else { return nil }
                 return SessionMark(
                     notice: notice,
