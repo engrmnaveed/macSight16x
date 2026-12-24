@@ -1,0 +1,57 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds and runs the tests of the app's own code (Tests/App; docs/engineering/views.md §5.5). Scripts/check runs this.
+# Alone, generate the project first:
+#
+#   xcodegen generate && Scripts/check-app-tests
+#
+# The bundle has no host app, so Sight is never started and nothing is shown. What xcodebuild says goes to
+# .build/check-logs/app-tests.log, and its result bundles to .build/DerivedData/Logs/Test. Prints the tests' own summary,
+# or the errors.
+#
+# Run these tests by this script and not by an xcodebuild command of your own. When a test fails, xcodebuild collects
+# diagnostics of the whole Mac unless it is told not to, a copy of the system log among them, and that names programs
+# that ran there. The checks of this project leave no such list behind (docs/decisions.md #64 says why), so the command
+# below has `-collect-test-diagnostics never`, and Scripts/test-check-app-tests holds it to that.
+#
+# Exit status: 0 when tests ran and passed with no warnings, 1 when not, 2 when it is given an argument.
+#
+# Needs Xcode, as Scripts/check does; if it is not the selected developer directory, see there.
+
+set -o pipefail
+
+if [ "$#" -ne 0 ]; then
+    echo "usage: Scripts/check-app-tests" >&2
+    exit 2
+fi
+
+cd "$(dirname "$0")/.." || exit 1
+root=$(pwd)
+mkdir -p "$root/.build/check-logs"
+log="$root/.build/check-logs/app-tests.log"
+
+if ! xcodebuild \
+    -project Sight.xcodeproj \
+    -scheme SightAppTests \
+    -configuration Debug \
+    -destination 'platform=macOS,arch=arm64' \
+    -derivedDataPath "$root/.build/DerivedData" \
+    -collect-test-diagnostics never \
+    test >"$log" 2>&1; then
+    grep -E '(^|: )error: |✘' "$log" || tail -n 40 "$log"
+    echo "The tests of the app's own code failed (full log: $log)"
+    exit 1
+fi
+
+# The bundle's own summary: a run that found no test ends well too.
+if ! grep -E 'Test run with [1-9][0-9]* test.* passed' "$log"; then
+    echo "No test of the app's own code ran (full log: $log)"
+    exit 1
+fi
+
+# A compiler, linker or build-system warning, as Scripts/check looks for one.
+if grep -E '(^|: )warning: ' "$log"; then
+    echo "The tests of the app's own code have warnings (full log: $log)"
+    exit 1
+fi

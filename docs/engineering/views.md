@@ -156,8 +156,9 @@ CI's log names no test that passes. That this one ran in the 27.0 run follows fr
 
 ### 5.5 The app's own code (M1-36)
 
-What joins the parts lives in `App/`: Glance's controller and its panel, the windows, the feeds' makers. Its tests are in `Tests/App`, in a bundle of their own (`SightAppTests` in `project.yml`). `Scripts/check` runs them after it builds the app. Alone: `xcodegen generate`, then `xcodebuild -project Sight.xcodeproj -scheme SightAppTests -destination 'platform=macOS,arch=arm64' test`.
+What joins the parts lives in `App/`: Glance's controller and its panel, the windows, the feeds' makers. Its tests are in `Tests/App`, in a bundle of their own (`SightAppTests` in `project.yml`). `Scripts/check` runs them after it builds the app. Alone: `xcodegen generate`, then `Scripts/check-app-tests`.
 
+- **Run them by that script,** not by an `xcodebuild` command of your own. When a test fails, `xcodebuild` collects diagnostics of the whole Mac unless it is told not to, a copy of the system log among them, and that names programs that ran there. The script tells it not to (`-collect-test-diagnostics never`), and `Scripts/test-check-app-tests` holds it to that. What Xcode collects when it runs them from its own window has not been looked at.
 - **No host app.** The usual test bundle of an app runs inside the app, which is started for it. Here that would put a second Sight in the menu bar of whoever runs the tests, with its samplers reading that Mac. So this bundle has none: it compiles the files of `App/` beside the tests, and `xctest` runs it.
 - **What it leaves out** is named in `project.yml`: the entry point and the app's delegate, which start everything, the file that opens the person's own database, and the one that makes the updater (§19). So what the delegate joins is not tested here.
 - **What it may import** is what the app may, but for `SightSamplingLive`, the live readers of processes and connections (`architecture.md` §3).

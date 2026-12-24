@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Test Scripts/check-app-tests with a stand-in for xcodebuild.
+
+Usage:
+  Scripts/test-check-app-tests
+
+Scripts/check-app-tests is copied into a temporary folder and run with a stand-in xcodebuild in front of the real one on
+the path. The stand-in builds and tests nothing: it prints what the test tells it to, records how it was called, and
+refuses any call that is not, argument for argument, the one expected. So this covers what the script itself does: the
+command it runs, and what it makes of a run that passes, fails, finds no test or has a warning.
+
+The command matters for one of its options above all, `-collect-test-diagnostics never`. Without it, xcodebuild answers
+a failed test with diagnostics of the whole Mac, a copy of its system log among them, which names programs that ran
+there. Copies of the script with that option left out or turned round show that the stand-in refuses them. The last cases
+look for another way to run a project's tests: no script of this repository's checks, no workflow and no document may
+give an xcodebuild command that tests without that option, and Scripts/check runs the app's tests by the script alone.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only the Python 3 standard library.
+"""
+
+import glob
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+SCRIPT = "check-app-tests"
+NO_DIAGNOSTICS = ["-collect-test-diagnostics", "never"]
+
+REFUSED = "refused: the stand-in xcodebuild does not expect this call"
+XCODEBUILD = "#!" + sys.executable + """
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as handle:
+    handle.write(json.dumps(args) + "\\n")
+if args != json.loads(os.environ["STUB_EXPECTED"]):
+    print("error: made-up: " + os.environ["STUB_REFUSED"])
+    sys.exit(70)
+print(os.environ["STUB_SAYS"])
+sys.exit(int(os.environ["STUB_STATUS"]))
+"""
+
+PASSED = "\u2714 Test run with 9 tests in 1 suite passed after 2.6 seconds."
+NONE_RAN = "\u2714 Test run with 0 tests in 0 suites passed after 0.001 seconds."
+FAILED = "\u2718 Test \"made up\" failed after 0.1 seconds with 1 issue.\n** TEST FAILED **"
+WARNING = "/made/up/File.swift:1:1: warning: made up"
+
+failures = []
+
+
+def expect(name, ok, detail=""):
+    print("{} {}".format("ok  " if ok else "FAIL", name) + ("" if ok else "  [" + detail + "]"))
+    if not ok:
+        failures.append(name)
+
+
+def expected_call(root):
+    """The one call the script may make, argument for argument. A change to it is a change here too, made on purpose."""
+    return ["-project", "Sight.xcodeproj", "-scheme", "SightAppTests", "-configuration", "Debug",
+            "-destination", "platform=macOS,arch=arm64", "-derivedDataPath", os.path.join(root, ".build", "DerivedData"),
+            *NO_DIAGNOSTICS, "test"]
+
+
+def case(name, status, *, says=PASSED, ends=0, arguments=(), edit=None, has=(), called=True):
+    """Runs a copy of the script and checks how it ended. `edit` is one change to that copy: the text it replaces, which
+    must stand in the script exactly once, and the text it puts there. The stand-in must then have refused the call."""
+    with tempfile.TemporaryDirectory() as folder:
+        # As the script spells it: /var and /private/var are one folder.
+        root = os.path.realpath(folder)
+        with open(os.path.join(HERE, SCRIPT), "r", encoding="utf-8") as handle:
+            text = handle.read()
+        if edit is not None:
+            if text.count(edit[0]) != 1:
+                return expect(name, False, "the script holds {!r} {} times".format(edit[0], text.count(edit[0])))
+            text = text.replace(*edit)
+        for place, content in ((os.path.join("Scripts", SCRIPT), text), (os.path.join("bin", "xcodebuild"), XCODEBUILD)):
+            path = os.path.join(root, place)
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(content)
+            os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+        log = os.path.join(root, "calls.log")
+        env = {
+            "PATH": os.path.join(root, "bin") + ":/usr/bin:/bin", "HOME": root, "LANG": "en_US.UTF-8", "STUB_LOG": log,
+            "STUB_EXPECTED": json.dumps(expected_call(root)), "STUB_REFUSED": REFUSED, "STUB_SAYS": says,
+            "STUB_STATUS": str(ends),
+        }
+        # From elsewhere, as Scripts/check may be called: the script finds the repository by itself.
+        result = subprocess.run([os.path.join(root, "Scripts", SCRIPT), *arguments], cwd="/", env=env,
+                                capture_output=True, timeout=60)
+        output = (result.stdout + result.stderr).decode(errors="replace")
+        calls = open(log, encoding="utf-8").read().splitlines() if os.path.exists(log) else []
+    problems = []
+    if result.returncode != status:
+        problems.append("exit {} instead of {}".format(result.returncode, status))
+    if len(calls) != (1 if called else 0):
+        problems.append("xcodebuild was called {} times".format(len(calls)))
+    if (REFUSED in output) != (edit is not None):
+        problems.append("the call is not the one expected" if edit is None else "the call was not refused")
+    problems += ["does not print " + text for text in has if text not in output]
+    expect(name, not problems, "; ".join(problems) + " | " + output.strip().replace("\n", " | ")[:300])
+
+
+def commands_that_test(text):
+    """The xcodebuild commands in a text that run tests, each as one line: a command split over lines by a backslash is
+    put together, and one in a document's code is taken without its quotes."""
+    joined = re.sub(r"\\\n\s*", " ", text)
+    return [command for line in joined.splitlines() for command in re.findall(r"xcodebuild\s[^`#]*", line)
+            if re.search(r"(^|\s)test(-without-building)?(\s|$)", command) and re.search(r"\s-(project|workspace|scheme|xctestrun)\s", command)]
+
+
+def places():
+    """What a person or a build reads a command from, as paths from the repository's root."""
+    found = [os.path.join(HERE, name) for name in ("check", "check-app-tests", "build-app")]
+    found += glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml")) + glob.glob(os.path.join(ROOT, "*.md"))
+    found += glob.glob(os.path.join(ROOT, "docs", "**", "*.md"), recursive=True)
+    return sorted(os.path.relpath(path, ROOT) for path in found)
+
+
+def main():
+    case("tests that pass: their summary is printed, and the one command is the one expected", 0, has=[PASSED])
+    case("a test that fails", 1, says=FAILED, ends=65, has=[FAILED.splitlines()[0], "app-tests.log"])
+    case("a build that fails with nothing marked as an error: the log's end is printed", 1, says="made up end", ends=65,
+         has=["made up end"])
+    case("a run that found no test", 1, says=NONE_RAN, has=["No test", "app-tests.log"])
+    case("a run with a warning", 1, says=WARNING + "\n" + PASSED, has=[WARNING, "app-tests.log"])
+    case("an argument exits 2 and runs nothing", 2, arguments=["made-up"], has=["usage"], called=False)
+
+    option = "    -collect-test-diagnostics never \\\n"
+    for what, new in (("without the option against diagnostics", ""),
+                      ("with diagnostics on a failure", option.replace("never", "on-failure"))):
+        case("a script {} is refused".format(what), 1, edit=(option, new))
+    case("a script that names the app's own scheme is refused", 1, edit=("-scheme SightAppTests", "-scheme Sight"))
+
+    seen = {}
+    for place in places():
+        with open(os.path.join(ROOT, place), "r", encoding="utf-8") as handle:
+            seen[place] = handle.read()
+    found = [(place, command) for place, text in seen.items() for command in commands_that_test(text)]
+    bad = [place for place, command in found if " ".join(NO_DIAGNOSTICS) not in command]
+    expect("no command that a check, a workflow or a document gives tests without that option", not bad, ", ".join(bad))
+    expect("the script's own command is among those looked at",
+           [place for place, _ in found] == [os.path.join("Scripts", SCRIPT)], str([place for place, _ in found]))
+    made_up = "Run `xcodebuild -scheme A -destination 'b' test`, or:\nxcodebuild \\\n    -project A \\\n    test >log\n"
+    expect("a command in a document and one split over lines are both seen", len(commands_that_test(made_up)) == 2)
+    lines = [line.strip() for line in seen[os.path.join("Scripts", "check")].splitlines()]
+    order = [index for index, line in enumerate(lines)
+             if line.startswith(("if Scripts/test-check-app-tests;", "Scripts/check-app-tests ||"))]
+    expect("Scripts/check runs these tests, and then the app's", len(order) == 2 and order[1] == order[0] + 1)
+
+    print()
+    if failures:
+        print("{} case(s) failed.".format(len(failures)))
+        return 1
+    print("All cases passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
