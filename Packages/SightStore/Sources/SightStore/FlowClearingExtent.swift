@@ -2,6 +2,7 @@
 
 import Foundation
 import GRDB
+import SightFlows
 
 /// How many rows a clearing changes, at the most.
 struct FlowClearingExtent: Equatable {
