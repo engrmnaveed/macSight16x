@@ -102,25 +102,47 @@ struct KeptStopPropertyTests {
         return claiming
     }
 
-    /// Whether the person's own words surely let a flow through as it is, though the decision on it rests on something
-    /// else. Two things hide it. A live grant gives the reason before a scope is asked, and is their word on its own
-    /// destination only. And where one rule notes the flow and another a session around it, the outer one is named.
-    /// Each is asked of the evaluator again, without what hides it: the grants, or all but the rule that let the flow
-    /// through once it claimed something.
-    static func isCovered(_ silent: Asked, by after: Decision, _ drawn: RandomDecision) throws -> Bool {
+    /// Whether the person's own words surely let a flow through as it is, with nothing claimed: `silent` is that flow,
+    /// and `claiming` the same one as it went through.
+    ///
+    /// The decision on it may say so itself. It may also rest on something else, and two things hide the word then. A
+    /// live grant gives the reason before a scope is asked, and is their word on its own destination only. And where
+    /// one rule notes the flow and another a session around it, the outer one is named. Each is asked of the evaluator
+    /// again, without what hides it: the grants, or all but the rule that let the flow through once it claimed
+    /// something.
+    static func isCovered(_ silent: Asked, as claiming: Asked, _ drawn: RandomDecision) throws -> Bool {
+        if try DecisionLooseningTests.decide(evaluator(drawn), silent).outweighsKeepStopped {
+            return true
+        }
         var asked = silent
         asked.moment = EvaluationMoment(time: silent.moment.time)
         let withoutGrants = try evaluator(drawn) { $0.grants = [] }
         if DecisionLooseningTests.decide(withoutGrants, asked).outweighsKeepStopped {
             return true
         }
-        guard after.reason == .rule, after.isConfirmed else { return false }
+        guard let rules = try rulesBehind(claiming, drawn) else { return false }
         let ofTheRule = try evaluator(drawn) { policy in
             policy.grants = []
             policy.scopes = []
-            policy.rules.removeAll { $0.id != after.rule }
+            policy.rules.removeAll { !rules.contains($0.id) }
         }
         return DecisionLooseningTests.decide(ofTheRule, asked).outweighsKeepStopped
+    }
+
+    /// The rule that surely answers a flow, or `nil` if none does. A rule that only may fit can be the one the decision
+    /// names, so each such rule is left out and the evaluator asked again. Those come first in what this gives: one of
+    /// them may hold a session around the flow to more, and that must go on counting.
+    static func rulesBehind(_ asked: Asked, _ drawn: RandomDecision) throws -> [RuleID]? {
+        var doubtful: [RuleID] = []
+        while true {
+            let evaluator = try evaluator(drawn) { policy in
+                policy.rules.removeAll { doubtful.contains($0.id) }
+            }
+            let decision = DecisionLooseningTests.decide(evaluator, asked)
+            guard decision.reason == .rule, let rule = decision.rule else { return nil }
+            guard !decision.isConfirmed else { return doubtful + [rule] }
+            doubtful.append(rule)
+        }
     }
 
     /// What becomes of a flow on a bench, by the evaluator of the bench.
@@ -148,7 +170,7 @@ struct KeptStopPropertyTests {
                 if after.fate < before.fate {
                     met["covered", default: 0] += 1
                     #expect(
-                        try Self.isCovered(silent, by: after.decision, drawn), """
+                        try Self.isCovered(silent, as: claiming, drawn), """
                         seed \(drawn.seed): \(before.decision.summary) became \(after.decision.summary): \
                         \(claiming.flow)
                         """
@@ -186,7 +208,8 @@ struct KeptStopPropertyTests {
         #expect(otherTarget > 100, "\(otherTarget)")
     }
 
-    /// The address is where a flow goes, and the name is what the program asked for.
+    /// The address is where a flow goes, and the name is what the program asked for. Only a sure word of the person's,
+    /// on that name or on the address itself, lets it through.
     @Test func `a flow to an address the person kept stopped is stopped by whatever name it goes there`() throws {
         var met: [String: Int] = [:]
         try Self.eachFlow(150) { drawn, evaluator, asked in
@@ -206,7 +229,7 @@ struct KeptStopPropertyTests {
                 met["\(fate)", default: 0] += decision.verdict.isStricter(than: .note) ? 0 : 1
                 guard fate != .isStopped, decision.reason != .grant else { continue }
                 #expect(
-                    try Self.isCovered(named, by: decision, drawn),
+                    try [named, bare].contains { try Self.isCovered($0, as: retry, drawn) },
                     "seed \(drawn.seed): \(decision.summary): \(retry.flow)"
                 )
             }
