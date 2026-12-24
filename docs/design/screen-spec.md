@@ -467,7 +467,7 @@ Standard Settings window with six toolbar tabs. Switches and mode rows are real 
 | E5 | Privacy and data | How long to keep things, export, delete everything, and a plain list of what leaves this Mac: two items, app update checks and registry updates, then "Nothing else."; and what never leaves |
 | E6 | Advanced | Capture limits, registry updates, components and diagnostics, the recording helper, uninstall |
 
-E5 lists two items because E6's registry update is also a download, so "update checks only" would not be true. The update host (shown as `16xbrains.com`) and the version numbers (`0.1.0`) are placeholders until M6 (decision #6e). Not drawn: confirmations for Delete everything, Remove and Uninstall, and reordering in E2.
+E5 lists two items because E6's registry update is also a download, so "update checks only" would not be true. The update host and the version numbers (`0.1.0`) are placeholders until M6 (decision #6e), and the host that the frame draws is not the address (decision #180). Not drawn: confirmations for Delete everything, Remove and Uninstall, and reordering in E2.
 
 ## F. States (one sheet per view)
 

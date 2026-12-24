@@ -123,9 +123,9 @@ The project is public (`../product/open-source.md`). That changes some things an
 
 - **No security through obscurity.** Assume every adversary has read the code. Nothing may rely on a check being hard to find.
 - **Privileged code has a higher bar.** Changes to the filter, the helper and the Endpoint Security extension need two maintainers and a written design discussion first. Outside contributors do not merge there at the start.
-- **Contributed data is untrusted input.** A registry or knowledge-base entry can mislabel an agent or make a hostile service look ordinary. Entries need evidence, pass schema validation, are reviewed by a maintainer, and are signed only in the release job.
+- **Contributed data is untrusted input.** A registry or knowledge-base entry can mislabel an agent or make a hostile service look ordinary. Entries need evidence, pass schema validation, are reviewed by a maintainer, and are signed only in the release process.
 - **Secrets stay out.** Signing keys, notarization credentials and the keys that sign updates and data files never enter the repository or a fork's CI.
-- **Releases can be traced.** A download maps to a tagged commit through published checksums. 1.0 is to be signed on the owner's Mac, and CI builds the same tag to compare with (`../decisions.md` #172). What stands in for build provenance until releases are made in CI is still to be settled (M6-01).
+- **Releases can be traced.** A download maps to a tagged commit through published checksums. 1.0 is to be signed on the owner's Mac, and GitHub's machine builds the same tag, unsigned, to compare with (`../decisions.md` #172, #182). Until releases are made in CI, that comparison stands in for build provenance: a machine that the project does not own made the same files from the same commit, as they were before the signature, and each file that differs has its reason in writing. It says nothing of the signature or the disk image, and the release says so.
 - **Reports come in privately**, through GitHub's private vulnerability reporting, and get a first response within three working days.
 
 ## 9. Never a tool for watching people
