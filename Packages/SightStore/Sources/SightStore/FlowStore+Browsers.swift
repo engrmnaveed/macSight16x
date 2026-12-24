@@ -11,16 +11,17 @@ public extension FlowStore {
     /// host and its first contact not kept (the owner's ruling on browsers, M2-07). Their contacts go, their roll-ups
     /// keep only their counts, a destination nothing else names goes, and what is stored for others reads as if the
     /// browsers had never been there, as far as the rows still stored can tell. The same is done to the connections of
-    /// a listed browser's programs that are stored for another actor, as macOS. If anything was cleared, the files are
-    /// then rebuilt, so that they keep none of it either; the result says whether they were.
+    /// a listed browser's programs that are stored for another actor, as macOS, and to those of an agent's session that
+    /// is a browser's or may be one's by the program it was recognized by. If anything was cleared, the files are then
+    /// rebuilt, so that they keep none of it either; the result says whether they were.
     ///
     /// From the call on, a far end of theirs is refused, and so is every read that can say where something connected,
     /// until this has succeeded (`FlowReadError.clearing`). It is not begun where the disk has too little room for it.
     /// Whoever calls it tries again until it succeeds, and waits longer each time.
     ///
     /// The next call gives the whole list again: the store does not remember it when the app quits, and takes no run
-    /// and no batch, and gives no far end, after a start until it is given. Safe to run again. An agent's session is
-    /// that agent's activity, a browser it runs included, and is not touched.
+    /// and no batch, and gives no far end, after a start until it is given. Safe to run again. Any other session of an
+    /// agent is that agent's activity, a browser it runs included, and is not touched.
     ///
     /// What is cleared cannot be brought back, so the list must be right.
     @discardableResult
@@ -29,10 +30,9 @@ public extension FlowStore {
         let turn = farEnds.withLock { $0.close(for: .list) }
         memory.withLock { $0.browsers = browsers }
         var cleared = try await clear(turn, "scrub the browsers") { try $0.run($1) }
-        if try await hasPrograms(turn) {
-            let programs = try await clear(turn, "clear browsers' programs") { try $0.runPrograms($1) }
-            cleared.connections += programs.connections
-            cleared.isAnything = cleared.isAnything || programs.isAnything
+        for sought in Sought.allCases {
+            guard try await isAnyLeft(sought, turn) else { continue }
+            try await cleared.add(clear(turn, sought.job) { try sought.clear(&$0, $1) })
         }
         // A read need not wait for the files: what it reads is in the tables.
         farEnds.withLock { $0.cleared(turn) }
@@ -64,38 +64,81 @@ public extension FlowStore {
 }
 
 extension FlowStore {
-    /// What one transaction cleared.
+    /// What some transactions cleared.
     struct Cleared {
         var connections = 0
 
-        /// Whether it changed anything: a connection, or a contact or a roll-up whose connections are gone.
+        /// Whether they changed anything: a connection, or a contact or a roll-up whose connections are gone.
         var isAnything = false
+
+        mutating func add(_ other: Cleared) {
+            connections += other.connections
+            isAnything = isAnything || other.isAnything
+        }
+    }
+
+    /// What a list has cleared that is stored for others than the apps and programs it holds. Each is looked for while
+    /// the writer is free, and cleared in a transaction of its own: no actor has some of both.
+    private enum Sought: CaseIterable {
+        /// Connections of a listed browser's programs, for macOS or an app.
+        case programs
+        /// What is stored of where agents' sessions connected that are a browser's or may be one's.
+        case sessions
+
+        var job: StaticString {
+            switch self {
+            case .programs: "clear browsers' programs"
+            case .sessions: "clear browsers' sessions"
+            }
+        }
+
+        func isAnyLeft(by browsers: BrowserList, in connection: Database) throws -> Bool {
+            switch self {
+            case .programs: try !FlowBrowserPrograms.processes(of: browsers, in: connection).isEmpty
+            case .sessions: try FlowBrowserSessions.areAnyLeft(of: browsers, in: connection)
+            }
+        }
+
+        func clear(_ scrub: inout FlowScrub, _ browsers: BrowserList) throws -> Int {
+            switch self {
+            case .programs: try scrub.runPrograms(browsers)
+            case .sessions: try scrub.runSessions(browsers)
+            }
+        }
     }
 
     /// Looks for connections of a listed browser's programs that still have their far ends, whoever they are stored
-    /// for, and clears them. Where it finds none, nothing is written and `nil` is returned. Where it finds some, no far
-    /// end is read any more until one transaction has looked again and cleared all there is.
+    /// for, and for sessions that say where they connected and may not, and clears both. Where it finds none, nothing
+    /// is written and `nil` is returned. Where it finds some, no far end is read any more until each kind that was
+    /// found is looked for again and cleared, in one transaction of those the caller has left.
     ///
     /// While the list that was named last is still to be cleared by, it does nothing: that clears these too.
-    func clearPrograms() async throws(FlowSinkError) -> Cleared? {
+    func clearPrograms(within transactions: inout Int) async throws(FlowSinkError) -> Cleared? {
         guard farEnds.withLock({ !$0.isListOwed }) else { return nil }
-        guard try await hasPrograms() else {
+        var cleared = Cleared()
+        var turn: FarEndGate.Turn?
+        for sought in Sought.allCases {
+            guard try await isAnyLeft(sought, turn) else { continue }
+            let closed = turn ?? farEnds.withLock { $0.close(for: .programs) }
+            turn = closed
+            try await cleared.add(clear(closed, sought.job) { try sought.clear(&$0, $1) })
+            transactions -= 1
+        }
+        guard let turn else {
             farEnds.withLock { $0.foundNoPrograms() }
             return nil
         }
-        let turn = farEnds.withLock { $0.close(for: .programs) }
-        let cleared = try await clear(turn, "clear browsers' programs") { try $0.runPrograms($1) }
         farEnds.withLock { $0.cleared(turn) }
         return cleared
     }
 
-    /// Whether there are such connections. The search is made while the writer is free. When it fails inside a clearing
-    /// by the list, for a closing of the gate, the gate says so, and the log gives up what the first part cleared.
-    private func hasPrograms(_ turn: FarEndGate.Turn? = nil) async throws(FlowSinkError) -> Bool {
+    /// Whether there is any of what is sought. The search is made while the writer is free. When it fails after the
+    /// gate was closed, the gate says so, and the log gives up what was cleared before it.
+    private func isAnyLeft(_ sought: Sought, _ turn: FarEndGate.Turn?) async throws(FlowSinkError) -> Bool {
         guard let browsers = memory.withLock({ $0.browsers }) else { return false }
         do {
-            return try await look("look for browsers' programs") { connection in
-                try !FlowBrowserPrograms.processes(of: browsers, in: connection).isEmpty
+            return try await look("look for what a browser left") { connection in
+                try sought.isAnyLeft(by: browsers, in: connection)
             }
         } catch {
             if let turn {
