@@ -245,8 +245,9 @@ def replaced(text, edit):
 
 def the_script(edit=None):
     """The script, with the digest of the made-up archive for XcodeGen's, the stand-ins' folder for the one of macOS's
-    tools, and one more change when there is one."""
+    tools, the Python that runs this test for the one its first line names, and one more change when there is one."""
     text = read(os.path.join(HERE, "make-release"))
+    text = replaced(text, ("#!/usr/bin/python3 -I\n# SPDX", "#!{} -I\n# SPDX".format(sys.executable)))
     digest = re.search(r'^XCODEGEN_SHA256 = "([0-9a-f]{64})"$', text, re.MULTILINE).group(1)
     text = replaced(text, (digest, hashlib.sha256(ZIP).hexdigest()))
     text = replaced(text, ('SYSTEM = "/usr/bin/"', "SYSTEM = {!r}".format(Sandbox.tools + "/")))
@@ -411,10 +412,12 @@ class Sandbox:
             "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t26.4.1\nBuildVersion:\t\t25E253",
             "resolved": self.pinned, "artifacts": {}, "products": APP, **self.plan, **plan}))
         env = {"PATH": self.planted + ":/usr/bin:/bin", "HOME": self.home, "USER": "made-up", "TMPDIR": self.folder,
-               # None of these may reach a tool.
+               # None of these may reach a tool, and nor may any other name that ALLOWED does not hold. SDKROOT and
+               # TOOLCHAINS are left out on purpose. The git and the python3 in /usr/bin are stand-ins of Apple's that look
+               # for the real ones with those two, and one that finds none asks macOS to install the developer tools. A
+               # test must never ask that of anybody's Mac.
                "XCODE_XCCONFIG_FILE": os.path.join(self.home, "settings.xcconfig"), "GIT_DIR": "/nowhere",
-               "SIGHT_UPDATES": "YES", "OTHER_LDFLAGS": "-evil", "TOOLCHAINS": "com.example.made-up", "SDKROOT": "/nowhere",
-               "CPATH": "/nowhere", "LIBRARY_PATH": "/nowhere",
+               "SIGHT_UPDATES": "YES", "OTHER_LDFLAGS": "-evil", "CPATH": "/nowhere", "LIBRARY_PATH": "/nowhere",
                "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.bare", "GIT_CONFIG_VALUE_0": "true",
                "XDG_CONFIG_HOME": self.home + "/.config", "SWIFTPM_MIRROR_CONFIG": "/nowhere", "PYTHONPATH": "/nowhere"}
         if "DEVELOPER_DIR" in os.environ:
@@ -1270,6 +1273,9 @@ def as_root():
 
 
 def main():
+    # A shell starts a command in the background with an interrupt ignored. The scripts under test would inherit that, and
+    # make-release leaves a signal ignored that it was started to ignore.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     cases = [*script_cases(), *good_cases(), *source_cases(), *tool_cases(), *build_cases()]
     work = [(case.name, case.problems) for case in cases]
     work += [("as root", as_root), ("a tool that never comes back", limit_problems),
