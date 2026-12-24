@@ -145,9 +145,6 @@ echo "$name test process $tests" >>"$STUB_PROCESSES"
 wait "$tests"
 """
 
-# Half a second, in minutes, for packages that never end.
-SHORT_LIMIT = {"A": 0.01, "B": 0.01, "D": 0.01, "Hangs": 0.01}
-
 failures = []
 
 
@@ -583,6 +580,13 @@ def driven(command, values, marks=None):
     return [command[0], "-c", DRIVER, command[1], json.dumps(values), json.dumps(marks or {})] + command[2:]
 
 
+def given_up(command, marks, values=None):
+    """The command of a sandbox with packages that never end, run through DRIVER: each that has a mark is given up on
+    after half a second. Every other one has the script's own limit, since how long a stand-in takes says how busy this
+    Mac is."""
+    return driven(command, dict(values or {}, LIMIT_MINUTES={name: 0.01 for name in marks}), marks)
+
+
 def held_numbers(out):
     """The processes the script held when it ended runs, as DRIVER says them."""
     return {int(number) for line in out.splitlines() if line.startswith("held: ") for number in line.split()[1:]}
@@ -636,8 +640,7 @@ def case_timer():
         with tempfile.TemporaryDirectory() as folder:
             box = Sandbox(folder)
             command, env = box.command([box.package("A", test=test)], path=path)
-            command = driven(command, {"LIMIT_MINUTES": SHORT_LIMIT}, box.marks(A="test")) if test == "hang" \
-                else driven(command, {})
+            command = given_up(command, box.marks(A="test")) if test == "hang" else driven(command, {})
             result = subprocess.run(command, cwd=box.folder, env=env, capture_output=True, timeout=120)
             out = result.stdout.decode(errors="replace")
             expect("after a run {}, its timer is off".format(name),
@@ -1080,11 +1083,12 @@ def without_times(out, name):
 def case_given_up():
     with tempfile.TemporaryDirectory() as folder:
         box = Sandbox(folder)
-        folders = [box.package("A"), box.package("B", test="hang", noise=3), box.package("D", build="hang"),
+        # A takes longer than those that never end are given, as each of the others may on a busy Mac.
+        folders = [box.package("A", pause=1), box.package("B", test="hang", noise=3), box.package("D", build="hang"),
                    box.package("C", pause=0.1)]
         command, env = box.command(folders, ["--jobs", "2"])
-        result = subprocess.run(driven(command, {"LIMIT_MINUTES": SHORT_LIMIT}, box.marks(B="test", D="build")),
-                                cwd=box.folder, env=env, capture_output=True, timeout=120)
+        result = subprocess.run(given_up(command, box.marks(B="test", D="build")), cwd=box.folder, env=env,
+                                capture_output=True, timeout=120)
         out, err = result.stdout.decode(errors="replace"), result.stderr.decode(errors="replace")
         lines = out.splitlines()
         started = {**{"B " + kind: number for kind, number in box.processes("B", "test").items()},
@@ -1119,7 +1123,8 @@ def case_given_up():
 
         with tempfile.TemporaryDirectory() as other:
             alone = Sandbox(other)
-            code, passing, err = alone.run([alone.package("A"), alone.package("C", pause=0.1)], ["--jobs", "2"])
+            code, passing, err = alone.run([alone.package("A", pause=1), alone.package("C", pause=0.1)],
+                                           ["--jobs", "2"])
         expect("what is printed for the other packages is what a run without these two prints", code == 0 and
                all(without_times(out, name) == without_times(passing, name) != [] for name in "AC"), out + passing)
 
@@ -1129,8 +1134,7 @@ def case_given_up_unasked():
         with tempfile.TemporaryDirectory() as folder:
             box = Sandbox(folder)
             command, env = box.command([box.package("A"), box.package("B", test="hang", stubborn=stubborn)])
-            code, out, err = run_to_end(driven(command, dict(values, LIMIT_MINUTES=SHORT_LIMIT), box.marks(B="test")),
-                                        box, env)
+            code, out, err = run_to_end(given_up(command, box.marks(B="test"), values), box, env)
             started = box.processes("B", "test")
             expect("a package is given up on, and the run ends," + name, code == 1 and
                    "B: gave up after 0.01 minutes on its tests, and ended 1 process of this package's run." in out,
@@ -1153,8 +1157,7 @@ def case_each_looked_at():
         box = Sandbox(folder)
         command, env = box.command([box.package("A", build="after", other="B"), box.package("B", test="hang")],
                                    ["--jobs", "2"])
-        code, out, err = run_to_end(driven(command, {"LIMIT_MINUTES": {"B": SHORT_LIMIT["B"]}}, box.marks(B="test")),
-                                    box, env)
+        code, out, err = run_to_end(given_up(command, box.marks(B="test")), box, env)
         expect("a package is given up on while one that started before it is under way", code == 1 and
                "A: ✔ Test run" in out and "B: gave up" in out, "exit {}: {}{}".format(code, out, err))
         end_left(box.processes("B", "test").values())
@@ -1284,9 +1287,8 @@ def case_real_package():
                                               "Tests/HangsTests/HangsTests.swift")]
         with open(listed, "w", encoding="utf-8") as handle:
             json.dump({"repository": files, "files": {"Hangs": files}, "left_out": []}, handle)
-        command = driven([sys.executable, SCRIPT, "--files", listed, "--log-dir", "logs", "--scratch-dir", "lanes",
-                          "Hangs"],
-                         {"LIMIT_MINUTES": SHORT_LIMIT}, {"Hangs": [mark, ["process", "child", "end"]]})
+        command = given_up([sys.executable, SCRIPT, "--files", listed, "--log-dir", "logs", "--scratch-dir", "lanes",
+                            "Hangs"], {"Hangs": [mark, ["process", "child", "end"]]})
         result = subprocess.run(command, cwd=folder, capture_output=True, timeout=1200)
         out = result.stdout.decode(errors="replace")
         written = []
