@@ -62,16 +62,22 @@ struct SessionMarkTests {
         #expect(try Self.marks([calm]).isEmpty)
     }
 
-    /// The mark and Activity's line of the same connections are one sentence.
-    @Test func `a mark says what the timeline's line says`() throws {
-        let records = try [Self.new("Sentry", at: 100), Self.held(.waiting, at: 2000)]
+    /// The mark and Activity's line of the same connections are one sentence, by the verb of the same day. On a day of
+    /// looks nothing is new, and a hold reads as it does there.
+    @Test(arguments: [DayKnowledge.everything, .looks])
+    func `a mark says what the timeline's line says`(knowledge: DayKnowledge) throws {
+        let held = try Self.held(.waiting, at: 2000)
+        let records = try knowledge == .looks ? [held] : [Self.new("Sentry", at: 100), held]
         let watermark = Marks.watermark(at: 3000)
         let inputs = try records.map { try $0.input } + [.watermark(watermark)]
         let lines = ConnectionTimeline.lines(
-            of: BurstGrouper.group(inputs), at: watermark, depth: .glance, context: Sessions.context
+            of: BurstGrouper.group(inputs), at: watermark, depth: .glance, context: Sessions.context,
+            verb: knowledge == .looks ? .connected : .talking
         )
-        #expect(try Self.words(Self.marks(records)) == lines.reversed().map(\.sentence.text))
-        #expect(try Self.marks(records).map(\.time) == lines.reversed().map(\.time))
+        let marks = try Self.marks(records, knowing: knowledge)
+        #expect(Self.words(marks) == lines.reversed().map(\.sentence.text))
+        #expect(marks.map(\.time) == lines.reversed().map(\.time) && marks.count == records.count)
+        #expect(knowledge.verb == (knowledge == .looks ? .connected : .talking))
     }
 
     /// The person may have answered since, so nothing on such a page asks them to.

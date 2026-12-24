@@ -29,6 +29,11 @@ public struct DayKnowledge: Sendable, Hashable {
         !names && !amounts && !decisions
     }
 
+    /// The verb the day's connections are told with, as Activity's lines have it (`TimelineCoverage.verb`).
+    var verb: ConnectionVerb {
+        amounts ? .talking : .connected
+    }
+
     /// Makes what a day can know.
     public init(names: Bool, amounts: Bool, decisions: Bool) {
         self.names = names

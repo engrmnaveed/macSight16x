@@ -54,7 +54,7 @@ public struct SessionMark: Sendable, Hashable {
                 return SessionMark(
                     notice: notice,
                     time: ConnectionTimeline.time(of: burst, form),
-                    sentence: ConnectionWording(burst: burst, context: context)
+                    sentence: ConnectionWording(burst: burst, context: context, verb: knowledge.verb)
                         .sentence(isLastRead ? form.asLastRead : form, depth: .glance)
                 )
             }

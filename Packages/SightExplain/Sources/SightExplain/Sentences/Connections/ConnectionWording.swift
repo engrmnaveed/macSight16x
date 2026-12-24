@@ -10,8 +10,9 @@ import SightPolicy
 /// (`NeutralKey`, `NeutralRowKey`), at every depth and in every state: never with a verb that says who reached whom
 /// (the lead's ruling R3 on M2-10).
 ///
-/// A flowing line's sentence at 1× and 16× takes the day's verb (`ConnectionVerb`), the guide's "talking to" unless it
-/// is told otherwise; no source of a day that takes "connected to" holds or stops anything.
+/// A flowing line's sentence at 1× and 16× takes the day's verb (`ConnectionVerb`). Whoever makes one says which: with
+/// a verb assumed, a new line on a day of looks would say "talking to" and nothing would tell. No source of a day that
+/// takes "connected to" holds or stops anything.
 struct ConnectionWording {
     let burst: Burst
     let context: SentenceContext
@@ -24,7 +25,7 @@ struct ConnectionWording {
     /// The one tool, when its name may stand in brackets or beside "through" as it is (`fitsSlot(_:)`), read once.
     let slotTool: ObservedString?
 
-    init(burst: Burst, context: SentenceContext, verb: ConnectionVerb = .talking, places: String? = nil) {
+    init(burst: Burst, context: SentenceContext, verb: ConnectionVerb, places: String? = nil) {
         self.burst = burst
         self.context = context
         self.verb = verb
