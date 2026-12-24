@@ -12,8 +12,9 @@ struct FlowMemory {
     /// How old the contact history is.
     var history = ContactHistory()
 
-    /// How many connections were stored without where they went, or had it cleared, because the row of their session
-    /// does not cover the program their answer named (`FlowStore.farEndsLeftOut`).
+    /// How many connections were stored without where they went, or had it cleared, by the row of their session though
+    /// their own answer let it be kept: the row does not cover the program the answer named, or it says of that program
+    /// that it is or may be a browser's, which the answer's provider could not read (`FlowStore.farEndsLeftOut`).
     var farEndsLeftOut = 0
 
     /// Refuses any write before the browsers are known.
