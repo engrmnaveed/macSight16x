@@ -114,6 +114,15 @@ struct DecisionPersonsWordTests {
             answer: Case.Answer(verdict: .note, reason: .rule), isWord: false
         ),
         One(
+            testDescription: "a rule, above which a grant answers a Hold rule that only may fit",
+            policy: Case.policy(
+                rules: [Case.rule(Case.host("noted.example"), .hold), Case.rule(.anywhere, .note, id: 2)],
+                grants: [KeptStopGrantTests.grant(KeptStopGrantTests.address, for: Fixture.grantSession)]
+            ),
+            destination: KeptStopClaimTests.claiming(),
+            answer: Case.Answer(verdict: .note, reason: .rule), isWord: false
+        ),
+        One(
             testDescription: "an entry of macOS's, for a flow that is macOS's on weak ground",
             policy: Case.policy(scopes: [system]), actor: .system(strength: .incomplete),
             answer: Case.Answer(verdict: .pass, reason: .inScope), isWord: false

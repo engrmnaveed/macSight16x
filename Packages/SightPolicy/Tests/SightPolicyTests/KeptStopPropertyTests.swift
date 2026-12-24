@@ -109,40 +109,40 @@ struct KeptStopPropertyTests {
     /// live grant gives the reason before a scope is asked, and is their word on its own destination only. And where
     /// one rule notes the flow and another a session around it, the outer one is named. Each is asked of the evaluator
     /// again, without what hides it: the grants, or all but the rule that let the flow through once it claimed
-    /// something.
+    /// something. That rule counts only where it did so without the help of a grant.
+    ///
+    /// **What it excuses.** Any word that covers the flow, also an older one and an entry of the registry's default
+    /// scope, as the evaluator does. A table has one policy, so nothing here can tell whether a word is later than the
+    /// answer. Where that comes to count (`docs/decisions.md` #159), this exception has to change with the rule.
+    ///
+    /// **What it leaves to others.** The last question asks no scope, and asks in Guard, since Lockdown stops whatever
+    /// has no scope. So it does not see a session around the flow that its scope holds to more. That such a session
+    /// takes the word away is for the comparison with the plain reading to hold (`DecisionPropertyTests`).
     static func isCovered(_ silent: Asked, as claiming: Asked, _ drawn: RandomDecision) throws -> Bool {
-        if try DecisionLooseningTests.decide(evaluator(drawn), silent).outweighsKeepStopped {
+        let now = EvaluationMoment(time: silent.moment.time)
+        let (asked, claimed) = (Self.asked(silent, at: now), Self.asked(claiming, at: now))
+        let (whole, withoutGrants) = try (evaluator(drawn), evaluator(drawn) { $0.grants = [] })
+        if DecisionLooseningTests.decide(whole, silent).outweighsKeepStopped
+            || DecisionLooseningTests.decide(withoutGrants, asked).outweighsKeepStopped
+        {
             return true
         }
-        var asked = silent
-        asked.moment = EvaluationMoment(time: silent.moment.time)
-        let withoutGrants = try evaluator(drawn) { $0.grants = [] }
-        if DecisionLooseningTests.decide(withoutGrants, asked).outweighsKeepStopped {
-            return true
-        }
-        guard let rules = try rulesBehind(claiming, drawn) else { return false }
+        let after = DecisionLooseningTests.decide(whole, claiming)
+        guard after.reason == .rule, after.isConfirmed,
+              DecisionLooseningTests.decide(withoutGrants, claimed).outweighsKeepStopped
+        else { return false }
         let ofTheRule = try evaluator(drawn) { policy in
+            policy.mode = .guard
             policy.grants = []
             policy.scopes = []
-            policy.rules.removeAll { !rules.contains($0.id) }
+            policy.rules.removeAll { $0.id != after.rule }
         }
         return DecisionLooseningTests.decide(ofTheRule, asked).outweighsKeepStopped
     }
 
-    /// The rule that surely answers a flow, or `nil` if none does. A rule that only may fit can be the one the decision
-    /// names, so each such rule is left out and the evaluator asked again. Those come first in what this gives: one of
-    /// them may hold a session around the flow to more, and that must go on counting.
-    static func rulesBehind(_ asked: Asked, _ drawn: RandomDecision) throws -> [RuleID]? {
-        var doubtful: [RuleID] = []
-        while true {
-            let evaluator = try evaluator(drawn) { policy in
-                policy.rules.removeAll { doubtful.contains($0.id) }
-            }
-            let decision = DecisionLooseningTests.decide(evaluator, asked)
-            guard decision.reason == .rule, let rule = decision.rule else { return nil }
-            guard !decision.isConfirmed else { return doubtful + [rule] }
-            doubtful.append(rule)
-        }
+    /// The same flow, asked about at another moment.
+    private static func asked(_ asked: Asked, at moment: EvaluationMoment) -> Asked {
+        Asked(flow: asked.flow, facts: asked.facts, moment: moment)
     }
 
     /// What becomes of a flow on a bench, by the evaluator of the bench.
@@ -209,7 +209,8 @@ struct KeptStopPropertyTests {
     }
 
     /// The address is where a flow goes, and the name is what the program asked for. Only a sure word of the person's,
-    /// on that name or on the address itself, lets it through.
+    /// on that name or on the address itself, lets it through. What a live grant lets through is left out, since the
+    /// grant may be for the name.
     @Test func `a flow to an address the person kept stopped is stopped by whatever name it goes there`() throws {
         var met: [String: Int] = [:]
         try Self.eachFlow(150) { drawn, evaluator, asked in
@@ -227,7 +228,7 @@ struct KeptStopPropertyTests {
                 let retry = drawn.random.chance(2) ? named : Self.claiming(named, &drawn)
                 let (fate, decision) = Self.fate(retry, &bench)
                 met["\(fate)", default: 0] += decision.verdict.isStricter(than: .note) ? 0 : 1
-                guard fate != .isStopped, decision.reason != .grant else { continue }
+                guard fate != .isStopped, !decision.isByGrant else { continue }
                 #expect(
                     try [named, bare].contains { try Self.isCovered($0, as: retry, drawn) },
                     "seed \(drawn.seed): \(decision.summary): \(retry.flow)"

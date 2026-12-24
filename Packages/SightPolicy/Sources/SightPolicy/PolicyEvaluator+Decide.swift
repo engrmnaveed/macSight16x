@@ -97,6 +97,10 @@ extension PolicyEvaluator {
         /// Whether another scope the member may be under gives the same verdict for a reason of its own.
         var isOneOfSeveral = false
 
+        /// Whether a live grant answered a Hold rule that only may fit, on the way to this. Without the grant the flow
+        /// would be held, so the person's word beneath is not what lets it through (`Decision.isByGrant`).
+        var isHoldGranted = false
+
         /// The verdict that lets the flow through by the person's own word, surely given for it: a rule that decides,
         /// an entry in May reach under every scope the member may be held to, or Watch. A floor above it, which may
         /// give the finding, neither makes it so nor takes it away. `nil` where nothing of theirs surely does.
@@ -162,7 +166,10 @@ extension PolicyEvaluator {
                 outer = Decision.Outer(root: session.root, reason: found.finding.reason)
             }
         }
-        return Decision(strictest, outer: outer, isPersonsWord: outer == nil && personsWord != nil)
+        let isPersonsWord = outer == nil && personsWord != nil
+        return Decision(
+            strictest, outer: outer, isPersonsWord: isPersonsWord, isHoldGranted: answer.isHoldGranted
+        )
     }
 
     /// Steps 1 to 7 for one member. A rule means the same in every mode; Watch then keeps only what stops (decision

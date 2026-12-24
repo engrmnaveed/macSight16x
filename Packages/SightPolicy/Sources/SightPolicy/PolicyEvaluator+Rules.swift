@@ -169,14 +169,15 @@ extension PolicyEvaluator {
         if let note = matches.noteFloor {
             floors.keep(finding(note))
         }
-        if grant == nil, let hold = matches.holdFloor {
-            floors.keep(finding(hold))
+        if let hold = matches.holdFloor {
+            floors.keep(hold: finding(hold), isGranted: grant != nil)
         }
         guard let found = matches.deciding.map(finding) else { return nil }
         let answer = found.verdict == .hold ? grant?.finding ?? found : found
         return Outcome(
             finding: floors.settle(answer),
             isSessionsOwn: namesSession || grant?.isSessionsOwn == true,
+            isHoldGranted: floors.isHoldGranted,
             personsWord: answer.personsWord
         )
     }

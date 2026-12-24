@@ -53,17 +53,23 @@ public struct Decision: Sendable, Codable, Hashable {
 
     /// Whether the flow goes through whatever the person kept stopped before (policy-engine §6): their own rule or
     /// scope entry certainly covers it, whichever scope it may be held to, and no session around its own is held to
-    /// more; or Watch lets everything through.
+    /// more; or Watch lets everything through. Not so where a grant had to answer a Hold rule first (`isByGrant`).
     ///
     /// `reason` and `isConfirmed` do not tell this, since a rule that only may fit can give the reason of a flow that
     /// something else lets through. False for every flow that does not go through.
     public let outweighsKeepStopped: Bool
 
+    /// Whether a live grant is what lets the flow through: it gives the reason, or it answered a Hold rule that only
+    /// may fit, and a wider rule of the person's gives the reason beneath. Such a grant may be for another destination
+    /// than the one they kept stopped, and what makes the Hold rule doubtful may be what the program says.
+    let isByGrant: Bool
+
     /// What Guard would have done, in Watch only.
     public private(set) var inGuard: InGuard?
 
-    /// Makes the decision a finding gives. `isPersonsWord` says whether the person's own word lets the flow through.
-    init(_ finding: Finding, outer: Outer? = nil, isPersonsWord: Bool = false) {
+    /// Makes the decision a finding gives. `isPersonsWord` says whether the person's own word lets the flow through,
+    /// and `isHoldGranted` whether it does so only once a live grant answered a Hold rule that only may fit.
+    init(_ finding: Finding, outer: Outer? = nil, isPersonsWord: Bool = false, isHoldGranted: Bool = false) {
         verdict = finding.verdict
         reason = outer == nil ? finding.reason : .outerSession
         isConfirmed = finding.isConfirmed
@@ -72,7 +78,9 @@ public struct Decision: Sendable, Codable, Hashable {
         scope = finding.scope
         onNew = finding.onNew
         self.outer = outer
-        outweighsKeepStopped = isPersonsWord && !finding.verdict.isStricter(than: .note)
+        let isLetThrough = isPersonsWord && !finding.verdict.isStricter(than: .note)
+        outweighsKeepStopped = isLetThrough && !isHoldGranted
+        isByGrant = reason == .grant || isLetThrough && isHoldGranted
     }
 
     /// This decision, made in Watch, with what Guard would have done.

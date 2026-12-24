@@ -10,6 +10,9 @@ struct FloorRule {
     /// The strictest floor met so far, the first of equals.
     private var floor: Finding?
 
+    /// Whether a live grant answered a Hold that would have been a floor.
+    private(set) var isHoldGranted = false
+
     /// Takes a match. One that decides gives the answer, never below a floor met before it; one that is a floor is
     /// kept, and gives nothing.
     mutating func meet(_ finding: Finding, as use: MatchUse) -> Finding? {
@@ -26,6 +29,15 @@ struct FloorRule {
     mutating func keep(_ finding: Finding) {
         if floor.map({ finding.verdict.isStricter(than: $0.verdict) }) ?? true {
             floor = finding
+        }
+    }
+
+    /// Takes a Hold rule's match that is a floor. A live grant answers it, so it holds nothing then, and that is noted.
+    mutating func keep(hold finding: Finding, isGranted: Bool) {
+        if isGranted {
+            isHoldGranted = true
+        } else {
+            keep(finding)
         }
     }
 
