@@ -412,6 +412,7 @@ def main():
     case("another build of macOS", macos, SETTINGS, put(SETTINGS, settings("26A434")))
     says = ("is not equal byte for byte. Not compared:", "in the names of seven pictures", "at most 413 characters",
             "one byte, which has one of two values and of which Apple's assetutil reports nothing",
+            "as far as we can tell, whether",
             "to its rendered pictures or to its layered forms, which are both there and both compared",
             "the order in which the appearances' names were written",
             "Everything assetutil lists of the two without those parts is equal, and so is every other byte.")

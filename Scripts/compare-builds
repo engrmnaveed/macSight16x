@@ -129,8 +129,8 @@ ICON_ENTRY = re.compile(rb"(\0\0\0\0\x03\0\x01\0\x55\0\x02\0)[\xdc\xf5](\0\x11\0
 NOT_COMPARED_OF_ICON = """\
     The icon's compiled catalog is not equal byte for byte. Not compared:
     - in the names of seven pictures, a part that Apple's compiler makes anew each time: at most 413 characters;
-    - one byte, which has one of two values and of which Apple's assetutil reports nothing: whether the icon's name leads
-      to its rendered pictures or to its layered forms, which are both there and both compared;
+    - one byte, which has one of two values and of which Apple's assetutil reports nothing: as far as we can tell, whether
+      the icon's name leads to its rendered pictures or to its layered forms, which are both there and both compared;
     - the order in which the appearances' names were written.
     Everything assetutil lists of the two without those parts is equal, and so is every other byte."""
 NOTE = ("# Not compared in the icon's catalog: in the names of seven pictures a part that Apple's compiler makes anew each "
