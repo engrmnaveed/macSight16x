@@ -64,7 +64,7 @@ extension PipelineRig {
         let sleepers = clock.sleepers
         guard sleepers.count == (provider.isEnded ? 2 : 1) else { return nil }
         let isProviderRead = provider.isRead
-        let isFeedRead = sessions.isRead
+        let isFeedRead = await isFeedRead()
         let isAskHeld = sessions.isAsked
         let isStepHeld = await sink.isHolding
         // Read last, and at once: what the pipeline still does shows here until it is done.

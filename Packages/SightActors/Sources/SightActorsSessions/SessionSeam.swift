@@ -303,6 +303,12 @@ extension SessionSeam {
         return known ? .notYetResolved : .notYetSeen
     }
 
+    /// The latest records of a process and of those above it, as the engine's table holds them
+    /// (`ProcessTable.records(along:)`). Whether the process has an answer is `attribution(of:)`'s to say.
+    func records(along process: ProcessKey) -> [ObservedProcess] {
+        engine.table.records(along: process)
+    }
+
     /// Whether a process event reports this process.
     private static func reports(_ event: ProcessEvent, _ process: ProcessKey) -> Bool {
         switch event {

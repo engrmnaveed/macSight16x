@@ -11,18 +11,8 @@ extension FlowAnswer {
     /// What the pipeline would be told of a process, read as it reads it: the seam's answer, the records it rests on,
     /// and nothing in between.
     init(of process: ProcessKey, from seam: SessionSeam<ToldRecognizer>) {
-        var records: [ObservedProcess] = []
-        var next: ProcessKey? = process
-        while let key = next, records.count < 32, let record = seam.engine.table.process(key) {
-            records.append(record)
-            next = if case let .known(parent) = record.parent {
-                parent
-            } else {
-                nil
-            }
-        }
         let answer = seam.attribution(of: process)
-        self.init(answer, records, answer, of: process)
+        self.init(answer, seam.records(along: process), answer, of: process)
     }
 }
 
