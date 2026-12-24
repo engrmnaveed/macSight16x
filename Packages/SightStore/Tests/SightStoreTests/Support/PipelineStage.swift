@@ -2,7 +2,7 @@
 
 import Foundation
 import SightActorsCore
-import SightActorsSessions
+@testable import SightActorsSessions
 import SightCore
 @testable import SightFlows
 import SightNet
@@ -39,9 +39,10 @@ struct PipelineStage {
         }
     }
 
-    /// A seam that knows some programs and no session.
+    /// A seam that knows some programs and no session, or what a real engine says.
     private final class Sessions: SessionSource, FlowProcessSource {
         let programs = Mutex<[ProcessKey: PipelineProgram]>([:])
+        let engine = Mutex<SessionSeam<ToldRecognizer>?>(nil)
         private let feed = Mutex<ReadStream<SessionEvent>?>(nil)
 
         /// Whether every event of the feed was taken.
@@ -69,7 +70,10 @@ struct PipelineStage {
         }
 
         private func answer(for process: ProcessKey) -> FlowAnswer {
-            programs.withLock { $0[process] }?.answer(at: 0) ?? .notYet
+            if let seam = engine.withLock(\.self) {
+                return FlowAnswer(of: process, from: seam)
+            }
+            return programs.withLock { $0[process] }?.answer(at: 0) ?? .notYet
         }
     }
 
@@ -84,7 +88,12 @@ struct PipelineStage {
     /// The store, when it is one whose writes the test can hold.
     private let held: HeldStore?
 
-    init(over store: any FlowSink, in flows: FlowsDatabase, limits: FlowLimits = FlowLimits()) {
+    init(
+        over store: any FlowSink,
+        in flows: FlowsDatabase,
+        browsers: BrowserList = PipelineProgram.browsers,
+        limits: FlowLimits = FlowLimits()
+    ) {
         self.flows = flows
         watched = WatchedStore(store)
         held = store as? HeldStore
@@ -110,7 +119,7 @@ struct PipelineStage {
                 sources: [.contentFilter],
                 sessions: .sampling,
                 personUserID: 501,
-                browsers: PipelineProgram.browsers,
+                browsers: browsers,
                 agents: .none,
                 limits: limits,
                 at: flowClock.moment
@@ -126,6 +135,11 @@ struct PipelineStage {
     /// The seam's answers for a program are those it gives at second 0 from now on.
     func set(_ program: PipelineProgram) {
         sessions.programs.withLock { $0[program.key] = program }
+    }
+
+    /// The answers are those of a real session engine from now on.
+    func set(_ engine: SessionSeam<ToldRecognizer>) {
+        sessions.engine.withLock { $0 = engine }
     }
 
     func send(_ event: ConnectionEvent) {
