@@ -67,7 +67,7 @@ settings:
   base:
     SIGHT_PRODUCT_NAME: "Made Up"
     MARKETING_VERSION: "{version}"
-    CURRENT_PROJECT_VERSION: "{number}"
+    CURRENT_PROJECT_VERSION: "{number}"  # raised by hand
 {updates}"""
 # How the updates' own piece of work has them: a switch that is empty in the file, and a place for each value that only
 # the switch opens (docs/engineering/updates.md §3).
@@ -867,6 +867,8 @@ def source_cases():
         case("no address and no key for the updates yet", empty, files={"project.yml": spec(address="", key="")}),
         case("no address for the updates", empty, files={"project.yml": spec(address="")}),
         case("no key for the updates", empty, files={"project.yml": spec(key="")}),
+        case("no key for the updates, and a comment that says so", empty, files={
+            "project.yml": spec(key="").replace('KEY_YES: ""', 'KEY_YES: "" # not yet')}),
         case("an address without HTTPS", slip, files={"project.yml": spec(address=UPDATES.replace("https", "http"))}),
         case("a key of 31 bytes", slip, files={"project.yml": spec(key=KEY[4:])}),
         case("a key that is not in base64", slip, files={"project.yml": spec(key="made up")}),
@@ -1085,6 +1087,8 @@ def broken(cases):
         ("a slip in the updates let through", ("    if not (sound and ", "    if not (True or "), "a key of 31 bytes"),
         ("an address without HTTPS let through", ('r"https://[a-z0-9.-]+/', 'r"https?://[a-z0-9.-]+/'),
          "an address without HTTPS"),
+        ("a comment after a setting read as a part of it", (r'"""[ \t]*(?:"([^"\\]*)"|', r'"""[ \t]*(?:'),
+         "no key for the updates, and a comment that says so"),
         ("a setting followed once only", ("for _ in range(20):", "for _ in range(1):"), good),
         ("the comment before the app's settings not reckoned with", (", fmt=plistlib.FMT_XML", ""), good),
         ("the updates not switched on", (",\n         *switches],", "],"), good),

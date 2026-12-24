@@ -146,6 +146,8 @@ TAG = re.compile(r"v(" + VERSION.pattern + r")(?:-rc\.([1-9][0-9]{0,3}))?")
 BUILD_NUMBER = re.compile(r"[1-9][0-9]{0,8}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 PRODUCT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ]{0,39}")
+# What follows a setting's name in project.yml: in double quotes, in single ones or in none, and then perhaps a comment.
+VALUE = re.compile(r"""[ \t]*(?:"([^"\\]*)"|'([^']*)'|([^\s"'#][^#]*?))?(?:[ \t]+#.*)?[ \t]*""")
 # Built code that a package's manifest names: the name, the address of its archive and the archive's SHA-256.
 BUILT_CODE = re.compile(r'\.binaryTarget\(\s*name: "([A-Za-z0-9]+)",\s*url: "(https://[^"\s\\]+)",\s*'
                         r'checksum: "([0-9a-f]{64})",?\s*\)')
@@ -381,12 +383,11 @@ class Checkout:
 
 
 def setting(spec, name):
-    """The value of a build setting that project.yml sets exactly once, or None."""
-    found = re.findall(r"^[ \t]+" + re.escape(name) + r":[ \t]*(.*?)[ \t]*$", spec or "", re.MULTILINE)
-    if len(found) != 1:
-        return None
-    value = found[0]
-    return value[1:-1] if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'" else value
+    """The value of a build setting that project.yml sets exactly once, in quotes or without, with a comment after it or
+    none. None when it is not there, or there twice, or written in a way this does not know."""
+    found = re.findall(r"^[ \t]+" + re.escape(name) + r":(.*)$", spec or "", re.MULTILINE)
+    value = VALUE.fullmatch(found[0]) if len(found) == 1 else None
+    return next((text for text in value.groups() if text is not None), "") if value else None
 
 
 def shaped(value, shape):
