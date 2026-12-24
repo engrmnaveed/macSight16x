@@ -8,9 +8,9 @@ import SightPolicy
 ///
 /// What the app can be told is little, and nothing here says more:
 /// - That the displays sleep, or that another person's session is on them (`MeterVisibility`).
-/// - Whether **any** part of the window can be seen (`NSWindow.occlusionState`). A window of another program's over the
-///   whole of it is known by that, a moment after it came. One over a part of it, were it everything but one button,
-///   is not known at all.
+/// - Whether **any** part of the window can be seen (`NSWindow.occlusionState`), a moment after that changed. A window
+///   over a part of it, were it everything but one button, is not known at all. Whether one that can be seen through
+///   counts as covering is not known either.
 /// - Where the window stands.
 ///
 /// It holds no clock and no window. `HoldPromptFeed` tells it what the window reports and acts on the answer.
