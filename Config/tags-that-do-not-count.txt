@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Tags that begin with a v and do not count as versions. Scripts/make-release reads this file on main. It leaves these
-# tags out when it asks whether a version is above every other, says so each time, and builds nothing from them.
+# tags out when it asks whether a version is above every other, says so each time, and builds nothing from them. The build
+# number of such a tag is not freed: that of the next version must be above it too.
 #
 # A tag belongs here when it was pushed by mistake and nothing was published from it. The script asks GitHub, and stops
 # when a tag of this list has a published release. docs/engineering/releasing.md §1 says what else to do.

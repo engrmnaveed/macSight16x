@@ -614,9 +614,10 @@ def environment_problems(sandbox):
     return sorted(found)
 
 
-def calls_expected(tag=True, library=False, left_out=False):
+def calls_expected(tag=True, library=False, left_out=()):
     """Every call of a good run, in order: the name of the tool, its arguments and the folder it runs in. A change to a
-    call in the script is a change here too, made on purpose."""
+    call in the script is a change here too, made on purpose. `left_out` are the tags that are there and do not count, each
+    with the name of its commit."""
     def gets(*arguments):
         return ["curl", ["-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir",
                          "=https", "--retry", "3", *arguments], "/"]
@@ -643,7 +644,8 @@ def calls_expected(tag=True, library=False, left_out=False):
         asks("merge-base", "--is-ancestor", "VERSION", "refs/remotes/origin/main"),
         asks("checkout", "--quiet", "--detach", "VERSION"),
         asks("ls-tree", "-r", "-z", "--full-tree", "VERSION"),
-        *([*tags, commit_of("refs/tags/v0.9.0"), asks("show", "EARLIER:project.yml")] if tag else []),
+        *([*tags, *[call for its, commit in (("v0.9.0", "earlier"), *left_out)
+                    for call in (commit_of("refs/tags/" + its), asks("show", commit.upper() + ":project.yml"))]] if tag else []),
         ["xcodebuild", ["-version"], "/"],
         *fetches(XCODEGEN, "WORK/xcodegen.zip", "WORK/xcodegen"),
         *(fetches(SPARKLE, "WORK/pinned/Updates/Sparkle.zip", "WORK/pinned/Updates/Sparkle") if library else []),
@@ -677,7 +679,7 @@ def order_problems(sandbox, tag):
     return [] if seen == expected else ["the order is " + ", ".join(seen)]
 
 
-def good_run(tag=True, library=False, left_out=False):
+def good_run(tag=True, library=False, left_out=()):
     """What a good run leaves: exactly the calls expected, and a finished folder that holds the app, its list and the
     facts, each as it should be."""
     def look(sandbox, said):
@@ -931,7 +933,7 @@ def good_cases():
     return [
         Case("a tag and its commit", UNSIGNED, 0,
              ["The tag is at the commit you gave: yes",
-              "The version and the build number are above those of every other version that counts: yes",
+              "The version is above every other that counts, and the build number above that of every other tag: yes",
               "No candidate of this version was tagged before it.", "Building version 1.0.0, build 7, commit ",
               "The app is what a release must be, before it is signed: yes",
               "The app names the address and the key for its updates: yes", "This is not a release: nothing is signed",
@@ -945,20 +947,37 @@ def good_cases():
              ["unsigned-v1.0.0-rc.1", "Building version 1.0.0, build 6"],
              tags={"v0.9.0": "earlier", "v1.0.0-rc.1": "tried"}),
         Case("a version after its candidate", UNSIGNED, 0,
-             "Since the last candidate only the two numbers and the change log have changed: yes",
+             "Since the last candidate only the two numbers, the change log and the list of tags that do not count have "
+             "changed: yes", tags={"v0.9.0": "earlier", "v1.0.0-rc.1": "tried", "v1.0.0": "version"}),
+        Case("a version after its candidate, with another list of tags that do not count", UNSIGNED, 0,
+             "Since the last candidate only", tried={LIST: "# made up, and shorter\n"},
              tags={"v0.9.0": "earlier", "v1.0.0-rc.1": "tried", "v1.0.0": "version"}),
         Case("a version after its tenth candidate, which is a later one than the second", UNSIGNED, 0,
              "Since the last candidate only", tags={"v1.0.0-rc.2": "aside", "v1.0.0-rc.10": "tried", "v1.0.0": "version"}),
         Case("a version built again after a later one is out", UNSIGNED, 0,
-             "every other version that counts, but for the later ones: yes",
+             "that of every other tag, but for those on this commit or a later one, where a release is refused: yes",
              tags={"v0.9.0": "earlier", "v1.0.0": "version", "v1.1.0": "later"}),
         Case("a candidate built again after its version is out", ["--unsigned", "v1.0.0-rc.1", "tried"], 0,
-             "every other version that counts, but for the later ones: yes",
+             "that of every other tag, but for those on this commit or a later one, where a release is refused: yes",
              tags={"v1.0.0-rc.1": "tried", "v1.0.0": "version"}),
         Case("a mistaken later version on the list of tags that do not count", UNSIGNED, 0,
              ["Left out, since main lists it as a tag that does not count: v10.0.0 (2026-12-24: Pushed by mistake for "
-              "v1.0.0.)\n", "The version and the build number are above those of every other version that counts: yes"],
-             tags=MISTAKEN, on_main=not_counting(ITS_LINE), look=good_run(left_out=True)),
+              "v1.0.0.)\n", "Its build number counts all the same: v10.0.0 has 3.\n",
+              "The version is above every other that counts, and the build number above that of every other tag: yes"],
+             tags=MISTAKEN, on_main=not_counting(ITS_LINE), look=good_run(left_out=[("v10.0.0", "earlier")])),
+        # A mistake made after a version was out must not keep anybody from building that version again.
+        *[Case("a version built again, with a mistaken tag on the list " + where, UNSIGNED, 0,
+               ["Its build number counts all the same: v10.0.0 has {}.\n".format(number),
+                "that of every other tag, but for those on this commit or a later one, where a release is refused: yes"],
+               tags={**MISTAKEN, "v10.0.0": commit}, on_main=not_counting(ITS_LINE))
+          for where, commit, number in (("on a later commit, with a higher build number", "later", 9),
+                                        ("on the same commit", "version", 7),
+                                        ("on a later commit beside main", "beside", 7))],
+        Case("a mistaken tag on the list that points at no commit", UNSIGNED, 0,
+             ["v10.0.0 has none that this script can read.\n",
+              "that of every other tag, but for those whose number cannot be read: yes"],
+             tags={"v0.9.0": "earlier", "v1.0.0": "version"}, on_main=not_counting(ITS_LINE), before=lambda sandbox: (
+                 git(sandbox.origin, "tag", "v10.0.0", git(sandbox.origin, "rev-parse", "main:App").strip()))),
         # The dash is one that a Mac puts in the place of two hyphens. Everything printed is plain characters.
         Case("mistaken tags on the list that name no version, one with a letter that is not plain", UNSIGNED, 0,
              ["does not count: v1.0 (2026-12-24: One number is missing.)\n",
@@ -966,9 +985,9 @@ def good_cases():
              tags={"v0.9.0": "earlier", "v1.0.0": "version", "v1.0": "tried", "v1.0.0\u2013rc.1": "tried"},
              on_main=not_counting("v1.0 2026-12-24 One number is missing.",
                                   "v1.0.0\u2013rc.1  2026-12-25  Another dash, \u2013, for a hyphen."),
-             look=good_run(left_out=True)),
+             look=good_run(left_out=[("v1.0", "tried"), ("v1.0.0\u2013rc.1", "tried")])),
         Case("a mistaken candidate on the list: the one before it is the last", UNSIGNED, 0,
-             ["does not count: v1.0.0-rc.2 (", "Since the last candidate only the two numbers and the change log"],
+             ["does not count: v1.0.0-rc.2 (", "Since the last candidate only the two numbers"],
              tags={"v1.0.0-rc.1": "tried", "v1.0.0-rc.2": "aside", "v1.0.0": "version"},
              on_main=not_counting("v1.0.0-rc.2 2026-12-24 Beside main.")),
         Case("a tag on the list that is not there: nothing is left out, and GitHub is not asked", UNSIGNED, 0,
@@ -1002,7 +1021,7 @@ def source_cases():
         return {tag.replace("_", "."): name for tag, name in tags.items()}
 
     def after_candidate(name, commit="tried", **how):
-        return case(name, "more than project.yml's two numbers and the change log", tags={
+        return case(name, "more than project.yml's two numbers, the change log and the list", tags={
             "v0.9.0": "earlier", "v1.0.0-rc.1": commit, "v1.0.0": "version"}, **how)
 
     not_above, unread, empty = "is not above", "could not read where the app's updates come from", "in project.yml is empty"
@@ -1060,6 +1079,9 @@ def source_cases():
         case("a list in the version's own commit, and not on main", later, tags=MISTAKEN, files=not_counting(ITS_LINE),
              on_main=not_counting()),
         case("no list on main", "main has no Config/tags-that-do-not-count.txt", on_main={LIST: None}),
+        *[case("a build number that is not above a listed tag's: " + what, "is not above that of a tag that does not count",
+               tags={"v1.0.0": "version", "v10.0.0": "earlier"}, on_main=not_counting(ITS_LINE),
+               files={"project.yml": spec(number=number)}) for what, number in (("the same", "3"), ("a lower one", "2"))],
         *[case("a line of the list: " + what, "a line that cannot be read", tags=MISTAKEN, on_main=not_counting(*lines))
           for what, *lines in (
               ("no reason", "v10.0.0 2026-12-24"),
@@ -1333,10 +1355,29 @@ def broken(cases):
         ("no look at main", ("if not checkout.is_ancestor(commit, MAIN):", "if False:"), "a tag beside main"),
         ("no look at the script", ("    refuse_another_script(root, checkout)\n    spec", "    spec"),
          "another copy of the script, by one byte"),
-        ("an equal build number let through", ("int(its) >= int(number)", "int(its) > int(number)"),
+        ("an equal build number let through", ("        if int(its) >= int(number):", "        if int(its) > int(number):"),
          "the build number of the earlier version"),
-        ("numbers compared as text", ("int(its) >= int(number)", "its <= number"),
+        ("numbers compared as text", ("        if int(its) >= int(number):", "        if its <= number:"),
          "a build number below the earlier version's"),
+        ("the build number of a listed tag free too", ("        elif int(its) >= int(number):", "        elif False:"),
+         "a build number that is not above a listed tag's: a lower one"),
+        ("a listed tag's own build number let through", ("        elif int(its) >= int(number):",
+                                                         "        elif int(its) > int(number):"),
+         "a build number that is not above a listed tag's: the same"),
+        ("a listed tag with a higher number excused wherever it is", (
+            "request.unsigned and checkout.is_ancestor(commit, other)", "request.unsigned"),
+         "a build number that is not above a listed tag's: a lower one"),
+        ("a listed tag with a higher number never excused", (
+            "request.unsigned and checkout.is_ancestor(commit, other)", "False"),
+         "a version built again, with a mistaken tag on the list on a later commit, with a higher build number"),
+        ("a listed tag with a higher number excused in silence", (
+            "this one. Raise CURRENT_PROJECT_VERSION in project.yml above it, and make a new tag\")\n"
+            "            but_for.add(ON_A_LATER_COMMIT)\n",
+            "this one. Raise CURRENT_PROJECT_VERSION in project.yml above it, and make a new tag\")\n"),
+         "a version built again, with a mistaken tag on the list on the same commit"),
+        ("a listed tag with no number passed over in silence", (
+            "            but_for.add(\"those whose number cannot be read\")\n", "            pass\n"),
+         "a mistaken tag on the list that points at no commit"),
         ("every tag on a later commit left out", ("        if place > place_of(request.tag):\n", "        if True:\n"),
          "a candidate of it with a higher number, on a later commit"),
         ("no look at a later version", (
@@ -1353,7 +1394,8 @@ def broken(cases):
         ("a candidate that comes after its version", ("int(found.group(2) or 0) or math.inf", "int(found.group(2) or 0)"),
          "a candidate built again after its version is out"),
         ("a tag left out in silence", (
-            "        say(\"Left out, since main lists it as a tag that does not count: \" + its)\n", ""),
+            "        say(\"Left out, since main lists it as a tag that does not count: \"\n"
+            "            + in_plain_characters(\"{} ({}: {})\".format(tag, *listed[tag])))\n", "        pass\n"),
          "a mistaken later version on the list of tags that do not count"),
         ("what main says of a tag printed as it stands", ('.encode("ascii", "backslashreplace").decode("ascii")', ""),
          "mistaken tags on the list that name no version, one with a letter that is not plain"),
@@ -1527,11 +1569,18 @@ def limit_problems():
 
 
 def release_is_not_excused():
-    """For a release, a later version's tag counts as every other: only an old version that is built again without a
-    signature may leave it out. A release cannot be made yet, so the refusal of step 0 is taken away here."""
-    return Case("", ["v1.0.0", "version"], 1, "a later version than this one has a tag already", step=1, look=not_built,
-                tags={"v0.9.0": "earlier", "v1.0.0": "version", "v1.1.0": "later"}).problems(
-        ("    if not request.unsigned:\n", "    if False:\n"))
+    """For a release, a later version's tag counts as every other, and so does the build number of a tag on the list,
+    wherever it stands: only an old version that is built again without a signature may leave them out. A release cannot be
+    made yet, so the refusal of step 0 is taken away here."""
+    def refused(says, on_main, **tags):
+        return Case("", ["v1.0.0", "version"], 1, says, step=1, look=not_built, on_main=on_main,
+                    tags={"v0.9.0": "earlier", "v1.0.0": "version", **tags}).problems(
+            ("    if not request.unsigned:\n", "    if False:\n"))
+
+    listed = "is not above that of a tag that does not count"
+    return [*refused("a later version than this one has a tag already", None, **{"v1.1.0": "later"}),
+            *[problem for commit in ("later", "version", "beside")
+              for problem in refused(listed, not_counting(ITS_LINE), **{"v10.0.0": commit})]]
 
 
 def interrupted_at_the_end():
