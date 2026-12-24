@@ -33,6 +33,20 @@ extension UninstallerTests {
         #expect(parts.mac.recordIsWhole)
     }
 
+    /// As with the disk that it is on away. The words for a link say to keep it, so these can't say to delete it.
+    @Test(arguments: UninstallRecordLink.allCases)
+    func `a record behind a link that did not open is not kept, and why is said`(link: UninstallRecordLink) async {
+        let parts = ScriptedUninstall(Mac(owesDeletion: .unknown(.notReported)))
+        parts.link = link
+        let uninstaller = await Self.run(parts, .keepData)
+        #expect(Self.ending(uninstaller) == .linkedRecordNotOpen(link))
+        #expect(parts.steps == [.stopUpdates, .resumeUpdates])
+        #expect(!parts.mac.isMissingSomething && parts.mac.opensAtLogin && parts.mac.isRunning)
+        #expect(uninstaller.allowsWindows)
+        uninstaller.closeNotice()
+        #expect(uninstaller.state == .idle)
+    }
+
     @Test func `a link that is made during a wait is seen before Sight begins to go`() async {
         let parts = ScriptedUninstall(Mac(update: .canBeCancelled))
         parts.during = {

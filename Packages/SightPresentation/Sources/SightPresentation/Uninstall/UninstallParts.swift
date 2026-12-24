@@ -28,6 +28,7 @@ public protocol UninstallParts: AnyObject {
     /// the record then lies where it leads, and Sight does not delete it from there.
     ///
     /// It is asked while Sight runs, and opens no file of the record: closing one again would take SQLite's locks away.
+    /// It answers too where the store did not open, and where a link leads to nothing.
     func recordLink() -> UninstallRecordLink?
 
     /// Whether the app can be moved to the Trash.
