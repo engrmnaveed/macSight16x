@@ -35,6 +35,12 @@ public struct TimelineCoverage: Sendable {
         return tally.bytes == [.unavailable] ? .connected : .talking
     }
 
+    /// Whether any of the day was seen only at looks, which can miss what is over between two of them: in a stretch
+    /// given as one, whether or not Sight still looks, or in a connection learned of at a look.
+    public var hasLooks: Bool {
+        !looks.isEmpty || tally.existence.contains(.sampled)
+    }
+
     /// What the page says once over its lines: that Sight looks at intervals, while it does, and that it has no names
     /// for the addresses, on a day whose sources can have none, where one of `bursts` is such an address. In the words
     /// of the day's list of destinations (`LedgerNotes`).

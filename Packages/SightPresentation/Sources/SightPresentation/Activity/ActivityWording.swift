@@ -107,6 +107,12 @@ actor ActivityWording {
         let bursts: [Burst]
         let gaps: [StreamGap]
         let coverage: TimelineCoverage
+
+        /// Whether something can have happened by `moment` and be missing: any of the day was seen only at looks, or a
+        /// gap has begun, though it has a line only once it has ended.
+        func mayHaveMissed(by moment: Date) -> Bool {
+            coverage.hasLooks || gaps.contains { $0.from <= moment }
+        }
     }
 
     /// What the whole of a read is worded with.
@@ -197,6 +203,7 @@ actor ActivityWording {
             depth: depth,
             gaps: gapLines(day.gaps, through: moment),
             notes: depth == .glance ? day.coverage.notes(of: bursts, context: context) : [],
+            mayHaveMissed: day.mayHaveMissed(by: moment),
             isOffline: isOffline
         )
         return Read(timeline: timeline, worded: worded, eventsWorded: events.made)

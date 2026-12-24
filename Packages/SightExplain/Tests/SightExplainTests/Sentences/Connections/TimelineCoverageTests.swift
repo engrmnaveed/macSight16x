@@ -64,6 +64,21 @@ struct TimelineCoverageTests {
         }
     }
 
+    // MARK: Whether anything was seen at looks
+
+    /// One look is enough, whether or not Sight still looks and whatever else sees the day.
+    @Test func `any look of a day is told of, though no note is left to say it`() throws {
+        let agent = try Self.agent()
+        let counted = try Self.counted(by: agent)
+        #expect(!Self.coverage([]).hasLooks)
+        #expect(!Self.coverage([counted]).hasLooks)
+        let over = try BurstGrouper.Input.lookedOnly(Marks.looks(0, 600))
+        #expect(Self.notes([over, counted]).isEmpty)
+        #expect(Self.coverage([over, counted]).hasLooks)
+        #expect(try Self.coverage([Sampled.lookedAllDay()]).hasLooks)
+        #expect(try Self.coverage(Self.sampled(1, by: agent) + [counted]).hasLooks)
+    }
+
     // MARK: The notes
 
     @Test func `a day of looks says that it looks, and that its addresses have no names`() throws {
