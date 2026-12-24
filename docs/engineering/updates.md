@@ -33,7 +33,17 @@ SwiftPM can also take Sparkle as a package at an exact version, as `SightStore` 
 
 **The newest release of Sparkle 2 that has been out for two weeks or more, unless a newer one mends a published security fault that reaches the parts Sight uses.** Two weeks give others the time to find a release that is broken, or that its publisher did not make.
 
-On December 24, 2026 that was 2.10.1. Two newer releases, 2.11.0 (December 13) and 2.11.1 (December 23), mend three published faults that it has. None reaches Sight:
+On December 24, 2026 that was 2.10.1, and Sparkle had published eight advisories. 2.10.1 already holds the mend for five of them:
+
+| Fault | What it was | Mended in |
+|---|---|---|
+| GHSA-hg88-v3cw-3qrh (CVE-2026-47121) | A delta update could write outside the app through a link | 2.9.2 |
+| GHSA-g3hp-f6mg-559v (CVE-2026-47122) | The installer took connections without checking who made them | 2.9.2 |
+| GHSA-gmj2-gq3j-vqmj (CVE-2026-115568) | The mend of CVE-2026-47121 was not complete | 2.9.5 |
+| GHSA-4v99-qgq9-6pxp (CVE-2026-137939) | Clearing a cache as root followed a link | 2.9.6 |
+| GHSA-3x7w-j75x-ppq5 (CVE-2026-137938) | A file was checked at one path and moved from another | 2.9.6 |
+
+The other three are mended only in newer releases, 2.11.0 (December 13) and 2.11.1 (December 23), so 2.10.1 has them. None reaches Sight:
 
 | Fault | What it needs | Why it does not reach Sight |
 |---|---|---|
@@ -47,8 +57,10 @@ On December 24, 2026 that was 2.10.1. Two newer releases, 2.11.0 (December 13) a
 
 1. Read the release notes of every release in between, and [Sparkle's advisories](https://github.com/sparkle-project/Sparkle/security/advisories). Looking at the advisories is also a step of each release of Sight.
 2. Compute the SHA-256 of the new archive from the file, and compare it with the one in Sparkle's `Package.swift` at the tag.
-3. Change the address and the digest in `Packages/SightUpdates/Package.swift` and in `Scripts/check-imports.swift`, the version in `UpdateLibraryTests`, the version and any changed license text in `NOTICE`, and the table above.
+3. Change the address and the digest in `Packages/SightUpdates/Package.swift` and in `Scripts/check-imports.swift`, the version in `UpdateLibraryTests`, the version and any changed license text in `NOTICE`, and the tables of §2 and §2.2.
 4. `UpdateLibraryTests` fails if the archive holds another release than the one named, or a program that is not in the table below. Look at what is new before you add it there.
+
+With each new Xcode, repeat the trial of §2.1 with one character of the digest changed. Only that trial shows that SwiftPM and Xcode still refuse another archive; no check does.
 
 ### 2.4 What it adds to the app
 
@@ -60,8 +72,6 @@ All of it is in `Contents/Frameworks/Sparkle.framework`, about 3 MB. Nothing is 
 | `Autoupdate` | Checks a download once more, unpacks it and replaces the app | Yes |
 | `Updater.app` | Shows progress if that is slow, and opens the app again | Yes |
 | `Installer.xpc` | Starts the installer for a sandboxed app | No |
-With each new Xcode, repeat the trial of §2.1 with one character of the digest changed. Only that trial shows that SwiftPM and Xcode still refuse another archive; no check does.
-
 | `Downloader.xpc` | Downloads for a sandboxed app that has no network right | No |
 
 The archive's programs are signed ad hoc, by no identity. A build made with no request to sign stays unsigned with them inside. `Scripts/check-unsigned-build` looks at every bundle and every program in the app, these five among them, and at both halves of a program built for two kinds of processor.
