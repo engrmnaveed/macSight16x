@@ -121,7 +121,7 @@ public final class SightDatabase: Sendable {
     }
 
     /// Creates the folder (owner only) and an empty file with mode 0600, before SQLite sees either.
-    private static func createIfMissing(path: String, folder: URL) throws(StoreError) {
+    static func createIfMissing(path: String, folder: URL) throws(StoreError) {
         do {
             try FileManager.default.createDirectory(
                 at: folder,
