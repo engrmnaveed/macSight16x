@@ -474,6 +474,7 @@ Next, for 1.0 (24 Dec 2026, `../decisions.md` #183): the page by program, in thr
 
 **M2-14 Glance and Now with actors.** A3 complete, B1.
 Release: 1.0, but for what A3 and B1 draw of control (the mode, Pause): 1.2.
+State (24 Dec 2026): nothing of it is on `main`. Built: (1) the words of Glance's and Now's lines, in review, and (2) Glance's regions as views. In work: (3) the two joined in the app.
 
 **M2-15 Resources by actor.** Roll per-process metrics up to sessions and actors in dropdowns and System.
 Release: 1.0 for the smallest half, written below. 1.1 for the rest: the dropdowns and System by actor, the two charts of a session's page (B7), and history by actor.
@@ -690,7 +691,7 @@ Done when: the figures are in `../engineering/measurements.md` with the Mac, the
 **A second run,** of the same list, on the signed and notarized build (M6-01).
 Release: 1.0.
 Refs: `../decisions.md` #46, #169 and #188, architecture (the target), `../engineering/connections/sampling.md` §8, M6-01.
-State (24 Dec 2026): a Mac with macOS 27 runs macOS 26 as a guest, and the first run is done in part, with an unsigned Debug build of `main` at `404378f09` on macOS 26.6.2, in light appearance. What came up: the meter, Glance with its four tiles, free disk space in the battery's place, the CPU detail, and the four pages in demo mode. The app was started again, and no crash report was left. Seen on the way: the system draws an outline of its own round the sidebar's selected row (`../engineering/views.md` §7.8, for a later version), and the system's SQLite is 3.51.0 (store.md §15.6).
+State (24 Dec 2026): a Mac with macOS 27 runs macOS 26 as a guest, and the first run is done in part, with an unsigned Debug build of `main` at `404378f09` on macOS 26.6.2, in light appearance. What came up: the meter, Glance with its four tiles, free disk space in the battery's place, the CPU detail, and the four pages in demo mode. The app was started again, and no crash report was left. Seen on the way: an outline that Sight does not draw stands round the sidebar's selected row (`../engineering/views.md` §7.8, for a later version), and the system's SQLite is 3.51.0 (store.md §15.6).
 Left of the first run: Glance's other dropdowns, dark appearance, and everything live that is not built yet: a connection made on purpose, the record after a restart, "Delete everything" and uninstall. Then the second run. The keyboard alone and VoiceOver are M6-06's.
 Done when: both runs are recorded, with the release of macOS and what each step showed; what failed is mended and run again, or ruled on; and the documents that say macOS 26 has not been run say what was.
 
