@@ -131,7 +131,7 @@ CI's log names no test that passes. That this one ran in the 27.0 run follows fr
 - **Comparing.** Strict: no pixel may differ by more than 2 of 255 on any channel. There is no budget of differing pixels, because a share of pixels large enough to absorb noise also hides a wrong divider or a missing dot. Loosen only with evidence, and write the evidence here. The only evidence so far fits inside the tolerance: the GPU's warm-up, below. A failed comparison writes the image it drew and a difference image (red where pixels differ) to `Packages/SightUI/.build/frame-checks/`. A row that is the same whole in both images is passed over, and only the others are read pixel by pixel, which gives the same result for a small part of the time; `PictureComparisonTests` plants the differences that must not pass. A reference that is missing, or that cannot be read, fails its check. If `recorded.json` is missing or does not name a release, nothing can be compared, and `RecordedReleaseTests` fails the run on every release.
 - **The GPU's warm-up (M1-28).** `ImageRenderer.cgImage` draws on the GPU. In a new process its first drawings of each kind of shape differ from its later ones by 1 of 255 on some partly covered pixels at edges: text, lines and rounded corners, never a solid fill or a whole pixel. The system's renderer appears to draw with a general shader while it compiles specialized ones in the background: with RenderBox's undocumented `RB_UBER_SHADER=0` (tried, not used) every drawing matches the reference from the first, and the change comes later when the machine is busy. On an idle Mac, in 29 new test processes that drew the A5 preview once and then twice more, the last two differed in 27. With other builds running beside it, the full `SightUI` run failed its old check that two drawings on the GPU are identical in 2 of 40 runs (849 pixels, then 4), and in none of 88 runs with busy loops alone. The tolerance of 2 covers it, so every reference stays as recorded. The check that a view draws the same each time (Glance's A5 and the window's toolbar) draws with Core Graphics instead, into a bitmap of the test's own (`ReferenceImages.Drawing.coreGraphics`), which uses no GPU and draws the same from the first time: two drawings after one matched in 30 of 30 new processes, and the full run passed 130 times under the same load. It still compares to the pixel, and fails for a divider whose opacity follows the clock. Its text edges differ from the GPU's, so it is never compared with a reference. The difference comes from the renderer, not from the views, which draw the same each time. **A test that compares two drawings with each other, with no tolerance, draws both with Core Graphics.**
 - **Another macOS release.** The system draws text, and glyph rasterization moves pixels at text edges between releases. Where the macOS major and minor version differ from `recorded.json`, the comparison is skipped, and the test report and `Scripts/check` print one line saying so and why. The geometry and fill checks still run. A contributor on another release records again, and the reviewer looks at the new images. CI's runners for the image `xcode-27-arm64` are not all on one point release: on 9 Dec 2026 one ran macOS 27.0 and skipped this layer with its line, and another ran 27.2 and matched the references recorded for this pull request, on 27.2, within 2 of 255. That match is the evidence for the strict tolerance so far.
-- **A fixed environment.** `FixedRendering` sets everything a render reads that SwiftUI lets a view set: color scheme, text size, bold text, layout direction, locale, calendar, time zone, the language letters are set in, the window's active state, enabled, the formatter, that nothing can be given VoiceOver's focus (§5.1), and Sight's own Increase Contrast switch (SwiftUI's cannot be set, so the views read Sight's first). `ImageRenderer.scale` sets the display scale. The views use no system accent or highlight color.
+- **A fixed environment.** `FixedRendering` sets everything a render reads that SwiftUI lets a view set: color scheme, text size, bold text, layout direction, locale, calendar, time zone, the language letters are set in, the window's active state, enabled, the formatter, that nothing can be given VoiceOver's focus (§5.1), that the system's own controls are not drawn (§17.5), and Sight's own Increase Contrast switch (SwiftUI's cannot be set, so the views read Sight's first). `ImageRenderer.scale` sets the display scale. The views use no system accent or highlight color.
 - **What can still come from the Mac**: the macOS release and its fonts (hence the skip); the asset catalog's Increase Contrast variants, which follow the system's setting if it reaches the test process; the font smoothing setting; Reduce Motion, Differentiate Without Color and Invert Colors, which SwiftUI does not let a view set (these views read none of them; Reduce Transparency, which `GlanceChrome` reads, is fixed off through Sight's own switch, as Increase Contrast is); and the preferred languages, once `SightUI` has a localization other than the base.
 
 ### 5.3 Alternatives not taken
@@ -717,8 +717,8 @@ The window every section lives in (screen-spec B; B16, B17, X2), built by the fi
 
 - **An AppKit window around SwiftUI.** `MainWindowController` (`App/`) owns one titled, resizable `NSWindow` with full-size content, whose content is `MainWindowView` (`SightUI`) in an `NSHostingController` with `sceneBridgingOptions = [.toolbars, .title]`: the SwiftUI toolbar items become the window's own toolbar, and the page's title and subtitle the window's title and subtitle. Everything inside is SwiftUI. Why AppKit, a departure from a SwiftUI scene that `architecture.md` §7 records: the window opens from AppKit (the status item, the Glance panel, the app opened again), switches the app's activation policy as it opens and closes, and keeps its frame, and a SwiftUI `Window` scene can be opened from AppKit only through a captured `OpenWindowAction`. Glance made the same call (`../decisions.md` #43 b).
 - **Never at launch.** The copy guide's E1: "No window opens." It opens three ways: "Open 16x Sight" in Glance's footer, which closes Glance first (`GlanceToggle.Event.openingApp`); "Open 16x Sight" in the status item's menu, between the demo mode line and Quit; and the app opened again while it runs (`applicationShouldHandleReopen`, from Finder, Spotlight or the Dock icon). Each makes Sight the active app and brings the window to the front, making it if it is closed.
-- **The Dock icon and the menu bar.** While the window is open Sight is a regular app: a Dock icon, a place in Command-Tab, and a menu bar, which M2-11's Command-+ and Command-− need. When it closes, Sight goes back to the menu bar only and stops being the active app. The rule is `WindowPresence` (`SightPresentation`), tested over every run of windows opening and closing (`WindowPresenceTests`); it is the owner's to confirm (the plan's O2), and a different answer changes that one type. Glance and the hold prompt are panels and never change it.
-- **Closing.** Command-W closes the window and never quits (the window answers it itself, so it does not depend on the menu bar's Close item; `applicationShouldTerminateAfterLastWindowClosed` is false). On close the controller lets the window go, and the window its hosting controller and the SwiftUI tree inside it, so nothing of the window is held while it is closed (NFR-2); only `MainWindowState`'s few values stay. Command-Q quits from the app menu while the window is open. The Settings item and Command-, are removed from the app menu until the Settings window exists (E1), so nothing opens an empty window.
+- **The Dock icon and the menu bar.** While the window is open Sight is a regular app: a Dock icon, a place in Command-Tab, and a menu bar, which M2-11's Command-+ and Command-− need. When it closes and no other window of Sight's is open, Sight goes back to the menu bar only and stops being the active app: `OpenWindows` counts them for all (§17.3). The rule is `WindowPresence` (`SightPresentation`), tested over every run of windows opening and closing (`WindowPresenceTests`); it is the owner's to confirm (the plan's O2), and a different answer changes that one type. Glance and the hold prompt are panels and never change it.
+- **Closing.** Command-W closes the window and never quits (the window answers it itself, so it does not depend on the menu bar's Close item; `applicationShouldTerminateAfterLastWindowClosed` is false). On close the controller lets the window go, and the window its hosting controller and the SwiftUI tree inside it, so nothing of the window is held while it is closed (NFR-2); only `MainWindowState`'s few values stay. Command-Q quits from the app menu while the window is open. The app menu's Settings item and Command-, open the Settings window (§17.4).
 - **Where it opens.** The first open is 1180 × 760, or the screen's room when it has less (never below the minimum), centered. After that AppKit keeps the frame under the name `MainWindow` in the user's defaults and restores it; it keeps a titled window on a screen as it is shown. The window is not restored by the system at login (`isRestorable` is false): it never opens at launch. The minimum is 960 × 600 (`WindowLayout`): the spec's width, and a height that fits two rows of System's panels, a proposal for design.
 - **What it remembers.** `MainWindowState` lives as long as the app: the section shown, one depth per section, System's range and System's route. Each launch starts at 1× and an hour (PRD §2: every view opens in plain language). The section is kept in the user's defaults (`MainWindow.section`, the case's name) and comes back only if it is built (`MainSection.restored`). It is the app's own preference, not the system's window restoration (the window is not restorable), and only live mode reads or writes it: demo mode always opens on System and leaves the key as it was, so a live run never opens on the section a demo run ended on (M2-11, the lead's screen check of P4). System always opens on its overview, never inside the CPU detail. Choosing a section in the sidebar opens its first page.
 - **The sidebar.** A native `List(selection:)` in the sidebar style, named "Sections", fixed at `size-sidebar` with no button to hide it. It lists only built sections, in the frames' order (a lead's ruling: nothing that does nothing is shown): System from M1, Activity from M2-11 (§13.5), Agents from M2-12 (§14.7) and Network from M2-13 (§15.6). `MainSection` is the frames' full ordered list with an `isBuilt` flag, so each later ticket flips its own section; the state refuses a section that is not built. A row is drawn from tokens (`SidebarRow`): the section's SF Symbol and name in `ink`; selected, `accent-soft` behind it with `radius-md` corners, the symbol in `accent` and the name at weight 500 (`control`); with Increase Contrast, a 1 pt inset `accent` line. The glass is the system's sidebar material; with Increase Contrast or Reduce Transparency the list is drawn on opaque `surface-0`.
@@ -742,7 +742,7 @@ What pull requests D and E (B16, B17), C (the feed) and the M2 sections use:
 | `Depth` (in `SightCore`), `\.sightDepth` | What a view shows at 4× and 16× |
 | `WindowLayout` | `contentInsets`; `contentWidth(window:)` (924 at 1180, 704 at 960: D's columns are worked out from it); `detailSize(window:)`; `firstSize`, `minimumSize`, `sidebarWidth`, `toolbarHeight` |
 | `SectionPlaceholder` | A built section's area until its screen arrives |
-| `WindowPresence` | A window that later makes Sight a regular app (Settings, onboarding) adds a case |
+| `WindowPresence`, `OpenWindows` | A window that makes Sight a regular app adds a case, as Settings has, and its controller reports it to the app's one count (§17.3) |
 
 ### 7.3 Sizes that are not tokens
 
@@ -798,7 +798,7 @@ Checked on a running build on 10 December 2026 (macOS 27.2, dark appearance, dem
 With a person at a Mac, live and with `--demo` (for M1-17 where not before):
 
 - The window opens from the status item's menu, from Glance's footer (Glance closes, the window becomes key and Sight active, though Glance's panel is non-activating), from the status item's VoiceOver action "Open 16x Sight" and from opening the app again in Finder; it never opens at launch. Each, with the window open on another section or on the CPU detail, brings the same window forward and leaves it where it was, and with it closed opens it at the section it last showed, on System's overview, never a second window (§7.10).
-- The Dock icon, Command-Tab and the menu bar appear while the window is open and go when it closes, and Sight stops being the active app; the menu bar has no Settings item and Command-, opens nothing.
+- The Dock icon, Command-Tab and the menu bar appear while the window is open and go when it closes, and Sight stops being the active app. With Settings open too, they stay until the last of the two closes (§17.7).
 - Command-W closes the window and Sight keeps running in the menu bar; Command-Q quits with the window open.
 - The toolbar is bridged: the items stand in the toolbar in the frames' order, on solid `surface-0`, with no glass behind them, no system title and no sidebar button; the back button appears on the CPU detail and answers Command-[; the toolbar is 52 pt and the hairline under it is `line`, with no second separator.
 - The title and subtitle are the window's own as well (the Window menu, VoiceOver), and in demo mode the subtitle reads the notice.
@@ -3692,7 +3692,7 @@ What stands under the vitals (A3 §3 and §4, F1's six states) and the place abo
 
 ## 17. Settings (M1-15)
 
-E1 and E2 as release 1.0 has them, from the lead's rulings on M1-15's plan (24 December 2026). **What stands so far** is the first piece: what a person can choose, where it is kept, and the row for opening at login, as models with their tests. No window shows them yet.
+E1 and E2 as release 1.0 has them, from the lead's rulings on M1-15's plan (24 December 2026). **What stands so far:** the window with its General tab, both ways into it, the appearance, and the row for opening at login. The choices for the meter are kept (§17.1) and nothing shows or reads them yet: they come with the Menu bar tab.
 
 ### 17.1 Where a choice is kept
 
@@ -3732,11 +3732,77 @@ A test never touches a preferences file, since even a suite of its own would lea
 - **A change is judged by what macOS says after it,** not by whether the call failed: turning on what is on already comes back as an error too. A line that says a change did not take goes as soon as macOS says something else, or when the window opens again.
 - **One change at a time.** While macOS works on one, the switch stands where it was put and cannot be used. A look that began before a change says nothing after it. A call that never returned would leave the switch that way until Sight is started again: there is no deadline.
 - **From a disk image,** or another place that is gone at the next login, an item that is on can still be turned off: it may belong to a copy elsewhere.
-- **The seam is `LoginItemService`.** Only the app will have one that reaches macOS, in one file, and removing Sight goes through the same one (M6-03), by its `turnOff()` and not the switch: an item that is off in System Settings is still on macOS's list, and the switch does nothing when it is off already. Demo mode is given none, and tests play it (`ScriptedLoginItem`), so neither can add or remove a login item.
+- **The seam is `LoginItemService`.** Only the app has one that reaches macOS, `App/LoginItem.swift`, the one file that imports `ServiceManagement`. Removing Sight goes through the same one (M6-03), by its `turnOff()` and not the switch: an item that is off in System Settings is still on macOS's list, and the switch does nothing when it is off already. Demo mode is given none, and tests play it (`ScriptedLoginItem`), so neither can add or remove a login item. `LoginItemSourceTests` reads every Swift file of the app and of the packages, tests included, and holds that no other names the framework.
+- **What the log says** when macOS refuses: whose error it is, in one of Sight's own words, and its number.
 
 **Words proposed**, kept in `SettingsText`: those in “these marks” above, and “Open Login Items”. "Off in System Settings" is said rather than "turned off", since macOS answers the same when it only waits for the person's yes.
 
-**Verify**, once a build can be tried: what macOS answers before Sight was ever added; whether it takes an app that is signed only to run on the Mac that built it; whether the answer after a change is already the new one; which copy opens when a Mac has two; and whether macOS opens Sight at login with the switch off when it was running at the logout, as it can reopen any app.
+### 17.3 For another window
+
+The first run (M1-16) shows the login row too, and any window counts among Sight's. `AppDelegate` makes one `WindowsShare` (`App/`) at launch, with the choices, the login row's model and the count of windows, and hands it to each window's controller.
+
+| What | How another window uses it |
+|---|---|
+| `LoginItemModel` | The shared one, so two windows never say two things. In the app's SwiftUI join, `.reads(loginItem)` on the screen that shows the row reads when it appears and each time Sight becomes active; the row is `loginItem.row`, and the switch calls `set(_:)` |
+| `LoginItemSettingRow` (`SightUI`) | The row itself, with its line, its button and its switch |
+| `OpenWindows` (`SightPresentation`) | The one count of open windows. A window adds a case to `WindowPresence.Window`, and its controller says `opened(_:)` each time it shows it and `closed(_:)` as it closes. Closing one never puts Sight back in the menu bar while another is open |
+| `SightWindow` (`App/`) | The class of a titled window: Command-W closes it, and macOS never brings it back by itself |
+| `AppPlace.lasts` (`App/`) | Whether Sight runs from a place that is still there at the next login |
+
+### 17.4 The window
+
+`SettingsWindowController` (`App/`) owns one titled window with AppKit's toolbar tabs (`NSTabViewController`, `NSWindow.ToolbarStyle.preference`). Each tab is a SwiftUI view in a hosting controller. SwiftUI's `Settings` scene is not used: only an action that SwiftUI gives to its own views opens it, and one of the two ways in is the menu bar item's menu, which is AppKit's.
+
+- **Two ways in:** "Settings…" in the item's menu, above Quit, with Command-comma beside it; and the same in the app menu, which is there while a window of Sight's is open. Each makes Sight the active app and brings the window to the front, making it if it is closed. There is never a second one.
+- **Tabs.** General, Menu bar, Privacy and data, and Advanced are 1.0's. A tab exists only once it has a row, so none opens empty (`SettingsTab`). The window takes the open tab's size and its name, and has no minimize button and no resizing.
+- **It saves nothing:** not its place, not the open tab, not a state of macOS's. It opens in the middle of the screen on its first tab, so nothing of it can come back after an uninstall has cleared the settings.
+- **It is let go when it closes,** as the main window is (§7.1), and it counts as an open window until then (§17.3).
+- **Appearance.** `AppAppearance` (`App/`) gives the choice to the app itself, at launch before anything is drawn and again when it changes, so every window and panel of Sight's takes it. "Match system" gives macOS's back.
+
+`SettingsWindowSourceTests` reads the app's sources for what a package's test cannot make: both ways in, what demo mode is not given, that nothing is saved, and that every window is counted.
+
+### 17.5 The General tab
+
+`GeneralSettingsView` (`SightUI`): E1 without its card for updates, which comes with them (M6-02). Its sizes are `SettingsLayout`'s, from the frame's `.setwin`, `.setbody` and `.setrow`.
+
+| The frame | Sight | Why |
+|---|---|---|
+| Open at login is on | Off until the person turns it on | §17.2 |
+| A switch of 36 × 20 in the page's own drawing | The system's small switch, 44 × 20 on macOS 27, with `accent` when it is on | The system's has the keyboard, VoiceOver, and the setting that adds on and off labels |
+| A section's title 6 px over its card | 4 pt | 6 is off the spacing scale |
+| A section's title in 11/14 semibold | `caption` | No type token is that; System's panels take the same one |
+| The tabs' own symbols and selection | A system symbol, the gear for General, in the system's toolbar | It is the system's control |
+| About has one row | A second row, Licenses | §17.6 |
+
+- **What VoiceOver reads.** A section's title is a heading. A row's name and the line under it are one element, read before the row's controls. A row with no line leaves its name to its control, so it is not read twice.
+- **The system's controls in an image.** `ImageRenderer` cannot draw a control of AppKit's: it puts a warning sign in its place. So `\.drawsSystemControls` is false under `FixedRendering` (§5.2), and an outline of the switch's size stands there, neither on nor off. A test holds that the outline and the switch have one size, and another reads the real switch, on, off and unusable, from the accessibility tree.
+- **Pictures:** the tab, at the frame's width, and with Increase Contrast; the login row with each of its lines; and the notices.
+
+“Licenses”, “Sight's own, and those of the software and data in it.”, “View licenses” and “Done” are proposals for the copy guide. The other words are E1's.
+
+### 17.6 The notices and the About panel (M6-18)
+
+Every copy of Sight carries two files in `Contents/Resources`, the repository's own: `NOTICE`, which holds the notices of the software and data in it, and `LICENSE`. `Notices.Resource` is the one place that names them.
+
+- **The row** "Licenses" in About opens a sheet with both, whole, as the files have them, in the type for data. The text can be selected. Done and Escape close it.
+- **Both or none.** A build that lacks either file shows no row, never one that opens on half (`Notices.init(reading:)`).
+- **The About panel** is the system's, opened from the app menu. The line that says whose Sight is comes from the app's own `NSHumanReadableCopyright`. No text of it is in the code, and a build without the key shows no such line.
+
+**Not there yet:** the build puts neither file into the app, nor the key into its Info.plist. They come with the release script (M6-01), and until then the row and the line do not show.
+
+### 17.7 Verify
+
+With a person at a Mac, live unless said otherwise:
+
+- **Opening at login:** what macOS answers before Sight was ever added; whether it takes an app that is signed only to run on the Mac that built it; whether the answer after a change is already the new one; which copy opens when a Mac has two; whether the place macOS runs a downloaded app from counts as one that does not last; and whether macOS opens Sight at login with the switch off when it was running at the logout, as it can reopen any app.
+- Turned off in System Settings, and back in Sight, the row says so with no other step; "Open Login Items" opens the right page.
+- Both ways in open one window, with Glance open and with the main window open; the Dock icon and the menu bar stay until the last window closes.
+- Tab goes through the switch, the three appearances, "View source" and "View licenses", each with a focus ring, with Keyboard navigation on in System Settings; the space bar uses each.
+- The switch is `accent` when it is on, in light and dark. A test's window is never the active one, where the system draws it gray.
+- Each appearance changes the open windows, Glance and the hold prompt at once, and leaves the meter to the menu bar.
+- VoiceOver says the window's name and the tab's, and reads the rows in their order.
+- The notices' sheet opens and closes, and its text can be copied, once a build carries the files.
+- In demo mode the login row cannot be used, and an appearance chosen there is gone at the next start.
 
 ## 18. The first run (M1-16, M6-15)
 
