@@ -48,6 +48,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 TOP = os.path.dirname(HERE)
 GIT = shutil.which("git")
 ADDRESS = "https://github.com/engrmnaveed/macSight16x.git"
+RELEASES = "https://api.github.com/repos/engrmnaveed/macSight16x/releases?per_page=100&page="
 XCODEGEN = "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"
 OUTSIDE = "https://example.com/made-up/Outside.git"
 SPARKLE = "https://example.com/made-up/Sparkle.zip"
@@ -101,6 +102,8 @@ with open(os.path.join(TOP, "App/Info.plist"), encoding="utf-8") as own_file:
 # The check of the updates, as far as it matters here: the programs it starts, written as the real one writes them.
 UPDATE_CHECK = ('// made up\nlet dumped = try output(of: ["xcodegen", "dump"])\nlet files = try output(\n'
                 '    of: ["git", "ls-files"]\n)\nlet read = try output(of: [\n    "xcodebuild", "-showBuildSettings",\n])\n')
+# The tags that do not count, as main has them.
+LIST = "Config/tags-that-do-not-count.txt"
 CHANGES = "# Changes\n\n## 1.0.0\n\nThe first version.\n\n## 0.9.0\n\nTried by a few.\n"
 
 STAND_IN = "#!" + sys.executable + """ -I
@@ -181,7 +184,8 @@ if name == "git":
         args = ["file://" + os.path.join(FOLDER, "origin") if arg == {address!r} else arg for arg in args]
         env = dict(env, GIT_ALLOW_PROTOCOL="file")
     os.execve({git!r}, [{git!r}, *args], env)
-kind = "release check" if name == "swift" and "--release" in args else name
+asked = args[-1][len({releases!r}):] if name == "curl" and args[-1].startswith({releases!r}) else None
+kind = "release check" if name == "swift" and "--release" in args else "releases" if asked else name
 if kind in plan["hangs"]:
     time.sleep(60)
 if kind in plan["fails"]:
@@ -200,7 +204,14 @@ if looked_at and os.path.lexists(looked_at + "/Contents/Frameworks/Sparkle.frame
 if name == "check-release-app" and not all(os.path.isfile(arg) for arg in args if arg.endswith(".zip")):
     print("an archive that is named is not there")
     sys.exit(1)
-if name == "curl":
+if asked:
+    # As GitHub does: a hundred to a page, an empty page after the last, and nothing beyond the first thousand.
+    if int(asked) > 10:
+        sys.exit(22)
+    # None is a draft: it has a place on the page, and is not shown there.
+    page = [{{"tag_name": tag}} for tag in plan["published"][100 * int(asked) - 100:100 * int(asked)] if tag]
+    print(json.dumps(page) if plan["answer"] is None else plan["answer"])
+elif name == "curl":
     write(option("--output"), bytes.fromhex(plan["downloads"][args[-1]]))
 if name == "unzip":
     os.execv("/usr/bin/unzip", ["unzip", *args])
@@ -249,7 +260,7 @@ elif name == "xcodebuild":
     for command in plan["building_runs"]:
         subprocess.run(command, check=True)
     change(plan["building"])
-""".format(git=GIT, address=ADDRESS, outside=OUTSIDE, words=TOOLS_WORDS)
+""".format(git=GIT, address=ADDRESS, releases=RELEASES, outside=OUTSIDE, words=TOOLS_WORDS)
 ZIP = packed({"xcodegen/bin/xcodegen": STAND_IN})
 
 
@@ -314,14 +325,15 @@ def the_script(edit=None):
 class Sandbox:
     """The made-up public repository, the caller's clone and the case's own part of the stand-ins, in a folder of their
     own. `files` changes the version to build before it is committed: a path, and its text or None. `tried` does the same
-    for its candidate alone. `edit` changes the script, in both places. `real` puts this repository's own files there."""
+    for its candidate alone, and `on_main` with a last commit on main, after the version. `edit` changes the script, in both
+    places. `real` puts this repository's own files there."""
 
     # The stand-ins, the same for every case.
     tools = None
     # The repositories of a case that changes none of them, made once and copied from then on: that is most of them.
     plain = None
 
-    def __init__(self, folder, files=None, edit=None, tags=None, tried=None, real=False):
+    def __init__(self, folder, files=None, edit=None, tags=None, tried=None, on_main=None, real=False):
         self.folder = folder = os.path.realpath(folder)
         self.origin, self.own = os.path.join(folder, "origin"), os.path.join(folder, "own")
         self.outside, self.planted = os.path.join(folder, "outside"), os.path.join(folder, "planted")
@@ -339,6 +351,9 @@ class Sandbox:
                 self.make_real(script)
             else:
                 self.make_repository(script, files or {}, tried or {})
+        if on_main:
+            self.change(on_main)
+            self.commit(self.origin)
         for tag, name in (tags or {"v0.9.0": "earlier", "v1.0.0": "version"}).items():
             git(self.origin, "tag", tag, self.commits[name])
 
@@ -366,7 +381,7 @@ class Sandbox:
         first = {
             "project.yml": spec("0.9.0", "3"), "CHANGELOG.md": CHANGES, "App/Info.plist": INFO, "App/App.swift": "app\n",
             ".gitignore": "*.xcodeproj\n*.ignored\n.build/\n", "Scripts/check-update-key.swift": UPDATE_CHECK,
-            "Packages/Store/Package.resolved": json.dumps({"pins": [self.pin]}),
+            "Packages/Store/Package.resolved": json.dumps({"pins": [self.pin]}), LIST: "# made up: no tag\n",
         }
         self.change(first)
         write(os.path.join(self.origin, "Scripts/make-release"), script, True)
@@ -468,7 +483,7 @@ class Sandbox:
         write(os.path.join(self.stand_ins, "plan.json"), json.dumps({
             "signal": None, "sleep": 60, "fails": [], "hangs": [], "downloads": {XCODEGEN: ZIP.hex()}, "generating": {},
             "building": {}, "building_runs": [], "building_says": "note: made up", "address": UPDATES, "key": KEY,
-            "xcode": "Xcode 27.3\nBuild version 27C47", "library_of": "Updates",
+            "xcode": "Xcode 27.3\nBuild version 27C47", "library_of": "Updates", "published": ["v0.9.0"], "answer": None,
             "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t26.4.1\nBuildVersion:\t\t25E253",
             "resolved": self.pinned, "artifacts": {}, "products": APP, **self.plan, **plan}))
         env = {"PATH": self.planted + ":/usr/bin:/bin", "HOME": self.home, "USER": "made-up", "TMPDIR": self.folder,
@@ -574,13 +589,15 @@ def environment_problems(sandbox):
     return sorted(found)
 
 
-def calls_expected(tag=True, library=False):
+def calls_expected(tag=True, library=False, left_out=False):
     """Every call of a good run, in order: the name of the tool, its arguments and the folder it runs in. A change to a
     call in the script is a change here too, made on purpose."""
+    def gets(*arguments):
+        return ["curl", ["-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir",
+                         "=https", "--retry", "3", *arguments], "/"]
+
     def fetches(address, archive, folder):
-        return [["curl", ["-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir",
-                          "=https", "--retry", "3", "--output", archive, address], "/"],
-                ["unzip", ["-q", archive, "-d", folder], "/"]]
+        return [gets("--output", archive, address), ["unzip", ["-q", archive, "-d", folder], "/"]]
 
     inside = ["-C", "WORK/checkout", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
 
@@ -590,7 +607,10 @@ def calls_expected(tag=True, library=False):
     def commit_of(reference):
         return asks("rev-parse", "--verify", "--quiet", reference + "^{commit}")
 
-    tags = asks("for-each-ref", "--format=%(refname:strip=2)", "refs/tags/")
+    tags = [asks("show", "refs/remotes/origin/main:" + LIST),
+            asks("for-each-ref", "--format=%(refname:strip=2)", "refs/tags/"),
+            # GitHub is asked only when a tag that does not count is there, until a page is empty.
+            *([gets(RELEASES + "1"), gets(RELEASES + "2")] if left_out else [])]
     return [
         ["git", ["clone", "--quiet", "--no-checkout", "--template=", ADDRESS, "WORK/checkout"], "/"],
         *([commit_of("refs/tags/v1.0.0")] if tag else []),
@@ -598,7 +618,7 @@ def calls_expected(tag=True, library=False):
         asks("merge-base", "--is-ancestor", "VERSION", "refs/remotes/origin/main"),
         asks("checkout", "--quiet", "--detach", "VERSION"),
         asks("ls-tree", "-r", "-z", "--full-tree", "VERSION"),
-        *([tags, commit_of("refs/tags/v0.9.0"), asks("show", "EARLIER:project.yml"), tags] if tag else []),
+        *([*tags, commit_of("refs/tags/v0.9.0"), asks("show", "EARLIER:project.yml")] if tag else []),
         ["xcodebuild", ["-version"], "/"],
         *fetches(XCODEGEN, "WORK/xcodegen.zip", "WORK/xcodegen"),
         *(fetches(SPARKLE, "WORK/pinned/Updates/Sparkle.zip", "WORK/pinned/Updates/Sparkle") if library else []),
@@ -631,14 +651,14 @@ def order_problems(sandbox, tag):
     return [] if seen == expected else ["the order is " + ", ".join(seen)]
 
 
-def good_run(tag=True, library=False):
+def good_run(tag=True, library=False, left_out=False):
     """What a good run leaves: exactly the calls expected, and a finished folder that holds the app, its list and the
     facts, each as it should be."""
     def look(sandbox, said):
         found = services_gone(sandbox) if library else []
         calls = [[name, [sandbox.shown(argument) for argument in arguments], sandbox.shown(folder)]
                  for name, arguments, folder, _ in sandbox.calls()]
-        expected = calls_expected(tag, library)
+        expected = calls_expected(tag, library, left_out)
         if calls != expected:
             where = next((number for number, pair in enumerate(zip(calls, expected)) if pair[0] != pair[1]),
                          min(len(calls), len(expected)))
@@ -848,6 +868,16 @@ def lists_an_icon(note):
     return "print({!r})\n".format("# made up\n{}\n# To compare: {}".format(note, "0" * 64))
 
 
+def not_counting(*lines):
+    """A commit on main, after the version, with a list of the tags that do not count."""
+    return {LIST: "# made up\n\n" + "".join(line + "\n" for line in lines)}
+
+
+# A tag that stops the version, and the line that takes it out of the way.
+MISTAKEN = {"v0.9.0": "earlier", "v1.0.0": "version", "v10.0.0": "earlier"}
+ITS_LINE = "v10.0.0 2026-12-24 Pushed by mistake for v1.0.0."
+
+
 def script_cases():
     """How the script is started."""
     usage = [Case("usage: " + (" ".join(arguments) or "nothing"), arguments, 2, "usage: ", look=nothing_called)
@@ -875,7 +905,7 @@ def good_cases():
     return [
         Case("a tag and its commit", UNSIGNED, 0,
              ["The tag is at the commit you gave: yes",
-              "The version and the build number are above those of every other version: yes",
+              "The version and the build number are above those of every other version that counts: yes",
               "No candidate of this version was tagged before it.", "Building version 1.0.0, build 7, commit ",
               "The app is what a release must be, before it is signed: yes",
               "The app names the address and the key for its updates: yes", "This is not a release: nothing is signed",
@@ -893,10 +923,30 @@ def good_cases():
              tags={"v0.9.0": "earlier", "v1.0.0-rc.1": "tried", "v1.0.0": "version"}),
         Case("a version after its tenth candidate, which is a later one than the second", UNSIGNED, 0,
              "Since the last candidate only", tags={"v1.0.0-rc.2": "aside", "v1.0.0-rc.10": "tried", "v1.0.0": "version"}),
-        Case("a version built again after a later one is out", UNSIGNED, 0, "every other version but the later ones: yes",
+        Case("a version built again after a later one is out", UNSIGNED, 0,
+             "every other version that counts, but for the later ones: yes",
              tags={"v0.9.0": "earlier", "v1.0.0": "version", "v1.1.0": "later"}),
         Case("a candidate built again after its version is out", ["--unsigned", "v1.0.0-rc.1", "tried"], 0,
-             "every other version but the later ones: yes", tags={"v1.0.0-rc.1": "tried", "v1.0.0": "version"}),
+             "every other version that counts, but for the later ones: yes",
+             tags={"v1.0.0-rc.1": "tried", "v1.0.0": "version"}),
+        Case("a mistaken later version on the list of tags that do not count", UNSIGNED, 0,
+             ["Left out, since main lists it as a tag that does not count: v10.0.0 (2026-12-24: Pushed by mistake for "
+              "v1.0.0.)\n", "The version and the build number are above those of every other version that counts: yes"],
+             tags=MISTAKEN, on_main=not_counting(ITS_LINE), look=good_run(left_out=True)),
+        # The dash is one that a Mac puts in the place of two hyphens. Everything printed is plain characters.
+        Case("mistaken tags on the list that name no version, one with a letter that is not plain", UNSIGNED, 0,
+             ["does not count: v1.0 (2026-12-24: One number is missing.)\n",
+              "does not count: v1.0.0\\u2013rc.1 (2026-12-25: Another dash, \\u2013, for a hyphen.)\n"],
+             tags={"v0.9.0": "earlier", "v1.0.0": "version", "v1.0": "tried", "v1.0.0\u2013rc.1": "tried"},
+             on_main=not_counting("v1.0 2026-12-24 One number is missing.",
+                                  "v1.0.0\u2013rc.1  2026-12-25  Another dash, \u2013, for a hyphen."),
+             look=good_run(left_out=True)),
+        Case("a mistaken candidate on the list: the one before it is the last", UNSIGNED, 0,
+             ["does not count: v1.0.0-rc.2 (", "Since the last candidate only the two numbers and the change log"],
+             tags={"v1.0.0-rc.1": "tried", "v1.0.0-rc.2": "aside", "v1.0.0": "version"},
+             on_main=not_counting("v1.0.0-rc.2 2026-12-24 Beside main.")),
+        Case("a tag on the list that is not there: nothing is left out, and GitHub is not asked", UNSIGNED, 0,
+             on_main=not_counting(ITS_LINE), plan={"fails": ["releases"]}, look=good_run()),
         Case("a library that comes built: held to its archive, its two services taken out", UNSIGNED, 0,
              "The libraries in the app are the ones in the pinned archives: yes", look=good_run(library=True),
              **with_library()),
@@ -977,6 +1027,37 @@ def source_cases():
         case("a tag of another kind of candidate", "names no version", tags={
             "v1.0.0-beta.1": "tried", "v1.0.0": "version"}),
         case("a tag that begins with a v and is a word", "names no version", tags={"vague": "later", "v1.0.0": "version"}),
+
+        # The list of tags that do not count.
+        case("the tag itself on the list", "is on the list of those that do not count",
+             on_main=not_counting("v1.0.0 2026-12-24 Pushed too early.")),
+        case("a list in the version's own commit, and not on main", later, tags=MISTAKEN, files=not_counting(ITS_LINE),
+             on_main=not_counting()),
+        case("no list on main", "main has no Config/tags-that-do-not-count.txt", on_main={LIST: None}),
+        *[case("a line of the list: " + what, "a line that cannot be read", tags=MISTAKEN, on_main=not_counting(*lines))
+          for what, *lines in (
+              ("no reason", "v10.0.0 2026-12-24"),
+              ("only a space for a reason", "v10.0.0 2026-12-24  "),
+              ("no date", "v10.0.0 Pushed by mistake."),
+              ("a day that no month has", "v10.0.0 2026-02-30 Pushed by mistake."),
+              ("a date in another order", "v10.0.0 24-12-2026 Pushed by mistake."),
+              ("a tag that does not begin with a v", ITS_LINE, "10.0.0 2026-12-24 Pushed by mistake."),
+              ("a pattern for many tags", "v* 2026-12-24 Pushed by mistake."),
+              ("the same tag twice", ITS_LINE, "v10.0.0 2026-12-25 Again."),
+              ("a character that steers a terminal", ITS_LINE + "\x1b[2K"))],
+        *[case(name, says, tags=MISTAKEN, on_main=not_counting(ITS_LINE), plan=plan) for name, says, plan in (
+            ("a tag on the list that has a published release", "has a published release", {"published": ["v10.0.0"]}),
+            ("a tag on the list that has a published release, after a hundred others and a draft", "has a published release",
+             {"published": [None, *["v0.1.{}".format(number) for number in range(100)], "v10.0.0"]}),
+            ("a tag on the list, and more releases than GitHub lists", "more releases than GitHub lists",
+             {"published": ["v0.1.{}".format(number) for number in range(1000)]}),
+            ("a tag on the list, and GitHub does not answer", "could not be asked", {"fails": ["releases"]}),
+            ("a tag on the list, and GitHub answers with no list", "not a list of releases", {"answer": "{}"}),
+            ("a tag on the list, and GitHub answers with a list of something else", "not a list of releases",
+             {"answer": "[{}]"}),
+            ("a tag on the list, and a release whose tag is no text", "not a list of releases",
+             {"answer": '[{"tag_name": 10}]'}),
+            ("a tag on the list, and GitHub answers with no JSON", "not a list of releases", {"answer": "made up"}))],
 
         after_candidate("a file changed since the last candidate", tried={"App/App.swift": "tried\n"}),
         after_candidate("a file added since the last candidate", files={"App/More.swift": "more\n"},
@@ -1239,7 +1320,46 @@ def broken(cases):
          "a later version beside main"),
         ("a candidate that comes after its version", ("int(found.group(2) or 0) or math.inf", "int(found.group(2) or 0)"),
          "a candidate built again after its version is out"),
-        ("no look at the last candidate", ("        refuse_untried_changes(request, commit, checkout)\n", ""),
+        ("a tag left out in silence", (
+            "        say(\"Left out, since main lists it as a tag that does not count: \" + its)\n", ""),
+         "a mistaken later version on the list of tags that do not count"),
+        ("what main says of a tag printed as it stands", ('.encode("ascii", "backslashreplace").decode("ascii")', ""),
+         "mistaken tags on the list that name no version, one with a letter that is not plain"),
+        ("the list read from the version's own commit", ("checkout.file_at(MAIN, NOT_COUNTED_PLACE)",
+                                                         "checkout.read(NOT_COUNTED_PLACE)"),
+         "a list in the version's own commit, and not on main"),
+        ("no list taken for an empty one", ("    text = checkout.file_at(MAIN, NOT_COUNTED_PLACE)\n",
+                                            "    text = checkout.file_at(MAIN, NOT_COUNTED_PLACE) or \"\"\n"),
+         "no list on main"),
+        ("a tag on the list built", ("    if request.tag in listed:", "    if False:"), "the tag itself on the list"),
+        ("the candidates taken from every tag", ("refuse_untried_changes(request, commit, tags, checkout)\n",
+                                                 "refuse_untried_changes(request, commit, checkout.tags(), checkout)\n"),
+         "a mistaken candidate on the list: the one before it is the last"),
+        ("a day that is none let through", ("not is_a_day(found.group(2)) or ", ""),
+         "a line of the list: a day that no month has"),
+        ("one tag twice on the list let through", (" or found.group(1) in listed:", ":"),
+         "a line of the list: the same tag twice"),
+        ("a line that cannot be read skipped", ("    for line in text.split(\"\\n\"):\n        if not line or ",
+                                                "    for line in text.split(\"\\n\"):\n        if not "
+                                                "NOT_COUNTED.fullmatch(line) or "), "a line of the list: no date"),
+        ("a character that steers a terminal let through", (" if line.isprintable() else None", ""),
+         "a line of the list: a character that steers a terminal"),
+        ("no question to GitHub", ("    if left_out and not published_tags(checkout.tools).isdisjoint(left_out):",
+                                   "    if False:"), "a tag on the list that has a published release"),
+        ("GitHub asked although nothing is left out", ("    if left_out and not published_tags(",
+                                                       "    if not published_tags("),
+         "a tag on the list that is not there: nothing is left out, and GitHub is not asked"),
+        ("a page that is not full taken for the last", ("        if not releases:\n            return tags\n"
+                                                        "        tags.update(release[\"tag_name\"] for release in releases)\n",
+                                                        "        tags.update(release[\"tag_name\"] for release in releases)\n"
+                                                        "        if len(releases) < 100:\n            return tags\n"),
+         "a tag on the list that has a published release, after a hundred others and a draft"),
+        ("the first thousand releases taken for all", (
+            "    raise Failed(\"there are more releases than GitHub lists, ", "    return tags\n    raise Failed(\"there are "
+            "more releases than GitHub lists, "), "a tag on the list, and more releases than GitHub lists"),
+        ("an answer that is no list let through", ("if not isinstance(releases, list) or not all(", "if not all("),
+         "a tag on the list, and GitHub answers with no list"),
+        ("no look at the last candidate", ("        refuse_untried_changes(request, commit, tags, checkout)\n", ""),
          "a file changed since the last candidate"),
         ("a candidate that is not on the way", ("last and checkout.is_ancestor(last, commit) and ", "last and "),
          "a last candidate that is not on the way to it"),
