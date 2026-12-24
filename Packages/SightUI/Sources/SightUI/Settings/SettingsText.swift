@@ -37,7 +37,7 @@ enum SettingsText {
         bundle: .module,
         comment: "Under the switch 'Open 16x Sight at login': what happens at login when it is on."
     )
-    /// True both of an item the person turned off and of one macOS waits to be told about: it is off there.
+    /// True both of an item the person turned off and of one that still waits for the person's yes: it is off there.
     private static let loginItemOffInSystemSettings = String(
         localized: "Off in System Settings, so Sight doesn't open at login.",
         bundle: .module,

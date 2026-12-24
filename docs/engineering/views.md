@@ -3623,9 +3623,9 @@ E1 and E2 as release 1.0 has them, from the lead's rulings on M1-15's plan (24 D
 | `Meter.interval` | `1`, `5` (seconds) | `MeterPace` |
 
 - **Everything is under the app's one identifier,** beside the main window's section and frame (§7.1), so what removes that one domain removes every choice.
-- **A choice is written when it is made, and at no other time:** not when a window closes and not at a quit. So nothing puts a setting back after it was cleared.
+- **A choice is written when it is made, and at no other time:** not when a window closes and not at a quit. So nothing puts one of these four back after it was cleared. The main window's frame is another matter: AppKit writes it as that window moves.
 - **A choice at its default leaves no key.** A later version can change a default for everyone who never chose.
-- **The file can be edited by hand.** A value that is not one of those above counts as the default and is left as it is. A row that the order does not name goes last, one named twice keeps its first place, and a name that is no row is passed over. With every row off, all are on.
+- **The file can be edited by hand.** A value that is not one of those above counts as the default, and stays as it is until that choice changes. A row that the order does not name goes last, one named twice keeps its first place, and a name that is no row is passed over. With every row off, all are on.
 - **One row at least is on** (`MeterArrangement.canChange(_:)`): the item is the way into Sight, and an empty picture would leave nothing to click. A row that is off keeps its place in the order.
 - **Not kept here:** whether Sight opens at login (§17.2), the tab last shown, and the value beside the meter, which is not in 1.0. An app that a person adds to the list of browsers is not a setting either (`../decisions.md` #175).
 - **Demo mode** gives `AppSettings` no storage. It reads and writes nothing, and a choice holds until the app quits.
@@ -3648,8 +3648,8 @@ A test never touches a preferences file, since even a suite of its own would lea
 
 - **A change is judged by what macOS says after it,** not by whether the call failed: turning on what is on already comes back as an error too. A line that says a change did not take goes as soon as macOS says something else, or when the window opens again.
 - **One change at a time.** While macOS works on one, the switch stands where it was put and cannot be used. A look that began before a change says nothing after it. A call that never returned would leave the switch that way until Sight is started again: there is no deadline.
-- **From a disk image,** an item that is on can still be turned off: it may belong to a copy elsewhere.
-- **The seam is `LoginItemService`.** Only the app will have one that reaches macOS, in one file, and removing Sight goes through the same one (M6-03). Demo mode is given none, and tests play it (`ScriptedLoginItem`), so neither can add or remove a login item.
+- **From a disk image,** or another place that is gone at the next login, an item that is on can still be turned off: it may belong to a copy elsewhere.
+- **The seam is `LoginItemService`.** Only the app will have one that reaches macOS, in one file, and removing Sight goes through the same one (M6-03), by its `turnOff()` and not the switch: an item that is off in System Settings is still on macOS's list, and the switch does nothing when it is off already. Demo mode is given none, and tests play it (`ScriptedLoginItem`), so neither can add or remove a login item.
 
 **Words proposed**, kept in `SettingsText`: those in “these marks” above, and “Open Login Items”. "Off in System Settings" is said rather than "turned off", since macOS answers the same when it only waits for the person's yes.
 
