@@ -37,7 +37,7 @@ extension ProgramAnswerStore {
     static func payDebt(of pool: DatabasePool, by emptyLog: @escaping EmptyLog) async -> FlowCompaction {
         await Task {
             do {
-                return try await pool.barrierWriteWithoutTransaction { try pay($0, by: emptyLog) }
+                return try await pool.alone { try pay($0, by: emptyLog) }
             } catch {
                 let code = SightDatabase.resultCode(error)
                 log.error("Could not clean up after an answer (code \(code, privacy: .public))")
