@@ -72,6 +72,40 @@ struct ActorsTodayTalkingTests {
         #expect(Self.talking(app, seenAgain + quiet) == second)
     }
 
+    /// A sighting that carries nothing more is not activity, however late it is and however many there are, so the
+    /// quiet one is not the one that is talked over.
+    @Test func `it is the one active last, and not the one seen last`() throws {
+        let app = try Subjects.observed("app-a")
+        let (busy, quiet) = try (Places.service("svc-a"), Places.service("svc-b"))
+        let id = ConnectionID()
+        let sightings = try [20.0, 60, 95].map { seen in
+            try BurstGrouper.Input.connection(Flow.record(
+                id, subject: app, destination: quiet, bytes: Self.carried(5), firstSeen: 20, lastSeen: seen
+            ))
+        }
+        let inputs = try Self.open(app, busy, from: 10, moved: [40]) + sightings
+        #expect(Self.talking(app, inputs) == busy)
+        #expect(Self.talking(app, inputs.reversed()) == busy)
+    }
+
+    /// Two that were active at one moment are told apart by which was read later, and not by which came first: the
+    /// one that a later record says is still there is the one Sight knows more lately to be open.
+    @Test func `of two active at one moment it is the one read later`() throws {
+        let app = try Subjects.observed("app-a")
+        for (late, early) in [("svc-a", "svc-b"), ("svc-b", "svc-a")] {
+            let id = ConnectionID()
+            let sightings = try [10.0, 60].map { seen in
+                try BurstGrouper.Input.connection(Flow.record(
+                    id, subject: app, destination: Places.service(late), bytes: Self.carried(0), firstSeen: 10,
+                    lastSeen: seen
+                ))
+            }
+            let inputs = try Self.open(app, Places.service(early), from: 10) + sightings
+            #expect(try Self.talking(app, inputs) == Places.service(late))
+            #expect(try Self.talking(app, inputs.reversed()) == Places.service(late))
+        }
+    }
+
     /// Of the connections that stay on this Mac, the same: active last, let through, and not said when read less far.
     @Test func `inside this Mac it is the last of those that stay on it`() throws {
         let app = try Subjects.observed("app-a")
