@@ -29,6 +29,8 @@ struct GlanceActorsWording: Sendable {
         let header: GlanceActorsHeader
         /// The number of every agent and bot listed.
         let identities: AgentsIdentities
+        /// The day as it was read, for the feed to word again once it is too old to be shown as it was.
+        let day: AgentsReading
     }
 
     /// The day at a moment, with whether the Mac is offline then, and the places of the row to open, if there is one.
@@ -40,7 +42,21 @@ struct GlanceActorsWording: Sendable {
         opening row: AgentRow.Identity?,
         identities: AgentsIdentities
     ) async -> Read {
-        let reading = await source.reading(moment)
+        await words(
+            of: source.reading(moment), at: moment, isOffline: isOffline, opening: row, identities: identities
+        )
+    }
+
+    /// A day that was read, as it is worded at a moment, which may be later than the one it was read at. It reads
+    /// nothing.
+    @concurrent
+    func words(
+        of reading: AgentsReading,
+        at moment: Date,
+        isOffline: Bool,
+        opening row: AgentRow.Identity?,
+        identities: AgentsIdentities
+    ) async -> Read {
         var identities = identities
         let day = ListedDay(reading, at: moment)
         let header = GlanceActorsHeader(day, gaps: reading.inputs.compactMap(\.streamGap), at: moment)
@@ -54,7 +70,7 @@ struct GlanceActorsWording: Sendable {
         {
             opened = Opened(row: row, places: places(of: day.runs[place], in: reading, at: moment))
         }
-        return Read(actors: actors, opened: opened, header: header, identities: identities)
+        return Read(actors: actors, opened: opened, header: header, identities: identities, day: reading)
     }
 
     /// What stands under the strip.

@@ -19,8 +19,8 @@ import SightVitals
 /// shows over the one come to. Closed, it builds nothing and holds no model.
 ///
 /// **The strip's model.** Tiles from the provider (`GlanceReadings`), the menu bar's own picture, and the header's
-/// sentence from the agents' feed (`agents`), which is told of each build of the strip and of the strip's going. A
-/// model equal to the one shown is not assigned again, so the view is not told.
+/// sentence from the agents' feed (`agents`), which is told of an opening, of each build of the strip and of the
+/// strip's going. A model equal to the one shown is not assigned again, so the view is not told.
 ///
 /// **A dropdown's model** (`DropdownReadings`): its chart's lines from the sampler's hour, read once when it is shown
 /// and then only what is new (`DropdownTails`); what it shows now from recent readings, judged by the attention board's
@@ -207,6 +207,7 @@ public final class GlanceFeed {
         route = .strip
         generation += 1
         holdProcesses(true)
+        agents.open()
         await refresh()
         guard isOpen, task == nil else { return }
         let interval = refreshInterval
