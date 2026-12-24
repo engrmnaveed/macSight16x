@@ -14,7 +14,8 @@ public extension FlowStore {
 
     /// Does the work that is due at a store time (`SightDatabase.storeTime`). The app calls it once a minute, whether
     /// or not anything is watched. While store time may still be corrected after a start it does nothing: what is
-    /// stored may still move, and must not have been counted or deleted by its age before.
+    /// stored may still move, and must not have been counted or deleted by its age before. Before the first pull since
+    /// the start there is no store time to wait for, so the app calls this only after one.
     ///
     /// When a step fails, the call says so, and the calls of the next ten minutes do nothing. When its task is
     /// cancelled it stops: between two steps without an error, and in one as if that step had failed. Only a clearing
