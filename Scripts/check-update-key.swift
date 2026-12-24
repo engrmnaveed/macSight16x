@@ -22,7 +22,7 @@
 //   there holds a ${…}, into which XcodeGen puts a text from the environment unless it is asked not to;
 // - update-script: a build of the project runs nothing of its own: no script phase, no build rule, no other build tool,
 //   no package's plugin, and no action before or after one of a scheme's. A script there has every setting in its
-//   environment, the address and the key among them, and need not name them;
+//   environment, the address and the key among them, and need not name them. Instead of one: `insteadOfAScript` below;
 // - update-build: what every target gets in every configuration, with made-up values in both slots. Without the switch
 //   on the command line it is neither an address nor a key, whatever stands in the environment or in a person's own
 //   Config/Signing.local.xcconfig; with it, both reach the app;
@@ -500,6 +500,11 @@ let quietKinds: Set<String> = [
     "XCLocalSwiftPackageReference", "XCSwiftPackageProductDependency",
 ]
 
+/// What to do where a script seems to be needed, as CONTRIBUTING.md says it.
+let insteadOfAScript = "a file goes into the app as a resource (`buildPhase: resources`) or by a phase that copies "
+    + "files. A file that has to be made is made by a script in Scripts/ and committed. What a finished app needs, the "
+    + "script that makes a release does after the build"
+
 /// Every part of the project beside its settings that names one of the seven, and every one that a build would run.
 ///
 /// What a build runs has every setting in its environment, so it can take the address and the key and name neither.
@@ -522,7 +527,8 @@ func partFindings(_ project: Project) -> [Finding] {
                 place: place, rule: .script,
                 message: "a build would run this, or this check does not know it as something that runs nothing "
                     + "(`quietKinds`). What a build runs can take the address and the key from its environment without "
-                    + "naming them, so the project runs nothing. If it has to, this check needs a rule for it first"
+                    + "naming them, so the project runs nothing. Instead: \(insteadOfAScript). If the project has to "
+                    + "run something all the same, this check needs a rule for it first"
             ))
         }
         return findings
