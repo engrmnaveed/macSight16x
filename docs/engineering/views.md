@@ -4222,6 +4222,7 @@ One row on the page, “Browsers”, says how many apps Sight treats as browsers
 
 - **Adding an app by hand asks first,** since it clears what was kept of the app for good. **A new default browser is not asked about** (the owner's ruling, 24 December 2026): choosing it is the person's own act. It joins the list, its past is cleared, and its row says so: “Sight is clearing what it was connected to.”
 - **What can't be added** is refused with a reason: an app on the list, a part of macOS, Sight itself, whose own connections stay in view (NFR-6), and an agent of the registry, for which the list would change nothing.
+- **A browser Sight comes with is called by the registry's name.** It is one of the registry's entries, and the name of every entry is reserved, so by the name it gives itself it would read as a program that only calls itself so. The list carries its entry (`ListedBrowser.Name.known`), which whoever makes the list finds by signature. Any other app that gives itself that name is "A program named …", in its row, in the question and in a refusal.
 - **The page learns no signature,** and shows where an app is only when two rows show one name.
 - `BrowserListModel` (`SightPresentation`) changes the list through a `BrowserListService`: one change at a time, one answer for one change. What is chosen after the sheet closed is dropped. A change that began goes on, and a refusal that comes then is said when the sheet opens again.
 
