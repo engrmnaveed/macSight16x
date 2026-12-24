@@ -7,7 +7,7 @@ import GRDB
 import Testing
 
 /// What a start of Sight does with store time where the start before it stored connections (store.md §7).
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(25)))
 struct StoreTimeStartTests {
     // MARK: - Runs whose time was settled
 

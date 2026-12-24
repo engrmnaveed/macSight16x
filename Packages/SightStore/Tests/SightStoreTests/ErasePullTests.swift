@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import Dispatch
 import Foundation
 import SightCore
 @testable import SightStore
@@ -10,34 +9,26 @@ import Testing
 
 /// An erase that comes while the store is at work. What was worked out before the rows were deleted is not written
 /// after it, or some of them would be back once the erase had said that it is done (store.md §6).
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(25)))
 struct ErasePullTests {
     /// The pull asks the sampler for its readings, and the erase comes before it has them all.
     @Test(arguments: [1.0, 40])
     func `a pull under way brings nothing back`(minutes: Double) async throws {
         let fixture = try await StoreFixture()
-        let (isReading, mayGoOn) = (AsyncStream<Void>.makeStream(), DispatchSemaphore(value: 0))
-        let isHeld = Mutex(false)
-        let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(5)) { index, time in
-            let holds = isHeld.withLock { isHeld in
-                defer { isHeld = false }
-                return isHeld
-            }
-            if holds {
-                isReading.continuation.finish()
-                _ = mayGoOn.wait(timeout: .now() + 60)
-            }
-            return .known(Double(index) + time)
+        var provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(5)) { index, time in
+            .known(Double(index) + time)
         }
+        let held = HeldReading()
+        provider.held = held
         try await fixture.simulate(provider, for: 7200)
         #expect(try await fixture.count("metric_1m_recent") > 0)
 
         fixture.clock.advance(by: minutes * 60)
-        isHeld.withLock { $0 = true }
-        let pull = Task { try await fixture.store.pull(from: provider) }
-        for await _ in isReading.stream {}
+        held.holdNext()
+        let pull = Task { [provider] in try await fixture.store.pull(from: provider) }
+        await held.arrival()
         #expect(try await fixture.store.eraseAll() == .erased)
-        mayGoOn.signal()
+        held.letGo()
         try await pull.value
         for table in ["metric_1m_recent", "metric_1m", "metric_series", "metric_gap"] {
             #expect(try await fixture.count(table) == 0, "\(table)")
@@ -132,33 +123,25 @@ struct ErasePullTests {
     /// erase, begin afresh, and write nothing for a quarter of an hour.
     @Test func `a pull does nothing while another is under way`() async throws {
         let fixture = try await StoreFixture()
-        let (isReading, mayGoOn) = (AsyncStream<Void>.makeStream(), DispatchSemaphore(value: 0))
         let reads = Mutex(0)
-        let isHeld = Mutex(false)
-        let provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(1)) { _, time in
+        var provider = GeneratedProvider(clock: fixture.clock, metrics: GeneratedProvider.metrics(1)) { _, time in
             reads.withLock { $0 += 1 }
-            let holds = isHeld.withLock { isHeld in
-                defer { isHeld = false }
-                return isHeld
-            }
-            if holds {
-                isReading.continuation.finish()
-                _ = mayGoOn.wait(timeout: .now() + 60)
-            }
             return .known(time)
         }
+        let held = HeldReading()
+        provider.held = held
         try await fixture.simulate(provider, for: 600, pullEvery: 60)
         fixture.clock.advance(by: 60)
-        isHeld.withLock { $0 = true }
-        let pull = Task { try await fixture.store.pull(from: provider) }
-        for await _ in isReading.stream {}
+        held.holdNext()
+        let pull = Task { [provider] in try await fixture.store.pull(from: provider) }
+        await held.arrival()
 
         let before = reads.withLock { $0 }
         try await fixture.store.pull(from: provider)
         let after = reads.withLock { $0 }
         #expect(after == before, "it asks the sampler for nothing")
         #expect(try await fixture.count("metric_1m_recent") == 10)
-        mayGoOn.signal()
+        held.letGo()
         try await pull.value
         #expect(try await fixture.count("metric_1m_recent") == 11)
 

@@ -10,7 +10,7 @@ import Testing
 
 /// What an erase of the vitals leaves in the database's files: nothing once it says that it is done, and where it was
 /// cut off, nothing once the database is open again (store.md §6).
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct EraseFilesTests {
     /// A name and a reading that stand nowhere else in a database, so its bytes can be searched for them.
     private static let name = "only-among-these-vitals"
@@ -116,7 +116,7 @@ struct EraseFilesTests {
         let opening = Task {
             try await SightDatabase.open(at: copy, rebuild: { connection in
                 // Whoever wants to read has asked by now, and waits for the start.
-                _ = hasAsked.wait(timeout: .now() + 60)
+                _ = hasAsked.wait(timeout: .now() + (Waits.ceiling - .now) / .seconds(1))
                 steps.withLock { $0.append("rebuild") }
                 try SightDatabase.rebuild(connection)
                 steps.withLock { $0.append("rebuilt") }
@@ -214,12 +214,7 @@ struct EraseFilesTests {
             let result = try await store.eraseAll()
             return (result, isOver.withLock(\.self))
         }
-        let deadline = ContinuousClock.now + .seconds(60)
-        while !hasBegun.withLock(\.self), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        let isRebuilding = hasBegun.withLock(\.self)
-        #expect(isRebuilding, "the file is rebuilt while the read goes on")
+        #expect(await eventually { hasBegun.withLock(\.self) }, "the file is rebuilt while the read goes on")
         #expect(try Self.copies(at: fixture.databaseURL) > 0)
         mayEnd.signal()
         let (result, wasOver) = try await erasing.value

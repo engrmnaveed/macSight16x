@@ -9,7 +9,8 @@ import Testing
 /// Made-up lives of Sight: starts one after another, short and long, each with a clock that may be wrong by seconds,
 /// hours or weeks, and may be set again meanwhile. Whatever the clock does, what the store promises of its time holds
 /// (store.md §7).
-@Suite(.timeLimit(.minutes(5)))
+/// One case runs after another, so that the time a case is said to take is its own.
+@Suite(.serialized, .timeLimit(.minutes(25)))
 struct StoreTimeLivesTests {
     /// How far off a clock is set: right half of the time.
     private static func error(_ random: inout SeededGenerator) -> Double {

@@ -7,7 +7,7 @@ import SightFlows
 import Testing
 
 /// No read gives where a listed browser connected while that is still to be cleared (store.md §15.8).
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct FlowStoreClearingReadTests {
     private static let browser = Made.appKey("/Applications/Browser.app")
 

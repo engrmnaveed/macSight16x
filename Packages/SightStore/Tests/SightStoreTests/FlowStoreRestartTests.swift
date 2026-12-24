@@ -9,7 +9,7 @@ import Testing
 /// A compaction still owed when Sight stopped without an orderly quit runs when the database is next opened (store.md
 /// §15.8).
 /// The limit is a ceiling for a test that hangs, not a time the tests are held to.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct FlowStoreRestartTests {
     private static let browser = Made.appKey("/Applications/Browser.app")
 

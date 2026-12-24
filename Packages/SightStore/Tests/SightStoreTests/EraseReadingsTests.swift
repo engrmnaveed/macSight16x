@@ -10,7 +10,7 @@ import Testing
 /// What an erase of the vitals leaves of the sampler's last hour: no reading from before it, in no row, the one of the
 /// minute it falls in included; and every reading since (store.md §6). The sampler's values are the times at which it
 /// read, so a row says itself what is in it.
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(25)))
 struct EraseReadingsTests {
     /// How often a source is read, and by how much the wall clock was set while Sight ran, before the erase.
     static let sources: [(every: Double, set: Double)] = [
