@@ -150,6 +150,41 @@ struct AgentSessionPageMakerTests {
             == "Recent connections are shown in Network for up to ten minutes after they end.")
     }
 
+    /// The store clears such a session's places by and by. Until then they are in the reading, and the page has none of
+    /// them: no row, no mark that names one, and how many connections there were in place of how many services.
+    @Test func `a session treated as a browser names no place, though the store still has them`() throws {
+        let whole = try Day.reading()
+        let reading = whole.with(unkeptPlaces: .treatedAsBrowser(.listedSignature))
+        let why = "Sight treats Claude Code as a browser, so it doesn't keep where this session connected. Its times "
+            + "are kept, and its amounts where Sight could see them."
+        let count = whole.connectionCount
+        #expect(count > 14)
+        #expect(try Day.lines(Day.page(reading)) == [
+            "Claude Code | acme-api | Working for 50 min",
+            "In this session Claude Code had \(count) connections, sent 3.4 MB, received 61 MB, and ran 212 commands.",
+            "Timeline: 09:12 to now",
+            "Commands: 212 commands",
+            "Network: \(count) connections",
+            "Stopped: Claude Code tried to send 1.2 MB. You kept it stopped.",
+            "Files: 1 sensitive read",
+            "Read your AWS credentials file",
+            "Talked to: \(count) connections",
+            why,
+        ])
+        // Some of them gone already, it is the same page: none of the row that says Sight couldn't keep them.
+        var isKept = false
+        let part = try reading.with(inputs: whole.inputs.map { input in
+            guard case let .connection(record) = input else { return input }
+            isKept.toggle()
+            return isKept ? input : try .connection(record.going(to: .notKept))
+        })
+        #expect(try Day.lines(Day.page(part)) == Day.lines(Day.page(reading)))
+        // On a day of looks there are addresses to name.
+        let looked = try Day.lines(Day.page(whole.sampled().with(unkeptPlaces: .treatedAsBrowser(.opensWebLinks))))
+        #expect(looked.contains("Connected to: At least \(count) connections") && looked.contains(why))
+        #expect(!looked.contains { $0.contains("198.51.100") || $0.contains("This Mac") || $0.contains("lookups") })
+    }
+
     @Test func `a page has no words of its own for a session whose parts cannot be right`() throws {
         // The session begins after the moment the page is made for, so nothing of it can be so.
         let reading = try Day.reading()

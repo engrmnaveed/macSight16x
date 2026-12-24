@@ -13,7 +13,8 @@ struct AgentSessionReadingTests {
         _ records: [Record],
         connections: AgentSessionReading.Connections = .seen(Record.coverage(), areDecided: true),
         commands: AgentSessionReading.Commands = .notWatched,
-        files: AgentSessionReading.Files = .notWatched
+        files: AgentSessionReading.Files = .notWatched,
+        unkeptPlaces: UnkeptPlaces = .noReasonNow
     ) throws -> AgentSessionReading {
         try AgentSessionReading(
             inputs: records.map { try $0.input } + [Marks.watermark(3000)],
@@ -26,9 +27,17 @@ struct AgentSessionReadingTests {
             ),
             commands: commands,
             files: files,
-            unkeptPlaces: .noReasonNow,
+            unkeptPlaces: unkeptPlaces,
             isRecentInNetwork: false
         )
+    }
+
+    /// The connections a reading holds, in the order given.
+    static func connections(_ reading: AgentSessionReading) -> [ConnectionActivity] {
+        reading.inputs.compactMap { input in
+            guard case let .connection(record) = input else { return nil }
+            return record
+        }
     }
 
     @Test func `its day is of the session alone, from when the session began`() throws {
@@ -67,6 +76,41 @@ struct AgentSessionReadingTests {
         #expect(reading.reads(in: day)?.total == Figure(counting: 1, weakest: .sampled))
         let unwatched = try Self.reading([])
         #expect(unwatched.commands(in: day) == nil && unwatched.reads(in: day) == nil)
+    }
+
+    // MARK: A session Sight treats as a browser
+
+    /// That Sight keeps no place a browser connects to is a promise (`../decisions.md` #98), and the page does not lean
+    /// on the store for it: it may not have cleared the session yet. All else of each connection is as it was.
+    @Test(arguments: UnkeptPlaces.BrowserGround.allCases)
+    func `a reading of a session treated as a browser holds nothing of where anything connected`(
+        _ ground: UnkeptPlaces.BrowserGround
+    ) throws {
+        let other = try Sessions.service("Linear").with { $0.subject = try Actors.app("app-a") }
+        let records = try [
+            Sessions.service("GitHub"), SessionMarkTests.new("Sentry", at: 100), Sessions.record(Places.thisMac(5432)),
+            SessionMarkTests.held(.keptStoppedByYou, at: 2000), Sessions.record(.notKept), other,
+        ]
+        let given = try Self.connections(Self.reading(records))
+        let held = try Self.connections(Self.reading(records, unkeptPlaces: .treatedAsBrowser(ground)))
+        #expect(held.count == records.count && given.count == records.count)
+        for (record, whole) in zip(held, given) {
+            #expect(record.destination == .notKept && record.remote == .unknown(.notReported))
+            #expect(record.firstContact == .notKnown)
+            #expect(record.id == whole.id && record.subject == whole.subject && record.tool == whole.tool)
+            #expect(record.direction == whole.direction && record.bytes == whole.bytes)
+            #expect(record.firstSeen == whole.firstSeen && record.firstSeenIsStart == whole.firstSeenIsStart)
+            #expect(record.lastSeen == whole.lastSeen && record.end == whole.end)
+            #expect(record.verdict == whole.verdict && record.reason == whole.reason && record.hold == whole.hold)
+            #expect(record.coverage == whole.coverage && record.interval == whole.interval)
+        }
+    }
+
+    @Test(arguments: [UnkeptPlaces.notToldInTime, .noReasonNow])
+    func `a reading of any other session holds its places as given`(_ why: UnkeptPlaces) throws {
+        let reading = try Self.reading([Sessions.service("GitHub"), Sessions.record(.notKept)], unkeptPlaces: why)
+        let service = try LedgerWords.service("github", "GitHub", owner: "Owner", category: .codeHosting)
+        #expect(Self.connections(reading).map(\.destination) == [service, .notKept])
     }
 
     @Test func `nothing of it is printed`() throws {

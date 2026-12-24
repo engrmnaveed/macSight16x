@@ -140,6 +140,15 @@ extension AgentSessionReading {
         }
     }
 
+    /// How many connections the session made, counted from the inputs alone.
+    var connectionCount: Int {
+        var own: Set<ConnectionID> = []
+        for case let .connection(record) in inputs where record.subject.session == session.subject.session {
+            own.insert(record.id)
+        }
+        return own.count
+    }
+
     /// The same session as the first release sees it, with no system extension: connections and processes are looked
     /// for every five seconds, so an address is all there is of a place, nothing says how much was carried or what was
     /// decided, and no file is watched.

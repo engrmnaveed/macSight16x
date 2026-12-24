@@ -45,6 +45,10 @@ public struct AgentSessionReading: Sendable {
 
     /// The day's connections, as the timeline's own inputs, ending with the watermark: the whole day's, as the list has
     /// them, or the session's alone with every gap, look and watermark.
+    ///
+    /// **Of a session Sight treats as a browser they hold no place** (`unkeptPlaces`), whatever was given: that none is
+    /// kept is a promise (`../decisions.md` #98), and the source may still have some, until it has cleared the session.
+    /// So no row, line or mark of its page can name one.
     public let inputs: [BurstGrouper.Input]
 
     /// When the day the totals are of began (`AgentsReading.dayStart`).
@@ -66,7 +70,8 @@ public struct AgentSessionReading: Sendable {
     /// The sensitive files it read.
     public let files: Files
 
-    /// Why no place of the session is kept, read only where none is.
+    /// Why no place of the session is kept. That Sight treats it as a browser goes for each of its places (`inputs`);
+    /// the other two are read only where none is kept.
     public let unkeptPlaces: UnkeptPlaces
 
     /// Whether Sight still has in memory where one of the session's connections goes, so that Network shows it.
@@ -84,7 +89,10 @@ public struct AgentSessionReading: Sendable {
         unkeptPlaces: UnkeptPlaces,
         isRecentInNetwork: Bool
     ) {
-        self.inputs = inputs
+        self.inputs = switch unkeptPlaces {
+        case .treatedAsBrowser: inputs.map(\.placeNotKept)
+        case .notToldInTime, .noReasonNow: inputs
+        }
         self.dayStart = dayStart
         self.connectionsCountedSince = connectionsCountedSince
         self.connections = connections
@@ -127,4 +135,12 @@ public struct AgentSessionReading: Sendable {
 extension AgentSessionReading: PlaceholderPrinting {
     /// A fixed placeholder. The names are never printed.
     public static let placeholder = "<session reading>"
+}
+
+private extension BurstGrouper.Input {
+    /// The same input, a connection's with nothing of where it went.
+    var placeNotKept: BurstGrouper.Input {
+        guard case let .connection(record) = self else { return self }
+        return .connection(record.placeNotKept)
+    }
 }
