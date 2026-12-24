@@ -85,10 +85,13 @@ UPDATE_KEYS = """	<key>SUFeedURL</key>
 # It begins as the app's own does, which has a comment before anything else.
 with open(os.path.join(TOP, "App/Info.plist"), encoding="utf-8") as own_file:
     INFO = own_file.read().partition("<dict>")[0] + "<dict>\n" + UPDATE_KEYS + "</dict></plist>\n"
+# The check of the updates, as far as it matters here: the programs it starts, written as the real one writes them.
+UPDATE_CHECK = ('// made up\nlet dumped = try output(of: ["xcodegen", "dump"])\nlet files = try output(\n'
+                '    of: ["git", "ls-files"]\n)\nlet read = try output(of: [\n    "xcodebuild", "-showBuildSettings",\n])\n')
 CHANGES = "# Changes\n\n## 1.0.0\n\nThe first version.\n\n## 0.9.0\n\nTried by a few.\n"
 
 STAND_IN = "#!" + sys.executable + """ -I
-import json, os, signal, subprocess, sys, time
+import json, os, re, shutil, signal, subprocess, sys, time
 # Every tool is given TMPDIR, and each case has a folder of its own there.
 FOLDER = os.environ["TMPDIR"]
 OWN = os.path.join(FOLDER, "stand-ins")
@@ -149,6 +152,16 @@ if kind in plan["hangs"]:
     time.sleep(60)
 if kind in plan["fails"]:
     sys.exit(1)
+if name == "swift":
+    # The check of the updates starts programs by their names, as its own text says: each must be on the PATH it is given.
+    with open(args[0], encoding="utf-8") as handle:
+        starts = re.findall(r'\\bof: \\[\\s*"([a-z][a-z0-9-]*)"', handle.read())
+    if not starts or not all(shutil.which(program) for program in starts):
+        print("a program that the check starts is not on its PATH, or it names none")
+        sys.exit(1)
+    if "--release" in args and os.path.lexists(option("--release") + "/Contents/Frameworks/Sparkle.framework/XPCServices"):
+        print("this is not the app that goes out: it still has the services")
+        sys.exit(1)
 if name == "curl":
     write(option("--output"), bytes.fromhex(plan["downloads"][args[-1]]))
 if name == "unzip":
@@ -312,7 +325,7 @@ class Sandbox:
     def make_repository(self, script, files, tried):
         first = {
             "project.yml": spec("0.9.0", "3"), "CHANGELOG.md": CHANGES, "App/Info.plist": INFO, "App/App.swift": "app\n",
-            ".gitignore": "*.xcodeproj\n*.ignored\n.build/\n", "Scripts/check-update-key.swift": "// made up\n",
+            ".gitignore": "*.xcodeproj\n*.ignored\n.build/\n", "Scripts/check-update-key.swift": UPDATE_CHECK,
             "Packages/Store/Package.resolved": json.dumps({"pins": [self.pin]}),
         }
         self.change(first)
@@ -373,7 +386,7 @@ class Sandbox:
             before = '    SIGHT_BUILD_MODIFIED: ""\n'
             project = replaced(project, (before, before + UPDATE_SETTINGS))
             info = replaced(info, ("<dict>\n", "<dict>\n" + UPDATE_KEYS))
-            write(os.path.join(self.origin, "Scripts/check-update-key.swift"), "// made up\n")
+            write(os.path.join(self.origin, "Scripts/check-update-key.swift"), UPDATE_CHECK)
         for name, value in (("MARKETING_VERSION", "9999.0.0"), ("CURRENT_PROJECT_VERSION", "999999999")):
             project, count = re.subn(r'(?m)^(    {}: )".*"$'.format(name), r'\1"{}"'.format(value), project)
             if count != 1:
@@ -499,13 +512,15 @@ ALLOWED = {"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "DEVELOPER_DIR", "LANG",
 
 def environment_problems(sandbox):
     """Every tool gets the fixed list and nothing of the caller's, git none of the caller's settings, and each the PATH of
-    macOS and a home folder of the run's own."""
+    macOS and a home folder of the run's own. The check of the updates gets the pinned XcodeGen's folder too, as the last
+    one, so that nothing in it can take the place of a tool of macOS."""
     found = set()
     for name, _, _, env in sandbox.calls():
         found |= {"{} was given {}".format(name, key) for key in set(env) - ALLOWED}
         if env.get("GIT_CONFIG_GLOBAL") != os.devnull or env.get("GIT_CONFIG_NOSYSTEM") != "1":
             found.add("{} could read the caller's git settings".format(name))
-        if env.get("PATH") != "/usr/bin:/bin:/usr/sbin:/sbin":
+        more = ":WORK/xcodegen/xcodegen/bin" if name == "swift" else ""
+        if sandbox.shown(env.get("PATH", "")) != "/usr/bin:/bin:/usr/sbin:/sbin" + more:
             found.add("{} was given another PATH".format(name))
         if sandbox.shown(env.get("HOME", "")) != "WORK/home":
             found.add("{} was given another home folder".format(name))
@@ -955,7 +970,19 @@ def library_cases():
     program, header = "Versions/B/Autoupdate", "Versions/B/Headers/Sparkle.h"
     service = "Versions/B/XPCServices/More.xpc/Contents/MacOS/More"
     unpacked, in_app = "the built code that Xcode unpacked is not", "the libraries in the app are not"
-    return [Case(name, UNSIGNED, 1, says, step=step, **with_library(**how)) for name, step, says, how in (
+
+    def in_both(**how):
+        """The build changes the copy that this script unpacked to compare with, in the same way."""
+        made = with_library(**how)
+        own = "../pinned/Updates/Sparkle/" + FOR_MACS + program
+        return {**made, "plan": {**made["plan"], "building_runs": [["/bin/sh", "-c", 'printf evil > "$0"', own]]}}
+
+    return [
+        Case("a program of a library changed in every copy while it builds", UNSIGNED, 1, unpacked, step=3,
+             **in_both(unpacked={FOR_MACS + program: "evil"}, shipped={program: "evil"})),
+        Case("a program of a library changed in the app and in the script's own copy", UNSIGNED, 1, in_app, step=4,
+             **in_both(shipped={program: "evil"})),
+    ] + [Case(name, UNSIGNED, 1, says, step=step, **with_library(**how)) for name, step, says, how in (
         ("a program changed in the unpacked copy of a library", 3, unpacked,
          {"unpacked": {FOR_MACS + program: "evil"}, "shipped": {program: "evil"}}),
         ("a header changed in the unpacked copy of a library", 3, unpacked, {"unpacked": {FOR_MACS + header: "evil"}}),
@@ -1018,8 +1045,11 @@ def build_cases():
     others = "the app does not hold the address and the key"
     return [
         case("XcodeGen fails", "could not make the project", built=False, fails=["xcodegen"]),
-        case("the check of the updates says no", "breaks one of the rules", built=False, fails=["swift"]),
+        case("the check of the updates says no", "did not say yes to the address and the key for the app's updates. The",
+             built=False, fails=["swift"]),
         *checkout_cases(),
+        case("XcodeGen changed while it builds", "XcodeGen was changed", building_runs=[
+            ["/bin/sh", "-c", "printf '#!/bin/sh\\nexit 0\\n' > ../xcodegen/xcodegen/bin/xcodegen"]]),
         case("the build fails", "the build failed", fails=["archive"]),
         case("the build warns of a file", "has warnings", building_says="App.swift:1:1: warning: made up"),
         case("the build warns of nothing in particular", "has warnings", building_says="made up\nwarning: made up"),
@@ -1041,7 +1071,7 @@ def build_cases():
             **APP, "Made Up.app/Contents/Info.plist": APP_INFO.replace("THE ADDRESS", UPDATES)}),
         case("an app whose settings cannot be read", "Info.plist could not be read", step=4, products={
             **APP, "Made Up.app/Contents/Info.plist": "settings"}),
-        case("an app whose settings the check of the updates refuses", "break one of the rules", step=4,
+        case("an app whose settings the check of the updates refuses", "updates, as the finished app has them", step=4,
              fails=["release check"]),
         case("an app with a file that cannot be listed", "could not be listed", step=4, products={
             **APP, "Made Up.app/Contents/two\nlines": "made up"}),
@@ -1133,6 +1163,24 @@ def broken(cases):
          "no key for the updates, and a comment that says so"),
         ("a setting followed once only", ("for _ in range(20):", "for _ in range(1):"), good),
         ("the comment before the app's settings not reckoned with", (", fmt=plistlib.FMT_XML", ""), good),
+        ("the check of the updates without XcodeGen", (
+            'env={"PATH": SYSTEM_PATH + ":" + os.path.dirname(program_of(xcodegen))}', "env={}"), good),
+        ("XcodeGen's folder before macOS's", ('SYSTEM_PATH + ":" + os.path.dirname(program_of(xcodegen))',
+                                              'os.path.dirname(program_of(xcodegen)) + ":" + SYSTEM_PATH'), good),
+        ("the finished app not looked at", ('        check_updates(checkout, xcodegen, tools, "--release", app)\n', ""),
+         "an app whose settings the check of the updates refuses"),
+        ("the app looked at before its services are out", (
+            "    without_services(app)\n    refuse_other_libraries(app, libraries)\n    refuse_other_updates(app, source, "
+            "checkout, xcodegen, tools)\n",
+            "    refuse_other_updates(app, source, checkout, xcodegen, tools)\n    without_services(app)\n"
+            "    refuse_other_libraries(app, libraries)\n"),
+         "a library that comes built: held to its archive, its two services taken out"),
+        ("a changed XcodeGen let through", ("    if not xcodegen.is_exact():", "    if False:"),
+         "XcodeGen changed while it builds"),
+        ("the script's own copy of a library read only after the build", (
+            "for library in libraries for path, what in library.files.items()}",
+            'for library in libraries for path, what in contents(\n                  os.path.join(work, "pinned", '
+            "library.package, library.name)).items()}"), "a program of a library changed in every copy while it builds"),
         ("the updates not switched on", (",\n         *switches],", "],"), good),
         ("the updates switched on in every build", (" if source.updates else []", ""),
          "a commit alone: no question about a tag, the changes or the updates"),
