@@ -62,15 +62,23 @@ struct TopPlacesKnowledgeTests {
 
     // MARK: What stands under a place, and its amounts
 
-    /// There it is all that is known of any place, and nothing says that a name is still to come. On a day that can
-    /// know, no group's title says it here, so the row does.
-    @Test func `nothing stands under an address where names cannot be known`() throws {
-        for address in [InternetAddress.ipv4(203, 0, 113, 42), .ipv4(192, 168, 1, 20), .ipv4(169, 254, 7, 12)] {
-            let records = try SessionFoldTests.seen(Places.address(address, .notCovered), 1)
-            #expect(try TopPlacesTests.top(records, knowing: .looks).rows.map(\.detail) == [nil])
-            let known = try TopPlacesTests.top(records).rows.map(\.detail?.sentence.text)
-            #expect(known == ["Not named yet"])
-        }
+    /// There an address is all that is known of any place, and nothing says that a name is still to come. One of a
+    /// local network says so, as on the session's page: that is known of the address itself. On a day that can know, no
+    /// group's title says "Not named yet" here, so the row does.
+    @Test(arguments: [
+        (InternetAddress.ipv4(203, 0, 113, 42), nil),
+        (.ipv4(192, 168, 1, 20), "on a private network"),
+        (.ipv4(169, 254, 7, 12), "on a local network"),
+    ])
+    func `where names cannot be known an address has under it what the page has, and only a local one has any`(
+        _ address: InternetAddress,
+        _ words: String?
+    ) throws {
+        let records = try SessionFoldTests.seen(Places.address(address, .notCovered), 1)
+        let row = try #require(TopPlacesTests.top(records, knowing: .looks).rows.first)
+        #expect(row.detail?.sentence.text == words)
+        #expect(try row.detail == Sessions.row(records).detail)
+        #expect(try TopPlacesTests.top(records).rows.map(\.detail?.sentence.text) == ["Not named yet"])
     }
 
     /// Whether an amount is drawn goes by what the day can know, so it is not drawn there for a row that has one, and

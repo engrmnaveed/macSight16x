@@ -10,10 +10,10 @@ import SightCore
 /// - **a recognized service's** host: the first of them, and how many more there are ("github.com and 2 more"), by the
 ///   timeline's rule for several names (`RowList`). None where the service was found by its address alone;
 /// - **a host's or an address's** that Sight does not recognize "Not recognized", or "Not named yet" where the
-///   address's own source gives no names, since no group's title says it here. **On a day no source has names, nothing
-///   at all:** the address is all that is known of any place, and nothing says that a name is still to come (the lead's
-///   ruling N3 on M2-14);
-/// - **this Mac's** and **what is not kept**, what the session's page has.
+///   address's own source gives no names, since no group's title says it here;
+/// - **an address's on a day no source has names**, **this Mac's** and **what is not kept**, what the session's page
+///   has. Of such an address it is "on a private network" where it is one of a local network, and otherwise nothing:
+///   the address is all that is known of it, and nothing says that a name is still to come.
 ///
 /// Where no source of the day counts data it has no amount, and is not said to have none.
 public struct TopPlaceRow: Sendable, Equatable {
@@ -49,7 +49,7 @@ public struct TopPlaceRow: Sendable, Equatable {
         title = page.title
         detail = switch entry.destination.naming {
         case .service: Self.hosts(entry, context)
-        case .address where !knowledge.names: nil
+        case .address where !knowledge.names: page.detail
         case .host, .address(_, .notReported): DestinationRow.Line(RowKey.notRecognized.text())
         case .address(_, .notCovered): DestinationRow.Line(RowKey.notNamedYet.text())
         case .thisMac, .notKept: page.detail
