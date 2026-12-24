@@ -45,19 +45,24 @@ The longest build and the longest tests, in seconds, and the limit, in minutes:
   SightPolicy 441, 1111: 56        SightUI 842, 1110: 56            SightActors 416, 772: 40
   SightPresentation 710, 202: 36   SightExplain 556, 446: 30        SightDemo 470, 386: 25
   every other package 341 at the most: 20
-With those builds' times, three packages at a time and the order below, a run in which one package hangs ends after 70
-minutes at the latest (SightUI, in its tests), and one in which the tests of two hang after 78. The job on GitHub ends
-at 90, and then says nothing. So a limit that is raised, or an order that starts a long package late, can bring back a
-run that ends without a word.
+What the limits give: the job on GitHub ends at 90 minutes, and then says nothing. With those builds' times, three
+packages at a time and the order below, a run in which one package hangs ends after 70 minutes at the latest (SightUI,
+in its tests), and one in which two hang after 78. So on a machine as fast as that runner, a run with one or two
+packages that hang ends by itself and names them. What they do not give: with three that hang, a run can take 94
+minutes; and where every step takes 1.5 times as long, one that hangs can make it 89 and two more than 100. A limit
+that is raised, or an order that starts a long package late, adds to all of these.
 
-Stopping. SIGTERM, SIGHUP (the terminal closed) or SIGINT (Control-C) stops every package under way, with all it
-started. So does the end of the process that started this script, seen within two seconds, so that a Scripts/check that
-is killed leaves nothing running. `swift test` starts the test process in a process group of its own, which no signal to
-swift's group reaches, so this script asks the system which children the swift it started has, and which children those
-have: their numbers, and nothing else about them, and nothing about any other process. Each is stopped where it stands
-before its own children are asked for, so that none can start another meanwhile, and then all are killed, a child before
-its parent. If the system cannot be asked, swift is interrupted, which ends the test process but not what a test
-started, and killed ten seconds later; and this script says that something may be left.
+Stopping. SIGTERM, SIGHUP (the terminal closed) or SIGINT (Control-C) stops every package under way, with what it
+started, as far as that can be found. So does the end of the process that started this script, seen within two seconds,
+so that a Scripts/check that is killed does not leave its packages running. `swift test` starts the test process in a
+process group of its own, which no signal to swift's group reaches, so this script asks the system which children the
+swift it started has, and which children those have: their numbers and whether they lead a process group, nothing else
+about them, and nothing about any other process. Each is stopped where it stands before its own children are asked for,
+and then all are asked again until none is new, since one may have been starting another just then. Then all are killed,
+a child before its parent. Two can still be missed, and nothing says so: a process in a group of its own whose parent
+has ended, and, rarely, one that was just being started. If the system cannot be asked, swift is interrupted, which ends
+the test process but not what a test started, and killed if it is still there ten seconds later; and this script says
+that something may be left.
 
 Exit status: 0 when every package built and passed its tests with no warnings, 1 when any did not, 2 for a usage error,
 128 plus the signal's number when stopped.
@@ -98,8 +103,8 @@ LONGEST_FIRST = (
     "SightIPC",
 )
 # How many minutes a package's build may take, and then its tests; "Limits" above says where the figures come from. A
-# package that is near its limit in a green build needs a longer one. Scripts/test-check-packages fails for a name that is
-# no package any more.
+# package that is near its limit in a green build needs a longer one. Scripts/test-check-packages fails for a name that
+# is no package any more.
 DEFAULT_LIMIT_MINUTES = 20
 LIMIT_MINUTES = {
     "SightPolicy": 56,
@@ -109,8 +114,11 @@ LIMIT_MINUTES = {
     "SightExplain": 30,
     "SightDemo": 25,
 }
-# How often this script looks whether a step has ended or is over its limit.
+# How often this script looks whether a step has ended or is over its limit, and how long it waits until it asks the
+# processes of a run it is ending for their children again.
 LOOK_SECONDS = 0.1
+# How often it asks them at the most. None starts another once it is stopped, so the second or third time none is new.
+MOST_ASKED = 20
 # What holds `proc_listchildpids`, which the public header <libproc.h> declares.
 SYSTEM_LIBRARY = "/usr/lib/libSystem.B.dylib"
 # How long a swift whose run is ended has to end by itself, until it is killed once more.
@@ -228,8 +236,10 @@ def children_of(number):
     room = 64
     while True:
         numbers = (ctypes.c_int * room)()
+        # A question the system refuses gives 0, as a process without children does. Only the error tells them apart.
+        ctypes.set_errno(0)
         count = ask(number, numbers, ctypes.sizeof(numbers))
-        if count < 0:
+        if count <= 0 and ctypes.get_errno() != 0:
             raise OSError(ctypes.get_errno(), "proc_listchildpids failed")
         if count < room:
             return [child for child in numbers[:count] if child > 1]
@@ -262,23 +272,39 @@ def signal_child(number, parent, signum):
     return True
 
 
-def end_run(swift):
-    """Ends a swift this script started and has not yet waited for, and everything that descends from it. Gives the
-    numbers of the processes it ended, and whether it could ask for all of them."""
-    signal_group(swift, signal.SIGSTOP)
-    held = [swift]
-    parents = {}
+def hold_children(held, parents):
+    """Stops every child of these stopped processes that is not among them yet, and every child of those, and adds them,
+    each with its parent. Gives whether all could be asked for their children."""
     asked_all = True
-    # Stopped before its children are asked for, a process starts no more of them, and does not take note of the end of
-    # one, so their numbers stay theirs. The list grows as it is gone through.
+    # The list grows as it is gone through.
     for parent in held:
         try:
             for number in children_of(parent):
-                if signal_child(number, parent, signal.SIGSTOP):
+                if number not in parents and signal_child(number, parent, signal.SIGSTOP):
                     parents[number] = parent
                     held.append(number)
         except OSError:
             asked_all = False
+    return asked_all
+
+
+def end_run(swift):
+    """Ends a swift this script started and has not yet waited for, and what descends from it, as far as it can be
+    found. Gives the numbers of the processes it ended, and whether it could ask all of them for their children."""
+    # Stopped before it is asked for its children, a process starts no more of them, and does not take note of the end
+    # of one, so their numbers stay theirs. But the one it was starting just then may show only a moment later.
+    signal_group(swift, signal.SIGSTOP)
+    held = [swift]
+    parents = {}
+    asked_all = hold_children(held, parents)
+    for _ in range(MOST_ASKED - 1):
+        known = len(held)
+        time.sleep(LOOK_SECONDS)
+        asked_all = hold_children(held, parents)
+        if len(held) == known:
+            break
+    else:
+        asked_all = False
     if not asked_all and len(held) == 1:
         # Nothing is known of what it started. On this signal swift ends the test process itself.
         signal_group(swift, signal.SIGINT)
@@ -345,8 +371,10 @@ class Package:
         log = open(self.log, "ab")
         try:
             # A session of its own, so that no process group in it holds anything but what this swift started. With this
-            # variable swift and the test process write each line as it comes. Without it they keep what they write to a
-            # file until there is much of it, and the log of a run that is given up on can be empty.
+            # variable the test process writes each line as it comes. Without it, it keeps what it writes to a file
+            # until there is much of it, and the log of a run that is given up on can be empty. The variable goes to
+            # more than the test process: to swift, for the build as for the tests, and to everything that swift and a
+            # test start.
             self.process = subprocess.Popen(self.command(phase), stdin=subprocess.DEVNULL, stdout=log,
                                             stderr=subprocess.STDOUT, start_new_session=True,
                                             env=dict(os.environ, NSUnbufferedIO="YES"))

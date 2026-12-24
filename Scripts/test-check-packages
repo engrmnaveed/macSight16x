@@ -13,16 +13,19 @@ process of their own that leads a process group of its own, as those of the real
 script itself does: the order of what it prints, that a package's lines are printed whole and marked with its name, the
 exit status (of a swift killed by a signal too) and the list of failures, how many packages are under way at once, that
 no two share a build folder, the order they start in, whose list of the longest packages must name packages of this
-repository, that a package that is over its limit is given up on and the others go on, and that a run that is stopped or
-given up on leaves no process behind and asks about none but its own. One case uses the real swift, on a package of one
-test that never ends; otherwise building and testing for real are covered by Scripts/check, which runs the script on
-every package.
+repository, that a package that is over its limit is given up on and the others go on, that a run that is stopped or
+given up on leaves none of a stand-in's processes behind, and that the script asks about no process but its own and
+starts nothing but swift and sysctl. One case uses the real swift, on a package of one test that never ends; otherwise
+building and testing for real are covered by Scripts/check, which runs the script on every package.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
 Uses only the Python 3 standard library.
 """
 
+import ast
+import ctypes
+import errno
 import glob
 import importlib.machinery
 import importlib.util
@@ -52,8 +55,9 @@ while [ "$#" -gt 0 ]; do
     shift
 done
 name=$(basename "$folder")
-build=pass test=pass pause=0 noise=0
+build=pass test=pass pause=0 noise=0 other= stubborn=no
 . "$folder/behaviour"
+if [ "$stubborn" = yes ]; then trap '' INT; fi
 touch "$STUB_RUNNING/$name"
 echo "start $name $phase $(basename "$lane") $(ls "$STUB_RUNNING" | wc -l | tr -d ' ') $$ ${jobs:-none}" >>"$STUB_LOG"
 work() {
@@ -72,10 +76,21 @@ hang() {
     echo "$name $phase child $!" >>"$STUB_PROCESSES"
     wait
 }
+# Waits until the swift of the other package's tests has started and is gone, and fails if that never comes.
+after() {
+    for i in $(seq 1 600); do
+        swift=$(sed -n "s/^$other test swift //p" "$STUB_PROCESSES" 2>/dev/null)
+        if [ -n "$swift" ] && ! kill -0 "$swift" 2>/dev/null; then return 0; fi
+        sleep 0.1
+    done
+    echo "error: the tests of $other did not end"
+    return 1
+}
 if [ "$phase" = build ]; then
     work
     echo "Build of $name"
     if [ "$build" = hang ]; then echo "$name build swift $$" >>"$STUB_PROCESSES"; hang; fi
+    if [ "$build" = after ]; then after; exit $?; fi
     [ "$build" = pass ]; exit $?
 fi
 # As the real one does: the tests run in a process of their own, which leads a process group of its own.
@@ -99,9 +114,12 @@ case "$test" in
     hang) hang ;;
 esac
 ) &
+tests=$!
+# As the real one does, too: interrupted, it ends the test process, but not what that started.
+if [ "$stubborn" = no ]; then trap 'kill -KILL "$tests"; exit 130' INT; fi
 echo "$name test swift $$" >>"$STUB_PROCESSES"
-echo "$name test process $!" >>"$STUB_PROCESSES"
-wait $!
+echo "$name test process $tests" >>"$STUB_PROCESSES"
+wait "$tests"
 """
 
 # Half a second, in minutes, for packages that never end.
@@ -415,20 +433,57 @@ def case_order_by_times():
 
 
 # Runs the script's main in this process, two compile jobs at the most, with some of its values changed, given as JSON.
-# It also says which processes the script held when it ended a run, and at the end what is left of its timer. The limit
-# of a package that has a mark counts only once every text of the mark is in the mark's file, which says that the
-# package has come to what never ends: a short limit never runs out before, however long a busy Mac takes to get there.
+# The value "refused" is not the script's: with it, the system refuses to say which children a process has. It also says
+# which processes the script held when it ended a run, and at the end what is left of its timer. The limit of a package
+# that has a mark counts only once every text of the mark is in the mark's file, which says that the package has come to
+# what never ends: a short limit never runs out before, however long a busy Mac takes to get there.
+#
+# It says each process that the script asks the system about or signals, before that is done: "asked:" for a swift the
+# script started and for one that an answer gave as the child of such a one, "asked about a stranger:" for any other.
 DRIVER = r"""
-import importlib.machinery, importlib.util, json, os, signal, sys
+import ctypes, errno, importlib.machinery, importlib.util, json, os, signal, sys, types
 sys.dont_write_bytecode = True
 loader = importlib.machinery.SourceFileLoader("check_packages", sys.argv[1])
 module = importlib.util.module_from_spec(importlib.util.spec_from_loader("check_packages", loader))
 loader.exec_module(module)
-for name, value in json.loads(sys.argv[2]).items():
+values = json.loads(sys.argv[2])
+refused = values.pop("refused", False)
+for name, value in values.items():
     assert hasattr(module, name), name
     setattr(module, name, value)
 marks = json.loads(sys.argv[3])
-is_over_limit, end_run = module.Package.is_over_limit, module.end_run
+is_over_limit, end_run, start = module.Package.is_over_limit, module.end_run, module.Package.start
+its_own = set()
+
+class Noted:
+    def __init__(self, name, call):
+        vars(self).update(name=name, call=call)
+
+    def __setattr__(self, name, value):
+        setattr(self.call, name, value)
+
+    def __call__(self, number, *rest):
+        print("asked:" if number in its_own else "asked about a stranger:", self.name, number, flush=True)
+        answer = self.call(number, *rest)
+        if self.name == "proc_listchildpids" and number in its_own:
+            its_own.update(rest[0][:max(answer, 0)])
+        return answer
+
+def refuse(number, numbers, size):
+    ctypes.set_errno(errno.EPERM)
+    return 0
+
+class Library:
+    def __init__(self, *arguments, **options):
+        self.library = ctypes.CDLL(*arguments, **options)
+
+    def __getattr__(self, name):
+        return Noted(name, refuse if refused else getattr(self.library, name))
+
+def start_and_know(package, phase):
+    start(package, phase)
+    if package.process is not None:
+        its_own.add(package.process.pid)
 
 def is_marked_and_over_limit(package, now):
     if package.name in marks:
@@ -444,7 +499,10 @@ def end_run_and_say(swift):
     return numbers, asked_all
 
 module.Package.is_over_limit, module.end_run = is_marked_and_over_limit, end_run_and_say
-os.cpu_count = lambda: 2
+module.Package.start = start_and_know
+module.ctypes = types.SimpleNamespace(**dict(vars(ctypes), CDLL=Library))
+module.os = types.SimpleNamespace(**dict(vars(os), cpu_count=lambda: 2, **{
+    name: Noted(name, getattr(os, name)) for name in ("getpgid", "kill", "killpg")}))
 status = module.main(sys.argv[4:])
 print("timer left:", *signal.getitimer(signal.ITIMER_REAL))
 sys.exit(status)
@@ -459,6 +517,40 @@ def driven(command, values, marks=None):
 def held_numbers(out):
     """The processes the script held when it ended runs, as DRIVER says them."""
     return {int(number) for line in out.splitlines() if line.startswith("held: ") for number in line.split()[1:]}
+
+
+def expect_asked_only_its_own(name, out):
+    """The script asked for children, of processes it held alone, and neither asked about nor signaled a stranger."""
+    asked = {int(line.split()[-1]) for line in out.splitlines() if line.startswith("asked: proc_listchildpids ")}
+    strangers = [line for line in out.splitlines() if line.startswith("asked about a stranger: ")]
+    expect(name, asked and asked <= held_numbers(out) and not strangers,
+           "asked {}, held {}, {}".format(sorted(asked), sorted(held_numbers(out)), strangers))
+
+
+def run_to_end(command, box, env):
+    """The status of a command run in a sandbox, None for one that did not end within two minutes and was killed, and
+    what it printed."""
+    try:
+        result = subprocess.run(command, cwd=box.folder, env=env, capture_output=True, timeout=120)
+    except subprocess.TimeoutExpired as expired:
+        return None, (expired.stdout or b"").decode(errors="replace"), (expired.stderr or b"").decode(errors="replace")
+    return result.returncode, result.stdout.decode(errors="replace"), result.stderr.decode(errors="replace")
+
+
+# The ways in which the system cannot be asked for a swift's children, the script's values for each, and whether swift
+# takes no notice of the interrupt it then gets. One that takes it ends its tests and itself, long before the script
+# would kill it, and one that does not is killed.
+UNASKED = (
+    (" when the library does not load", {"SYSTEM_LIBRARY": "/nonexistent", "GRACE_SECONDS": 600}, "no"),
+    (" when the system refuses to say", {"refused": True, "GRACE_SECONDS": 600}, "no"),
+    (" when it cannot be asked and swift does not take the interrupt",
+     {"SYSTEM_LIBRARY": "/nonexistent", "GRACE_SECONDS": 1}, "yes"),
+)
+
+
+def ended_unasked(stubborn):
+    """What must have ended of a run that the system could not be asked about, by what a stand-in calls each."""
+    return ["swift"] if stubborn == "yes" else ["swift", "process"]
 
 
 def case_timer():
@@ -554,10 +646,11 @@ def end_left(numbers):
 
 def case_stopped_in_tests():
     # The test process leads a process group of its own, which no signal to swift's group reaches.
-    for name, values in (("", {}), (" when the system cannot be asked", {"SYSTEM_LIBRARY": "/nonexistent"})):
+    for name, values, stubborn in (("", {}, "no"),) + UNASKED:
         with tempfile.TemporaryDirectory() as folder:
             box = Sandbox(folder)
-            command, env = box.command([box.package("A", test="hang"), box.package("B", test="hang")], ["--jobs", "2"])
+            command, env = box.command([box.package(package, test="hang", stubborn=stubborn) for package in "AB"],
+                                       ["--jobs", "2"])
             process = subprocess.Popen(driven(command, values), cwd=folder, env=env, stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE)
             for _ in range(600):
@@ -566,8 +659,12 @@ def case_stopped_in_tests():
                     break
                 time.sleep(0.1)
             process.send_signal(signal.SIGTERM)
-            out, err = process.communicate(timeout=60)
-            err = err.decode(errors="replace")
+            try:
+                out, err = process.communicate(timeout=120)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                out, err = process.communicate()
+            out, err = out.decode(errors="replace"), err.decode(errors="replace")
             numbers = [number for each in started for number in each.values()]
             expect("two test processes that never end were under way" + name, len(set(numbers)) == 8, str(started))
             expect("SIGTERM stops the script" + name, process.returncode == 128 + signal.SIGTERM,
@@ -577,9 +674,11 @@ def case_stopped_in_tests():
                        "that refuses", none_left(numbers), str([number for number in numbers if alive(number)]))
                 expect("it says how many processes it ended", "(ended 6 processes)" in err, err)
                 expect("it does not say that some may be left", "may be left" not in err, err)
+                expect_asked_only_its_own("a script that is stopped asks about none but its own processes", out)
             else:
-                swifts = [each["swift"] for each in started if "swift" in each]
-                expect("swift is stopped" + name, none_left(swifts), str(swifts))
+                ends = ended_unasked(stubborn)
+                expect(" and ".join(ends) + " ended" + name, len(started) == 2 and all(
+                    kind in each and none_left([each[kind]]) for each in started for kind in ends), str(started))
                 expect("it says that some may be left" + name, "may be left" in err, err)
             end_left(numbers)
 
@@ -650,6 +749,7 @@ def case_given_up():
                str([kind for kind, number in started.items() if alive(number)]))
         end_left(started.values())
         expect("no other process is said to be left", "may be left" not in out, out)
+        expect_asked_only_its_own("a script that gives up on a package asks about none but its own processes", out)
         expect("the package that waited for a build folder ran in the one of a package given up on",
                lanes_problems([event for event in box.events() if event[1] == "C"]) == [] and
                "C: ✔ Test run with 1 test in 1 suite passed after 0.001 seconds." in lines, out)
@@ -662,22 +762,119 @@ def case_given_up():
 
 
 def case_given_up_unasked():
+    for name, values, stubborn in UNASKED:
+        with tempfile.TemporaryDirectory() as folder:
+            box = Sandbox(folder)
+            command, env = box.command([box.package("A"), box.package("B", test="hang", stubborn=stubborn)])
+            code, out, err = run_to_end(driven(command, dict(values, LIMIT_MINUTES=SHORT_LIMIT), box.marks(B="test")),
+                                        box, env)
+            started = box.processes("B", "test")
+            expect("a package is given up on, and the run ends," + name, code == 1 and
+                   "B: gave up after 0.01 minutes on its tests, and ended 1 process of this package's run." in out,
+                   "exit {}: {}{}".format(code, out, err))
+            ends = ended_unasked(stubborn)
+            expect("its " + " and ".join(ends) + " ended" + name, all(
+                kind in started and none_left([started[kind]]) for kind in ends), str(started))
+            expect("the package's results say that something may be left" + name,
+                   "B: the system could not be asked for every process swift had started, so some may be left running."
+                   in out.splitlines(), out)
+            expect("the other package passes all the same" + name, "A: FAILED" not in out and "A: ✔ Test run" in out,
+                   out)
+            end_left(started.values())
+
+
+def case_each_looked_at():
+    # A's build starts first and ends only once B's tests are gone, so B must be given up on while A is under way.
     with tempfile.TemporaryDirectory() as folder:
         box = Sandbox(folder)
-        command, env = box.command([box.package("A"), box.package("B", test="hang")])
-        values = {"LIMIT_MINUTES": SHORT_LIMIT, "SYSTEM_LIBRARY": "/nonexistent"}
-        result = subprocess.run(driven(command, values, box.marks(B="test")), cwd=folder, env=env, capture_output=True,
-                                timeout=120)
-        out = result.stdout.decode(errors="replace")
-        started = box.processes("B", "test")
-        expect("a package is given up on when the system cannot be asked, too", result.returncode == 1 and
-               "B: gave up after 0.01 minutes on its tests, and ended 1 process of this package's run." in out, out)
-        expect("its swift is ended", none_left([started["swift"]]), str(started))
-        expect("the package's results say that something may be left",
-               "B: the system could not be asked for every process swift had started, so some may be left running."
-               in out.splitlines(), out)
-        expect("the other package passes all the same", "A: FAILED" not in out and "A: ✔ Test run" in out, out)
-        end_left(started.values())
+        command, env = box.command([box.package("A", build="after", other="B"), box.package("B", test="hang")],
+                                   ["--jobs", "2"])
+        code, out, err = run_to_end(driven(command, {"LIMIT_MINUTES": {"B": SHORT_LIMIT["B"]}}, box.marks(B="test")),
+                                    box, env)
+        expect("a package is given up on while one that started before it is under way", code == 1 and
+               "A: ✔ Test run" in out and "B: gave up" in out, "exit {}: {}{}".format(code, out, err))
+        end_left(box.processes("B", "test").values())
+
+
+def case_end_run():
+    # Processes made up here, so that the moment in which one starts another is not left to chance. Nothing is signaled,
+    # and the numbers are ones that no process of a Mac has: those end below 100,000.
+    swift, tests, late, later = range(1000001, 1000005)
+    # What the system answers for the children of each, one time after the other; the last answer stays.
+    answers = {swift: [[tests]], tests: [[], [late]], late: [[], [later]]}
+    happened = []
+
+    def children_of(number):
+        happened.append(("asked", number))
+        given = answers.get(number, [[]])
+        return given.pop(0) if len(given) > 1 else given[0]
+
+    def signal_child(number, _parent, signum):
+        happened.append((signum, number))
+        return True
+
+    module = script()
+    module.LOOK_SECONDS = 0
+    module.children_of, module.signal_child = children_of, signal_child
+    module.signal_group = lambda leader, signum: signal_child(leader, None, signum)
+    held, asked_all = module.end_run(swift)
+    first = {each: place for place, each in reversed(list(enumerate(happened)))}
+    expect("a child that was just being started when its parent was asked for its children is found",
+           held == [swift, tests, late, later] and asked_all, str(happened))
+    expect("each process is stopped before it is asked for its children, swift too", all(
+        first.get((signal.SIGSTOP, number), len(happened)) < first.get(("asked", number), len(happened))
+        for number in (swift, tests)), str(happened))
+    expect("each is killed once, a child before its parent",
+           [number for signum, number in happened if signum == signal.SIGKILL] == held[::-1], str(happened))
+
+    def one_more_each_time(number):
+        happened.append(("asked", number))
+        assert len(happened) < 10000, "it never ends"
+        return [later + len(happened)] if number == swift else []
+
+    happened.clear()
+    module.children_of = one_more_each_time
+    held, asked_all = module.end_run(swift)
+    expect("a run in which there is always one more is ended all the same, and may leave some", len(held) > 2 and
+           not asked_all and (signal.SIGKILL, swift) in happened, "{} {}".format(len(held), asked_all))
+
+
+def case_children_of():
+    # The system's call as it is made up here gives nothing and an error, or more children than there is room for.
+    def refuse(_number, _numbers, _size):
+        ctypes.set_errno(errno.EPERM)
+        return 0
+
+    def many(_number, numbers, size):
+        count = min(150, size // ctypes.sizeof(ctypes.c_int))
+        numbers[:count] = range(1000001, 1000001 + count)
+        return count
+
+    module = script()
+    for call in (refuse, many):
+        module.ctypes = types.SimpleNamespace(**dict(vars(ctypes), CDLL=lambda *_arguments, **_options:
+                                                     types.SimpleNamespace(proc_listchildpids=call)))
+        try:
+            answer = module.children_of(1000001)
+        except OSError as error:
+            answer = error.errno
+        if call is refuse:
+            expect("a question the system refuses is not taken for a process without children", answer == errno.EPERM,
+                   str(answer))
+        else:
+            expect("no child is left out of a long list", answer == list(range(1000001, 1000151)), str(answer))
+
+    module = script()
+    child = subprocess.Popen(["/bin/sleep", "600"])
+    try:
+        ctypes.set_errno(errno.EPERM)
+        answer = module.children_of(child.pid)
+        expect("a process without children is not taken for a question the system refuses", answer == [], str(answer))
+    except OSError as error:
+        expect("a process without children is not taken for a question the system refuses", False, str(error))
+    finally:
+        child.kill()
+        child.wait()
 
 
 REAL_MANIFEST = """// swift-tools-version: 6.0
@@ -728,22 +925,75 @@ def case_real_package():
                 written = [int(number) for number in re.findall(r"\d+", handle.read())]
         held = held_numbers(out)
         expect("a real package whose test never ends is given up on, and fails", result.returncode == 1 and
-               "Hangs: gave up after 0.01 minutes on its tests, and ended " in out and "Hangs: FAILED: its tests." in out,
+               "Hangs: gave up after 0.01 minutes on its tests, and ended " in out and
+               "Hangs: FAILED: its tests." in out,
                "exit {}: {}{}".format(result.returncode, out, result.stderr.decode(errors="replace")))
         expect("the script held the test process and what the test had started", len(written) == 2 and
                set(written) <= held, "{} {}".format(written, held))
         expect("nothing of it is left", held and none_left(held | set(written)),
                str([number for number in held | set(written) if alive(number)]))
+        expect_asked_only_its_own("with the real swift too, the script asks about none but its own processes", out)
         end_left(written)
         expect("its log says which test was running", 'Hangs | ◇ Test "a test that never ends" started.' in out or
                "Hangs | ◇ Test a test that never ends() started." in out, out)
 
 
+# All that the script uses of the modules through which a program can start another one, or ask about any process. What
+# the script comes to need is added here once it is seen that it does neither.
+USED = {
+    "ctypes.CDLL", "ctypes.CDLL(SYSTEM_LIBRARY, use_errno=True).proc_listchildpids", "ctypes.c_int", "ctypes.c_void_p",
+    "ctypes.get_errno", "ctypes.set_errno", "ctypes.sizeof",
+    "os.WNOHANG", "os.cpu_count", "os.environ", "os.environ.get", "os.getpgid", "os.getppid", "os.kill", "os.killpg",
+    "os.makedirs", "os.path.basename", "os.path.exists", "os.path.isfile", "os.path.join", "os.path.normpath",
+    "os.path.realpath", "os.remove", "os.sysconf", "os.wait4", "os.waitpid", "os.waitstatus_to_exitcode",
+    "subprocess.DEVNULL", "subprocess.Popen", "subprocess.STDOUT", "subprocess.SubprocessError", "subprocess.run",
+    "sys.argv", "sys.exit", "sys.stderr", "sys.stdout.flush",
+}
+
+
+def case_starts_nothing_else():
+    # The two programs the script may start are swift and sysctl, for the swap in use, and this is a closed list: a
+    # third one fails, whatever it is, and so does another way to start one, to load a library or to get at a module.
+    with open(SCRIPT, "r", encoding="utf-8") as handle:
+        tree = ast.parse(handle.read())
+    nodes = list(ast.walk(tree))
+    imports = {ast.unparse(node) for node in nodes if isinstance(node, (ast.Import, ast.ImportFrom))}
+    expect("the script imports the modules it is known to, each by its own name", imports == {
+        "import " + name for name in ("ctypes", "os", "re", "signal", "subprocess", "sys", "time")}, str(imports))
+    within = {id(node.value) for node in nodes if isinstance(node, ast.Attribute)}
+    names = {ast.unparse(node) for node in nodes if isinstance(node, (ast.Attribute, ast.Name)) and
+             id(node) not in within}
+    used = {name for name in names if name.split(".")[0] in {name.split(".")[0] for name in USED}}
+    expect("it uses nothing of them but what is known to start no program and to list no process", used <= USED,
+           str(used - USED))
+    ways_round = {"__builtins__", "__import__", "compile", "eval", "exec", "getattr", "globals", "locals", "vars"}
+    hidden = {node.attr for node in nodes if isinstance(node, ast.Attribute) and node.attr.startswith("__")}
+    expect("it has no way round that", not names & ways_round and hidden <= {"__init__"},
+           "{} {}".format(names & ways_round, hidden))
+    starts = sorted((ast.unparse(node.func), [ast.unparse(argument) for argument in node.args],
+                     sorted(str(keyword.arg) for keyword in node.keywords))
+                    for node in nodes if isinstance(node, ast.Call) and
+                    ast.unparse(node.func) in ("subprocess.Popen", "subprocess.run"))
+    expect("it starts swift in one place, and sysctl for the swap in use in another", starts == [
+        ("subprocess.Popen", ["self.command(phase)"], ["env", "start_new_session", "stderr", "stdin", "stdout"]),
+        ("subprocess.run", ["['sysctl', '-n', 'vm.swapusage']"], ["capture_output", "timeout"])], str(starts))
+    named = [ast.unparse(node) for node in nodes if isinstance(node, ast.Attribute) and
+             ast.unparse(node) in ("subprocess.Popen", "subprocess.run", "ctypes.CDLL")]
+    expect("and names what starts a program, or loads a library, nowhere else", len(named) == 3, str(named))
+    module = script()
+    package = module.Package("Packages/A", "logs", 1)
+    package.lane = "lane"
+    commands = [package.command(phase)[:2] for phase in ("build", "test")]
+    expect("what it runs for a package is swift's build and swift's tests", commands == [
+        ["swift", "build"], ["swift", "test"]] and module.SYSTEM_LIBRARY == "/usr/lib/libSystem.B.dylib", str(commands))
+
+
 def case_only_its_own():
     # The script may ask for the children of the swift it started, and of those, and for nothing else about any process.
+    # Which processes it asks about, the cases that run it through DRIVER look at.
     with open(SCRIPT, "r", encoding="utf-8") as handle:
         text = handle.read()
-    asked = set(re.findall(r"\bproc_\w+", text))
+    asked = set(re.findall(r"\w*proc_\w+", text))
     expect("the script asks the system for the children of one process, and has no other call about processes",
            asked == {"proc_listchildpids"}, str(asked))
     listing = re.findall(r"(?i)\bkern[._]proc\w*|\bkinfo_proc\b|\b(?:ps|top|pgrep|pkill|killall|lsof)\b", text)
@@ -829,8 +1079,12 @@ def main():
     case_limits()
     case_given_up()
     case_given_up_unasked()
+    case_each_looked_at()
+    case_end_run()
+    case_children_of()
     case_real_package()
     case_only_its_own()
+    case_starts_nothing_else()
     case_parent_gone()
     case_usage()
     if failures:
