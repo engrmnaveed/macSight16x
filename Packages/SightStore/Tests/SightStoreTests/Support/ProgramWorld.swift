@@ -3,17 +3,20 @@
 import Foundation
 import SightActorsCore
 import SightCore
-import SightFlows
+@testable import SightFlows
 @testable import SightStore
 import Testing
 
 /// A made-up stretch of some hours or months in which a browser's programs connect among others, for macOS, for an app
-/// and for an agent. It is played into two stores: one is told of the browser late and clears what it has, and one was
-/// never handed a far end of the browser's. Nobody tells the first store's writer what it cleared.
+/// and for agents, some of whose sessions are a browser's too. It is played into two stores: one is told of the browser
+/// late and clears what it has, and one was never handed a far end of the browser's. Nobody tells the first store's
+/// writer what it cleared.
 struct ProgramWorld {
     /// Who a connection is stored for, by the actor and the program.
     fileprivate enum Who: CaseIterable {
-        case system, mail, agent, browser
+        case system, mail, browser
+        /// Two agents, one of the registry and one the person added, each with an honest session and a browser's.
+        case agent, agentsBrowser, added, addedBrowser
 
         func attribution(
             _ program: MadeProgram,
@@ -24,19 +27,40 @@ struct ProgramWorld {
             return switch self {
             case .system: try Made.attribution(of: .system, process: process, joinFlags: joinFlags)
             case .mail: try Made.app("/Applications/Mail.app", process: process, joinFlags: joinFlags)
-            case .agent: try Made.agent(Made.root(4001), process: process, joinFlags: joinFlags)
             case .browser: try Made.app("/Applications/Browser.app", process: process, joinFlags: joinFlags)
+            case .agent: try MadeRoot.honest.attribution(of: process, joinFlags: joinFlags)
+            case .agentsBrowser: try MadeRoot.signed.attribution(of: process, joinFlags: joinFlags)
+            case .added: try MadeRoot.addedHonest.attribution(of: process, joinFlags: joinFlags)
+            case .addedBrowser: try MadeRoot.added.attribution(of: process, joinFlags: joinFlags)
             }
         }
 
         func isBrowsers(_ program: MadeProgram) -> Bool {
             switch self {
             case .system, .mail: program.isBrowsers
-            case .agent: false
-            case .browser: true
+            case .agent, .added: false
+            case .browser, .agentsBrowser, .addedBrowser: true
+            }
+        }
+
+        /// Whether the writer is handed no far end of it once the browser is named, whatever connects for it.
+        var isNamedBrowsers: Bool {
+            switch self {
+            case .browser, .agentsBrowser, .addedBrowser: true
+            case .system, .mail, .agent, .added: false
+            }
+        }
+
+        var isAgents: Bool {
+            switch self {
+            case .agent, .agentsBrowser, .added, .addedBrowser: true
+            case .system, .mail, .browser: false
             }
         }
     }
+
+    /// The list that knows the browser by where its app is, its helper, and one agent's program, by who signed them.
+    static let browsers = MadeProgram.browsers.union(MadeRoot.browsers)
 
     /// One connection, as it was opened and as it stands.
     struct Connection {
@@ -45,7 +69,7 @@ struct ProgramWorld {
         let firstSeen: Double
         /// Whether its first answer was one to be settled later.
         let wasProvisional: Bool
-        /// Whether it was first stored for the agent, and whether it is the agent's.
+        /// Whether it was ever stored for an agent, and whether it is one's in an honest session.
         let wasAgents, isAgents: Bool
         fileprivate let program: MadeProgram
         fileprivate let final: Who
@@ -90,7 +114,7 @@ struct ProgramWorld {
             try await settle(number)
         }
         isNamed = true
-        try await late.store.scrubFarEnds(of: MadeProgram.browsers)
+        try await late.store.scrubFarEnds(of: Self.browsers)
         try await jobs()
     }
 
@@ -117,7 +141,7 @@ struct ProgramWorld {
     private mutating func nameBrowser() async throws {
         guard pace == .hours || connections.count > 60 else { return }
         isNamed = true
-        try await late.store.scrubFarEnds(of: MadeProgram.browsers)
+        try await late.store.scrubFarEnds(of: Self.browsers)
     }
 
     private mutating func jobs() async throws {
@@ -152,13 +176,13 @@ struct ProgramWorld {
         let place = isBrowsers ? UInt8.random(in: 1 ... 7, using: &random) : UInt8.random(in: 1 ... 5, using: &random)
         let attribution = try first.attribution(program, number, isProvisional ? .provisional : [])
         let flow = try MadeFlow.seen(number, at: now, to: place, attribution)
-        let isRefused = isNamed && first == .browser
+        let isRefused = isNamed && first.isNamedBrowsers
         try await late.write(flow.opened(late.looks, farEndNotKept: isRefused))
         try await never.write(flow.opened(never.looks, farEndNotKept: isBrowsers))
         connections[number] = Connection(
             place: place, isBrowsers: isBrowsers, firstSeen: now, wasProvisional: isProvisional,
-            wasAgents: first == .agent, isAgents: who == .agent, program: program, final: who, flow: flow,
-            isProvisional: isProvisional
+            wasAgents: first.isAgents || who.isAgents, isAgents: who.isAgents && !isBrowsers, program: program,
+            final: who, flow: flow, isProvisional: isProvisional
         )
     }
 
@@ -184,7 +208,7 @@ struct ProgramWorld {
     private mutating func settle(_ number: UInt8) async throws {
         guard var connection = connections[number], connection.isProvisional else { return }
         let final = try connection.final.attribution(connection.program, number, .revised)
-        let isRefused = isNamed && connection.final == .browser
+        let isRefused = isNamed && connection.final.isNamedBrowsers
         try await late.write(connection.flow.revised(final, keepsFarEnd: !isRefused))
         try await never.write(connection.flow.revised(final, keepsFarEnd: !connection.isBrowsers))
         connection.isProvisional = false
@@ -217,21 +241,23 @@ extension ProgramWorld {
                   new_for_mac_unknown FROM flow ORDER BY 1
                 """
             case .minutes: """
-                SELECT minute, source, actor.key_kind || hex(actor.key), session IS NOT NULL, hex(destination.key),
+                SELECT minute, source, actor.key_kind || hex(actor.key), root_pid, hex(destination.key),
                   connections, exact_starts, ended, bytes_sent, bytes_received, bytes_known, bytes_unknown
                 FROM flow_minute JOIN actor ON actor.id = flow_minute.actor
+                  LEFT JOIN session ON session.id = flow_minute.session
                   LEFT JOIN destination ON destination.id = flow_minute.destination ORDER BY 1, 2, 3, 4, 5
                 """
             case .hours: """
-                SELECT hour, source, actor.key_kind || hex(actor.key), session IS NOT NULL, class,
+                SELECT hour, source, actor.key_kind || hex(actor.key), root_pid, class,
                   connections, exact_starts, ended, bytes_sent, bytes_received, bytes_known, bytes_unknown
-                FROM flow_hour JOIN actor ON actor.id = flow_hour.actor ORDER BY 1, 2, 3, 4, 5
+                FROM flow_hour JOIN actor ON actor.id = flow_hour.actor
+                  LEFT JOIN session ON session.id = flow_hour.session ORDER BY 1, 2, 3, 4, 5
                 """
             }
         }
     }
 
-    /// Where the browser's connections went that were first stored for the agent.
+    /// Where the browser's connections went that were ever stored for an agent.
     var lentPlaces: Set<UInt8> {
         Set(connections.values.filter { $0.isBrowsers && $0.wasAgents }.map(\.place))
     }
