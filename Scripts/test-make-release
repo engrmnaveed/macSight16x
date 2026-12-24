@@ -445,14 +445,14 @@ class Sandbox:
         product, macos, icon = (
             re.search(r'(?m)^ +{}: "?([^"\n]+)"?$'.format(name), project).group(1)
             for name in ("SIGHT_PRODUCT_NAME", "MACOSX_DEPLOYMENT_TARGET", "ASSETCATALOG_COMPILER_APPICON_NAME"))
-        major, minor = map(int, macos.split("."))
+        major, minor, patch = [*map(int, macos.split(".")), 0, 0][:3]
         inside = product + ".app/Contents/"
         notice = "{}\nOutside ({}):\n\n{}".format(read(os.path.join(TOP, "NOTICE")), OUTSIDE[:-len(".git")],
                                                   OUTSIDES_FILES["LICENSE"])
         write(os.path.join(self.origin, "NOTICE"), notice)
         products = {
             inside + "Info.plist": "OF THE PROJECT", inside + "PkgInfo": "APPL????",
-            inside + "MacOS/" + product: "hex " + OF_AN_APP["program"](oldest=major << 16 | minor << 8).hex(),
+            inside + "MacOS/" + product: "hex " + OF_AN_APP["program"](oldest=major << 16 | minor << 8 | patch).hex(),
             inside + "Resources/{}.icns".format(icon): "made up", inside + "Resources/Assets.car": "made up"}
         for path in re.findall(r"(?m)^      - path: (\S+)\n        buildPhase: resources$", project):
             with open(os.path.join(self.origin, path), "rb") as handle:
@@ -1155,7 +1155,9 @@ def source_cases():
              {"published": [None, *["v0.1.{}".format(number) for number in range(100)], "v10.0.0"]}),
             ("a tag on the list, and more releases than GitHub lists", "more releases than GitHub lists",
              {"published": ["v0.1.{}".format(number) for number in range(1000)]}),
-            ("a tag on the list, and GitHub does not answer", "could not be asked", {"fails": ["releases"]}),
+            ("a tag on the list, and GitHub does not answer", "gave no answer to the question whether", {"fails": ["releases"]}),
+            ("a tag on the list, and GitHub answers with lists in lists without an end", "not a list of releases",
+             {"answer": "[" * 200000}),
             ("a tag on the list, and GitHub answers with no list", "not a list of releases", {"answer": "{}"}),
             ("a tag on the list, and GitHub answers with a list of something else", "not a list of releases",
              {"answer": "[{}]"}),

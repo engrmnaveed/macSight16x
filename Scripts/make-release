@@ -590,11 +590,12 @@ def published_tags(tools):
     a draft is not shown, so only an empty one is the end."""
     tags = set()
     for page in range(1, RELEASE_PAGES + 1):
-        said = tools.expect([*GET, RELEASES + str(page)], "GitHub could not be asked whether a tag that does not count has "
-                            "a published release. Look at the internet connection and try again")
+        said = tools.expect([*GET, RELEASES + str(page)], "GitHub gave no answer to the question whether a tag that does not "
+                            "count has a published release. Look at the internet connection. If that is good, wait an hour "
+                            "and try again: GitHub also refuses an address that has asked too often")
         try:
             releases = json.loads(said)
-        except ValueError:
+        except (ValueError, RecursionError):
             releases = None
         if not isinstance(releases, list) or not all(
                 isinstance(release, dict) and isinstance(release.get("tag_name"), str) for release in releases):

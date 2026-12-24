@@ -379,6 +379,10 @@ def good_cases():
              source={"Packages/Updates/Package.swift": None}),
         Case("an app built without the switch, which has nothing of what it opens", [], passed=(),
              app={"Contents/Info.plist": info(SUFeedURL="")}),
+        *[Case("an app whose oldest macOS is written " + oldest, [], library=False, given=0,
+               app={"Contents/Info.plist": info(LSMinimumSystemVersion=oldest), OWN: program(oldest=number)},
+               source={"Packages/Updates/Package.swift": None, "project.yml": SPEC.replace('"26.0"', '"' + oldest + '"')})
+          for oldest, number in (("26", 26 << 16), ("26.4", 26 << 16 | 4 << 8), ("26.4.1", 26 << 16 | 4 << 8 | 1))],
         Case("an app with no icon, of a source that names none", [], source={"project.yml": SPEC.replace(ICON, "")}, app={
             "Contents/Info.plist": info(CFBundleIconFile=None, CFBundleIconName=None),
             RESOURCES + "MadeUpIcon.icns": None, RESOURCES + "Assets.car": None}),
@@ -747,6 +751,8 @@ def other_cases():
         Case("a source that puts two files of one name in", 2, "in a way this script does not know", source={
             "More/agents.json": "{}\n", "project.yml": SPEC.replace(
                 "      - path: NOTICE\n", "      - path: More/agents.json\n        buildPhase: resources\n      - path: NOTICE\n")}),
+        Case("a source whose oldest macOS is no version", 2, "does not say once which macOS is the oldest", source={
+            "project.yml": SPEC.replace('"26.0"', '"26."')}),
         Case("a source with no target", 2, "no target", source={"project.yml": SPEC.replace("  Sight:\n", "  More:\n")}),
         Case("a source that sets the version twice", 2, "exactly once", source={
             "project.yml": SPEC.replace("targets:", "    MARKETING_VERSION: \"2.0.0\"\ntargets:")}),
@@ -845,7 +851,7 @@ def broken():
         ("programs known by their first bytes alone", ("(app.found[path][1] or data.startswith(PROGRAMS))",
                                                        "data.startswith(PROGRAMS)"), "a file of any kind that can be run"),
         ("any processor", ("struct.unpack_from(\"<I\", data, 4)[0] != ARM64 or ", ""), "the app's program for Intel"),
-        ("any version of macOS", ("if builds != [(MACOS, major << 16 | minor << 8)]:", "if not builds:"),
+        ("any version of macOS", ("if builds != [(MACOS, major << 16 | minor << 8 | patch)]:", "if not builds:"),
          "the app's program for an earlier macOS"),
         ("a library from anywhere", ("if number in LOADS_LIBRARY:", "if False:"), "a library from a folder of the Mac"),
         ("a load command that nobody knows let through", ("elif number not in KNOWN:", "elif False:"),
