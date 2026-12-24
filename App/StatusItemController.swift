@@ -110,20 +110,28 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
 
     // MARK: - Clicks and the menu
 
-    /// A right-click or a Control-click opens the menu; anything else, a plain click or a press from VoiceOver or the
-    /// keyboard, which may come with no mouse event, is the item's plain click.
+    /// Says which press opens Glance and which the menu, and when.
+    private lazy var presses = StatusItemPresses(
+        onPrimaryClick: { [weak self] in self?.onPrimaryClick?() },
+        openMenu: { [weak self] in self?.showMenu() }
+    )
+
+    /// AppKit calls it inside the press. The menu must not open here: `StatusItemPresses` says why.
     @objc private func pressed(_: NSStatusBarButton) {
-        let event = NSApp.currentEvent
-        let isMouse = event.map { [.leftMouseDown, .rightMouseDown].contains($0.type) } ?? false
-        if let event, isMouse, event.type == .rightMouseDown || event.modifierFlags.contains(.control) {
-            showMenu()
-        } else {
-            onPrimaryClick?()
-        }
+        presses.take(Self.press(of: NSApp.currentEvent))
     }
 
-    /// Opens the menu under the item, as a menu bar item's own menu opens. The menu is attached only while open, so
-    /// a plain click is not taken by it.
+    /// What pressed the item: the mouse, or VoiceOver or the keyboard, which may come with no mouse event.
+    private static func press(of event: NSEvent?) -> StatusItemPress {
+        guard let event, [.leftMouseDown, .rightMouseDown].contains(event.type) else { return .other }
+        return .mouse(
+            isSecondary: event.type == .rightMouseDown,
+            withControl: event.modifierFlags.contains(.control)
+        )
+    }
+
+    /// Opens the menu under the item, as a menu bar item's own menu opens, and returns once it has closed. The menu is
+    /// attached only while open, so a plain click is not taken by it.
     private func showMenu() {
         onMenuOpening?()
         statusItem.menu = menu
@@ -135,8 +143,8 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
     }
 
     @objc private func showMenuForAccessibility() -> Bool {
-        // After the action has returned, so VoiceOver is not left waiting while the menu is open.
-        Task { @MainActor in self.showMenu() }
+        // It opens after the action has returned, so VoiceOver is not left waiting while the menu is open.
+        presses.askForMenu()
         return true
     }
 
