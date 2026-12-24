@@ -23,3 +23,26 @@ struct ContentHeightLimit: Layout {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
+
+/// A region of Glance that is as tall as what is in it until a limit, and scrolls past it: a dropdown's middle, and
+/// what stands between Glance's header and footer.
+struct ScrollsPastLimit<Content: View>: View {
+    /// The most height it takes, or `nil` for no limit.
+    let limit: CGFloat?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if let limit {
+            // One copy of the content, always in the scroll view, which is as tall as the content until the limit.
+            // While the content fits, nothing scrolls and nothing bounces.
+            ContentHeightLimit(limit: limit) {
+                ScrollView { content }
+                    .scrollBounceBehavior(.basedOnSize)
+            }
+        } else {
+            // With no limit there is nothing to scroll: the content is drawn as it is, for images, which draw nothing
+            // of a scroll view's content.
+            content
+        }
+    }
+}

@@ -40,6 +40,8 @@ final class DropdownBuilds {
         case batteryRows
         /// The top users and what the list covers.
         case topUsers
+        /// A3: the agents under Glance's strip and what else is online, which are no dropdown's.
+        case actors
     }
 
     /// How many times each part was built.

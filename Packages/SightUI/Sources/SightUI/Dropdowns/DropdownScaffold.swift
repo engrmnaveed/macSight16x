@@ -125,20 +125,8 @@ struct DropdownScaffold<Middle: View>: View {
             header
                 .frameProbe("header")
             HairlineDivider()
-            if let middleLimit {
-                // One copy of the middle, always in the scroll view, which is as tall as the middle until the limit.
-                // While the middle fits, nothing scrolls and nothing bounces.
-                ContentHeightLimit(limit: middleLimit) {
-                    ScrollView { middle }
-                        .scrollBounceBehavior(.basedOnSize)
-                }
+            ScrollsPastLimit(limit: middleLimit) { middle }
                 .frameProbe("middle")
-            } else {
-                // With no limit there is nothing to scroll: the middle is drawn as it is, for images, which draw
-                // nothing of a scroll view's content.
-                middle
-                    .frameProbe("middle")
-            }
             if let onOpenSystem {
                 HairlineDivider()
                 HStack(spacing: 0) {

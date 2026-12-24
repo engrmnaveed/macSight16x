@@ -45,4 +45,39 @@ enum GlanceText {
         bundle: .module,
         comment: "Glance footer button that opens the main window. The argument is the product name."
     )
+
+    // MARK: The agents and what else is online (A3, F1)
+
+    static let activeNow = String(
+        localized: "Active now",
+        bundle: .module,
+        comment: "Heading over the agents and bots in Glance that are active now (A3)."
+    )
+    static let loadingActiveNow = String(
+        localized: "Active now, loading",
+        bundle: .module,
+        comment: "VoiceOver name of the agents in Glance while they have not been read yet (F1, Loading)."
+    )
+    static let loadingStatus = String(
+        localized: "Loading status",
+        bundle: .module,
+        comment: "VoiceOver name of the top of Glance while its sentence is not known yet (F1, Loading)."
+    )
+    static let openAgents = String(
+        localized: "Open Agents to see all of them",
+        bundle: .module,
+        comment: "VoiceOver name of the button beside \"5 more agents and 3 bots\" in Glance, which opens Agents (F1)."
+    )
+    static let showOnline = String(
+        localized: "Show the apps that are online",
+        bundle: .module,
+        comment: "VoiceOver name of the button that opens the list of apps that are online in Glance (A3)."
+    )
+
+    /// Proposed, after the words of the button that opens the list.
+    static let hideOnline = String(
+        localized: "Hide the apps that are online",
+        bundle: .module,
+        comment: "VoiceOver name of the button that closes the list of apps that are online in Glance (A3)."
+    )
 }

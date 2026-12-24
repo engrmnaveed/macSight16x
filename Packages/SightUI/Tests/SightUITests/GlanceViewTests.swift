@@ -20,7 +20,7 @@ struct GlanceViewTests {
         _ content: GlanceContent,
         limit: CGFloat = GlanceWindow.maximumHeight,
         actions: GlanceActions = actions
-    ) -> GlanceView {
+    ) -> GlanceView<EmptyView> {
         GlanceView(content, heightLimit: limit, actions: actions)
     }
 
@@ -104,7 +104,8 @@ struct GlanceViewTests {
     // MARK: What it shows
 
     @Test func `a dropdown takes the strip's place, with a back button and Open System`() {
-        let strip = GlanceChromeTests.rects(of: Self.glance(Self.strip), scheme: .light)
+        // Drawn with no limit: a region that scrolls does not render into an image, and the strip stands in one.
+        let strip = GlanceChromeTests.rects(of: Self.glance(Self.strip, limit: .infinity), scheme: .light)
         #expect(strip["strip"] != nil && strip["footer.openApp"] != nil)
         #expect(strip["header.back"] == nil && strip["footer.openSystem"] == nil)
         for content in [Self.cpu, Self.memory, Self.network, Self.disk, Self.battery] {
@@ -133,7 +134,7 @@ struct GlanceViewTests {
                 drawing: .coreGraphics
             )
         }
-        let buttons = try draw(AnyView(Self.glance(Self.strip)))
+        let buttons = try draw(AnyView(Self.glance(Self.strip, limit: .infinity)))
         let readouts = try draw(AnyView(GlancePreviewContent.inApp()))
         let comparison = Comparison(readouts, buttons)
         #expect(comparison.sameSize && comparison.largestDifference == 0, "\(comparison.summary)")
