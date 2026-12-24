@@ -5,7 +5,7 @@
 public enum UnkeptPlaces: Sendable, Hashable {
     /// What makes Sight treat a program as a browser.
     public enum BrowserGround: Sendable, Hashable, CaseIterable {
-        /// macOS lists its app among those that open web links.
+        /// macOS lists the app it is in among those that open web links.
         case opensWebLinks
         /// Its signature is on Sight's list of browsers.
         case listedSignature
@@ -15,7 +15,9 @@ public enum UnkeptPlaces: Sendable, Hashable {
     /// (`../decisions.md` #98).
     case treatedAsBrowser(BrowserGround)
 
-    /// Sight could not tell in time which program started the session, so it may have been a browser.
+    /// Sight could not check in time which program started the session, so it may have been a browser: nothing was
+    /// known of the program, or not enough to rule a listed browser out, as while its signature had not been read.
+    /// These are the standings `mayBeABrowser` and `rootNotKnown` of the list of browsers.
     case notToldInTime
 
     /// Nothing says why any more, as when the program was on the list of browsers then and is not now.

@@ -11,17 +11,19 @@ enum UnkeptPlacesKey: WordsKey {
     /// "Sight treats Example Browser as a browser and doesn't keep where it connects.": the agent's row in the list.
     /// Proposal.
     case treatedAsBrowser
-    /// "Sight treats Example Browser as a browser, so it doesn't keep where this session connected. Its times and
-    /// amounts are kept.": the session's page. Proposal.
+    /// "Sight treats Example Browser as a browser, so it doesn't keep where this session connected. Its times are kept,
+    /// and its amounts where Sight could see them.": the session's page. Proposal.
     case sessionTreatedAsBrowser
-    /// "macOS lists it as an app that opens web links.": the reason. Proposal.
+    /// "It's part of an app that macOS lists as able to open web links.": the reason. The agent can be a program inside
+    /// the app and not the app itself. Proposal.
     case opensWebLinks
     /// "Its signature is on Sight's list of browsers.": the reason. Proposal.
     case listedSignature
-    /// "Recent connections are shown in Network until ten minutes after they end." Proposal.
+    /// "Recent connections are shown in Network for up to ten minutes after they end." They go earlier when Sight quits
+    /// or holds as many as it can. Proposal.
     case recentInNetwork
-    /// "Sight couldn't tell in time which program started this session, so it didn't keep where it connected."
-    /// Proposal: it says nothing of a browser.
+    /// "Sight couldn't check in time which program started this session, so it didn't keep where it connected."
+    /// Proposal: it says nothing of a browser. It also stands where the program was known and its signature was not.
     case startNotToldInTime
     /// "Sight didn't keep where this session connected.": nothing says why any more. Proposal.
     case sessionNotKept
@@ -37,14 +39,14 @@ enum UnkeptPlacesKey: WordsKey {
             LocalizedStringResource(
                 """
                 Sight treats \(first) as a browser, so it doesn't keep where this session connected. \
-                Its times and amounts are kept.
+                Its times are kept, and its amounts where Sight could see them.
                 """,
                 comment: "On an agent session's page, in place of what it talked to. Args: the agent."
             )
         case .opensWebLinks:
             LocalizedStringResource(
-                "macOS lists it as an app that opens web links.",
-                comment: "Why Sight treats an agent as a browser."
+                "It's part of an app that macOS lists as able to open web links.",
+                comment: "Why Sight treats an agent as a browser. 'It' is the agent: the app, or a program in it."
             )
         case .listedSignature:
             LocalizedStringResource(
@@ -53,13 +55,13 @@ enum UnkeptPlacesKey: WordsKey {
             )
         case .recentInNetwork:
             LocalizedStringResource(
-                "Recent connections are shown in Network until ten minutes after they end.",
+                "Recent connections are shown in Network for up to ten minutes after they end.",
                 comment: "Where to see what a browser's session connects to now. Network is a section of the app."
             )
         case .startNotToldInTime:
             LocalizedStringResource(
                 """
-                Sight couldn't tell in time which program started this session, \
+                Sight couldn't check in time which program started this session, \
                 so it didn't keep where it connected.
                 """,
                 comment: "On an agent session's page, in place of what it talked to."

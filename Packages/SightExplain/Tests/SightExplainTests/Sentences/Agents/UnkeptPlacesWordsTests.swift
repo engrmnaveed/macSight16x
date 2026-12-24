@@ -33,18 +33,18 @@ struct UnkeptPlacesWordsTests {
     @Test func `a session's page says why it has no places`() throws {
         let agent = try Self.told("Example Browser")
         let treated = "Sight treats Example Browser as a browser, so it doesn't keep where this session connected. "
-            + "Its times and amounts are kept."
+            + "Its times are kept, and its amounts where Sight could see them."
         #expect(Self.every.map { Self.page($0, agent) } == [
             treated,
             treated,
-            "Sight couldn't tell in time which program started this session, so it didn't keep where it connected.",
+            "Sight couldn't check in time which program started this session, so it didn't keep where it connected.",
             "Sight didn't keep where this session connected.",
         ])
     }
 
     @Test func `the reason is said where there is one`() {
         #expect(Self.every.map { Sentence.whyTreatedAsBrowser($0)?.text } == [
-            "macOS lists it as an app that opens web links.",
+            "It's part of an app that macOS lists as able to open web links.",
             "Its signature is on Sight's list of browsers.",
             nil,
             nil,
@@ -58,7 +58,7 @@ struct UnkeptPlacesWordsTests {
 
     @Test func `where the recent ones are shown is said with its limit`() {
         #expect(Sentence.recentConnectionsInNetwork.text
-            == "Recent connections are shown in Network until ten minutes after they end.")
+            == "Recent connections are shown in Network for up to ten minutes after they end.")
     }
 
     /// Only what Sight does is said, and of a session whose first program was not known not even that word.
