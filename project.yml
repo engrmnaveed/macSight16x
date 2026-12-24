@@ -151,6 +151,43 @@ targets:
         # a batch of connections with no import of SightFlows, which Scripts/check-imports.swift refuses it for now.
         SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: true
 
+  # The tests of the app's own code (Tests/App, M1-36). They have no host app: a host is the app itself, started, with
+  # its item in the menu bar and its samplers running. So the bundle compiles the app's files beside the tests, and
+  # leaves out what starts the app, what opens the person's own database and what makes the updater, the one file that
+  # imports the update library. Nothing here depends on the app target.
+  SightAppTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: App
+        excludes:
+          - SightApp.swift
+          - AppDelegate.swift
+          - AppUpdates+App.swift
+          - HistoryStore.swift
+          - Info.plist
+          - AppIcon.icon
+      - path: Tests/App
+    dependencies:
+      - package: SightCore
+      - package: SightActors
+        product: SightActorsCore
+      - package: SightActors
+        product: SightActorsSessions
+      - package: SightNet
+      - package: SightVitals
+      - package: SightStore
+      - package: SightExplain
+      - package: SightUI
+      - package: SightDemo
+      - package: SightPresentation
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SIGHT_BUNDLE_ID_PREFIX).app-tests
+        GENERATE_INFOPLIST_FILE: true
+        # As the app is built, above: the same files, and the tests beside them.
+        SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: true
+
 schemes:
   Sight:
     build:
@@ -164,3 +201,13 @@ schemes:
       config: Debug
     archive:
       config: Release
+  # A scheme of its own, so that testing the app's code never builds the app again, and building the app never builds
+  # its tests.
+  SightAppTests:
+    build:
+      targets:
+        SightAppTests: [test]
+    test:
+      config: Debug
+      targets:
+        - SightAppTests
