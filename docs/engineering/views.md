@@ -3698,6 +3698,7 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 - **No amount is drawn or said:** the row has none (`nil`). On a day that counts data, a place whose amount is not known says so (ruling N7).
 - **This Mac is one row, after every address,** however many of its ports the session used and however often. Each would read "This Mac", "this Mac only", and with the most connections they took all three rows from the addresses.
 - **The line for the rest counts addresses alone,** since a port of this Mac is no service. With this Mac alone out of sight it reads "More in Agents".
+- **"Today" always stands over them** (`period`), also of a session that began today. The row above says which connections are open now, and these are the places the session used the most in the day. On a day with names it stays the word of a session older than today.
 
 What a frame shows and such a day cannot, with what is said today. A look sees that a program runs and that a connection is open. It does not see talk, work or idleness, so what says that an agent talks or works is to have words of its own for such a day, in the piece that gives the header its words for one.
 
@@ -3729,7 +3730,7 @@ What a frame shows and such a day cannot, with what is said today. A look sees t
 - An agent's sentence in Now with no connection open: “Working.” and “Running.”, since its length is beside its name.
 - The rows that do not show: “5 more agents”, “1 more agent”, “3 more bots”, “1 more bot”, “5 more agents and 1 bot”, “1 more agent and 3 bots”; after "and", “1 bot”.
 - The places that do not show: “1 more service in Agents”, “At least 6 more services in Agents”, “2 more addresses in Agents”, “1 more address in Agents”, “11 more services and 2 addresses in Agents”, and “More in Agents” where how many cannot be said.
-- A session older than today: “Today: at least 9 services”, and “Today” over the places of an open row.
+- A session older than today: “Today: at least 9 services”, and “Today” over the places of an open row, which on a day of looks it says of every session.
 - The button that opens a row, for VoiceOver: “Show what Claude Code was talking to in acme-api”, “Hide what Claude Code is talking to”, “Hide what Claude Code is talking to in acme-api”, “Hide what Claude Code was talking to”, “Hide what Claude Code was talking to in acme-api”; and for one of two sessions of an agent in one project, “Show what Claude Code is talking to in acme-api, 1 of 2”.
 - What else is online: “1 app and macOS are also online.”, “5 apps are also online.”, “1 app is also online.”, “At least 5 apps and macOS are also online.”; and with no agent or bot listed above it, where "also" would point at nothing, “5 apps and macOS are online.”, “1 app and macOS are online.”, “5 apps are online.”, “1 app is online.”, “macOS is online.”
 

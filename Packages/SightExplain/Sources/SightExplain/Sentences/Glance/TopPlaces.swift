@@ -37,7 +37,10 @@ public struct TopPlaces: Sendable, Equatable {
     public let more: Sentence?
 
     /// "Today", where the session is older than today: the figures are of today's part of it, and not of all of it, as
-    /// its row in the Agents list says (`ServiceTotals.isTodaysPart`). `nil` otherwise, and with no place to show.
+    /// its row in the Agents list says (`ServiceTotals.isTodaysPart`).
+    ///
+    /// On a day of looks it is always said: the row above then says which connections are open now, and these are the
+    /// places the session used the most in the day. `nil` otherwise, and with no place to show.
     public let period: Sentence?
 
     /// The top places of a session's ledger, on a day whose sources can know so much of its connections.
@@ -53,7 +56,7 @@ public struct TopPlaces: Sendable, Equatable {
             ? Sentence(body: Self.more(places, shown: shown, context.formatter))
             : nil
         let isOlder = day.scope.life?.start.isBefore(day.start) ?? false
-        period = isOlder && !shown.isEmpty
+        period = (isOlder || !knowledge.names) && !shown.isEmpty
             ? Sentence(body: context.formatter.day(day.start, now: day.start, context: .standalone))
             : nil
     }

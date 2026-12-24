@@ -95,6 +95,25 @@ struct TopPlacesKnowledgeTests {
         #expect(known.map(\.spoken) == ["received 38 MB and sent 100 bytes", "not known"])
     }
 
+    // MARK: Which time
+
+    /// There the row over the places says which connections are open now, and these are the day's most used. "Today"
+    /// keeps the one from being read as the other (the lead's ruling on Glance's review).
+    @Test func `on a day of looks the places are always said to be today's`() throws {
+        let records = try Self.looked(ports: 0, each: 0, addresses: 2, each: 1)
+        func period(_ knowledge: DayKnowledge, start: Double = 0) throws -> String? {
+            try TopPlacesTests.top(records, start: .began(Clock.at(start)), knowing: knowledge).period?.text
+        }
+        #expect(try period(.looks) == "Today")
+        #expect(try period(.looks, start: -60) == "Today")
+        #expect(try TopPlacesTests.top([], knowing: .looks).period == nil)
+        // It goes by the names alone. With them it is said only of a session older than today.
+        #expect(try period(DayKnowledge(names: false, amounts: true, decisions: true)) == "Today")
+        #expect(try period(.everything) == nil)
+        #expect(try period(DayKnowledge(names: true, amounts: false, decisions: false)) == nil)
+        #expect(try period(.everything, start: -60) == "Today")
+    }
+
     /// What stands under a place goes by the names, its amounts by the amounts, and this Mac is one row only where the
     /// day has addresses and nothing else, as on the page.
     @Test func `each part goes by its own fact`() throws {
