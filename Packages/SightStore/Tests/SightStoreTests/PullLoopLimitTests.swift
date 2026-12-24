@@ -128,6 +128,41 @@ struct PullLoopLimitTests {
         await running.end()
     }
 
+    /// Something in the work does not come back: the second call's, until the loop is ended. The vitals go on without
+    /// it, and so does what is done each minute.
+    @Test func `a work that goes on past its limit holds back neither the pulls nor the next minute's work`()
+        async throws
+    {
+        let cancelled = Counted()
+        let running = try await Running.begin { call in
+            guard call == 2 else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+            }
+            cancelled.add()
+        }
+        running.clock.advance(by: .seconds(60))
+        #expect(await eventually { running.clock.waiting == [MetricsStore.workWait] })
+        #expect(running.calls.value == 2)
+        running.clock.advance(by: MetricsStore.workWait)
+        #expect(await running.waits(afterCall: 2), "the loop goes on without it")
+        for _ in 3 ... 22 {
+            await running.minute()
+        }
+        #expect(running.calls.value == 22)
+        #expect(try await running.minutes() == Dictionary(uniqueKeysWithValues: (0 ..< 21).map { ($0, 6) }))
+        #expect(cancelled.value == 0, "it is left to go on")
+        await running.end()
+        #expect(cancelled.value == 1, "a quit cancels it, and waits for it")
+    }
+
+    /// The limits leave the next pull its minute: it is due at the earliest half a minute after the loop asks when.
+    @Test func `with both limits run out, the next pull is still the next minute's`() {
+        let late = MetricsStore.pullDelay + (MetricsStore.writerWait + MetricsStore.workWait).timeInterval
+        let next = late + MetricsStore.delayToNextPull(after: StoreFixture.at(late))
+        #expect(next == 60 + MetricsStore.pullDelay)
+    }
+
     /// A quit does not wait for what has the database either.
     @Test func `a loop that is ended while its pull waits for the database ends at once`() async throws {
         let running = try await Running.begin()
