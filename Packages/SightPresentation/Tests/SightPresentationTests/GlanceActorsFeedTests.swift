@@ -19,11 +19,13 @@ struct GlanceActorsFeedTests {
     static func feed(
         clock: Clock = .init(AgentsDay.now),
         isOfLooks: Bool = false,
+        refresh: GlanceActorsFeed.Refresh = .everyMinute,
         limit: Gate? = nil,
         _ reading: @escaping @Sendable (Date) async -> AgentsReading
     ) -> GlanceActorsFeed {
         GlanceActorsFeed(
             isOfLooks: isOfLooks,
+            refresh: refresh,
             now: { clock.now },
             waitForLimit: {
                 if let limit {
@@ -110,7 +112,7 @@ struct GlanceActorsFeedTests {
         let agents = try AgentsDay.agents()
         let now = AgentsDay.now
         var asked = 0
-        let feed = GlanceActorsFeed(isOfLooks: false, now: { now }, source: {
+        let feed = GlanceActorsFeed(isOfLooks: false, refresh: .everyMinute, now: { now }, source: {
             asked += 1
             return GlanceActorsFeed.Source(
                 AgentsSource { agents.reading(at: $0) }, context: ActivityDemoTests.context
@@ -331,7 +333,7 @@ extension GlanceActorsFeedTests {
     /// agents. Live mode is such a build, whatever else is known.
     @Test func `with no source nothing is read, and the header never says that all is quiet`() async {
         let now = AgentsDay.now
-        let refused = GlanceActorsFeed(isOfLooks: false, now: { now }, source: { nil })
+        let refused = GlanceActorsFeed(isOfLooks: false, refresh: .everyMinute, now: { now }, source: { nil })
         for feed in [GlanceActorsFeed.unavailable(), refused] {
             for connectivity in [NetworkConnectivity.connected, .notConnected, nil, .connected] {
                 feed.show(connectivity)
