@@ -44,11 +44,12 @@ public struct TopPlaceRow: Sendable, Equatable {
         detail = switch entry.destination.naming {
         case .service: Self.hosts(entry, context)
         case .host, .address(_, .notReported): DestinationRow.Line(RowKey.notRecognized.text())
-        case .address(_, .notCovered), .thisMac, .notKept: page.detail
+        case .address(_, .notCovered): DestinationRow.Line(RowKey.notNamedYet.text())
+        case .thisMac, .notKept: page.detail
         }
         received = Self.size(entry.bytes.received, formatter)
         sent = Self.size(entry.bytes.sent, formatter)
-        amount = page.amount
+        amount = SessionAmount(entry, status: page.status, formatter: formatter)
         if entry.bytes == LedgerBytes(sent: .exact(0), received: .exact(0)) {
             spoken = SessionKey.nothingMoved.text()
         } else {

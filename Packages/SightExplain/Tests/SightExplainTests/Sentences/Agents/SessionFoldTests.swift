@@ -56,11 +56,24 @@ struct SessionFoldTests {
         }
     }
 
+    /// Where no source counts data nothing else tells a busy place from a quiet one, in the list or in the fold.
+    @Test func `of places with no amount the one with the most connections comes first`() throws {
+        func seen(_ address: UInt8, _ times: Int) throws -> [Record] {
+            try (0 ..< times).map { try Sessions.sampled(LedgerWords.address(address, .notCovered), from: Double($0)) }
+        }
+        let few = try (1 ... 9).flatMap { try seen(UInt8($0), 1) }
+        let many = try seen(20, 3) + seen(21, 5)
+        let fold = try Self.fold(few + many)
+        #expect(Self.titles(fold.all).prefix(3) == ["203.0.113.21", "203.0.113.20", "203.0.113.1"])
+        #expect(fold.shown.count == 8 && fold.line?.text == "3 more.")
+        #expect(Self.titles(fold.shown).prefix(2) == ["203.0.113.21", "203.0.113.20"])
+    }
+
     /// Inside a session a connection given as a browser's is read as any other whose place is not kept
     /// (`ConnectionActivity`), so the page has one row for them all.
     @Test func `what is not kept is one row of a session, a listed browser's connection among it`() throws {
         let fold = try Self.fold([Sessions.record(.ofBrowser), Sessions.record(.notKept), Sessions.service("GitHub")])
-        #expect(fold.all.map { LedgerGroup($0) } == [.codeHosting, .notKept])
+        #expect(fold.all.map { SessionGroup($0) } == [.ledger(.codeHosting), .ledger(.notKept)])
         #expect(fold.all.last?.connections == .exact(2))
     }
 

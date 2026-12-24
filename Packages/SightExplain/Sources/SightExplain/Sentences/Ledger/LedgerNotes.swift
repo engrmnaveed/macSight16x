@@ -98,8 +98,9 @@ enum LedgerNotes {
     /// goes on, or the source itself on a day with no connection.
     ///
     /// It is said too where when Sight looked is not known: a connection was told of at a look and no stretch was
-    /// given, or there were more stretches than the ledger lists.
-    private static func looking(
+    /// given, or there were more stretches than the ledger lists. A session's page says it as the day's list does
+    /// (`Sentence.sessionNotice`).
+    static func looking(
         _ coverage: LedgerCoverage,
         isSampled: Bool,
         _ formatter: SightFormatter

@@ -8,9 +8,10 @@ import SightCore
 /// It is for one agent's page, which has room for `rows` places and no pages of its own, so it folds more simply than
 /// the day's list (`LedgerFold`). Like that one it works on the ledger's facts and makes no row.
 ///
-/// **The order.** The groups as `LedgerGroup` lists them, so that rows of one group follow each other; within a group
-/// the most data first, by the amount the destinations card shows of a place, and one whose amount is not known last.
-/// Places that carried the same stand by their own bytes, so the order never changes by itself.
+/// **The order.** The groups as `SessionGroup` lists them, so that rows of one group follow each other; within a group
+/// the most data first, by the amount the destinations card shows of a place, and those whose amount is not known last,
+/// the one with the most connections first: where no source counts data that is the whole order. Places that carried
+/// the same stand by their own bytes, so the order never changes by itself.
 ///
 /// **What is in sight.** Every place worth a look, however many there are and however little they carried: a note, a
 /// hold, a stop; and what is not kept, since nothing else on the page says so. Then the largest of the rest, whatever
@@ -72,7 +73,7 @@ private struct Place {
         self.entry = entry
         status = VerdictWord(entry)
         staysInSight = status.isWorthALook || entry.place.isNotKept
-        groupOrder = LedgerGroup.allCases.firstIndex(of: LedgerGroup(entry)) ?? 0
+        groupOrder = SessionGroup.allCases.firstIndex(of: SessionGroup(entry)) ?? 0
         amount = entry.shownAmount.number
         orderBytes = entry.place.orderBytes
     }
@@ -83,10 +84,13 @@ private struct Place {
         return isLarger(one, other) ?? one.orderBytes.lexicographicallyPrecedes(other.orderBytes)
     }
 
-    /// Whether one place carried more than another, one that is not known being the least; `nil` when they are the
-    /// same.
+    /// Whether one place carried more than another, one that is not known being the least, and of two that are not
+    /// known the one with more connections; `nil` when they are the same.
     static func isLarger(_ one: Place, _ other: Place) -> Bool? {
-        guard one.amount != other.amount else { return nil }
+        guard one.amount != other.amount else {
+            let (mine, others) = (one.entry.connections.number, other.entry.connections.number)
+            return one.amount == nil && mine != others ? mine > others : nil
+        }
         guard let mine = one.amount else { return false }
         return other.amount.map { mine > $0 } ?? true
     }

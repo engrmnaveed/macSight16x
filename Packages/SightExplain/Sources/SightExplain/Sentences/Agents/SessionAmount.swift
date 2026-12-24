@@ -13,6 +13,10 @@ import SightCore
 /// It says "at least" where the ledger does. "Nothing" is said only when every connection's count is known to be zero
 /// and none can have been missed; where some may have been and nothing was counted the amount is not known, never "at
 /// least 0 bytes" (hard rule 12).
+///
+/// **Where no source counts data at all** "not known" would stand in every row and say nothing of any, so the row says
+/// how many connections there were: "at least 3 connections". An amount a source should have given and did not stays
+/// "not known".
 public struct SessionAmount: Sendable, Hashable {
     /// What the words say of the amount.
     public enum Kind: Sendable, Hashable, CaseIterable {
@@ -21,6 +25,8 @@ public struct SessionAmount: Sendable, Hashable {
         case notKnown
         /// Known to be nothing.
         case nothing
+        /// How many connections, whole or at least, where no source counts data.
+        case connections
     }
 
     /// What the words say of the amount.
@@ -32,7 +38,11 @@ public struct SessionAmount: Sendable, Hashable {
     /// The amount of a place whose status is `status`.
     init(_ entry: LedgerEntry, status: VerdictWord, formatter: SightFormatter) {
         let (sent, received) = (entry.bytes.sent, entry.bytes.received)
-        if entry.showsSentAlone || status.isHeldOrStopped {
+        if let connections = entry.connectionsAlone, let words = Sentence.connectionsPart(
+            connections, leading: false, formatter
+        ) {
+            self.init(kind: .connections, text: words)
+        } else if entry.showsSentAlone || status.isHeldOrStopped {
             let nothing: SessionKey = entry.openConnections > 0 ? .nothingSentYet : .nothingSent
             self.init(sent, .sent, nothing: sent == .exact(0) ? nothing : nil, formatter)
         } else {
@@ -45,6 +55,11 @@ public struct SessionAmount: Sendable, Hashable {
                 formatter
             )
         }
+    }
+
+    private init(kind: Kind, text: String) {
+        self.kind = kind
+        self.text = text
     }
 
     private init(_ amount: LedgerAmount, _ way: SummaryKey, nothing: SessionKey?, _ formatter: SightFormatter) {
@@ -66,6 +81,14 @@ public struct SessionAmount: Sendable, Hashable {
             kind = .atLeast
             text = way.text(ConnectionPhrase.atLeast.text(size))
         }
+    }
+}
+
+private extension LedgerEntry {
+    /// How many connections there were, where no source of them counts what one carries; `nil` where one does.
+    var connectionsAlone: Figure<Int>? {
+        guard bytes == LedgerBytes(sent: .notKnown(.notCovered), received: .notKnown(.notCovered)) else { return nil }
+        return Figure(counting: connections.number, weakest: connections.isExact ? .exact : .sampled)
     }
 }
 
