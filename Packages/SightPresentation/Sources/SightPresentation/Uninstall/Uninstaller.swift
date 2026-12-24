@@ -15,6 +15,15 @@ import SightExplain
 /// back what it had turned off. If the record can't be deleted, the app and its settings stay, since nothing else
 /// could delete it later or say so. After that it goes on, and the end names what is left.
 ///
+/// **A record that is kept owes nothing.** Only a running Sight clears from the file what the person deleted earlier,
+/// so that is done first. Something more can come to be owed after that, by the last batch that Sight writes as it
+/// stops, so the stop answers for it too. Then nothing is removed, and the next start clears it. It is not finished
+/// here: the store is closed by then, and a rebuild can take minutes with no window left to say so.
+///
+/// **A second copy of Sight** would go on writing, so it is looked for again right before Sight begins to go, and once
+/// more after the stop, right before the first thing is removed. The limit: a copy that is opened after that last look
+/// is not seen. What it writes then is its own, and "deleted" is said of what this copy deleted.
+///
 /// **Demo mode** asks the same question and is given no parts, so no answer in it removes anything.
 @MainActor
 @Observable
@@ -23,7 +32,8 @@ public final class Uninstaller {
     public enum State: Sendable, Equatable {
         /// Nobody is uninstalling.
         case idle
-        /// The question is asked.
+        /// The question is asked, until it is answered. A view that shows it answers `.cancel` when it goes away for
+        /// any other reason, such as its window closing: a question left standing keeps the next from being asked.
         case asking(UninstallQuestion)
         /// The person answered, and nothing is removed yet: it can be cancelled. `nil` when there is nothing to wait
         /// for that needs saying.
@@ -154,6 +164,10 @@ public final class Uninstaller {
         if keepsRecord, let interruption = await clearKeptRecord(parts) {
             return interruption
         }
+        // The waits above can take minutes. Nothing is waited for between this look and `removing`.
+        if let reason = Self.reasonNotToStart(parts) {
+            return .stopped(reason)
+        }
         state = .removing
         return switch await parts.turnOffLoginItem() {
         case .turnedOff: .ready(loginItemWasOn: true)
@@ -182,9 +196,10 @@ public final class Uninstaller {
     /// Steps 4 to 8: everything stops, then the record, the caches, the settings and the app go. Gives back how it
     /// ended.
     private func remove(_ parts: any UninstallParts, keepsRecord: Bool, loginItemWasOn: Bool) async -> State {
-        guard await parts.stopEverything(within: Self.stopLimit) else {
+        let stop = await parts.stopEverything(keepsRecord: keepsRecord, within: Self.stopLimit)
+        if let ending = Self.reasonNotToRemove(parts, after: stop, keepsRecord: keepsRecord) {
             let isBack = loginItemWasOn ? await parts.turnOnLoginItem() : true
-            return .ended(.didNotStop(loginItemLeftOff: !isBack))
+            return .ended(ending(!isBack))
         }
         let record: UninstallEnding.Record
         if keepsRecord {
@@ -217,5 +232,20 @@ public final class Uninstaller {
             return .updateUnderWay
         }
         return parts.isAnotherCopyOpen() ? .anotherCopyOpen : nil
+    }
+
+    /// What keeps a stopped Sight from removing anything: an ending still to be told whether opening at login stays
+    /// off. The other copy comes before what is owed, since its words lead to a start that clears that too.
+    private static func reasonNotToRemove(
+        _ parts: any UninstallParts, after stop: UninstallStop, keepsRecord: Bool
+    ) -> ((Bool) -> UninstallEnding)? {
+        if stop == .notStopped {
+            return UninstallEnding.didNotStop
+        }
+        if parts.isAnotherCopyOpen() {
+            return UninstallEnding.anotherCopyOpened
+        }
+        guard keepsRecord, stop == .stoppedStillOwing else { return nil }
+        return UninstallEnding.deletionStillOwed
     }
 }
