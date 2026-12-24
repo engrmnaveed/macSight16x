@@ -10,8 +10,10 @@ import Testing
 struct WindowPresenceTests {
     typealias Event = WindowPresence.Event
 
-    /// Every event there can be: each window opened or closed.
-    static let events: [Event] = WindowPresence.Window.allCases.flatMap { [Event.opened($0), .closed($0)] }
+    /// Every event there can be: each window opened, gone to or closed.
+    static let events: [Event] = WindowPresence.Window.allCases.flatMap {
+        [Event.opened($0), .cameForward($0), .closed($0)]
+    }
 
     /// The changes a run of events makes, from no window open.
     static func changes(_ events: [Event]) -> [WindowPresence.Policy?] {
@@ -46,12 +48,41 @@ struct WindowPresenceTests {
         ])
     }
 
-    /// Over every run of up to six events, the policy is regular exactly while some window is open, and an event
-    /// reports a policy only when it changes it. The last event of each run is looked at: every run before it is one of
-    /// the runs too.
+    // MARK: The window in front
+
+    /// The window in front after a run of events, from no window open.
+    private static func front(after events: Event...) -> WindowPresence.Window? {
+        var presence = WindowPresence()
+        for event in events {
+            _ = presence.handle(event)
+        }
+        return presence.front
+    }
+
+    @Test func `the window in front is the open one that was shown or gone to last`() {
+        #expect(Self.front() == nil)
+        #expect(Self.front(after: .opened(.settings)) == .settings)
+        #expect(Self.front(after: .opened(.main), .opened(.settings)) == .settings)
+        #expect(Self.front(after: .opened(.main), .opened(.settings), .opened(.main)) == .main)
+        #expect(Self.front(after: .opened(.main), .opened(.settings), .cameForward(.main)) == .main)
+        #expect(Self.front(after: .opened(.main), .opened(.settings), .closed(.settings)) == .main)
+        #expect(Self.front(after: .opened(.settings), .closed(.settings)) == nil)
+    }
+
+    /// macOS can still name a window as it closes, and that must not count it as open again.
+    @Test func `a window that is not open cannot come forward`() {
+        #expect(Self.changes([.cameForward(.main)]) == [nil])
+        #expect(Self.front(after: .opened(.settings), .closed(.settings), .cameForward(.settings)) == nil)
+    }
+
+    // MARK: Every run
+
+    /// Over every run of up to five events, the policy is regular exactly while some window is open, the window in
+    /// front is an open one, and an event reports a policy only when it changes it. The last event of each run is
+    /// looked at: every run before it is one of the runs too.
     @Test func `over every run of events the policy follows the open windows`() throws {
         var runs: [[Event]] = [[]]
-        for _ in 0 ..< 6 {
+        for _ in 0 ..< 5 {
             runs = runs.flatMap { run in Self.events.map { run + [$0] } }
             for run in runs {
                 var presence = WindowPresence()
@@ -68,6 +99,7 @@ struct WindowPresenceTests {
                 let change = presence.handle(last)
                 #expect(presence.openWindows == open, "\(run)")
                 #expect(presence.policy == expected, "\(run)")
+                #expect(presence.front.map(open.contains) ?? open.isEmpty, "\(run)")
                 #expect(change == (expected == policy ? nil : expected), "\(run)")
             }
         }
@@ -76,6 +108,7 @@ struct WindowPresenceTests {
     private static func follow(_ event: Event, in open: inout Set<WindowPresence.Window>) {
         switch event {
         case let .opened(window): open.insert(window)
+        case .cameForward: break
         case let .closed(window): open.remove(window)
         }
     }
