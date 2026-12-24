@@ -33,6 +33,9 @@ enum GlanceLayout {
     /// The footer region (A3 §5: 44 px).
     static let footerHeight: CGFloat = 44
 
+    /// The line for a newer version of Sight, over the footer (no frame draws it: a row, `size-row`).
+    static let updateHeight = SightSize.sizeRow
+
     /// A tile's sparkline (A3: `.spk`, 16 px).
     static let sparklineHeight: CGFloat = 16
 

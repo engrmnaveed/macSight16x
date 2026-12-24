@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+
+@testable import SightUI
+import SwiftUI
+import Testing
+
+/// The update window as a person who uses VoiceOver or the keyboard meets it (docs/engineering/views.md §19.5), read
+/// from the accessibility tree the view gives.
+@Suite(.readsAccessibilityTree) @MainActor
+struct UpdateWindowAccessibilityTests {
+    @MainActor
+    private final class Pressed {
+        var log: [String] = []
+    }
+
+    private let pressed = Pressed()
+
+    private func view(_ page: UpdateSamples.Page) -> some View {
+        UpdateWindowView(page) { pressed.log.append($0) }
+    }
+
+    private func words(_ page: UpdateSamples.Page) -> [String] {
+        AccessibilityTree(view(page)).elements.map(\.words)
+    }
+
+    // MARK: What is read
+
+    @Test func `an offer is read in order, and says what the button does before it`() {
+        #expect(words(UpdateSamples.offered) == [
+            "AXHeading | Version 1.0.1 is available.",
+            "AXStaticText | You have version 1.0.0.",
+            "AXHeading | What changed",
+            "AXStaticText | Names two more agents.",
+            "AXStaticText | Fixes the meter's fourth row.",
+            "AXStaticText | Sight downloads it, then closes and opens again.",
+            "AXButton | Not now",
+            "AXButton | Update and reopen",
+        ])
+    }
+
+    /// The bar says nothing of its own: the line under the headline has the amount.
+    @Test func `a download is read by its amount`() {
+        #expect(words(UpdateSamples.downloading) == [
+            "AXHeading | Downloading version 1.0.1.",
+            "AXStaticText | 3.0 MB of 12 MB",
+            "AXButton | Cancel",
+        ])
+    }
+
+    @Test func `a fault is read with every way on`() {
+        #expect(words(UpdateSamples.notInstalled) == [
+            "AXHeading | Couldn't install version 1.0.1.",
+            "AXButton | Open the download page",
+            "AXButton | Close",
+            "AXButton | Try again",
+        ])
+    }
+
+    /// What changed is a file's text from the network, so a mark in it is read and drawn as it stands.
+    @Test func `nothing in the notes is read as markup`() {
+        let line = "**Bold** and [a link](https://example.com)"
+        let read = words(UpdateSamples.Page(
+            headline: "Version 1.0.1 is available.",
+            notes: UpdateSamples.Page.Notes(heading: "What changed", lines: [line]),
+            buttons: UpdateSamples.Page.Buttons()
+        ))
+        #expect(read.last == "AXStaticText | \(line)")
+    }
+
+    // MARK: When what it says changes
+
+    /// A check takes the button that was pressed away with its answer, and nothing else would say what came of it.
+    @Test func `another headline is another heading, and leaves nothing of the one before`() {
+        let tree = AccessibilityTree(view(UpdateSamples.checking))
+        tree.show(view(UpdateSamples.nothingNewer))
+        #expect(tree.elements.map(\.words) == [
+            "AXHeading | No newer version was found.",
+            "AXStaticText | Version 1.0.0. Last checked today at 10:02.",
+            "AXButton | Close",
+        ])
+    }
+
+    /// Where there is a focus to give, as in a window, every headline can be given it (views.md §5.1).
+    @Test(arguments: UpdateSamples.all.map(\.name))
+    func `the headline can be given VoiceOver's focus`(name: String) throws {
+        let page = try #require(UpdateSamples.all.first { $0.name == name }?.page)
+        let view = UpdatePreviewContent.window(page)
+        #expect(WindowCheck.rects(of: view.environment(\.givesReadingFocus, true))["readingFocus"] != nil)
+        #expect(WindowCheck.rects(of: view)["readingFocus"] == nil)
+    }
+
+    // MARK: The buttons and the keyboard
+
+    @Test(arguments: UpdateSamples.all.map(\.name))
+    func `each button does its own thing, Return the main one's and Escape the closing one's`(name: String) throws {
+        let page = try #require(UpdateSamples.all.first { $0.name == name }?.page)
+        let tree = AccessibilityTree(view(page))
+        let buttons = page.buttons
+        for button in [buttons.main, buttons.closing].compactMap(\.self) + buttons.others {
+            #expect(try #require(tree.button(button.title)).press())
+            #expect(pressed.log == [button.action])
+            pressed.log = []
+        }
+        #expect(tree.takesShortcut("\r", code: 36) == (buttons.main != nil))
+        #expect(pressed.log == [buttons.main?.action].compactMap(\.self))
+        pressed.log = []
+        #expect(tree.takesShortcut("\u{1B}", code: 53) == (buttons.closing != nil))
+        #expect(pressed.log == [buttons.closing?.action].compactMap(\.self))
+    }
+}

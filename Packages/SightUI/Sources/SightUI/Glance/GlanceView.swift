@@ -12,6 +12,7 @@ public struct GlanceView<NeedsYou: View>: View {
     private let content: GlanceContent
     private let actors: GlanceActors?
     private let needsYou: NeedsYou?
+    private let update: GlanceUpdate?
     private let heightLimit: CGFloat
     private let actions: GlanceActions
     @State private var lastTile: GlanceVitalsTile.Kind?
@@ -24,6 +25,7 @@ public struct GlanceView<NeedsYou: View>: View {
     ///   - needsYou: What needs the person now (A4), or `nil` for nothing. It stands under the header and above the
     ///     strip, as wide as Glance's content, with a line under it; it brings its own padding and may change its
     ///     height. Opening Glance leaves the focus on the first tile, never in it.
+    ///   - update: The line for a newer version of Sight, above the footer, or `nil` for none. A dropdown has none.
     ///   - heightLimit: The tallest Glance may be, rim included: `GlanceWindow.maximumHeight`, or less on a display
     ///     with less room.
     ///   - actions: What its controls do.
@@ -31,12 +33,14 @@ public struct GlanceView<NeedsYou: View>: View {
         _ content: GlanceContent,
         actors: GlanceActors? = nil,
         needsYou: NeedsYou?,
+        update: GlanceUpdate? = nil,
         heightLimit: CGFloat = GlanceWindow.maximumHeight,
         actions: GlanceActions
     ) {
         self.content = content
         self.actors = actors
         self.needsYou = needsYou
+        self.update = update
         self.heightLimit = heightLimit
         self.actions = actions
     }
@@ -53,7 +57,8 @@ public struct GlanceView<NeedsYou: View>: View {
                     onOpenApp: actions.openApp,
                     accessory: EmptyView(),
                     needsYou: needsYou,
-                    middle: actors.flatMap { GlanceActorsRegion($0, actions: actions.actors) }?.equatable()
+                    middle: actors.flatMap { GlanceActorsRegion($0, actions: actions.actors) }?.equatable(),
+                    update: updateRow
                 )
                 .environment(\.glanceHeightLimit, heightLimit - 2 * GlanceWindow.rim)
             case let .dropdown(dropdown):
@@ -66,6 +71,11 @@ public struct GlanceView<NeedsYou: View>: View {
             }
         }
     }
+
+    private var updateRow: GlanceUpdateRow? {
+        guard let update, let open = actions.onOpenUpdate else { return nil }
+        return GlanceUpdateRow(update: update, open: open)
+    }
 }
 
 public extension GlanceView where NeedsYou == EmptyView {
@@ -73,9 +83,10 @@ public extension GlanceView where NeedsYou == EmptyView {
     init(
         _ content: GlanceContent,
         actors: GlanceActors? = nil,
+        update: GlanceUpdate? = nil,
         heightLimit: CGFloat = GlanceWindow.maximumHeight,
         actions: GlanceActions
     ) {
-        self.init(content, actors: actors, needsYou: nil, heightLimit: heightLimit, actions: actions)
+        self.init(content, actors: actors, needsYou: nil, update: update, heightLimit: heightLimit, actions: actions)
     }
 }

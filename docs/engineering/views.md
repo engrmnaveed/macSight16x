@@ -4154,7 +4154,7 @@ Sight looks at connections from its first start, before anybody has read the thi
 
 ## 19. Updates (M6-02)
 
-What Sight says about its own updates and when it does something about them. It is built in pieces, each of which adds here what it built. §19.1 to §19.3 are the model and the words: they hold no update library, no window and no network call. The updater behind the model is in [updates.md](updates.md) §4. The views come after it.
+What Sight says about its own updates and when it does something about them. It is built in pieces, each of which adds here what it built. §19.1 to §19.3 are the model and the words: they hold no update library, no window and no network call. The updater behind the model is in [updates.md](updates.md) §4. §19.4 to §19.6 are the views: the update window and Glance's line. Nothing in the app shows them yet, and the switch and the row in Settings and the menus' lines come with that.
 
 ### 19.1 When the updater starts, and what a press does
 
@@ -4237,6 +4237,7 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 | | Version 1.0.0. Not checked yet. | proposal |
 | | Version 1.0.0. Checking… | proposal |
 | | Version 1.0.0. Version 1.0.1 is available. | proposal |
+| | Version 1.0.0. Version 1.0.1 is available. The list of versions didn't carry Sight's signature, so it wasn't used. (the last check, with the version known from one before it) | proposal |
 | | Version 1.0.0. Version 1.0.1 needs macOS 27 or later. Last checked today at 09:02. | proposal |
 | | Version 1.0.0. Couldn't check. Last checked yesterday at 09:02. | proposal |
 | | Version 1.0.0. This copy was built from source. It doesn't check for updates. | proposal |
@@ -4261,6 +4262,8 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 | | Version 1.0.1 is available, but Sight can't install it by itself. (nobody says why; in the window with Open the download page · Close) | proposal |
 | No answer, or none that could be read | Couldn't check. · Try again · Close | proposal |
 | A list that was not signed, or was changed | The list of versions didn't carry Sight's signature, so it wasn't used. · Try again · Close | proposal |
+| Under either of the two | Last checked yesterday at 09:02. (nothing newer is known) | proposal |
+| | Version 1.0.1 is available. Last checked yesterday at 09:02. | proposal |
 | A download that failed | Couldn't download version 1.0.1. (Couldn't download the new version.) · Try again · Close | proposal |
 | A download that was not signed, was changed or was damaged | The download didn't carry Sight's signature, so it wasn't installed. · Try again · Close | proposal |
 | An installation that failed | Couldn't install version 1.0.1. (Couldn't install the new version.) · Try again · Open the download page · Close | proposal |
@@ -4270,11 +4273,57 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 - **"Up to date" is about now.** It is said for two days after an answer, so one missed check does not change the line; after that the row and the window only say when the answer came.
 - **A check finds what the list names, and no more.** Whoever runs the address can hold a new version back, and Sight then finds none. So the window says "No newer version was found." The row's "Up to date." is the guide's word for the same thing.
 - **Neither is said while a newer version is known that this copy can't take.** The row and the window name that version and what it needs, for the same two days. Where nobody says what it needs, the line claims no reason, and the window opens the download page. Nothing offers to install such a version: the menus go on saying "Check for updates…", and Glance has no line. "27.0" is said as "27" before "or later", and "26" as "26.0" before "or earlier", since people take "26" for every 26 there is.
+- **A check that fails takes nothing back.** With a newer version known from an earlier check, the row and the window go on naming it. The row then also says that a list wasn't signed, since a person should hear of that whatever else is known. That a check had no answer it leaves to the window: the version is still out, and "Update…" asks afresh.
 - **The window is never called "Software Update"**, the name of macOS's own pane, and no line says that an update or a check is safe.
 - **The meter shows nothing.** Its corner means that something needs the person, and an update does not.
-- **Demo mode shows samples of these lines**, and none can be pressed.
+- **Demo mode shows samples of these lines**, and none can be pressed. The switch is shown there and can't be turned (`isSwitchEnabled`), or it would jump back. While Sight is about to be removed it can: what the person chose is stored, and holds if Sight stays.
 
-**Tests.** `SightExplain`: `UpdateReleaseTests`, `UpdateMacOSTests` and `UpdateNotesTests` (shapes from a file or the network), `UpdateTextTests` (every line, word for word, and the words no line may have). `SightPresentation`: `UpdateModelTests` and `UpdateOutOfReachTests` (the runs a person meets), `UpdateLinesTests` and `UpdateWindowContentTests` (what each place says and offers, against the guide's rows), and `UpdateModelOrderTests`, which goes through every state the model can come to. It does so twice: joined with a made-up updater that takes only what the table above says and offers a person only what is on the screen (`UpdateWorld`), and with any event at any time. In each state of the first kind it also compares the window with the row in Settings, on that day and once the answer is old. No rule above is held by an example alone. `UpdateStopTests` has the uninstall's table stage by stage, and `AppUpdatesTests` what joins the model with an updater. The library's own tests are in [updates.md](updates.md) §4.6.
+### 19.4 From the model to the screen
+
+`SightUI` knows nothing of updates: its views take whole sentences and buttons as values. `UpdateModel+Pages.swift` (`SightPresentation`) makes them.
+
+| What is shown | Made by | Drawn by |
+|---|---|---|
+| The update window | `windowPage(now:formatter:)`, `nil` while it is closed | `UpdateWindowView` |
+| Glance's line | `glanceUpdate`, `nil` while no newer version is known | `GlanceView(update:)` |
+| The row in Settings, and its switch | `settingsRow(now:formatter:)`, `hasSwitch`, `isAutomatic`, `isSwitchEnabled` | comes with Settings' card |
+| The menus' line | `menuLine` | the menus |
+
+**The row's and the window's words depend on the time**: "today" becomes "yesterday", and "Up to date." ends after two days. Nothing in the model says when. So whoever shows them makes them again each minute while they are on screen, with the time of that moment.
+
+**A button is main, closing or another.** The first of the model's buttons that goes on is the main one. "Not now", "Cancel" and "Close" do what closing the window does, so whichever of them is there is the closing one.
+
+### 19.5 The update window
+
+No frame draws it. It is our own and not the update library's, so that it says only what §19.3 says, opens only by a press, and shows notes as plain text and never as a web page. It takes the distances of what it is nearest to: the footer of the hold prompt and the cards of Settings.
+
+- **440 pt wide, as high as its words.** The words are on `surface-1` with 20 around them: the headline in `heading` and `ink`, the line under it in `body` and `ink-2`. The footer is `surface-0` under a line, 52 high, and stays when it has no button.
+- **It keeps its height, 154, from a check to its answer and through an update.** The words have room for a headline of two lines and a line under it, whatever they are. Only an offer is taller: it has what changed, and what the button does. So nothing jumps under the pointer when an answer comes, except for an offer.
+- **What changed** stands in a card on `surface-0`, one line of the notes under another. Past nine and a half lines the card scrolls, so the buttons stay on the smallest display.
+- **The bar of a download** is 4 pt high, in the meter's two inks (`cell-on`, `cell-off`). The accent would say that an agent did it. There is a bar only where the whole is known. A check, unpacking and installing have none, and no spinner either: the headline says what is under way. Before the first amount the bar is already in its place, with room for the line above it.
+- **Nothing moves by itself**, so Reduce Motion has nothing to turn off.
+- **No mark, no symbol and no status color.** With the app's icon beside a sentence and two buttons it would look like a macOS alert.
+- **The buttons**: the main one last, filled; the closing one beside it; another, such as "Open the download page", at the other side.
+- **Return presses the main button and Escape the closing one.** While neither is there, neither key does anything in the view. Unlike the hold prompt, this window opens only because the person asked for it.
+- **VoiceOver goes to the headline as the window opens and at each new one.** A press of "Update…" ends in "Checking for a newer version…", and the answer takes "Cancel" away: without this nothing would say what came of it. The view of the words is another view for another headline (`.id`). The amount of a download changes under the same headline, so it doesn't call the focus back. The bar is hidden, since the line above it says the same.
+
+### 19.6 Glance's line
+
+"Version 1.0.1 is available." with "Update…", 36 high, over the footer with a line above it. It is there only while a newer version is known, and pushes nothing out of sight: Glance is 37 higher then, and past its limit the line stays with the footer while what stands under the vitals scrolls. A dropdown has none.
+
+- `caption` in `ink-2` on `surface-0`, with a quiet button. No status color and no glyph: an update doesn't need the person.
+- **The button says its line too** (its hint for VoiceOver): the Tab key leads to the button alone, and "Update…" doesn't say what.
+- **Where the button could do nothing the line is its words alone**, in demo mode and while Sight is about to be removed. Nothing in Glance is ever disabled (§6.11).
+
+**Tests.** `SightExplain`: `UpdateReleaseTests`, `UpdateMacOSTests` and `UpdateNotesTests` (shapes from a file or the network), `UpdateTextTests` (every line, word for word, and the words no line may have). `SightPresentation`: `UpdateModelTests` and `UpdateOutOfReachTests` (the runs a person meets), `UpdateLinesTests` and `UpdateWindowContentTests` (what each place says and offers, against the guide's rows), and `UpdateModelOrderTests`, which goes through every state the model can come to. It does so twice: joined with a made-up updater that takes only what the table above says and offers a person only what is on the screen (`UpdateWorld`), and with any event at any time. In each state of the first kind it also compares the window with the row in Settings, on that day and once the answer is old. No rule above is held by an example alone. `UpdateStopTests` has the uninstall's table stage by stage, and `AppUpdatesTests` what joins the model with an updater. `UpdatePageTests` holds the pictures' words to those of the model. The library's own tests are in [updates.md](updates.md) §4.6.
+
+`SightUI`: `UpdateWindowGeometryTests` (every number above), `UpdateWindowFillTests` (light, dark, Increase Contrast), `UpdateWindowAccessibilityTests` (what is read, in order; what each button, Return and Escape do; what is left when the headline changes), `GlanceUpdateTests`, `UpdateSourceTests` and `UpdateReferenceTests`: six pictures in light and dark. A picture draws nothing of a card that scrolls, so many notes are held by their numbers alone.
+
+**Verify**, with a person at a Mac, once the app shows them:
+
+- VoiceOver says the headline as the window opens and at each answer, also when nothing but a button was read before.
+- With forty notes the card scrolls by the trackpad and by the keyboard, and the half line at its foot shows that there is more.
+- With full keyboard access, Tab reaches every button.
 
 ## 20. Settings: Privacy and data (M6-16)
 
