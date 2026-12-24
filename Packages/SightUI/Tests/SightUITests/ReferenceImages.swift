@@ -20,7 +20,8 @@ import UniformTypeIdentifiers
 /// A recording run writes the images and fails on purpose, so it never passes unseen. Comparison is strict: a pixel
 /// may differ by at most `channelTolerance` of 255 in any channel, and no pixel may differ by more. The system draws
 /// text, so on a macOS release other than the one in `recorded.json` the comparison is skipped, with the reason.
-/// A failed comparison writes the image it drew and a difference image to `.build/frame-checks/` in this package.
+/// A failed comparison writes the image it drew and a difference image to `.build/frame-checks/` in this package, where
+/// it was tested: `Scripts/check` tests a copy of it in another folder, which its output names.
 @MainActor
 enum ReferenceImages {
     /// The largest difference in one channel, of 255, a pixel may have.
@@ -91,7 +92,10 @@ enum ReferenceImages {
         if !comparison.matches {
             try? writeFailure(file: file, image: image, comparison: comparison)
             Issue.record(
-                "\(file): \(comparison.summary). The image drawn and the difference are in .build/frame-checks.",
+                """
+                \(file): \(comparison.summary). The image drawn and the difference are in .build/frame-checks of \
+                SightUI, in the folder where it was tested.
+                """,
                 sourceLocation: sourceLocation
             )
         }
