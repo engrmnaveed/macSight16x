@@ -32,13 +32,15 @@ public extension UpdateModel {
         case updater(Report)
     }
 
-    /// Something the updater says. For each check: `began` if it is one of its own, one answer (`nothingNewer`, `found`
-    /// or `failed`), and `ended`.
+    /// Something the updater says. For each check: `began` if it is one of its own, one answer (`nothingNewer`,
+    /// `outOfReach`, `found` or `failed`), and `ended`.
     enum Report: Sendable, Hashable {
         /// It began a check by itself.
         case began
         /// The list of versions has nothing newer.
         case nothingNewer(date: Date)
+        /// The list of versions has a newer release, and it can't be installed on this Mac. There is nothing to answer.
+        case outOfReach(UpdateRelease, UpdateObstacle, date: Date)
         /// The list of versions has a newer release. The updater waits to hear what to do with it.
         case found(UpdateOffer, date: Date)
         /// The check, the download or the installation went wrong. A download that was stopped is not a fault.

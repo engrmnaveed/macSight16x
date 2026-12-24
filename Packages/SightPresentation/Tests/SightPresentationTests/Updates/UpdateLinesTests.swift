@@ -74,6 +74,22 @@ struct UpdateLinesTests {
         ))
     }
 
+    /// It is said for as long as "Up to date." would be. After that nobody knows whether it still can't be installed:
+    /// the Mac may have a newer macOS by then.
+    @Test(arguments: [
+        (1, "Version 1.0.0. Version 1.0.1 needs macOS 27 or later. Last checked today at 09:02."),
+        (48.1, "Version 1.0.0. Last checked Mar 10 at 09:56."),
+    ])
+    func `a newer version that this Mac can't take is named, and nothing offers it`(hoursAgo: Double, text: String) {
+        let date = Fixture.now.addingTimeInterval(-hoursAgo * 3600)
+        let model = Fixture.model(
+            answer: UpdateAnswer(date: date, newest: Fixture.next, obstacle: Fixture.obstacle)
+        )
+        #expect(row(model) == UpdateLine(text: text, action: .checkNow, isEnabled: true))
+        #expect(model.menuLine?.text == "Check for updates…")
+        #expect(model.glanceLine == nil)
+    }
+
     @Test func `a check that failed is said with the last answer, and can be tried again`() {
         let failed = Fixture.run(
             [.launched, .began, .failed(.noAnswer), .ended], in: Fixture.model(answer: answered(hoursAgo: 25))

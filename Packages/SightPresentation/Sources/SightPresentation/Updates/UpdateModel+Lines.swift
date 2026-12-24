@@ -104,6 +104,14 @@ public extension UpdateModel {
             return [said, last].compactMap(\.self).joined(separator: " ")
         }
         guard let answer, let last else { return UpdateText.notChecked }
-        return Self.stillHolds(answer, now: now) ? "\(UpdateText.upToDate) \(last)" : last
+        guard Self.stillHolds(answer, now: now) else { return last }
+        return "\(outOfReach(in: answer) ?? UpdateText.upToDate) \(last)"
+    }
+
+    /// What an answer says of a newer release that this Mac can't take, or `nil` where it names none. It stands in the
+    /// place of the words for "nothing newer", which are not true then.
+    internal func outOfReach(in answer: UpdateAnswer) -> String? {
+        guard let obstacle = answer.obstacle, answer.newest.isNewer(than: setup.running) else { return nil }
+        return UpdateText.outOfReach(answer.newest, obstacle, over: setup.running)
     }
 }

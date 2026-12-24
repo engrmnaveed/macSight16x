@@ -95,6 +95,19 @@ struct UpdateWindowContentTests {
         ))
     }
 
+    /// For the same two days, and there is nothing to install.
+    @Test(arguments: [
+        (0.0, "Version 1.0.1 needs macOS 27 or later.", "Version 1.0.0. Last checked today at 10:02."),
+        (48.1, "Last checked Mar 10 at 09:56.", "Version 1.0.0."),
+    ])
+    func `with a newer version that this Mac can't take`(hoursAgo: Double, headline: String, detail: String) {
+        let date = Fixture.now.addingTimeInterval(-hoursAgo * 3600)
+        let events: [UpdateModel.Event] = [
+            .launched, .pressedUpdate, .outOfReach(Fixture.next, Fixture.obstacle, date: date), .ended,
+        ]
+        #expect(content(events) == UpdateWindowContent(headline: headline, detail: detail, actions: [.close]))
+    }
+
     /// The same two days as the row in Settings. After them the window only says when the answer came.
     @Test(arguments: [
         (48.0, "No newer version was found.", "Version 1.0.0. Last checked Mar 10 at 10:02."),

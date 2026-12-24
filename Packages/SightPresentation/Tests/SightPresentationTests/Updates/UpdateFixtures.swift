@@ -15,6 +15,10 @@ extension UpdateModel.Event {
         .updater(.nothingNewer(date: date))
     }
 
+    static func outOfReach(_ release: UpdateRelease, _ obstacle: UpdateObstacle, date: Date) -> Self {
+        .updater(.outOfReach(release, obstacle, date: date))
+    }
+
     static func found(_ offer: UpdateOffer, date: Date) -> Self {
         .updater(.found(offer, date: date))
     }
@@ -43,6 +47,9 @@ enum UpdateFixtures {
 
     /// The same release, whose installation had begun in an earlier run.
     static let readyOffer = UpdateOffer(release: next, notes: notes, isReady: true)
+
+    /// Why that release can't be installed on a Mac.
+    static let obstacle = UpdateObstacle.needsNewerMacOS(from: UpdateMacOS("27.0"))
 
     /// A clock of 24 hours in US English, as the copy guide writes times.
     static let formatter = SightFormatter(

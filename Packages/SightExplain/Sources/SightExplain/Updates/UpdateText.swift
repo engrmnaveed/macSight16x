@@ -116,7 +116,7 @@ public enum UpdateText {
 
     /// The version, with the build number after it where the other release says the same version, as the About panel
     /// writes both. Only a person who ran a candidate meets that.
-    private static func name(_ release: UpdateRelease, beside other: UpdateRelease) -> String {
+    static func name(_ release: UpdateRelease, beside other: UpdateRelease) -> String {
         release.version == other.version ? "\(release.version.text) (\(release.build))" : release.version.text
     }
 

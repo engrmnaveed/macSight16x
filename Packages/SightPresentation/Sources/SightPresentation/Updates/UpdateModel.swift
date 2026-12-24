@@ -35,7 +35,7 @@ public struct UpdateModel: Sendable, Hashable {
     public enum Window: Sendable, Hashable {
         /// What the updater is at.
         case live
-        /// The last answer: that nothing newer was found, or that something was.
+        /// The last answer: that nothing newer was found, that something was, or that what was can't be installed here.
         case answered
         /// What went wrong, and with which release where one was being fetched.
         ///
@@ -86,23 +86,6 @@ public struct UpdateModel: Sendable, Hashable {
         self.answer = answer
     }
 
-    /// The newer release that is known to be out, or `nil`.
-    public var newer: UpdateRelease? {
-        guard let newest = answer?.newest, newest.isNewer(than: setup.running) else { return nil }
-        return newest
-    }
-
-    /// Where an update is, as far as an uninstall needs to know. A check, and a release that is only offered, are
-    /// nothing that has to be cancelled.
-    public var uninstallStage: UninstallUpdateStage {
-        switch session {
-        case .none, .checking, .ending: .nothing
-        case let .offered(offer): offer.isReady ? .canBeCancelled : .nothing
-        case .working(_, .downloading), .working(_, .unpacking): .canBeCancelled
-        case .working(_, .installing): .beingInstalled
-        }
-    }
-
     /// Takes one event, and returns the steps to carry out, in this order.
     public mutating func handle(_ event: Event) -> [Step] {
         guard setup.mayAsk else { return [] }
@@ -150,6 +133,8 @@ public struct UpdateModel: Sendable, Hashable {
             return []
         case let .nothingNewer(date):
             return nothingNewer(date: date)
+        case let .outOfReach(release, obstacle, date):
+            return outOfReach(release, obstacle, date: date)
         case let .found(offer, date):
             return found(offer, date: date)
         case let .failed(fault):
@@ -206,6 +191,12 @@ public struct UpdateModel: Sendable, Hashable {
     private mutating func nothingNewer(date: Date) -> [Step] {
         guard session == .checking else { return [] }
         return end(with: UpdateAnswer(date: date, newest: setup.running))
+    }
+
+    private mutating func outOfReach(_ release: UpdateRelease, _ obstacle: UpdateObstacle, date: Date) -> [Step] {
+        guard release.isNewer(than: setup.running) else { return nothingNewer(date: date) }
+        guard session == .checking else { return [] }
+        return end(with: UpdateAnswer(date: date, newest: release, obstacle: obstacle))
     }
 
     private mutating func found(_ offer: UpdateOffer, date: Date) -> [Step] {
@@ -344,5 +335,24 @@ public struct UpdateModel: Sendable, Hashable {
         guard startsAgain else { return [] }
         startsAgain = false
         return start()
+    }
+}
+
+public extension UpdateModel {
+    /// The newer release that is known to be out and can be installed on this Mac, or `nil`.
+    var newer: UpdateRelease? {
+        guard let answer, answer.obstacle == nil, answer.newest.isNewer(than: setup.running) else { return nil }
+        return answer.newest
+    }
+
+    /// Where an update is, as far as an uninstall needs to know. A check, and a release that is only offered, are
+    /// nothing that has to be cancelled.
+    var uninstallStage: UninstallUpdateStage {
+        switch session {
+        case .none, .checking, .ending: .nothing
+        case let .offered(offer): offer.isReady ? .canBeCancelled : .nothing
+        case .working(_, .downloading), .working(_, .unpacking): .canBeCancelled
+        case .working(_, .installing): .beingInstalled
+        }
     }
 }

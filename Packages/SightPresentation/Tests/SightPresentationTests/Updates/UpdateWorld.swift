@@ -37,6 +37,9 @@ struct UpdateWorld: Hashable {
     private(set) var model: UpdateModel
     private(set) var updater = Updater.notStarted
 
+    /// Whether the last answer was a newer release that this Mac can't take.
+    private(set) var isOutOfReach = false
+
     /// Whether the person agreed to the release that the updater is at, and did not stop it since.
     private(set) var hasAgreed = false
 
@@ -48,6 +51,7 @@ struct UpdateWorld: Hashable {
 
     init(_ model: UpdateModel) {
         self.model = model
+        isOutOfReach = model.answer?.obstacle != nil
     }
 
     // MARK: - What can happen
@@ -91,6 +95,7 @@ struct UpdateWorld: Hashable {
         case .checking:
             [
                 Move(event: .nothingNewer(date: UpdateFixtures.now), updater: .ending),
+                Move(event: Self.outOfReach, updater: .ending),
                 Move(event: .found(UpdateFixtures.offer, date: UpdateFixtures.now), updater: .waitsForAnswer),
                 Move(event: .found(Self.notNewer, date: UpdateFixtures.now), updater: .waitsForAnswer),
                 Move(event: .found(UpdateFixtures.readyOffer, date: UpdateFixtures.now), updater: .foundReady),
@@ -126,6 +131,9 @@ struct UpdateWorld: Hashable {
         }
     }
 
+    private static let outOfReach = UpdateModel.Event.outOfReach(
+        UpdateFixtures.next, UpdateFixtures.obstacle, date: UpdateFixtures.now
+    )
     private static let notNewer = UpdateOffer(release: UpdateFixtures.running, notes: UpdateFixtures.notes)
     private static let readyNotNewer = UpdateOffer(
         release: UpdateFixtures.running, notes: UpdateFixtures.notes, isReady: true
@@ -145,6 +153,7 @@ struct UpdateWorld: Hashable {
         if [.began, .ended].contains(event) {
             hasAgreed = false
         }
+        isOutOfReach = Self.saysOutOfReach(event) ?? isOutOfReach
         if model.isStopped, Self.startsByPress(event) {
             isOwedAStart = true
         }
@@ -156,6 +165,15 @@ struct UpdateWorld: Hashable {
         // One that was still ending what it was at was never let go, and just goes on.
         isOwedAStart = isOwedAStart && event != .resumed
         return (steps, faults.map { "\($0): \(event) in \(before.model), steps \(steps)" })
+    }
+
+    /// Whether an answer says that a newer release is out which this Mac can't take, or `nil` for what is no answer.
+    private static func saysOutOfReach(_ event: UpdateModel.Event) -> Bool? {
+        switch event {
+        case .updater(.outOfReach): true
+        case .updater(.nothingNewer), .updater(.found): false
+        default: nil
+        }
     }
 
     /// The updater takes a step. Returns what is wrong when it cannot.
@@ -240,12 +258,18 @@ struct UpdateWorld: Hashable {
     }
 
     /// Where the window and the row in Settings do not say the same, now and once the last answer is old. That nothing
-    /// newer was found may stand in the window only while the row says so too, or says that it checks again.
+    /// newer was found may stand in the window only while the row says so too, or says that it checks again. Neither
+    /// may say it while a newer release is known that this Mac can't take, and then nothing offers to install one.
     var contradictions: [String] {
         [0, UpdateModel.answerLasts + 120].compactMap { later in
             let moment = UpdateFixtures.now.addingTimeInterval(later)
             let window = model.windowContent(now: moment, formatter: UpdateFixtures.formatter)
             let row = model.settingsRow(now: moment, formatter: UpdateFixtures.formatter).text
+            if isOutOfReach {
+                let isSaid = window?.headline == UpdateText.noNewerFound || row.contains(UpdateText.upToDate)
+                let isOffered = model.newer != nil || window?.actions.contains(.updateAndReopen) == true
+                return isSaid || isOffered ? "a newer release out of reach, and the row says: \(row)" : nil
+            }
             guard window?.headline == UpdateText.noNewerFound,
                   !row.contains(UpdateText.upToDate), !row.contains(UpdateText.checking)
             else { return nil }
