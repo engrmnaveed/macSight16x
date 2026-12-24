@@ -4,7 +4,7 @@
 
 Each ticket: what to build, **Refs** (requirements, artboards, docs), and **Done when** (checks that must pass). "Test Mac" means the dedicated machine or VM, never the development machine.
 
-**Release:** in a ticket that is still open, the version it is for. Where its parts go to different versions, the line names the parts. "No version" means a tool of the project's own: no version waits for it, and it goes on beside them. "Open" means that the owner has still to rule, and says on what. The lead gave the versions that were not settled at first on 24 December 2026, and the owner may reverse any of them (#170). A ticket that is done has no such line. Older text that speaks of an Alpha means the app as M1 leaves it; no version has that name (#169).
+**Release:** in a ticket that is still open, the version it is for. Where its parts go to different versions, the line names the parts. "No version" means a tool of the project's own: no version waits for it, and it goes on beside them. "Open" means that the owner has still to rule, and says on what; no ticket is, today. The lead gave the versions that were not settled at first on 24 December 2026, and the owner may reverse any of them (#170). A ticket that is done has no such line. Older text that speaks of an Alpha means the app as M1 leaves it; no version has that name (#169).
 
 ---
 
@@ -687,16 +687,9 @@ Release: 1.0.
 Refs: open-source.md §5, §6, §10 and §14, `../decisions.md` #3, #67 and #169, M1-18, M2-20, M6-04, hard rule 12.
 Done when: every sentence is true of the release build, the owner has read it and agreed, and no box of the checklist is empty without a reason.
 
-**M6-11 Who operates an address. A candidate, open for the owner.** 1.0 has addresses and no names. Nothing on `main` can say who operates an address, since the knowledge base is keyed by names (M2-09) and its file has no place for blocks of addresses (M3-22). This ticket would add a bundled table of the address ranges that operators publish themselves, each with the operator's own page as its source and the day it was read (hard rule 8: nothing is guessed).
-- It says who operates an address, and never which service or whose: an address in a large provider's range is used by that provider's customers too.
-- It makes no network call, and no reverse lookup, ever (hard rule 6). A newer table comes with a newer version of the app.
-- **The measurement comes first, and the owner decides after it** (#174; **Verify**): how many of a real day's addresses such a table names. Spike S7 §4.3 left that unmeasured. The measurement keeps counts, never an address.
-- **Verify** too: that each operator's terms let the project ship what it publishes.
-
-**The smaller choice: 1.0 shows addresses alone.** Until this is ruled, no public text says that 1.0 names an operator.
-Release: open, for the owner to rule once the measurement is there: 1.0, 1.1 or not at all.
-Refs: NET-2, `../decisions.md` #174, `spikes/S7-no-entitlement.md` §4.3 and §8, `../engineering/destinations.md` §6, architecture §11, M2-09, M3-22, hard rules 6, 8 and 14.
-Done when, if it is built: every entry has its source and its day; a test refuses an entry without them, and two that overlap and disagree; the words say "operated by" and never name a service; and the share of a real day's addresses that it names is recorded.
+**M6-11 Who operates an address.** A bundled table of the address ranges that operators publish themselves, so that 1.0 could say whose network an address is on.
+State: closed on 24 December 2026, not built (`../decisions.md` #176, the owner's). 1.0 shows an outside destination as its address alone, no measurement is made for a table, and names come with 1.1. What was found on the way is in that decision, with what to read again before this is taken up again.
+Refs: NET-2, `../decisions.md` #174 and #176, `spikes/S7-no-entitlement.md` §4.3.
 
 **M6-12 What 1.0's screens say without names and sizes.** The sentences, the Agents list, a session's page, the Network page, Glance and Now were built on a sample day that has names and amounts. A sampled day has neither. This names the work. It designs nothing, and what the frames do not draw goes back through design first (roadmap §2.2).
 - **Words for "Sight cannot see names yet".** Spike S7 §4.3 asks for a line apart from "this program hid the name". The code has "an address Sight can't name yet (…)", as a proposal that is not in the copy guide. The guide's own line, "Names are not available until network visibility is turned on.", points at something 1.0 does not have. "Not named yet" stands for two things: a connection that waits for its first bytes (copy guide §5), and names that are not covered at all (the rows).
