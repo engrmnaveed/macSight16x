@@ -25,6 +25,8 @@ import tempfile
 HERE = os.path.dirname(os.path.realpath(__file__))
 ADDRESS = "https://example.com/made-up/Outside.git"
 OTHER = "0123456789abcdef0123456789abcdef01234567"
+# What the script is started with: these names of this process's own surroundings, and no other.
+ENVIRONMENT = {name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR", "DEVELOPER_DIR") if name in os.environ}
 
 failures = []
 
@@ -104,7 +106,7 @@ class Tree:
 
     def run(self, *arguments, isolated=True):
         command = [sys.executable, *(["-I"] if isolated else []), self.script, *arguments]
-        result = subprocess.run(command, capture_output=True, text=True, cwd="/")
+        result = subprocess.run(command, env=ENVIRONMENT, capture_output=True, text=True, cwd="/")
         return result.returncode, result.stdout + result.stderr
 
 

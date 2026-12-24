@@ -595,7 +595,8 @@ def good_run(tag=True, library=False):
         if sorted(os.listdir(finished)) != ["Made Up.app", "facts.txt", "unsigned-files.txt"]:
             found.append("the finished folder holds something else")
         listed = subprocess.run([sys.executable, "-I", os.path.join(HERE, "compare-builds"), "--list",
-                                 os.path.join(finished, "Made Up.app")], capture_output=True, text=True).stdout
+                                 os.path.join(finished, "Made Up.app")], capture_output=True, text=True,
+                                env={"PATH": "/usr/bin:/bin", "HOME": sandbox.home, "TMPDIR": sandbox.folder}).stdout
         if read(os.path.join(finished, "unsigned-files.txt")) != listed or listed.split()[-1] not in said:
             found.append("the list is not the one of the app, or its last line was not printed")
         facts = ("Tag: {}\nCommit: {}\nVersion: 1.0.0\nBuild number: 7\nXcode: 27.3 (27C47)\nXcodeGen: 2.49.0\n"
