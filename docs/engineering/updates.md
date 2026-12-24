@@ -60,4 +60,6 @@ All of it is in `Contents/Frameworks/Sparkle.framework`, about 3 MB. Nothing is 
 | `Installer.xpc` | Starts the installer for a sandboxed app | No |
 | `Downloader.xpc` | Downloads for a sandboxed app that has no network right | No |
 
-The archive's programs are signed ad hoc, by no identity. A build made with no request to sign stays unsigned with them inside, which `Scripts/check-unsigned-build` checks for each of these bundles.
+The archive's programs are signed ad hoc, by no identity. A build made with no request to sign stays unsigned with them inside. `Scripts/check-unsigned-build` looks at every bundle and every program in the app, these five among them, and at both halves of a program built for two kinds of processor.
+
+**One exception.** `Autoupdate` carries an entitlement of its publisher's, `com.apple.application-identifier`, with the value `org.sparkle-project.Sparkle.Autoupdate`. It names no team. The script allows that one, with that value, in that one program, and its answer says so. Any other entitlement there, or that one anywhere else, fails the check.
