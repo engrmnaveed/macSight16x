@@ -35,17 +35,15 @@ public struct StoreFiles: Sendable {
     /// taken for the database.
     let checkFolder: String
 
-    /// The name of the empty file whose locks say which copies of Sight are open over the database. It is on the list
-    /// whether or not this version makes it.
+    /// The name of the empty file whose locks say which copies of Sight are open over the database (`OpenCopy`).
     let lock: String
 
     /// The files of the database at a file URL, whether or not there are any.
     public init(of database: URL) {
         let database = database.absoluteURL
         name = database.lastPathComponent
-        let bareName = database.deletingPathExtension().lastPathComponent
-        checkFolder = bareName + " check copy"
-        lock = bareName + ".lock"
+        checkFolder = database.deletingPathExtension().lastPathComponent + " check copy"
+        lock = OpenCopy.file(beside: database).lastPathComponent
         let folder = database.deletingLastPathComponent()
         self.folder = folder.lastPathComponent
         outerFolder = folder.deletingLastPathComponent().path(percentEncoded: false)

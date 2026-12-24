@@ -1104,7 +1104,7 @@ For an uninstall that deletes what Sight recorded (M6-03). `StoreFiles` holds th
 | `Sight.sqlite-wal`, `Sight.sqlite-shm` | Its log, and the memory its connections share | As above, also after a quit (§8) |
 | `Sight.sqlite-journal` | The journal that SQLite writes while a new file has no log yet | For a moment at the first start, and after it only if Sight died in that moment |
 | `Sight check copy`, a folder with `copy for checking.sqlite` and the same three beside it | The copy that is checked (§11) | During a start, and after it only if Sight died in the check |
-| `Sight.lock` | An empty file whose locks say which copies of Sight are open over the database | From the first start on, in a version that looks for another copy that is open |
+| `Sight.lock` | An empty file whose locks say which copies of Sight are open over the database (§17) | From the first start on, in a version that looks for another copy that is open |
 
 - **A later version may add a name and never takes one off:** somebody can still have the file. A test holds the names as they stand here.
 - **Whatever else of Sight comes to write into the data folder belongs on it too.** Otherwise an uninstall leaves that file, and says of it that Sight didn't make it.
