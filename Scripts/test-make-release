@@ -556,7 +556,7 @@ def calls_expected(tag=True, library=False):
         ["xcodebuild", ["-version"], "/"],
         *fetches(XCODEGEN, "WORK/xcodegen.zip", "WORK/xcodegen"),
         *(fetches(SPARKLE, "WORK/pinned/Updates/Sparkle.zip", "WORK/pinned/Updates/Sparkle") if library else []),
-        ["xcodegen", ["generate", "--quiet"], "WORK/checkout"],
+        ["xcodegen", ["generate", "--quiet", "--no-env"], "WORK/checkout"],
         *([["swift", ["WORK/checkout/Scripts/check-update-key.swift"], "/"]] if tag else []),
         ["xcodebuild", ["-project", "Sight.xcodeproj", "-scheme", "Sight", "-configuration", "Release",
                         "-destination", "generic/platform=macOS", "-derivedDataPath", "WORK/derived",
