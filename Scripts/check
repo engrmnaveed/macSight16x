@@ -55,7 +55,10 @@
 #                       (Scripts/test-try-update-keychain; the script itself runs on GitHub's machine only, by hand)
 #  13. design tokens    Scripts/gen-tokens --check, and Scripts/gen-icon --check: the app's icon is what the tokens give
 #  14. generate         xcodegen generate --no-env
-#  15. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
+#  15. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings),
+#                       from exactly the third-party packages pinned under Packages/ (Scripts/check-app-packages, which
+#                       notes the pins before the build and looks at what Xcode resolved after it, and the check's own
+#                       tests: Scripts/test-check-app-packages)
 #      and its tests    the tests of the app's own code (Tests/App), with no warnings: a bundle that compiles the app's
 #                       files itself and has no host app, so Sight is never started and nothing is shown
 #                       (Scripts/check-app-tests, once its own tests have passed: Scripts/test-check-app-tests)
@@ -321,6 +324,15 @@ if xcodegen generate --quiet --no-env; then
     else
         fail "build settings (Scripts/build-settings)"
     fi
+    package_checks_log="$log_dir/test-check-app-packages.log"
+    Scripts/test-check-app-packages >"$package_checks_log" 2>&1 || {
+        grep -E '^FAIL' "$package_checks_log" || tail -n 20 "$package_checks_log"
+        fail "the app's packages: the tests of Scripts/check-app-packages (full log: $package_checks_log)"
+    }
+    # Before the build, since Xcode writes what it resolved over a package's own record of its pins.
+    app_pins="$log_dir/app-packages.json"
+    rm -f "$app_pins"
+    python3 -I Scripts/check-app-packages --before "$app_pins" || fail "the app's packages: their pins cannot be read"
     if xcodebuild \
         -project Sight.xcodeproj \
         -scheme Sight \
@@ -334,6 +346,8 @@ if xcodegen generate --quiet --no-env; then
         else
             echo "Build succeeded with no warnings. App: $build_dir/DerivedData/Build/Products/Debug"
         fi
+        python3 -I Scripts/check-app-packages "$app_pins" "$build_dir/DerivedData/SourcePackages" \
+            || fail "the app's packages: the app was not built from exactly what is pinned (see above)"
     else
         grep -E '(^|: )error: ' "$build_log" || tail -n 40 "$build_log"
         fail "build (full log: $build_log)"

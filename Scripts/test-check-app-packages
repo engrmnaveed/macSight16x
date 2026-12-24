@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Test Scripts/check-app-packages on made-up packages.
+
+Usage:
+  Scripts/test-check-app-packages
+
+Each case makes a small repository of its own in a temporary folder: a copy of the script, two packages under Packages/,
+and the SourcePackages folder that Xcode would leave, with a real git checkout of a made-up third-party package. The
+right one passes. Each other has one deliberate mistake, and the check must refuse it and say why. Nothing is fetched and
+nothing is built.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only the Python 3 standard library, and git.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ADDRESS = "https://example.com/made-up/Outside.git"
+OTHER = "0123456789abcdef0123456789abcdef01234567"
+
+failures = []
+
+
+def expect(name, ok, detail=""):
+    print("{} {}".format("ok  " if ok else "FAIL", name) + ("" if ok else "  [" + detail + "]"))
+    if not ok:
+        failures.append(name)
+
+
+def git(folder, *arguments):
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_AUTHOR_NAME": "Made Up", "GIT_AUTHOR_EMAIL": "made-up@example.com", "GIT_COMMITTER_NAME": "Made Up",
+           "GIT_COMMITTER_EMAIL": "made-up@example.com"}
+    if "DEVELOPER_DIR" in os.environ:
+        env["DEVELOPER_DIR"] = os.environ["DEVELOPER_DIR"]
+    return subprocess.run(["git", "-C", folder, *arguments], env=env, check=True, capture_output=True, text=True).stdout
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+class Tree:
+    """A made-up repository whose app was built from the package it pins, before a case changes one thing."""
+
+    def __init__(self, folder):
+        self.root = os.path.join(os.path.realpath(folder), "repository")
+        self.script = os.path.join(self.root, "Scripts", "check-app-packages")
+        os.makedirs(os.path.dirname(self.script))
+        shutil.copyfile(os.path.join(HERE, "check-app-packages"), self.script)
+        os.makedirs(os.path.join(self.root, "Packages", "Plain"))
+        self.sources = os.path.join(self.root, ".build", "SourcePackages")
+        self.checkout = os.path.join(self.sources, "checkouts", "Outside")
+        write(os.path.join(self.checkout, "Sources", "Outside.swift"), "let made = \"up\"\n")
+        write(os.path.join(self.checkout, ".gitignore"), "*.ignored\n")
+        git(self.checkout, "init", "--quiet")
+        self.commit = self.commit_all("One")
+        self.pins = os.path.join(self.root, ".build", "pins.json")
+        self.pin = {"identity": "outside", "kind": "remoteSourceControl", "location": ADDRESS,
+                    "state": {"revision": self.commit}}
+        self.write_record("Store", [self.pin])
+        self.outside = {"basedOn": None, "packageRef": {"identity": "outside", "kind": "remoteSourceControl",
+                                                        "location": ADDRESS, "name": "Outside"},
+                        "state": {"checkoutState": {"revision": self.commit}, "name": "sourceControlCheckout"},
+                        "subpath": "Outside"}
+        own = os.path.join(self.root, "Packages", "Plain")
+        self.own = {"basedOn": None, "packageRef": {"identity": "plain", "kind": "fileSystem", "location": own,
+                                                    "name": "Plain"},
+                    "state": {"name": "fileSystem", "path": own}, "subpath": "plain"}
+        self.state = {"object": {"artifacts": [], "dependencies": [self.outside, self.own], "prebuilts": []},
+                      "version": 7}
+
+    def commit_all(self, message):
+        git(self.checkout, "add", "--all")
+        git(self.checkout, "commit", "--quiet", "--message", message)
+        return git(self.checkout, "rev-parse", "HEAD").strip()
+
+    def record(self, package):
+        return os.path.join(self.root, "Packages", package, "Package.resolved")
+
+    def write_record(self, package, pins):
+        write(self.record(package), json.dumps({"originHash": "00", "pins": pins, "version": 3}))
+
+    def artifact(self, reference):
+        return {"packageRef": reference, "targetName": "Built", "path": "Built.xcframework",
+                "source": {"type": "remote", "url": "https://example.com/Built.zip", "checksum": "00"}}
+
+    def run(self, *arguments, isolated=True):
+        command = [sys.executable, *(["-I"] if isolated else []), self.script, *arguments]
+        result = subprocess.run(command, capture_output=True, text=True, cwd="/")
+        return result.returncode, result.stdout + result.stderr
+
+
+def case(name, status, says, before=None, after=None):
+    """Runs both halves of the check. `before` changes the tree before the pins are written, `after` once they are, as
+    a build would."""
+    with tempfile.TemporaryDirectory() as folder:
+        tree = Tree(folder)
+        if before is not None:
+            before(tree)
+        code, said = tree.run("--before", tree.pins)
+        if code == 0:
+            if after is not None:
+                after(tree)
+            write(os.path.join(tree.sources, "workspace-state.json"), json.dumps(tree.state))
+            code, said = tree.run(tree.pins, tree.sources)
+        shows_path = tree.root in said
+    ok = code == status and says in said and "Traceback" not in said and not shows_path
+    expect(name, ok, "exit {}, said: {}".format(code, said.strip().replace("\n", " | ")[:300]))
+
+
+def another_commit(tree):
+    """Xcode built the package at a commit that is not the pinned one, and its own record says so."""
+    write(os.path.join(tree.checkout, "Sources", "Outside.swift"), "let made = \"elsewhere\"\n")
+    tree.outside["state"]["checkoutState"]["revision"] = tree.commit_all("Two")
+
+
+def written_over(tree):
+    another_commit(tree)
+    tree.pin["state"]["revision"] = tree.outside["state"]["checkoutState"]["revision"]
+    tree.write_record("Store", [tree.pin])
+
+
+def checkout_moved(tree):
+    write(os.path.join(tree.checkout, "Sources", "Outside.swift"), "let made = \"elsewhere\"\n")
+    tree.commit_all("Two")
+
+
+def change(path, text="let made = \"up otherwise\"\n"):
+    return lambda tree: write(os.path.join(tree.checkout, *path), text)
+
+
+def hidden_change(tree):
+    """A changed file that the checkout's own index says to leave alone."""
+    git(tree.checkout, "update-index", "--assume-unchanged", "Sources/Outside.swift")
+    change(["Sources", "Outside.swift"])(tree)
+
+
+def link_instead(tree):
+    elsewhere = tree.checkout + "-elsewhere"
+    os.rename(tree.checkout, elsewhere)
+    os.symlink(elsewhere, tree.checkout)
+
+
+def no_repository(tree):
+    shutil.rmtree(os.path.join(tree.checkout, ".git"))
+
+
+def second_package(tree):
+    extra = json.loads(json.dumps(tree.outside))
+    extra["packageRef"].update(identity="extra", location="https://example.com/made-up/Extra.git")
+    tree.state["object"]["dependencies"].append(extra)
+
+
+def own_elsewhere(tree):
+    tree.own["packageRef"]["location"] = os.path.join(tree.root, "Elsewhere", "Plain")
+
+
+def pinned_twice(tree):
+    other = json.loads(json.dumps(tree.pin))
+    other["state"]["revision"] = OTHER
+    tree.write_record("Plain", [other])
+
+
+def main():
+    case("the pinned package, as it is pinned", 0, "built from the 1 third-party package(s)")
+    case("a package of ours that holds built code", 0, "built from the 1 third-party package(s)",
+         after=lambda t: t.state["object"]["artifacts"].append(t.artifact(t.own["packageRef"])))
+
+    print("Deliberate mistakes, each of which must be refused:")
+    case("another commit was built", 1, "resolved at another commit", after=another_commit)
+    case("another commit was built, and written over the pin", 1, "is not what it was before the build",
+         after=written_over)
+    case("the record names the pinned commit and the checkout is at another", 1, "checkout of outside is at another",
+         after=checkout_moved)
+    case("a source changed", 1, "1 file(s) changed", after=change(["Sources", "Outside.swift"]))
+    case("a source changed, and the checkout's index says not to look", 1, "1 file(s) changed", after=hidden_change)
+    case("a source added", 1, "1 file(s) changed, added", after=change(["Sources", "More.swift"]))
+    case("a file added that the package's rules ignore", 1, "1 file(s) changed, added",
+         after=change(["Sources", "More.ignored"]))
+    case("a source missing", 1, "added or missing",
+         after=lambda t: os.remove(os.path.join(t.checkout, "Sources", "Outside.swift")))
+    case("no checkout", 1, "there is no checkout", after=lambda t: shutil.rmtree(t.checkout))
+    case("a link in the checkout's place", 1, "there is no checkout", after=link_instead)
+    case("a checkout that is not a repository", 1, "not a repository of its own", after=no_repository)
+    case("a checkout somewhere else", 1, "not in its place", after=lambda t: t.outside.update(subpath="../Outside"))
+    case("another address", 1, "another address than the pinned",
+         after=lambda t: t.outside["packageRef"].update(location="https://example.com/another/Outside.git"))
+    case("a package that nothing pins", 1, "extra, which no Package.resolved pins", after=second_package)
+    case("a pinned package that was not built", 1, "the app was not built with it",
+         after=lambda t: t.state["object"]["dependencies"].remove(t.outside))
+    case("a package being edited", 1, "or is edited", after=lambda t: t.outside["state"].update(name="edited"))
+    case("a pinned package from a folder", 1, "outside Packages/",
+         after=lambda t: t.outside["packageRef"].update(kind="fileSystem", location="/somewhere/Outside"))
+    case("a pinned package from a repository on the disk", 1, "not resolved from its pinned address",
+         after=lambda t: t.outside["packageRef"].update(kind="localSourceControl"))
+    case("a package of ours from outside Packages/", 1, "plain is a folder outside Packages/", after=own_elsewhere)
+    case("built code that a third-party package brought", 1, "outside brought built code",
+         after=lambda t: t.state["object"]["artifacts"].append(t.artifact(t.outside["packageRef"])))
+    case("built code fetched in place of sources", 1, "in place of a package's sources",
+         after=lambda t: t.state["object"]["prebuilts"].append({"identity": "outside"}))
+    case("two packages that pin two commits", 1, "pinned to two different", before=pinned_twice)
+    case("a pin that names a branch and no commit", 1, "other than a whole commit",
+         before=lambda t: (t.pin["state"].update(revision="main"), t.write_record("Store", [t.pin])))
+
+    print("Where the check cannot run, it says so and does not pass:")
+    case("no pins at all", 2, "hold none", before=lambda t: os.remove(t.record("Store")))
+    case("a record that is not one", 2, "cannot read Packages/Store/Package.resolved",
+         before=lambda t: write(t.record("Store"), "not a record"))
+    case("a record of another shape", 2, "does not have the shape",
+         before=lambda t: write(t.record("Store"), json.dumps({"pins": [{"identity": "outside"}]})))
+    case("a pin that is not from an address", 2, "does not come from a repository",
+         before=lambda t: (t.pin.update(kind="localSourceControl"), t.write_record("Store", [t.pin])))
+    case("a state of another shape", 2, "does not have the shape", after=lambda t: t.state.update(object={"new": []}))
+    with tempfile.TemporaryDirectory() as folder:
+        tree = Tree(folder)
+        code, said = tree.run("--before", tree.pins)
+        code, said = tree.run(tree.pins, tree.sources)
+        expect("no record of what was resolved", code == 2 and "cannot read the record" in said, said)
+        code, said = tree.run(tree.pins)
+        expect("one argument", code == 2 and "usage" in said, said)
+        code, said = tree.run("--after", tree.pins)
+        expect("an option it does not have", code == 2 and "usage" in said, said)
+        code, said = tree.run("--before", tree.pins, isolated=False)
+        expect("not in Python's isolated mode", code == 2 and "python3 -I" in said, said)
+
+    if failures:
+        print("{} case(s) failed.".format(len(failures)))
+        return 1
+    print("Every case passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
