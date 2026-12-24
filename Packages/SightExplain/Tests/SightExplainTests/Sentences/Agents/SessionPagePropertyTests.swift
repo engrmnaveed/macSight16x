@@ -22,12 +22,13 @@ struct SessionPagePropertyTests {
         let day: LedgerDay
     }
 
-    /// Every session of every generated day that has a connection, within the day's own small limits or those given.
-    static func sessions(limits: DestinationLedger.Limits? = nil) throws -> [Generated] {
+    /// Every session of every generated day that has a connection, within the day's own small limits or those given,
+    /// and as another kind of day has it where one is given.
+    static func sessions(limits: DestinationLedger.Limits? = nil, as kind: Kind = .told) throws -> [Generated] {
         try (0 ..< BurstGrouperPropertyTests.count).flatMap { offset in
             let seed = BurstGrouperPropertyTests.firstSeed &+ UInt64(offset)
             let generated = try GeneratedDay(seed: seed)
-            let inputs = generated.calls.flatMap(\.self)
+            let inputs = try generated.calls.flatMap(\.self).map(kind.input)
             var subjects: [SessionID: Subject] = [:]
             for case let .connection(record) in inputs {
                 if let session = record.subject.session {
@@ -325,17 +326,21 @@ extension SessionPagePropertyTests {
 
     /// The page opened from a row of the Agents list says of the session what the row did, figure by figure and as
     /// surely, within the ledger's limits. So it is for a session that ran over midnight too: both are of today's part
-    /// of it, and each says so.
-    @Test func `the page and the session's row in the Agents list say the same figures`() throws {
-        var (compared, open, new, parts) = (0, 0, 0, 0)
-        for session in try Self.sessions(limits: .standard) {
-            let inputs = Self.inputsOfTheDay(session.inputs, start: session.day.start)
-            let today = ActorsToday(inputs, dayStart: session.day.start)
+    /// of it, and each says so. And so it is on every kind of day: where no name can be known, a port of this Mac is a
+    /// service in neither.
+    @Test(arguments: Kind.allCases)
+    func `the page and the session's row in the Agents list say the same figures`(_ kind: Kind) throws {
+        var (compared, open, new, parts, withNames) = (0, 0, 0, 0, 0)
+        for session in try Self.sessions(limits: .standard, as: kind) {
+            let start = session.day.start
+            let inputs = Self.inputsOfTheDay(session.inputs, start: start)
+            let today = ActorsToday(inputs, dayStart: start, connections: kind.sources, at: start)
             let row = try #require(today.totals(of: session.subject, during: session.life), "seed \(session.seed)")
-            // On a day with no names the page leaves this Mac's ports out, and the list does not do so yet.
+            let knowledge = kind.sources.knowledge(of: session.day)
             let page = try SessionSummary(
-                session.day, of: session.subject, commands: Figure(exactly: 0), knowing: .everything
+                session.day, of: session.subject, commands: Figure(exactly: 0), knowing: knowledge
             )
+            withNames += knowledge.names ? 1 : 0
             let seed = "seed \(session.seed)"
             #expect(page.services == row.services, "\(seed)")
             #expect(page.newServices == row.newServices, "\(seed)")
@@ -356,8 +361,13 @@ extension SessionPagePropertyTests {
         }
         if BurstGrouperPropertyTests.count >= 100 {
             #expect(open > 0 && open < compared, "no session has a connection from before the day, or each has")
-            #expect(new > 0, "none of those was a first contact")
+            #expect((new > 0) == [.told, .halfTold].contains(kind), "\(new) of those were first contacts")
             #expect(parts > 0 && parts < compared, "every session is of today alone, or none is")
+            switch kind {
+            case .told, .lookedSoFar: #expect(withNames == compared)
+            case .looked: #expect(withNames == 0)
+            case .halfTold: #expect(withNames > 0 && withNames < compared)
+            }
         }
     }
 

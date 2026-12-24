@@ -32,10 +32,21 @@ struct ConnectionSum: Equatable {
     /// The weakest coverage of that a connection happened and of whose it was.
     private(set) var existence = Coverage.exact
 
+    /// Whether a source of the day can name where a connection went, or one of these shows that a source could: the
+    /// rule a session's page has (`DayKnowledge.names`). Where none can, only a port of this Mac is told from an
+    /// address, and it is no service, so no services are counted.
+    private(set) var hasNames: Bool
+
+    /// Makes the sum of no connection, on a day whose sources can name where one went, or cannot.
+    init(hasNames: Bool) {
+        self.hasNames = hasNames
+    }
+
     /// Adds a connection, as it stands.
     mutating func add(_ connection: FollowedConnection) {
         let record = connection.record
         connections += 1
+        hasNames = hasNames || record.coverage.hostName != .unavailable
         existence = existence.weaker(record.coverage.existence).weaker(record.coverage.process)
         let naming = record.destination.naming
         switch naming.counted {
@@ -58,6 +69,7 @@ struct ConnectionSum: Equatable {
         named.merge(other.named) { $0.adding($1) }
         addresses.formUnion(other.addresses)
         sent.merge(other.sent)
+        hasNames = hasNames || other.hasNames
         existence = existence.weaker(other.existence)
     }
 
@@ -78,10 +90,10 @@ extension ConnectionSum {
         Figure(counting: connections, weakest: existence)
     }
 
-    /// How many services they went to, of the places that are kept. Not known when none is kept: that is no count of
-    /// zero.
+    /// How many services they went to, of the places that are kept. Not known when none is kept, or where no source has
+    /// names: that is no count of zero.
     var services: Figure<Int> {
-        guard connections > notKept else { return Figure(notKnown: .notCovered) }
+        guard connections > notKept, hasNames else { return Figure(notKnown: .notCovered) }
         return Figure(counting: named.count, weakest: existence)
     }
 
@@ -93,7 +105,7 @@ extension ConnectionSum {
 
     /// How many of the services were new for the actor that contacted them: with no service, none.
     var newServices: Figure<Int> {
-        guard connections > notKept else { return Figure(notKnown: .notCovered) }
+        guard connections > notKept, hasNames else { return Figure(notKnown: .notCovered) }
         let facts = named.values.map(\.value)
         let known = facts.count(where: \.isKnown)
         var missing = BurstTally.Unknown()

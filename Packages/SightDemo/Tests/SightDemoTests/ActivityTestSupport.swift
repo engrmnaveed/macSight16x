@@ -34,6 +34,21 @@ enum Bundled {
     static let registry: AgentRegistry? = try? AgentRegistry(decoding: bytes("Resources/Registry/agents.json"))
 }
 
+extension ActorsToday {
+    /// What a reading of the list adds up to at a moment.
+    init(_ reading: AgentsReading, at moment: Date) {
+        self.init(reading.inputs, dayStart: reading.dayStart, connections: reading.connections, at: moment)
+    }
+
+    /// Inputs of the sample day added up, as a source that can know everything of a connection told of them.
+    init(toldOf inputs: [BurstGrouper.Input], at moment: Date) {
+        self.init(
+            inputs, dayStart: Day.scenario.dayStart,
+            connections: .seen(ProviderCapabilities.demo.coverage, areDecided: true), at: moment
+        )
+    }
+}
+
 /// The sample day's activity as the tests read it.
 enum Activity {
     /// The activity with the bundled suffix list and registry.

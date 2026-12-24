@@ -98,7 +98,7 @@ public struct DemoAgents: Sendable {
     /// demo mode's streams through it.
     public func reading(at moment: Date) -> AgentsReading {
         let inputs = activity.inputs(through: moment)
-        let today = ActorsToday(inputs, dayStart: dayStart, at: moment)
+        let today = ActorsToday(inputs, dayStart: dayStart, connections: connections, at: moment)
         return AgentsReading(
             inputs: inputs,
             dayStart: dayStart,
@@ -123,7 +123,7 @@ public struct DemoAgents: Sendable {
     /// command can have come and gone between two looks, and it sees no file.
     public func sessionReading(of id: SessionID, at moment: Date) -> AgentSessionReading? {
         let inputs = activity.inputs(through: moment)
-        let today = ActorsToday(inputs, dayStart: dayStart, at: moment)
+        let today = ActorsToday(inputs, dayStart: dayStart, connections: connections, at: moment)
         guard let session = sessions.first(where: { $0.subject.session == id }),
               let ongoing = ongoing(session, today: today, at: moment)
         else { return nil }

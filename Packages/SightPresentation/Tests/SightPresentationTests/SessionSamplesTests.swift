@@ -124,7 +124,9 @@ struct SessionSamplesTests {
             connections: .known(SessionSamples.time(9, 59)), processes: .known(SessionSamples.now),
             now: SessionSamples.now
         )
-        let today = ActorsToday([.watermark(read)], dayStart: SessionSamples.time(0, 0), at: SessionSamples.now)
+        let today = ActorsToday(
+            [.watermark(read)], dayStart: SessionSamples.time(0, 0), connections: .notWatched, at: SessionSamples.now
+        )
         #expect(SessionSamples.behind.notice != nil)
         #expect(SessionSamples.behind.notice == Sentence.connectionsBehind(today, context: Day.samplesContext)?.text)
     }

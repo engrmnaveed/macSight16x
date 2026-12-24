@@ -18,7 +18,7 @@ struct DemoGlanceWordsTests {
     }
 
     func today(late: TimeInterval = 0) -> ActorsToday {
-        ActorsToday(inputs, dayStart: Day.scenario.dayStart, at: Day.now.addingTimeInterval(late))
+        ActorsToday(toldOf: inputs, at: Day.now.addingTimeInterval(late))
     }
 
     func runs(
