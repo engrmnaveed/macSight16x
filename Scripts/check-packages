@@ -62,7 +62,9 @@ and then all are asked again until none is new, since one may have been starting
 a child before its parent. Two can still be missed, and nothing says so: a process in a group of its own whose parent
 has ended, and, rarely, one that was just being started. If the system cannot be asked, swift is interrupted, which ends
 the test process but not what a test started, and killed if it is still there ten seconds later; and this script says
-that something may be left.
+that something may be left. Scripts/test-check-packages fails when this script asks about a process that is not its own,
+or starts a program other than swift and the one that tells the swap in use. That holds against a careless change, not
+against a writer who means to get round it: the review of every change to this script is the other half.
 
 Exit status: 0 when every package built and passed its tests with no warnings, 1 when any did not, 2 for a usage error,
 128 plus the signal's number when stopped.
@@ -429,10 +431,11 @@ class Package:
             gave_up = ""
             if self.gave_up is not None:
                 gave_up = " gave up after {:g} minutes".format(self.limit)
-                out.append("{}:{} on its {}, and {} of this package's run.".format(
+                # Said first, above the package's times, which are not those of a whole run.
+                out.insert(0, "{}:{} on its {}, and {} of this package's run.".format(
                     self.name, gave_up, what, ended_line(len(self.numbers))))
                 if not self.asked_all:
-                    out.append("{}: {}.".format(self.name, MAY_BE_LEFT))
+                    out.insert(1, "{}: {}.".format(self.name, MAY_BE_LEFT))
             errors = error_lines(lines)[:ERROR_LINES]
             if errors:
                 out.append("{}: FAILED: its {}. Its log's lines with errors:".format(self.name, what))
