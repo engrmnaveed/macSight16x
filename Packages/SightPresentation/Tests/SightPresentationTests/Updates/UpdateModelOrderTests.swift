@@ -53,8 +53,8 @@ struct UpdateModelOrderTests {
         // is answered in the same moment, so the updater is never left waiting there.
         #expect(updaters == Set(UpdateWorld.Updater.allCases).subtracting([.waitsToInstall]))
         #expect(steps == [
-            .start, .setAutomatic(true), .setAutomatic(false), .check, .putOff, .download, .cancel, .installAndReopen,
-            .abandon, .showWindow, .closeWindow, .openDownloadPage,
+            .start, .stop, .setAutomatic(true), .setAutomatic(false), .check, .putOff, .download, .cancel,
+            .installAndReopen, .abandon, .showWindow, .closeWindow, .openDownloadPage,
             .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.next)),
             .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.running)),
         ])
@@ -75,8 +75,9 @@ struct UpdateModelOrderTests {
     private static let everyEvent: [UpdateModel.Event] = [
         .launched, .told(isAutomatic: true), .told(isAutomatic: false), .turned(isAutomatic: true),
         .turned(isAutomatic: false), .pressedCheckNow, .pressedUpdate, .agreed(mayReplace: true),
-        .agreed(mayReplace: false), .closedWindow, .pressedDownloadPage, .began, .nothingNewer(date: Fixture.now),
-        .found(Fixture.offer, date: Fixture.now), .progressed(.downloading(received: 1, expected: 2)),
+        .agreed(mayReplace: false), .closedWindow, .pressedDownloadPage, .stopped, .resumed, .began,
+        .nothingNewer(date: Fixture.now), .found(Fixture.offer, date: Fixture.now),
+        .found(Fixture.readyOffer, date: Fixture.now), .progressed(.downloading(received: 1, expected: 2)),
         .progressed(.unpacking), .progressed(.installing), .ready, .ended,
     ] + UpdateFault.allCases.map { .failed($0) }
 
@@ -107,7 +108,7 @@ struct UpdateModelOrderTests {
             for event in Self.everyEvent {
                 var next = state
                 let steps = next.model.handle(event)
-                next.hasAgreed = steps.contains(.download)
+                next.hasAgreed = event == .agreed(mayReplace: true)
                     || (state.hasAgreed && !steps.contains(.cancel) && event != .ended)
                 let isStartWrong = steps.contains(.start) && (state.model.isStarted || !Self.mayStart(
                     state.model,
@@ -117,7 +118,8 @@ struct UpdateModelOrderTests {
                 let isTaken = steps.contains(.download) && event != .agreed(mayReplace: true)
                 let isForced = steps.contains(.installAndReopen) && !next.hasAgreed
                 let opensItself = steps.contains(.showWindow) && event != .pressedUpdate
-                if isStartWrong || isEarly || isTaken || isForced || opensItself {
+                let isLate = next.model.isStopped && steps.contains(where: Self.beginsSomething)
+                if isStartWrong || isEarly || isTaken || isForced || opensItself || isLate {
                     faults.append("\(event) in \(state) gives \(steps)")
                 }
                 if seen.insert(next).inserted {
@@ -132,17 +134,24 @@ struct UpdateModelOrderTests {
     private static func mayStart(_ model: UpdateModel, _ event: UpdateModel.Event) -> Bool {
         switch event {
         case .launched: model.isTold && model.isAutomatic
-        case .told(isAutomatic: true), .turned(isAutomatic: true), .pressedCheckNow, .pressedUpdate: true
+        case .told(isAutomatic: true), .turned(isAutomatic: true), .pressedCheckNow, .pressedUpdate: !model.isStopped
+        // Only where it ran before the uninstall was asked for, or where the person did one of these things meanwhile.
+        case .resumed: model.isStopped && model.startsAgain
         default: false
         }
     }
 
     /// What needs no updater, or can be told to one that was not started. Leaving a find or a ready update alone is the
-    /// answer to an updater that speaks before it was started.
+    /// answer to an updater that speaks before it was started, and `stop` is what leaves none.
     private static func comesBeforeStart(_ step: UpdateModel.Step) -> Bool {
         switch step {
-        case .setAutomatic, .showWindow, .closeWindow, .openDownloadPage, .putOff, .abandon: true
+        case .setAutomatic, .showWindow, .closeWindow, .openDownloadPage, .putOff, .abandon, .stop: true
         case .start, .check, .download, .cancel, .installAndReopen, .keep: false
         }
+    }
+
+    /// What may not come any more once Sight is about to be removed.
+    private static func beginsSomething(_ step: UpdateModel.Step) -> Bool {
+        [.start, .check, .download, .installAndReopen, .showWindow].contains(step)
     }
 }

@@ -30,9 +30,14 @@ public struct UpdateOffer: Sendable, Hashable {
     /// What changed in it.
     public let notes: UpdateNotes
 
-    /// Makes an offer from what the list says.
-    public init(release: UpdateRelease, notes: UpdateNotes) {
+    /// Whether it is here already and its installation has begun, in an earlier run of Sight. The updater installs such
+    /// a one when Sight quits unless it is given up, so it is answered with `abandon` and never with `putOff`.
+    public let isReady: Bool
+
+    /// Makes an offer from what the list says, or from what an earlier run had begun to install.
+    public init(release: UpdateRelease, notes: UpdateNotes, isReady: Bool = false) {
         self.release = release
         self.notes = notes
+        self.isReady = isReady
     }
 }
