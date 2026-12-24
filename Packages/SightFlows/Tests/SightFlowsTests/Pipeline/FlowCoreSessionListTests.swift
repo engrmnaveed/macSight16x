@@ -122,6 +122,29 @@ struct FlowCoreSessionListTests {
         #expect(bench.core.counts.changesRefused == 0)
     }
 
+    /// It was stored under its program's name, and a later answer gave it to a session that was no browser's then. A
+    /// new list is asked about it by whose it is by now, or its later records would go on saying where it goes.
+    @Test(arguments: RootKind.allCases)
+    func `a connection that an answer gave to a session goes with that session`(kind: RootKind) {
+        var (bench, flows) = CoreBench.handedOver(MadeProcess(pid: 10, signedAt: 110), isStored: true)
+        bench.core.use(Self.nothing)
+        bench.add(kind.process(10, signedAt: 110))
+        bench.pass(CoreBench.settled - bench.now)
+        bench.commit()
+        #expect(bench.isFarEndKept(flows[0]) == true)
+        #expect(bench.row(flows[0])?.attribution.session == kind.root)
+        bench.core.use(MadeProcess.browsers)
+        bench.tick()
+        let written = bench.sink.batches.count
+        bench.look(.updated(flows[0].record(lastSeen: bench.now)))
+        bench.commit()
+        #expect(bench.sink.batches.count == written + 1)
+        #expect(Self.farEnds(bench, after: written) == (kind.isBrowsers ? 0 : 1))
+        #expect((bench.core.tail.farEnd(of: flows[0].id) != nil) == kind.isBrowsers)
+        #expect(bench.isFarEndKept(flows[0]) == !kind.isBrowsers)
+        #expect(bench.sink.refusals.isEmpty)
+    }
+
     /// The other way round nothing comes back, and the session's next connection is kept.
     @Test func `a session that leaves the list is stored with where it goes from its next connection on`() {
         let kind = RootKind.listed
