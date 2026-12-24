@@ -22,6 +22,12 @@ struct CoreBench {
     var core: FlowCore
     var sink = SinkModel()
     var processes: [ProcessKey: MadeProcess] = [:]
+    /// The session seam to ask in place of the made-up processes, in a world that has a real one.
+    var seam: SessionSeam<ToldRecognizer>?
+    /// The latest answer that seam gave for each process, and the list of browsers in use then.
+    private(set) var answers: [ProcessKey: (answer: FlowAnswer, browsers: BrowserList)] = [:]
+    /// Those it had given when the store took each batch.
+    private(set) var answersOfBatches: [[ProcessKey: (answer: FlowAnswer, browsers: BrowserList)]] = []
     /// The pipeline's clock.
     private(set) var elapsed: Duration
     /// What each provider says of itself when asked.
@@ -142,7 +148,9 @@ struct CoreBench {
         core.settle(at: moment)
         checkCaps()
         while let process = core.takeAsk(at: moment) {
-            let answer = processes[process]?.answer(at: now) ?? .notYet
+            let answer = seam.map { FlowAnswer(of: process, from: $0) }
+                ?? processes[process]?.answer(at: now) ?? .notYet
+            answers[process] = seam == nil ? nil : (answer, core.browsers)
             if processes[process]?.isRenamed == true, answer.records.first?.signing.isKnown == true {
                 shown.insert(process)
                 if core.browsers.signatures == MadeProcess.browsers.signatures {
@@ -192,6 +200,9 @@ struct CoreBench {
 
     private mutating func finish(_ step: FlowStep) {
         core.finish(step, sink.take(step), at: moment)
+        if seam != nil, answersOfBatches.count < sink.batches.count {
+            answersOfBatches.append(answers)
+        }
         checkCaps()
     }
 
