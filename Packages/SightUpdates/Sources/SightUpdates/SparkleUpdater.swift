@@ -18,7 +18,7 @@ public final class SparkleUpdater: UpdaterService {
     private let bundle: Bundle
     private let address: URL
     private let version: UpdateVersion
-    private let defaults: UserDefaults
+    private let storage: any SettingsStorage
 
     private var updater: SPUUpdater?
     private var conversation: UpdateConversation?
@@ -28,28 +28,29 @@ public final class SparkleUpdater: UpdaterService {
     private var isAsking = false
     private var readiness: NSKeyValueObservation?
 
-    /// Makes the updater of the app that runs, or `nil` where the app was built without an address or a key.
-    public convenience init?() {
+    /// Makes the updater of the app that runs, or `nil` where the app was built without an address or a key. `storage`
+    /// has to be the app's own preferences (`UserDefaults.standard`), since the library reads those.
+    public convenience init?(storage: any SettingsStorage) {
         let info = Bundle.main.infoDictionary ?? [:]
         guard let source = UpdateSource(info: info), let running = UpdateRelease(info: info) else { return nil }
-        self.init(bundle: .main, address: source.address, version: running.version, defaults: .standard)
+        self.init(bundle: .main, address: source.address, version: running.version, storage: storage)
     }
 
-    /// Makes the updater of an app at another place, for the tests. `defaults` are that app's preferences.
-    init(bundle: Bundle, address: URL, version: UpdateVersion, defaults: UserDefaults) {
+    /// Makes the updater of an app at another place, for the tests, with that app's preferences.
+    init(bundle: Bundle, address: URL, version: UpdateVersion, storage: any SettingsStorage) {
         self.bundle = bundle
         self.address = address
         self.version = version
-        self.defaults = defaults
+        self.storage = storage
         // Before the library reads them.
-        UpdatePreferences.clean(defaults)
+        UpdatePreferences.clean(storage)
     }
 
     // MARK: - The setting
 
     /// Whether the updater checks by itself: the person's choice where there is one, else the app's own file.
     public var isAutomatic: Bool {
-        let kept = defaults.object(forKey: UpdatePreferences.isAutomatic) as? Bool
+        let kept = UpdatePreferences.isOn(storage.setting(forKey: UpdatePreferences.isAutomatic))
         return kept ?? (bundle.object(forInfoDictionaryKey: UpdatePreferences.isAutomatic) as? Bool ?? false)
     }
 
@@ -58,7 +59,7 @@ public final class SparkleUpdater: UpdaterService {
         if let updater {
             updater.automaticallyChecksForUpdates = isAutomatic
         } else {
-            defaults.set(isAutomatic, forKey: UpdatePreferences.isAutomatic)
+            storage.keep(.number(isAutomatic ? 1 : 0), forKey: UpdatePreferences.isAutomatic)
         }
     }
 
@@ -73,9 +74,9 @@ public final class SparkleUpdater: UpdaterService {
     public func start() {
         guard updater == nil else { return }
         UpdateRequest.keepNothing(from: address)
-        UpdatePreferences.clean(defaults)
+        UpdatePreferences.clean(storage)
         let conversation = UpdateConversation(
-            address: address, defaults: defaults,
+            address: address, storage: storage,
             report: { [weak self] in self?.report($0) },
             isAutomatic: { [weak self] in self?.isAutomatic ?? false },
             // Its answer will do for the question that waits.

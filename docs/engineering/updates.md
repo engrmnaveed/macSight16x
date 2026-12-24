@@ -179,13 +179,13 @@ It matters because **starting the library's updater for the first time checks at
 
 ### 4.2 What it takes from the preferences
 
-The library reads its settings from the app's preferences before the app's own file, and any program of the same person can write there. Sight has one setting of its own among them, `SUEnableAutomaticChecks`.
+The library reads its settings from the app's preferences before the app's own file, and any program of the same person can write there. Sight has one setting of its own among them, `SUEnableAutomaticChecks`. The app hands its preferences to `SparkleUpdater`, and no package takes the person's own.
 
 | Another program writes | What Sight does |
 |---|---|
 | Another address (`SUFeedURL`) | It is never asked for: the updater answers with the address built into the app. The value is removed too |
-| Another interval, "send facts about the Mac", "download by itself" | Removed before the updater is made, at each start and after each check. What comes from the preferences of every app of the account can't be removed, so it is covered with the right value |
-| A version to skip | Removed likewise. Sight never offers to skip a version. One in the preferences of every app is not covered: the daily check then passes that version over, and "Check now" still finds it |
+| Another interval (`SUScheduledCheckInterval`), "send facts about the Mac" (`SUSendProfileInfo`), "download by itself" (`SUAutomaticallyUpdate`) | The right value takes its place before the updater is made, at each start and after each check. It always stands there, so what is written into the preferences of every app of the account, which can't be removed, never gets through. Were the facts asked for all the same, the updater names none that may be sent |
+| A version to skip | Removed at the same moments. Sight never offers to skip a version. One in the preferences of every app is not covered: the daily check then passes that version over and Sight says that it is available, and "Check now" finds it |
 
 This keeps the sentence true against a stray value. It is no defense against a program that means harm and runs as the person: that one can replace the app.
 
@@ -264,4 +264,9 @@ Nothing of it is saved. The library writes down a version to skip when a release
 - that an uninstall during each stage leaves no Sight behind;
 - that an account which may not replace the app is told so before anything is downloaded. `UpdatePlace` looks at the same things as the library, and the two are separate code: if the library finds an administrator is needed where `UpdatePlace` did not, macOS asks for a password.
 
-The tests leave one trace on a Mac: macOS keeps a folder and a file for the web requests of the program that runs Swift tests (`~/Library/HTTPStorages/swiftpm-testing-helper`), as for any test that makes one.
+**No test writes to the preferences of the program that runs the tests.** The library would: it notes there the first day on which a list was not signed. Each made-up app has such a day registered in memory, so the library finds one and writes none.
+
+The tests leave two traces on a Mac, both made by macOS and both harmless:
+
+- a folder and a file for the web requests of the program that runs Swift tests (`~/Library/HTTPStorages/swiftpm-testing-helper`), as for any test that makes one;
+- the preference folders of the made-up apps in the temporary folder. A test deletes its own, and macOS writes the file once more a few seconds later. macOS clears that folder itself.

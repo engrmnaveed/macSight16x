@@ -58,27 +58,26 @@ final class MadeUpApp {
         for (key, value) in preferences {
             defaults.set(value, forKey: key)
         }
-        updater = SparkleUpdater(bundle: bundle, address: address, version: version, defaults: defaults)
+        updater = SparkleUpdater(bundle: bundle, address: address, version: version, storage: defaults)
         updater.report = { [weak self] in self?.reports.append($0) }
+        noteWrongSignature(.now)
     }
 
-    /// Lets the updater go and takes everything of the app away again.
+    /// Lets the updater go and takes everything of the app away again. macOS writes the file of its preferences once
+    /// more a little later, and makes the folder for it anew. It is in the temporary folder, which macOS clears.
     func remove() {
         updater.stop()
         HTTPCookieStorage.shared.cookieAcceptPolicy = Self.cookiePolicy
-        UserDefaults.standard.removeObject(forKey: wrongSignatureKey)
         try? FileManager.default.removeItem(at: folder)
     }
 
-    /// Where the library notes the first day of wrong signatures. It does so in the preferences of the program that
-    /// runs, which is the one that runs the tests, so this is the one value that a test leaves there until its end.
-    private var wrongSignatureKey: String {
-        "SUInitialFailedFeedSigningValidationDate_\(identifier)"
-    }
-
-    /// Notes that the lists have not been signed since this day.
+    /// Says that the lists have not been signed since this day.
+    ///
+    /// The library notes the first such day in the preferences of the program that runs, which here is the one that
+    /// runs every Swift test on this Mac. It notes none where one can be read, so each app is given one that is only
+    /// registered: that is in memory, for this process alone, and nothing is left behind by a test that is cut short.
     func noteWrongSignature(_ date: Date) {
-        UserDefaults.standard.set(date, forKey: wrongSignatureKey)
+        UserDefaults.standard.register(defaults: ["SUInitialFailedFeedSigningValidationDate_\(identifier)": date])
     }
 
     /// Whether the library put anything into the folder where it keeps what it fetched for this app.

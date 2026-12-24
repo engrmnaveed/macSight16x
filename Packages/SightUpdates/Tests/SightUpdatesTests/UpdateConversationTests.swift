@@ -22,9 +22,9 @@ struct UpdateConversationTests {
         private(set) var conversation: UpdateConversation! // Made at once, and it needs `self`.
 
         init() {
-            let defaults = MemoryDefaults(suiteName: "sight-tests.memory")! // The name is a sound one.
             conversation = UpdateConversation(
-                address: URL(filePath: "/"), defaults: defaults, report: { [weak self] in self?.reports.append($0) },
+                address: URL(filePath: "/"), storage: MemoryStorage(),
+                report: { [weak self] in self?.reports.append($0) },
                 isAutomatic: { [weak self] in self?.isAutomatic == true },
                 beganByItself: { [weak self] in self?.beginnings += 1 }
             )

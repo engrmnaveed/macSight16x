@@ -53,7 +53,7 @@ struct UpdateSourceTests {
     @MainActor
     @Test func `a copy built from this source has neither`() throws {
         #expect(try UpdateSource(info: MadeUpApp.appInfo()) == nil)
-        #expect(SparkleUpdater() == nil)
+        #expect(SparkleUpdater(storage: MemoryStorage()) == nil)
     }
 
     /// What a newer version needs is compared with it.
