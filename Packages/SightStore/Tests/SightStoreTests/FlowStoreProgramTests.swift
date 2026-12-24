@@ -59,8 +59,10 @@ struct FlowStoreProgramTests {
 
         let read = try MadeFlow.seen(2, at: 90000, to: 2, MadeProgram.copy.forSystem(5002))
         try await fixture.write(read.opened(fixture.looks))
-        #expect(try await fixture.runDay(at: 90060) == 1)
+        // The day's first call clears. With a clearing the day's work is more than one call makes, so the next ends it.
+        try await fixture.store.runJobs(at: Made.time(90060))
         #expect(try await Self.cleared(fixture) == [unread.id, read.id])
+        #expect(try await fixture.runDay(at: 90120) == 1)
     }
 
     /// The process connected twice, and only the second time was its signature there.

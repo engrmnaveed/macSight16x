@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// The program each agent's session was recognized by, on the session's row (store.md §15.4 and §15.7): the migration
-/// that made room for it, and what teaches it to a row.
+/// that made room for it, what teaches it to a row, and what lets go of its path.
 extension StoreSQL {
     /// Migration `flows-2`: where the program is and who signed it, each known or not known for a reason. The rules are
     /// those of the same columns of `process`. `ALTER TABLE` adds no rule of the table's own, so each that names
@@ -53,5 +53,18 @@ extension StoreSQL {
       root_team_id_truncated = :root_team_id_truncated, root_platform = :root_platform, root_ad_hoc = :root_ad_hoc,
       root_validity = :root_validity, root_signing_unknown = :root_signing_unknown
     WHERE id = :id
+    """
+
+    /// Lets go of where the program of a session is (reason 3), once the session ended before the cut and nothing that
+    /// is stored of it one by one or by the minute says where it connected: by its program such a session is found when
+    /// its app joins the list of browsers. A connection first seen from the second cut on is still stored, so only the
+    /// minutes before that are looked at.
+    static let expiredSessionPaths = """
+    UPDATE session SET root_path = NULL, root_path_truncated = 0, root_path_unknown = 3
+    WHERE end_found_gone < :cut AND root_path IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM flow INDEXED BY flow_session_first_seen
+        WHERE flow.session = session.id AND flow.destination IS NOT 1)
+      AND id NOT IN (SELECT session FROM flow_minute INDEXED BY flow_minute_key
+        WHERE minute < :connections_cut AND session IS NOT NULL AND destination IS NOT 1)
     """
 }

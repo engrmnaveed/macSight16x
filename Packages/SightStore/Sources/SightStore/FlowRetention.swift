@@ -10,13 +10,15 @@ import GRDB
 struct FlowRetention {
     /// What goes by its age alone.
     enum Expiring: CaseIterable {
-        case connections, minutes, hours, coverage, gaps, sessionDetails
+        /// `sessionPaths` is where the program of each session is, from the session's end on. By it a session is found
+        /// whose app joins the list of browsers, so it goes after the last minute that can name a place.
+        case connections, minutes, sessionPaths, hours, coverage, gaps, sessionDetails
 
         /// How long it is kept, in seconds.
         var kept: Double {
             switch self {
             case .connections, .sessionDetails: 30 * 86400
-            case .minutes: Double(RollUpTier.minute.kept)
+            case .minutes, .sessionPaths: Double(RollUpTier.minute.kept)
             case .hours, .coverage, .gaps: Double(RollUpTier.hour.kept)
             }
         }
@@ -135,6 +137,10 @@ struct FlowRetention {
         switch kind {
         case .connections: return try expireConnections(before: cut)
         case .minutes: return try expireRollUps(.minute, before: cut)
+        case .sessionPaths:
+            try connection.cachedStatement(sql: StoreSQL.expiredSessionPaths)
+                .execute(arguments: ["cut": cut, "connections_cut": reference - Expiring.connections.kept])
+            return true
         case .hours: return try expireRollUps(.hour, before: cut)
         case .coverage:
             let statement = try connection.cachedStatement(sql: StoreSQL.expiredCoverage)

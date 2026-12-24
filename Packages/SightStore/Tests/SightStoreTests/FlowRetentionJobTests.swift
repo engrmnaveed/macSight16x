@@ -35,8 +35,8 @@ struct FlowRetentionJobTests {
 
     @Test func `a day's work holds all its steps, what names a row before the row`() {
         #expect(FlowRetentionDay.steps == [
-            .reference, .expire(.connections), .expire(.minutes), .expire(.hours), .expire(.coverage),
-            .expire(.gaps), .expire(.sessionDetails), .unnamed(.contacts), .unnamed(.processes),
+            .reference, .expire(.connections), .expire(.minutes), .expire(.sessionPaths), .expire(.hours),
+            .expire(.coverage), .expire(.gaps), .expire(.sessionDetails), .unnamed(.contacts), .unnamed(.processes),
             .unnamed(.destinations), .unnamedWeekly, .done,
         ])
     }
