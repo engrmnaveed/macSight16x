@@ -140,6 +140,12 @@ OF_MACOS = re.compile(r"/(?:System/Library|usr/lib)(?:/[A-Za-z0-9_+-][A-Za-z0-9_
 BUILT_CODE = re.compile(r'\.binaryTarget\(\s*name: "([A-Za-z0-9]+)",\s*url: "(https://[^"\s\\]+)",\s*'
                         r'checksum: "([0-9a-f]{64})",?\s*\)')
 PACKAGE = re.compile(r'\.package\(\s*url: "(https://[^"\s\\]+?)(?:\.git)?",\s*revision: "([0-9a-f]{40})",?\s*\)')
+OUR_PACKAGE = re.compile(r'\.package\(\s*path: "\.\./[A-Za-z0-9]+",?\s*\)')
+# The packages that project.yml names, up to the next line that is neither empty, a comment nor set in; each line of ours
+# there; and every place that could name more: another such list, or a file that is taken in.
+PACKAGES_LIST = re.compile(r"^packages:[ \t]*\n((?:(?:[ #].*)?\n)*)", re.MULTILINE)
+LISTS_OUR_PACKAGE = re.compile(r"  [A-Za-z0-9]+:|    path: Packages/[A-Za-z0-9]+|[ \t]*(?:#.*)?")
+PACKAGES_OR_MORE = re.compile(r"""^["']?(?:packages|include)["']?[ \t]*:""", re.MULTILINE)
 # What a manifest says of the files that a package puts into the app: the comments it may have, the package's name, where
 # one of its targets begins, what stands between two brackets, and the files, each by its kind and its path.
 COMMENT = re.compile(r'("(?:[^"\\\n]|\\.)*")|//[^\n]*')
@@ -183,18 +189,29 @@ class Source:
         # Our packages by their folders. Every third-party package that is built from its sources, by its address, with the
         # commit it is pinned at; and (name, address, SHA-256) of every library that comes built.
         self.ours, self.fetched, self.built = [], {}, []
+        self.refuse_other_packages()
         folder = os.path.join(root, "Packages")
         for name in sorted(os.listdir(folder)):
             if os.path.isfile(os.path.join(folder, name, "Package.swift")):
                 self.ours.append(os.path.join(folder, name))
-                manifest = self.text("Packages/{}/Package.swift".format(name))
+                manifest = without_comments(self.text("Packages/{}/Package.swift".format(name)))
                 built, packages = BUILT_CODE.findall(manifest), PACKAGE.findall(manifest)
-                if manifest.count("binaryTarget") != len(built) or manifest.count(".package(url") != len(packages):
+                # Every package and every built library that is named must be one that was read.
+                if len(re.findall(r"\bbinaryTarget\b", manifest)) != len(built) \
+                        or len(re.findall(r"\.package\b", manifest)) != len(packages) + len(OUR_PACKAGE.findall(manifest)):
                     raise CouldNotCheck("a manifest under Packages/ names third-party code " + UNKNOWN_WAY)
                 self.built += built
                 self.fetched.update(packages)
         # The address of every third-party package. Of a library that comes built, the one its archive lies under.
         self.packages = [*self.fetched, *["/".join(address.split("/")[:5]) for _, address, _ in self.built]]
+
+    def refuse_other_packages(self):
+        """project.yml may name our own packages and no other: one that is fetched stands in a manifest, where it is looked
+        for."""
+        lists = PACKAGES_LIST.findall(self.spec)
+        if len(lists) != len(PACKAGES_OR_MORE.findall(self.spec)) \
+                or not all(LISTS_OUR_PACKAGE.fullmatch(line) for lines in lists for line in lines.split("\n")):
+            raise CouldNotCheck("project.yml names a package, or takes in another file, " + UNKNOWN_WAY)
 
     def data(self, path):
         with open(os.path.join(self.root, path), "rb") as handle:
@@ -301,6 +318,10 @@ def plain(value):
     return next((text for text in (quoted, single) if text is not None), "")
 
 
+def without_comments(manifest):
+    return COMMENT.sub(lambda found: found.group(1) or "", manifest)
+
+
 def put_in_by(folder):
     """The bundles that a package's own targets put into an app, by their names: each file in one by its name, with its
     bytes, or None for a compiled catalog. Read from the package's manifest. Two kinds of resources are known: one file
@@ -309,7 +330,7 @@ def put_in_by(folder):
     if any(name.startswith("Package@") for name in os.listdir(folder)):
         raise CouldNotCheck("a package has more than one manifest, and chooses among them " + UNKNOWN_WAY)
     with open(os.path.join(folder, "Package.swift"), "rb") as handle:
-        manifest = COMMENT.sub(lambda found: found.group(1) or "", handle.read().decode("utf-8"))
+        manifest = without_comments(handle.read().decode("utf-8"))
     unknown = CouldNotCheck("a package puts something into the app " + UNKNOWN_WAY)
     package, bundles, named, at = PACKAGES_NAME.search(manifest), {}, 0, 0
     while True:

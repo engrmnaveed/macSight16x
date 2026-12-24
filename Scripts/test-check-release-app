@@ -65,6 +65,16 @@ settings:
     MADE_UP_ADDRESS_: ""
     MADE_UP_ADDRESS_YES: https://updates.example.com/1/list.xml
 
+# Ours alone.
+packages:
+  Store:
+    path: Packages/Store
+# Two more of ours.
+  Look:
+    path: Packages/Look
+  Updates:
+    path: Packages/Updates
+
 targets:
   Sight:
     type: application
@@ -750,8 +760,26 @@ def other_cases():
                **{"Packages/Store/Package.swift": STORE.replace(PINNED, COMMIT)}),
         source("the source alone, with a package that another package fetched", 1, "a package was fetched that no manifest",
                fetched={"checkouts/More/LICENSE": "made up"}),
-        source("a package that is pinned by its version alone", 2, "in a way this script does not know", **{
-            "Packages/More/Package.swift": '.package(url: "https://example.com/three/More", exact: "1.0.0")\n'}),
+        *[source("a package that a manifest names " + how, 2, "names third-party code in a way this script does not know",
+                 **{"Packages/More/Package.swift": ".package({})\n".format(what)}) for how, what in (
+                     ("by its version alone", 'url: "https://example.com/three/More", exact: "1.0.0"'),
+                     ("by a name of its own and its address",
+                      'name: "More", url: "https://example.com/three/More", revision: "{}"'.format(PINNED)),
+                     ("by its name in a registry", 'id: "made.up", exact: "1.0.0"'),
+                     ("by a folder that is not one of ours", 'path: "/elsewhere/More"'),
+                     ("by a way out of our folder", 'path: "../../elsewhere"'))],
+        source("a package that a manifest names in a comment, and one of ours", 0, "The source has what a release needs", **{
+            "Packages/More/Package.swift": '.package(path: "../Look"), // not .package(url: "https://example.com/three/More")\n'}),
+        *[source("a package that project.yml names " + how, 2, "names a package, or takes in another file, in a way this script "
+                 "does not know", **{"project.yml": SPEC.replace("  Look:\n    path: Packages/Look\n", text) if of_ours else
+                                     SPEC + text}) for how, of_ours, text in (
+                     ("by its address", True, "  More:\n    url: https://example.com/three/More\n    revision: {}\n".format(PINNED)),
+                     ("on GitHub", True, "  More:\n    github: three/More\n    exactVersion: 1.0.0\n"),
+                     ("by another folder", True, "  Look:\n    path: ../elsewhere/Look\n"),
+                     ("in one line", True, "  Look: {url: https://example.com/three/More}\n"),
+                     ("in a second list", False, 'packages: {More: {url: "https://example.com/three/More"}}\n'),
+                     ("in a second list with quotes", False, '"packages":\n  More:\n    url: https://example.com/three/More\n'),
+                     ("in another file", False, "include:\n  - more.yml\n"))],
         source("the source alone, with the notices left out of the app", 1, "does not put NOTICE into the app",
                **{"project.yml": without}),
         source("the source alone, with the notices in another target", 1, "does not put NOTICE into the app", **{
@@ -830,6 +858,13 @@ def broken():
          "another version, from the source itself"),
         ("a fetched package not held to the pinned commit", ("            if not there:\n", "            if False:\n"),
          "a package at another commit than the pinned one"),
+        ("a package named in another way let through", ("!= len(packages) + len(OUR_PACKAGE.findall(manifest))", "< 0"),
+         "a package that a manifest names by its name in a registry"),
+        ("a package of project.yml's own let through", ("        self.refuse_other_packages()\n", ""),
+         "a package that project.yml names by its address"),
+        ("a second list of packages in project.yml let through", ("len(lists) != len(PACKAGES_OR_MORE.findall(self.spec))",
+                                                                  "False"),
+         "a package that project.yml names in a second list"),
         ("the fetched packages forgotten", ("[*self.ours, *self.checkouts(packages).values()]", "self.ours"),
          "an app as it should be"),
         ("what the tests of a package have asked for", (' or target.group(1) == "testTarget"', ""), "an app as it should be"),
