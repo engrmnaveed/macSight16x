@@ -3,20 +3,34 @@
 """Build and test Swift packages side by side, and print each package's results whole, in the order given.
 
 Usage:
-  Scripts/check-packages [--jobs N] [--log-dir DIR] [--scratch-dir DIR] [--failures FILE] FOLDER...
+  Scripts/check-packages --files LIST [--jobs N] [--log-dir DIR] [--scratch-dir DIR] [--failures FILE] FOLDER...
 
-For each package folder: `swift build --build-tests`, then `swift test`, both with the package's whole output in
-DIR/test-NAME.log, where NAME is the folder's name. At most N packages are under way at once. N is --jobs, else
-SIGHT_CHECK_JOBS, else the number of cores, and never more than 4: a package that waits for its turn costs less than
-tests that wait for a core. Each build and test command gets its share of the cores as its own jobs (-j: the cores
-divided by N, at least 1), so the builds under way together run about one compile job a core, not one a core each.
+Run it in the repository's own folder. For each package folder: `swift build --build-tests`, then `swift test`, both
+with the package's whole output in DIR/test-NAME.log, where NAME is the folder's name. At most N packages are under way
+at once. N is --jobs, else SIGHT_CHECK_JOBS, else the number of cores, and never more than 4: a package that waits for
+its turn costs less than tests that wait for a core. Each build and test command gets its share of the cores as its own
+jobs (-j: the cores divided by N, at least 1), so the builds under way together run about one compile job a core, not
+one a core each.
 
-Build folders. Every package is built into one of N build folders under the scratch folder (lane-1, lane-2...), never
-into one another package is using at that moment. A package finds there whatever an earlier package of the same folder
-built, so a package that most of the others depend on, such as SightCore, is compiled about N times, not once per
-package. That is SwiftPM's own up-to-date check at work: a module is reused only when its sources and build command are
-the same. Every package is built with its warnings as errors, so a warning fails whichever package compiles the file
-first.
+Its files. No package is built and tested in the repository itself, but in a folder laid out like it that holds the
+files LIST gives the package, and nothing else. Scripts/package-files writes LIST and says what is on it. So a test that
+reads a file which is not on its package's list finds no file there, whichever way it works the path out from its own
+place; and when it fails, this script says what may be missing and how to declare it. The files are copies that keep
+their dates, and from one package to the next only the difference is copied or removed, so nothing is compiled again for
+it. The folder has an empty .git, so that git finds no repository there. A folder of which no file is on the list is not
+there either, so that a test which lists it fails and does not go on with nothing.
+
+What is left out. A package that LIST says need not be tested is not run. It says so in its place, and the last lines
+count those that were not run. Scripts/package-files leaves one out only when no file on its list changed.
+
+Build folders. There are N of these folders under the scratch folder (lane-1, lane-2...), each with its build products
+in its own .build, and no two packages are ever in one at the same time. A package finds there whatever an earlier
+package of the same folder built, so a package that most of the others depend on, such as SightCore, is compiled about N
+times, not once per package. That is SwiftPM's own up-to-date check at work: a module is reused only when its sources
+and build command are the same. Every package is built with its warnings as errors, so a warning fails whichever package
+compiles the file first. On GitHub the scratch folder must lie outside the repository, or this script refuses to run:
+from a folder inside it, a test could still climb to the repository itself. On another Mac it may lie inside, as
+.build/check-packages does.
 
 Order. The packages that take longest start first, by LONGEST_FIRST below: a long package that starts late ends by
 itself, with the other folders idle. A package that is not in that list starts before them all, since nobody knows yet
@@ -28,7 +42,7 @@ has ended, its lines are printed together: its test summaries, the tests skipped
 and, when it failed, its log's lines with errors (with the "↳" lines that follow them, such as the values an
 expectation's message gives) and its last 40 lines, each line marked with the package's name. So the
 output is the same, in the same order, however the packages' times fall, and one package's lines are never mixed into
-another's.
+another's. A path in the package's folder is printed as the repository's: Packages/NAME/... The log keeps it whole.
 
 --failures FILE: one line per failed package, for Scripts/check's list of failed checks ("tests: NAME (full log:
 PATH)", "tests: NAME gave up after N minutes (full log: PATH)", or "tests: NAME has warnings (full log: PATH)").
@@ -53,7 +67,7 @@ minutes; and where every step takes 1.5 times as long, one that hangs can make i
 that is raised, or an order that starts a long package late, adds to all of these.
 
 Environment. swift gets every variable of this script's but those that hold the repository's path, such as PWD, and
-GITHUB_WORKSPACE on GitHub. The repository is the folder this script is started in.
+GITHUB_WORKSPACE on GitHub.
 
 Stopping. SIGTERM, SIGHUP (the terminal closed) or SIGINT (Control-C) stops every package under way, with what it
 started, as far as that can be found. So does the end of the process that started this script, seen within two seconds,
@@ -76,8 +90,10 @@ Uses only the Python 3 standard library.
 """
 
 import ctypes
+import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -129,8 +145,10 @@ SYSTEM_LIBRARY = "/usr/lib/libSystem.B.dylib"
 # How long a swift whose run is ended has to end by itself, until it is killed once more.
 GRACE_SECONDS = 10
 MAY_BE_LEFT = "the system could not be asked for every process swift had started, so some may be left running"
+NOT_RUN = "not run: no file that it may read changed in this pull request. A build of main always tests it."
 TAIL_LINES = 40
 ERROR_LINES = 60
+MISSING_NAMES = 10
 WARNING_PATTERN = re.compile(r"(^|: )warning: ")
 ERROR_PATTERN = re.compile(r"(^|: )error: |✘")
 COMMENT_PATTERN = re.compile(r"^\s*↳")
@@ -149,14 +167,41 @@ class Stopped(Exception):
 
 def usage(message):
     print("check-packages: {}".format(message), file=sys.stderr)
-    print("Usage: Scripts/check-packages [--jobs N] [--log-dir DIR] [--scratch-dir DIR] [--failures FILE] FOLDER...",
-          file=sys.stderr)
+    print("Usage: Scripts/check-packages --files LIST [--jobs N] [--log-dir DIR] [--scratch-dir DIR] "
+          "[--failures FILE] FOLDER...", file=sys.stderr)
     sys.exit(2)
 
 
+def read_list(path, folders):
+    """What Scripts/package-files wrote, once it is seen to fit the folders given: every file of the repository, the
+    files of each package, and the packages not to run."""
+    if path is None:
+        usage("--files is needed: Scripts/package-files writes the list")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            written = json.load(handle)
+        repository, files, left_out = set(written["repository"]), written["files"], set(written["left_out"])
+        files = {folder: set(files[folder]) for folder in files}
+    except (OSError, ValueError, KeyError, TypeError):
+        usage("the list of files could not be read: {}".format(path))
+    for folder in folders:
+        if folder not in files:
+            usage("the list of files has none for {}".format(folder))
+        if not files[folder] <= repository:
+            usage("the list of files gives {} one that the repository does not have".format(folder))
+    if not left_out <= set(folders):
+        usage("the list of files leaves out a package that was not given")
+    # They are copied to, and removed from, the folder a package is tested in, so none may lead out of it.
+    if any(path.startswith("/") or not {"", ".", ".."}.isdisjoint(path.split("/")) for path in repository):
+        usage("the list of files holds a path that is not one in the repository")
+    return repository, files, left_out
+
+
 def parse(arguments):
-    options = {"jobs": None, "log_dir": ".build/check-logs", "scratch_dir": ".build/check-packages", "failures": None}
-    names = {"--jobs": "jobs", "--log-dir": "log_dir", "--scratch-dir": "scratch_dir", "--failures": "failures"}
+    options = {"jobs": None, "log_dir": ".build/check-logs", "scratch_dir": ".build/check-packages", "failures": None,
+               "files": None}
+    names = {"--jobs": "jobs", "--log-dir": "log_dir", "--scratch-dir": "scratch_dir", "--failures": "failures",
+             "--files": "files"}
     folders = []
     index = 0
     while index < len(arguments):
@@ -169,7 +214,7 @@ def parse(arguments):
         elif argument.startswith("--"):
             usage("unknown option {}".format(argument))
         else:
-            folders.append(argument)
+            folders.append(os.path.normpath(argument))
             index += 1
     if not folders:
         usage("no package folder given")
@@ -183,7 +228,52 @@ def parse(arguments):
     for folder in folders:
         if not os.path.isfile(os.path.join(folder, "Package.swift")):
             usage("{} holds no Package.swift".format(folder))
+    options["files"] = read_list(options["files"], folders)
+    options["scratch_dir"] = os.path.realpath(options["scratch_dir"])
+    if "GITHUB_ACTIONS" in os.environ and (options["scratch_dir"] + "/").startswith(os.path.realpath(".") + "/"):
+        usage("on GitHub the packages' folders must lie outside the repository, not in {}".format(
+            options["scratch_dir"]))
     return options, folders
+
+
+def is_same(path, copy):
+    """Whether a copy made earlier still stands for the file at `path`: the same kind, size and date."""
+    one, other = os.lstat(path), os.lstat(copy)
+    return (one.st_mode, one.st_size, one.st_mtime_ns) == (other.st_mode, other.st_size, other.st_mtime_ns)
+
+
+def fill(lane, files):
+    """Makes the folder `lane` hold these files of the repository, each at its own path, and no other, whatever it held
+    before. What lies in a .build stays. Raises OSError when a file cannot be copied or removed."""
+    if os.path.islink(lane):
+        raise OSError("it is a link")
+    parents = {""}
+    for path in files:
+        while "/" in path:
+            path = path[:path.rindex("/")]
+            parents.add(path)
+    folders_gone = []
+    for place, folders, names in os.walk(lane):
+        start = place[len(lane) + 1:] + "/" if place != lane else ""
+        links = [name for name in folders if os.path.islink(os.path.join(place, name))]
+        for name in names + links:
+            copy = os.path.join(place, name)
+            if start + name not in files or not is_same(start + name, copy):
+                os.unlink(copy)
+        folders[:] = [name for name in folders if name != ".build" and name not in links]
+        if start[:-1] not in parents:
+            folders_gone.append(place)
+    for place in reversed(folders_gone):
+        if not os.listdir(place):
+            os.rmdir(place)
+    for parent in sorted(parents):
+        os.makedirs(os.path.join(lane, parent), exist_ok=True)
+    for path in files:
+        copy = os.path.join(lane, path)
+        if not os.path.lexists(copy):
+            shutil.copy2(path, copy, follow_symlinks=False)
+    with open(os.path.join(lane, ".git"), "w", encoding="utf-8"):
+        pass
 
 
 def local_dependencies(folder, seen=None):
@@ -348,12 +438,17 @@ def duration(seconds):
 
 
 class Package:
-    def __init__(self, folder, log_dir, build_jobs):
+    def __init__(self, folder, log_dir, build_jobs, files=frozenset(), others=frozenset(), left_out=False):
         self.folder = folder
+        # The files it may read, and every other file of the repository.
+        self.files = files
+        self.others = others
+        self.left_out = left_out
         self.build_jobs = build_jobs
         self.name = os.path.basename(os.path.normpath(folder))
         self.log = os.path.join(log_dir, "test-{}.log".format(self.name))
         self.weight = len(local_dependencies(folder))
+        # The folder it is built and tested in, laid out like the repository.
         self.lane = None
         self.phase = None
         self.process = None
@@ -361,7 +456,8 @@ class Package:
         self.built = None
         self.ended = None
         self.cpu = 0.0
-        self.status = None
+        # The status its build or tests ended with. One that is left out has ended before it starts.
+        self.status = 0 if left_out else None
         self.failed_step = None
         self.limit = LIMIT_MINUTES.get(self.name, DEFAULT_LIMIT_MINUTES)
         # When the step under way started, and when this script gave up on it, if it did.
@@ -372,10 +468,21 @@ class Package:
         self.asked_all = True
 
     def command(self, phase):
-        common = ["--package-path", self.folder, "--scratch-path", self.lane, "-j", str(self.build_jobs)]
+        common = ["--package-path", os.path.join(self.lane, self.folder),
+                  "--scratch-path", os.path.join(self.lane, ".build"), "-j", str(self.build_jobs)]
         if phase == "build":
             return ["swift", "build", "--build-tests"] + common
         return ["swift", "test"] + common
+
+    def make_folder(self):
+        """Fills the folder it is built and tested in. Whether that was done; if not, its log says why."""
+        try:
+            fill(self.lane, self.files)
+        except OSError as error:
+            with open(self.log, "a", encoding="utf-8") as handle:
+                handle.write("check-packages: error: could not fill the folder {}: {}\n".format(self.lane, error))
+            return False
+        return True
 
     def start(self, phase):
         self.phase = phase
@@ -392,7 +499,7 @@ class Package:
             # more than the test process: to swift, for the build as for the tests, and to everything that swift and a
             # test start.
             self.process = subprocess.Popen(self.command(phase), stdin=subprocess.DEVNULL, stdout=log,
-                                            stderr=subprocess.STDOUT, start_new_session=True,
+                                            stderr=subprocess.STDOUT, start_new_session=True, cwd=self.lane,
                                             env=dict(environment(os.environ, "."), NSUnbufferedIO="YES"))
         except OSError as error:
             log.write("check-packages: could not run swift: {}\n".format(error).encode())
@@ -424,13 +531,49 @@ class Package:
         elif now - self.gave_up >= GRACE_SECONDS:
             signal_group(self.process.pid, signal.SIGKILL)
 
-    def lines(self):
+    def text(self):
+        """Its log, with every path in the folder it was tested in written as one in the repository, and those paths.
+        So whoever reads the output opens the file itself and not its copy."""
         with open(self.log, "r", encoding="utf-8", errors="replace") as handle:
-            return handle.read().splitlines()
+            text = handle.read()
+        # Some programs write a path in /private/tmp or /private/var without its first part.
+        spelled = (self.lane, re.sub(r"\A/private(?=/)", "", self.lane))
+        found = re.compile("(?:{})/".format("|".join(map(re.escape, spelled))))
+        return found.sub("", text), re.findall(found.pattern + r"([^\s:;,\"'`<>()\[\]{}]+)", text)
+
+    def missing(self, named):
+        """Which of the paths its log names lie in the repository and not in its folder: files, and folders of which it
+        has no file."""
+        found = set()
+        for path in named:
+            path = path.rstrip("./")
+            if path in self.others:
+                found.add(path)
+            elif any(other.startswith(path + "/") for other in self.others) and not any(
+                    file.startswith(path + "/") for file in self.files):
+                found.add(path + "/")
+        return sorted(found)
+
+    def advice(self, named):
+        """For one that failed: that it saw only the files on its list, and what to do if it needs another."""
+        lines = ["it ran in {}, which holds only the files that it may read (Scripts/package-files).".format(self.lane)]
+        missing = self.missing(named)
+        if missing:
+            lines.append("Its log names what the repository has and that folder does not:")
+            lines += ["  " + path for path in missing[:MISSING_NAMES]]
+            lines.append("If a test reads it, add this line to that test's file: // Reads: " + missing[0])
+        else:
+            lines.append("If `swift test --package-path {}` passes, a test reads a file that is not there. Add this "
+                         "line to that test's file, with the path in the repository of what it reads: "
+                         "// Reads: PATH".format(self.folder))
+        return ["{}: {}".format(self.name, line) for line in lines]
 
     def report(self):
         """The lines printed for this package, and its line for the list of failures, if it failed."""
-        lines = self.lines()
+        if self.left_out:
+            return ["{}: {}".format(self.name, NOT_RUN)], None
+        text, named = self.text()
+        lines = text.splitlines()
         out = []
         summaries = [line for line in lines if SUMMARY_PATTERN.search(line)]
         out += ["{}: {}".format(self.name, line) for line in summaries] or ["{}: no test summary".format(self.name)]
@@ -456,6 +599,8 @@ class Package:
                 out += [marked + line for line in errors]
             else:
                 out.append("{}: FAILED: its {}.".format(self.name, what))
+            if self.process is not None and self.gave_up is None:
+                out += self.advice(named)
             out.append("{}: the last {} lines of its log (full log: {}):".format(self.name, TAIL_LINES, self.log))
             out += [marked + line for line in lines[-TAIL_LINES:]]
             return out, "tests: {}{} (full log: {})".format(self.name, gave_up, self.log)
@@ -488,18 +633,20 @@ def main(arguments):
     options, folders = parse(arguments)
     log_dir = options["log_dir"]
     scratch_dir = options["scratch_dir"]
-    jobs = min(options["jobs"], len(folders))
+    repository, files, left_out = options["files"]
+    jobs = max(1, min(options["jobs"], len(folders) - len(left_out)))
     os.makedirs(log_dir, exist_ok=True)
     os.makedirs(scratch_dir, exist_ok=True)
 
     # Each package's build gets its share of the cores, so that the builds under way together run about one compile
     # job a core: more would cost memory and switching, and buy nothing.
     build_jobs = max(1, (os.cpu_count() or 1) // jobs)
-    packages = [Package(folder, log_dir, build_jobs) for folder in folders]
+    packages = [Package(folder, log_dir, build_jobs, files[folder], repository - files[folder], folder in left_out)
+                for folder in folders]
     for package in packages:
         if os.path.exists(package.log):
             os.remove(package.log)
-    queue = start_order(packages)
+    queue = [index for index in start_order(packages) if not packages[index].left_out]
     free_lanes = [os.path.join(scratch_dir, "lane-{}".format(number)) for number in range(jobs, 0, -1)]
     running = {}
     printed = 0
@@ -509,9 +656,9 @@ def main(arguments):
         memory = " and {} GB of memory".format(round(os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2**30))
     except (ValueError, OSError):
         memory = ""
-    print("{} packages, {} at a time, each build with {} jobs, in {} folders under {} (this Mac: {} cores{}; swap "
-          "in use: {}).".format(len(packages), jobs, build_jobs, jobs, scratch_dir, os.cpu_count(), memory,
-                                swap_in_use()), flush=True)
+    print("{} packages{}, {} at a time, each build with {} jobs, in {} folders under {} (this Mac: {} cores{}; swap "
+          "in use: {}).".format(len(packages), ", {} of them not run".format(len(left_out)) if left_out else "", jobs,
+                                build_jobs, jobs, scratch_dir, os.cpu_count(), memory, swap_in_use()), flush=True)
 
     def begin(package, phase):
         package.start(phase)
@@ -540,7 +687,11 @@ def main(arguments):
             package = packages[queue.pop(0)]
             package.lane = free_lanes.pop()
             package.started = time.monotonic()
-            begin(package, "build")
+            package.phase = "build"
+            if package.make_folder():
+                begin(package, "build")
+            else:
+                finish(package, 1)
 
     def stop(signum, _frame):
         raise Stopped(signum)
@@ -620,9 +771,11 @@ def main(arguments):
     if options["failures"] is not None:
         with open(options["failures"], "w", encoding="utf-8") as handle:
             handle.write("".join(line + "\n" for line in failures))
-    print("Packages done in {} (swap in use: {}).".format(duration(time.monotonic() - began), swap_in_use()))
-    if not failures:
-        # A package that failed may have ended early, so its time says little.
+    print("Packages done in {}{} (swap in use: {}).".format(
+        duration(time.monotonic() - began), ": {} tested, {} not run".format(
+            len(packages) - len(left_out), len(left_out)) if left_out else "", swap_in_use()))
+    if not failures and not left_out:
+        # A package that failed may have ended early, so its time says little, and a list of some packages says less.
         print("Longest first, by this run's times: {}.".format(", ".join(by_time(packages))))
     sys.stdout.flush()
     return 1 if failures else 0

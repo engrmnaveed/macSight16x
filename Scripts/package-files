@@ -1,0 +1,272 @@
+#!/usr/bin/env -S python3 -I
+# SPDX-License-Identifier: Apache-2.0
+"""Say which files of the repository each package may read when it is built and tested, and which packages a set of
+changes leaves alone.
+
+Usage:
+  Scripts/package-files [--changed-since COMMIT] LIST FOLDER...
+
+FOLDER... are the folders of every package Scripts/check tests, and LIST is the file to write. Scripts/check-packages
+tests each package in a folder of its own that holds the files LIST gives it, and nothing else of the repository. So a
+package cannot depend on a file that is not on its list: the file is not there, and a test that needs it fails, for a
+pull request and on main alike.
+
+What is on a package's list:
+  - its own files, and those of the packages it depends on, directly or not, without what lies in their Tests/ folders;
+  - the files that its own Swift files name, or the sources of a package it depends on. Some code reads files outside
+    its package: a data file, a document, another package's source text. No manifest says so, so this script takes
+    every path it finds in the text, with a slash in it, that names a file or a folder from the repository's top or
+    from Packages/. A path that a value cuts short (`"docs/design/handoff/\\(name)"`) names every file that starts so.
+    Lines that are only a comment do not count, but for a declaration, a line of its own in any of these Swift files:
+        // Reads: docs/design/copy-guide.md
+    It names a file or a folder from the repository's top, and one that names nothing is an error;
+  - every file for which `is_everywhere` below says yes: all that lies outside Packages/, App/, Tests/, docs/ and
+    Resources/ but for the documents at the repository's top, every package's manifest, and every .gitattributes.
+
+What this script finds in a text is a guess, and it need not be right. What it misses is missing in the package's
+folder, and whoever adds the read sees the test fail and declares the file. What it finds too much costs some time.
+
+--changed-since COMMIT: the packages that need not be tested are listed too. A package is left out when no file on its
+list changed since this checkout left COMMIT, a file that is gone counted by its old name. The folder it would be tested
+in is then the one that COMMIT's own build tested it in, file for file. What changed is what Scripts/spikes-unchanged
+finds, by the same rules: in GitHub Actions only a build of a pull request into main has an answer. When there is no
+answer, or no change, every package is tested. A change to a file that is on every list tests every package.
+
+LIST is JSON: "repository", every file there is; "files", the list of each package by its folder; and "left_out", the
+folders of the packages that need not be tested. Files are those that git tracks, or would: nothing that is ignored.
+
+Exit status: 0 when LIST was written, 1 when it was not, 2 when it was not asked properly.
+
+Uses only git and the Python 3 standard library.
+"""
+
+import bisect
+import importlib.machinery
+import importlib.util
+import json
+import os
+import posixpath
+import re
+import sys
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+PACKAGES = "Packages/"
+
+
+def load(name):
+    """A script of this folder as a module."""
+    module_name = name.replace("-", "_")
+    loader = importlib.machinery.SourceFileLoader(module_name, os.path.join(HERE, name))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(module_name, loader))
+    loader.exec_module(module)
+    return module
+
+
+# What changed, and the folders in which a change does not test everything, are its to say, for this script too.
+spikes = load("spikes-unchanged")
+NOT_EVERYWHERE = tuple(os.fsdecode(folder) for folder in spikes.UNREAD)
+MANIFEST = re.compile(r"Packages/[^/]+/Package[^/]*\.swift")
+DEPENDENCY = re.compile(r"\.package\(\s*path:\s*\"([^\"]+)\"")
+# A path with a slash in it, and whether a value goes on with it.
+WRITTEN = re.compile(r"([A-Za-z0-9_+.@-]*/[A-Za-z0-9_+.@/-]*)(\\\()?")
+DECLARED = re.compile(r"\s*// Reads: *(\S.*?)\s*")
+
+
+class Wrong(Exception):
+    """The list cannot be made; the message says why."""
+
+
+def is_everywhere(path):
+    """Whether a file is on every package's list. A change to one of these tests every package, whichever would read
+    it."""
+    if path.rpartition("/")[2] == ".gitattributes" or MANIFEST.fullmatch(path):
+        # The first can change what any file beside and below it holds once it is checked out, and the second what a
+        # package is built from.
+        return True
+    if "/" not in path:
+        return not path.endswith(".md")
+    return not path.startswith(NOT_EVERYWHERE)
+
+
+class Files:
+    """A set of paths, asked for by how they start."""
+
+    def __init__(self, paths):
+        self.paths = sorted(paths)
+
+    def starting(self, start):
+        found = []
+        for index in range(bisect.bisect_left(self.paths, start), len(self.paths)):
+            if not self.paths[index].startswith(start):
+                break
+            found.append(self.paths[index])
+        return found
+
+    def at(self, path):
+        """The file at a path, or every file in the folder there."""
+        index = bisect.bisect_left(self.paths, path)
+        return self.paths[index:index + 1] if self.paths[index:index + 1] == [path] else self.starting(path + "/")
+
+
+def text_of(path):
+    try:
+        with open(os.path.join(ROOT, path), "r", encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except OSError as error:
+        raise Wrong("{} could not be read: {}".format(ascii(path), error.strerror)) from None
+
+
+def named(text, files):
+    """The files that a Swift file's text names, and what it declares but names nothing."""
+    found, nothing = set(), []
+    for line in text.split("\n"):
+        declared = DECLARED.fullmatch(line)
+        if declared:
+            paths = files.at(declared[1].rstrip("/"))
+            found.update(paths)
+            if not paths:
+                nothing.append(declared[1])
+        if "/" not in line or line.lstrip().startswith("//"):
+            continue
+        for written, goes_on in WRITTEN.findall(line):
+            # Steps up at its start say where a path is counted from, and that is not known here.
+            path = re.sub(r"\A(?:\.\.(?:/|\Z)|/)+", "", posixpath.normpath(written))
+            if path in ("", ".") or "/" not in path and written.startswith("/") and not written.endswith("/"):
+                # Nothing, or one name after a slash, as in the address of a page: `example.test/docs`.
+                continue
+            if goes_on:
+                start = path + ("/" if written.endswith("/") else "")
+                # A value after half a name says too little: `/S\(x)` is no start of a path.
+                if "/" in start:
+                    found.update(files.starting(start), files.starting(PACKAGES + start))
+            else:
+                found.update(files.at(path), files.at(PACKAGES + path))
+    return found, nothing
+
+
+def dependencies(folder):
+    """The folders of the packages that a package depends on by a path, directly or not."""
+    seen, queue = set(), [folder]
+    while queue:
+        below = queue.pop()
+        manifest = below + "/Package.swift"
+        for path in DEPENDENCY.findall(text_of(manifest)):
+            other = posixpath.normpath(posixpath.join(below, path))
+            if not os.path.isfile(os.path.join(ROOT, other, "Package.swift")):
+                raise Wrong("{} depends on {}, where no package is".format(ascii(manifest), ascii(path)))
+            if other not in seen:
+                seen.add(other)
+                queue.append(other)
+    return seen
+
+
+def lists(folders, files):
+    """For each package, which of these files are on its list."""
+    everywhere = {path for path in files.paths if is_everywhere(path)}
+    # What each Swift file names, read once.
+    names = {}
+
+    def read(paths):
+        found = set()
+        for path in paths:
+            # A manifest names the packages it depends on, whose files are on the list by a rule of their own.
+            if not path.endswith(".swift") or path.endswith("/Package.swift") or not os.path.lexists(
+                    os.path.join(ROOT, path)):
+                continue
+            if path not in names:
+                names[path], nothing = named(text_of(path), files)
+                if nothing:
+                    raise Wrong("{} declares that it reads {}, and the repository has no such file or folder".format(
+                        ascii(path), ascii(nothing[0])))
+            found |= names[path]
+        return found
+
+    answer = {}
+    for folder in folders:
+        own = set(files.starting(folder + "/"))
+        below = {path for other in dependencies(folder) for path in files.starting(other + "/")
+                 if not path.startswith(other + "/Tests/")}
+        answer[folder] = everywhere | own | below | read(own | below)
+    return answer
+
+
+def repository_files():
+    """Every file that git tracks, or would, and that is there."""
+    listed = spikes.git("ls-files", "--cached", "--others", "--exclude-standard", "-z")
+    paths = {os.fsdecode(path) for path in listed.split(b"\0") if path}
+    return {path for path in paths if os.path.lexists(os.path.join(ROOT, path))}
+
+
+def changes(commit):
+    """The paths of the files that changed since this checkout left a commit."""
+    start = spikes.commit_named(commit)
+    if "GITHUB_ACTIONS" in os.environ:
+        spikes.check_event(start)
+    return {os.fsdecode(path) for path in spikes.changed_since(start)}
+
+
+def left_out(folders, on_list, changed):
+    """The packages that no change can reach, and lines that say what is tested and why."""
+    everywhere = sorted(path for path in changed if is_everywhere(path))
+    if not changed:
+        return [], ["Every package is tested (no changed file was found)."]
+    if everywhere:
+        return [], ["Every package is tested (changed: {}, which is in every package's folder).".format(
+            ascii(everywhere[0]))]
+    out = [folder for folder in folders if on_list[folder].isdisjoint(changed)]
+    lines = ["Packages tested: {} of {}. The others may read none of the {} changed files.".format(
+        len(folders) - len(out), len(folders), len(changed))]
+    for folder in folders:
+        if folder not in out:
+            reached = sorted(on_list[folder] & changed)
+            lines.append("  {}: {}{}".format(posixpath.basename(folder), ascii(reached[0]), "" if len(
+                reached) == 1 else " and {} more".format(len(reached) - 1)))
+    return out, lines
+
+
+def usage(message):
+    print("package-files: {}".format(message), file=sys.stderr)
+    print("Usage: Scripts/package-files [--changed-since COMMIT] LIST FOLDER...", file=sys.stderr)
+    return 2
+
+
+def main(arguments):
+    commit = None
+    if arguments[:1] == ["--changed-since"]:
+        if len(arguments) < 2:
+            return usage("--changed-since needs a value")
+        commit, arguments = arguments[1], arguments[2:]
+    if len(arguments) < 2 or any(argument.startswith("-") for argument in arguments):
+        return usage("a file to write and the packages' folders are needed")
+    target, folders = arguments[0], [posixpath.normpath(folder) for folder in arguments[1:]]
+    for folder in folders:
+        if folder.startswith(("/", "..")) or not os.path.isfile(os.path.join(ROOT, folder, "Package.swift")):
+            return usage("{} is no package's folder, written from the repository's top".format(ascii(folder)))
+    try:
+        present = repository_files()
+        changed, why = set(), "Every package is tested."
+        if commit is not None:
+            try:
+                changed, why = changes(commit), None
+            except spikes.Unknown as unknown:
+                why = "Every package is tested ({}).".format(unknown)
+        # A file that is gone is looked for as well, by the name it had.
+        on_list = lists(folders, Files(present | changed))
+        out, lines = left_out(folders, on_list, changed) if why is None else ([], [why])
+        with open(target, "w", encoding="utf-8") as handle:
+            json.dump({"repository": sorted(present), "left_out": out,
+                       "files": {folder: sorted(on_list[folder] & present) for folder in folders}}, handle)
+    except (Wrong, spikes.Unknown) as error:
+        print("package-files: {}.".format(error), file=sys.stderr)
+        return 1
+    except OSError as error:
+        print("package-files: {} could not be written: {}.".format(ascii(target), error.strerror), file=sys.stderr)
+        return 1
+    print("\n".join(lines))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -12,8 +12,10 @@
 #   7. signing material Scripts/check-signing-material (no profile, certificate, key or Team ID is committed), and the
 #                       tests of it and of Scripts/inspect-profile (Scripts/test-check-signing-material,
 #                       Scripts/test-inspect-profile)
-#   8. left-out steps   Scripts/test-spikes-unchanged, the tests of --changed-since (below): that nothing but a pull
-#                       request that changes no file steps 9 and 10 read leaves those two steps out
+#   8. left-out steps   the tests of --changed-since (below): Scripts/test-spikes-unchanged, that nothing but a pull
+#                       request that changes no file steps 9 and 10 read leaves those two steps out; and
+#                       Scripts/test-package-files, that a package is left out of step 16 only when no file it may read
+#                       changed, and that a test which reads any other file of the repository fails
 #   9. watch-only       Scripts/check-watch-only (spike S1's content filter: every file it compiles, the spike's
 #                       Package.swift, project.yml and build script, and the Config/ signing settings and entitlements
 #                       its project names, pinned whole by their SHA-256, with no symbolic link on the way to them, and
@@ -57,8 +59,10 @@
 #  16. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
 #                       in the probe tool (Scripts/probe) and in spike S3's tools (Scripts/spikes/s3-capture; neither
 #                       tool is run and nothing is captured), a few packages side by side (Scripts/check-packages, and
-#                       its own tests: Scripts/test-check-packages). They start before step 1 and run beside steps 1 to
-#                       15; what they print waits for this step, each package's lines whole and in this order. A
+#                       its own tests: Scripts/test-check-packages). Each runs in a folder that holds only the files it
+#                       may read, which Scripts/package-files lists: under .build/check-packages, and on GitHub in the
+#                       runner's temporary folder, outside this checkout. They start before step 1 and run beside steps
+#                       1 to 15; what they print waits for this step, each package's lines whole and in this order. A
 #                       package that fails has its log's lines with errors and its last lines printed, marked with its
 #                       name. SIGHT_CHECK_JOBS sets how many run at once.
 #
@@ -67,9 +71,11 @@
 #
 #   Scripts/check                          every step; run this before a pull request
 #   Scripts/check --changed-since COMMIT   the same, but without steps 9 and 10 when nothing they read has changed since
-#                                          this checkout left COMMIT, which Scripts/spikes-unchanged decides: they run
-#                                          unless it is certain. CI passes it on a pull request, and never on main;
-#                                          `Scripts/check --changed-since origin/main` is how to see here what CI does.
+#                                          this checkout left COMMIT, which Scripts/spikes-unchanged decides, and in
+#                                          step 16 without each package that may read none of the changed files, which
+#                                          Scripts/package-files decides: they run unless it is certain. CI passes it on
+#                                          a pull request, and never on main; `Scripts/check --changed-since
+#                                          origin/main` is how to see here what CI does.
 #
 # Needs Xcode 27 or later, and xcodegen, swiftformat and swiftlint (brew install xcodegen
 # swiftformat swiftlint). No Apple developer account is needed. If Xcode is not the
@@ -134,27 +140,36 @@ echo "XcodeGen $(xcodegen --version | sed 's/^Version: //')"
 echo "SwiftFormat $(swiftformat --version)"
 echo "SwiftLint $(swiftlint version)"
 
-# The package tests take longest, so they start now and run beside the steps below; nothing of theirs is printed until
-# their own step (16). Stopping this script stops them too.
-package_output="$log_dir/check-packages.out"
-package_failures="$log_dir/package-failures.txt"
-rm -f "$package_output" "$package_failures"
-Scripts/check-packages --log-dir "$log_dir" --scratch-dir "$build_dir/check-packages" --failures "$package_failures" \
-    Packages/*/ Scripts/probe Scripts/spikes/s3-capture >"$package_output" 2>&1 &
-packages_pid=$!
-trap 'kill "$packages_pid" 2>/dev/null' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
-# Only this makes the two spike steps be left out: the option was given, and Scripts/spikes-unchanged answered yes.
+# Only this makes the two spike steps be left out: the option was given, and Scripts/spikes-unchanged answered yes. And
+# only Scripts/package-files says which packages are, and it says so only when it is given the option too.
 leave_out_spikes=no
+since=()
 if [ "$#" -eq 2 ]; then
     step "Changes since $2"
+    since=(--changed-since "$2")
     if python3 -I Scripts/spikes-unchanged "$2"; then
         leave_out_spikes=yes
     fi
 fi
 left_out="Not run: this pull request changes nothing this step reads. A build of main always runs it."
+
+step "Files each package may read (Scripts/package-files)"
+package_folders=(Packages/*/ Scripts/probe Scripts/spikes/s3-capture)
+package_files="$log_dir/package-files.json"
+package_output="$log_dir/check-packages.out"
+package_failures="$log_dir/package-failures.txt"
+rm -f "$package_files" "$package_output" "$package_failures"
+python3 -I Scripts/package-files "${since[@]}" "$package_files" "${package_folders[@]}" \
+    || fail "package tests: the files each package may read could not be listed (see above), so no package is tested"
+
+# The package tests take longest, so they start now and run beside the steps below; nothing of theirs is printed until
+# their own step (16). Stopping this script stops them too. Without the list, Scripts/check-packages runs none and fails.
+Scripts/check-packages --files "$package_files" --log-dir "$log_dir" --failures "$package_failures" \
+    --scratch-dir "${RUNNER_TEMP:-$build_dir}/check-packages" "${package_folders[@]}" >"$package_output" 2>&1 &
+packages_pid=$!
+trap 'kill "$packages_pid" 2>/dev/null' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 step "Formatting (swiftformat --lint)"
 swiftformat --lint . || fail "formatting: run 'swiftformat .' to fix"
@@ -179,11 +194,16 @@ Scripts/check-signing-material || fail "signing material: a profile, certificate
 Scripts/test-check-signing-material || fail "signing material: the tests of the check (Scripts/test-check-signing-material)"
 Scripts/test-inspect-profile || fail "signing material: the tests of Scripts/inspect-profile (Scripts/test-inspect-profile)"
 
-step "What a pull request's build may leave out (Scripts/test-spikes-unchanged)"
+step "What a pull request's build may leave out (Scripts/test-spikes-unchanged, Scripts/test-package-files)"
 changes_log="$log_dir/test-spikes-unchanged.log"
 Scripts/test-spikes-unchanged >"$changes_log" 2>&1 && tail -n 1 "$changes_log" || {
     grep -E '^FAIL' "$changes_log" || tail -n 20 "$changes_log"
     fail "what may be left out: a build could leave a spike step out that it must run (full log: $changes_log)"
+}
+files_log="$log_dir/test-package-files.log"
+Scripts/test-package-files >"$files_log" 2>&1 && tail -n 1 "$files_log" || {
+    grep -E '^FAIL' "$files_log" || tail -n 20 "$files_log"
+    fail "what may be left out: a build could leave a package out that it must test (full log: $files_log)"
 }
 
 # The blocks of the next two steps stand inside an else and are not indented for it: each spike's prove-guard reads its
@@ -345,11 +365,16 @@ fi
 
 echo
 if [ -z "$failed" ]; then
+    # What was left out, said again where a person looks first.
+    not_run=""
     if [ "$leave_out_spikes" = yes ]; then
-        echo "All checks passed, the two spike steps not run."
-    else
-        echo "All checks passed."
+        not_run="the two spike steps"
     fi
+    packages_not_run=$(grep -cE '^[^ :]+: not run: ' "$package_output")
+    if [ "$packages_not_run" -gt 0 ]; then
+        not_run="${not_run:+$not_run and }$packages_not_run of the ${#package_folders[@]} packages"
+    fi
+    echo "All checks passed${not_run:+, $not_run not run}."
     exit 0
 fi
 printf 'Checks failed:%b\n' "$failed"
