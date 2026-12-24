@@ -95,6 +95,36 @@ Product code logs only through `SightLog` in `SightCore`, a thin wrapper over th
 - **Not in the filter's hot path.** The network filter does not log from `handleNewFlow` or anything it calls. It counts in memory and logs a summary from outside the hot path.
 - **What none of this catches.** A secret is text like any other, so keeping secrets out of messages, even private ones, is left to review. Observed text copied into our own type that is then declared `PubliclyLoggable` passes. So does output written by other means: files, `FileHandle`, `fputs`.
 
+### Requests over the network
+
+Sight asks the network for two things: which version is the newest, and a new version when the person asks for it. Neither is on `main` yet. The registry checks and the lookup of the public address, which the rules allow too, are not built.
+
+`Scripts/check-imports.swift`, a step of `Scripts/check`, holds that Sight's own code asks for nothing else (`NetworkRequestCheck`). It reads the app, the filter, the helper and the packages, but not a package's tests, with comments and the text of strings taken out. It refuses:
+
+- **a module that asks**, or that loads by itself what an address names, such as `CFNetwork`, `WebKit`, `CoreLocation` and the update library;
+- **what asks, by its name**, such as `URLSession`, `NWConnection` and `AsyncImage`;
+- **a socket made by hand, or a host looked up**, such as `connect(` and `getaddrinfo`;
+- **a read that takes any address**, a server's as readily as a file's, such as every type's `contentsOf:`, `URL.lines` and `InputStream(url:)`;
+- **another program**, started or handed an address, such as `Process()`, `popen`, `system(`, `NSAppleScript`, `NSWorkspace`'s `open` and SwiftUI's `Link`.
+
+Each list is closed and written out in the check, which fails unless its fixture (`Scripts/fixtures/network-request-violations.swift`) shows everything on it. A way that is found missing is added to both. What only shares a word with the system passes: `case socket(…)`, our own `connect(_:)`, our own type `Process`.
+
+**What may stand** is written in the check, each thing for its one file, word for word as it stands there:
+
+| Where | What | Why |
+|---|---|---|
+| `NetworkPathWatcher.swift` and `NetworkPathState.swift` in SightVitals | `import Network`, with `NWPathMonitor` in the first and `NWPath` in the second | It hears from the system how the network path is, and opens nothing |
+| `App/ActivityContext.swift` | One `Data(contentsOf:)` of the address that the bundle gave | A file of the app's own bundle |
+| `App/Notices+Bundle.swift` | One `String(contentsOf:)` of the address that the bundle gave | A file of the app's own bundle |
+| `GeneralSettingsView.swift` in SightUI | One `Link`, to `SightProduct.repository` | The person's own browser goes to the repository's page, on their press. Sight makes no request |
+| `App/AppUpdates+App.swift`, not on `main` yet | One `NSWorkspace.shared.open`, of `SightProduct.downloadPage` | The person's own browser goes to the download page, on their press. Sight makes no request |
+| Five files of the update package, four of them not on `main` yet | `import Sparkle` | The two requests that Sight makes |
+
+- **A second one in the same file is refused**, and so is the same in another file. The two addresses that the browser opens must be written out in `SightProduct` as constants, so neither can be put together at run time.
+- **An exception ends with its reason.** The check fails when a file it names is gone, or no longer holds what is excused there. A file that is not on `main` yet may be missing until its ticket brings it.
+- **A new exception is a decision**, made before the code lands. It changes the table above and, where Sight itself asks, what the app says of what leaves the Mac.
+- **What none of this catches.** A way that is on none of the lists. What the system asks for by itself, inside a call. What the update library asks for, which its package's tests hold. A function reached by a name in a string, or taken as a value under its bare name. The `lines` of an address that is not called a URL, outside `for try await`. A link inside a text. A source that is not Swift: these folders hold none.
+
 ## 6. Permissions and entitlements
 
 | Capability | Mechanism | Needed for | Who grants it | When the person is asked |

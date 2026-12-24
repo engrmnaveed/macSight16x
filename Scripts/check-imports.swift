@@ -152,6 +152,29 @@
 // one of those does not exist or `App/LoginItem.swift` does not hold what it may. What spelling cannot catch: a bare
 // `.standard` given to what another file calls by another name, since `.standard` is a word of other types too.
 //
+// Sight asks the network for nothing but its updates (docs/engineering/security-privacy.md §5, "Requests over the
+// network"; `NetworkRequestCheck`). So App/, Extensions/, Helper/ and Packages/, but not a package's tests, hold none
+// of these, on code with its comments and the text of its strings taken out:
+// - a module that asks, or that loads by itself what an address names, such as `CFNetwork`, `WebKit` and the update
+//   library (`modules`);
+// - what asks, by its name, such as `URLSession`, `NWConnection` and `AsyncImage` (`requests`);
+// - a socket made by hand, or a host looked up, such as `connect(` and `getaddrinfo` (`socketCalls`, `lookups`,
+//   `hosts`);
+// - a read that takes any address, such as every type's `contentsOf:`, `URL.lines` and `InputStream(url:)` (`reads`);
+// - another program, started or handed an address, such as `Process()`, `popen`, `system(`, `Link(` and `NSWorkspace`'s
+//   `open` (`programs`, `programCalls`, `links`, `started`).
+// Each list is closed and written out in the rule, and the check fails unless the fixture shows everything on it. What
+// only shares a word passes: a method, a declaration, a case or a type of ours with the name of one of the system's.
+// What may stand is in `NetworkRequestCheck.exceptions`: each thing in one file, word for word as it stands there, with
+// its reason. A second one in that file, or the same in another, is refused. An address that the person's browser opens
+// is a constant of `SightProduct`, written out there. The rule is proved on its own fixture
+// (Scripts/fixtures/network-request-violations.swift), read as each of those files and as others. It fails if one of
+// them does not exist, unless its ticket is still awaited, or no longer holds what is excused. What it cannot see: a
+// way that is on none of the lists; what the system asks for by itself inside a call; what the update library asks for,
+// which its package's tests hold; a function reached by a name in a string, or taken as a value under its bare name
+// (`let make = socket`); `lines` of an address that is not called a URL, outside `for try await`; a link inside a text;
+// and a source that is not Swift, of which these folders hold none.
+//
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
 // Outside SightDemo and SightSampling, system modules other than the interface frameworks are not restricted here.
@@ -3211,6 +3234,455 @@ enum LoginItemsCheck {
     }
 }
 
+/// That Sight's own code asks the network for nothing but what is named here, each by its file and its reason
+/// (docs/engineering/security-privacy.md §5, "Requests over the network"). It is read from every Swift file of the app,
+/// the filter, the helper and the packages, but not their tests, on code with its comments and the text of its strings
+/// taken out.
+enum NetworkRequestCheck {
+    /// What the rule looks for. The name of each is its mark in the fixture.
+    enum Finding: String, CaseIterable {
+        /// A module whose work is to ask the network, or that asks by itself for what it shows.
+        case module
+        /// What asks, by its name.
+        case request
+        /// A socket made by hand, or a host looked up.
+        case socket
+        /// A read that takes any address, a file's and a server's alike.
+        case anyAddress = "any address"
+        /// Another program, started or handed an address.
+        case anotherProgram = "another program"
+    }
+
+    /// What may stand in one file, and nowhere else.
+    struct Exception {
+        let file: String
+        /// What is excused, written as it stands there. Only where a line breaks may differ.
+        let code: [String]
+        /// Why it is no request of Sight's, or one that Sight says it makes.
+        let reason: String
+        /// Whether each may stand there once and no more.
+        var isOnce = false
+        /// The constant of `SightProduct` that `code` gives as the address: its value must be written out there.
+        var address: String?
+        /// Whether the file may still be missing: its ticket is not on `main` yet. Once it is there, all of this holds.
+        var isAwaited = false
+    }
+
+    static let fixture = "Scripts/fixtures/network-request-violations.swift"
+    static let product = "Packages/SightCore/Sources/SightCore/SightProduct.swift"
+
+    static func run(root: URL) -> [Violation] {
+        func text(of path: String) -> String? {
+            try? String(contentsOf: root.appending(path: path), encoding: .utf8)
+        }
+        var violations = selfTest(root: root) + placeViolations(exceptions, text: text)
+        for file in LoginItemsCheck.folders.flatMap({ LoginItemsCheck.swiftFiles(in: root.appending(path: $0)) }) {
+            let path = ImportCheck.relativePath(of: file, root: root)
+            guard reads(path) else { continue }
+            guard let text = text(of: path) else {
+                violations.append(Violation(location: path, message: "could not read the file"))
+                continue
+            }
+            violations += refused(in: text, readAs: path).map { line in
+                Violation(location: "\(path):\(line.number)", message: message(for: line.finding))
+            }
+        }
+        return violations
+    }
+
+    /// Whether the rule reads a file: a package's tests may ask a server of their own on this Mac, and ship to nobody.
+    static func reads(_ path: String) -> Bool {
+        let folders = path.split(separator: "/")
+        return !(folders.count > 2 && folders[0] == "Packages" && folders[2] == "Tests")
+    }
+
+    /// Why a finding is refused.
+    static func message(for finding: Finding) -> String {
+        let what = switch finding {
+        case .module: "this module asks the network, or has the system ask for it"
+        case .request: "this asks the network, or opens a way to"
+        case .socket: "a socket made by hand, or a host looked up, reaches the network"
+        case .anyAddress: "this read takes a server's address as readily as a file's"
+        case .anotherProgram: "another program would ask the network in Sight's place"
+        }
+        return what + ": Sight asks for nothing but its updates, and what may stand is named by its file and its "
+            + "reason in `NetworkRequestCheck.exceptions`, after a decision"
+    }
+
+    /// Everything the rule refuses in a file's text.
+    static func refused(in text: String, readAs path: String) -> [(number: Int, finding: Finding)] {
+        let code = SourceCleaner.clean(text, keepingStrings: false)
+        let excused = exceptions.filter { $0.file == path }.flatMap { exception in
+            exception.code.flatMap { written in
+                let places = ranges(of: pattern(asWritten: written), in: code)
+                return exception.isOnce ? Array(places.prefix(1)) : places
+            }
+        }
+        return Finding.allCases.flatMap { finding in
+            ranges(of: written[finding, default: ""], in: code).filter { place in
+                !excused.contains { $0.lowerBound <= place.lowerBound && place.upperBound <= $0.upperBound }
+            }.map { (DemoCheck.line(of: $0.lowerBound, in: code), finding) }
+        }
+    }
+
+    /// Where a pattern matches. One that does not compile matches at the start, with nothing in it, so that the
+    /// self-test fails rather than pass having looked for nothing.
+    static func ranges(of pattern: String, in code: String) -> [Range<String.Index>] {
+        guard let expression = try? NSRegularExpression(pattern: pattern) else {
+            return [code.startIndex ..< code.startIndex]
+        }
+        return expression.matches(in: code, range: NSRange(code.startIndex..., in: code)).compactMap {
+            Range($0.range, in: code)
+        }
+    }
+
+    /// Code as it is written, with any space or line break where it has a space.
+    static func pattern(asWritten code: String) -> String {
+        let pieces = code.split(separator: " ").map { NSRegularExpression.escapedPattern(for: String($0)) }
+        return #"(?<!\w)"# + pieces.joined(separator: #"\s+"#) + #"(?!\w)"#
+    }
+}
+
+/// What may stand, each thing in its one file. Nothing is added here without a decision, and nothing wider than what
+/// stands there.
+extension NetworkRequestCheck {
+    static let exceptions: [Exception] = [
+        watching(in: "NetworkPathWatcher.swift", with: "NWPathMonitor"),
+        watching(in: "NetworkPathState.swift", with: "NWPath"),
+        Exception(
+            file: "App/ActivityContext.swift",
+            code: [
+                "guard let url = bundle.url(forResource: name, withExtension: type), "
+                    + "let data = try? Data(contentsOf: url)",
+            ],
+            reason: ofTheBundle,
+            isOnce: true
+        ),
+        Exception(
+            file: "App/Notices+Bundle.swift",
+            code: [
+                "Bundle.main.url(forResource: file.rawValue, withExtension: nil) "
+                    + ".flatMap { try? String(contentsOf: $0, encoding: .utf8) }",
+            ],
+            reason: ofTheBundle,
+            isOnce: true
+        ),
+        Exception(
+            file: "Packages/SightUI/Sources/SightUI/Settings/GeneralSettingsView.swift",
+            code: ["if let source = URL(string: SightProduct.repository) { Link(destination: source)"],
+            reason: "the person's own browser goes to the repository's page, on their press; Sight makes no request",
+            isOnce: true,
+            address: "repository"
+        ),
+        Exception(
+            file: "App/AppUpdates+App.swift",
+            code: ["if let page = URL(string: SightProduct.downloadPage) { NSWorkspace.shared.open(page)"],
+            reason: "the person's own browser goes to the download page, on their press; Sight makes no request",
+            isOnce: true,
+            address: "downloadPage",
+            isAwaited: true
+        ),
+        updating(in: "SparkleUpdater.swift", isAwaited: true),
+        updating(in: "UpdateConversation.swift", isAwaited: true),
+        updating(in: "UpdateFault+Library.swift", isAwaited: true),
+        updating(in: "UpdateLibrary.swift"),
+        updating(in: "UpdateReport+Library.swift", isAwaited: true),
+    ]
+
+    static let ofTheBundle = "a file of the app's own bundle: the address is what the bundle gave for it"
+
+    /// A file that is told of the Mac's network path, with the one type of the Network framework that it uses.
+    static func watching(in file: String, with type: String) -> Exception {
+        Exception(
+            file: "Packages/SightVitals/Sources/SightVitals/Network/" + file,
+            code: ["import Network", type],
+            reason: "it hears from the system how the network path is, and opens nothing"
+        )
+    }
+
+    /// A file of the update package's that works with the update library.
+    static func updating(in file: String, isAwaited: Bool = false) -> Exception {
+        Exception(
+            file: "Packages/SightUpdates/Sources/SightUpdates/" + file,
+            code: ["import Sparkle"],
+            reason: "the check for updates, and an update the person asks for: what Sight says it asks the network for",
+            isOnce: true,
+            isAwaited: isAwaited
+        )
+    }
+
+    /// A violation for each file an exception names that is missing, or that no longer holds what is excused there: an
+    /// exception for nothing is a way open to whoever comes next. And one where an address is not written out.
+    static func placeViolations(_ exceptions: [Exception], text: (String) -> String?) -> [Violation] {
+        exceptions.flatMap { exception -> [Violation] in
+            guard let found = text(exception.file) else {
+                return exception.isAwaited ? [] : [Violation(
+                    location: exception.file,
+                    message: "the rule on requests over the network names a file that does not exist"
+                )]
+            }
+            let code = SourceCleaner.clean(found, keepingStrings: false)
+            let unused = exception.code.filter { ranges(of: pattern(asWritten: $0), in: code).isEmpty }.map {
+                Violation(
+                    location: exception.file,
+                    message: "the rule on requests over the network excuses `\($0)` here (\(exception.reason)), and it "
+                        + "does not stand here"
+                )
+            }
+            guard let address = exception.address, !isWrittenOut(address, in: text(product) ?? "") else {
+                return unused
+            }
+            return unused + [Violation(
+                location: product,
+                message: "`\(address)` is an address that \(exception.file) opens: it must be written out here as a "
+                    + "constant, whole or after `repository`"
+            )]
+        }
+    }
+
+    /// Whether an address of `SightProduct` is a constant whose text can be read there: a string with nothing put into
+    /// it, or the repository's address and such a string.
+    static func isWrittenOut(_ name: String, in text: String) -> Bool {
+        let code = SourceCleaner.clean(text, keepingStrings: true)
+        let declared = #"\bstatic\s+let\s+"# + NSRegularExpression.escapedPattern(for: name) + #"\s*=\s*"#
+        let whole = declared + #""https://[^"\\\n]+"[ \t]*(?:\n|$)"#
+        let after = declared + #"repository\s*\+\s*"/[^"\\\n]*"[ \t]*(?:\n|$)"#
+        guard ranges(of: whole, in: code).isEmpty else { return true }
+        return name != "repository" && !ranges(of: after, in: code).isEmpty && isWrittenOut("repository", in: text)
+    }
+}
+
+/// What the rule looks for. The lists are closed: a way to the network that is on none of them is not seen, and one
+/// that is found missing is added here, with a line in the fixture.
+extension NetworkRequestCheck {
+    /// Each finding's ways, as one pattern.
+    static let written = Dictionary(uniqueKeysWithValues: Finding.allCases.map { finding in
+        (finding, patterns(of: finding).joined(separator: "|"))
+    })
+
+    /// The system's modules that ask, or that load by themselves what an address names, and the update library.
+    static let modules = [
+        "AuthenticationServices", "AVFoundation", "AVKit", "CFNetwork", "CloudKit", "CoreLocation", "dnssd", "GameKit",
+        "LinkPresentation", "MapKit", "MultipeerConnectivity", "Network", "NetworkExtension", "SafariServices",
+        "Sparkle", "StoreKit", "WeatherKit", "WebKit",
+    ]
+
+    /// What asks, by how its name begins.
+    static let requests = [
+        "AsyncImage", "AVAsset", "AVPlayer", "AVURLAsset", "CFHost", "CFHTTP", "CFNetService", "CFReadStream",
+        "CFSocket", "CFStream", "CFWriteStream", "DNSService", "getStreamsTo", "NetService", "NetworkBrowser",
+        "NetworkConnection", "NetworkListener", "NSMutableURLRequest", "NSNetService", "NSUbiquitous",
+        "NSURLConnection", "NSURLDownload", "NSURLProtocol", "NSURLRequest", "NSURLSession", "nw_", "NWBrowser",
+        "NWConnection", "NWEndpoint", "NWEthernetChannel", "NWListener", "NWMulticastGroup", "NWParameters", "NWPath",
+        "NWProtocol", "registerForRemoteNotifications", "SCNetworkConnection", "SCNetworkReachability", "URLProtocol",
+        "URLRequest", "URLSession", "WKWebView",
+    ]
+
+    /// The system's calls that reach another computer, by hand.
+    static let socketCalls = ["connect", "connectx", "sendmsg", "sendto", "socket"]
+
+    /// What looks up a host, by how its name begins.
+    static let lookups = [
+        "getaddrinfo", "gethostby", "getnameinfo", "res_nquery", "res_nsearch", "res_nsend", "res_query", "res_search",
+        "res_send",
+    ]
+
+    /// What starts another program or hands it an address, by how its name begins.
+    static let programs = [
+        "HelpLink", "LSOpen", "NSAppleScript", "NSSharingService", "NSTask", "NSUserAppleScriptTask",
+        "NSUserAutomatorTask", "NSUserScriptTask", "NSUserUnixTask", "openURL", "OpenURLAction", "OSAScript", "popen",
+        "posix_spawn", "ShareLink",
+    ]
+
+    /// The system's calls that start another program.
+    static let programCalls = [
+        "execl", "execle", "execlp", "execv", "execve", "execvp", "execvP", "fork", "system", "vfork",
+    ]
+
+    /// The reads that take a server's address as readily as a file's. A collection's `append(contentsOf:)` and
+    /// `insert(contentsOf:)` read nothing, and `contentsOfFile:` takes a path, which is always this Mac's.
+    static let reads = [
+        // `Data(contentsOf:)`, `NSString(contentsOfURL:)`, `XMLParser(contentsOf:)`: every type's, and through `init`.
+        #"\b[A-Z]\w*\s*\(\s*contentsOf(?:URL)?\s*:"#,
+        #"\.\s*init\s*\(\s*contentsOf(?:URL)?\s*:"#,
+        // `NSImage(byReferencing:)`.
+        #"\(\s*byReferencing(?:URL)?\s*:"#,
+        // `InputStream(url:)`, which the system's readers of JSON and of property lists take.
+        #"\b(?:NS)?InputStream\s*\(\s*(?:url|URL)\s*:"#,
+        #"\bCGDataProvider\s*\(\s*url\s*:"#,
+        #"\bCGImageSourceCreateWithURL\b"#,
+        #"\bPDFDocument\s*\(\s*url\s*:"#,
+        // Text made of a page, or of data read as a page, which loads the pictures it names.
+        #"\bNS(?:Mutable)?AttributedString\s*\(\s*(?:url|html)\s*:"#,
+        #"\bdocumentType\s*:\s*[\w.\s]*\.\s*html\b"#,
+        // `URL.resourceBytes` and `URL.lines`. Much of ours has `lines`: these are where it is waited for, piece by
+        // piece, and where what stands before it is called a URL.
+        #"\.\s*resourceBytes\b"#,
+        #"\bAsync(?:Bytes|CharacterSequence|LineSequence|UnicodeScalarSequence)\b"#,
+        #"\bfor\s+try\s+await\b[^\n{]*\.\s*(?:characters|lines|unicodeScalars)\b"#,
+        #"(?:\burl|URL|Url)\s*(?:\([^()\n]*\)\s*)?[?!]?\s*\.\s*lines\b"#,
+    ]
+
+    /// Foundation's `Host`, which looks up the names and the addresses of a computer.
+    static let hosts = [#"\bNSHost\b"#, #"\bHost\s*(?:\.\s*current\b|\(\s*(?:name|address)\s*:)"#]
+
+    /// SwiftUI's `Link`; and `NSWorkspace` where it opens or launches, or is held as a value, which would hide what is
+    /// asked of it.
+    static let links = [
+        #"(?<![.\w])Link\s*(?:\(|\.\s*init\b)"#,
+        #"\bSwiftUI\s*\.\s*Link\b"#,
+        #"\bNSWorkspace\b(?!\s*\.\s*(?:shared\s*\.\s*(?!open|launch)\w|(?!shared\b)\w))"#,
+    ]
+
+    /// Foundation's `Process`. A type of ours with that name is made with arguments.
+    static let started = [
+        #"\bProcess\s*\(\s*\)"#,
+        #"\bProcess\s*(?:\.\s*(?:init|launchedProcess|run)\b|=\s*\.\s*init\b)"#,
+        #"\bFoundation\s*\.\s*Process\b"#,
+    ]
+
+    /// Every way a finding is written, each on its own, so that the fixture can be held to show each.
+    static func patterns(of finding: Finding) -> [String] {
+        switch finding {
+        case .module: modules.map(importing)
+        case .request: requests.map(beginning)
+        case .socket: socketCalls.map(calling) + lookups.map(beginning) + hosts
+        case .anyAddress: reads
+        case .anotherProgram: programs.map(beginning) + programCalls.map(calling) + links + started
+        }
+    }
+
+    static func importing(_ module: String) -> String {
+        #"\bimport\s+(?:(?:class|enum|func|let|protocol|struct|typealias|var)\s+)?"# + module + #"\b"#
+    }
+
+    static func beginning(_ name: String) -> String {
+        #"\b"# + name + #"\w*"#
+    }
+
+    /// A call of the system's by its bare name, or its name after a module's. A method, a declaration and a case of an
+    /// enumeration with that name are ours, as `connect(_:)`, `socket(of:descriptor:)` and `case socket(SocketRecord)`
+    /// are, and so is a call whose first argument has a label: a function of the system's has none.
+    static func calling(_ name: String) -> String {
+        #"(?<![.\w])(?<!func\s)(?<!case\s)"# + name + #"\s*\((?!\s*\w+\s*:)|\b(?:Darwin|Foundation)\s*\.\s*"# + name
+            + #"\b"#
+    }
+}
+
+/// The proof of the rule, on its fixture and on what it says of the files it names.
+extension NetworkRequestCheck {
+    /// Files that hold no exception, for the fixture to be read as: others of the app and of each package that has one,
+    /// the filter and the helper, and the names above in another folder or another spelling.
+    static let elsewhere = [
+        "App/AppDelegate.swift",
+        "App/Settings/ActivityContext.swift",
+        "app/activitycontext.swift",
+        "Extensions/NetworkFilter/main.swift",
+        "Helper/main.swift",
+        "Packages/SightVitals/Sources/SightVitals/Network/NetworkSource.swift",
+        "Packages/SightVitals/Sources/SightVitals/NetworkPathWatcher.swift",
+        "Packages/SightUI/Sources/SightUI/Settings/Notices+Bundle.swift",
+        "Packages/SightUI/Sources/SightUI/Settings/SettingsParts.swift",
+        "Packages/SightUpdates/Sources/SightUpdates/UpdateRequest.swift",
+        "Packages/SightPresentation/Sources/SightPresentation/Updates/UpdateLibrary.swift",
+    ]
+
+    /// A line of the fixture that the rule must refuse, but in the files with an exception that it names, or that are
+    /// in a folder it names.
+    struct Mark {
+        let number: Int
+        let finding: Finding
+        let butIn: [String]
+    }
+
+    /// The marks in the fixture: `// expect: module`, or `// expect: module, but in SightUpdates`.
+    static func marks(in text: String) -> [Mark] {
+        text.components(separatedBy: "\n").enumerated().compactMap { offset, line in
+            guard let mark = line.components(separatedBy: "// expect: ").dropFirst().first else { return nil }
+            let parts = mark.components(separatedBy: ", but in ")
+            guard let finding = Finding(rawValue: parts[0]) else { return nil }
+            return Mark(
+                number: offset + 1,
+                finding: finding,
+                butIn: parts.dropFirst().flatMap { $0.components(separatedBy: ", ") }
+            )
+        }
+    }
+
+    /// Checks that the rule refuses exactly the fixture's marked lines, each for what its mark says, by which file the
+    /// fixture is read as, that everything on the rule's lists stands there, and that each exception has a line there
+    /// which passes in its file alone.
+    static func selfTest(root: URL) -> [Violation] {
+        guard let text = try? String(contentsOf: root.appending(path: fixture), encoding: .utf8) else {
+            return [Violation(location: fixture, message: "could not read the fixture")]
+        }
+        let marks = marks(in: text)
+        let code = SourceCleaner.clean(text, keepingStrings: false)
+        var problems = Finding.allCases.flatMap(patterns).filter { ranges(of: $0, in: code).isEmpty }.map {
+            Violation(location: fixture, message: "the fixture has no line that is written so: \($0)")
+        }
+        let files = exceptions.map(\.file)
+        problems += (files + elsewhere).flatMap { path -> [Violation] in
+            let names = Set(path.components(separatedBy: "/"))
+            let excused = marks.filter { files.contains(path) && !names.isDisjoint(with: $0.butIn) }
+            guard !files.contains(path) || !excused.isEmpty else {
+                return [Violation(location: fixture, message: "the fixture has no line that only \(path) may hold")]
+            }
+            let expected = marks.filter { mark in !excused.contains { $0.number == mark.number } }
+            return check(text, readAs: path, expected: expected)
+        }
+        problems += selfTestPlaces()
+        if problems.isEmpty {
+            print("Refused all \(marks.count) deliberate lines in \(fixture), each but where it may stand.")
+        }
+        return problems
+    }
+
+    /// Checks that the rule refuses exactly these lines of the fixture, read as the file at a path.
+    static func check(_ text: String, readAs path: String, expected: [Mark]) -> [Violation] {
+        func said(_ number: Int, _ finding: Finding) -> String {
+            "\(fixture):\(number): \(finding.rawValue)"
+        }
+        let expected = Set(expected.map { said($0.number, $0.finding) })
+        let found = Set(refused(in: text, readAs: path).map { said($0.number, $0.finding) })
+        return expected.subtracting(found).sorted().map {
+            Violation(location: $0, message: "read as \(path), the rule on requests over the network missed this line")
+        } + found.subtracting(expected).sorted().map {
+            Violation(location: $0, message: "read as \(path), the rule on requests over the network refused this line")
+        }
+    }
+
+    /// Checks what the rule says of the files it names and of the addresses, on made-up ones, and which it reads.
+    static func selfTestPlaces() -> [Violation] {
+        let repository = #"static let repository = "https://git.example/sight""#
+        func found(_ text: String?, isAwaited: Bool = false, constant: String = repository) -> Int {
+            let exception = Exception(
+                file: "App/Made.swift", code: ["open(page)"], reason: "made up", address: "repository",
+                isAwaited: isAwaited
+            )
+            return placeViolations([exception]) { $0 == product ? constant : text }.count
+        }
+        let page = #"static let page = repository + "/releases/latest""#
+        let cases: [(what: String, holds: Bool)] = [
+            ("a file that holds what is excused", found("open(page)") == 0),
+            ("a file that is missing", found(nil) == 1),
+            ("a file that is awaited", found(nil, isAwaited: true) == 0),
+            ("a file that no longer holds it", found("open(other)") == 1),
+            ("an awaited file that does not hold it", found("open(other)", isAwaited: true) == 1),
+            ("an address made at run time", found("open(page)", constant: "static var repository: String { a }") == 1),
+            ("an address with something put into it", !isWrittenOut("page", in: #"static let page = "https://\(a)""#)),
+            ("an address after the repository's", isWrittenOut("page", in: repository + "\n" + page)),
+            ("an address after one that is not written out", !isWrittenOut("page", in: page)),
+            ("an address handed on", !isWrittenOut("page", in: repository + "\nstatic let page = made(repository)")),
+            ("a package's test", !reads("Packages/SightUpdates/Tests/SightUpdatesTests/LoopbackServer.swift")),
+            ("a source in a folder called Tests", reads("Packages/SightUI/Sources/SightUI/Tests/Made.swift")),
+        ]
+        return cases.filter { !$0.holds }.map {
+            Violation(location: fixture, message: "the rule on requests over the network is wrong about \($0.what)")
+        }
+    }
+}
+
 let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let violations = (
     ImportCheck.run(root: root) + InterfaceImportCheck.run(root: root) + FileImportCheck.run(root: root)
@@ -3218,7 +3690,7 @@ let violations = (
         + RootCodeCheck.run(root: root) + ProjectCheck.run(root: root)
         + AppImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
         + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root) + RegistryCheck.run(root: root)
-        + AnswerCheck.run(root: root) + LoginItemsCheck.run(root: root)
+        + AnswerCheck.run(root: root) + LoginItemsCheck.run(root: root) + NetworkRequestCheck.run(root: root)
 ).sorted()
 for violation in violations {
     print("\(violation.location): error: \(violation.message)")
@@ -3229,7 +3701,8 @@ if violations.isEmpty {
 } else {
     print("\(violations.count) import rule violation(s). The rules are in docs/engineering/architecture.md "
         + "§3, §15.1, §16.9 (SightFlows and SightPolicy: §3), for the I/O registry in "
-        + "docs/engineering/vitals/README.md rule 9, for the person's answers in docs/engineering/store.md §16, and "
-        + "for the login items and the person's own defaults in docs/engineering/views.md §17.1 and §17.2.")
+        + "docs/engineering/vitals/README.md rule 9, for the person's answers in docs/engineering/store.md §16, "
+        + "for the login items and the person's own defaults in docs/engineering/views.md §17.1 and §17.2, and for "
+        + "requests over the network in docs/engineering/security-privacy.md §5.")
     exit(1)
 }
