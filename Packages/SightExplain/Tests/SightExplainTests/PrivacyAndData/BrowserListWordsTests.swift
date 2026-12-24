@@ -140,8 +140,8 @@ struct BrowserListWordsTests {
         let question = BrowserQuestion.adding(ObservedString("Orbit"), context: Self.context)
         #expect(question.title.text == "Treat Orbit as a browser?")
         #expect(question.lines == [
-            "Sight stops keeping what it is connected to, and clears what it was connected to before. That can't be "
-                + "undone.",
+            "Sight stops keeping what it is connected to, and clears what it was connected to before, unless an agent "
+                + "opened it. That can't be undone.",
             "When it was online is still kept. What an agent in it is connected to is kept too.",
             "Until the clearing is done, past connections of every app are hidden. With a large record that can take "
                 + "minutes.",

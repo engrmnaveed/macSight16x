@@ -4184,7 +4184,7 @@ Under them: “Sight clears out what is past its time once a day, while it runs.
 - **A new kind of record does not build before it has a place** (`KeptRecord.told`): in a row, in a row's sentence, or on the help page only. Two are only there: vitals by the minute, which are kept 48 hours, and where the program of a session is, which is kept 31 days.
 - **Every kind in a row has the row's time,** and a test fails when one gets another.
 - **The year's row names no service.** 1.0 knows no service by name (`../decisions.md` #176). When a version does, its hours keep that name, and the row says so then.
-- **What is never stored is said with its one exception.** A browser that an agent opens is part of the agent's session, and what it is connected to is kept as the agent's is (`../decisions.md` #98). The row says so, and so does the caption of the list of browsers (§20.4). "Up to" 10 minutes, since the oldest go first when there are too many, and all go when Sight quits.
+- **What is never stored is said with its one exception.** A browser that an agent opens is part of the agent's session, and what it is connected to is kept as the agent's is (`../decisions.md` #98). The row says so, and so do the caption of the list of browsers and the question before an app is added to it (§20.4). "Up to" 10 minutes, since the oldest go first when there are too many, and all go when Sight quits.
 - 365 days is "1 year" (`SightFormatter.retention(_:)`). A time that was measured is never said in years.
 
 ### 20.3 Delete everything
@@ -4224,7 +4224,7 @@ One row on the page, “Browsers”, says: “Sight doesn't keep what browsers a
 | It was the default browser | “It was your default browser.” | Yes |
 | The person added it | “You added it.” | Yes |
 
-- **Adding an app by hand asks first,** since it clears what was kept of the app for good. **A new default browser is not asked about** (the owner's ruling, 24 December 2026): choosing it is the person's own act. It joins the list, its past is cleared, and its row says so: “Sight is clearing what it was connected to.”
+- **Adding an app by hand asks first,** since it clears what was kept of the app for good: “Sight stops keeping what it is connected to, and clears what it was connected to before, unless an agent opened it. That can't be undone.” The exception is of both, since an agent's session is not cleared either ([store.md](store.md) §15.8). **A new default browser is not asked about** (the owner's ruling, 24 December 2026): choosing it is the person's own act. It joins the list, its past is cleared, and its row says so: “Sight is clearing what it was connected to.”
 - **What can't be added** is refused with a reason: an app on the list, a part of macOS, Sight itself, whose own connections stay in view (NFR-6), and an agent of the registry, for which the list would change nothing.
 - **A browser Sight comes with is called by the registry's name.** It is one of the registry's entries, and the name of every entry is reserved, so by the name it gives itself it would read as a program that only calls itself so. The list carries its entry (`ListedBrowser.Name.known`), which whoever makes the list finds by signature. Any other app that gives itself that name is "A program named …", in its row, in the question and in a refusal.
 - **The page learns no signature,** and shows where an app is only when two rows show one name.

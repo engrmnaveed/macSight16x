@@ -46,6 +46,10 @@ struct KeepingRowTests {
         for text in captions + [row] {
             #expect(text.contains("browsers are connected to, unless an agent opened them."), "\(text)")
         }
+        // Where the person decides, of one app: what is no longer kept, and what is cleared.
+        let app = ObservedString("Orbit")
+        let question = BrowserQuestion.adding(app, context: BrowserListWordsTests.context)
+        #expect(try #require(question.lines.first).contains("before, unless an agent opened it."))
     }
 
     /// Each row has one time: were one kind in it to get another, its row would say what is not so.

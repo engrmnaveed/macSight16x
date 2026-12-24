@@ -47,9 +47,13 @@ public struct BrowserQuestion: Sendable, Hashable {
 private enum Words {
     static let addClears = String(
         localized: """
-        Sight stops keeping what it is connected to, and clears what it was connected to before. That can't be undone.
+        Sight stops keeping what it is connected to, and clears what it was connected to before, unless an agent \
+        opened it. That can't be undone.
         """,
-        comment: "Question before an app is added to the list of browsers: what is no longer kept, and what is cleared."
+        comment: """
+        Question before an app is added to the list of browsers: what is no longer kept, and what is cleared. In \
+        “opened it”, “it” is the app. The exception holds for both.
+        """
     )
     static let addKeeps = String(
         localized: "When it was online is still kept. What an agent in it is connected to is kept too.",
