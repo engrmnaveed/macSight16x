@@ -118,6 +118,18 @@ struct LedgerByProgramTests {
         }
     }
 
+    /// That row says where its programs were connected, and counts them.
+    @Test func `a program found to be a browser is not in this Mac's row either`() throws {
+        let (late, mail) = try (Actors.app("late"), Actors.app("Mail"))
+        let ports = Sampled.ports(2, by: late)
+        let found = Sampled.record(late, .ofBrowser, at: 300)
+        #expect(try Self.byProgram(ports).thisMacOnly?.named.map(\.subject) == [late])
+        let alone = try Self.byProgram(ports + [found])
+        #expect(alone.thisMacOnly == nil && alone.programs.map(\.placeCount) == [0])
+        let both = try Self.byProgram([found] + Sampled.ports(1, by: mail) + ports)
+        #expect(both.thisMacOnly?.named.map(\.subject) == [mail])
+    }
+
     /// No program of another account is named (`../decisions.md` #62 a).
     @Test func `another account's connections are not here`() throws {
         let day = try Self.byProgram(Sampled.addresses(3, by: Actors.otherAccount()))
@@ -180,16 +192,17 @@ struct LedgerByProgramTests {
         let day = try Self.byProgram(records, limits: row.limits)
         #expect(day.mayMissPrograms == row.mayMissPrograms)
         #expect(day.programs.allSatisfy { $0.mayHaveMorePlaces == row.mayHaveMorePlaces })
-        // A program not named at one port may be named at another, so none is said to be left out of the row.
-        #expect(day.thisMacOnly?.leftOut == 0)
+        // A program not named at one port may be named at another, so none is said to be left out of the row. The two
+        // browsers named are in no such row, and the third is named nowhere.
+        #expect(day.thisMacOnly?.leftOut == (row.isNotKept ? nil : 0))
     }
 
     // MARK: Any day
 
     /// Over generated days: every connection of a user the day names is in one program or in this Mac's row, once, and
-    /// the programs stand in their order. Every place of theirs is there, but for a browser's.
+    /// the programs stand in their order. Every place of theirs is there, but for a browser's, on this Mac or off it.
     @Test func `turning a day round loses no connection of a named user and adds none`() throws {
-        var reached = [0, 0, 0, 0]
+        var reached = [0, 0, 0, 0, 0]
         for offset in 0 ..< DestinationLedgerPropertyTests.count {
             let seed = DestinationLedgerPropertyTests.firstSeed &+ UInt64(offset)
             let generated = try GeneratedDay(seed: seed)
@@ -199,11 +212,12 @@ struct LedgerByProgramTests {
             let turned = LedgerByProgram(day)
             let entries = day.entries.filter { $0.account == .person }
             let off = entries.filter { !$0.place.isThisMac }.flatMap(\.users.named)
-            let local = entries.filter(\.place.isThisMac).flatMap(\.users.named)
             let browsers = Set(
                 entries.filter { $0.place.site == .browsers }.flatMap(\.users.named)
                     .map { LedgerProgram.Key($0.subject) }
             )
+            let allLocal = entries.filter(\.place.isThisMac).flatMap(\.users.named)
+            let local = allLocal.filter { !browsers.contains(LedgerProgram.Key($0.subject)) }
             let all = entries.filter { !$0.place.isThisMac && !$0.place.isNotKept }.flatMap(\.users.named)
             let kept = all.filter { !browsers.contains(LedgerProgram.Key($0.subject)) }
             let programs = turned.programs
@@ -223,6 +237,7 @@ struct LedgerByProgramTests {
             reached[1] += turned.thisMacOnly == nil ? 0 : 1
             reached[2] += turned.mayMissPrograms ? 1 : 0
             reached[3] += all.count - kept.count
+            reached[4] += allLocal.count - local.count
         }
         if DestinationLedgerPropertyTests.count >= 100 {
             #expect(reached.allSatisfy { $0 > 0 }, "the days do not reach every part: \(reached)")

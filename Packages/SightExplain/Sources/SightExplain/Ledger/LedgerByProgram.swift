@@ -12,7 +12,8 @@ import SightCore
 /// - **This Mac's own ports** are in no program's places: every program that used one is in `thisMacOnly`, and one that
 ///   connected nowhere else is there alone.
 /// - **A browser's places are never here** (`../decisions.md` #98), even where the day has some from before Sight knew
-///   that the program is a browser. The store clears those too, and nothing here waits for it.
+///   that the program is a browser: its row has none, and it is not in `thisMacOnly`. The store clears those too, and
+///   nothing here waits for it.
 /// - **Another account's connections** are not here, since no program of another account is named (`../decisions.md`
 ///   #62 a). The lines under the list count their places (`LedgerDay.placesNotListed(byProgram:context:)`).
 /// - **What the day does not list** cannot be told by program. `mayMissPrograms` says that some may be missing.
@@ -21,9 +22,10 @@ public struct LedgerByProgram: Sendable, Equatable {
     /// agents, then the rest, within each the one that reached the most places first (`LedgerProgram`).
     public let programs: [LedgerProgram]
 
-    /// Every program that connected to a port of this Mac, as the users of one place, or `nil` when none did. They are
-    /// in the order of the list, so that an agent is named first in a row that names two of many. None is said to be
-    /// left out: a program not named at one port may be named at another, so `mayMissPrograms` speaks of these too.
+    /// Every program but a browser that connected to a port of this Mac, as the users of one place, or `nil` when none
+    /// did. They are in the order of the list, so that an agent is named first in a row that names two of many. None is
+    /// said to be left out: a program not named at one port may be named at another, so `mayMissPrograms` speaks of
+    /// these too.
     public let thisMacOnly: LedgerUsers?
 
     /// Whether programs may have connected that are not here: the day names no more than so many a place, and lists no
@@ -35,10 +37,12 @@ public struct LedgerByProgram: Sendable, Equatable {
         var reached: [LedgerProgram.Key: [Reached]] = [:]
         var local: [LedgerProgram.Key: [Reached]] = [:]
         let entries = day.entries.filter { $0.account == .person }
+        let browsers = day.browsers
         for entry in entries {
             for user in entry.users.named {
                 let key = LedgerProgram.Key(user.subject)
                 if entry.place.isThisMac {
+                    guard !browsers.contains(key) else { continue }
                     local[key, default: []].append(Reached(entry: entry, user: user))
                 } else {
                     reached[key, default: []].append(Reached(entry: entry, user: user))
@@ -65,6 +69,22 @@ public struct LedgerByProgram: Sendable, Equatable {
         reached
             .compactMap { LedgerProgram($0.key, reached: $0.value, mayHaveMorePlaces: mayHaveMorePlaces) }
             .sorted { $0.comesBefore($1) }
+    }
+}
+
+extension LedgerDay {
+    /// The person's programs Sight knows to be browsers: each has a connection that is known as a browser's, whatever
+    /// else was seen of it. One that the browsers' place does not name (`LedgerUsers`) is not among them.
+    var browsers: Set<LedgerProgram.Key> {
+        let places = entries.filter { $0.account == .person && $0.place.site == .browsers }
+        return Set(places.flatMap(\.users.named).map { LedgerProgram.Key($0.subject) })
+    }
+}
+
+extension LedgerEntry {
+    /// Whether every program the place names is one of these `browsers`, so that no other is known to have used it.
+    func isUsed(onlyBy browsers: Set<LedgerProgram.Key>) -> Bool {
+        !users.named.isEmpty && users.named.allSatisfy { browsers.contains(LedgerProgram.Key($0.subject)) }
     }
 }
 

@@ -158,6 +158,26 @@ struct NetworkProgramsTests {
         #expect(try !Self.words(list).contains { $0.contains("service") })
     }
 
+    /// Where a browser connects is not kept (docs/decisions.md #98), and the page does not wait for the store to clear
+    /// what was seen before Sight knew: not one of its addresses is on the page, or in a number on it.
+    @Test func `a program found late to be a browser leaves no address on the page and no count of one`() async throws {
+        let (late, other) = try (Self.subject("program-a"), Self.subject("program-b"))
+        let seen = try (1 ... 4).map { try Self.connection(by: late, to: Self.address($0)) }
+            + [Self.connection(by: late, to: Self.port(5000))]
+        let others = try (4 ... 5).map { try Self.connection(by: other, to: Self.address($0)) }
+        let before = try await Self.words(Self.list(seen + others))
+        #expect(before.first == "Sight saw this Mac connect to 5 addresses today.")
+        #expect(before.last == "This Mac only | program-a | 10:01")
+        let after = try await Self.words(Self.list(seen + others + [Self.connection(by: late, to: .ofBrowser)]))
+        #expect(after.first == "Sight saw this Mac connect to 2 addresses today.")
+        #expect(after.suffix(2) == [
+            "program-b | 2 addresses, 203.0.113.4, 203.0.113.5 | 10:01",
+            "program-a | Not kept, Sight doesn't keep where browsers connect. | 10:01",
+        ])
+        let theirs = (1 ... 3).map { "203.0.113.\($0)" }
+        #expect(!after.contains { words in theirs.contains { words.contains($0) } })
+    }
+
     /// The addresses of the sample day are of no local network, so the words beside one are held here.
     @Test func `an address of a local network has that beside it`() async throws {
         let program = try Self.subject("program-a")
