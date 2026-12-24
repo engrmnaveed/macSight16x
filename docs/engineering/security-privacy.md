@@ -120,7 +120,7 @@ Each list is closed and written out in the check, which fails unless its fixture
 | `App/AppUpdates+App.swift`, not on `main` yet | One `NSWorkspace.shared.open`, of `SightProduct.downloadPage` | The person's own browser goes to the download page, on their press. Sight makes no request |
 | Five files of the update package, four of them not on `main` yet | `import Sparkle` | The two requests that Sight makes |
 
-- **A second one in the same file is refused**, and so is the same in another file. The two addresses that the browser opens must be written out in `SightProduct` as constants, so neither can be put together at run time.
+- **A second one in the same file is refused**, and so is the same in another file. The two addresses that the browser opens must be written out in `SightProduct` as constants, each declared once in that file, with nothing that goes on after the text, on the same line or on a later one. So neither constant can be put together at run time.
 - **An exception ends with its reason.** The check fails when a file it names is gone, or no longer holds what is excused there. A file that is not on `main` yet may be missing until its ticket brings it.
 - **A new exception is a decision**, made before the code lands. It changes the table above and, where Sight itself asks, what the app says of what leaves the Mac.
 - **What none of this catches.** A way that is on none of the lists. What the system asks for by itself, inside a call. What the update library asks for, which its package's tests hold. A function reached by a name in a string, or taken as a value under its bare name. The `lines` of an address that is not called a URL, outside `for try await`. A link inside a text. A source that is not Swift: these folders hold none.
