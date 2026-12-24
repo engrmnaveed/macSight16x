@@ -5,13 +5,17 @@
 Usage:
   Scripts/check-unsigned-build APP
 
-APP is a built app. The check looks at it and at every bundle inside it (an app, an extension, a framework, a service),
-and for each prints four lines, each a yes or a no:
+APP is a built app. The check looks at it, at every bundle inside it (an app, an extension, a framework, a service) and
+at every program inside it: every file that begins as one, whatever its name, its place and its mode, in each of its
+halves if it is built for more than one kind of processor. For each it prints these lines, each a yes or a no:
 
   - signed ad hoc (to run on this Mac only), by no identity;
   - no team (the signature names none);
   - no entitlement beyond `com.apple.security.get-task-allow`, which Xcode adds to a Debug build by itself;
-  - no provisioning profile embedded.
+  - for a bundle, no provisioning profile embedded.
+
+A program that somebody else built and that carries an entitlement of its publisher's is an exception, which
+PUBLISHERS_ENTITLEMENTS below names: the one program by its place, the one entitlement by its name and value.
 
 For the app itself it prints a fifth: that its Info.plist names an icon and its asset catalog holds one by that name.
 Without that, macOS shows its blank stand-in for the app and no build step says so.
@@ -36,6 +40,19 @@ from xml.parsers.expat import ExpatError
 # Bundles that hold code. A resource bundle (.bundle) holds data only, and Xcode does not sign it.
 BUNDLE_ENDINGS = (".app", ".appex", ".systemextension", ".xpc", ".framework")
 ALLOWED_ENTITLEMENTS = {"com.apple.security.get-task-allow"}
+# The programs of others that carry an entitlement, by their place in the app: each entitlement, with its value.
+# Sparkle's tool that replaces an app is signed by its publisher, ad hoc, with an identifier of its own, which names no
+# team (docs/engineering/updates.md §2.4).
+PUBLISHERS_ENTITLEMENTS = {
+    "Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate": {
+        "com.apple.application-identifier": "org.sparkle-project.Sparkle.Autoupdate",
+    },
+}
+# How a program begins: one for one kind of processor, in either order of bytes, or one with a part for each.
+ONE_PROCESSOR = (b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe")
+# With the length of an entry in the list of parts that follows; each entry begins with the kind of processor.
+MANY_PROCESSORS = {b"\xca\xfe\xba\xbe": 20, b"\xca\xfe\xba\xbf": 32}
+MOST_PARTS = 16
 
 
 class CouldNotRun(Exception):
@@ -54,35 +71,74 @@ def codesign(arguments):
 
 
 def bundles(app):
-    """The app, then every bundle inside it that holds code, as paths."""
+    """The app, then every bundle inside it that holds code, as paths. A link is not followed: what it leads to in the
+    app is seen where it is."""
     found = [app]
     for folder, names, _ in os.walk(app):
         for name in sorted(names):
-            if name.endswith(BUNDLE_ENDINGS):
-                found.append(os.path.join(folder, name))
+            path = os.path.join(folder, name)
+            if name.endswith(BUNDLE_ENDINGS) and not os.path.islink(path):
+                found.append(path)
     return found
 
 
-def signature_lines(path):
-    """What `codesign -dv` says about a bundle, or None when it has no signature at all."""
-    result = codesign(["-dv", "--verbose=4", path])
+def parts(path):
+    """What `codesign` must be asked for to see each part of a program: [[]] for a program of one part, one list of
+    options for each part of a universal one, and None for a file that is no program."""
+    try:
+        with open(path, "rb") as handle:
+            start = handle.read(8)
+            magic = start[:4]
+            if magic in ONE_PROCESSOR:
+                return [[]]
+            if magic not in MANY_PROCESSORS or len(start) < 8:
+                return None
+            # A file of another kind may begin the same way (a Java class does). It has no list of parts, so codesign
+            # finds no signature for one, and the answer is no: nothing of that kind belongs in the app either.
+            length = MANY_PROCESSORS[magic]
+            count = min(int.from_bytes(start[4:8], "big"), MOST_PARTS)
+            entries = handle.read(count * length)
+    except OSError:
+        raise CouldNotRun("cannot read a file of the app")
+    # The kind of processor and its variant. The high byte of the variant holds flags and not a part of the number.
+    kinds = [(int.from_bytes(entries[at:at + 4], "big"), int.from_bytes(entries[at + 5:at + 8], "big"))
+             for at in range(0, len(entries), length)]
+    return [["--architecture", "{},{}".format(*kind)] for kind in kinds] or [[]]
+
+
+def programs(app):
+    """Every program inside the app, as (path, parts). A link is not followed here either."""
+    found = []
+    for folder, _, names in os.walk(app):
+        for name in sorted(names):
+            path = os.path.join(folder, name)
+            if os.path.isfile(path) and not os.path.islink(path):
+                of_program = parts(path)
+                if of_program is not None:
+                    found.append((path, of_program))
+    return found
+
+
+def signature_lines(path, part=()):
+    """What `codesign -dv` says about a bundle or a program, or None when it has no signature at all."""
+    result = codesign(["-dv", "--verbose=4", *part, path])
     text = result.stderr.decode("utf-8", errors="replace")
     if result.returncode != 0 or "code object is not signed at all" in text:
         return None
     return text.splitlines()
 
 
-def entitlement_keys(path):
-    """The keys of a bundle's entitlements: an empty list when it has none, None when they cannot be read."""
-    result = codesign(["-d", "--entitlements", ":-", path])
+def entitlements(path, part=()):
+    """The entitlements of a bundle or a program: empty when it has none, None when they cannot be read."""
+    result = codesign(["-d", "--entitlements", ":-", *part, path])
     data = result.stdout
     if not data.strip():
-        return []
+        return {}
     try:
         document = plistlib.loads(data)
     except (plistlib.InvalidFileException, ValueError, OverflowError):
         return None
-    return sorted(document) if isinstance(document, dict) else None
+    return document if isinstance(document, dict) else None
 
 
 def has_profile(path):
@@ -127,15 +183,22 @@ def carries_its_icon(app):
     return name is not None and name in catalog_icons(app)
 
 
-def answers(path):
-    lines = signature_lines(path)
-    keys = entitlement_keys(path) if lines is not None else None
+def answers(path, of_program=((),), publishers=None):
+    """The questions about a bundle or a program and their answers: a yes is one for every part of it."""
+    ad_hoc = no_team = no_entitlement = True
+    for part in of_program:
+        lines = signature_lines(path, part)
+        held = entitlements(path, part) if lines is not None else None
+        ad_hoc = ad_hoc and lines is not None and "Signature=adhoc" in lines
+        no_team = no_team and lines is not None and "TeamIdentifier=not set" in lines
+        no_entitlement = no_entitlement and held is not None and all(
+            key in ALLOWED_ENTITLEMENTS or (key in (publishers or {}) and value == publishers[key])
+            for key, value in held.items())
     return [
-        ("signed ad hoc, by no identity", lines is not None and "Signature=adhoc" in lines),
-        ("no team", lines is not None and "TeamIdentifier=not set" in lines),
-        ("no entitlement beyond the one Xcode adds to a Debug build",
-         keys is not None and set(keys) <= ALLOWED_ENTITLEMENTS),
-        ("no provisioning profile embedded", not has_profile(path)),
+        ("signed ad hoc, by no identity", ad_hoc),
+        ("no team", no_team),
+        ("no entitlement beyond its publisher's one, " + ", ".join(sorted(publishers)) if publishers
+         else "no entitlement beyond the one Xcode adds to a Debug build", no_entitlement),
     ]
 
 
@@ -153,14 +216,19 @@ def main(argv):
     try:
         found = bundles(app)
         has_icon = carries_its_icon(app)
+        inside = programs(app)
+        asked = [("the app" if path == app else os.path.relpath(path, app),
+                  answers(path) + [("no provisioning profile embedded", not has_profile(path))]) for path in found]
+        for path, of_program in inside:
+            place = os.path.relpath(path, app)
+            asked.append((place, answers(path, of_program, PUBLISHERS_ENTITLEMENTS.get(place))))
         failed = 0
-        for path in found:
-            label = "the app" if path == app else os.path.relpath(path, app)
-            for question, answer in answers(path):
+        for label, questions in asked:
+            for question, answer in questions:
                 print("{}: {}: {}".format(label, question, "yes" if answer else "no"))
                 failed += 0 if answer else 1
-            if path == app:
-                print("{}: names an icon and carries it: {}".format(label, "yes" if has_icon else "no"))
+        # Not counted with the others: a missing icon says nothing of how the build is signed.
+        print("the app: names an icon and carries it: {}".format("yes" if has_icon else "no"))
     except CouldNotRun as problem:
         print("check-unsigned-build: {}".format(problem), file=sys.stderr)
         return 2
@@ -170,8 +238,10 @@ def main(argv):
         print("The app lacks its icon: macOS would show its blank stand-in.")
     if failed or not has_icon:
         return 1
-    print("The build is unsigned: ad hoc, no team, no entitlement of ours, no profile ({} bundle(s)). "
-          "The app has its icon.".format(len(found)))
+    print("The build is unsigned: ad hoc, no team, no entitlement of ours, no profile. The app has its icon. Looked at "
+          "{} bundle(s) and at every program in them: {} program(s), {} with an entitlement of its publisher's allowed "
+          "by name.".format(len(found), len(inside),
+                            sum(os.path.relpath(path, app) in PUBLISHERS_ENTITLEMENTS for path, _ in inside)))
     return 0
 
 
