@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightCore
 import SightExplain
 import SightUI
 
@@ -15,8 +16,9 @@ public enum MeterPresenterLimits {
 /// The presenter keeps the last thing shown: the picture, Increase Contrast and the accessibility label. Readings
 /// that give the same picture, a change of the bar's appearance (the image is a template) and anything else that
 /// leaves those three alone do not reach the display, not even as the same image again: S5 measured that as costly
-/// as a new one. The label is set only together with the picture. Images are kept by key, at most
-/// `MeterPresenterLimits.images`.
+/// as a new one. The label is set only together with the picture, and says how many agents and bots run: a fifth one
+/// changes it and leaves the picture as it is, which costs one more update of the item. Images are kept by key, at
+/// most `MeterPresenterLimits.images`.
 ///
 /// The app makes one presenter, gives it the readings once per sampler wakeup, and tells it when Increase Contrast
 /// changes and whether the meter can be seen. While it cannot be seen, the presenter keeps working the picture out,
@@ -31,7 +33,11 @@ public final class MeterPresenter<Display: MeterDisplay> {
     }
 
     private weak var display: Display?
-    private let label: String
+    private let isDemo: Bool
+    private let formatter: SightFormatter
+    /// The label for the count of agents last given.
+    private var label: String
+    private var agents: Observed<RunningAgents>?
     private var increasedContrast: Bool
     private var canBeSeen = true
     private var quantizer = MeterQuantizer()
@@ -41,9 +47,22 @@ public final class MeterPresenter<Display: MeterDisplay> {
     /// The latest picture, or `nil` before the first readings. Glance's header draws the same one.
     public private(set) var picture: MeterPicture?
 
-    /// Makes a presenter for a display. The label says demo mode in demo mode (`GlanceStatusText`).
-    public init(display: Display, isDemo: Bool, increasedContrast: Bool) {
+    /// Makes a presenter for a display. The label says demo mode in demo mode, and how many agents and bots run where
+    /// the readings do (`GlanceStatusText`), the number as `formatter` writes it: by the person's own settings unless
+    /// told otherwise.
+    public init(
+        display: Display,
+        isDemo: Bool,
+        increasedContrast: Bool,
+        formatter: SightFormatter = SightFormatter(
+            locale: .autoupdatingCurrent,
+            calendar: .autoupdatingCurrent,
+            timeZone: .autoupdatingCurrent
+        )
+    ) {
         self.display = display
+        self.isDemo = isDemo
+        self.formatter = formatter
         label = GlanceStatusText.statusItemLabel(isDemo: isDemo)
         self.increasedContrast = increasedContrast
     }
@@ -56,6 +75,10 @@ public final class MeterPresenter<Display: MeterDisplay> {
     /// Works out the picture from one wakeup's readings, and shows it if anything shown changed.
     public func present(_ readings: MeterReadings) {
         picture = quantizer.picture(for: readings)
+        if readings.agents != agents {
+            agents = readings.agents
+            label = GlanceStatusText.statusItemLabel(isDemo: isDemo, running: agents, formatter: formatter)
+        }
         showIfChanged()
     }
 

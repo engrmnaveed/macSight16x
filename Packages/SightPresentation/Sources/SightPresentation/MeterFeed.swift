@@ -2,6 +2,7 @@
 
 import Foundation
 import SightCore
+import SightExplain
 import SightUI
 import SightVitals
 
@@ -11,7 +12,8 @@ import SightVitals
 /// be seen, fills the network row's peak from the hour the provider already holds, works the picture out once when it
 /// starts and then once per sampler wakeup (`MeterWakeups`), and passes it to the presenter, which touches the status
 /// item only when the picture changes. While the meter cannot be seen, the presenter leaves the item alone and the
-/// board watches nothing. A reading is judged by when the board last set the meter's sources to be watched.
+/// board watches nothing. A reading is judged by when the board last set the meter's sources to be watched. How many
+/// agents run comes from elsewhere (`countAgents(by:)`), and no picture waits for it.
 ///
 /// "Now" is the provider's own: the Mac's clock live, the demo clock in demo mode (`VitalsWiring.now`).
 @MainActor
@@ -22,6 +24,7 @@ public final class MeterFeed<Display: MeterDisplay> {
     private let board: AttentionBoard
     private var wakeups = MeterWakeups(available: [])
     private var visibility = MeterVisibility()
+    private let agents = MeterAgents()
 
     private var task: Task<Void, Never>?
 
@@ -40,6 +43,21 @@ public final class MeterFeed<Display: MeterDisplay> {
         self.now = now
         self.presenter = presenter
         self.board = board
+        agents.onChange = { [weak self] in
+            Task { await self?.workOut() }
+        }
+    }
+
+    /// Lights the meter's last row, and says in its label, how many agents and bots run, as `count` answers; `nil`
+    /// counts none and leaves the row unlit, as when the app starts. It can be set and taken away while the meter runs.
+    ///
+    /// `count` is asked at each picture, and must say that how many run is not known whenever the source of sessions
+    /// is not observing: the meter cannot tell that from a number that stays the same. The meter never waits for it.
+    public func countAgents(by count: (@Sendable () async -> Observed<RunningAgents>)?) {
+        agents.setSource(count)
+        // Before the first picture there is nothing to change: it is made once the network's hour is known.
+        guard presenter.picture != nil else { return }
+        Task { await self.present() }
     }
 
     /// Starts feeding the meter, until `stop()`.
@@ -107,9 +125,18 @@ public final class MeterFeed<Display: MeterDisplay> {
         await present()
     }
 
-    /// Works the picture out from the provider now and hands it to the presenter.
+    /// Works the picture out from the provider now and hands it to the presenter, and asks how many agents run for the
+    /// next one.
     func present() async {
-        let readings = await MeterReadings.read(from: provider, watch: board.watch(of: MeterSources.all), now: now)
+        await workOut()
+        agents.ask(at: now())
+    }
+
+    /// Works the picture out and hands it to the presenter. The count of agents is the one that stands in the turn the
+    /// picture is made, so an older one never replaces a newer.
+    private func workOut() async {
+        var readings = await MeterReadings.read(from: provider, watch: board.watch(of: MeterSources.all), now: now)
+        readings.agents = agents.reading(at: readings.now)
         picturesWorkedOut += 1
         presenter.present(readings)
     }

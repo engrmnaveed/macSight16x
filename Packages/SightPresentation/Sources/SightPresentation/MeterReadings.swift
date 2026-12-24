@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightCore
+import SightExplain
 import SightUI
 
 /// What the menu bar meter is worked out from at one moment: the sampler's metrics as views receive them.
 ///
 /// The app builds one set per sampler wakeup, from the provider, and "now" from the same clock that stamps the points
-/// (the Mac's, or demo mode's). Agents have no reading until M2.
+/// (the Mac's, or demo mode's). How many agents and bots run comes from the source of sessions, where there is one.
 public struct MeterReadings: Sendable, Hashable {
     /// The moment the readings stand for.
     public let now: Date
@@ -26,6 +28,10 @@ public struct MeterReadings: Sendable, Hashable {
     /// `network.sent.rate`: bytes per second sent over the same interfaces.
     public let sent: VitalMetric
 
+    /// How many agents and bots run now, not known while nothing observes them, or `nil` where nothing counts them.
+    /// It comes from elsewhere than the rest, so the feed sets it on what the vitals provider gave.
+    public internal(set) var agents: Observed<RunningAgents>?
+
     /// Makes a set of readings.
     public init(
         now: Date,
@@ -33,7 +39,8 @@ public struct MeterReadings: Sendable, Hashable {
         memory: VitalMetric,
         memoryPressure: MemoryPressureState,
         received: VitalMetric,
-        sent: VitalMetric
+        sent: VitalMetric,
+        agents: Observed<RunningAgents>? = nil
     ) {
         self.now = now
         self.cpu = cpu
@@ -41,6 +48,7 @@ public struct MeterReadings: Sendable, Hashable {
         self.memoryPressure = memoryPressure
         self.received = received
         self.sent = sent
+        self.agents = agents
     }
 }
 
