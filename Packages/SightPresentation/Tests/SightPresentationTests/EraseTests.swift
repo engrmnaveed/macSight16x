@@ -110,6 +110,29 @@ struct EraseTests {
         #expect(await wiring.stop(within: VitalsWiringLiveTests.untilEnded))
     }
 
+    // MARK: - The meter
+
+    /// A meter that fell far behind the sampler loses its messages, the erase among them. This one takes none, since it
+    /// is never started. 10 MB/s an hour's half ago leave 90 KB/s two cells; with no hour behind it, it fills the row.
+    @Test func `the meter's peak goes with the hour, though the sampler's message never came to it`() async {
+        let wiring = VitalsWiringLiveTests.liveWiring(factory: CallCount(), store: CallCount())
+        let board = AttentionBoard(provider: wiring.provider, processes: nil, now: wiring.now)
+        let display = CountingDisplay()
+        let presenter = MeterPresenter(display: display, isDemo: false, increasedContrast: false)
+        let meter = wiring.makeMeterFeed(board: board, presenter: presenter)
+        let earlier = Meter.metric(.bytesPerSecond, 10_000_000, at: Meter.at(-1800)).series
+        presenter.recordNetworkHour(received: earlier, sent: earlier, now: Meter.start)
+        presenter.present(Meter.readings(at: Meter.start, received: 90000, sent: 0))
+        #expect(presenter.picture?.rows[2] == 2)
+
+        await wiring.eraseHour()
+        presenter.present(Meter.readings(at: Meter.at(1), received: 90000, sent: 0))
+        #expect(presenter.picture?.rows[2] == 4)
+        meter.stop()
+    }
+
+    // MARK: - The wiring
+
     @Test func `the wiring keeps no feed of a window that has closed`() {
         let wiring = VitalsWiringLiveTests.liveWiring(factory: CallCount(), store: CallCount(), processes: nil)
         let board = AttentionBoard(provider: wiring.provider, processes: nil, now: wiring.now)

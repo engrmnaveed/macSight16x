@@ -95,7 +95,8 @@ public final class VitalsWiring {
     /// What keeps the per-process sampler running: each main window's System feed and each Glance feed, while open.
     private var processOwners: Set<Int> = []
     private var processOwnersMade = 0
-    /// What was made here and keeps something of the sampler's hour: each main window's System feed.
+    /// What was made here and keeps something of the sampler's hour: the meter's feed, and each main window's System
+    /// feed. Glance's reads each second and finds by itself that what an open dropdown keeps is gone.
     private var hourHolders = HourHolders()
     private var isStopped = false
 
@@ -202,7 +203,18 @@ public final class VitalsWiring {
         hourHolders.tellErased()
     }
 
-    /// System's feed for a main window being made, from this wiring's provider, history and per-process provider. The
+    /// The menu bar meter's feed, from this wiring's provider, claiming on `board` and shown through `presenter`. The
+    /// app starts it once the wiring runs.
+    public func makeMeterFeed<Display>(
+        board: AttentionBoard,
+        presenter: MeterPresenter<Display>
+    ) -> MeterFeed<Display> {
+        let feed = MeterFeed(provider: provider, now: now, presenter: presenter, board: board)
+        hourHolders.add(feed)
+        return feed
+    }
+
+    /// System's feed for a main window being made,from this wiring's provider, history and per-process provider. The
     /// feed holds the per-process sampler from now until it closes, so it reads every 2 seconds while a page that lists
     /// processes can be seen and every 30 otherwise; with neither the window nor Glance open nothing reads processes
     /// (vitals/processes.md §6).
