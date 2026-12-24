@@ -40,6 +40,11 @@
 /Packages/SightPolicy/          @engrmnaveed
 /Packages/SightIPC/             @engrmnaveed
 
+# How the app updates itself: the package that holds the update library as built code, pinned by its SHA-256, and the
+# check that holds the same pin and says which code may import what
+/Packages/SightUpdates/         @engrmnaveed
+/Scripts/check-imports.swift    @engrmnaveed
+
 # The agent registry and the service knowledge base
 /Resources/Registry/            @engrmnaveed
 

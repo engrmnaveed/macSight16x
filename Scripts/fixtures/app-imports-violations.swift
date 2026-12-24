@@ -23,6 +23,7 @@ import SightSamplingLive
 import SightStore
 import SightStoreCrashWriter
 import SightUI
+import SightUpdates
 import SightVitals
 import SwiftUI
 
