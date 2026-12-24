@@ -11,6 +11,8 @@ import SightCore
 ///
 /// - **This Mac's own ports** are in no program's places: every program that used one is in `thisMacOnly`, and one that
 ///   connected nowhere else is there alone.
+/// - **A browser's places are never here** (`../decisions.md` #98), even where the day has some from before Sight knew
+///   that the program is a browser. The store clears those too, and nothing here waits for it.
 /// - **Another account's connections** are not here, since no program of another account is named (`../decisions.md`
 ///   #62 a). The lines under the list count their places (`LedgerDay.placesNotListed(byProgram:context:)`).
 /// - **What the day does not list** cannot be told by program. `mayMissPrograms` says that some may be missing.
@@ -87,15 +89,14 @@ private extension LedgerProgram {
         guard let user = LedgerUser(ofPlaces: inOrder.map(\.user)) else { return nil }
         self.key = key
         self.user = user
-        places = inOrder.filter { !$0.entry.place.isNotKept }
-            .map { Place($0.entry, reachedBy: $0.user) }
-            .sorted { $0.comesBefore($1) }
         self.mayHaveMorePlaces = mayHaveMorePlaces
         func connections(_ site: LedgerPlace.Site) -> Int {
             inOrder.reduce(0) { $0 + ($1.entry.place.site == site ? $1.user.connections : 0) }
         }
         ofBrowser = connections(.browsers)
         notKept = connections(.notKept)
+        let kept = ofBrowser > 0 ? [] : inOrder.filter { !$0.entry.place.isNotKept }
+        places = kept.map { Place($0.entry, reachedBy: $0.user) }.sorted { $0.comesBefore($1) }
     }
 }
 

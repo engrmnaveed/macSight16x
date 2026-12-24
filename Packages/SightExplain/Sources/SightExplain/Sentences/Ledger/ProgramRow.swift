@@ -9,8 +9,8 @@ import SightNet
 ///
 /// - **One address** stands alone, up to `places` of them under their count, and of more the first two, the count and
 ///   how many more there are. The row then opens in place, to `placesOpened` at most.
-/// - **A place Sight does not keep** has no address, so a browser's row reads "Not kept" with why
-///   (`../decisions.md` #98), and any other program's is said beside the addresses it has.
+/// - **A place Sight does not keep** has no address, so a browser's row reads "Not kept" with why, whatever was seen of
+///   it before Sight knew what it is (`../decisions.md` #98), and any other program's is said beside its addresses.
 /// - **A count** says "at least" where the day does not name every program of a place or list every place. That short
 ///   connections can be missed is said once on the page, for every count on it.
 /// - **"Now"** is said only while the day is read up to now: where the connections were read less far, which the page
