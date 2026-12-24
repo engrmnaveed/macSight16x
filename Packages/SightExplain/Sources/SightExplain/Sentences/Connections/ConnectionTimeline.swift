@@ -119,7 +119,7 @@ public enum ConnectionTimeline {
         var runs: [[Burst]] = []
         var end = Date.distantPast
         for burst in ordered {
-            if let run = runs.last, let first = run.first, burst.subject == first.subject,
+            if let run = runs.last, let first = run.first, burst.subject.isNamed(like: first.subject),
                burst.firstSighting.time <= end
             {
                 runs[runs.count - 1].append(burst)
