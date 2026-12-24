@@ -42,4 +42,38 @@ struct SettingsStorageTests {
         defaults.register(defaults: [key: ["memory"]])
         #expect(defaults.setting(forKey: key) == .texts(["memory"]))
     }
+
+    /// The write goes through the real type too, with the three calls that would reach a file answered in memory.
+    @MainActor
+    @Test func `the user's defaults keep a value, and take its key away`() throws {
+        let defaults = try #require(MemoryDefaults(suiteName: "SettingsStorageTests.\(UUID().uuidString)"))
+        for value in [SettingValue.text("dark"), .texts(["network", "cpu"]), .texts([]), .number(5)] {
+            defaults.keep(value, forKey: "key")
+            #expect(defaults.setting(forKey: "key") == value)
+            // What is no property list the real defaults refuse by ending the app.
+            #expect(PropertyListSerialization.propertyList(defaults.kept, isValidFor: .binary))
+        }
+        defaults.keep(.number(1), forKey: "other")
+        defaults.keep(nil, forKey: "key")
+        #expect(Array(defaults.kept.keys) == ["other"])
+    }
+}
+
+/// The user's defaults with nothing behind them: what a setting reads, writes and takes away stays in memory, and no
+/// file is made.
+private final class MemoryDefaults: UserDefaults {
+    /// Safe without a lock: one test makes it and uses it, on the main actor alone.
+    private(set) nonisolated(unsafe) var kept: [String: Any] = [:]
+
+    override func object(forKey defaultName: String) -> Any? {
+        kept[defaultName]
+    }
+
+    override func set(_ value: Any?, forKey defaultName: String) {
+        kept[defaultName] = value
+    }
+
+    override func removeObject(forKey defaultName: String) {
+        kept[defaultName] = nil
+    }
 }
