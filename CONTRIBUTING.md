@@ -4,7 +4,7 @@ Thank you for looking. 16x Sight is an open-source macOS menu bar app that shows
 
 ## Where the project stands
 
-The project is at its start. The repository holds the plan and the design (the vision, the requirements, the architecture and the approved screens) and the code built so far, which builds and passes its tests. The app shows the menu bar meter and Glance, the panel that opens from it, with vitals read from the Mac or, with `--demo`, from built-in sample data; a menu with "Open 16x Sight" and Quit; and the main window's shell, whose System section is still empty. There has been no release.
+The first version, 1.0, is being built, and there has been no release. The repository holds the plan and the design (the vision, the requirements, the architecture and the approved screens) and the code built so far. The app shows the menu bar meter, Glance (the panel that opens from it) with its dropdowns, and the main window's System section, with vitals read from the Mac or, with `--demo`, from built-in sample data. In demo mode the window also has the Activity, Agents and Network pages of a sample day. The app does not show the connections of your own Mac yet. What each version is planned to hold is in [the roadmap](docs/planning/roadmap.md).
 
 ## What you can do today
 
@@ -116,7 +116,7 @@ CI runs the same script with pinned versions: Xcode 27.2, SwiftFormat 0.64.7, Sw
 
 To build the app and know which commit a build came from, run `Scripts/build-app`. It generates the project, builds the Debug app, and records the short hash of `HEAD` in it, so the About panel (the "About 16x Sight" item of the app menu, shown while the main window is open) reads "Version 0.0.1 (1, 1371ed8)", with ", with local changes" added when a tracked file differs from that commit. It takes an optional derived-data folder (`Scripts/build-app .build/DerivedData`) and prints the built app's path as its last line. `Scripts/check` builds the same way. A build made without it, such as a plain `xcodebuild` or a build in Xcode, records nothing, and the panel shows the plain version, "Version 0.0.1 (1)". So does a build in a folder that is not a git checkout. The commit travels as a build setting passed on the command line, not through a script phase, and a build never changes a tracked file.
 
-The app starts in demo mode when it is launched with the argument `--demo` ([architecture §15.1](docs/engineering/architecture.md)). Demo mode supplies built-in sample vitals, connections and processes, with no extension, helper or permission. The meter and Glance show the sample vitals; no screen shows the connections or processes yet. The menu, and the main window's subtitle, say the app is in demo mode. The sample Mac is a laptop; add `--demo-no-battery` after `--demo` for the same sample day on a Mac without a battery, where Glance shows the disk in the battery's place. Add `--demo-hold` for the sample day at 09:40:13, with the prompt about its one held connection on screen for 24 seconds; nothing real is held.
+The app starts in demo mode when it is launched with the argument `--demo` ([architecture §15.1](docs/engineering/architecture.md)). Demo mode supplies built-in sample vitals, connections and processes, with no extension, helper or permission. The meter, Glance and the window's System section show the sample vitals, and Activity, Agents and Network show the sample day's connections. The menu, and the main window's subtitle, say the app is in demo mode. The sample Mac is a laptop; add `--demo-no-battery` after `--demo` for the same sample day on a Mac without a battery, where Glance shows the disk in the battery's place. Add `--demo-hold` for the sample day at 09:40:13, with the prompt about its one held connection on screen for 24 seconds; nothing real is held.
 
 ### Signing
 
@@ -136,7 +136,7 @@ Only a build asked for signing on the command line (`SIGHT_SIGN=YES`, which `--s
 
 Planned, and not built yet:
 
-- Screens that show the demo connections and processes.
+- The connections of your own Mac in Activity, Agents and Network, which 1.0 is planned to show with no extension and no developer account.
 - Running the network filter needs a paid Apple developer account, for the Network Extension capability.
 - The Endpoint Security extension needs an entitlement that Apple grants to a developer team on request.
 

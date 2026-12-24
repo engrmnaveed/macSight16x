@@ -4,7 +4,7 @@
 
 ## Supported versions
 
-There is no release yet. The project is at the planning stage, and the first code is being written. Reports about anything in this repository are welcome: code, scripts, workflows, data files, and the design where it has a security consequence.
+There is no release yet. The first version, 1.0, is being built, and the app can be built from source. Reports about anything in this repository are welcome: code, scripts, workflows, data files, and the design where it has a security consequence.
 
 ## How to report
 

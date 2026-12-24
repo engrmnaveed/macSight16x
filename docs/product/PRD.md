@@ -88,6 +88,12 @@ Jobs to be done, in priority order:
 
 **Changed on 24 December 2026** (`../decisions.md` #169): the product comes out as a train of versions, 1.0 to 1.4, and what each holds is in `../planning/roadmap.md` §2.1. The table below is the plan from before, and its rows for Alpha to 1.0 no longer hold. In §7, "When" names the area of work, not a version, and the priorities have not been brought to the versions yet.
 
+Where 1.0 is planned to differ from a requirement of §7 whose priority is P0, and no requirement or priority is changed by it (`../decisions.md` #170, #172, #173):
+
+- **EXP-3** is met in 1.1. On a live day, 1.0's lists offer 1× alone and say so; System has its three depths.
+- **ACT-2:** 1.0 ships with the agents and apps that have been read on real installs by the day of the release, seven today. Twelve is not a condition of 1.0. Refreshing the registry between releases comes with 1.1.
+- **OSS-5:** 1.0 is built from a tagged commit and signed and notarized on the owner's Mac, not in CI.
+
 | Release | Contents | Audience |
 |---|---|---|
 | **Alpha** (M1) | Vitals, menu bar, System section. Works with zero permissions. | Internal |

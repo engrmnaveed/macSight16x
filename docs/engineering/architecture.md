@@ -2,7 +2,7 @@
 
 Target: macOS 26 and later, Apple silicon, Swift 6, SwiftUI with AppKit where needed, Developer ID distribution. Items marked **Verify** are assumptions to confirm in the M0 spikes (`../planning/roadmap.md` §3). Platform sources are in `../product/landscape.md` §2.
 
-This is the planned design. None of it is built yet, and the spikes may change it.
+This is the planned design, and part of it is built. Built so far: the app with this Mac's vitals, its screens in demo mode, and, as packages with their tests, much of what stands behind them (the sampling of connections, sessions, the store, the policy model, the capture file and the packet decoders). The sections named "as built" describe those parts. The product's network filter, its helper and its Endpoint Security extension are not built: of the first and the last there is only test code for the spikes. The spikes that are still open may change the design. What stands where is in `../../HANDOFF.md` §3.
 
 ## 1. Processes
 
@@ -547,7 +547,8 @@ Each decoder is written from the RFCs in the table below, and no other implement
 
 ## 11. Updates and data files
 
-- App updates: Sparkle 2 with EdDSA-signed appcast.
+- App updates: Sparkle 2 with EdDSA-signed appcast, in 1.0 (`../decisions.md` #171; M6-02). Not built yet.
+- In 1.0 the data files below are the ones the app was built with, so a new entry comes with an app update. Refreshing them between releases is planned for 1.1 (`../decisions.md` #170).
 - `agents.json` and `destinations.json`: bundled, and optionally refreshed from a 16xBrains host. A refreshed file is signed with a key whose public half is compiled into the app; the bundled copy is checked against a digest compiled into the app. An update that fails verification is ignored and the bundled copy stays.
 - Both checks can be turned off and both appear in the app's own activity.
 - The public suffix list (M2-09) is bundled only: never refreshed and never signed. Its digest is compiled into the app, and a newer list arrives with a newer release ([destinations.md](destinations.md) §1.4).
@@ -678,9 +679,9 @@ Requirements OSS-1 to OSS-6. The plan is `../product/open-source.md`.
 
 - **Demo mode.** `SightDemo` implements the same protocols as the live data sources: the provider seam in §16. It is the seam's first implementation (M0-13). A launch argument selects it. Screens are developed and screenshotted against it. It is also the only mode available to a contributor without an Apple developer account. As built, below.
 - **What builds where.** Every package builds and tests with SwiftPM alone. The app target builds unsigned for demo mode. The filter, helper and Endpoint Security targets need the maintainers' signing setup and are excluded from the default scheme.
-- **Releases.** Built by CI from a tagged commit, signed and notarized, published with checksums and build provenance. The release job runs in a protected environment that needs a maintainer's approval.
+- **Releases.** Decided for 1.0 (`../decisions.md` #172; M6-01), and not built yet: a script builds the app from a tagged commit on the owner's Mac, signs it and has it notarized, with the credentials in that Mac's keychain, and it is published with its checksums. CI builds the same tag unsigned, and the checksums of the two builds are compared where they can be. Signing in CI, in a protected environment that needs a maintainer's approval, is a later choice.
 - **Pull requests from forks** run build, tests and lint with no access to secrets.
-- **Data files** are validated against their schemas in CI and signed only in the release job.
+- **Data files** are checked against their schemas in CI (planned with M2-19). In 1.0 they are built into the app, with their digests. A file that is published between releases, from 1.1 on, is signed only in the release process.
 
 ### 15.1 Demo mode as built (M0-13, M1-19)
 
