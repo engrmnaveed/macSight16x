@@ -104,13 +104,13 @@ with open(os.path.join(TOP, "App/Info.plist"), encoding="utf-8") as own_file:
 SWITCH = "MADE_UP_SWITCH=YES"
 ICON = "        ASSETCATALOG_COMPILER_APPICON_NAME: MadeUpIcon\n"
 TERMS = "Copyright (c) A Publisher\n\nAll may use it.  \nNobody is promised anything.\n"
+OUTSIDES_TERMS = "All may use this one too.\n"
 NOTICE = """Made Up
 Copyright 2026 Made Up
 
-GRDB.swift (https://example.com/one/Outside), version 1. Its license:
+Outside (https://example.com/one/Outside), version 1. Its license:
 
-All may use this one too.
-
+""" + OUTSIDES_TERMS + """
 Sparkle (https://example.com/two/Sparkle), version 2. Its license:
 
 """ + TERMS.replace("  \n", "\n")
@@ -282,7 +282,7 @@ def source_files(archive):
 
 # Xcode's own folder for the packages it fetched: the one that is built from its sources, as git checked it out.
 FETCHED = {
-    "checkouts/Outside/.git/HEAD": PINNED + "\n", "checkouts/Outside/LICENSE": "All may use this one too.\n",
+    "checkouts/Outside/.git/HEAD": PINNED + "\n", "checkouts/Outside/LICENSE": OUTSIDES_TERMS,
     "checkouts/Outside/Package.swift": OUTSIDE, "checkouts/Outside/Outside/Privacy.xcprivacy": "privacy\n",
 }
 
@@ -616,6 +616,8 @@ def notice_cases():
     def with_notice(name, text, says, **how):
         return Case(name, ["notices"], says, app={RESOURCES + "NOTICE": text}, source={"NOTICE": text}, **how)
 
+    not_byte_for_byte = "NOTICE does not hold, byte for byte, the license of the package at https://example.com/one/Outside"
+    no_license = "the package at https://example.com/one/Outside has no text in a file named LICENSE"
     return [
         Case("no license", ["notices"], "LICENSE is missing", app={RESOURCES + "LICENSE": None}),
         Case("another license", ["notices"], "LICENSE is missing, or", app={RESOURCES + "LICENSE": "the license"}),
@@ -633,6 +635,17 @@ def notice_cases():
         with_notice("another copyright", NOTICE.replace("Copyright 2026 Made Up", "Copyright 2026 Another"),
                     "NOTICE does not have the copyright line"),
         Case("an archive with no license", ["notices"], "NOTICE does not hold the license of Sparkle", archive={"LICENSE": None}),
+        with_notice("a fetched package's license left out", NOTICE.replace(OUTSIDES_TERMS, ""), not_byte_for_byte),
+        with_notice("a fetched package's license with a space more", NOTICE.replace("this one", "this  one"),
+                    not_byte_for_byte),
+        Case("a fetched package with another license than the notices hold", ["notices"], not_byte_for_byte, fetched={
+            "checkouts/Outside/LICENSE": OUTSIDES_TERMS.replace("All", "Some")}),
+        Case("a fetched package with a longer license than the notices hold", ["notices"], not_byte_for_byte, fetched={
+            "checkouts/Outside/LICENSE": OUTSIDES_TERMS + "But not on Sundays.\n"}),
+        Case("a fetched package without a license", ["notices"], no_license, fetched={"checkouts/Outside/LICENSE": None}),
+        Case("a fetched package with an empty license", ["notices"], no_license, fetched={"checkouts/Outside/LICENSE": "\n"}),
+        Case("a package that another package fetched", ["notices"], "a package was fetched that no manifest under Packages/ "
+             "names, so NOTICE does not have its license: More", fetched={"checkouts/More/LICENSE": "made up"}),
     ]
 
 
@@ -660,8 +673,8 @@ def other_cases():
         os.rename(app, app + ".real")
         os.symlink(app + ".real", app)
 
-    def source(name, code, says, **changes):
-        return Case(name, code, says, arguments=["--source"], source=changes)
+    def source(name, code, says, fetched=None, **changes):
+        return Case(name, code, says, arguments=["--source", "FETCHED"], source=changes, fetched=fetched)
 
     without = SPEC.replace("      - path: NOTICE\n        buildPhase: resources\n", "")
     return [
@@ -714,9 +727,22 @@ def other_cases():
         Case("a source that sets the version twice", 2, "exactly once", source={
             "project.yml": SPEC.replace("targets:", "    MARKETING_VERSION: \"2.0.0\"\ntargets:")}),
         Case("a source that cannot be read", 2, "could not be read", source={"App/Info.plist": "made up"}),
-        Case("the source alone, as it should be", 0, "The source has what a release needs", arguments=["--source"]),
+        source("the source alone, as it should be", 0, "The source has what a release needs"),
+        Case("the source alone, without the packages", 2, "usage", arguments=["--source"]),
+        source("the source alone, with a folder without the packages", 2, "the package at https://example.com/one/Outside",
+               fetched={path: None for path in FETCHED}),
         source("the source alone, with a package that the notices do not name", 1, "NOTICE does not name the package at "
-               "https://example.com/three/More", **{"Packages/More/Package.swift": STORE.replace("one/Outside", "three/More")}),
+               "https://example.com/three/More", fetched={
+                   "checkouts/More/.git/HEAD": PINNED + "\n", "checkouts/More/LICENSE": OUTSIDES_TERMS},
+               **{"Packages/More/Package.swift": STORE.replace("one/Outside", "three/More")}),
+        source("the source alone, with a package's license shortened", 1, "NOTICE does not hold, byte for byte, the license of",
+               NOTICE=NOTICE.replace(OUTSIDES_TERMS, OUTSIDES_TERMS[:-6] + "\n")),
+        source("the source alone, with a pin moved to a version of another license", 1, "NOTICE does not hold, byte for byte, "
+               "the license of", fetched={"checkouts/Outside/.git/HEAD": COMMIT + "\n",
+                                          "checkouts/Outside/LICENSE": "Copyright 2027\n" + OUTSIDES_TERMS},
+               **{"Packages/Store/Package.swift": STORE.replace(PINNED, COMMIT)}),
+        source("the source alone, with a package that another package fetched", 1, "a package was fetched that no manifest",
+               fetched={"checkouts/More/LICENSE": "made up"}),
         source("a package that is pinned by its version alone", 2, "in a way this script does not know", **{
             "Packages/More/Package.swift": '.package(url: "https://example.com/three/More", exact: "1.0.0")\n'}),
         source("the source alone, with the notices left out of the app", 1, "does not put NOTICE into the app",
@@ -793,7 +819,8 @@ def broken():
          "another version, from the source itself"),
         ("a fetched package not held to the pinned commit", ("            if not there:\n", "            if False:\n"),
          "a package at another commit than the pinned one"),
-        ("the fetched packages forgotten", ("[*self.ours, *self.checkouts(packages)]", "self.ours"), "an app as it should be"),
+        ("the fetched packages forgotten", ("[*self.ours, *self.checkouts(packages).values()]", "self.ours"),
+         "an app as it should be"),
         ("what the tests of a package have asked for", (' or target.group(1) == "testTarget"', ""), "an app as it should be"),
         ("the comments of a manifest read", ('found.group(1) or ""', "found.group()"), "an app as it should be"),
         ("a manifest read in part", ('if len(re.findall(r"\\bresources\\b", manifest)) != named:', "if False:"),
@@ -811,6 +838,18 @@ def broken():
         ("the license not compared", (" or app.data(path) != data:", ":"), "another license"),
         ("the notices not asked for each package", ('if "({})".format(address) not in text]', "if False]"),
          "a package that the notices do not name"),
+        ("a fetched package's license not asked for", ("elif license_text not in source.notice:", "elif False:"),
+         "a fetched package's license left out"),
+        ("a fetched package's license read without its spaces", (
+            "elif license_text not in source.notice:",
+            'elif b" ".join(license_text.split()) not in b" ".join(source.notice.split()):'),
+         "a fetched package's license with a space more"),
+        ("a package without a license let through", ("if not license_text.strip():", "if False:"),
+         "a fetched package with an empty license"),
+        ("a package that another one fetched let through", ("for name in fetched if name not in known]", "for name in ()]"),
+         "a package that another package fetched"),
+        ("the licenses not asked for with the source alone", ("wrong_licenses(source, arguments[1]))]", "[])]"),
+         "the source alone, with a package's license shortened"),
         ("the text of a license not asked for", ('" ".join(license_text.split()) not in text]', "False]"),
          "a license with a sentence missing"),
         ("the folders of this Mac not looked for", ("if any(folder in app.data(path) for folder in BUILD_FOLDERS)]",

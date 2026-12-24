@@ -69,9 +69,9 @@
 #  17. release script   the tests of Scripts/make-release (Scripts/test-make-release, on made-up repositories and with
 #                       stand-ins for every tool but git: nothing is fetched, built or signed), of
 #                       Scripts/compare-builds (Scripts/test-compare-builds, which compiles the app's icon a few times)
-#                       and of Scripts/check-release-app (Scripts/test-check-release-app); and what that last one asks of
-#                       the repository alone: that the license and the notices go into the app, and that NOTICE names
-#                       every third-party package
+#                       and of Scripts/check-release-app (Scripts/test-check-release-app); and what that last one asks
+#                       without an app: that the license and the notices go into the app, and that NOTICE names every
+#                       third-party package and holds the license that is in step 15's checkout of it
 #  18. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
 #                       in the probe tool (Scripts/probe) and in spike S3's tools (Scripts/spikes/s3-capture; neither
 #                       tool is run and nothing is captured), a few packages side by side (Scripts/check-packages, and
@@ -391,8 +391,8 @@ else
 fi
 
 step "Release script (its tests, with stand-ins: nothing is fetched, built or signed)"
-python3 -I Scripts/check-release-app --source \
-    || fail "release script: the license or a notice would be missing from the app (see above, and docs/engineering/releasing.md §4)"
+python3 -I Scripts/check-release-app --source "$build_dir/DerivedData/SourcePackages" \
+    || fail "release script: a license or a notice would be missing from the app, or the build above left no packages to look at (see above, and docs/engineering/releasing.md §4)"
 release_app_log="$log_dir/test-check-release-app.log"
 Scripts/test-check-release-app >"$release_app_log" 2>&1 && tail -n 1 "$release_app_log" || {
     grep -E '^FAIL' "$release_app_log" || tail -n 20 "$release_app_log"
