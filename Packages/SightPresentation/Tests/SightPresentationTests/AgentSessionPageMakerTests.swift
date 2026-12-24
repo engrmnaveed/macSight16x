@@ -123,6 +123,11 @@ struct AgentSessionPageMakerTests {
         #expect(try card("Claude Code") { try $0.sampled() } == ["Sight hasn't seen any connections."])
         // The bot's day has a time in which Sight was not running.
         #expect(try card("OpenClaw") { $0 } == ["Sight hasn't seen any connections today."])
+        // Not knowing why Sight could not see hides no less.
+        let (from, to) = (AgentsDay.at(9, 20), AgentsDay.at(9, 30))
+        let gap = try #require(StreamGap(stream: .connections, from: from, to: to, reason: .unknown(.notReported)))
+        #expect(try card("Claude Code") { $0.with(inputs: [.gap(gap)] + $0.inputs) }
+            == ["Sight hasn't seen any connections."])
     }
 
     /// Sight treats the session's own program as a browser, or could not tell in time: the card says whose doing it is
