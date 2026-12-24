@@ -47,11 +47,15 @@ struct MeterAgentsTests {
         return readings
     }
 
-    static func presenter(isDemo: Bool = false) -> (MeterPresenter<CountingDisplay>, CountingDisplay) {
+    static func presenter(
+        isDemo: Bool = false,
+        readsConnections: Bool = false
+    ) -> (MeterPresenter<CountingDisplay>, CountingDisplay) {
         let display = CountingDisplay()
         let presenter = MeterPresenter(
             display: display,
             isDemo: isDemo,
+            readsConnections: readsConnections,
             increasedContrast: false,
             formatter: GlanceTileText.formatter
         )
@@ -106,6 +110,22 @@ struct MeterAgentsTests {
             "16x Sight, no agents found",
             "16x Sight, vitals only",
         ])
+    }
+
+    /// "Vitals only" would be untrue of a build that reads connections, whether its agents are counted or not.
+    @Test func `where connections are read, none counted leaves the product's name alone`() {
+        let (presenter, display) = Self.presenter(readsConnections: true)
+        for (second, agents) in [nil, Self.running(2), nil].enumerated() {
+            presenter.present(Self.readings(at: Fix.at(second), agents: agents))
+        }
+        #expect(display.shown.map(\.label) == ["16x Sight", "16x Sight, 2 agents running", "16x Sight"])
+    }
+
+    @Test func `where connections are read, the agents' row turned off leaves the product's name alone too`() {
+        let (presenter, display) = Self.presenter(readsConnections: true)
+        presenter.present(Self.readings(agents: Self.running(2)))
+        presenter.setRows([.cpu, .memory, .network])
+        #expect(display.shown.map(\.label) == ["16x Sight, 2 agents running", "16x Sight"])
     }
 
     @Test func `in demo mode the label says so beside the count`() {

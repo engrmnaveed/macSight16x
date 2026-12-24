@@ -60,5 +60,9 @@ struct GlanceStatusTextTests {
             == "\(SightProduct.name), demo mode, can't tell which agents are running")
         #expect(Self.label(nil) == GlanceStatusText.statusItemLabel(isDemo: false))
         #expect(Self.label(nil, isDemo: true) == GlanceStatusText.statusItemLabel(isDemo: true))
+        // With a source of connections it is more than vitals, also where the agents are not counted.
+        #expect(GlanceStatusText.statusItemLabel(
+            isDemo: false, readsConnections: true, running: nil, formatter: Formats.formatter
+        ) == SightProduct.name)
     }
 }
