@@ -4299,7 +4299,7 @@ No frame draws it. It is our own and not the update library's, so that it says o
 
 - **440 pt wide, as high as its words.** The words are on `surface-1` with 20 around them: the headline in `heading` and `ink`, the line under it in `body` and `ink-2`. The footer is `surface-0` under a line, 52 high, and stays when it has no button.
 - **It keeps its height, 154, from a check to its answer and through an update.** The words have room for a headline of two lines and a line under it, whatever they are. Only an offer is taller: it has what changed, and what the button does. So nothing jumps under the pointer when an answer comes, except for an offer.
-- **What changed** stands in a card on `surface-0`, one line of the notes under another. Past nine and a half lines the card scrolls, so the buttons stay on the smallest display.
+- **What changed** stands in a card on `surface-0`, one line of the notes under another. Past nine and a half lines the card scrolls, so the buttons stay on the smallest display. The card cuts what is drawn outside it: marks that are stacked on one letter reach far above and below their line, and would else stand over Sight's own words.
 - **The bar of a download** is 4 pt high, in the meter's two inks (`cell-on`, `cell-off`). The accent would say that an agent did it. There is a bar only where the whole is known. A check, unpacking and installing have none, and no spinner either: the headline says what is under way. Before the first amount the bar is already in its place, with room for the line above it.
 - **Nothing moves by itself**, so Reduce Motion has nothing to turn off.
 - **No mark, no symbol and no status color.** With the app's icon beside a sentence and two buttons it would look like a macOS alert.
