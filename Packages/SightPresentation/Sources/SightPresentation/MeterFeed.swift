@@ -99,12 +99,13 @@ public final class MeterFeed<Display: MeterDisplay> {
         }
     }
 
-    /// Claims the meter's sources and waits until the provider has been told, fills the network peak from the hour,
-    /// subscribes to the updates and works the first picture out. Returns the updates, so the wakeups after it are not
-    /// missed.
+    /// Claims the meter's sources and waits until the provider has been told, subscribes to the updates, fills the
+    /// network peak from the hour and works the first picture out. Returns the updates, so neither a wakeup nor an
+    /// erase of the hour is missed after it was read.
     func begin() async -> AsyncStream<VitalsUpdate> {
         board.claim(AttentionBoard.Claim(sources: MeterSources.all), for: .meter)
         await board.settle()
+        let updates = await provider.updates()
         let hourAgo = now().addingTimeInterval(-3600)
         let received = await provider.points(of: MetricID(NetworkMetrics.receivedRate), since: hourAgo)
         let sent = await provider.points(of: MetricID(NetworkMetrics.sentRate), since: hourAgo)
@@ -113,15 +114,18 @@ public final class MeterFeed<Display: MeterDisplay> {
             sent: VitalSeries(readInterval: nil, points: sent.map(VitalsMapping.point)),
             now: now()
         )
-        let updates = await provider.updates()
         let capabilities = await provider.capabilities()
         wakeups = MeterWakeups(available: Set(capabilities.filter(\.value.isAvailable).keys))
         await present()
         return updates
     }
 
-    /// Takes one update from the provider, and works the picture out if it completes a wakeup.
+    /// Takes one update from the provider, and works the picture out if it completes a wakeup. When the hour is erased,
+    /// the network row's peak goes with it, and the picture stays until the next wakeup, a second later.
     func take(_ update: VitalsUpdate) async {
+        if case .historyErased = update {
+            presenter.forgetNetworkHour()
+        }
         guard wakeups.take(update) else { return }
         await present()
     }

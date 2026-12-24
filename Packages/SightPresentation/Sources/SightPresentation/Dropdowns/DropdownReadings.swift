@@ -8,9 +8,9 @@ import SightVitals
 /// The sampler's hour of a dropdown's chart lines, as Glance's feed keeps them while the dropdown shows, after the
 /// pattern of System's (`SystemTails`): the hour is read once, when the dropdown is shown, then at each build only the
 /// points at or after the newest one kept, each replacing those kept at or after its time as the sampler's ring does,
-/// and points older than the hour and a minute (`kept`) are let go. When the sampler's newest point of a line is older
-/// than the newest kept, the Mac's clock was set back and the sampler dropped what it held from the time that repeats:
-/// the hour is read again.
+/// and points older than the hour and a minute (`kept`) are let go. When the sampler no longer holds the newest point
+/// kept of a line, because the Mac's clock was set back and it dropped what it held from the time that repeats, or
+/// because its hour was erased, the hour is read again.
 struct DropdownTails: Sendable {
     /// How far back a line's points are kept: the hour and a minute before it. A dropdown's chart draws the hour up to
     /// "now" stepped back by up to one pixel column (12 seconds at 1×, `ChartStep` in `SightUI`, views.md §6.10), so
@@ -37,16 +37,14 @@ struct DropdownTails: Sendable {
     }
 
     /// These tails with the points read since the newest of each line and what is older than `kept` dropped; or `nil`
-    /// when the sampler's newest point of a line is older than the newest kept, so the hour must be read again.
+    /// when the sampler no longer holds the newest point kept of a line, so the hour must be read again.
     func updated(from provider: any VitalsProvider, now: Date) async -> DropdownTails? {
         var next = self
         let since = now.addingTimeInterval(-Self.kept)
         for line in kind.lines {
             let kept = points[line] ?? []
             let new = await provider.points(of: line, since: kept.last?.time ?? since)
-            // Asked from the newest kept point on, the sampler gives at least that point while it holds it, so nothing
-            // at all means its newest point is older.
-            if !kept.isEmpty, new.isEmpty {
+            guard SystemTails.continues(kept, with: new) else {
                 return nil
             }
             next.points[line] = SystemTails.merged(kept, new, since: since)

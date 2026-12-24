@@ -87,6 +87,7 @@ public final class VitalsWiring {
     /// The live sources' names, made with them; `nil` in demo mode, whose list is its tables.
     private let liveSourceIDs: Set<MetricSourceID>?
     private let runSampler: (@Sendable () async -> Void)?
+    private let eraseSampler: (@Sendable () async -> Void)?
     private let runProcesses: (@Sendable () async -> Void)?
     private let storeSession: VitalsStoreSession?
     private var tasks: [Task<Void, Never>] = []
@@ -112,6 +113,7 @@ public final class VitalsWiring {
             isDemo = true
             liveSourceIDs = nil
             runSampler = nil
+            eraseSampler = nil
             runProcesses = nil
             self.storeSession = nil
         } else {
@@ -125,6 +127,7 @@ public final class VitalsWiring {
             isDemo = false
             liveSourceIDs = Set(sources.map(\.id))
             runSampler = { await sampler.run() }
+            eraseSampler = { await sampler.eraseHistory() }
             runProcesses = live?.run
             self.storeSession = storeSession
         }
@@ -185,6 +188,14 @@ public final class VitalsWiring {
                 history.close()
             })
         }
+    }
+
+    /// Forgets the hour that the sampler holds, and goes on reading (`VitalsSampler.eraseHistory()`); the meter, System
+    /// and Glance let go of what they had of it. It is the other half of an erase of the store, and is called once the
+    /// store has erased, so that a page that then reads both finds neither. In demo mode it does nothing: its hour is
+    /// made up.
+    public func eraseHour() async {
+        await eraseSampler?()
     }
 
     /// System's feed for a main window being made, from this wiring's provider, history and per-process provider. The

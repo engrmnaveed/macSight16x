@@ -11,7 +11,8 @@ public extension MetricsStore {
     /// its last hour is not brought back, and the row of the minute in progress is made of the rest of that minute.
     ///
     /// But where the clock is set back within the hour after the erase, gaps and readings from before it can come back,
-    /// until the sampler's hour in memory is cleared at the erase too. Whoever calls this must do that (store.md §6).
+    /// until the sampler's hour in memory is cleared too. Whoever calls this must do that once it has answered
+    /// (`VitalsSampler.eraseHistory()`, store.md §6).
     ///
     /// It throws only when nothing was erased. Once the rows are deleted it runs to its end though the caller is
     /// cancelled, and answers when the files are done with. Reads go on while the file is rebuilt, and find no vitals.

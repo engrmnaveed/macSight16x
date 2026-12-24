@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightExplain
+@testable import SightPresentation
+import SightUI
+import SightVitals
+import Testing
+
+/// The sampler's hour erased while the app shows it (docs/engineering/architecture.md §6.4): the meter lets go of the
+/// network row's peak, System reads the hour and works its charts out again at once, a dropdown finds at its next build
+/// that what it kept is gone, and the wiring erases the live sampler's hour and nothing of demo mode's. The limit is a
+/// ceiling for a test that waits for an update that never comes.
+@Suite(.timeLimit(.minutes(5)))
+@MainActor
+struct HourErasedTests {
+    typealias Fix = Meter
+
+    // MARK: - The meter
+
+    /// 10 MB/s half an hour ago, and 90 KB/s now: two cells, as `MeterQuantizerTests` pins. With no hour behind it,
+    /// 90 KB/s fills the row.
+    @Test func `the network row's peak goes with the hour, and the picture stays until the next wakeup`() async {
+        let calm = await MeterFeedTests.calmFeed()
+        let provider = calm.provider
+        _ = await provider.eraseHistory()
+        for (seconds, rate) in [(-1800, 10_000_000.0), (0, 90000)] {
+            await provider.record(MeterSample.network(received: rate, sent: 0, at: Fix.at(seconds)))
+        }
+        _ = await calm.feed.begin()
+        #expect(calm.display.shown.last?.image.picture.rows[2] == 2)
+
+        await calm.feed.take(provider.eraseHistory())
+        #expect(calm.feed.picturesWorkedOut == 1)
+        #expect(calm.display.shown.count == 1)
+
+        calm.clock.set(Fix.at(1).addingTimeInterval(0.01))
+        for sample in [
+            MeterSample.cpu(0.23, at: Fix.at(1)),
+            MeterSample.memory(0.61, pressure: .normal, at: Fix.at(1)),
+            MeterSample.network(received: 90000, sent: 0, at: Fix.at(1)),
+        ] {
+            await calm.feed.take(provider.record(sample))
+        }
+        #expect(calm.feed.picturesWorkedOut == 2)
+        #expect(calm.display.shown.last?.image.picture == MeterPicture(cpu: 1, memory: 2, network: 4, agents: 0))
+    }
+
+    /// Subscribed after the hour was read, the meter would keep the peak of an hour erased in between.
+    @Test func `the meter subscribes before it reads the hour`() async {
+        let calm = await MeterFeedTests.calmFeed()
+        _ = await calm.feed.begin()
+        #expect(await calm.provider.pointReadsBeforeUpdates == [0])
+    }
+
+    /// Two of three reads are in, then the hour is erased: the third is not worked out with two that are gone.
+    @Test func `what is in of an open wakeup is erased with the hour`() {
+        let updates: [VitalsUpdate] = [
+            MeterWakeupsTests.sample(MeterSources.cpu, MeterWakeupsTests.at(1)),
+            MeterWakeupsTests.sample(MeterSources.memory, MeterWakeupsTests.at(1)),
+            .historyErased,
+            MeterWakeupsTests.sample(MeterSources.network, MeterWakeupsTests.at(2)),
+            MeterWakeupsTests.sample(MeterSources.cpu, MeterWakeupsTests.at(2)),
+            MeterWakeupsTests.sample(MeterSources.memory, MeterWakeupsTests.at(2)),
+        ]
+        #expect(MeterWakeupsTests.decisions(updates) == [false, false, false, false, false, true])
+    }
+
+    // MARK: - System
+
+    /// Every reading an overview's lines hold.
+    static func points(of overview: SystemOverview?) -> [VitalPoint] {
+        overview.map { SystemFeedClockTests.series(of: $0).flatMap(\.points) } ?? []
+    }
+
+    @Test func `a page of System drops the hour as soon as it is told, before anything new is read`() async {
+        let world = await SystemWorld.make()
+        await world.record(from: -3599)
+        await world.show()
+        #expect(world.overview?.cpu?.usage.history.points.isEmpty == false)
+        await world.feed.take(world.provider.eraseHistory())
+        await world.feed.settle()
+        #expect(world.overview != nil)
+        #expect(Self.points(of: world.overview).isEmpty)
+    }
+
+    /// The update lost, as by a subscriber that fell behind: the next wakeup finds that the sampler does not hold the
+    /// newest point kept, though it holds a newer one. That is so of every line of the CPU's page, which are all read
+    /// each second; one with nothing newer would tell it by itself.
+    @Test func `a page of System that was not told drops the hour at the next wakeup`() async throws {
+        let world = await SystemWorld.make()
+        await world.record(from: -3599)
+        await world.show(.cpu)
+        #expect(world.detail?.user.history.points.isEmpty == false)
+        _ = await world.provider.eraseHistory()
+        await world.wakeup(at: 1)
+        let user = try #require(world.detail?.user)
+        #expect(user.now.series.points.map(\.time) == [History.base.addingTimeInterval(1)])
+        #expect(user.history.points.map(\.time) == [History.base.addingTimeInterval(1)])
+    }
+
+    /// The store erased and then the hour, as the app does it, with the store's next answer held: the next wakeup draws
+    /// what was read since, and not what the store had answered before.
+    @Test func `a page of a day draws nothing that the store answered before the erase`() async {
+        let (world, store) = await SystemFeedStoreTests.world(range: .day)
+        await world.show()
+        #expect(SystemFeedStoreTests.usage(world)?.history.points.first?.reading == .known(0.4))
+        await store.erase()
+        await store.hold()
+        await world.feed.take(world.provider.eraseHistory())
+        await world.wakeup(at: 1, awaitingHistory: false)
+        let since = [History.base.addingTimeInterval(1)]
+        #expect(SystemFeedStoreTests.usage(world)?.history.points.map(\.time) == since)
+        await store.release()
+        await world.feed.settle()
+        #expect(SystemFeedStoreTests.usage(world)?.history.points.map(\.time) == since)
+    }
+
+    // MARK: - Glance
+
+    /// Glance takes no updates: it reads each second. New readings are in before the next build, so a read from the
+    /// newest point kept on gives something, but not that point.
+    @Test func `a dropdown drops the hour at its next build, with new readings in`() async throws {
+        let world = await DropdownFeedTests.world()
+        await world.feed.open()
+        await world.feed.show(.cpu)
+        #expect(DropdownFeedTests.cpu(world.feed)?.user.series.points.count == 61)
+        _ = await world.provider.eraseHistory()
+        await world.provider.record(DropdownFeedTests.samples(from: 1, to: 2))
+        world.clock.set(DropdownFeedTests.now.addingTimeInterval(2.5))
+        await world.feed.refresh()
+        let model = try #require(DropdownFeedTests.cpu(world.feed))
+        #expect(model.user.series.points.map(\.time) == [1, 2].map(DropdownFeedTests.now.addingTimeInterval))
+    }
+
+    @Test func `a dropdown drops the hour at its next build, with nothing new read`() async throws {
+        let world = await DropdownFeedTests.world()
+        await world.feed.open()
+        await world.feed.show(.cpu)
+        _ = await world.provider.eraseHistory()
+        await world.feed.refresh()
+        let model = try #require(DropdownFeedTests.cpu(world.feed))
+        #expect(model.user.series.points.isEmpty)
+    }
+
+    // MARK: - The wiring
+
+    @Test func `live, the wiring erases its sampler's hour`() async {
+        let wiring = VitalsWiringLiveTests.liveWiring(factory: CallCount(), store: CallCount())
+        var updates = await wiring.provider.updates().makeAsyncIterator()
+        await wiring.eraseHour()
+        #expect(await updates.next() == .historyErased)
+    }
+
+    @Test func `in demo mode there is no sampler to erase, and the made-up hour stays`() async {
+        let provider = ScriptedProvider()
+        await provider.record(MeterSample.cpu(0.23, at: Fix.start))
+        let demo = DemoVitalsInput(provider: provider, now: { Fix.start })
+        let wiring = VitalsWiring(demo: demo, storeSession: { _, _ in })
+        await wiring.eraseHour()
+        #expect(await provider.latest(of: MetricID(CPUMetric.usage)) != nil)
+    }
+}

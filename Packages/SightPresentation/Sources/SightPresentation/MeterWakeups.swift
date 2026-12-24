@@ -51,6 +51,10 @@ struct MeterWakeups: Sendable {
             }
             expected.insert(source)
             return false
+        case .historyErased:
+            // What is in of the open wakeup is erased. The next one has every source's read.
+            open = nil
+            return false
         default:
             return false
         }

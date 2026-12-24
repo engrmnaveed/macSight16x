@@ -9,8 +9,8 @@ import SightVitals
 actor FixtureHistory: VitalsHistoryProvider {
     typealias Content = @Sendable (MetricID, Date, HistoryResolution) -> HistoryBucket.Content
 
-    private let content: Content
-    private let recordedThrough: Date?
+    private var content: Content
+    private var recordedThrough: Date?
     private var failure: HistoryReadError?
     private var isHolding = false
     private var held: [CheckedContinuation<Void, Never>] = []
@@ -42,6 +42,12 @@ actor FixtureHistory: VitalsHistoryProvider {
         FixtureHistory(recordedThrough: through) { _, start, resolution in
             start.addingTimeInterval(resolution.interval) <= through ? History.summary(value) : History.unknown
         }
+    }
+
+    /// Forgets all it recorded, as a store that was erased.
+    func erase() {
+        content = { _, _, _ in .unknown(.notReported) }
+        recordedThrough = nil
     }
 
     /// Makes every later read fail.

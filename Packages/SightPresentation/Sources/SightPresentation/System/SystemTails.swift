@@ -10,10 +10,10 @@ import SightVitals
 ///
 /// Points are kept oldest first, from an hour before now. Reading what is new asks for the points at or after the
 /// newest one kept, and lets each new point replace those kept at or after its time, as the sampler's ring does
-/// (architecture §6.4). The whole hour is read again whenever the charts are worked out, and whenever the sampler's
-/// newest point of a line is older than the newest kept: the Mac's clock was set back, and the sampler dropped what it
-/// held from the time that repeats, which a read from the newest kept point cannot see. Gaps are few, and are read
-/// whole each time.
+/// (architecture §6.4). The whole hour is read again whenever the charts are worked out, and whenever the sampler no
+/// longer holds the newest point kept of a line: the Mac's clock was set back, and the sampler dropped what it held
+/// from the time that repeats, or its hour was erased. What else it dropped, a read from the newest kept point cannot
+/// see. Gaps are few, and are read whole each time.
 struct SystemTails: Sendable {
     /// How far back the sampler holds points, and so how far back a line's tail reaches.
     static let hour: TimeInterval = 3600
@@ -40,23 +40,29 @@ struct SystemTails: Sendable {
     }
 
     /// These tails with the points read since the newest of each line, the gaps read again, and what is older than
-    /// the hour dropped; or `nil` when the sampler's newest point of a line is older than the newest kept, so the hour
-    /// must be read again.
+    /// the hour dropped; or `nil` when the sampler no longer holds the newest point kept of a line, so the hour must be
+    /// read again.
     func updated(from provider: any VitalsProvider, now: Date) async -> SystemTails? {
         var next = self
         let since = now.addingTimeInterval(-Self.hour)
         for line in lines {
             let kept = points[line] ?? []
             let new = await provider.points(of: line.metric, since: kept.last?.time ?? since)
-            // Asked from the newest kept point on, the sampler gives at least that point while it holds it, so nothing
-            // at all means its newest point is older.
-            if !kept.isEmpty, new.isEmpty {
+            guard Self.continues(kept, with: new) else {
                 return nil
             }
             next.points[line] = Self.merged(kept, new, since: since)
         }
         next.gaps = await Self.gaps(of: lines, from: provider, since: since)
         return next
+    }
+
+    /// Whether what the sampler gave from the newest kept point on follows on from what is kept. Asked so, it gives
+    /// that point first while it holds it; anything else means that it dropped it, and perhaps what came before it
+    /// too.
+    static func continues(_ kept: [MetricPoint], with new: [MetricPoint]) -> Bool {
+        guard let newest = kept.last else { return true }
+        return new.first?.time == newest.time
     }
 
     /// Kept points with new ones laid over them: each new point replaces those kept at or after its time.

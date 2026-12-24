@@ -6,7 +6,8 @@ import Synchronization
 
 /// A clock the test moves by hand, so a sampler's schedule can be checked to the exact instant.
 ///
-/// Its dates start at a fixed day, so a test can name the date of any instant with `date(_:)`.
+/// Its dates start at a fixed day, so a test can name the date of any instant with `date(_:)`. A test can also set back
+/// the Mac's clock, which gives the dates, while this one goes on (`setBackDates(by:)`).
 final class ManualClock: VitalsClock {
     struct Instant: InstantProtocol {
         var offset: Duration
@@ -46,6 +47,8 @@ final class ManualClock: VitalsClock {
 
     private struct State {
         var now = Instant(offset: .zero)
+        /// How many seconds the Mac's clock has been set back.
+        var setBack: TimeInterval = 0
         var nextID = 0
         /// How many times anything has slept on this clock.
         var sleeps = 0
@@ -120,12 +123,17 @@ final class ManualClock: VitalsClock {
     }
 
     func date(at instant: Instant) -> Date {
-        Self.start.addingTimeInterval(Self.seconds(instant.offset))
+        Self.start.addingTimeInterval(Self.seconds(instant.offset) - state.withLock { $0.setBack })
     }
 
-    /// The date of the instant this many seconds after offset zero.
+    /// The date of the instant this many seconds after offset zero, while the Mac's clock has not been set back.
     func date(_ seconds: Double) -> Date {
         Self.start.addingTimeInterval(seconds)
+    }
+
+    /// Sets the Mac's clock back: every date from now on, of any instant, is this many seconds earlier.
+    func setBackDates(by seconds: TimeInterval) {
+        state.withLock { $0.setBack += seconds }
     }
 
     /// Moves the clock to this many seconds after offset zero and wakes every sleeper that is due.

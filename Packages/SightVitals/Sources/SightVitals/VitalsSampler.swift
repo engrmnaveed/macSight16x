@@ -9,12 +9,13 @@ import SightCore
 /// before, during or after a run; the refresh calls ask only while a run is in progress. How it schedules is in
 /// docs/engineering/architecture.md §6.3.
 ///
-/// The type is spread over six files. This one holds its state, the run loop and what a read's result does.
+/// The type is spread over seven files. This one holds its state, the run loop and what a read's result does.
 /// `VitalsSampler+Asking.swift` asks the sources what they can tell, `VitalsSampler+Facts.swift` reads and keeps
 /// their facts, `VitalsSampler+Resting.swift` leaves alone those used only while watched,
-/// `VitalsSampler+Running.swift` keeps runs one at a time and tells the time, and `VitalsSampler+Reading.swift` is the
-/// read side of `VitalsProvider`. Swift has no access level for "this type's own files", so what those files share is
-/// internal rather than private. Nothing outside the six files touches it.
+/// `VitalsSampler+Running.swift` keeps runs one at a time and tells the time, `VitalsSampler+Reading.swift` is the
+/// read side of `VitalsProvider`, and `VitalsSampler+Erasing.swift` forgets what was recorded. Swift has no access
+/// level for "this type's own files", so what those files share is internal rather than private. Nothing outside the
+/// seven files touches it.
 public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// How many updates a subscriber can fall behind before it loses the oldest of them.
     public static var updateBufferLimit: Int {
@@ -51,6 +52,9 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     var sourceCapabilities: [MetricSourceID: SourceCapabilities] = [:]
     var history = MetricHistory()
     var latestSamples: [MetricSourceID: MetricSample] = [:]
+    /// How often what was recorded has been erased, by which a read from before is told apart, and when it last was.
+    var eraseCount = 0
+    var erasedAt: SamplerClock.Instant?
     var subscribers: [Int: AsyncStream<VitalsUpdate>.Continuation] = [:]
     var nextSubscriber = 0
 
@@ -228,11 +232,18 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
             sincePrevious: continuity?.sincePrevious,
             isContinuous: continuity?.isContinuous ?? false
         )
-        let letGos = letGoCount[id]
+        let start = ReadStart(time: context.time, letGos: letGoCount[id], erases: eraseCount)
         group.addTask {
             let result = await Self.read(source, context)
-            await self.finish(id, slot: slots, after: letGos, startedAt: context.time, with: result)
+            await self.finish(id, slot: slots, startedAt: start, with: result)
         }
+    }
+
+    /// When a read began, and how often its source had been told to let go, and what was recorded been erased, by then.
+    private struct ReadStart {
+        let time: Date
+        let letGos: Int?
+        let erases: Int
     }
 
     private static func read(
@@ -250,12 +261,10 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// run started: its slot, or for an extra read the rest of the slot it fell in. So a gap is never of zero
     /// length, and it ends where the next read was due when it was recorded. A read that comes sooner, one a source
     /// asked for or one after a change of rate, ends the gap there; the gap already published is not rewritten.
-    /// `letGos` is how often the source had been told to let go when the read began.
     private func finish(
         _ id: MetricSourceID,
         slot: Range<Int64>,
-        after letGos: Int?,
-        startedAt time: Date,
+        startedAt start: ReadStart,
         with result: Result<MetricReadings, SampleFailure>
     ) {
         let now = elapsed()
@@ -266,10 +275,13 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
                 // Only a sample that is kept shows the source is well. One that came back after the source became
                 // unavailable changes nothing: the source is still asked again at the minute.
                 capabilityAsks.setStruggling(id, false)
-                let sample = MetricSample(source: id, time: time, readings: allowed)
-                history.record(sample)
-                latestSamples[id] = sample
-                publish(.sampled(sample))
+                // A read from before an erase is of what was erased.
+                if start.erases == eraseCount {
+                    let sample = MetricSample(source: id, time: start.time, readings: allowed)
+                    history.record(sample)
+                    latestSamples[id] = sample
+                    publish(.sampled(sample))
+                }
             }
         case .failure(.readFailed):
             schedule.finishedReading(id, succeeded: false, at: now)
@@ -280,7 +292,7 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
             recordGap(of: id, from: slot.lowerBound, until: slot.upperBound, reason: .sourceFailed)
             // Said by a read from before the source was told to let go, this is void, as an answer from before is: the
             // source is asked anew, or has been by now.
-            if letGoCount[id] == letGos {
+            if letGoCount[id] == start.letGos {
                 apply(.unavailable(reason), to: id, ask: nextAsk(), at: elapsed())
             }
         }
@@ -329,8 +341,7 @@ public actor VitalsSampler<SamplerClock: VitalsClock>: VitalsProvider {
     /// Records the gap that slots without a reading stand for: from the start of the first to the start of the slot
     /// after the last, both in seconds since the run started.
     private func recordGap(of id: MetricSourceID, from: Int64, until: Int64, reason: GapReason) {
-        guard let fromDate = date(ofSlot: from), let toDate = date(ofSlot: until),
-              let gap = ObservationGap(from: fromDate, to: toDate, reason: reason) else { return }
+        guard let gap = gap(from: from, until: until, reason: reason) else { return }
         record(gap, of: id)
     }
 

@@ -48,6 +48,11 @@ public struct MeterQuantizer: Sendable {
         }
     }
 
+    /// Forgets the network peak: the row is measured by what comes from now on.
+    public mutating func forgetNetworkHour() {
+        peak = NetworkPeak()
+    }
+
     /// The picture for a set of readings. Call it once per sampler wakeup, with every row's newest reading.
     public mutating func picture(for readings: MeterReadings) -> MeterPicture {
         let cpuLevel = Self.level(

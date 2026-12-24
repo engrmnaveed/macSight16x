@@ -45,7 +45,8 @@ final class SystemChartKeeper {
         answer != nil
     }
 
-    /// Lets go of the charts and of any read under way: the page was hidden, left or closed.
+    /// Lets go of the charts and of any read under way: the page was hidden, left or closed, or what they were worked
+    /// out from was erased.
     func reset() {
         epoch += 1
         reader.cancel()
