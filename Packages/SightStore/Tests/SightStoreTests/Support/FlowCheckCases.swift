@@ -21,8 +21,8 @@ struct CheckCase: Sendable, CustomTestStringConvertible {
     }
 }
 
-/// One case per CHECK of `flows-1`, at least: each breaks the named CHECK and no CHECK declared before it, so SQLite,
-/// which reports the first CHECK a row breaks in the order they are declared, names it.
+/// One case per CHECK of the flow tables, at least: each breaks the named CHECK and no CHECK declared before it, so
+/// SQLite, which reports the first CHECK a row breaks in the order they are declared, names it.
 enum FlowCheckCases {
     static let start = FlowRows.start
 
@@ -40,8 +40,10 @@ enum FlowCheckCases {
     }
 
     static var all: [CheckCase] {
-        [run, actor, session, process, destination, flow, flowFacts, farEnd, gap, coverage, rollUps, progress]
-            .flatMap(\.self)
+        [
+            run, actor, session, rootProgram, process, destination, flow, flowFacts, farEnd, gap, coverage, rollUps,
+            progress,
+        ].flatMap(\.self)
     }
 
     static let run: [CheckCase] = [

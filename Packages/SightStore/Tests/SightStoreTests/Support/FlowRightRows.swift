@@ -82,6 +82,17 @@ enum FlowRightRows {
         right("session", "no host", ["host_name": nil, "host_none": 1]),
         right("session", "a host name not kept", ["host_name": nil, "host_unknown": 3]),
         right("session", "ended", ["end_last_seen": start + 50, "end_found_gone": start + 55, "end_exact": 0]),
+        right("session", "a program with no team", ["root_team_id": nil]),
+        right("session", "a program's text cut", [
+            "root_path_truncated": 1, "root_signing_id_truncated": 1, "root_team_id_truncated": 1,
+        ]),
+        right("session", "a program's path not covered", ["root_path": nil, "root_path_unknown": 1]),
+        right("session", "a program's path not reported", ["root_path": nil, "root_path_unknown": 2]),
+        right("session", "a program's path let go of", ["root_path": nil, "root_path_unknown": 3]),
+        right("session", "a program's signature not covered", FlowCheckCases.rootSigning(["root_signing_unknown": 1])),
+        right("session", "a program's signature not reported", FlowCheckCases.rootSigning([
+            "root_signing_unknown": 2,
+        ])),
         right("process", "every fact known"),
         right("process", "no team", ["team_id": nil]),
         right("process", "cut text", ["path_truncated": 1, "name_truncated": 1, "signing_id_truncated": 1]),

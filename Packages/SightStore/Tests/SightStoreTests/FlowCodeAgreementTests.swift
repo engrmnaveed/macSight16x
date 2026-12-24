@@ -28,7 +28,7 @@ struct FlowCodeAgreementTests {
         (["flow_run.scope"], codes(ProcessScope.allCases)),
         (["session.rule"], codes(MatchRule.allCases)),
         (["session.kind"], codes(SessionKind.allCases)),
-        (["process.validity"], codes(SignatureValidity.allCases)),
+        (["process.validity", "session.root_validity"], codes(SignatureValidity.allCases)),
         (["process.account"], codes(FlowAccount.allCases)),
         (["flow.strength"], codes(AttributionStrength.allCases)),
         (["flow.direction"], codes(Direction.allCases)),

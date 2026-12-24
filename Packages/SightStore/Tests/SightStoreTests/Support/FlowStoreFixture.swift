@@ -107,9 +107,13 @@ struct FlowStoreFixture: Sendable {
     /// batch is written. The store tells its caller only that a batch was refused, so this asks the writer itself, told
     /// which actors are browsers.
     func refusal(of batch: FlowBatch, browsers: Set<ActorKey> = []) async throws -> String? {
+        try await refusal(of: batch, by: Made.list(browsers))
+    }
+
+    func refusal(of batch: FlowBatch, by browsers: BrowserList) async throws -> String? {
         do {
             try await flows.pool.write { connection in
-                var writer = try FlowWriter(connection, memory: FlowMemory(browsers: Made.list(browsers)))
+                var writer = try FlowWriter(connection, memory: FlowMemory(browsers: browsers))
                 try writer.write(batch)
             }
             return nil

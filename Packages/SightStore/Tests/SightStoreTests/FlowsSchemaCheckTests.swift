@@ -5,7 +5,8 @@ import GRDB
 @testable import SightStore
 import Testing
 
-/// The CHECKs of migration `flows-1`: the database itself refuses what must never be stored (store.md §15).
+/// The CHECKs of migrations `flows-1` and `flows-2`: the database itself refuses what must never be stored
+/// (store.md §15).
 struct FlowsSchemaCheckTests {
     @Test func `the migration makes the one destination not kept, with id 1, and the graph is accepted`() async throws {
         let empty = try await FlowsDatabase.make(withGraph: false)
@@ -128,7 +129,7 @@ struct FlowsSchemaCheckTests {
                     refused += 1
                 }
             }
-            #expect(refused == 89, "the columns of the flow tables declared NOT NULL")
+            #expect(refused == 92, "the columns of the flow tables declared NOT NULL")
         }
     }
 }

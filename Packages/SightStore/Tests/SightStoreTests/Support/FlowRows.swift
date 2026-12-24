@@ -74,6 +74,15 @@ enum FlowRows {
         "first_seen": start, "first_seen_is_start": 1, "end_last_seen": nil, "end_found_gone": nil, "end_exact": nil,
     ])
 
+    /// What `flows-2` adds to a session: the program it was recognized by. The graph's session has none of it, as one
+    /// from before.
+    static let rootProgram = columns([
+        "root_path": "/usr/local/bin/example-agent", "root_path_truncated": 0, "root_path_unknown": nil,
+        "root_signing_id": "com.example.agent", "root_signing_id_truncated": 0,
+        "root_team_id": "EXAMPLETEAM", "root_team_id_truncated": 0,
+        "root_platform": 0, "root_ad_hoc": 0, "root_validity": 0, "root_signing_unknown": nil,
+    ])
+
     static let process = columns([
         "id": 1, "pid": 4242, "start": 1_796_342_000_000_000,
         "path": "/usr/local/bin/example-agent", "path_truncated": 0, "path_unknown": nil,
@@ -152,7 +161,8 @@ enum FlowRows {
         "actor": app.merging(columns([
             "id": 10, "uuid": uuid(0xAA), "key": Data("/Applications/Other.app".utf8), "name": "Other",
         ])) { $1 },
-        "session": session.merging(columns(["id": 10, "uuid": uuid(0x5A), "root_pid": 5000, "outer": 1])) { $1 },
+        "session": session.merging(rootProgram) { $1 }
+            .merging(columns(["id": 10, "uuid": uuid(0x5A), "root_pid": 5000, "outer": 1])) { $1 },
         "process": process.merging(columns(["id": 10, "pid": 5000])) { $1 },
         "destination": address.merging(columns(["id": 10, "key": Data([0x01, 198, 51, 100, 9])])) { $1 },
         "contact": contact.merging(columns(["actor": 1])) { $1 },

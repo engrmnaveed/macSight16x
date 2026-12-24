@@ -48,11 +48,12 @@ struct MigrationTests {
             "INSERT INTO program_answer VALUES ('EXAMPLETM1', 'com.example.helper', 1, 1796342400.5, '1')",
             "INSERT INTO program_answer VALUES ('EXAMPLETM2', 'com.example.helper', 0, 1796342401, '2027.1')",
         ]),
+        "flows-2": SampleRows(rows: [TableRow(table: "session", columns: FlowRows.fresh("session"))]),
     ]
 
     /// The rows each migration makes itself: `metrics-1` its progress row; `flows-1` its progress row and the one
-    /// destination not kept, id 1; `answers-1` none.
-    static let rowsMade = ["metrics-1": 1, "flows-1": 2, "answers-1": 0]
+    /// destination not kept, id 1; the others none.
+    static let rowsMade = ["metrics-1": 1, "flows-1": 2, "answers-1": 0, "flows-2": 0]
 
     static func pool(_ folder: TemporaryFolder) throws -> DatabasePool {
         try DatabasePool(path: folder.file("Sight.sqlite").path(percentEncoded: false))
@@ -105,8 +106,8 @@ struct MigrationTests {
         #expect(state.secureDelete == 1, "what is deleted is overwritten")
     }
 
-    @Test func `the migrations are metrics-1, then flows-1, then answers-1`() {
-        #expect(StoreMigrations.identifiers == ["metrics-1", "flows-1", "answers-1"])
+    @Test func `the migrations are metrics-1, then flows-1, then answers-1, then flows-2`() {
+        #expect(StoreMigrations.identifiers == ["metrics-1", "flows-1", "answers-1", "flows-2"])
         #expect(StoreMigrations.migrator().migrations == StoreMigrations.identifiers)
     }
 
@@ -163,11 +164,29 @@ struct MigrationTests {
         #expect(total(before) == inserted + made)
         #expect(total(after) == inserted + Self.rowsMade.values.reduce(0, +))
         for (table, rows) in before {
-            #expect(after[table] == rows, "\(table)")
+            // A later migration may add columns, at a row's end.
+            let kept = zip(after[table] ?? [], rows).map { Array($0.prefix($1.count)) }
+            #expect(kept == rows, "\(table)")
         }
         #expect(state.applied == Set(StoreMigrations.identifiers))
         #expect(state.integrity == ["ok"])
         #expect(state.foreignKeyProblems == 0)
+    }
+
+    /// Nothing is stood in for what no one wrote down: the session's program was never known.
+    @Test func `a session from before flows-2 says that nothing was reported of its program`() async throws {
+        let folder = try TemporaryFolder()
+        let pool = try Self.pool(folder)
+        try StoreMigrations.migrator().migrate(pool, upTo: "answers-1")
+        try await pool.write { try FlowRows.insertGraph(in: $0) }
+        try pool.close()
+
+        let database = try await SightDatabase.open(at: folder.file("Sight.sqlite"))
+        defer { database.close() }
+        let store = FlowStore(database: database)
+        let sessions = try await store.sessions(during: .distantPast ..< .distantFuture, limit: 10).sessions
+        #expect(sessions.map(\.session.rootProgram) == sessions.map { .notKnown($0.session.root) })
+        #expect(sessions.count == 1)
     }
 
     /// A migration that adds a table must not be stopped by an old row elsewhere: the whole history would stay shut for

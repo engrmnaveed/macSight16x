@@ -39,14 +39,18 @@ extension FlowWriter {
     // MARK: - The first record
 
     /// Writes a connection's row. Whether it is a first contact is worked out here, before the row's own destination
-    /// and contact are written.
-    mutating func open(_ opening: FlowOpening) throws {
+    /// and contact are written. The row of its session is written and taught before that row is asked whether where the
+    /// connection goes may be kept.
+    mutating func open(_ given: FlowOpening) throws {
+        let attribution = given.attribution
+        try check(given.facts, run: given.run)
+        try refuseFarEnd(of: attribution, isKept: !given.facts.isFarEndNotKept)
+        let actor = try actorRow(
+            attribution.actor, firstSeen: given.facts.firstSeen, lastSeen: given.facts.lastSeen
+        )
+        let session = try sessionRow(of: attribution, firstSeen: given.facts.firstSeen)
+        let opening = try allowed(given, session: session)
         let facts = opening.facts
-        let attribution = opening.attribution
-        try check(facts, run: opening.run)
-        try refuseFarEnd(of: attribution.actor, isKept: !facts.isFarEndNotKept)
-        let actor = try actorRow(attribution.actor, firstSeen: facts.firstSeen, lastSeen: facts.lastSeen)
-        let session = try sessionRow(of: attribution, firstSeen: facts.firstSeen)
         let process = try attribution.process.map {
             try processRow($0, actor: actor, session: session, firstSeen: facts.firstSeen)
         }
@@ -65,11 +69,13 @@ extension FlowWriter {
         }
     }
 
-    /// Refuses to keep a far end of an app or a program the store was told is a browser. An agent's session never is
-    /// one: its key is the agent's.
-    private func refuseFarEnd(of actor: FlowActor, isKept: Bool) throws {
+    /// Refuses to keep a far end of an app or a program the store was told is a browser. An agent never is one by its
+    /// key, which is the agent's: whether its session is one's is asked of the session's row
+    /// (`rowLetsKeepFarEnd(of:session:)`).
+    private func refuseFarEnd(of attribution: FlowAttribution, isKept: Bool) throws {
         try memory.checkBrowsersNamed()
-        guard !isKept || memory.browsers?.holds(actor.key) != true else { throw FlowRefusal.browserFarEnd }
+        guard isKept else { return }
+        guard memory.browsers?.holds(attribution.actor.key) != true else { throw FlowRefusal.browserFarEnd }
     }
 
     /// Refuses a record outside its run's coverage, or one that places its own end inside a gap.
@@ -159,7 +165,7 @@ extension FlowWriter {
     /// Writes the one revision of a provisional answer. What its place says is then what it would have said had the
     /// connection been written with the final answer: its contact and its first contact are those of the actor the
     /// revision names, and the actor first named keeps only what its own connections show. A revision that does not
-    /// keep the far end clears it here, in the same transaction.
+    /// keep the far end, or names a session whose row does not let it be kept, clears it here, in the same transaction.
     mutating func revise(_ revision: FlowRevision) throws {
         let attribution = revision.attribution
         let stored = try attribution.process.flatMap {
@@ -167,12 +173,16 @@ extension FlowWriter {
         }
         let row = try row(revisedBy: revision, process: stored)
         guard row.joinFlags.contains(.provisional) else { throw FlowRefusal.notProvisional }
-        try refuseFarEnd(of: attribution.actor, isKept: revision.keepsFarEnd)
+        try refuseFarEnd(of: attribution, isKept: revision.keepsFarEnd)
         guard (attribution.process == nil) == (row.process == nil), stored == row.process else {
             throw FlowRefusal.otherProcess
         }
         let actor = try actorRow(attribution.actor, firstSeen: row.firstSeen, lastSeen: row.lastSeen)
         let session = try sessionRow(of: attribution, firstSeen: row.firstSeen)
+        let keepsFarEnd = try revision.keepsFarEnd && rowLetsKeepFarEnd(of: attribution, session: session)
+        if revision.keepsFarEnd, !keepsFarEnd, row.destination != Self.notKeptDestination {
+            memory.farEndsLeftOut += 1
+        }
         let links: FlowColumns = ["id": row.id, "actor": actor, "session": session, "rev": takeRevision()]
         try connection.cachedStatement(sql: StoreSQL.flowRevise)
             .execute(arguments: (attribution.columns + links).arguments)
@@ -181,7 +191,7 @@ extension FlowWriter {
             try connection.cachedStatement(sql: StoreSQL.processReattribute)
                 .execute(arguments: ["id": id, "actor": actor, "session": session])
         }
-        if !revision.keepsFarEnd {
+        if !keepsFarEnd {
             try forgetFarEnd(of: row)
         } else if let destination = row.keptDestination, actor != row.actor {
             try move(row, to: actor, at: place(destination))

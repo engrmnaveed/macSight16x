@@ -72,6 +72,7 @@ struct FlowStoreSessionTests {
         try await write(MadeSession(outer: root, firstSeen: 7), to: fixture)
         let found = try await stored(fixture)
         let made = try #require(found.first { $0.session.root == root })
+        #expect(made.session.rootProgram == .notKnown(root))
         #expect(made.session.project == .unknown(.notReported))
         #expect(made.session.hostName == .unknown(.notReported))
         #expect(!made.session.isChainComplete)
@@ -90,6 +91,7 @@ struct FlowStoreSessionTests {
         let id = try #require(try await fixture.record(flow).sessionID)
         let made = try #require(try await fixture.store.session(id)).session
         #expect(made.root == Made.root())
+        #expect(made.rootProgram == Made.program())
         #expect(made.isChainComplete)
         #expect(made.project == .unknown(.notReported))
         #expect(made.hostName == .unknown(.notReported))
@@ -102,7 +104,7 @@ struct FlowStoreSessionTests {
 
         try await fixture.write(MadeFlow(2, Made.agent(process: Made.process(4242))).opened(fixture.looks))
         #expect(try await fixture.records().map(\.sessionID) == [id, id])
-        #expect(try await fixture.store.session(id)?.session == facts.session(), "a connection teaches it nothing")
+        #expect(try await fixture.store.session(id)?.session == facts.session(), "it had all a connection can tell")
     }
 
     @Test func `a project or a host once known stays, and one the store cleared stays cleared`() async throws {

@@ -34,7 +34,7 @@ extension FlowWriter {
     // MARK: - Sessions
 
     /// Writes the sessions of a batch. One that another of the batch was started inside is written before it.
-    func store(_ sessions: [FlowSession]) throws {
+    mutating func store(_ sessions: [FlowSession]) throws {
         var given = Dictionary(sessions.map { ($0.root, $0) }, uniquingKeysWith: { first, _ in first })
         for session in sessions {
             _ = try sessionRow(session, given: &given)
@@ -43,7 +43,10 @@ extension FlowWriter {
 
     /// The row of a session with its latest facts taken in. `given` holds the batch's sessions not yet written, so that
     /// an outer session is written with its own facts; one the store never heard of is made with none.
-    private func sessionRow(_ session: FlowSession, given: inout [SessionRoot: FlowSession]) throws -> Int64 {
+    private mutating func sessionRow(
+        _ session: FlowSession,
+        given: inout [SessionRoot: FlowSession]
+    ) throws -> Int64 {
         given[session.root] = nil
         let outer = try session.outer.map { root in
             if let id = try sessionRow(of: root) {
@@ -69,10 +72,12 @@ extension FlowWriter {
     }
 
     /// The row of the session a connection names, made from the connection when the session's own facts have not come:
-    /// its project and its host are then not reported.
-    func sessionRow(of attribution: FlowAttribution, firstSeen: Date) throws -> Int64? {
+    /// its project and its host are then not reported. The one thing a connection teaches a row that is there is the
+    /// program the session was recognized by.
+    mutating func sessionRow(of attribution: FlowAttribution, firstSeen: Date) throws -> Int64? {
         guard let program = attribution.rootProgram else { return nil }
         if let id = try sessionRow(of: program.session) {
+            try teach(program, session: id)
             return id
         }
         let session = try FlowSession.made(
@@ -92,18 +97,23 @@ extension FlowWriter {
         try actorRow(session.actor, firstSeen: session.firstSeen, lastSeen: session.end?.lastSeen ?? session.firstSeen)
     }
 
-    private func insert(_ session: FlowSession, outer: Int64?) throws -> Int64 {
+    private mutating func insert(_ session: FlowSession, outer: Int64?) throws -> Int64 {
         let links: FlowColumns = try [
             "uuid": SessionID().rawValue, "actor": actorRow(session), "outer": outer,
             "project_unknown": session.project.unknownCode?.code, "host_unknown": session.hostName.unknownCode?.code,
         ]
-        let columns = session.root.columns + session.projectColumns + session.hostColumns + session.lifeColumns + links
+        let columns = session.root.columns + session.rootProgram.columns + session.projectColumns + session.hostColumns
+            + session.lifeColumns + links
         try connection.cachedStatement(sql: StoreSQL.sessionInsert).execute(arguments: columns.arguments)
-        return connection.lastInsertedRowID
+        let id = connection.lastInsertedRowID
+        roots[id] = StoredRoot(session.rootProgram, by: memory.browsers)
+        return id
     }
 
-    /// Takes in a project and a host where the row had none that a provider gave.
-    private func learn(_ session: FlowSession, id: Int64) throws {
+    /// Takes in what is known of the session's program, and a project and a host where the row had none that a provider
+    /// gave.
+    private mutating func learn(_ session: FlowSession, id: Int64) throws {
+        try teach(session.rootProgram, session: id)
         if session.project.unknownCode == nil {
             try connection.cachedStatement(sql: StoreSQL.sessionProjectLearn)
                 .execute(arguments: (session.projectColumns + ["id": id]).arguments)

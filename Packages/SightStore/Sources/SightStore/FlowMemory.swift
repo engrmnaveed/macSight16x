@@ -12,6 +12,10 @@ struct FlowMemory {
     /// How old the contact history is.
     var history = ContactHistory()
 
+    /// How many connections were stored without where they went, or had it cleared, because the row of their session
+    /// does not cover the program their answer named (`FlowStore.farEndsLeftOut`).
+    var farEndsLeftOut = 0
+
     /// Refuses any write before the browsers are known.
     func checkBrowsersNamed() throws(FlowRefusal) {
         guard browsers != nil else { throw .browsersNotNamed }
@@ -20,5 +24,6 @@ struct FlowMemory {
     /// Takes in what a batch that is about to be committed leaves.
     mutating func take(_ writer: FlowWriter) {
         history = writer.memory.history
+        farEndsLeftOut = writer.memory.farEndsLeftOut
     }
 }

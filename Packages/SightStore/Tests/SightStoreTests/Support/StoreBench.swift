@@ -2,6 +2,7 @@
 
 import Foundation
 import SightActorsCore
+@testable import SightActorsSessions
 import SightCore
 @testable import SightFlows
 import SightNet
@@ -19,6 +20,8 @@ struct StoreBench {
     let store: FlowStore
     var core: FlowCore
     var programs: [ProcessKey: PipelineProgram]
+    /// The session seam to ask in place of the made-up processes, where a test has a real one.
+    var seam: SessionSeam<ToldRecognizer>?
     /// The pipeline's clock. Its seconds as a number are for the made-up times only: a wait compared as one may never
     /// come due.
     private var elapsed: Duration
@@ -108,7 +111,8 @@ struct StoreBench {
     mutating func tick() async {
         core.settle(at: moment)
         while let process = core.takeAsk(at: moment) {
-            core.take(programs[process]?.answer(at: now) ?? .notYet, of: process, at: moment)
+            let answer = seam.map { FlowAnswer(of: process, from: $0) } ?? programs[process]?.answer(at: now)
+            core.take(answer ?? .notYet, of: process, at: moment)
         }
         if core.isPollDue {
             let due = core.takePoll()
