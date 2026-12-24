@@ -10,6 +10,9 @@ public extension MetricsStore {
     /// database file keeps nothing that was deleted. The next pull takes only minutes that close after now: the
     /// sampler's last hour is not brought back.
     ///
+    /// It throws only when nothing was erased. Once the rows are deleted it runs to its end though the caller is
+    /// cancelled, and answers when the files are done with. Reads go on while the file is rebuilt, and find no vitals.
+    ///
     /// The drive may still hold old blocks until it reuses them; on an SSD nothing a program does can promise they are
     /// gone. The disk's own encryption (FileVault) is what protects them.
     @discardableResult
@@ -20,15 +23,13 @@ public extension MetricsStore {
         next.clock = step.state
         next.pulledThrough = minuteStart(Date(timeIntervalSince1970: step.storeTime))
         let saved = next
-        let emptied: Bool
         do {
-            try await database.pool.write { connection in
+            try await database.pool.write { [database] connection in
                 try connection.execute(sql: StoreSQL.eraseVitals)
                 try saved.save(connection)
+                try SightDatabase.oweCompaction(connection, for: .cleared)
+                database.debt.withLock { $0.owe(.cleared) }
             }
-            // Reads go on meanwhile, and find no vitals: they are gone since the transaction above.
-            try await database.pool.writeWithoutTransaction { try $0.execute(sql: StoreSQL.vacuum) }
-            emptied = try await database.pool.alone(SightDatabase.truncateWAL)
         } catch {
             Self.log.error("Erasing vitals history failed (code \(SightDatabase.resultCode(error), privacy: .public))")
             throw .writeFailed
@@ -37,6 +38,14 @@ public extension MetricsStore {
         memory = IntakeMemory()
         previousReading = nil
         seriesIDs = [:]
-        return emptied ? .erased : .oldPagesMayRemain
+        // Only this takes them out of the files, so it is no part of the caller's task.
+        switch await Task(operation: { [database] in await database.compact(by: SightDatabase.rebuild) }).value {
+        case .done: return .erased
+        // One that something else had asked for came first, and took these out too.
+        case .notOwed: return .erased
+        // These are out. What is still owed is for something that was cleared since.
+        case .owed: return .erased
+        case .failed: return .oldPagesMayRemain
+        }
     }
 }
