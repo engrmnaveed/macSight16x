@@ -29,7 +29,7 @@
 | Quarter hours | `metric_15m` | 15 minutes | 31 days | 7 d (672), 30 d (2,880) |
 | Hours | `metric_1h` | 1 hour | 365 days | anything older than a month |
 
-These are the defaults of `StoreRetention`, a configuration value. Each value is cut to its bounds, so every chart range keeps working: the minute tier from 25 hours to 7 days, the fifteen-minute tier from 8 to 366 days, the hourly tier from the fifteen-minute tier's value to five years. Gaps are kept as long as the hourly tier.
+These are the defaults of `StoreRetention`, a configuration value, which takes them from `KeptRecord` in `SightCore`: the one list of how long each thing is kept (§15.11). Each value is cut to its bounds, so every chart range keeps working: the minute tier from 25 hours to 7 days, the fifteen-minute tier from 8 to 366 days, the hourly tier from the fifteen-minute tier's value to five years. Gaps are kept as long as the hourly tier.
 
 Retention never deletes a minute whose day has not been downsampled yet. It measures age by store time, which a wrong wall clock does not move (§7), and one run moves its cut at most two days.
 
@@ -915,6 +915,8 @@ Coverage takes 13.3 MB a year for each source that is always looking. A day of t
 | A process, a destination | On the first day on which nothing names it: a process goes with its last connection. Destination 1 never goes |
 | A session, a run | A year after its end, once nothing names it, in the next weekly pass (below). The hours that name a session are kept as long. A session inside which another ran goes a week after that one, and so on for each level |
 | An actor | In the first weekly pass after nothing names it. None is made before something is a year old |
+
+*Where the times are written.* In one place, `KeptRecord` in `SightCore`, with those of the vitals (§2) and the ten minutes that a browser's places are held in memory (§15.9). `FlowRetention` deletes by them, and the words that Settings will show a person are made from them ([views.md](views.md) §20.2), so the two cannot differ. Each number stands written out in a test of `SightCore`, and the store's `KeptTimesTests` holds that each thing deleted takes the right one.
 
 *Why a session's program goes a day later than the rest of what a session says of a person's folders.* By where the program is, a session is found whose app joins the list of browsers (§15.9), and what it stored is then to be cleared. The last that can say where a session connected is a minute, which is kept for 31 days. So the path goes with that, in the day's work right after the minutes. A process can go on after its session ended, and a connection after both: then the path waits for the last of them. What stays after it are the hours, which never name a place.
 

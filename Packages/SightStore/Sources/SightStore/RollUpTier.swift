@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightCore
 
 /// The two tiers of roll-ups: `flow_minute` and `flow_hour`.
 enum RollUpTier: CaseIterable {
@@ -13,7 +14,7 @@ enum RollUpTier: CaseIterable {
 
     /// How long its rows are kept: 31 days, and a year.
     var kept: Int64 {
-        (self == .minute ? 31 : 365) * 86400
+        (self == .minute ? KeptRecord.connectionMinutes : .connectionHours).time.components.seconds
     }
 
     /// Times further from 1970 than this are in no minute and no hour. No clock gives one, and up to it a `Double`
