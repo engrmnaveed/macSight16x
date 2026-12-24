@@ -23,6 +23,11 @@
 //   `import SwiftUI` gives AppKit's types too, which this check cannot see: in SightUI's tests `ImageSourceTests`
 //   refuses their names in a file that does not say `import AppKit`.
 // The network filter's folder gets its own rule once it exists, and it may import no third-party module.
+// The app may import every Sight module but SightFlows, the flow pipeline's, and that one not yet: nothing live may
+// store where a connection went before docs/decisions.md #164 (c) is met (`ImportRules.notYetInTheApp`). The rule is
+// proved on a fixture of its own (`AppImportCheck`, Scripts/fixtures/app-imports-violations.swift). It keeps a pipeline
+// from being started by an oversight, and no more: values of SightFlows still reach the app through SightStore, and
+// code can use them without naming their module.
 // Demo mode reads nothing of the Mac, its settings or its clock (architecture §15.1): SightDemo's own code, with its
 // comments taken out, imports no system module but Foundation and Synchronization, and not SightSampling; names no type
 // that SightVitals declares as a source or a sampler; and uses nothing `import Foundation` brings in that reads the Mac
@@ -229,9 +234,22 @@ enum ImportRules {
     /// GRDB stays inside SightStore, and root code is our code only (hard rule 9).
     static let folderRules: [(path: String, allowed: ImportCheck.Allowed)] = [
         ("Extensions/NetworkFilter", .init(sight: filterImports, interface: [], outside: [])),
-        ("App", .init(sight: Set(sightImports.keys), interface: appFrameworks, outside: [])),
+        ("App", .init(
+            sight: Set(sightImports.keys).subtracting(notYetInTheApp.keys),
+            interface: appFrameworks,
+            outside: [],
+            notYet: notYetInTheApp
+        )),
         ("Helper", .init(sight: Set(sightImports.keys), interface: appFrameworks, outside: [])),
     ]
+
+    /// The Sight modules the app may not import yet, each with what has to come first. Without SightFlows it cannot
+    /// name the flow pipeline, so it cannot start one by an oversight. Whoever wires the pipeline into the app takes
+    /// the line out in the same pull request, and shows there that what the decision asks for is so.
+    static let notYetInTheApp: [String: String] = [
+        "SightFlows": "nothing live may store where a connection went before docs/decisions.md #164 (c) is met",
+    ]
+
     /// The Sight modules the network filter may link (architecture §3).
     static let filterImports: Set<String> = ["SightCore", "SightIPC", "SightActorsCore", "SightNet", "SightPolicy"]
 }
@@ -426,6 +444,8 @@ enum ImportCheck {
         let sight: Set<String>
         let interface: Set<String>
         let outside: Set<String>
+        /// Of the Sight modules that are not allowed, those that will be, each with what has to come first.
+        var notYet: [String: String] = [:]
     }
 
     static func checkImports(in file: URL, root: URL, owner: String, allowed: Allowed) -> [Violation] {
@@ -455,7 +475,8 @@ enum ImportCheck {
             {
                 violations.append(Violation(location: location, message: "\(owner) may not import \(imported)"))
             } else if imported.hasPrefix("Sight"), !allowed.sight.contains(imported) {
-                let reason = knownModules.contains(imported) ? "" : " (not a module under Packages/)"
+                let known = allowed.notYet[imported].map { " yet: \($0)" } ?? ""
+                let reason = knownModules.contains(imported) ? known : " (not a module under Packages/)"
                 violations.append(Violation(
                     location: location,
                     message: "\(owner) may not import \(imported)\(reason)"
@@ -692,6 +713,46 @@ enum FileImportCheck {
         Set(text.components(separatedBy: "\n").enumerated().compactMap { offset, line in
             line.contains(mark) ? offset + 1 : nil
         })
+    }
+}
+
+/// That the app may import every Sight module but those it may not import yet (`ImportRules.notYetInTheApp`). A fixture
+/// of deliberate mistakes that is never built is read as a file of the app's: it names every Sight module, and the
+/// rule must refuse exactly the marked lines, each with what has to come first.
+enum AppImportCheck {
+    static let fixture = "Scripts/fixtures/app-imports-violations.swift"
+    static let folder = "App"
+
+    static func run(root: URL) -> [Violation] {
+        guard let text = try? String(contentsOf: root.appending(path: fixture), encoding: .utf8),
+              let rule = ImportRules.folderRules.first(where: { $0.path == folder })
+        else {
+            return [Violation(location: fixture, message: "could not read the fixture, or the app has no rule")]
+        }
+        let marked = FileImportCheck.lines(of: text, marked: SamplingCheck.mark)
+        let violations = ImportCheck.checkImports(
+            in: text, readAs: "\(folder)/Fixture.swift", owner: folder, allowed: rule.allowed
+        )
+        let found = Set(violations.compactMap { $0.location.split(separator: ":").last.flatMap { Int($0) } })
+        var problems = marked.symmetricDifference(found).sorted().map { line in
+            let what = found.contains(line) ? "refused" : "missed"
+            return Violation(location: "\(fixture):\(line)", message: "read as the app's, the rule \(what) this line")
+        }
+        for (module, reason) in ImportRules.notYetInTheApp.sorted(by: { $0.key < $1.key })
+            where !violations.contains(where: { $0.message == "\(folder) may not import \(module) yet: \(reason)" })
+        {
+            problems.append(Violation(location: fixture, message: "no line shows that \(module) is refused, and why"))
+        }
+        let named = Set(text.components(separatedBy: "\n").compactMap { line in
+            line.hasPrefix("import ") ? line.split(separator: " ").dropFirst().first.map(String.init) : nil
+        })
+        for module in ImportRules.sightImports.keys.sorted() where !named.contains(module) {
+            problems.append(Violation(location: fixture, message: "\(module) has no line of its own"))
+        }
+        if problems.isEmpty {
+            print("Refused what the app may not import yet in \(fixture), and no other Sight module.")
+        }
+        return problems
     }
 }
 
@@ -2388,7 +2449,7 @@ enum AnswerCheck {
 let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let violations = (
     ImportCheck.run(root: root) + InterfaceImportCheck.run(root: root) + FileImportCheck.run(root: root)
-        + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
+        + AppImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
         + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root) + RegistryCheck.run(root: root)
         + AnswerCheck.run(root: root)
 ).sorted()
