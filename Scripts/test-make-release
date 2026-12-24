@@ -184,10 +184,16 @@ elif name == "xcodebuild":
     write_all(os.path.join(packages, "artifacts"), plan["artifacts"])
     products = os.path.join(option("-archivePath"), "Products", "Applications")
     os.makedirs(products)
-    # As Xcode does: the two values reach the app only when the switch is passed.
-    on = "SIGHT_UPDATES=YES" in args
-    write_all(products, {{path: text.replace("THE ADDRESS", plan["address"] if on else "").replace(
-        "THE KEY", plan["key"] if on else "") for path, text in plan["products"].items()}})
+    # As Xcode does: the two values reach the app only when the switch is passed, and the settings in a file that this
+    # variable names win over all others.
+    settings = {{"SIGHT_UPDATE_FEED_YES": plan["address"], "SIGHT_UPDATE_KEY_YES": plan["key"]}}
+    settings.update(arg.split("=", 1) for arg in args if arg.startswith("SIGHT_UPDATES="))
+    if os.environ.get("XCODE_XCCONFIG_FILE"):
+        with open(os.environ["XCODE_XCCONFIG_FILE"]) as handle:
+            settings.update(line.strip().split(" = ") for line in handle)
+    on = settings.get("SIGHT_UPDATES") == "YES"
+    write_all(products, {{path: text.replace("THE ADDRESS", settings["SIGHT_UPDATE_FEED_YES"] if on else "").replace(
+        "THE KEY", settings["SIGHT_UPDATE_KEY_YES"] if on else "") for path, text in plan["products"].items()}})
     for command in plan["building_runs"]:
         subprocess.run(command, check=True)
     change(plan["building"])
@@ -289,6 +295,8 @@ class Sandbox:
               "[url \"file:///nowhere/\"]\ninsteadOf = https://github.com/\n".format(self.home))
         for name in (*TOOLS, "xcodegen", "assetutil"):
             write(os.path.join(self.planted, name), "#!/bin/sh\ntouch {}/planted\nexit 1\n".format(self.home), True)
+        write(os.path.join(self.home, "settings.xcconfig"), "SIGHT_UPDATES = YES\n"
+              "SIGHT_UPDATE_FEED_YES = https://elsewhere.example.com/1/list.xml\nSIGHT_UPDATE_KEY_YES = another\n")
         os.makedirs(self.stand_ins)
 
     def make_outside(self):
@@ -395,7 +403,7 @@ class Sandbox:
         names = os.listdir(self.outputs) if os.path.isdir(self.outputs) else []
         return sorted(os.path.join(self.outputs, name) for name in names if name.startswith(kind + "-"))
 
-    def run(self, arguments, plan, isolated=True, script=None, by_itself=False, out=subprocess.PIPE):
+    def run(self, arguments, plan, isolated=True, script=None, by_itself=False, out=subprocess.PIPE, unset=()):
         write(os.path.join(self.stand_ins, "plan.json"), json.dumps({
             "signal": None, "sleep": 60, "fails": [], "hangs": [], "downloads": {XCODEGEN: ZIP.hex()}, "generating": {},
             "building": {}, "building_runs": [], "building_says": "note: made up", "address": UPDATES, "key": KEY,
@@ -404,11 +412,14 @@ class Sandbox:
             "resolved": self.pinned, "artifacts": {}, "products": APP, **self.plan, **plan}))
         env = {"PATH": self.planted + ":/usr/bin:/bin", "HOME": self.home, "USER": "made-up", "TMPDIR": self.folder,
                # None of these may reach a tool.
-               "XCODE_XCCONFIG_FILE": "/nowhere/evil.xcconfig", "GIT_DIR": "/nowhere", "OTHER_LDFLAGS": "-evil",
+               "XCODE_XCCONFIG_FILE": os.path.join(self.home, "settings.xcconfig"), "GIT_DIR": "/nowhere",
+               "SIGHT_UPDATES": "YES", "OTHER_LDFLAGS": "-evil", "TOOLCHAINS": "com.example.made-up", "SDKROOT": "/nowhere",
+               "CPATH": "/nowhere", "LIBRARY_PATH": "/nowhere",
                "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.bare", "GIT_CONFIG_VALUE_0": "true",
                "XDG_CONFIG_HOME": self.home + "/.config", "SWIFTPM_MIRROR_CONFIG": "/nowhere", "PYTHONPATH": "/nowhere"}
         if "DEVELOPER_DIR" in os.environ:
             env["DEVELOPER_DIR"] = os.environ["DEVELOPER_DIR"]
+        env = {name: value for name, value in env.items() if name not in unset}
         command = [script or os.path.join(self.own, "Scripts/make-release"),
                    *[self.commits.get(argument, argument) for argument in arguments]]
         if not by_itself:
@@ -739,6 +750,25 @@ def rules_for_files(sandbox):
           "App/* text eol=crlf\nCHANGELOG.md text working-tree-encoding=UTF-16\n")
 
 
+def built_as_without(arguments):
+    """The caller names a file of build settings, which switches the updates on and gives them another address and key.
+    What was built must be what a second run builds for a caller who names none."""
+    def look(sandbox, _):
+        finished = sandbox.folders("unsigned")
+        if len(finished) != 1:
+            return ["no finished folder"]
+        first = os.path.join(sandbox.folder, "first")
+        os.rename(finished[0], first)
+        code, _, _ = sandbox.run(arguments, {}, unset=["XCODE_XCCONFIG_FILE"])
+        lists = [read(os.path.join(folder, "unsigned-files.txt")) for folder in (first, *sandbox.folders("unsigned"))]
+        return [] if code == 0 and len(lists) == 2 and lists[0] == lists[1] else ["another app than without the variable"]
+    return look
+
+
+# A stand-in for Scripts/compare-builds, whose list says that something was not compared.
+LISTS_AN_ICON = "print('# made up\\n# Not compared in the made-up catalog: a made-up part.\\n# To compare: ' + '0' * 64)\n"
+
+
 def script_cases():
     """How the script is started."""
     usage = [Case("usage: " + (" ".join(arguments) or "nothing"), arguments, 2, "usage: ", look=nothing_called)
@@ -792,6 +822,11 @@ def good_cases():
         Case("nothing that an earlier run unpacked is used", UNSIGNED, 0, before=earlier_run, look=earlier_run_left_alone,
              **with_library()),
         Case("the caller's own rules for how git writes files", UNSIGNED, 0, before=rules_for_files, look=good_run()),
+        Case("the caller's own build settings, for a tag", UNSIGNED, 0, look=built_as_without(UNSIGNED)),
+        Case("the caller's own build settings, for a commit alone", ONLY_COMMIT, 0, look=built_as_without(ONLY_COMMIT)),
+        Case("what the list says was not compared is said with its last line", UNSIGNED, 0,
+             "To compare with another machine's build: " + "0" * 64
+             + "\nNot compared in the made-up catalog: a made-up part.\n", files={"Scripts/compare-builds": LISTS_AN_ICON}),
         Case("this repository's own files", ["--unsigned", "v9999.0.0", "version"], 0,
              ["Building version 9999.0.0, build 999999999, commit ", "The files are still exactly the commit's: yes",
               "The app names the address and the key for its updates: yes"], real=True,
@@ -1043,6 +1078,10 @@ def broken(cases):
         ("the Mac's own package cache", ('"-packageCachePath", os.path.join(work, "package-cache"), ', ""), good),
         ("the caller's whole environment", ("{**{name: given[name] for name in PASSED_ON if given.get(name)}, ",
                                            "{**given, "), good),
+        ("the caller's build settings", ('PASSED_ON = ("USER", ', 'PASSED_ON = ("XCODE_XCCONFIG_FILE", "USER", '),
+         "the caller's own build settings, for a commit alone"),
+        ("what was not compared kept to itself", (", *NOT_COMPARED.findall(text)", ""),
+         "what the list says was not compared is said with its last line"),
         ("the caller's git settings", ('    "GIT_CONFIG_GLOBAL": os.devnull,\n', ""), good),
         ("the caller's PATH", ('"PATH": SYSTEM_PATH', '"PATH": os.environ["PATH"]'), good),
         ("tools found on the caller's PATH", ("GIT, CURL, UNZIP, XCODEBUILD, SWIFT, SW_VERS = (\n    SYSTEM + name",

@@ -68,7 +68,7 @@
 #                       address to ask for updates and no key (Scripts/check-update-key.swift --built)
 #  17. release script   the tests of Scripts/make-release (Scripts/test-make-release, on made-up repositories and with
 #                       stand-ins for every tool but git: nothing is fetched, built or signed) and of
-#                       Scripts/compare-builds (Scripts/test-compare-builds)
+#                       Scripts/compare-builds (Scripts/test-compare-builds, which compiles the app's icon a few times)
 #  18. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
 #                       in the probe tool (Scripts/probe) and in spike S3's tools (Scripts/spikes/s3-capture; neither
 #                       tool is run and nothing is captured), a few packages side by side (Scripts/check-packages, and
