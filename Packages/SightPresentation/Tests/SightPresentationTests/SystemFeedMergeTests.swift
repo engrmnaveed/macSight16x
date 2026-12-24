@@ -78,6 +78,21 @@ struct SystemFeedMergeTests {
         #expect(Self.coresShown(world) == 5)
     }
 
+    /// A round that an erase of the hour drops had taken the pass that waited, and shows it to nobody: the round the
+    /// erase asks for has it.
+    @Test func `a pass taken by a round that an erase drops is in the next one`() async {
+        let world = await Self.shown()
+        world.clock.set(World.start.addingTimeInterval(1))
+        world.feed.take(Self.pass(at: 0.7, cores: 5))
+        await world.provider.hold()
+        world.feed.refresh()
+        await world.provider.waitUntilHeld()
+        await world.feed.take(world.provider.eraseHistory())
+        await world.provider.release()
+        await world.feed.settle()
+        #expect(Self.coresShown(world) == 5)
+    }
+
     /// A pass that comes while a wakeup's round reads is not that round's, whose "now" was before it, and is not lost:
     /// it waits for the next wakeup.
     @Test func `a pass that comes during a round waits for the next wakeup`() async {
