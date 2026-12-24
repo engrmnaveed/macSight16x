@@ -9,16 +9,26 @@ import SightPolicy
 /// A burst with any connection not known to be opened on this Mac (`isNeutral`) is worded only in the neutral family
 /// (`NeutralKey`, `NeutralRowKey`), at every depth and in every state: never with a verb that says who reached whom
 /// (the lead's ruling R3 on M2-10).
+///
+/// A flowing line's sentence at 1× and 16× takes the day's verb (`ConnectionVerb`), the guide's "talking to" unless it
+/// is told otherwise; no source of a day that takes "connected to" holds or stops anything.
 struct ConnectionWording {
     let burst: Burst
     let context: SentenceContext
+    let verb: ConnectionVerb
+
+    /// What stands where the destination's name would in a line for several places: "13 addresses", "Gmail and
+    /// Telegram". `nil` in a line for one.
+    private let places: String?
 
     /// The one tool, when its name may stand in brackets or beside "through" as it is (`fitsSlot(_:)`), read once.
     let slotTool: ObservedString?
 
-    init(burst: Burst, context: SentenceContext) {
+    init(burst: Burst, context: SentenceContext, verb: ConnectionVerb = .talking, places: String? = nil) {
         self.burst = burst
         self.context = context
+        self.verb = verb
+        self.places = places
         slotTool = Self.singleTool(of: burst).flatMap { Self.fitsSlot($0) ? $0 : nil }
     }
 
@@ -49,6 +59,20 @@ struct ConnectionWording {
     var helperTool: ObservedString? {
         guard burst.subject.runsTools, let tool = slotTool, !burst.subject.nameHoldsBracket else { return nil }
         return tool
+    }
+
+    /// The tool a contact is told of in the helper form at 1×: never another account's, since the form has no place to
+    /// say whose it is.
+    var contactTool: ObservedString? {
+        isAnotherAccounts ? nil : helperTool
+    }
+
+    /// The two names of the helper form, or `nil` for a contact that does not take it. The subject is named as the
+    /// agent whose tool it was: the sentence does not say it did something.
+    var helper: (agent: String, tool: String)? {
+        contactTool.map {
+            (actor(atStart: false, slot: .agent), Subject.bracketedToolPhrase($0, context: context))
+        }
     }
 
     /// The tool a subject that does not act carries in brackets beside its words ("a program left over from Claude
@@ -99,8 +123,11 @@ struct ConnectionWording {
 
     /// Where the connections went, at 1× and 16×. Another account's address stands as it is ("192.0.2.17"): Sight looks
     /// for no name there, so it does not say that it doesn't recognize the address, which marks a destination worth a
-    /// look.
+    /// look. In a line for several places it names or counts them.
     var destination: String {
+        if let places {
+            return places
+        }
         if isAnotherAccounts, case let .address(address, _) = burst.destination.naming {
             return address.sentenceText
         }

@@ -27,7 +27,7 @@ struct ConnectionRuleTests {
         )
         #expect(Words.text(burst) == "Claude Code talked to GitHub.")
         #expect(Words.text(burst, .detail) == "Talked to GitHub")
-        let lines = ConnectionTimeline.lines(of: [burst], at: Self.watermark, depth: .glance, context: Words.context)
+        let lines = ConnectionTimelineTests.lines([burst])
         #expect(lines.map(\.notice) == [nil])
     }
 
@@ -81,7 +81,7 @@ struct ConnectionRuleTests {
             lastActivity: SampleTime.at(9, 56),
             open: 1
         )
-        let lines = ConnectionTimeline.lines(of: [burst], at: Self.watermark, depth: .glance, context: Words.context)
+        let lines = ConnectionTimelineTests.lines([burst])
         #expect(lines.map(\.sentence.text) == ["Claude Code was last seen talking to GitHub 6 min ago."])
         #expect(lines.map(\.time) == [SampleTime.at(9, 55)])
     }
@@ -94,7 +94,7 @@ struct ConnectionRuleTests {
             line: Bursts.hold(.waiting)
         )
         #expect(burst.isClosed)
-        let lines = ConnectionTimeline.lines(of: [burst], at: Self.watermark, depth: .glance, context: Words.context)
+        let lines = ConnectionTimelineTests.lines([burst])
         #expect(lines.map(\.notice) == [.held])
         #expect(lines.map(\.sentence.lead) == ["Held:"])
     }

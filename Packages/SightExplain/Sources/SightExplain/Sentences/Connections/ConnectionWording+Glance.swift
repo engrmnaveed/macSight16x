@@ -23,6 +23,9 @@ extension ConnectionWording {
 
     private func flowingBody(_ flowing: ConnectionForm.Flowing, through: Bool) -> String {
         let actor = actor(atStart: true, through: through)
+        if let body = connectedBody(flowing, actor: actor, through: through) {
+            return body
+        }
         if let body = notKeptBody(flowing, actor: actor) {
             return body
         }
@@ -70,19 +73,16 @@ extension ConnectionWording {
 
     /// A first contact, or a contact with no amount: in the helper form at 1× when one tool an agent ran made every
     /// connection, else with the actor alone ("contacted … for the first time", "talked to"). In the neutral family a
-    /// first contact "talked to … for the first time". Another account's agent is never put in the helper form, which
-    /// has no place to say whose it is.
+    /// first contact "talked to … for the first time". `helper` says who takes the helper form.
     private func contact(isNew: Bool, through: Bool) -> String {
-        if !through, !isAnotherAccounts, let tool = helperTool {
-            let helper = Subject.bracketedToolPhrase(tool, context: context)
+        if !through, let helper {
             let key: any WordsKey = switch (isNew, isNeutral) {
             case (true, false): FlowingKey.toolContactedForTheFirstTime
             case (false, false): FlowingKey.toolContacted
             case (true, true): NeutralKey.toolTalkedToForTheFirstTime
             case (false, true): NeutralKey.toolTalkedTo
             }
-            // The subject is named as the agent whose tool it was: the sentence does not say it did something.
-            return key.text(actor(atStart: false, slot: .agent), helper, destination)
+            return key.text(helper.agent, helper.tool, destination)
         }
         if isNew {
             let key: any WordsKey = isNeutral ? NeutralKey.talkedToForTheFirstTime : FlowingKey.contactedForTheFirstTime

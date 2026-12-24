@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+@testable import SightExplain
+import SightNet
+import Testing
+
+/// What a day's sources can tell of its connections, as the timeline goes by it: the verb of its lines, and what its
+/// page says once.
+struct TimelineCoverageTests {
+    typealias Sampled = LedgerSummarySampledTests
+
+    static func coverage(_ inputs: [BurstGrouper.Input]) -> TimelineCoverage {
+        var coverage = TimelineCoverage()
+        for input in inputs {
+            switch input {
+            case let .connection(connection): coverage.count(connection)
+            case let .lookedOnly(stretch): coverage.count(stretch)
+            case .gap, .watermark: break
+            }
+        }
+        return coverage
+    }
+
+    static func notes(_ inputs: [BurstGrouper.Input]) -> [String] {
+        coverage(inputs).notes(of: BurstGrouper.group(inputs), context: Words.context)
+    }
+
+    static func agent() throws -> Subject {
+        try Actors.agent(ActorID(), session: SessionID())
+    }
+
+    /// A source that counts what a connection carries, with a name for it.
+    static func counted(by subject: Subject) throws -> BurstGrouper.Input {
+        try Record(subject, Destinations.github()).input
+    }
+
+    static func sampled(_ count: Int, by subject: Subject) throws -> [BurstGrouper.Input] {
+        try Sampled.addresses(count, by: subject).map { try $0.input }
+    }
+
+    // MARK: The verb
+
+    /// "Talk" is said once any source of the day counts what a connection carries, whatever the rows hold.
+    @Test func `the verb goes by whether any source counts what a connection carries`() throws {
+        let agent = try Self.agent()
+        let sampled = try Self.sampled(3, by: agent)
+        #expect(Self.coverage(sampled).verb == .connected)
+        #expect(try Self.coverage(sampled + [Self.counted(by: agent)]).verb == .talking)
+        #expect(try Self.coverage([Self.counted(by: agent)] + sampled).verb == .talking)
+        // One that counts and could not say this time is still one that counts.
+        let missing = try Record(agent, Destinations.github()).with { $0.bytes = .unknown(.notReported) }
+        #expect(try Self.coverage([missing.input]).verb == .talking)
+        #expect(try Self.coverage([Sampled.lookedAllDay()]).verb == .talking, "no connection, no line")
+    }
+
+    // MARK: The notes
+
+    @Test func `a day of looks says that it looks, and that its addresses have no names`() throws {
+        let agent = try Self.agent()
+        let looked = try Sampled.lookedAllDay()
+        #expect(try Self.notes(Self.sampled(2, by: agent) + [looked]) == [Sampled.looks, Sampled.noNames])
+        #expect(try Self.notes(Self.sampled(1, by: agent) + [looked]) == [Sampled.looks, Sampled.noName])
+        #expect(Self.notes([looked]) == [Sampled.looks], "nothing listed is not nothing happened")
+        let safari = try Sampled.record(Actors.app("Safari"), .ofBrowser).input
+        #expect(Self.notes([looked, safari]) == [Sampled.looks], "no address to have no name")
+        let port = try Sampled.record(agent, Places.thisMac(5432)).input
+        #expect(Self.notes([looked, port]) == [Sampled.looks])
+    }
+
+    /// Two connections to one address are one address.
+    @Test func `an address reached twice is one address`() throws {
+        let agent = try Self.agent()
+        let place = try LedgerWords.address(1, .notCovered)
+        let twice = try [11000, 20000].map { try Sampled.record(agent, place, at: $0).input }
+        #expect(try Self.notes(twice + [Sampled.lookedAllDay()]) == [Sampled.looks, Sampled.noName])
+    }
+
+    @Test func `a day whose sources see every connection and its name says nothing`() throws {
+        #expect(try Self.notes([Self.counted(by: Self.agent())]).isEmpty)
+        #expect(Self.notes([]).isEmpty)
+    }
+
+    /// That Sight looks is said while it does. A stretch is given again once it is over, whichever comes first.
+    @Test func `a stretch of looks that is over is not told of as going on`() throws {
+        let goingOn = try BurstGrouper.Input.lookedOnly(Marks.looks(0, nil))
+        let over = try BurstGrouper.Input.lookedOnly(Marks.looks(0, 600))
+        #expect(Self.notes([goingOn]) == [Sampled.looks])
+        #expect(Self.notes([goingOn, over]).isEmpty)
+        #expect(Self.notes([over, goingOn]).isEmpty)
+        let next = try BurstGrouper.Input.lookedOnly(Marks.looks(700, nil))
+        #expect(Self.notes([goingOn, over, next]) == [Sampled.looks])
+    }
+
+    /// The page of a day and its list of destinations never say two things of one day.
+    @Test func `the notes are the ones the day's list of destinations gives`() throws {
+        let agent = try Self.agent()
+        let looked = try Sampled.lookedAllDay()
+        let days = try [
+            Self.sampled(1, by: agent), Self.sampled(4, by: agent), Self.sampled(4, by: agent) + [looked],
+            Self.sampled(2, by: agent) + [Self.counted(by: agent)],
+            Self.sampled(2, by: agent) + [Self.counted(by: agent), looked],
+        ]
+        for (place, inputs) in days.enumerated() {
+            let ledger = LedgerNotes.lines(
+                Ledgers.day(inputs), counting: Ledgers.day(inputs).entries.count, isSampled: false, erased: nil,
+                Words.context
+            )
+            let both = [Sampled.looks, Sampled.noName, Sampled.noNames]
+            #expect(Self.notes(inputs) == ledger.filter(both.contains), "day \(place)")
+        }
+    }
+}

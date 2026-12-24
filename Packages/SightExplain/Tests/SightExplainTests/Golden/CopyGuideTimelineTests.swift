@@ -99,7 +99,8 @@ struct CopyGuideTimelineTests {
             of: day.bursts(through: moment.time),
             at: watermark,
             depth: .glance,
-            context: context
+            context: context,
+            verb: .talking
         )
         var timed = lines.map { (time: $0.time, sentence: $0.sentence.reading(kind).text) }
         for start in day.starts where start.start <= moment.time {
@@ -142,7 +143,8 @@ struct CopyGuideTimelineTests {
             of: day.bursts(through: moment.time),
             at: SampleTime.watermark(moment.time),
             depth: .glance,
-            context: Self.context
+            context: Self.context,
+            verb: .talking
         )
         #expect(lines.map { line in
             Row(time: Self.formatter.clockTime(line.time), sentence: line.sentence.reading(.styled).text)

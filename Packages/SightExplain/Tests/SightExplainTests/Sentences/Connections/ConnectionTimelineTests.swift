@@ -16,7 +16,7 @@ struct ConnectionTimelineTests {
         at watermark: Watermark = watermark,
         depth: Depth = .glance
     ) -> [ConnectionLine] {
-        ConnectionTimeline.lines(of: bursts, at: watermark, depth: depth, context: Words.context)
+        ConnectionTimeline.lines(of: bursts, at: watermark, depth: depth, context: Words.context, verb: .talking)
     }
 
     // MARK: Time

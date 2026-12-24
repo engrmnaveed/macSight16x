@@ -104,7 +104,9 @@ struct ConnectionWordingCostTests {
         }
         var lines = 0
         let took = Self.lowest {
-            lines = ConnectionTimeline.lines(of: day, at: watermark, depth: .glance, context: context).count
+            lines = ConnectionTimeline.lines(
+                of: day, at: watermark, depth: .glance, context: context, verb: .talking
+            ).count
         }
         Self.row("The day's timeline at 1×, \(lines) lines", took)
         #expect(lines > 0)

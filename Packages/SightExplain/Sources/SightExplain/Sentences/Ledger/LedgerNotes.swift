@@ -119,11 +119,26 @@ enum LedgerNotes {
         isSampled: Bool,
         _ formatter: SightFormatter
     ) -> String? {
-        let goingOn = coverage.looks.filter { $0.to == nil }
         let isUndated = coverage.looksLeftOut > 0
             || coverage.looks.isEmpty && coverage.existence.contains(.sampled)
-        guard isSampled || isUndated || !goingOn.isEmpty else { return nil }
-        let interval = goingOn.isEmpty ? coverage.longestInterval : goingOn.compactMap(\.interval).max()
+        return looking(
+            goingOn: coverage.looks.filter { $0.to == nil },
+            isUndated: isSampled || isUndated,
+            longest: coverage.longestInterval,
+            formatter
+        )
+    }
+
+    /// The line that Sight looks at intervals, from the stretches of looks that go on, whether it looks at times not
+    /// known, and the longest time between two looks that any connection's source had.
+    static func looking(
+        goingOn: [LookedOnly],
+        isUndated: Bool,
+        longest: Duration?,
+        _ formatter: SightFormatter
+    ) -> String? {
+        guard isUndated || !goingOn.isEmpty else { return nil }
+        let interval = goingOn.isEmpty ? longest : goingOn.compactMap(\.interval).max()
         return interval.map { LedgerSummaryKey.shortMissed.text(formatter.duration($0)) }
             ?? LedgerSummaryKey.shortMissedAtIntervals.text()
     }

@@ -148,7 +148,8 @@ struct ConnectionNotKeptTests {
             of: bursts,
             at: Self.watermark,
             depth: .glance,
-            context: Words.context
+            context: Words.context,
+            verb: .talking
         )
         #expect(Set(lines.map(\.sentence.text)) == ["Safari talked to GitHub and npm.", "Safari talked to an address."])
         #expect(lines.count == 2)

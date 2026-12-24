@@ -111,7 +111,8 @@ struct ActivityFeedTests {
             of: BurstGrouper.group(activity().inputs(through: moment)),
             at: DemoActivity.watermark(at: moment),
             depth: depth,
-            context: context
+            context: context,
+            verb: .talking
         )
         return lines.map {
             Seen(

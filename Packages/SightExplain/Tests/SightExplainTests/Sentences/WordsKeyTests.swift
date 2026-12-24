@@ -19,6 +19,7 @@ struct WordsKeyTests {
             JoinPhrase.allCases.map { Key(key: $0) },
             ClaimKey.allCases.map { Key(key: $0) },
             FlowingKey.allCases.map { Key(key: $0) },
+            ConnectedKey.allCases.map { Key(key: $0) },
             FlowingRowKey.allCases.map { Key(key: $0) },
             HeldKey.allCases.map { Key(key: $0) },
             HeldRowKey.allCases.map { Key(key: $0) },
@@ -133,13 +134,18 @@ struct WordsKeyTests {
         }
     }
 
-    @Test func `every kind shares one place to look words up, the main bundle while the package has no resources`() {
+    @Test func `words are looked up in the main bundle while the package has no resources`() {
+        #expect(SentenceKey.lookupBundle.bundleURL == Bundle.main.bundleURL)
+    }
+
+    @Test func `every kind shares one place to look words up`() {
         #expect(SentenceKey.lookupBundle.bundleURL == PhraseKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == ActorPhraseKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == ConnectionPhrase.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == JoinPhrase.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == ClaimKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == FlowingKey.lookupBundle.bundleURL)
+        #expect(SentenceKey.lookupBundle.bundleURL == ConnectedKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == FlowingRowKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == HeldKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == HeldRowKey.lookupBundle.bundleURL)
@@ -183,7 +189,6 @@ struct WordsKeyTests {
         #expect(SentenceKey.lookupBundle.bundleURL == HoldAnswerKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == HoldLimitKey.lookupBundle.bundleURL)
         #expect(SentenceKey.lookupBundle.bundleURL == HoldNoticeKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == Bundle.main.bundleURL)
     }
 
     @Test(arguments: Key.all)
