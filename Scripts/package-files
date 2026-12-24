@@ -28,9 +28,10 @@ folder, and whoever adds the read sees the test fail and declares the file. What
 
 --changed-since COMMIT: the packages that need not be tested are listed too. A package is left out when no file on its
 list changed since this checkout left COMMIT, a file that is gone counted by its old name. The folder it would be tested
-in is then the one that COMMIT's own build tested it in, file for file. What changed is what Scripts/spikes-unchanged
-finds, by the same rules: in GitHub Actions only a build of a pull request into main has an answer. When there is no
-answer, or no change, every package is tested. A change to a file that is on every list tests every package.
+in is then the same, file for file, as at COMMIT, whether or not COMMIT had a build of its own. What changed is what
+Scripts/spikes-unchanged finds, by the same rules: in GitHub Actions only a build of a pull request into main has an
+answer. When there is no answer, or no change, every package is tested. A change to a file that is on every list tests
+every package.
 
 LIST is JSON: "repository", every file there is; "files", the list of each package by its folder; and "left_out", the
 folders of the packages that need not be tested. Files are those that git tracks, or would: nothing that is ignored.
