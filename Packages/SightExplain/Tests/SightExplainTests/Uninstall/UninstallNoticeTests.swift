@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+import SightExplain
+import Testing
+
+/// What a person reads when an uninstall has ended or did not start, word for word, and what no ending may say.
+struct UninstallNoticeTests {
+    typealias Action = UninstallNotice.Action
+
+    static let inTrash = "The app is in the Trash."
+    static let stays = "The app stays where it is."
+    static let couldNotMove = "The app couldn't be moved to the Trash, so please delete it yourself."
+    static let settingsDeleted = "Its settings are deleted, and it no longer opens at login."
+    static let deleted = "What it recorded for this account is deleted."
+    static let kept = "What it recorded is still in your Library folder."
+    static let couldNotDelete = "These couldn't be deleted:"
+    static let loginItemIsOff = "Sight no longer opens at login. You can turn that on again in its settings."
+
+    /// Every way an uninstall can finish, with nothing left, one thing left and everything left.
+    static let finished: [UninstallEnding] = UninstallEnding.App.allCases.flatMap { app in
+        UninstallEnding.Record.allCases.flatMap { record in
+            ([[], Set(UninstallLeftover.allCases)] + UninstallLeftover.allCases.map { [$0] }).map {
+                .finished(app: app, record: record, leftovers: $0)
+            }
+        }
+    }
+
+    static let stopped: [UninstallEnding] = [
+        .updateUnderWay, .anotherCopyOpen, .earlierDeletionUnfinished, .loginItemStillOn,
+        .didNotStop(loginItemLeftOff: false), .didNotStop(loginItemLeftOff: true),
+        .recordLeft(loginItemLeftOff: false), .recordLeft(loginItemLeftOff: true),
+    ]
+
+    static func words(_ notice: UninstallNotice) -> String {
+        ([notice.title] + notice.lines + notice.paths + [notice.caption ?? ""] + notice.buttons.map(\.label))
+            .joined(separator: "\n")
+    }
+
+    // MARK: - Nothing was removed
+
+    @Test(arguments: [
+        (
+            UninstallEnding.updateUnderWay, "Sight can't be uninstalled yet",
+            ["An update is being installed. Try again when it has finished."], [Action.ok]
+        ),
+        (
+            .anotherCopyOpen, "Sight can't be uninstalled yet",
+            ["Another copy of Sight is open. Quit it, then try again."], [.ok]
+        ),
+        (
+            .earlierDeletionUnfinished, "Nothing was removed",
+            [
+                "Sight couldn't finish deleting what you deleted earlier. Free some space and try again, or delete the "
+                    + "data too.",
+            ],
+            [.ok]
+        ),
+        (
+            .loginItemStillOn, "Nothing was removed",
+            ["Sight couldn't turn off opening at login. Turn it off in System Settings, then try again."],
+            [.cancel, .openLoginItems]
+        ),
+        (
+            .didNotStop(loginItemLeftOff: false), "Nothing was removed",
+            ["Sight couldn't close its record. Quit Sight, open it again, then try once more."], [.quit]
+        ),
+        (
+            .didNotStop(loginItemLeftOff: true), "Nothing was removed",
+            ["Sight couldn't close its record. Quit Sight, open it again, then try once more.", loginItemIsOff], [.quit]
+        ),
+    ])
+    func `an uninstall that removed nothing says why and what to do`(
+        ending: UninstallEnding, title: String, lines: [String], buttons: [Action]
+    ) {
+        let notice = UninstallNotice(ending)
+        #expect(notice.title == title)
+        #expect(notice.lines == lines)
+        #expect(notice.buttons.map(\.action) == buttons)
+        #expect(notice.paths.isEmpty)
+        #expect(notice.caption == nil)
+    }
+
+    @Test func `data that can't be deleted keeps the app, and the notice names the folder`() {
+        let first = "Some of the data couldn't be deleted, so the app and its settings are still here."
+        let last = "What is left is in this folder:"
+        let notice = UninstallNotice(.recordLeft(loginItemLeftOff: false))
+        #expect(notice.title == "Some of the data is left")
+        #expect(notice.lines == [first, last])
+        #expect(notice.paths == ["Library/Application Support/\(SightProduct.appBundleIdentifier)"])
+        #expect(notice.buttons.map(\.action) == [.showInFinder, .quit])
+        #expect(UninstallNotice(.recordLeft(loginItemLeftOff: true)).lines == [first, Self.loginItemIsOff, last])
+    }
+
+    // MARK: - The last window
+
+    @Test(arguments: [
+        (UninstallEnding.Record.deleted, deleted, [Action.done]),
+        (
+            .deletedButNotFolder,
+            "What it recorded for this account is deleted. Its folder stays, because it holds files that Sight didn't "
+                + "make.",
+            [.showInFinder, .done]
+        ),
+        (.kept, kept, [.showInFinder, .done]),
+    ])
+    func `with the app in the Trash the last window says where the data is`(
+        record: UninstallEnding.Record, line: String, buttons: [Action]
+    ) {
+        let notice = UninstallNotice(.finished(app: .inTrash, record: record, leftovers: []))
+        #expect(notice.title == "\(SightProduct.name) is removed")
+        #expect(notice.lines == [Self.inTrash, line])
+        #expect(notice.paths.isEmpty)
+        #expect(notice.caption == "System Settings may still list Sight for a while, under Menu Bar and Login Items & "
+            + "Extensions. An app can't remove those lines.")
+        #expect(notice.buttons.map(\.action) == buttons)
+    }
+
+    @Test(arguments: [
+        (UninstallEnding.App.stays, "Sight's settings are removed", stays, [Action.quit]),
+        (.couldNotMove, "The app is still here", couldNotMove, [.showInFinder, .quit]),
+    ])
+    func `where the app is still here the last window says so`(
+        app: UninstallEnding.App, title: String, line: String, buttons: [Action]
+    ) {
+        let notice = UninstallNotice(.finished(app: app, record: .deleted, leftovers: []))
+        #expect(notice.title == title)
+        #expect(notice.lines == [line, Self.settingsDeleted, Self.deleted])
+        #expect(notice.caption == nil)
+        #expect(notice.buttons.map(\.action) == buttons)
+    }
+
+    @Test func `what could not be deleted is named by its place, always in the same order`() {
+        let notice = UninstallNotice(.finished(app: .inTrash, record: .deleted, leftovers: [.settings, .caches]))
+        let identifier = SightProduct.appBundleIdentifier
+        #expect(notice.lines == [Self.inTrash, Self.deleted, Self.couldNotDelete])
+        #expect(notice.paths == ["Library/Caches/\(identifier)", "Library/Preferences/\(identifier).plist"])
+        #expect(notice.buttons.map(\.action) == [.showInFinder, .done])
+    }
+
+    @Test func `settings that could not be deleted are never said to be`() {
+        let notice = UninstallNotice(.finished(app: .stays, record: .deleted, leftovers: [.settings]))
+        #expect(notice.title == "The app is still here")
+        #expect(notice.lines == [Self.stays, Self.deleted, Self.couldNotDelete])
+    }
+
+    // MARK: - What no ending may say
+
+    @Test(arguments: stopped + finished)
+    func `nothing is said to be gone that is not`(ending: UninstallEnding) {
+        let words = Self.words(UninstallNotice(ending))
+        guard case let .finished(app, record, leftovers) = ending else {
+            for claim in ["is removed", "are removed", "is deleted", "are deleted", Self.inTrash] {
+                #expect(!words.contains(claim))
+            }
+            return
+        }
+        #expect(words.contains(Self.inTrash) == (app == .inTrash))
+        #expect(words.contains("\(SightProduct.name) is removed") == (app == .inTrash))
+        #expect(words.contains(Self.deleted) == (record != .kept))
+        #expect(words.contains(Self.kept) == (record == .kept))
+        #expect(words.contains("settings are") == (app != .inTrash && !leftovers.contains(.settings)))
+        for leftover in UninstallLeftover.allCases {
+            #expect(words.contains("Library/\(leftover.pathInLibrary)\n") == leftovers.contains(leftover))
+        }
+        #expect(words.contains(Self.couldNotDelete) == !leftovers.isEmpty)
+    }
+
+    /// 1.0 has no extension and no helper, asks for no password, and never promises that nothing is left.
+    @Test(arguments: stopped + finished)
+    func `no ending overclaims or names a part that 1.0 does not have`(ending: UninstallEnding) {
+        let words = Self.words(UninstallNotice(ending))
+        for word in ["system extension", "network", "helper", "password", "complete", "trace", "everything"] {
+            #expect(!words.localizedCaseInsensitiveContains(word))
+        }
+    }
+
+    @Test(arguments: stopped + finished)
+    func `only an ending after which Sight has stopped quits it`(ending: UninstallEnding) throws {
+        let last = try #require(UninstallNotice(ending).buttons.last?.action)
+        #expect([.quit, .done].contains(last) == ending.hasStopped)
+    }
+
+    @Test func `each button says what it does`() {
+        let buttons = Set((Self.stopped + Self.finished).flatMap { UninstallNotice($0).buttons })
+        let labels: [Action: String] = [
+            .ok: "OK", .cancel: "Cancel", .openLoginItems: "Open Login Items", .showInFinder: "Show in Finder",
+            .quit: "Quit", .done: "Done",
+        ]
+        #expect(buttons.count == Action.allCases.count)
+        for button in buttons {
+            #expect(button.label == labels[button.action])
+        }
+    }
+
+    @Test func `what is under way is said without a promise of how long`() {
+        #expect(UninstallProgress.allCases.map(\.text) == [
+            "Cancelling the update…",
+            "Finishing what you deleted earlier. This can take a few minutes.",
+        ])
+    }
+}
