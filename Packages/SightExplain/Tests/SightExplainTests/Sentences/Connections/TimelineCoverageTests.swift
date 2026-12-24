@@ -51,7 +51,17 @@ struct TimelineCoverageTests {
         // One that counts and could not say this time is still one that counts.
         let missing = try Record(agent, Destinations.github()).with { $0.bytes = .unknown(.notReported) }
         #expect(try Self.coverage([missing.input]).verb == .talking)
-        #expect(try Self.coverage([Sampled.lookedAllDay()]).verb == .talking, "no connection, no line")
+    }
+
+    /// A session can have started before anything connected. A day that was looked at has a source that counts nothing,
+    /// and takes the verb its first connection will have.
+    @Test func `with no connection yet the verb goes by whether the day was looked at`() throws {
+        let counted = try Self.counted(by: Self.agent())
+        #expect(Self.coverage([]).verb == .talking)
+        for looked in try [Sampled.lookedAllDay(), .lookedOnly(Marks.looks(0, 600))] {
+            #expect(Self.coverage([looked]).verb == .connected)
+            #expect(Self.coverage([looked, counted]).verb == .talking)
+        }
     }
 
     // MARK: The notes

@@ -111,13 +111,13 @@ struct ActivitySampledDayTests {
         Pin("09:14", "A tool Claude Code ran (npm) was connected to", .ipv4(104, 16, 3, 35)),
         Pin("09:13", "A tool Claude Code ran (git) was connected to", .ipv4(198, 51, 100, 21)),
         Pin("09:12", "Claude Code was connected to 13 addresses."),
-        Pin("09:12", "Claude Code started working in acme-api."),
+        Pin("09:12", "Claude Code started in acme-api."),
         Pin("09:10", "OpenClaw was connected to", .ipv4(198, 51, 100, 60)),
         Pin("09:05", "Slack was connected to", .ipv4(192, 0, 2, 20)),
         Pin("09:02", "Codex was connected to", .ipv4(198, 51, 100, 21)),
         Pin("09:02", "Mail was connected to", .ipv4(198, 51, 100, 60)),
         Pin("08:48", "Cursor was connected to 6 addresses."),
-        Pin("08:47", "Cursor started working in storefront-web."),
+        Pin("08:47", "Cursor started in storefront-web."),
         Pin("08:43", "Codex was connected to", .ipv4(198, 51, 100, 21)),
         Pin("08:41", "Xcode was connected to 3 addresses."),
         Pin("08:34", "aider was connected to", .ipv4(198, 51, 100, 10)),
@@ -126,7 +126,7 @@ struct ActivitySampledDayTests {
         Pin("08:20", "Safari was online."),
         Pin("08:15", "Spotify was connected to", .ipv4(192, 0, 2, 22)),
         Pin("08:06", "Codex was connected to 4 addresses."),
-        Pin("08:05", "Codex started working in infra-scripts."),
+        Pin("08:05", "Codex started in infra-scripts."),
         Pin("08:05", "Slack was connected to", .ipv4(192, 0, 2, 19)),
         Pin("08:02", "Mail was connected to", .ipv4(198, 51, 100, 60)),
         Pin("07:50", "OpenClaw was connected to", .ipv4(198, 51, 100, 60)),
@@ -144,7 +144,7 @@ struct ActivitySampledDayTests {
     @Test func `each line says that a connection was open, and no more`() async throws {
         let timeline = try await Self.read(Self.feed())
         for line in timeline.lines {
-            for claim in ["talk", "contacted", " sent ", " received ", "New:"] {
+            for claim in ["talk", "contacted", " sent ", " received ", "New:", "working"] {
                 #expect(!line.spoken.contains(claim), "\(claim)")
             }
             let says = [" is connected to ", " was connected to ", " was online.", " is online.", " was last seen "]
@@ -238,5 +238,41 @@ struct ActivitySampledDayTests {
         // Set back, the day is a day of looks again.
         clock.set(now)
         #expect(try await Self.compared(Self.read(feed)) == Self.compared(before))
+    }
+
+    /// The words of the sessions' starts at a depth: the lines at 1×, each row's phrase and its strip's sentence at 4×.
+    static func starts(_ feed: ActivityFeed, _ depth: Depth) async throws -> [String] {
+        let timeline = try await read(feed, depth: depth)
+        let rows = timeline.rows.flatMap { [$0.what.spoken, $0.detail.sentence.spoken] }
+        return (timeline.lines.map(\.spoken) + rows).filter { $0.contains("tarted") }
+    }
+
+    /// A session's start goes by the day as every line does, so that nothing is said to work on a day of looks: from
+    /// the first look on, before anything connected, and until a source that counts has told of a connection. Those
+    /// already worded are worded again.
+    @Test func `a session's start says no more than the day's other lines, at both depths`() async throws {
+        let now = Demo.scenario.now
+        let day = try Demo.activity()
+        let looked = try #require(LookedOnly(from: Demo.scenario.dayStart, to: nil, interval: .seconds(5)))
+        let looks = BurstGrouper.Input.lookedOnly(looked)
+        let seen = try [looks] + Demo.activity(seenBy: .sampler).inputs(through: now)
+        let inputs = [[], [looks], seen, seen + day.inputs(through: now)]
+        let clock = Base.Clock(now)
+        let feed = Self.feed(
+            ActivitySource(
+                inputs: { inputs[Int($0.timeIntervalSince(now))] },
+                sessionStarts: { _ in day.sessionStarts(through: now) }
+            ), clock
+        )
+        for (depth, count) in [(Depth.glance, 3), (.detail, 6)] {
+            var words: [[String]] = []
+            for second in inputs.indices {
+                clock.set(now.addingTimeInterval(Double(second)))
+                try await words.append(Self.starts(feed, depth))
+            }
+            #expect(words[0].count == count && words[0].allSatisfy { $0.contains("tarted working in ") })
+            let said = words[0].map { $0.replacing(" working in ", with: " in ") }
+            #expect(words[1] == said && words[2] == said && words[3] == words[0])
+        }
     }
 }

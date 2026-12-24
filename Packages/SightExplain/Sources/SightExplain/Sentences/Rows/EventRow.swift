@@ -9,8 +9,9 @@ import SightCore
 /// - **Actor:** the agent a session start names (`Subject.agentPhrase`: its own name, marked or quoted as a reading
 ///   quotes it), or the actor of a read as the read's sentence names it (`Subject.actorPhrase`: a program left over
 ///   from a session is never the agent).
-/// - **What happened:** the pattern's phrase at 4× ("Started working in acme-api", "Read your AWS credentials file"),
-///   exactly `Sentence.sessionStart` and `Sentence.sensitiveRead` at 4×.
+/// - **What happened:** the pattern's phrase at 4× ("Started working in acme-api", or "Started in acme-api" where the
+///   day's verb says no more; "Read your AWS credentials file"), exactly `Sentence.sessionStart` and
+///   `Sentence.sensitiveRead` at 4×.
 /// - **Sentence:** the pattern at 1×, which the detail strip says first.
 /// - **Who:** the strip's Who: the actor, then the project of a session start ("Claude Code · acme-api") when it is
 ///   known; a read has no project, so its Who is the actor alone.
@@ -47,13 +48,13 @@ public struct EventRow: Sendable, Hashable {
     /// The Verdict column's word: always "Not a connection".
     public let verdict: VerdictWord
 
-    /// The row of a session start.
-    public init(_ start: SessionStart, context: SentenceContext) {
+    /// The row of a session start, by the verb its day takes (`TimelineCoverage.verb`).
+    public init(_ start: SessionStart, verb: ConnectionVerb, context: SentenceContext) {
         let agent = start.subject.agentPhrase(atStart: true, context: context)
         actor = Sentence(body: agent)
         kind = start.subject.ownKind
-        what = Sentence.sessionStart(start, depth: .detail, context: context)
-        sentence = Sentence.sessionStart(start, depth: .glance, context: context)
+        what = Sentence.sessionStart(start, verb: verb, depth: .detail, context: context)
+        sentence = Sentence.sessionStart(start, verb: verb, depth: .glance, context: context)
         who = Sentence(body: Self.whoText(agent, project: start.project, context: context))
         destination = Sentence(body: RowKey.noValue.text())
         amount = RowKey.noValue.text()

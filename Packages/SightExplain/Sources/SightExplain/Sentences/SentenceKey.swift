@@ -4,14 +4,6 @@ import Foundation
 
 /// The words of each template, one key for each form (`WordsKey` says how they are looked up).
 enum SentenceKey: WordsKey {
-    /// "Claude Code started working in acme-api." (copy guide §3, Session start).
-    case startedWorkingIn
-    /// "Claude Code started working." Proposal: no project is known.
-    case startedWorking
-    /// "Started working in acme-api" (B4's row).
-    case startedWorkingInRow
-    /// "Started working". Proposal: B4's row with no project known.
-    case startedWorkingRow
     /// "Claude Code is talking to Anthropic." (copy guide §3, Ongoing).
     case isTalkingTo
     /// "Talking to Anthropic" (B4's row).
@@ -25,29 +17,8 @@ enum SentenceKey: WordsKey {
     /// "Read your AWS credentials file" (B4's row).
     case readThingRow
 
-    // swiftlint:disable:next function_body_length
     func resource(_ first: String, _ second: String, _: String, _: String) -> LocalizedStringResource {
         switch self {
-        case .startedWorkingIn:
-            LocalizedStringResource(
-                "\(first) started working in \(second).",
-                comment: "An agent's session started (1×). The first argument is the agent, the second its project."
-            )
-        case .startedWorking:
-            LocalizedStringResource(
-                "\(first) started working.",
-                comment: "An agent's session started and its project is not known (1×). The argument is the agent."
-            )
-        case .startedWorkingInRow:
-            LocalizedStringResource(
-                "Started working in \(first)",
-                comment: "A session start in a row beside the agent's name (4×). The argument is the project."
-            )
-        case .startedWorkingRow:
-            LocalizedStringResource(
-                "Started working",
-                comment: "A session start in a row beside the agent's name, its project not known (4×)."
-            )
         case .isTalkingTo:
             LocalizedStringResource(
                 "\(first) is talking to \(second).",

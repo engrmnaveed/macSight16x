@@ -183,7 +183,7 @@ actor ActivityWording {
         }
         cache = kept
         // The events that are not connections, lines at 1× and rows at 4×, each made once for both.
-        let events = events(through: moment, depth: depth, starts: startsGiven)
+        let events = events(through: moment, depth: depth, starts: startsGiven, verb: words.verb)
         lines += events.lines
         rows += events.rows
         // Newest first; at one time, the line whose first burst opened last first, as `ConnectionTimeline` orders, and

@@ -28,9 +28,11 @@ public struct TimelineCoverage: Sendable {
         looks[stretch.from] = looks[stretch.from]?.joined(with: stretch) ?? stretch
     }
 
-    /// The verb of the day's lines. A day with no connection says nothing of its sources and has no line.
+    /// The verb of the day's lines. A day with no connection yet, which can have a session's start, goes by whether it
+    /// was looked at: a source that looks counts nothing.
     public var verb: ConnectionVerb {
-        tally.bytes == [.unavailable] ? .connected : .talking
+        guard !tally.bytes.isEmpty else { return looks.isEmpty ? .talking : .connected }
+        return tally.bytes == [.unavailable] ? .connected : .talking
     }
 
     /// What the page says once over its lines: that Sight looks at intervals, while it does, and that it has no names

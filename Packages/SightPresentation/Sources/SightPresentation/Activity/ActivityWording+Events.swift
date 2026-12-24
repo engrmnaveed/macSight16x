@@ -29,9 +29,10 @@ extension ActivityWording {
         let occurrence: Int
     }
 
-    /// An event as the source gave it, which its row is made from and compared with.
+    /// An event as the source gave it, a session's start with the verb its day takes, which its row is made from and
+    /// compared with.
     enum EventInput: Equatable {
-        case start(SessionStart)
+        case start(SessionStart, ConnectionVerb)
         case read(SensitiveRead)
     }
 
@@ -52,16 +53,17 @@ extension ActivityWording {
     /// set, so no event shares one with a burst, however many bursts there are.
     static let firstEventIdentity: UInt64 = 1 << 63
 
-    /// The events at a moment as a depth shows them, those of `starts` (the sessions' starts the source gave) and the
-    /// source's reads: lines at 1×, rows at 4×, and nothing at 16×, which is worded as lines only until its table is
-    /// built (P9) and has no line for an event.
+    /// The events at a moment as a depth shows them, those of `starts` (the sessions' starts the source gave) by the
+    /// day's `verb`, and the source's reads: lines at 1×, rows at 4×, and nothing at 16×, which is worded as lines only
+    /// until its table is built (P9) and has no line for an event.
     func events(
         through moment: Date,
         depth: Depth,
-        starts: [SessionStart]
+        starts: [SessionStart],
+        verb: ConnectionVerb
     ) -> EventsShown {
         guard depth != .inspect else { return EventsShown(lines: [], rows: [], made: 0) }
-        let (rows, made) = events(starts: starts, reads: source.sensitiveReads(moment))
+        let (rows, made) = events(starts.map { .start($0, verb) } + source.sensitiveReads(moment).map { .read($0) })
         return depth == .glance
             ? EventsShown(lines: rows.map(\.detail.sentence), rows: [], made: made)
             : EventsShown(lines: [], rows: rows, made: made)
@@ -69,17 +71,16 @@ extension ActivityWording {
 
     /// The rows of the events a source gave, each made once (`made` counts those made now), and the identity each is
     /// given for good: in the order the feed first met them, so that the same events give the same identities.
-    private func events(
-        starts: [SessionStart],
-        reads: [SensitiveRead]
-    ) -> (rows: [ActivityTableRow], made: Int) {
+    private func events(_ inputs: [EventInput]) -> (rows: [ActivityTableRow], made: Int) {
         var given: [(key: EventKey, input: EventInput)] = []
-        for start in starts {
-            guard let session = start.subject.session else { continue }
-            given.append((.sessionStart(actor: start.subject.id, session: session, start: start.start), .start(start)))
-        }
-        for read in reads {
-            given.append((.read(actor: read.subject.id, thing: read.thing, time: read.time), .read(read)))
+        for input in inputs {
+            switch input {
+            case let .start(start, _):
+                guard let session = start.subject.session else { continue }
+                given.append((.sessionStart(actor: start.subject.id, session: session, start: start.start), input))
+            case let .read(read):
+                given.append((.read(actor: read.subject.id, thing: read.thing, time: read.time), input))
+            }
         }
         var rows: [ActivityTableRow] = []
         var kept: [EventSlot: EventMade] = [:]
@@ -107,8 +108,8 @@ extension ActivityWording {
     /// The row of an event, made with the feed's context.
     private func row(of input: EventInput, id: ActivityLine.Identity) -> ActivityTableRow {
         switch input {
-        case let .start(start):
-            ActivityTableRow(EventRow(start, context: context), id: id, time: start.start)
+        case let .start(start, verb):
+            ActivityTableRow(EventRow(start, verb: verb, context: context), id: id, time: start.start)
         case let .read(read):
             ActivityTableRow(EventRow(read, context: context), id: id, time: read.time)
         }
