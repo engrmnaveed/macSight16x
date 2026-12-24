@@ -16,10 +16,7 @@
         static let offered = Page(
             headline: "Version 1.0.1 is available.",
             detail: "You have version 1.0.0.",
-            notes: Page.Notes(
-                heading: "What changed",
-                lines: ["Names two more agents.", "Fixes the meter's fourth row."]
-            ),
+            notes: notes(["Names two more agents.", "Fixes the meter's fourth row."]),
             explanation: "Sight downloads it, then closes and opens again.",
             buttons: Page.Buttons(main: button("Update and reopen"), closing: button("Not now"))
         )
@@ -28,10 +25,7 @@
         static let offeredWithMuch = Page(
             headline: offered.headline,
             detail: offered.detail,
-            notes: Page.Notes(
-                heading: "What changed",
-                lines: (1 ... 40).map { "Change number \($0) of this version." }
-            ),
+            notes: notes((1 ... 40).map { "Change number \($0) of this version." }),
             explanation: offered.explanation,
             buttons: offered.buttons
         )
@@ -110,6 +104,10 @@
             ("list-not-signed-with-newer", listNotSignedWithNewer), ("not-checked-out-of-reach", notCheckedOutOfReach),
             ("not-installed", notInstalled), ("account-may-not", accountMayNot),
         ]
+
+        static func notes(_ lines: [String]) -> Page.Notes {
+            Page.Notes(heading: "What changed", spokenName: "Release notes", lines: lines)
+        }
 
         private static func button(_ title: String) -> Page.Button {
             Page.Button(title: title, action: title)

@@ -30,12 +30,27 @@ struct UpdateWindowAccessibilityTests {
             "AXHeading | Version 1.0.1 is available.",
             "AXStaticText | You have version 1.0.0.",
             "AXHeading | What changed",
-            "AXStaticText | Names two more agents.",
-            "AXStaticText | Fixes the meter's fourth row.",
+            "AXStaticText | Release notes | Names two more agents.\nFixes the meter's fourth row.",
             "AXStaticText | Sight downloads it, then closes and opens again.",
             "AXButton | Not now",
             "AXButton | Update and reopen",
         ])
+    }
+
+    /// A note comes from the network, and may be written to sound like Sight. It is read under a name that says what it
+    /// is, also where the card scrolls, and never as a line between Sight's own.
+    @Test func `the notes are one element with a name of Sight's, however many there are`() throws {
+        let line = "macOS needs your password to go on."
+        for lines in [[line], Array(repeating: line, count: 40)] {
+            let elements = AccessibilityTree(view(UpdateSamples.Page(
+                headline: "Version 1.0.1 is available.", notes: UpdateSamples.notes(lines),
+                explanation: "Sight downloads it, then closes and opens again.", buttons: UpdateSamples.Page.Buttons()
+            ))).elements
+            let notes = try #require(elements.first { $0.label == "Release notes" })
+            #expect(notes.value == lines.joined(separator: "\n"))
+            #expect(elements.filter { "\($0.label)\($0.value)\($0.help)".contains(line) }.count == 1)
+            #expect(elements.count == 4)
+        }
     }
 
     /// The bar says nothing of its own: the line under the headline has the amount.
@@ -61,10 +76,10 @@ struct UpdateWindowAccessibilityTests {
         let line = "**Bold** and [a link](https://example.com)"
         let read = words(UpdateSamples.Page(
             headline: "Version 1.0.1 is available.",
-            notes: UpdateSamples.Page.Notes(heading: "What changed", lines: [line]),
+            notes: UpdateSamples.notes([line]),
             buttons: UpdateSamples.Page.Buttons()
         ))
-        #expect(read.last == "AXStaticText | \(line)")
+        #expect(read.last == "AXStaticText | Release notes | \(line)")
     }
 
     // MARK: When what it says changes

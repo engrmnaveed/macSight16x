@@ -146,6 +146,7 @@ struct UpdateTextTests {
         #expect(UpdateText.checkingForNewer == "Checking for a newer version…")
         #expect(UpdateText.noNewerFound == "No newer version was found.")
         #expect(UpdateText.whatChanged == "What changed")
+        #expect(UpdateText.releaseNotes == "Release notes")
         #expect(UpdateText.whatHappens == "Sight downloads it, then closes and opens again.")
         #expect(UpdateText.downloading(Self.next, over: Self.running) == "Downloading version 1.0.1.")
         #expect(UpdateText.unpacking(Self.next, over: Self.running) == "Unpacking version 1.0.1.")
@@ -172,7 +173,8 @@ struct UpdateTextTests {
             UpdateText.updateChecks, UpdateText.version(running), UpdateText.isAvailable(next, over: running),
             UpdateText.youHave(running, beside: next), UpdateText.lastChecked(now, now: now, formatter: formatter),
             UpdateText.upToDate, UpdateText.notChecked, UpdateText.checking, UpdateText.windowTitle,
-            UpdateText.checkingForNewer, UpdateText.noNewerFound, UpdateText.whatChanged, UpdateText.whatHappens,
+            UpdateText.checkingForNewer, UpdateText.noNewerFound, UpdateText.whatChanged, UpdateText.releaseNotes,
+            UpdateText.whatHappens,
             UpdateText.downloading(next, over: running), UpdateText.unpacking(next, over: running),
             UpdateText.installing(next, over: running), UpdateText.checkForUpdates,
             UpdateText.updateTo(next, from: running), UpdateText.whatElseTheServerSees,

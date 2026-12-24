@@ -31,7 +31,9 @@ private extension UpdatePage where Action == UpdateAction {
         self.init(
             headline: content.headline,
             detail: content.detail,
-            notes: content.notes.map { Notes(heading: UpdateText.whatChanged, lines: $0.lines) },
+            notes: content.notes.map {
+                Notes(heading: UpdateText.whatChanged, spokenName: UpdateText.releaseNotes, lines: $0.lines)
+            },
             explanation: content.explanation,
             share: share,
             buttons: Buttons(

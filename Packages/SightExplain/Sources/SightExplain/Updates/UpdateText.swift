@@ -246,6 +246,13 @@ public enum UpdateText {
         comment: "Update window, the heading above the list of changes in the newer version."
     )
 
+    /// What VoiceOver calls that list. It reads the lines under this name, so none of them sounds like a sentence of
+    /// the app's own.
+    public static let releaseNotes = String(
+        localized: "Release notes",
+        comment: "Update window, for VoiceOver: the name of the list of changes. The changes themselves are its value."
+    )
+
     /// What pressing "Update and reopen" does.
     public static let whatHappens = String(
         localized: "\(SightProduct.shortName) downloads it, then closes and opens again.",
