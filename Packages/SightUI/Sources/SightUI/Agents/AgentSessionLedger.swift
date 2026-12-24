@@ -89,7 +89,7 @@ public struct AgentSessionLedger: Sendable, Hashable {
     public let fold: Fold?
 
     /// Lines under the rows that say what they leave out or cannot say, or, with no row, the lines in their place: "No
-    /// connections yet.", "Sight treats Example Browser as a browser, so it doesn't keep where this session connected."
+    /// connections yet.", "Sight didn't keep what this session was connected to."
     public let notes: [AgentWords]
 
     /// How many rows were left out because an earlier row had their identity. A value, so that a later piece can test

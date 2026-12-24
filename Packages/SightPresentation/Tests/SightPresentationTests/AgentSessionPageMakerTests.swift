@@ -139,8 +139,8 @@ struct AgentSessionPageMakerTests {
         let ledger = try #require(page.ledger)
         #expect(ledger.rows.isEmpty && ledger.fold == nil)
         #expect(ledger.notes.map(\.spoken) == [
-            "Sight treats Claude Code as a browser, so it doesn't keep where this session connected. Its times are "
-                + "kept, and its amounts where Sight could see them.",
+            "Sight treats Claude Code as a browser, so it doesn't keep what this session was connected to. Its times "
+                + "are kept, and its amounts where Sight could see them.",
         ])
         #expect(ledger.notes.first?.nameCount == 1)
         #expect(ledger.caption?.hasSuffix(" connections") == true)
@@ -155,8 +155,8 @@ struct AgentSessionPageMakerTests {
     @Test func `a session treated as a browser names no place, though the store still has them`() throws {
         let whole = try Day.reading()
         let reading = whole.with(unkeptPlaces: .treatedAsBrowser(.listedSignature))
-        let why = "Sight treats Claude Code as a browser, so it doesn't keep where this session connected. Its times "
-            + "are kept, and its amounts where Sight could see them."
+        let why = "Sight treats Claude Code as a browser, so it doesn't keep what this session was connected to. Its "
+            + "times are kept, and its amounts where Sight could see them."
         let count = whole.connectionCount
         #expect(count > 14)
         #expect(try Day.lines(Day.page(reading)) == [
