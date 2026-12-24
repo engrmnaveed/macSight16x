@@ -92,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.board = board
         self.holdPrompt = holdPrompt
         wiring.start()
-        feed.start()
+        feed.start(following: shared.settings)
     }
 
     /// The sample day, when the launch arguments ask for demo mode. It is played to 10:02 before anything subscribes,

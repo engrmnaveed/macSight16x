@@ -73,18 +73,24 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     private func item(_ tab: SettingsTab) -> NSTabViewItem {
-        let hosting = switch tab {
+        let item = switch tab {
         case .general:
-            NSHostingController(rootView: GeneralSettings(
+            Self.item(showing: GeneralSettings(
                 settings: shared.settings, loginItem: shared.loginItem, notices: Notices.ofTheApp
             ))
+        case .menuBar:
+            Self.item(showing: MenuBarSettings(settings: shared.settings))
         }
-        // The tab's own size becomes the window's.
-        hosting.sizingOptions = .preferredContentSize
-        let item = NSTabViewItem(viewController: hosting)
         item.label = tab.title
         item.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: nil)
         return item
+    }
+
+    /// A tab over a view, whose own size becomes the window's.
+    private static func item(showing content: some View) -> NSTabViewItem {
+        let hosting = NSHostingController(rootView: content)
+        hosting.sizingOptions = .preferredContentSize
+        return NSTabViewItem(viewController: hosting)
     }
 }
 

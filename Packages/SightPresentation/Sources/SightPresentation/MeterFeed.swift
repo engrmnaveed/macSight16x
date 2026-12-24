@@ -83,8 +83,8 @@ public final class MeterFeed<Display: MeterDisplay> {
         start()
     }
 
-    /// Starts feeding the meter with every row, every second, until `stop()`.
-    public func start() {
+    /// Starts feeding the meter with every row, every second: for a test or a measurement that has no settings.
+    func start() {
         guard task == nil else { return }
         task = Task { await self.run() }
     }
