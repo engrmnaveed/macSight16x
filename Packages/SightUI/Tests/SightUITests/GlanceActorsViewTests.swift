@@ -51,15 +51,38 @@ struct GlanceActorsViewTests {
         }
     }
 
-    /// F1, Very much: "The list never grows the popover past 640 px." The header and the footer stay where they are.
+    /// F1, Very much: "The list never grows the popover past 640 px." The header, the vitals and the footer stay where
+    /// they are, and what is between the last two scrolls.
     @Test(arguments: [640, 500, 400] as [CGFloat])
-    func `past the limit Glance stops at it, header and footer whole`(limit: CGFloat) {
+    func `past the limit Glance stops at it, header, strip and footer whole`(limit: CGFloat) {
         #expect(Self.height(Self.glance(Self.long, limit: .infinity)) > 1500)
         let glance = Self.glance(Self.long, limit: limit)
         #expect(GlanceChromeTests.size(of: glance, scheme: .dark) == CGSize(width: 360, height: limit))
         let rects = GlanceChromeTests.rects(of: glance, scheme: .dark)
         expectRect(rects, "header", left: 6, top: 6, width: 348, height: 56)
+        expectRect(rects, "strip", left: 6, top: 6 + 57, width: 348, height: 76)
+        expectRect(rects, "middle.region", left: 6, top: 6 + 134, width: 348, height: limit - 12 - 134 - 45)
         expectRect(rects, "footer", left: 6, top: limit - 6 - 44, width: 348, height: 44)
+    }
+
+    /// What needs the person takes the height it needs from what scrolls, and never gives any up: its words are whole
+    /// however little is left under the strip.
+    @Test(arguments: [640, 400] as [CGFloat])
+    func `past the limit what needs the person is whole, and less is left to scroll`(limit: CGFloat) throws {
+        let card = Text(verbatim: Array(repeating: "Something needs the person now.", count: 12).joined(separator: " "))
+        let glance = { (limit: CGFloat) in
+            GlanceView(
+                Self.strip, actors: Self.long, needsYou: card, heightLimit: limit, actions: GlanceViewTests.actions
+            )
+        }
+        let whole = try #require(GlanceChromeTests.rects(of: glance(.infinity), scheme: .light)["needsYou"]).height
+        #expect(whole > 60)
+        #expect(Self.height(glance(limit)) == limit)
+        let rects = GlanceChromeTests.rects(of: glance(limit), scheme: .light)
+        expectRect(rects, "needsYou", top: 6 + 57, height: whole)
+        expectRect(rects, "strip", top: 6 + 57 + whole + 1, height: 76)
+        expectRect(rects, "middle.region", height: limit - 12 - 134 - 45 - whole - 1)
+        expectRect(rects, "footer", top: limit - 6 - 44, height: 44)
     }
 
     /// Every row of the sample day fits when it is open, on a display with room for 640. The bot's, whose amounts stand

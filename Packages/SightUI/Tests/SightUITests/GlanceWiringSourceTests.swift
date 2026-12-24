@@ -69,16 +69,8 @@ struct GlanceWiringSourceTests {
         ]),
         Wiring(what: "the strip hands both on", file: "Glance/GlanceVitalsView.swift", blocks: [
             """
-            ScrollsPastLimit(limit: scrollLimit) {
-                VStack(spacing: 0) {
-                    if let needsYou {
-                        needsYou
-                            .frameProbe("needsYou")
-                        HairlineDivider()
-                    }
-                    GlanceVitalsStrip(tiles: model.tiles, window: model.window, actions: tileActions)
-                        .frameProbe("strip")
-                    if let middle {
+            GlanceVitalsStrip(tiles: model.tiles, window: model.window, actions: tileActions)
+                .frameProbe("strip")
             """,
             """
             GlanceFooter(onPauseAgents: onPauseAgents, onOpenApp: onOpenApp)

@@ -5,9 +5,9 @@ import SwiftUI
 /// Glance whole, as its panel shows it: the chrome around the strip with the agents under it, or around a metric's
 /// dropdown in their place (A3, A7; docs/engineering/views.md §6.11, §16.2).
 ///
-/// It is as tall as what it shows, up to a limit past which what stands between the header and the footer scrolls. The
-/// tile that opened a dropdown is remembered, so it takes the focus back when the strip returns. Nothing animates: one
-/// gives way to the other at once.
+/// It is as tall as what it shows, up to a limit past which what stands under the strip, or under a dropdown's header,
+/// scrolls. The tile that opened a dropdown is remembered, so it takes the focus back when the strip returns. Nothing
+/// animates: one gives way to the other at once.
 public struct GlanceView<NeedsYou: View>: View {
     private let content: GlanceContent
     private let actors: GlanceActors?
