@@ -83,14 +83,29 @@ public struct BrowserList: Sendable, Hashable {
         BrowserRule.decision(forProgramAt: path, signing: signing, in: self).isKept
     }
 
-    /// Whether a path is one of the bundles or lies inside one, cut only at a slash.
+    /// Whether a stored connection may be called a browser's: Sight knows that its actor is a program on the list. The
+    /// actor of an agent's session is the agent, and never one. That a far end was not kept does not say so: a program
+    /// that could not be told from a browser has none kept either, and neither has a web view, whose connections a
+    /// listed program makes for an app that is no browser and goes elsewhere itself.
+    public func isKnownBrowser(_ attribution: FlowAttribution) -> Bool {
+        let evidence = BrowserEvidence(attribution)
+        return BrowserRule.decision(for: evidence, in: self) == .browser
+            && (holds(evidence.actor) || evidence.isActorsOwnProgram)
+    }
+
+    /// Whether a path is one of the bundles or lies inside one.
     func holds(_ path: some Collection<UInt8>) -> Bool {
-        guard !bundles.isEmpty else { return false }
+        Self.lies(path, in: bundles)
+    }
+
+    /// Whether a path is one of some paths or lies inside one, cut only at a slash.
+    static func lies(_ path: some Collection<UInt8>, in places: Set<[UInt8]>) -> Bool {
+        guard !places.isEmpty else { return false }
         let bytes = Array(path)
-        if bundles.contains(bytes) {
+        if places.contains(bytes) {
             return true
         }
-        return bytes.indices.contains { bytes[$0] == Self.slash && bundles.contains(Array(bytes[..<$0])) }
+        return bytes.indices.contains { bytes[$0] == slash && places.contains(Array(bytes[..<$0])) }
     }
 
     private static let slash = UInt8(ascii: "/")
