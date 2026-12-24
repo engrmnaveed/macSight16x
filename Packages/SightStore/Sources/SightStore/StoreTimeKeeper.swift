@@ -60,6 +60,24 @@ final class StoreTimeKeeper: Sendable {
         }
     }
 
+    /// The moment some seconds ago when the app started, in the pipeline's time, or `nil` before the first step. What
+    /// the pipeline then says of the time since is this start's, and moves with the rest of it.
+    ///
+    /// That is told by its time, so the start may reach back over nothing that is stored. Where the clock was set back,
+    /// and an earlier start stands there, it is taken to have started just after that.
+    func appStarted(_ secondsAgo: Double, in connection: Database) throws -> Date? {
+        guard let life, let now = pipelineTime else { return nil }
+        let asked = now.stored - secondsAgo
+        guard asked < life.began else { return Date(timeIntervalSince1970: asked) }
+        let stored = try Double.fetchOne(
+            connection.cachedStatement(sql: StoreSQL.storedJustAfter),
+            arguments: ["time": asked + life.moved, "within": life.began - asked]
+        )
+        let started = Date(timeIntervalSince1970: min(stored.map { $0 + 0.001 - life.moved } ?? asked, life.began))
+        kept.withLock { $0?.life.reachBack(to: started.stored) }
+        return started
+    }
+
     /// Saves a progress that a metrics store worked out from another, and does what its step of the clocks asks for:
     /// moves what is stored where that was a correction, and marks this run's provider runs once their time is settled.
     func save(

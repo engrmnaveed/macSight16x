@@ -16,6 +16,8 @@ public enum GapReason: String, Sendable, Codable, Hashable, CaseIterable {
     /// The provider kept observing, but one subscriber fell more than `ProviderStream.bufferLimit` events behind
     /// and lost what it had not read. A resync follows on that subscriber's stream (architecture §16.2).
     case subscriberFellBehind
+    /// Sight was running and had not begun to look: from its start to its first look, where something held that up.
+    case notLooking
 }
 
 public extension GapReason {
@@ -33,7 +35,7 @@ public extension GapReason {
     /// here.
     var mayHaveMissed: Bool {
         switch self {
-        case .notRunning, .switchedOff, .fellBehind, .sourceFailed, .subscriberFellBehind: true
+        case .notRunning, .switchedOff, .fellBehind, .sourceFailed, .subscriberFellBehind, .notLooking: true
         }
     }
 }

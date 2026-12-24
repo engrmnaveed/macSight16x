@@ -51,6 +51,7 @@ struct StoreBench {
             personUserID: 501,
             browsers: browsers,
             agents: .none,
+            appStarted: time?.pipeline.appStarted,
             at: FlowMoment(elapsed: .seconds(now), store: time?.pipeline.storeTime() ?? Made.time(now))
         )
     }

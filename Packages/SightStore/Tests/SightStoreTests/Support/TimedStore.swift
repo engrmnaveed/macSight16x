@@ -31,17 +31,24 @@ struct TimedStore {
         return try await start(flows, clock)
     }
 
-    /// Sight starts again, some seconds after it stopped.
-    func relaunched(after seconds: Double) async throws -> TimedStore {
+    /// Sight starts again, some seconds after it stopped. It may take some more to open the database.
+    func relaunched(after seconds: Double, opening: Double = 0) async throws -> TimedStore {
         clock.advance(by: seconds)
-        return try await Self.start(flows, clock)
+        return try await Self.start(flows, clock, opening: opening)
     }
 
-    private static func start(_ flows: FlowsDatabase, _ clock: ManualStoreClock) async throws -> TimedStore {
+    private static func start(
+        _ flows: FlowsDatabase,
+        _ clock: ManualStoreClock,
+        opening: Double = 0
+    ) async throws -> TimedStore {
+        let elapsed = { @Sendable in Duration.seconds(clock.now().monotonic) }
+        let appStarted = elapsed()
+        clock.advance(by: opening)
         let metrics = MetricsStore(database: flows.database, clock: clock)
         let store = FlowStore(database: flows.database, clock: HandClock())
         try await store.scrubFarEnds(of: [])
-        let pipeline = try await metrics.flowClock(elapsed: { .zero }, sleep: { _ in })
+        let pipeline = try await metrics.flowClock(appStarted: appStarted, elapsed: elapsed, sleep: { _ in })
         return TimedStore(flows: flows, clock: clock, metrics: metrics, store: store, pipeline: pipeline)
     }
 

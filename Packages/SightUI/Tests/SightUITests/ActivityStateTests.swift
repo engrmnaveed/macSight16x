@@ -206,6 +206,7 @@ struct ActivityStateTests {
             "Sight may have missed connections from 3:25\u{202F}AM to 7:41\u{202F}AM.",
             "Sight may have missed connections from 3:25\u{202F}AM to 7:41\u{202F}AM.",
             "Sight may have missed connections from 3:25\u{202F}AM to 7:41\u{202F}AM.",
+            "Sight wasn't looking from 3:25\u{202F}AM to 7:41\u{202F}AM.",
         ])
         #expect(words.allSatisfy { $0.time == to })
         #expect(ActivitySpoken.gap(words[0], now: Self.now, formatter: Self.formatter)

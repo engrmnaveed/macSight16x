@@ -66,6 +66,11 @@ struct FlowLimits: Sendable, Hashable {
     /// How long after a provider's stream ends it is subscribed to again.
     var resubscribeAfter = Duration.seconds(1)
 
+    /// How long after Sight started its first look may come for the start to be an ordinary one: the sampling
+    /// provider's interval in the background, which is how long Sight may go without a look at any time. A start that
+    /// takes longer has a gap of its own, "not looking", after that of the time Sight was not running.
+    var ordinaryStart = Duration.seconds(5)
+
     /// The most ended connections whose far end is held in memory because it is not stored.
     var recentFarEnds = 1024
 

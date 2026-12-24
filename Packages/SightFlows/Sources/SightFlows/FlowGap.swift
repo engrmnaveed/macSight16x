@@ -20,7 +20,7 @@ public enum FlowStream: Sendable, Hashable, CaseIterable, FlowCoded {
 }
 
 /// A span in which a source was not observing one of its streams, as the store keeps it: the provider's own gaps as
-/// it sent them, and the two only the store can know (a `notRunning` gap at a start, and a resync's
+/// it sent them, and those only the store can know (`notRunning` and `notLooking` at a start, and a resync's
 /// `subscriberFellBehind`). Stored and read as "not observed", never as silence.
 public struct FlowGap: Sendable, Hashable {
     /// The provider.

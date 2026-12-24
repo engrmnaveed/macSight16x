@@ -92,6 +92,7 @@ struct PipelineStage {
         let seconds = { @Sendable in clock.now.offset / .seconds(1) }
         let streamTime = { @Sendable in StoreBench.streamTime(seconds()) }
         let flowClock = FlowClock(
+            appStarted: Made.time(seconds()),
             elapsed: { clock.now.offset },
             storeTime: { Made.time(seconds()) },
             sleep: { try await clock.sleep(until: HandClock.Instant(offset: $0), tolerance: nil) }

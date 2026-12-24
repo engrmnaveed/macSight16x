@@ -59,6 +59,7 @@ public actor FlowPipeline {
             personUserID: personUserID,
             browsers: browsers,
             agents: agents,
+            appStarted: clock.appStarted,
             at: clock.moment
         ))
     }

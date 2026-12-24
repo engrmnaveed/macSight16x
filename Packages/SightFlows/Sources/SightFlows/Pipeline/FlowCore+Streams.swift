@@ -156,15 +156,26 @@ extension FlowCore {
         let isWhole = lane.phase == .awaitingRun
         let looked = isWhole ? lane.restated.looked.map(lane.storeTime) : nil
         let start = max(run.run.started, looked ?? run.run.started)
-        if let leftovers {
-            effects += leftovers.ending(source, at: start, processes: sessions.source == source)
-        }
+        endLeftovers(of: source, at: start)
         if isWhole {
             lanes[source]?.phase = .live
             applyRestated(source, reached: start, look: looked)
         } else {
             effects.append(.reached(source, start, look: nil))
         }
+    }
+
+    /// Ends what the last run of Sight left of a provider, at a moment of this one. An ordinary start, which looks
+    /// soon, is no gap of its own.
+    mutating func endLeftovers(of source: ConnectionProviderID, at start: Date) {
+        guard let leftovers else { return }
+        let isOrdinary = start.timeIntervalSince(appStarted) <= limits.ordinaryStart / .seconds(1)
+        effects += leftovers.ending(
+            source,
+            at: start,
+            appStarted: isOrdinary ? start : appStarted,
+            processes: sessions.source == source
+        )
     }
 
     /// Ends inside the gap what was open before an opening or a resync that it left out.
@@ -230,28 +241,47 @@ extension FlowCore {
 }
 
 extension FlowLeftovers {
-    /// What ends the runs a provider left, and what was open in them: inside the gap from the last moment each was read
-    /// to the first moment of the new run. The process stream of the same provider was not read either.
-    func ending(_ source: ConnectionProviderID, at start: Date, processes: Bool) -> [FlowCore.Effect] {
-        runs.filter { $0.run.source == source }.flatMap { ending($0, at: start, processes: processes) }
+    /// What ends the runs a provider left, and what was open in them: between the last moment each was read and the
+    /// first moment of the new run. The process stream of the same provider was not read either.
+    ///
+    /// Two gaps tell of that time: Sight was not running until it started, and from then on it was not looking yet, as
+    /// while the store's files are rebuilt. The first of them is all there is where it started with the new run, and
+    /// the second where the same start of Sight read until then.
+    func ending(
+        _ source: ConnectionProviderID,
+        at start: Date,
+        appStarted: Date,
+        processes: Bool
+    ) -> [FlowCore.Effect] {
+        let left = runs.filter { $0.run.source == source }
+        guard let read = left.map(\.progress.readThrough).max() else { return [] }
+        let started = max(read, min(appStarted, start))
+        // Store time may have moved back since the last run. A gap of no length then says that something was missed,
+        // and it is told of only where no other one says so.
+        let asleep = left.map(\.progress.readThrough).filter { $0 < started || start <= started }
+        var gaps = asleep.map { ObservationGap(from: $0, to: started, reason: .notRunning) }
+        if started < start {
+            gaps.append(ObservationGap(from: started, to: start, reason: .notLooking))
+        }
+        let streams: [FlowStream] = processes ? [.connections, .processes] : [.connections]
+        let items = gaps.compactMap(\.self).flatMap { gap in
+            streams.compactMap { try? FlowGap(source: source, stream: $0, gap: gap) }
+        }
+        return items.map { .item(.gap($0)) } + left.flatMap { ending($0, at: start) }
     }
 
-    private func ending(_ left: FlowRunRecord, at start: Date, processes: Bool) -> [FlowCore.Effect] {
+    /// What was open in a run ended at some moment of the whole time, whichever the gap.
+    private func ending(_ left: FlowRunRecord, at start: Date) -> [FlowCore.Effect] {
         let read = left.progress.readThrough
-        // Store time may have moved back since: the gap then has no length.
         guard let gap = ObservationGap(from: read, to: max(read, start), reason: .notRunning) else { return [] }
-        let streams: [FlowStream] = processes ? [.connections, .processes] : [.connections]
-        var items = streams.compactMap { stream in
-            (try? FlowGap(source: left.run.source, stream: stream, gap: gap)).map { FlowItem.gap($0) }
-        }
-        items += connections.filter { $0.run == left.id }.compactMap { connection in
+        let items = connections.filter { $0.run == left.id }.compactMap { connection in
             let end = try? FlowEndInsideGap(
                 connection: connection.id,
                 gap: gap,
                 bytes: left.run.bytesReasonInsideGap,
                 lastSeen: left.progress.latestLook.map { min($0, read) }
             )
-            return end.map { .change(.endedInsideGap($0), owner: nil) }
+            return end.map { FlowItem.change(.endedInsideGap($0), owner: nil) }
         }
         let progress = try? FlowRunProgress(
             run: left.id,

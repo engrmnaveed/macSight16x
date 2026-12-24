@@ -81,9 +81,9 @@ struct FlowStoreUnknownCodeTests {
 
     // MARK: - Each code
 
-    /// A gap is never lost: leaving it out would say that Sight was looking. 5 to 15 are the reasons the table leaves
+    /// A gap is never lost: leaving it out would say that Sight was looking. 6 to 15 are the reasons the table leaves
     /// room for.
-    static let ofGaps: [Case] = [5, 12, 15, 99, -1].map { code in
+    static let ofGaps: [Case] = [6, 12, 15, 99, -1].map { code in
         Case("UPDATE flow_gap SET reason = \(code) WHERE source = 0") { seen in
             seen.gaps = [gap(.sampling, .connections, .unknown(.notReported)), other]
             seen.unrecognized = 1
@@ -99,7 +99,7 @@ struct FlowStoreUnknownCodeTests {
             seen.gaps = [gap(.sampling, .connections), gap(.sampling, .processes), other]
             seen.unrecognized = 1
         },
-        Case("UPDATE flow_gap SET source = 7, stream = 2, reason = 5 WHERE source = 0") { seen in
+        Case("UPDATE flow_gap SET source = 7, stream = 2, reason = 6 WHERE source = 0") { seen in
             let sources: [ConnectionProviderID] = [.sampling, .contentFilter]
             seen.gaps = Set(sources.flatMap { source in
                 FlowStream.allCases.map { gap(source, $0, .unknown(.notReported)) }
