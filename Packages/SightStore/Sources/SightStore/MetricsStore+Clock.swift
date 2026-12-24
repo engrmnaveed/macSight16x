@@ -49,15 +49,15 @@ extension MetricsStore {
     /// time further on is not of that run, but of one whose clock was wrong.
     private func clockAfterFlows(_ state: ClockState) async throws(StoreError) -> ClockState {
         guard state.anchor == nil, let last = state.lastStoreTime else { return state }
-        let read = try await read { connection in
+        let stored = try await read { connection in
             try Double.fetchOne(
-                connection.cachedStatement(sql: StoreSQL.readJustAfter),
+                connection.cachedStatement(sql: StoreSQL.storedJustAfter),
                 arguments: ["time": last, "within": ClockGuard.followWindow]
             )
         }
         var state = state
         // A moment later, so that nothing from before the start has the time of the start.
-        state.lastStoreTime = read.map { $0 + 0.001 } ?? last
+        state.lastStoreTime = stored.map { $0 + 0.001 } ?? last
         return state
     }
 
