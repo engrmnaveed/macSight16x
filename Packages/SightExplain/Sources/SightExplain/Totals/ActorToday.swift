@@ -32,6 +32,13 @@ public struct ActorToday: Sendable, Equatable {
     /// Whether a connection of it is open now, by the reading the timeline's "is talking to" has.
     public let isOnlineNow: Bool
 
+    /// Where the connection of it goes that is open now and that the policy lets through, or `nil` when there is none:
+    /// of several, the one that was active last, and of two active at one moment the one whose latest record was read
+    /// last. One that is held or was stopped is open and online, and nobody is talking over it
+    /// (`FollowedConnection.isLetThrough`). It is of the moment the connections were read to, so a page asks
+    /// `ActorsToday.talkingTo(_:)`, which says when that is now.
+    let talkingTo: Destination?
+
     /// The latest moment a connection of it opened, closed or carried more: what counts as activity of a session.
     public let latestActivity: Date
 
@@ -53,6 +60,7 @@ public struct ActorToday: Sendable, Equatable {
         sum: ConnectionSum,
         missed: Bool,
         isOnlineNow: Bool,
+        talkingTo: Destination?,
         latestActivity: Date,
         latestSeen: Date?,
         movesUncounted: Bool
@@ -60,6 +68,7 @@ public struct ActorToday: Sendable, Equatable {
         self.subject = subject
         self.sum = sum
         self.isOnlineNow = isOnlineNow
+        self.talkingTo = talkingTo
         self.latestActivity = latestActivity
         self.latestSeen = latestSeen
         self.movesUncounted = movesUncounted

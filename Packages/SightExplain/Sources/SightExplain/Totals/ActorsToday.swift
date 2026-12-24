@@ -146,6 +146,13 @@ public struct ActorsToday: Sendable {
         places[BurstKey.Subject(subject)].map { actors[$0] }
     }
 
+    /// Where an actor's open connection goes now (`ActorToday.talkingTo`), or `nil` when none is open, or none that is
+    /// let through. It is `nil` too while the connections are read less far than now (`isBehind`): what was open when
+    /// they were last read may have closed since, so nobody is then said to be talking to anyone.
+    public func talkingTo(_ subject: Subject) -> Destination? {
+        isBehind ? nil : actor(subject)?.talkingTo
+    }
+
     /// What a session's connections add up to over the part of the day it has run for, or `nil` when it made none. They
     /// are lower bounds where Sight may have missed something in that time (`CoveredTime`): a session that began after
     /// the day's gaps, or was found gone before them, was seen whole. Of a session that began before the day they are
@@ -174,6 +181,8 @@ public struct ActorsToday: Sendable {
         var order: Int
         var sum = ConnectionSum()
         var isOnlineNow = false
+        /// Of the connections open now that the policy lets through, the one that was active last.
+        var talking: FollowedConnection?
         var latestActivity: Date
         var latestSeen: Date?
         var movesUncounted = false
@@ -204,7 +213,13 @@ public struct ActorsToday: Sendable {
                 shares[place].order = connection.order
                 shares[place].subject = subject
             }
-            shares[place].isOnlineNow = shares[place].isOnlineNow || isOpenNow(connection)
+            let isOpen = isOpenNow(connection)
+            shares[place].isOnlineNow = shares[place].isOnlineNow || isOpen
+            if isOpen, connection.isLetThrough,
+               shares[place].talking.map(connection.wasActive(after:)) ?? true
+            {
+                shares[place].talking = connection
+            }
             shares[place].movesUncounted = shares[place].movesUncounted || connection.movesUncounted
         }
         return shares.map {
@@ -213,6 +228,7 @@ public struct ActorsToday: Sendable {
                 sum: $0.sum,
                 missed: missed,
                 isOnlineNow: $0.isOnlineNow,
+                talkingTo: $0.talking?.record.destination,
                 latestActivity: $0.latestActivity,
                 latestSeen: $0.latestSeen,
                 movesUncounted: $0.movesUncounted
