@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightExplain
+import SightPresentation
+@testable import SightUpdates
+
+/// An app that is made up for one test: a folder with an Info.plist and preferences of its own, and an updater that
+/// asks a server on this Mac.
+///
+/// The Info.plist is the app's own from this repository, with a made-up name, version, address and key, so what is
+/// tested is the library with the very settings a release has. **Nothing here can be installed:** no list names a file
+/// that is there, and no test lets a download finish, since the library would start its installer then.
+@MainActor
+final class MadeUpApp {
+    let updater: SparkleUpdater
+    let defaults: UserDefaults
+    let address: URL
+
+    /// Everything the updater said since it was last asked for, in order.
+    private(set) var reports: [UpdateModel.Report] = []
+
+    private let identifier = "sight-tests.updates.\(UUID().uuidString)"
+    private let folder: URL
+
+    /// Whether this test process took cookies before the first updater was started. macOS writes that down for each
+    /// program, and the program here is the one that runs every Swift test on this Mac, so it is put back.
+    private static let cookiePolicy = HTTPCookieStorage.shared.cookieAcceptPolicy
+
+    /// Makes an app that asks this address, with this public key. `preferences` stand in its preferences before the
+    /// updater is made.
+    init(
+        asking address: URL, key: String, isAutomatic: Bool = false, preferences: [String: Any] = [:]
+    ) throws {
+        _ = Self.cookiePolicy
+        self.address = address
+        folder = FileManager.default.temporaryDirectory.appending(path: identifier)
+        let app = folder.appending(path: "Made Up.app")
+        let contents = app.appending(path: "Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        // Preferences in the test's own folder. By a name they would go to this account's, and leave a file there.
+        let domain = folder.appending(path: "preferences").path(percentEncoded: false)
+        var info = try Self.appInfo()
+        info["CFBundleIdentifier"] = identifier
+        info["CFBundleName"] = "Made Up"
+        info["CFBundleShortVersionString"] = "1.0.0"
+        info["CFBundleVersion"] = "3"
+        info["SUFeedURL"] = address.absoluteString
+        info["SUPublicEDKey"] = key
+        info["SUDefaultsDomain"] = domain
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: contents.appending(path: "Info.plist"))
+        guard let bundle = Bundle(url: app), let defaults = UserDefaults(suiteName: domain),
+              let version = UpdateVersion("1.0.0")
+        else { throw CocoaError(.fileReadUnknown) }
+        self.defaults = defaults
+        defaults.set(isAutomatic, forKey: UpdatePreferences.isAutomatic)
+        for (key, value) in preferences {
+            defaults.set(value, forKey: key)
+        }
+        updater = SparkleUpdater(bundle: bundle, address: address, version: version, defaults: defaults)
+        updater.report = { [weak self] in self?.reports.append($0) }
+    }
+
+    /// Lets the updater go and takes everything of the app away again.
+    func remove() {
+        updater.stop()
+        HTTPCookieStorage.shared.cookieAcceptPolicy = Self.cookiePolicy
+        UserDefaults.standard.removeObject(forKey: wrongSignatureKey)
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// Where the library notes the first day of wrong signatures. It does so in the preferences of the program that
+    /// runs, which is the one that runs the tests, so this is the one value that a test leaves there until its end.
+    private var wrongSignatureKey: String {
+        "SUInitialFailedFeedSigningValidationDate_\(identifier)"
+    }
+
+    /// Notes that the lists have not been signed since this day.
+    func noteWrongSignature(_ date: Date) {
+        UserDefaults.standard.set(date, forKey: wrongSignatureKey)
+    }
+
+    /// Whether the library put anything into the folder where it keeps what it fetched for this app.
+    var hasDownloads: Bool {
+        let folder = URL.cachesDirectory.appending(path: identifier)
+        return FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
+    }
+
+    /// Whether the library was left with a version not to offer again.
+    var hasSkipped: Bool {
+        UpdatePreferences.skipped.contains { defaults.object(forKey: $0) != nil }
+    }
+
+    /// Makes the last check of the library's own more than a day old.
+    func letADayPass() {
+        defaults.set(Date.now.addingTimeInterval(-25 * 3600), forKey: "SULastCheckTime")
+    }
+
+    // MARK: - Waiting
+
+    /// Waits until the updater has said something of this kind, then gives back everything it said until then and
+    /// forgets it. It waits as long as the test may take.
+    @discardableResult
+    func reports(until isLast: (UpdateModel.Report) -> Bool) async throws -> [UpdateModel.Report] {
+        while !reports.contains(where: isLast) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        defer { reports = [] }
+        return reports
+    }
+
+    /// Waits until the library is done with a check or an update.
+    @discardableResult
+    func end() async throws -> [UpdateModel.Report] {
+        try await reports { $0 == .ended }
+    }
+
+    /// Asks once and waits until the library is done with it.
+    @discardableResult
+    func check() async throws -> [UpdateModel.Report] {
+        updater.check()
+        return try await end()
+    }
+
+    /// Asks once and waits until a release was found.
+    func find() async throws {
+        updater.check()
+        try await reports(until: \.isFind)
+    }
+
+    /// The app's own Info.plist, as it stands in the repository. This file is
+    /// `Packages/SightUpdates/Tests/SightUpdatesTests/MadeUpApp.swift`, five levels below its root.
+    static func appInfo() throws -> [String: Any] {
+        let root = (0 ..< 5).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
+        let data = try Data(contentsOf: root.appending(path: "App/Info.plist"))
+        return try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] ?? [:]
+    }
+}
+
+extension UpdateModel.Report {
+    /// What was found, whenever it was.
+    var offer: UpdateOffer? {
+        guard case let .found(offer, _) = self else { return nil }
+        return offer
+    }
+
+    /// Whether a release was found, whatever it is.
+    var isFind: Bool {
+        offer != nil
+    }
+
+    /// Whether the list has nothing newer, whenever it said so.
+    var isNothingNewer: Bool {
+        guard case .nothingNewer = self else { return false }
+        return true
+    }
+
+    /// Whether some of a download of this many bytes is here, and not all of it.
+    func isPartOfDownload(of length: Int64) -> Bool {
+        guard case let .progressed(.downloading(received, expected)) = self else { return false }
+        return expected == length && (1 ..< length).contains(received)
+    }
+}
+
+/// Makes a server that gives out made-up lists and an app that asks it, and takes both away afterwards.
+@MainActor
+func withMadeUpApp(
+    _ answers: MadeUpAnswers, isAutomatic: Bool = false, preferences: [String: Any] = [:],
+    _ body: (MadeUpApp, LoopbackServer) async throws -> Void
+) async throws {
+    let lists = MadeUpLists()
+    let server = try await LoopbackServer { request in
+        request.line.hasPrefix("GET /updates.xml ") ? answers.list(lists) : answers.newVersion
+    }
+    defer { server.stop() }
+    let app = try MadeUpApp(
+        asking: server.address("updates.xml"), key: lists.publicKey, isAutomatic: isAutomatic, preferences: preferences
+    )
+    defer { app.remove() }
+    try await body(app, server)
+}
