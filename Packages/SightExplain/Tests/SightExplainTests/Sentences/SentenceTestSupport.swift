@@ -23,10 +23,14 @@ enum Repository {
         .deletingLastPathComponent() // Packages
         .deletingLastPathComponent()
 
-    /// A file's bytes, or none if it is not in this checkout.
+    /// A file's bytes. One that is not there fails the test that asks for it.
     static func bytes(_ path: String) -> [UInt8] {
-        guard let data = try? Data(contentsOf: root.appending(path: path)) else { return [] }
-        return [UInt8](data)
+        do {
+            return try [UInt8](Data(contentsOf: root.appending(path: path)))
+        } catch {
+            Issue.record(error, "\(path) could not be read")
+            return []
+        }
     }
 }
 

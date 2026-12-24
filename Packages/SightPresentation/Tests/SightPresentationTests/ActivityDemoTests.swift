@@ -33,9 +33,14 @@ struct ActivityDemoTests {
         .deletingLastPathComponent() // Packages
         .deletingLastPathComponent() // the repository
 
-    /// A file's bytes, or none if it is not in this checkout.
+    /// A file's bytes. One that is not there fails the test that asks for it.
     nonisolated static func bytes(_ path: String) -> [UInt8] {
-        (try? Data(contentsOf: root.appending(path: path))).map { [UInt8]($0) } ?? []
+        do {
+            return try [UInt8](Data(contentsOf: root.appending(path: path)))
+        } catch {
+            Issue.record(error, "\(path) could not be read")
+            return []
+        }
     }
 
     nonisolated static let suffixes: PublicSuffixList = {
