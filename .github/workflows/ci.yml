@@ -4,8 +4,10 @@
 # formatting, lint, import rules, project generation, a Debug build with no
 # warnings, the tests of every package, and the build and tests of the probe tool
 # (Scripts/probe). Any failure fails the run, and so does any compiler warning.
-# One difference: a pull request that changes nothing the two spike steps read is
-# built without them (Scripts/check --changed-since). A build of main never is.
+# One difference: a pull request is built without the two spike steps when it
+# changes nothing they read, and without the tests of each package that may read
+# none of the changed files (Scripts/check --changed-since). A build of main runs
+# everything.
 #
 # Safe for pull requests from forks: it runs on `pull_request` (never
 # `pull_request_target`), with a read-only token and no secrets.
@@ -134,7 +136,8 @@ jobs:
           exit "$status"
 
       # A pull request that changes nothing the two spike steps read is built without them; Scripts/spikes-unchanged
-      # decides, and everything runs unless it is certain. A build of main runs everything, always.
+      # decides. Nor are the packages tested that may read none of the changed files, which Scripts/package-files
+      # decides. Everything runs unless they are certain, and a build of main runs everything, always.
       # Scripts/test-spikes-unchanged reads this step from here and runs it with stand-ins.
       - name: Run Scripts/check
         run: |

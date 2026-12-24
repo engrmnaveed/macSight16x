@@ -36,6 +36,11 @@
 /Scripts/spikes-unchanged       @engrmnaveed
 /Scripts/test-spikes-unchanged  @engrmnaveed
 
+# The script that decides which files each package's tests find, and which packages a pull request is built without,
+# and its tests
+/Scripts/package-files          @engrmnaveed
+/Scripts/test-package-files     @engrmnaveed
+
 # The policy evaluator and the interfaces between the app, the filter and the helper
 /Packages/SightPolicy/          @engrmnaveed
 /Packages/SightIPC/             @engrmnaveed
