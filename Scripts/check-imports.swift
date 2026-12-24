@@ -157,16 +157,15 @@
 //   file that has them keep Sight's settings and in its tests;
 // - no file at all names `AppStorage` or `SceneStorage`, with which SwiftUI saves by itself, in demo mode too;
 // - the tests of the app's own code compile its files, so they could go through them. No file under Tests/ names what
-//   in App/ reaches the login items or any defaults by itself (`LoginItem`, `WindowsShare`, `MainWindowController`), or
-//   makes one as `.init(isDemo:)`, but with `(isDemo: true)`, which reaches neither. A new file of App/ that reaches
-//   them has to go on that list.
+//   in App/ reaches the login items or any defaults by itself (`LoginItem`, `WindowsShare`, `MainWindowController`) or
+//   makes one of those, or makes one as `.init(isDemo:)`, but with `(isDemo: true)`, which reaches neither. A new file
+//   of App/ that does so has to go on that list.
 // The rule is proved on its own fixture (Scripts/fixtures/login-items-violations.swift), read as a source of a package,
 // as a test of one, as a second file of the app's, as a test of the app's own code, as the filter and the helper, and
 // as the files that may. It fails if one of those does not exist or `App/LoginItem.swift` does not hold what it may.
 // What spelling cannot catch: a bare `.standard` given to what another file calls by another name, since `.standard` is
-// a word of other types too; a file of App/ that goes through one of the three in its turn, or gives it another name; a
-// class named in a string; another program that is started; and the place of a window, which AppKit keeps in the
-// defaults by itself.
+// a word of other types too; a file of App/ that gives one of those on the list another name; a class named in a
+// string; another program that is started; and the place of a window, which AppKit keeps in the defaults by itself.
 //
 // Sight asks the network for nothing but its updates (docs/engineering/security-privacy.md §5, "Requests over the
 // network"; `NetworkRequestCheck`). So App/, Extensions/, Helper/ and Packages/, but not a package's tests, hold none
@@ -1748,14 +1747,18 @@ enum ProjectCheck {
 /// - every product a target links, or only depends on, is declared by exactly one package under Packages/;
 /// - only the app links one of a package that holds third-party code (`ImportRules.modulesWithOutsideCode`), but for
 ///   its tests, which compile its files and so link SightStore. They are a bundle of unit tests and nothing else, so
-///   that nothing that ships can come in under their name.
+///   that nothing that ships can come in under their name;
+/// - no target depends on those tests or holds their bundle, or that code would come along in what ships, a helper that
+///   runs as root among it.
 /// First the rule runs on a project of deliberate mistakes, which goes through XcodeGen the same way, and fails unless
 /// it refuses each of them and nothing else.
 enum LinkedProductCheck {
-    /// The products a target links or depends on, and whether it is a bundle of unit tests.
+    /// The products a target links or depends on, whether it is a bundle of unit tests, and whether it depends on the
+    /// app's tests or holds their bundle.
     struct Target {
         var products: Set<String> = []
         var isUnitTests = false
+        var takesTheTests = false
     }
 
     static func run(root: URL, packages: [String: PackageManifest]) -> [Violation] {
@@ -1784,7 +1787,9 @@ enum LinkedProductCheck {
     ) -> [(target: String, message: String)] {
         linked.sorted { $0.key < $1.key }.flatMap { name, target in
             let isOfTheTests = name == ProjectCheck.testsOfTheApp && target.isUnitTests
-            return target.products.sorted().compactMap { product in
+            let tests = "the target \(name) depends on \(ProjectCheck.testsOfTheApp) or holds its bundle, and through "
+                + "it third-party code and the app's files: no target may"
+            return (target.takesTheTests ? [(name, tests)] : []) + target.products.sorted().compactMap { product in
                 let packages = (owners[product] ?? []).sorted()
                 let start = "the target \(name) links the product \(product)"
                 guard let package = packages.first, packages.count == 1 else {
@@ -1827,8 +1832,14 @@ enum LinkedProductCheck {
         func identifiers(_ object: [String: Any]?, _ key: String) -> [String] {
             object?[key] as? [String] ?? []
         }
+        func value(_ key: String, of identifier: String?) -> String? {
+            identifier.flatMap { objects[$0]?[key] as? String }
+        }
+        let targets = objects.filter { ($0.value["isa"] as? String)?.hasSuffix("Target") ?? false }
+        let tests = targets.filter { $0.value["name"] as? String == ProjectCheck.testsOfTheApp }
+        let bundles = Set(tests.values.compactMap { value("path", of: $0["productReference"] as? String) })
         var linked: [String: Target] = [:]
-        for object in objects.values where (object["isa"] as? String)?.hasSuffix("Target") ?? false {
+        for object in targets.values {
             let files = identifiers(object, "buildPhases").flatMap { identifiers(objects[$0], "files") }
             let products = identifiers(object, "packageProductDependencies")
                 + (files + identifiers(object, "dependencies")).compactMap { objects[$0]?["productRef"] as? String }
@@ -1836,6 +1847,13 @@ enum LinkedProductCheck {
             linked[name, default: Target()].products
                 .formUnion(products.map { objects[$0]?["productName"] as? String ?? "?" })
             linked[name]?.isUnitTests = object["productType"] as? String == "com.apple.product-type.bundle.unit-test"
+            // A file is known by its name, whether the target put it there or the project names it a second time.
+            let held = files.compactMap { value("path", of: value("fileRef", of: $0)) }
+                .map { URL(filePath: $0).lastPathComponent }
+            let depends = identifiers(object, "dependencies").compactMap { value("target", of: $0) }
+            if !bundles.isDisjoint(with: held) || depends.contains(where: { tests[$0] != nil }) {
+                linked[name]?.takesTheTests = true
+            }
         }
         return linked
     }
@@ -1891,6 +1909,15 @@ enum LinkedProductCheck {
         platform: macOS
         sources: [Code]
         dependencies: [{package: SightCore}, {package: SightStore}, {package: SightUpdates}]
+      TestsInside:
+        templates: [Tool]
+        dependencies: [{package: SightCore}, {target: SightAppTests, embed: true}]
+      TestsBuiltFirst:
+        templates: [Tool]
+        dependencies: [{target: SightAppTests, embed: false, link: false}]
+      TestsByTheirFile:
+        templates: [Tool]
+        dependencies: [{bundle: SightAppTests.xctest}]
     """
 
     static func selfTest() -> [Violation] {
@@ -1920,9 +1947,9 @@ enum LinkedProductCheck {
         var problems = wrong.symmetricDifference(refused).sorted().map { target in
             "the product rule \(refused.contains(target) ? "refused" : "let through") the made-up target \(target)"
         }
-        // Ten targets with a mistake each, and the app and the helper with none: the count shows that all were read.
-        // The app's tests are refused once, for the update library, and not for the store.
-        if linked.count != 12 || refused.count != 10 {
+        // Thirteen targets with a mistake each, and the app and the helper with none: the count shows that all were
+        // read. The app's tests are refused once, for the update library, and not for the store.
+        if linked.count != 15 || refused.count != 13 {
             problems.append("the product rule read \(linked.count) made-up targets, and refused \(refused.count) times")
         }
         if let tool = linked["StoreByPackage"], check([ProjectCheck.testsOfTheApp: tool], owners: owners).count != 1 {
@@ -1930,6 +1957,9 @@ enum LinkedProductCheck {
         }
         if check([ProjectCheck.app: Target(products: ["GRDB"])], owners: owners).count != 1 {
             problems.append("the product rule let the app link a product that no package of ours declares")
+        }
+        if check([ProjectCheck.app: Target(products: ["SightStore"], takesTheTests: true)], owners: owners).count != 1 {
+            problems.append("the product rule let the app take its tests along")
         }
         if problems.isEmpty {
             print("Refused all \(refused.count) deliberate targets of a generated project.")
@@ -3629,17 +3659,16 @@ enum LoginItemsCheck {
         "Packages/SightPresentation/Tests/SightPresentationTests/SettingsStorageTests.swift",
     ]
 
-    /// The files of App/ that reach the login items or defaults of any kind, each with the name of what does it there.
-    /// A test of the app may use that name only as `Name(isDemo: true)`, which reaches neither.
+    /// The files of App/ that reach the login items or defaults of any kind, or make what does, each with the name of
+    /// what does it there. A test of the app may use that name only as `Name(isDemo: true)`, which reaches neither.
     static let reachThem = [
+        "App/AppDelegate.swift": "AppDelegate",
         "App/AppUpdates+App.swift": "AppUpdates.ofTheApp",
         loginItem: "LoginItem",
         "App/MainWindowController.swift": "MainWindowController",
+        "App/SightApp.swift": "SightApp",
         "App/WindowsShare.swift": "WindowsShare",
     ]
-
-    /// What puts a file of App/ on that list.
-    static let forTheList: [Finding] = [.loginItems, .ownDefaults, .defaults]
 
     /// Where the product's code is, and what in it a build leaves there.
     static let folders = ["App", "Extensions", "Helper", "Packages", "Tests"]
@@ -3703,10 +3732,15 @@ enum LoginItemsCheck {
         case .defaults:
             #"\b(?:UserDefaults\b(?!\s*\.\s*standard\b)|NSUserDefaultsController\b|CFPreferences\w+)"#
         case .savedBySwiftUI: #"\b(?:AppStorage|SceneStorage|defaultAppStorage)\b"#
-        case .throughTheApp:
-            #"\b(?:"# + reachThem.values.sorted().joined(separator: "|") + #")\b(?!\s*\(\s*isDemo\s*:\s*true\s*\))"#
-                + #"|\.\s*init\s*\(\s*isDemo\s*:(?!\s*true\s*\))"#
+        case .throughTheApp: throughTheApp()
         }
+    }
+
+    /// What of the app's reaches them, as a test may not write it, or where only `next` follows its name.
+    static func throughTheApp(next: String = "") -> String {
+        let names = reachThem.values.sorted().map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
+        return #"\b(?:"# + names + #")\b"# + next + #"(?!\s*\(\s*isDemo\s*:\s*true\s*\))"#
+            + #"|\.\s*init\s*\(\s*isDemo\s*:(?!\s*true\s*\))"#
     }
 
     /// Whether a file may hold a finding.
@@ -3764,18 +3798,25 @@ enum LoginItemsCheck {
         }
     }
 
-    /// A violation for each file of App/ that reaches the login items or defaults of any kind and is not in
-    /// `reachThem`, since a test could go through it, and for each that is there and does neither.
+    /// Whether a file of App/ with this text has to be in `reachThem`: it reaches the login items or defaults of any
+    /// kind, or makes what does, whose name an argument or a member follows there. The name of a type alone does not.
+    static func isForTheList(_ text: String) -> Bool {
+        let makes = throughTheApp(next: #"(?=\s*[(.])"#)
+        return !lines(with: [.loginItems, .ownDefaults, .defaults], in: text).isEmpty
+            || !SamplingCheck.matches(of: makes, in: SourceCleaner.clean(text, keepingStrings: false)).isEmpty
+    }
+
+    /// A violation for each file of App/ that has to be in `reachThem` and is not, since a test could go through it,
+    /// and for each that is there and does not have to be.
     static func listViolations(root: URL) -> [Violation] {
         let found = swiftFiles(in: root.appending(path: "App")).filter { file in
-            let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
-            return !lines(with: forTheList, in: text).isEmpty
+            isForTheList((try? String(contentsOf: file, encoding: .utf8)) ?? "")
         }
         let paths = Set(found.map { ImportCheck.relativePath(of: $0, root: root) })
         let list = "`LoginItemsCheck.reachThem` in Scripts/check-imports.swift"
-        let missing = "it reaches the login items or the defaults: name what does so in \(list), so that no test of "
-            + "the app goes through it"
-        let idle = "it does neither of the two for which it is in \(list)"
+        let missing = "it reaches the login items or the defaults, or makes what does: name what does so in \(list), "
+            + "so that no test of the app goes through it"
+        let idle = "it does nothing of that for which it is in \(list)"
         return paths.symmetricDifference(reachThem.keys).sorted().map { path in
             Violation(location: path, message: paths.contains(path) ? missing : idle)
         }
@@ -3812,7 +3853,8 @@ enum LoginItemsCheck {
             }
             problems += reading.paths.flatMap { check(text, readAs: $0, refused: refused) }
         }
-        problems += unlisted(in: text, marked: forTheList.flatMap { marked[$0, default: []] })
+        // What is refused everywhere needs no list.
+        problems += unlisted(in: text, marked: marked.filter { $0.key != .savedBySwiftUI }.values.flatMap(\.self))
         if problems.isEmpty {
             print("Refused all \(marked.values.map(\.count).reduce(0, +)) deliberate lines in \(fixture), each but "
                 + "where it may stand.")
@@ -3825,7 +3867,7 @@ enum LoginItemsCheck {
     static func unlisted(in text: String, marked numbers: [Int]) -> [Violation] {
         let all = text.components(separatedBy: "\n")
         return numbers.sorted().filter { number in
-            lines(with: forTheList, in: all[(number - 1)...].prefix(2).joined(separator: "\n")).isEmpty
+            !isForTheList(all[(number - 1)...].prefix(2).joined(separator: "\n"))
         }.map {
             Violation(location: "\(fixture):\($0)", message: "a file of App/ with this line alone would not be listed")
         }
