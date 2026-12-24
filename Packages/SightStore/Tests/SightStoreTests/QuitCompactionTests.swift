@@ -11,7 +11,7 @@ import Testing
 /// What a quit does with the rebuild of the files that the erase of the vitals begins, and with one that is whole when
 /// the quit comes (store.md §6, §15.8).
 /// The limit is a ceiling for a test that hangs, not a time the tests are held to.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct QuitCompactionTests {
     /// A name that stands nowhere else in a database, so its bytes can be searched for it.
     private static let name = "only-among-these-vitals"

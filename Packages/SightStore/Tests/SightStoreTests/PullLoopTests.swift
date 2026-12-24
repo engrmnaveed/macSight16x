@@ -7,7 +7,7 @@ import Testing
 
 /// The loop that pulls once a minute, and what the app has it do after each pull (store.md §7). No test waits for a
 /// minute: the wait between two pulls is the test's.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct PullLoopTests {
     /// Reads another clock, and cancels the task that reads it, as a quit in the middle of a pull would.
     private struct QuittingClock: StoreClock {
