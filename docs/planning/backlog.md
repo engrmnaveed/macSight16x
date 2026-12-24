@@ -662,9 +662,9 @@ Release: 1.0.
 Refs: OSS-3, OSS-6, open-source.md §7 and §14, M1-18, roadmap §2.2 (M6).
 Done when: they did, and every place where the guide failed them is mended.
 
-**M6-10 The README for 1.0.** M1-18 writes the public README and the build guide. This brings the README to the release: what 1.0 does and what it does not see, the one place official builds come from, how to check a download, what the app asks of macOS and what leaves the Mac, and pictures of what 1.0 can really show, which are from the demo of the sampling tier (M2-20). What later versions add is listed as planned, with no date.
+**M6-10 The README for 1.0.** M1-18 writes the public README and the build guide. This brings the README to the release: what 1.0 does and what it does not see, the one place official builds come from, how to check a download, what the app asks of macOS and what leaves the Mac, and pictures of what 1.0 can really show, which are from the demo of the sampling tier (M2-20). What later versions add is listed as planned, with no date. With it, the first entry of `CHANGELOG.md`, which open-source.md §5 wants from the first release on.
 Release: 1.0.
-Refs: open-source.md §6, §10 and §14, `../decisions.md` #67 and #169, M1-18, M2-20, M6-04, hard rule 12.
+Refs: open-source.md §5, §6, §10 and §14, `../decisions.md` #67 and #169, M1-18, M2-20, M6-04, hard rule 12.
 Done when: every sentence is true of the release build, and the owner has read it and agreed.
 
 **M6-11 Who operates an address. A candidate: the lead and the owner rule on it.** 1.0 has addresses and no names. Nothing on `main` can say who operates an address, since the knowledge base is keyed by names (M2-09) and its file has no place for blocks of addresses (M3-22). This ticket would add a bundled table of the address ranges that operators publish themselves, each with the operator's own page as its source and the day it was read (hard rule 8: nothing is guessed).
@@ -682,7 +682,7 @@ Done when, if it is built: every entry has its source and its day; a test refuse
 - **Words for "Sight cannot see names yet".** Spike S7 §4.3 asks for a line apart from "this program hid the name". The code has "an address Sight can't name yet (…)", as a proposal that is not in the copy guide. The guide's own line, "Names are not available until network visibility is turned on.", points at something 1.0 does not have. "Not named yet" stands for two things: a connection that waits for its first bytes (copy guide §5), and names that are not covered at all (the rows).
 - **Activity.** A line has an address and no amount. A service that answers from several addresses gives a line for each. At 4×, Sent and Received would read "Not known" in every row.
 - **The Agents list and a session's page.** The totals count services and bytes ("Today: 9 services · sent 640 KB"). What a sampled day can count is addresses, and "at least", since short connections can be missed. With a provider that counts no bytes no session is ever called idle (`../engineering/views.md` §14.5). Possible agents cannot be found without names (M2-35), and the list's sentence for that asks the person to turn network visibility on.
-- **The Network page.** Its rows are services in categories, so every place would stand under "Unrecognized". Its column "Data today" would be empty, and "New" would be said of each new address of an old service.
+- **The Network page.** Its rows are services in categories, so every place would stand under "Unrecognized". Its column "Data today" would be empty, and "New" could be said of each new address of an old service.
 - **Glance and Now.** The sentences name a service ("Talking to Anthropic"), an open row lists services with amounts, and Now's sketch draws its lines by data (A3, B1).
 - **What the sampler says of itself.** The lines for what this tier covers, a sentence for each state of its status but quiet, and the word for a reader that fell behind (`../engineering/connections/sampling.md` §6, architecture §16.8).
 - **First run.** Spike S7 §8 asks for one short screen that says what Sight sees now. D3 is the filter's, and no frame draws the other.
