@@ -307,6 +307,8 @@ def broken():
         ("not started by a tag", ('    tags: ["v*"]\n', ""), written),
         ("a token that can write", ("  contents: read\n", "  contents: write\n"), written),
         ("a job with a token of its own", ("    runs-on: ", "    permissions: write-all\n    runs-on: "), written),
+        ("a job for a repository of one name alone", ("    runs-on: ", "    if: github.repository == 'one/name'\n    runs-on: "),
+         written),
         ("a second job", ("\njobs:\n", "\njobs:\n  more:\n    runs-on: ubuntu-latest\n"), written),
         ("a secret", ("    defaults:\n", "      KEY: ${{ secrets.KEY }}\n    defaults:\n"), written),
         ("the token left behind", ("persist-credentials: false", "persist-credentials: true"), written),

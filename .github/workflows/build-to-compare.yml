@@ -11,6 +11,9 @@
 #
 # It signs nothing and has no secret, and its token can only read.
 #
+# It asks for no name of a repository, so it can run in a fork too. Such a condition would protect nothing, since whoever
+# owns a fork can edit this file. After a new name for our own repository it would skip a version's tag without a word.
+#
 # It offers no app: people would take an app that they find here for a release. It offers the list of the app's files,
 # what the build was made from, and the app's compiled catalogs, which one tool on one Mac has to compare. The list is on
 # the run's page as well.
