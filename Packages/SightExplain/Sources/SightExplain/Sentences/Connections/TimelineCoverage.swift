@@ -28,11 +28,10 @@ public struct TimelineCoverage: Sendable {
         looks[stretch.from] = looks[stretch.from]?.joined(with: stretch) ?? stretch
     }
 
-    /// The verb of the day's lines. A day with no connection yet, which can have a session's start, goes by whether it
-    /// was looked at: a source that looks counts nothing.
+    /// The verb of the day's lines: the guide's own once a source of the day counts what a connection carries. A day
+    /// with no connection yet, which can have a session's start, has the one that says less.
     public var verb: ConnectionVerb {
-        guard !tally.bytes.isEmpty else { return looks.isEmpty ? .talking : .connected }
-        return tally.bytes == [.unavailable] ? .connected : .talking
+        tally.bytes.isSubset(of: [.unavailable]) ? .connected : .talking
     }
 
     /// Whether any of the day was seen only at looks, which can miss what is over between two of them: in a stretch
