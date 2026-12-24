@@ -195,6 +195,16 @@ struct SessionSpokenTests {
         #expect(scales(timeline(.exact(0))) == nil, "with no bar there is nothing to say of one")
     }
 
+    /// On such a day nothing has an amount, so nothing is said of one after a time Sight did not look in.
+    @Test func `bars of connections that are the least there were are counts, and never amounts`() {
+        let bars = [Samples.bar(14, .exact(45)), Samples.bar(16, .atLeast(3))]
+        let connections = Samples.timeline(
+            commands: .seen([], total: ""), network: .seen(bars, of: .connections, marks: [], total: "")
+        )
+        #expect(scales(connections) == "Each bar is how many connections Sight saw. The tallest is 45. "
+            + "Some counts are at least what is drawn.")
+    }
+
     @Test func `at least and not known are said where they are so, and only there`() throws {
         let bot = try #require(Samples.bot.timeline)
         #expect(scales(bot) == "The tallest bar is at least 2.6 MB. Some amounts are at least what is drawn. "
