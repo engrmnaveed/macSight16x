@@ -26,7 +26,7 @@ extension ActivityTableRow {
               let sentence = Sentence.connection(burst, at: watermark, depth: .glance, context: context)
         else { return nil }
         let id = ActivityLine.Identity(burst.id.serial)
-        let actor = ActivityLine.Actor(burst.subject.kind)
+        let actor = ActivityLine.Actor(burst.subject.shownKind)
         self.init(
             id: id,
             actor: actor,

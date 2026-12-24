@@ -27,8 +27,7 @@ public struct ProgramRow: Sendable, Equatable {
     /// Which program it is. It is never drawn, spoken or logged.
     public let program: LedgerProgram.Key
 
-    /// What it is, which picks its mark. A program left over from an agent's session, or one from a session whose agent
-    /// Sight can't see running, is a program here and not the agent, as its name says.
+    /// What its name calls it, which picks its mark (`Subject.shownKind`).
     public let kind: Subject.Kind
 
     /// Its name, as it stands alone.
@@ -62,7 +61,7 @@ public struct ProgramRow: Sendable, Equatable {
         let formatter = context.formatter
         let subject = program.user.subject
         self.program = program.key
-        kind = subject.acts ? subject.kind : .program
+        kind = subject.shownKind
         name = Sentence(body: subject.actorPhrase(atStart: true, tool: nil, context: context))
         title = Self.title(program, formatter).map { Sentence(body: $0) }
         lines = places.prefix(Self.placesOpened).map { Line($0.destination, context) }

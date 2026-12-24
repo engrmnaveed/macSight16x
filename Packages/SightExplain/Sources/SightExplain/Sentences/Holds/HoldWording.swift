@@ -49,17 +49,10 @@ struct HoldWording {
     var who: HoldText.Who {
         HoldText.Who(
             name: Sentence(body: actor(atStart: true)),
-            kind: shownKind,
+            kind: subject.shownKind,
             project: projectName.flatMap { $0.placedAlone(.project) }.map { Sentence(body: $0) },
             tool: tool.map { Sentence(body: HoldPromptKey.throughTool.text($0)) }
         )
-    }
-
-    /// What the words call the subject: a program where they say "a program left over from …'s session" or "a program
-    /// that looks like part of macOS".
-    private var shownKind: Subject.Kind {
-        guard subject.acts else { return .program }
-        return subject.kind == .system && subject.basis.strength != .observed ? .program : subject.kind
     }
 
     /// The subject, where a sentence says what it did.

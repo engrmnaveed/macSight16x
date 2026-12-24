@@ -9,7 +9,7 @@
 public struct DestinationUsers: Sendable, Hashable {
     /// One user.
     public struct User: Sendable, Hashable {
-        /// What it is, which picks its mark.
+        /// What its name calls it, which picks its mark (`Subject.shownKind`).
         public let kind: Subject.Kind
 
         /// Its name, as it stands alone or first in a line.
@@ -29,7 +29,7 @@ public struct DestinationUsers: Sendable, Hashable {
     init(_ users: LedgerUsers, context: SentenceContext) {
         named = users.named.map { user in
             let name = user.subject.actorPhrase(atStart: true, tool: nil, context: context)
-            return User(kind: user.subject.kind, name: Sentence(body: name))
+            return User(kind: user.subject.shownKind, name: Sentence(body: name))
         }
         hasOthers = users.leftOut > 0
         text = Sentence(body: Self.line(users, context))

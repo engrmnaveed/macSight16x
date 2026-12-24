@@ -309,11 +309,12 @@ actor ActivityWording {
         )
     }
 
-    /// A worded line as the view draws it: its first burst is its identity, its subject's kind its mark, and its notice
-    /// what its lead says and the chips filter by. Every line `ConnectionTimeline` makes has a burst behind it.
+    /// A worded line as the view draws it: its first burst is its identity, what its name calls its subject is its
+    /// mark, and its notice what its lead says and the chips filter by. Every line `ConnectionTimeline` makes has a
+    /// burst behind it, and the bursts of one line have one subject.
     static func line(_ line: ConnectionLine, of run: [Burst]) -> ActivityLine? {
         guard let first = line.bursts.min() else { return nil }
-        let kind = run.first { $0.id == first }?.subject.kind ?? .notKnown
+        let kind = run.first { $0.id == first }?.subject.shownKind ?? .notKnown
         return ActivityLine(
             id: ActivityLine.Identity(first.serial),
             actor: ActivityLine.Actor(kind),

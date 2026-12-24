@@ -91,6 +91,7 @@ struct AlsoOnlineTests {
         let online = try #require(Self.online(Self.today([Subjects.system(strength: .remembered)])))
         #expect(online.line.text == "At least 1 app is also online.")
         #expect(online.programs.map(\.name.text) == ["Software that looks like part of macOS"])
+        #expect(online.programs.map(\.kind) == [.program], "and has no mark of macOS's")
     }
 
     // MARK: What is not known

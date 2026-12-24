@@ -15,7 +15,7 @@ import SightCore
 public struct AlsoOnline: Sendable, Equatable {
     /// One program of the short list.
     public struct Program: Sendable, Equatable {
-        /// What it is, which picks its mark.
+        /// What its name calls it, which picks its mark (`Subject.shownKind`).
         public let kind: Subject.Kind
 
         /// What it is called, as the Agents list names it (`Sentence.appName(_:context:)`).
@@ -91,7 +91,7 @@ public struct AlsoOnline: Sendable, Equatable {
 
 private extension AlsoOnline.Program {
     init(_ actor: ActorToday, context: SentenceContext) {
-        kind = actor.subject.kind
+        kind = actor.subject.shownKind
         name = .appName(actor, context: context)
         detail = actor.subject.account == .another ? Sentence(body: RowKey.anotherAccount.text()) : nil
     }

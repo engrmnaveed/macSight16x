@@ -17,6 +17,19 @@ extension Subject {
         (kind == .agent || kind == .bot) && acts
     }
 
+    /// What the words call the subject where it stands as an actor, which picks the mark beside its name: never more
+    /// than the name's own words say (`actorPhrase`). A program left over from an agent's session, or one from a
+    /// session whose agent Sight can't see running, is a program and not the agent.
+    public var shownKind: Kind {
+        acts ? ownKind : .program
+    }
+
+    /// What the subject is called by its own name, whether or not it acts: a program that only looks like part of macOS
+    /// is a program.
+    var ownKind: Kind {
+        kind == .system && basis.strength != .observed ? .program : kind
+    }
+
     /// The subject where a sentence's actor goes, made into words when the sentence is built.
     ///
     /// - macOS reads "macOS" only when the attribution was read from the process table as it stands, with a span of the
