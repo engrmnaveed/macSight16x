@@ -246,13 +246,13 @@ struct GlanceFeedTests {
         #expect(glance.feed.modelChanges == 1)
     }
 
-    @Test func `the fourth tile's source is asked to be watched while Glance is open, and nothing after`() async {
+    @Test func `the four tiles' sources are asked to be watched while Glance is open, and nothing after`() async {
         let provider = ScriptedProvider(table: GlanceTable.laptop)
         let glance = Self.glance(provider)
         await glance.feed.open()
         await glance.feed.refresh()
         glance.feed.close()
         glance.feed.close()
-        #expect(glance.watched.asked == [[BatteryMetric.source], []])
+        #expect(glance.watched.asked == [GlanceAttentionTests.withBattery, []])
     }
 }

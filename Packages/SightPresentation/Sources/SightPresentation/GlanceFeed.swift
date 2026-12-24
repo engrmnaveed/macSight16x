@@ -26,11 +26,12 @@ import SightVitals
 /// times; its top users from the per-process sampler's latest pass (`DropdownProcessList`). Nothing dated after the
 /// model's "now" is used.
 ///
-/// **What it claims** (`AttentionBoard`, for Glance): on the strip, the fourth tile's source (the battery, or disk
-/// space on a Mac without one); on a dropdown, that source still, so the strip it goes back to finds it read at its
-/// watched rule, the dropdown's own sources, and the process list where it shows one (every dropdown but the
-/// network's); on closing, nothing. While open it holds the per-process sampler (`holdProcesses`), so the claim that
-/// comes with a dropdown wakes it into a pass with rates.
+/// **What it claims** (`AttentionBoard`, for Glance): on the strip, its four tiles' sources: the meter's three, since
+/// the meter claims none at its slower pace (`MeterPace`), and the battery, or disk space on a Mac without one. On a
+/// dropdown, those still, so the strip it goes back to finds them read at their watched rule, the dropdown's own
+/// sources, and the process list where it shows one (every dropdown but the network's); on closing, nothing. While
+/// open it holds the per-process sampler (`holdProcesses`), so the claim that comes with a dropdown wakes it into a
+/// pass with rates.
 ///
 /// "Now" is the provider's clock: the Mac's live, the demo clock in demo mode.
 @MainActor
@@ -87,8 +88,9 @@ public final class GlanceFeed {
     /// nothing meanwhile, so one generation has one build at a time.
     @ObservationIgnored private var firstBuild: Int?
     @ObservationIgnored private var claimed = AttentionBoard.Claim.none
-    /// The strip's claim as last made: the fourth tile's source.
-    @ObservationIgnored private var stripSources: Set<MetricSourceID> = []
+    /// What the strip claims: the sources of its first three tiles, which are the meter's, and once its model has been
+    /// built the fourth tile's.
+    @ObservationIgnored private var stripSources = MeterSources.all
     /// The shown dropdown's chart lines.
     @ObservationIgnored private var tails: DropdownTails?
     /// The last list made, and from what: a pass is ranked once, not at every build.
@@ -234,7 +236,7 @@ public final class GlanceFeed {
     }
 
     /// Shows a metric's dropdown in the strip's place, or in another dropdown's: claims its sources, and the process
-    /// list where it shows one, at once, keeping the strip's fourth tile's source, builds its first model, then swaps.
+    /// list where it shows one, at once, keeping the strip's own sources, builds its first model, then swaps.
     /// Returns once swapped, or once the route was left meanwhile; called again for a dropdown already asked for, it
     /// returns at once, though that dropdown's first model may still be being built and the route still the one
     /// before. A caller follows `route`, not the return.
@@ -288,7 +290,7 @@ extension GlanceFeed {
         let readings = await GlanceReadings.read(from: provider, now: now, openedAt: openedAt)
         // Closed, or the route changed, while it read: this model is not the one to show.
         guard isOpen, generation == current else { return }
-        stripSources = [readings.fourthSource]
+        stripSources = MeterSources.all.union([readings.fourthSource])
         claim(AttentionBoard.Claim(sources: stripSources))
         let next = GlanceVitalsModel(
             status: GlanceStatus(

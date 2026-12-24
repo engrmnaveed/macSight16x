@@ -98,6 +98,21 @@ struct AppSettingsTests {
         #expect(settings.meter == MeterArrangement(order: [.network, .cpu, .memory, .agents], hidden: [.cpu]))
     }
 
+    /// A build that cannot light the agents' row reads what one that can has kept, and the other way round.
+    @Test func `the rows a build can light are given to the choices, and a row it cannot light keeps its place`() {
+        let three: Set<MeterRow> = [.cpu, .memory, .network]
+        let storage = ScriptedStorage(["Meter.order": .texts(["agents", "network", "cpu", "memory"])])
+        let settings = AppSettings(storage: storage, meterRows: three)
+        #expect(settings.meter.listed == [.network, .cpu, .memory])
+        settings.meter.move(.memory, .higher)
+        #expect(storage.values["Meter.order"] == .texts(["agents", "network", "memory", "cpu"]))
+        #expect(AppSettings(storage: storage).meter.listed == [.agents, .network, .memory, .cpu])
+
+        let agentsOnly = ScriptedStorage(["Meter.hidden": .texts(["cpu", "memory", "network"])])
+        #expect(AppSettings(storage: agentsOnly, meterRows: three).meter.hidden.isEmpty)
+        #expect(agentsOnly.changes.isEmpty)
+    }
+
     // MARK: What is written
 
     @Test func `a change is written at once, and only that one`() {

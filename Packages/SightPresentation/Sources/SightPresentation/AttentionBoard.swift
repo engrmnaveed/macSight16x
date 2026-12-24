@@ -7,13 +7,13 @@ import SightVitals
 /// The one place the app tells the samplers what someone is looking at (docs/engineering/views.md §11).
 ///
 /// Each consumer that shows fresh values claims what it shows while it can be seen: the menu bar meter its three
-/// sources; Glance its fourth tile's on the strip, and while a dropdown shows that source, the dropdown's own, and the
-/// process list where the dropdown has one (`GlanceFeed`); the main window's System section its page's sources and
-/// the process list (`SystemPresence.claim(for:)`); and the window's pages of connections, connections
-/// (`SystemPresence.connectionsClaim`). The board tells the vitals provider the union, the per-process
+/// sources, or nothing at its slower pace (`MeterFeed`); Glance its four tiles' sources, and while a dropdown shows
+/// the dropdown's own too, and the process list where it has one (`GlanceFeed`); the main window's System section its
+/// page's sources and the process list (`SystemPresence.claim(for:)`); and the window's pages of connections,
+/// connections (`SystemPresence.connectionsClaim`). The board tells the vitals provider the union, the per-process
 /// provider whether any claim asks for processes, and whoever looks at connections whether any asks for those
-/// (`tellConnections(to:)`). While the displays sleep or the person's session is switched out,
-/// nobody can see any of them, so nothing is watched whatever is claimed (`MeterVisibility`).
+/// (`tellConnections(to:)`). While the displays sleep or the person's session is switched out, nobody can see any of
+/// them, so nothing is watched whatever is claimed (`MeterVisibility`).
 ///
 /// A change is told in a task of its own, at once: the sampler reads a newly watched source at its next whole second,
 /// and a released one at its next slot of the slower rule (architecture §6.3). Changes made before that task runs are

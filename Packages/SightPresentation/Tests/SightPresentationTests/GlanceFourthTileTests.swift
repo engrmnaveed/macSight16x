@@ -8,11 +8,13 @@ import SightVitals
 import Testing
 
 /// Glance's fourth tile (docs/engineering/views.md §1, §6.4): the battery, or, on a Mac without one, the free space of
-/// the startup volume as Finder shows it, with a line of that space as a share of the volume. Its source is the one
-/// Glance asks to be watched.
+/// the startup volume as Finder shows it, with a line of that space as a share of the volume. Glance asks for its
+/// source to be watched, beside those of the three tiles before it.
 @MainActor
 struct GlanceFourthTileTests {
     typealias Fix = Meter
+
+    static let withDisk = MeterSources.all.union([DiskSpaceMetrics.source])
 
     @Test func `a Mac without a battery shows the startup volume's free space in its place`() async throws {
         let provider = ScriptedProvider(table: GlanceTable.desktop)
@@ -34,7 +36,7 @@ struct GlanceFourthTileTests {
         #expect(line.unit == .fraction)
         #expect(line.state(at: model.now) == .value(412e9 / 994e9))
         #expect(GlanceTileText.shown(model).last == "412 GB")
-        #expect(glance.watched.asked.last == [DiskSpaceMetrics.source])
+        #expect(glance.watched.asked.last == Self.withDisk)
     }
 
     @Test func `the external volume is not the one shown`() async throws {
@@ -93,7 +95,7 @@ struct GlanceFourthTileTests {
         let glance = GlanceFeedTests.glance(provider)
         await glance.feed.open()
         #expect(glance.feed.model?.tiles.last?.kind == .battery)
-        #expect(glance.watched.asked.last == [BatteryMetric.source])
+        #expect(glance.watched.asked.last == GlanceAttentionTests.withBattery)
         await provider.set(.unavailable(.interfaceMissing), of: BatteryMetric.source)
         await glance.feed.refresh()
         #expect(glance.feed.model?.tiles.last?.kind == .battery)
@@ -102,7 +104,7 @@ struct GlanceFourthTileTests {
         await provider.set(.unavailable(.hardwareAbsent), of: BatteryMetric.source)
         await glance.feed.refresh()
         #expect(glance.feed.model?.tiles.last?.kind == .disk)
-        #expect(glance.watched.asked.last == [DiskSpaceMetrics.source])
+        #expect(glance.watched.asked.last == Self.withDisk)
     }
 
     @Test func `the fourth tile's source is the battery unless the Mac has none`() {

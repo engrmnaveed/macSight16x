@@ -57,7 +57,7 @@ public enum DropdownKind: String, Sendable, Hashable, CaseIterable {
     }
 
     /// What Glance claims on the attention board while it shows: its sources, the process list only where it shows one,
-    /// and the strip's sources, so the strip it goes back to finds its fourth tile's source read at its watched rule.
+    /// and the strip's sources, so the strip it goes back to finds its tiles' sources read at their watched rule.
     func claim(keeping strip: Set<MetricSourceID>) -> AttentionBoard.Claim {
         AttentionBoard.Claim(sources: strip.union(sources), processes: topUsersMeasure != nil)
     }

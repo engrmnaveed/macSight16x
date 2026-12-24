@@ -16,8 +16,13 @@ public enum MeterSources {
     /// Network: `network.received.rate` and `network.sent.rate`.
     public static let network = NetworkMetrics.source
 
-    /// The three sources: what the sampler reads every second while the meter can be seen.
+    /// The three sources: what the sampler reads every second while the meter can be seen, unless a person chose the
+    /// slower pace (`MeterPace`).
     public static let all: Set<MetricSourceID> = [cpu, memory, network]
+
+    /// The rows of the meter that these light, which are the ones Settings lists. The agents' row is lit from elsewhere
+    /// (`MeterFeed.countAgents(by:)`), and joins them once the app gives the meter that count.
+    public static let rows: Set<MeterRow> = [.cpu, .memory, .network]
 }
 
 /// Whether the meter's sources are watched, and since when, which sets how long a reading stands for now.
