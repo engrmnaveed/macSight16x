@@ -3,7 +3,7 @@
 import Foundation
 import SightExplain
 
-/// What Sight knows about its own updates, and what it does next (M6-02, `docs/engineering/views.md` §17).
+/// What Sight knows about its own updates, and what it does next (M6-02, `docs/engineering/views.md` §19).
 ///
 /// It has no updater, no window and no clock. The app reports what happened (`Event`) and carries out the steps it gets
 /// back, in their order (`Step`). So every rule here is tested without a network or a screen:
@@ -35,10 +35,12 @@ public struct UpdateModel: Sendable, Hashable {
     public enum Window: Sendable, Hashable {
         /// What the updater is at.
         case live
-        /// The last answer: that nothing newer is out, or that something is. A window left open follows the daily
-        /// check.
+        /// The last answer: that nothing newer was found, or that something was.
         case answered
         /// What went wrong, and with which release where one was being fetched.
+        ///
+        /// A window left open with an answer or a fault follows the next daily check, whether that one gets an answer
+        /// or fails.
         case fault(UpdateFault, UpdateRelease?)
     }
 
@@ -203,7 +205,7 @@ public struct UpdateModel: Sendable, Hashable {
         }
         session = .ending
         self.fault = fault
-        window = window == .live ? .fault(fault, release) : window
+        window = window == nil ? nil : .fault(fault, release)
     }
 
     // MARK: - The update itself

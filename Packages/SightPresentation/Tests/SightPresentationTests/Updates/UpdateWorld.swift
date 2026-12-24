@@ -190,4 +190,18 @@ struct UpdateWorld: Hashable {
         }
         return faults
     }
+
+    /// Where the window and the row in Settings do not say the same, now and once the last answer is old. That nothing
+    /// newer was found may stand in the window only while the row says so too, or says that it checks again.
+    var contradictions: [String] {
+        [0, UpdateModel.answerLasts + 120].compactMap { later in
+            let moment = UpdateFixtures.now.addingTimeInterval(later)
+            let window = model.windowContent(now: moment, formatter: UpdateFixtures.formatter)
+            let row = model.settingsRow(now: moment, formatter: UpdateFixtures.formatter).text
+            guard window?.headline == UpdateText.noNewerFound,
+                  !row.contains(UpdateText.upToDate), !row.contains(UpdateText.checking)
+            else { return nil }
+            return "after \(Int(later)) s the window says that nothing newer was found, and the row says: \(row)"
+        }
+    }
 }

@@ -102,6 +102,16 @@ struct UpdateLinesTests {
         #expect(row(failed) == UpdateLine(text: "Version 1.0.0. \(text)", action: action, isEnabled: true))
     }
 
+    /// After "Not now" the row offers the version again, and says nothing of what went wrong before.
+    @Test func `a fault is over once the version is offered again`() {
+        let again = Fixture.run([
+            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .agreed(mayReplace: true),
+            .failed(.downloadFailed), .ended, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .closedWindow,
+            .ended,
+        ]).model
+        #expect(row(again).text == "Version 1.0.0. Version 1.0.1 is available.")
+    }
+
     // MARK: - Copies that cannot be updated
 
     @Test func `a copy built from source and one that was not moved say why`() {

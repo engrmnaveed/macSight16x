@@ -37,6 +37,7 @@ struct UpdateModelOrderTests {
         var faults: [String] = []
         while let world = open.popLast(), faults.count < 5 {
             updaters.insert(world.updater)
+            faults += world.contradictions
             for move in world.moves {
                 var next = world
                 let made = next.make(move)

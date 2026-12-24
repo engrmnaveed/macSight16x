@@ -92,12 +92,15 @@ public extension UpdateModel {
                 actions: [.update, .close]
             )
         }
-        let last = answer.map { UpdateText.lastChecked($0.date, now: now, formatter: formatter) }
-        return UpdateWindowContent(
-            headline: UpdateText.isUpToDate,
-            detail: [UpdateText.version(setup.running), last].compactMap(\.self).joined(separator: " "),
-            actions: [.close]
-        )
+        let version = UpdateText.version(setup.running)
+        guard let answer else {
+            return UpdateWindowContent(headline: UpdateText.notChecked, detail: version, actions: [.close])
+        }
+        let last = UpdateText.lastChecked(answer.date, now: now, formatter: formatter)
+        guard Self.stillHolds(answer, now: now) else {
+            return UpdateWindowContent(headline: last, detail: version, actions: [.close])
+        }
+        return UpdateWindowContent(headline: UpdateText.noNewerFound, detail: "\(version) \(last)", actions: [.close])
     }
 
     private func faultContent(
