@@ -7,7 +7,7 @@ import Testing
 
 /// What a connection's row holds back does not come back through the bytes of its packets: another account's connection
 /// names no site (docs/decisions.md #62), and where a browser went is not kept (#98).
-@Suite(.timeLimit(.minutes(3))) // limit: it only computes, so past this an input ran away
+@Suite(.hangCeiling)
 struct FilterPacketWithheldTests {
     /// The name in the packets below, which no filter may find.
     private static let site = "secret-site.example"

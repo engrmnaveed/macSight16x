@@ -7,7 +7,7 @@ import Testing
 /// hint says is not refused again for something in the same term. Each such error is corrected here, by steps of its
 /// own that share nothing with the parser's, and the text parsed again. The whole term counts, a dash before it too.
 /// The rule has one exception, a dash before a term that is also written apart, and it is counted apart.
-@Suite(.timeLimit(.minutes(2))) // limit: it only computes, so past this an input ran away
+@Suite(.hangCeiling)
 struct FilterHintTests {
     /// Text with one term corrected.
     struct Correction {
