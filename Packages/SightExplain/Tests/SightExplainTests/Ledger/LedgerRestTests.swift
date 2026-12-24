@@ -191,6 +191,21 @@ struct LedgerRestTests {
         #expect(DestinationLedger.Limits.standard.countedPlaces > DestinationLedger.Limits.standard.places)
     }
 
+    /// How many of the rest are this Mac's ports is the same whatever came first, past the most told apart too.
+    @Test func `this Mac's ports among the rest are counted apart, in any order`() throws {
+        let ports = (1 ... 5).map { Record(app, Places.thisMac(UInt16($0))) }
+        let records = try scan(by: app) + ports + [ports[4]]
+        for (counted, places, those) in [(65536, LedgerCounted.exact(42), 4), (3, .atLeast(3), 3)] {
+            let limits = Ledgers.limits(places: 2, thisMacPorts: 1, countedPlaces: counted)
+            for records in [records, records.reversed()] {
+                let rest = try #require(Ledgers.day(of: records, limits: limits).rest.first)
+                #expect(rest.places == places && rest.thisMacPorts == those)
+            }
+        }
+        let addresses = try Ledgers.day(of: scan(by: app), limits: Ledgers.limits(places: 2))
+        #expect(addresses.rest.map(\.thisMacPorts) == [0])
+    }
+
     // MARK: Connections that are open
 
     /// The open ones are counted into a copy when the day is read, so a place they push out comes back.
@@ -246,6 +261,7 @@ struct LedgerRestPartsTests {
         let refusal: LedgerRefusal?
         let testDescription: String
         var places = LedgerCounted.exact(2)
+        var ports = 2
         var connections = LedgerCounted.exact(3)
         var open = 1
         var sent = LedgerAmount.exact(1)
@@ -261,6 +277,7 @@ struct LedgerRestPartsTests {
             try LedgerRest(
                 account: .person,
                 places: places,
+                thisMacPorts: ports,
                 connections: connections,
                 openConnections: open,
                 bytes: LedgerBytes(sent: sent, received: .notKnown(.notCovered)),
@@ -291,6 +308,8 @@ struct LedgerRestPartsTests {
         Case(.noConnection, "no connection") { $0.connections = .exact(0) },
         Case(.countNotPositive, "no place") { $0.places = .exact(0) },
         Case(.countsDisagree, "more places than connections") { $0.places = .exact(4) },
+        Case(.countsDisagree, "more of this Mac's ports than places") { $0.ports = 3 },
+        Case(.countNotPositive, "fewer than none of this Mac's ports") { $0.ports = -1 },
         Case(.countsDisagree, "more open than there are") { $0.open = 4 },
         Case(.countsDisagree, "decisions of fewer connections") { $0.connections = .exact(4) },
         Case(.countsDisagree, "more first contacts noted than notes") { $0.noted = 4 },

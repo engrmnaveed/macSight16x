@@ -8,16 +8,18 @@ import SightCore
 /// each time of the day in which something may have been missed, then through when the connections were read if that is
 /// not up to now, then for what the sources cannot see, then for the places that are not kept and for another account.
 ///
-/// Two things have no line: that whose a connection was had to be worked out, and that names were missing in a part of
-/// the day alone, where "Names are not available" would not be true of the rest.
+/// Two things have no line: that whose a connection was had to be worked out, and that names or amounts were missing in
+/// a part of the day alone, where that Sight can't see them would not be true of the rest.
 enum LedgerNotes {
     /// The most times of the day that get a line each. More are counted in one line.
     static let timeLines = 3
 
-    /// The lines of a day. `isSampled` says that a source that looks at intervals gave a day with no connection, which
-    /// says nothing of its source itself. `erased` is when the person erased the activity, on a day that began then.
+    /// The lines of a day whose first sentence counts so many `places`. `isSampled` says that a source that looks at
+    /// intervals gave a day with no connection, which says nothing of its source itself. `erased` is when the person
+    /// erased the activity, on a day that began then.
     static func lines(
         _ day: LedgerDay,
+        counting places: Int,
         isSampled: Bool,
         erased: String?,
         _ context: SentenceContext
@@ -34,8 +36,12 @@ enum LedgerNotes {
         if coverage.notFollowed > 0 {
             lines.append(LedgerSummaryKey.notFollowed.text())
         }
-        if coverage.names == [.unavailable] {
-            lines.append(InspectorKey.namesNotCoveredWhy.text())
+        // Said of the addresses counted, so not on a day with none, such as one of a browser's alone.
+        if coverage.hasNoNames, places > 0 {
+            lines.append(places == 1 ? InspectorKey.namesNotCoveredWhy.text() : LedgerSummaryKey.noNames.text())
+        }
+        if coverage.hasNoAmounts {
+            lines.append(LedgerSummaryKey.noAmounts.text())
         }
         if let notKept = notKept(day) {
             lines.append(notKept.text())

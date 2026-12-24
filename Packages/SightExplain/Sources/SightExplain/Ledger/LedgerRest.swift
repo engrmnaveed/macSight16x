@@ -16,6 +16,10 @@ public struct LedgerRest: Sendable, Equatable {
     /// (`DestinationLedger.Limits.countedPlaces`).
     public let places: LedgerCounted
 
+    /// How many of those places are ports of this Mac, a port that is not known among them: a sentence that counts the
+    /// addresses this Mac talked to leaves them out (`LedgerSummary`).
+    public let thisMacPorts: Int
+
     /// How many connections went to them.
     public let connections: LedgerCounted
 
@@ -35,6 +39,7 @@ public struct LedgerRest: Sendable, Equatable {
     public init(
         account: Subject.Account,
         places: LedgerCounted,
+        thisMacPorts: Int,
         connections: LedgerCounted,
         openConnections: Int,
         bytes: LedgerBytes,
@@ -44,6 +49,7 @@ public struct LedgerRest: Sendable, Equatable {
         self.init(
             unchecked: account,
             places: places,
+            thisMacPorts: thisMacPorts,
             connections: connections,
             openConnections: openConnections,
             bytes: bytes,
@@ -57,6 +63,7 @@ public struct LedgerRest: Sendable, Equatable {
     init(
         unchecked account: Subject.Account,
         places: LedgerCounted,
+        thisMacPorts: Int,
         connections: LedgerCounted,
         openConnections: Int,
         bytes: LedgerBytes,
@@ -65,6 +72,7 @@ public struct LedgerRest: Sendable, Equatable {
     ) {
         self.account = account
         self.places = places
+        self.thisMacPorts = thisMacPorts
         self.connections = connections
         self.openConnections = openConnections
         self.bytes = bytes
@@ -78,6 +86,7 @@ public struct LedgerRest: Sendable, Equatable {
         guard places.number > 0 else { throw .countNotPositive }
         guard places.number <= number else { throw .countsDisagree }
         guard connections.isExact || !places.isExact else { throw .exactOfSome }
+        try LedgerEntry.checkPart(thisMacPorts, of: places.number)
         try LedgerEntry.checkPart(openConnections, of: number)
         try LedgerEntry.checkAmounts(bytes, of: connections)
         try LedgerEntry.checkDecisions(decisions, connections: number, openConnections: openConnections)
@@ -92,6 +101,9 @@ struct LedgerRestTally: Sendable {
     /// One number for each place, made from its bytes with a key of this process's own: enough to tell two places
     /// apart, and never what they are. Two places share one about once in 2^64.
     private var places: Set<Int> = []
+    /// The same for the ports of this Mac, apart and with no limit of their own, since a Mac has 65,536 ports: so how
+    /// many there were does not hang on which places came first.
+    private var thisMacPorts: Set<Int> = []
     private var hasMore = false
     private var connections = 0
     private var openConnections = 0
@@ -114,6 +126,9 @@ struct LedgerRestTally: Sendable {
         } else if !places.contains(mark) {
             hasMore = true
         }
+        if place.isThisMac {
+            thisMacPorts.insert(mark)
+        }
         connections += tally.connections
         openConnections += tally.openConnections
         isToldOfAll = isToldOfAll && tally.isToldOfAll
@@ -129,6 +144,8 @@ struct LedgerRestTally: Sendable {
         return LedgerRest(
             unchecked: account,
             places: LedgerCounted(places.count, isExact: !allLeast && !hasMore),
+            // Of the places told apart, at most as many as those are.
+            thisMacPorts: min(thisMacPorts.count, places.count),
             connections: LedgerCounted(connections, isExact: !allLeast),
             openConnections: openConnections,
             bytes: LedgerBytes(sent: sent.value(allLeast: allLeast), received: received.value(allLeast: allLeast)),
