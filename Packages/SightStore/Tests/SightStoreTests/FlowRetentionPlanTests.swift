@@ -34,6 +34,7 @@ struct FlowRetentionPlanTests {
         (StoreSQL.expiredHours, ["flow_hour"]), (StoreSQL.expiredHoursLeft, []),
         (StoreSQL.expiredCoverage, ["flow_run"]), (StoreSQL.expiredGaps, ["flow_gap"]),
         (StoreSQL.expiredSessionDetails, ["session"]), (StoreSQL.expiredAny, ["flow_run"]),
+        (StoreSQL.expiredSessionPaths, ["session"]),
         (StoreSQL.expiredContactsFind, []), (StoreSQL.expiredContactDelete, []),
         (StoreSQL.unnamedProcessesFind, []), (StoreSQL.unnamedProcessDelete, []),
         (StoreSQL.unnamedDestinationsFind, []), (StoreSQL.destinationDeleteUnnamed, []),
