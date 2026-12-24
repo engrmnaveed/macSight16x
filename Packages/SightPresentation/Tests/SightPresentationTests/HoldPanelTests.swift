@@ -265,7 +265,7 @@ struct HoldPanelTests {
         for choice in Self.drawn {
             #expect(bench.panel.press(choice, on: first, at: bench.now.steady) == nil)
         }
-        #expect(bench.panel.setAddingToScope(true, on: first, at: bench.now.steady) == nil)
+        #expect(bench.panel.setAddingToScope(true, on: first) == nil)
         #expect(bench.panel.pressPause(on: first, at: bench.now.steady) == nil)
         #expect(bench.panel.press(.allowOnce, on: second, at: bench.now.steady)?.prompt.hold == second)
     }

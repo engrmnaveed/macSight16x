@@ -32,6 +32,9 @@ final class FeedBench: HoldPromptSource {
 
     private(set) var answers: [PromptAnswer] = []
     private(set) var paused: [ActorRef] = []
+    /// Whether a pause ends the holds it covers, as it does in the product. A test that only asks whether a press on it
+    /// counts can switch that off, and ask again.
+    var pauseEndsHolds = true
     /// What comes of an answer, worked out as it is carried out.
     var outcome: (FeedBench, PromptAnswer) throws -> HoldAnswering.Outcome = { _, _ in .refused }
 
@@ -47,6 +50,7 @@ final class FeedBench: HoldPromptSource {
         )
         feed.onChange = { [weak self] in self?.window($0) }
         feed.onAnnounce = { [weak self] in self?.said.append($0) }
+        feed.pressAge = { [weak self] in self?.pressAge ?? 0 }
         return feed
     }()
 
@@ -63,6 +67,7 @@ final class FeedBench: HoldPromptSource {
         case .show:
             #expect(!isUp, "a window that is up was told to come")
             isUp = true
+            stall(microseconds: comingTakes)
             feed.windowCame(at: Self.frame)
         case .redraw:
             #expect(isUp, "a window that is not up was told to draw")
@@ -74,9 +79,30 @@ final class FeedBench: HoldPromptSource {
 
     // MARK: Time
 
-    /// Moves the clock and nothing else.
-    func wait(microseconds: Int64) {
+    /// How long the window takes to come: to be made, laid out and put in front.
+    var comingTakes: Int64 = 0
+    /// How long the main thread takes until it draws what changed, which it does at the end of its turn.
+    var drawingTakes: Int64 = 0
+    /// How long ago the press that is being handled was made.
+    var pressAge: Int64 = 0
+
+    /// Moves the clock and nothing else: the main thread is busy, or waits for nothing.
+    func stall(microseconds: Int64) {
         now = HoldMoment(steady: now.steady + microseconds, wall: now.wall.adding(microseconds: microseconds))
+    }
+
+    /// The main thread's turn ends: what changed in it is drawn.
+    func endTurn() {
+        guard feed.awaitsDrawing else { return }
+        stall(microseconds: drawingTakes)
+        feed.windowDrew()
+        #expect(!feed.awaitsDrawing)
+    }
+
+    /// Ends the turn and moves the clock.
+    func wait(microseconds: Int64) {
+        endTurn()
+        stall(microseconds: microseconds)
     }
 
     /// Lets time pass as the feed's own timer does: it looks whenever it said it has something to do.
@@ -155,11 +181,16 @@ final class FeedBench: HoldPromptSource {
         #expect(answers.count == count)
     }
 
-    /// Whether a press on Allow once counts now. An answer is carried out in a task of its own, so a press that counted
-    /// is known only once such a task had its turn.
+    /// Whether a press on Allow once counts now.
     func allowOnceCounts() async throws -> Bool {
+        try await counts(.allowOnce)
+    }
+
+    /// Whether a press on an answer counts now. An answer is carried out in a task of its own, so a press that counted
+    /// is known only once such a task had its turn.
+    func counts(_ answer: HoldPromptContent.Answer) async throws -> Bool {
         let before = answers.count
-        try press(.allowOnce)
+        try press(answer)
         for _ in 0 ..< 100 where answers.count == before {
             await Task.yield()
         }
@@ -204,6 +235,7 @@ final class FeedBench: HoldPromptSource {
 
     func pause(_ actor: ActorRef, at _: HoldMoment) {
         paused.append(actor)
+        guard pauseEndsHolds else { return }
         feed.update { queue, now in queue.pause(actor, at: now) }
     }
 }

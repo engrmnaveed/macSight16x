@@ -111,14 +111,37 @@ enum Held {
     }
 }
 
+/// Clicks that are handled as they are made. `HoldPromptFeedSecondTests` has those that are handled late.
+extension HoldPanel {
+    mutating func press(
+        _ choice: HoldChoice,
+        adding target: AnswerTarget? = nil,
+        on hold: HoldID,
+        at now: Int64
+    ) -> PromptAnswer? {
+        press(choice, adding: target, on: hold, made: now, at: now)
+    }
+
+    func pressPause(on hold: HoldID, at now: Int64) -> ActorRef? {
+        pressPause(on: hold, made: now)
+    }
+}
+
 /// A queue, the panel that shows it, and a clock moved by hand. Every call that changes the queue tells the panel, as
-/// the app does, and gives what the panel says the window is to do.
+/// the app does, and gives what the panel says the window is to do. What the panel holds is drawn at once.
 struct PanelBench {
     static let second = PolicyTime.microsecondsPerSecond
 
     private(set) var now = HoldMoment(steady: 5_000_000_000, wall: PolicyTime(microseconds: 1_796_000_000_000_000))
     var queue: HoldQueue
-    var panel = HoldPanel()
+    var panel = HoldPanel() {
+        didSet {
+            if panel.awaitsDrawing {
+                panel.drew(at: now.steady)
+            }
+        }
+    }
+
     private var made = 0
 
     init(settings: PolicySettings = .standard, sight: PromptSight = .inSight) {
@@ -214,7 +237,7 @@ struct PanelBench {
     }
 
     mutating func setAddingToScope(_ isAdding: Bool) throws -> HoldPanel.Change? {
-        try panel.setAddingToScope(isAdding, on: prompt.hold, at: now.steady)
+        try panel.setAddingToScope(isAdding, on: prompt.hold)
     }
 
     /// What the queue replies to an answer now. The panel is not told yet.

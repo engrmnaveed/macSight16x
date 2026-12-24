@@ -26,15 +26,6 @@ public final class HoldPromptFeed {
         let content: HoldPromptContent
     }
 
-    /// The hold VoiceOver was told of last, and whether it was told that little time is left.
-    private struct Told {
-        let hold: HoldID
-        var isNearEnd: Bool
-    }
-
-    /// When little time is left: ten seconds before a hold ends by itself.
-    static let nearEnd: Int64 = 10 * PolicyTime.microsecondsPerSecond
-
     /// How long the window keeps the size of a prompt that has gone, and with it the clicks that were on their way.
     static let keepsHeightFor = HoldPanel.settlesAfter
 
@@ -50,6 +41,10 @@ public final class HoldPromptFeed {
     /// which stands too short a time to be looked for. It is said and kept nowhere.
     @ObservationIgnored public var onAnnounce: ((String) -> Void)?
 
+    /// Asked how many microseconds ago the press that is being handled was made (`HoldPressTime`). With nobody to ask,
+    /// it was made as it is handled.
+    @ObservationIgnored public var pressAge: (() -> Int64)?
+
     @ObservationIgnored private let source: any HoldPromptSource
     @ObservationIgnored private let formatter: SightFormatter
     @ObservationIgnored private let wait: @Sendable (Duration) async throws -> Void
@@ -62,7 +57,7 @@ public final class HoldPromptFeed {
     /// A hold no words could be made for. It is not shown, not even with a later change: part of its first second would
     /// have passed with nothing on the screen.
     @ObservationIgnored private var unworded: HoldID?
-    @ObservationIgnored private var told: Told?
+    @ObservationIgnored private var told = HoldTold()
     @ObservationIgnored private var isWindowUp = false
     @ObservationIgnored private var keepsHeightUntil: Int64?
     /// The steady reading `shown` was made at.
@@ -149,7 +144,7 @@ public extension HoldPromptFeed {
     /// Takes in that a change which could not be taken back has been since, everywhere (`HoldPanel.undone`).
     func changeUndone() {
         let now = source.now
-        _ = panel.undone(at: now.steady)
+        _ = panel.undone()
         settle(at: now)
     }
 
@@ -166,6 +161,16 @@ public extension HoldPromptFeed {
     func windowCame(at frame: CGRect) {
         sight.opened(at: frame)
         followSight()
+    }
+
+    /// Whether something waits to be on the screen before a second of the person's starts.
+    var awaitsDrawing: Bool {
+        panel.awaitsDrawing
+    }
+
+    /// The window has drawn all that `shown` says. Until it says so, no answer counts that waits for what is new.
+    func windowDrew() {
+        panel.drew(at: source.now.steady)
     }
 
     /// The window stands at a frame, wherever it was before.
@@ -215,7 +220,10 @@ private extension HoldPromptFeed {
         guard let drawn, drawn.prompt.hold == hold else { return }
         let now = source.now
         let target = answer == .addToScope ? drawn.text.scopeStep?.target : nil
-        guard let given = panel.press(answer.choice, adding: target, on: hold, at: now.steady) else { return }
+        let made = whenMade(at: now)
+        guard let given = panel.press(answer.choice, adding: target, on: hold, made: made, at: now.steady) else {
+            return
+        }
         settle(at: now)
         Task { await carryOut(given, at: now) }
     }
@@ -233,14 +241,19 @@ private extension HoldPromptFeed {
 
     func setAddingToScope(_ isAdding: Bool, on hold: HoldID) {
         let now = source.now
-        _ = panel.setAddingToScope(isAdding, on: hold, at: now.steady)
+        _ = panel.setAddingToScope(isAdding, on: hold)
         settle(at: now)
     }
 
     func pause(_ hold: HoldID) {
         let now = source.now
-        guard let actor = panel.pressPause(on: hold, at: now.steady) else { return }
+        guard let actor = panel.pressPause(on: hold, made: whenMade(at: now)) else { return }
         source.pause(actor, at: now)
+    }
+
+    /// The steady reading at which the press that is handled now was made. Never later than now.
+    func whenMade(at now: HoldMoment) -> Int64 {
+        now.steady - max(0, pressAge?() ?? 0)
     }
 }
 
@@ -364,8 +377,7 @@ extension HoldPromptFeed {
 // MARK: - What VoiceOver says
 
 private extension HoldPromptFeed {
-    /// What there is to say now, or `nil`. A hold is told of once, as it comes where it can be seen, and once more when
-    /// little time is left. A covering or a move says nothing, since any program may cause one as often as it likes.
+    /// What there is to say now, or `nil`: a notice as it comes, and of a hold that can be seen what `HoldTold` says.
     func announcement(from before: Shown?, at now: Int64) -> String? {
         switch shown {
         case nil:
@@ -374,14 +386,7 @@ private extension HoldPromptFeed {
             return shown == before ? nil : words.spoken
         case let .hold(content, state):
             guard queue.sight == .inSight, let drawn else { return nil }
-            let isNearEnd = drawn.prompt.deadline.since(now) <= Self.nearEnd
-            guard let told, told.hold == drawn.prompt.hold else {
-                told = Told(hold: drawn.prompt.hold, isNearEnd: isNearEnd)
-                return content.announcement(countdown: state.countdown)
-            }
-            guard isNearEnd, !told.isNearEnd else { return nil }
-            self.told?.isNearEnd = true
-            return state.countdown.spoken
+            return told.words(for: drawn.prompt, content, state, at: now)
         }
     }
 }
