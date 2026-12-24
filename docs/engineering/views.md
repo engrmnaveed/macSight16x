@@ -3761,7 +3761,7 @@ The first run (M1-16) shows the login row too, and any window counts among Sight
 - **It is let go when it closes,** as the main window is (§7.1), and it counts as an open window until then (§17.3).
 - **Appearance.** `AppAppearance` (`App/`) gives the choice to the app itself, at launch before anything is drawn and again when it changes, so every window and panel of Sight's takes it. "Match system" gives macOS's back.
 
-`SettingsWindowSourceTests` reads the app's sources for what a package's test cannot make: both ways in, what demo mode is not given, that nothing is saved, and that every window is counted.
+`SettingsWindowSourceTests` reads the app's sources for what a package's test cannot make: both ways in, what demo mode is not given, that nothing is saved, that every window is counted, what the app opened again brings forward, what macOS's answers about the login item mean, when the row is read, and that every choice of an appearance is taken.
 
 ### 17.5 The General tab
 
@@ -3798,8 +3798,12 @@ With a person at a Mac, live unless said otherwise:
 
 - **Opening at login:** what macOS answers before Sight was ever added; whether it takes an app that is signed only to run on the Mac that built it; whether the answer after a change is already the new one; which copy opens when a Mac has two; whether the place macOS runs a downloaded app from counts as one that does not last; and whether macOS opens Sight at login with the switch off when it was running at the logout, as it can reopen any app.
 - Turned off in System Settings, and back in Sight, the row says so with no other step; "Open Login Items" opens the right page.
-- Both ways in open one window, with Glance open and with the main window open; the Dock icon and the menu bar stay until the last window closes.
-- Tab goes through the switch, the three appearances, "View source" and "View licenses", each with a focus ring, with Keyboard navigation on in System Settings; the space bar uses each.
+- Both ways in open one window, with Glance open and with the main window open; the Dock icon and the menu bar stay until the last window closes. With Sight hidden and Settings open, "Settings…" brings the same window back.
+- Tab goes through the switch, the three appearances, "View source" and "View licenses", each with a focus ring, with Keyboard navigation on in System Settings; the space bar uses each, and the switch still has the focus after it.
+- With VoiceOver on, a change that macOS refuses is said, and Tab to the switch says its line.
+- The Dock icon with only Settings open brings Settings forward and opens nothing; with both windows open, the one that was in front stays there.
+- With Increase Contrast on, Light and then Dark are chosen and the windows follow.
+- With the notices' sheet open, Quit and a logout go through, once a build carries the files. AppKit can keep an app from quitting while a sheet is up.
 - The switch is `accent` when it is on, in light and dark. A test's window is never the active one, where the system draws it gray.
 - Each appearance changes the open windows, Glance and the hold prompt at once, and leaves the meter to the menu bar.
 - VoiceOver says the window's name and the tab's, and reads the rows in their order.

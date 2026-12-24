@@ -8,6 +8,18 @@ import Testing
 /// What only the sources can show of Settings' views (docs/engineering/views.md §17.5): how the notices are opened,
 /// which happens in a window with a sheet, and who leaves the system's controls out.
 struct SettingsSourceTests {
+    /// The address itself is held to the one in `SECURITY.md` (`SightProductTests`).
+    @Test func `the link to the source leads to Sight's own repository`() throws {
+        let code = try GlanceWiringSourceTests.code("Settings/GeneralSettingsView.swift")
+        let link = """
+        if let source = URL(string: SightProduct.repository) {
+            Link(destination: source) {
+                Text(verbatim: SettingsText.viewSource)
+        """
+        #expect(GlanceWiringSourceTests.count(link, in: code) == 1)
+        #expect(code.count { $0.contains("Link(") } == 1)
+    }
+
     @Test func `the licenses' button opens the sheet, and Done closes it`() throws {
         let code = try GlanceWiringSourceTests.code("Settings/GeneralSettingsView.swift")
         for block in [
