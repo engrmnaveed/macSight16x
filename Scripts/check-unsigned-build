@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check that a build made with no request to sign is signed to run locally, and nothing more.
+"""Check that a build made with no request to sign is signed to run locally, and nothing more, and has its icon.
 
 Usage:
   Scripts/check-unsigned-build APP
@@ -13,20 +13,25 @@ and for each prints four lines, each a yes or a no:
   - no entitlement beyond `com.apple.security.get-task-allow`, which Xcode adds to a Debug build by itself;
   - no provisioning profile embedded.
 
-That is what a build is with no local settings or without SIGHT_SIGN=YES on the command line (Config/Signing.xcconfig),
-and what Scripts/check builds. A build that is signed with a team, claims an entitlement that Apple grants, or carries a
-profile is not one a fresh clone, CI or a contributor with no Apple developer account can make, and the check fails
-for it. It shows no value from the signature, such as a team or an identity: only the answers.
+For the app itself it prints a fifth: that its Info.plist names an icon and its asset catalog holds one by that name.
+Without that, macOS shows its blank stand-in for the app and no build step says so.
+
+The first four are what a build is with no local settings or without SIGHT_SIGN=YES on the command line
+(Config/Signing.xcconfig), and what Scripts/check builds. A build that is signed with a team, claims an entitlement that
+Apple grants, or carries a profile is not one a fresh clone, CI or a contributor with no Apple developer account can
+make, and the check fails for it. It shows no value from the signature, such as a team or an identity: only the answers.
 
 Exit status: 0 when every answer is yes, 1 when any is no, 2 when the check could not run.
 
-Uses only the Python 3 standard library, and the system's `codesign` tool, which only reads.
+Uses only the Python 3 standard library, and the system's `codesign` and `assetutil` tools, which only read here.
 """
 
+import json
 import os
 import plistlib
 import subprocess
 import sys
+from xml.parsers.expat import ExpatError
 
 # Bundles that hold code. A resource bundle (.bundle) holds data only, and Xcode does not sign it.
 BUNDLE_ENDINGS = (".app", ".appex", ".systemextension", ".xpc", ".framework")
@@ -37,12 +42,15 @@ class CouldNotRun(Exception):
     pass
 
 
-def codesign(arguments):
+def run(tool, arguments):
     try:
-        result = subprocess.run(["codesign", *arguments], capture_output=True, timeout=60)
+        return subprocess.run([tool, *arguments], capture_output=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
-        raise CouldNotRun("cannot run codesign")
-    return result
+        raise CouldNotRun("cannot run " + tool)
+
+
+def codesign(arguments):
+    return run("codesign", arguments)
 
 
 def bundles(app):
@@ -84,6 +92,41 @@ def has_profile(path):
     return False
 
 
+def icon_name(app):
+    """The icon an app's Info.plist names, or None when it names none or cannot be read."""
+    try:
+        with open(os.path.join(app, "Contents", "Info.plist"), "rb") as handle:
+            document = plistlib.load(handle)
+    except (OSError, plistlib.InvalidFileException, ExpatError, ValueError, OverflowError):
+        return None
+    name = document.get("CFBundleIconName") if isinstance(document, dict) else None
+    return name if isinstance(name, str) and name else None
+
+
+def catalog_icons(app):
+    """The names of the icons in an app's asset catalog: none when it has no catalog, or one that cannot be read."""
+    catalog = os.path.join(app, "Contents", "Resources", "Assets.car")
+    if not os.path.isfile(catalog):
+        return []
+    result = run("assetutil", ["--info", catalog])
+    if result.returncode != 0:
+        return []
+    try:
+        entries = json.loads(result.stdout)
+    except ValueError:
+        return []
+    if not isinstance(entries, list):
+        return []
+    return [entry.get("Name") for entry in entries
+            if isinstance(entry, dict) and entry.get("AssetType") == "Icon Image"]
+
+
+def app_answers(app):
+    """What is asked of the app alone, and not of the bundles inside it."""
+    name = icon_name(app)
+    return [("names an icon and carries it", name is not None and name in catalog_icons(app))]
+
+
 def answers(path):
     lines = signature_lines(path)
     keys = entitlement_keys(path) if lines is not None else None
@@ -112,7 +155,7 @@ def main(argv):
         failed = 0
         for path in found:
             label = "the app" if path == app else os.path.relpath(path, app)
-            for question, answer in answers(path):
+            for question, answer in answers(path) + (app_answers(app) if path == app else []):
                 print("{}: {}: {}".format(label, question, "yes" if answer else "no"))
                 failed += 0 if answer else 1
     except CouldNotRun as problem:
@@ -121,8 +164,8 @@ def main(argv):
     if failed:
         print("The build is not the unsigned build a fresh clone makes: {} answer(s) are no.".format(failed))
         return 1
-    print("The build is unsigned: ad hoc, no team, no entitlement of ours, no profile ({} bundle(s)).".format(
-        len(found)))
+    print("The build is unsigned: ad hoc, no team, no entitlement of ours, no profile ({} bundle(s)). "
+          "The app has its icon.".format(len(found)))
     return 0
 
 
