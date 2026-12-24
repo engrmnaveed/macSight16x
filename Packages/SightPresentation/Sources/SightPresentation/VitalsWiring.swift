@@ -193,11 +193,31 @@ public final class VitalsWiring {
         }
     }
 
-    /// Forgets the hour that the sampler holds, and goes on reading (`VitalsSampler.eraseHistory()`); the meter, System
-    /// and Glance let go of what they had of it, a System page out of sight too. It is the other half of an erase of
-    /// the store, and is called once the store has erased, so that a page that then reads both finds neither. In demo
-    /// mode it does nothing: its hour is made up.
-    public func eraseHour() async {
+    /// Erases what is stored and what is in memory of the time before, in that order: the one door for "Delete
+    /// everything" (docs/engineering/architecture.md §6.4).
+    ///
+    /// `store` erases the store, and this gives back its answer. Once it has returned, and not before, the hour goes
+    /// that the sampler holds (`VitalsSampler.eraseHistory()`), and with it what the meter, System and Glance had of
+    /// it, a System page out of sight too; the sampler goes on reading. The other way round, a page that reads both in
+    /// between would draw the stored day again, with nothing to tell it afterwards. A `store` that throws has erased
+    /// nothing (store.md §6), so nothing is erased here either. One that answers that old pages may remain in its
+    /// files has erased the rows, and the hour goes too.
+    ///
+    /// Where the store did not open there is nothing to erase in it, and the hour is there all the same: the same
+    /// door, with nothing to do for the store, `await wiring.erase {}`.
+    ///
+    /// In demo mode only `store` runs: that hour is made up.
+    @discardableResult
+    public func erase<Answer: Sendable, Failure: Error>(
+        _ store: () async throws(Failure) -> Answer
+    ) async throws(Failure) -> Answer {
+        let answer = try await store()
+        await eraseHour()
+        return answer
+    }
+
+    /// Forgets the hour, and tells what was made here and keeps something of it. Called by the door alone.
+    private func eraseHour() async {
         guard let eraseSampler else { return }
         await eraseSampler()
         hourHolders.tellErased()

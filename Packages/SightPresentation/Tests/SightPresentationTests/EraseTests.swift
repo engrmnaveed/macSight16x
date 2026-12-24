@@ -56,13 +56,18 @@ struct EraseTests {
         let updates = await wiring.provider.updates()
         wiring.start()
         await began.wait()
-        for await update in updates {
-            if case .sampled = update {
-                break
-            }
-        }
+        await sampled(updates)
         let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
         return World(wiring: wiring, store: store, board: board)
+    }
+
+    /// Returns once a sampler has read a source.
+    private static func sampled(_ updates: AsyncStream<VitalsUpdate>) async {
+        for await update in updates {
+            if case .sampled = update {
+                return
+            }
+        }
     }
 
     /// When each point on a feed's CPU charts was read, on the page it holds a model of.
@@ -74,6 +79,68 @@ struct EraseTests {
     /// Whether a feed holds a model of either page.
     private static func hasModel(_ feed: SystemFeed) -> Bool {
         feed.overview != nil || feed.cpuDetail != nil
+    }
+
+    /// The CPU usage the sampler holds.
+    private static func hour(_ wiring: VitalsWiring) async -> [MetricPoint] {
+        await wiring.provider.points(of: MetricID(CPUMetric.usage), since: .distantPast)
+    }
+
+    // MARK: - The door
+
+    /// What an erase of the store can answer, in its own words (`MetricsStore.eraseAll()`). Where old pages may remain
+    /// in the files, the rows are gone all the same.
+    enum StoreAnswer: CaseIterable {
+        case erased, oldPagesMayRemain
+    }
+
+    @Test(arguments: StoreAnswer.allCases)
+    func `the hour goes once the store has answered, whatever it says of its files`(answer: StoreAnswer) async {
+        let wiring = await Self.world().wiring
+        let asked = wiring.now()
+        let given = await wiring.erase {
+            let held = await Self.hour(wiring)
+            #expect(held.contains { $0.time < asked }, "the store goes first")
+            return answer
+        }
+        #expect(given == answer)
+        #expect(await Self.hour(wiring).allSatisfy { $0.time >= asked })
+        #expect(await wiring.stop(within: VitalsWiringLiveTests.untilEnded))
+    }
+
+    /// A store that throws has erased nothing (store.md §6), so nothing else goes either.
+    @Test func `a store that throws leaves the hour, and what a page kept of it`() async {
+        struct Refused: Error {}
+        let world = await Self.world()
+        let feed = world.wiring.makeSystemFeed(board: world.board, range: .hour)
+        feed.setPage(.overview)
+        await feed.settle()
+        feed.setPage(nil)
+        let before = await Self.hour(world.wiring)
+        await #expect(throws: Refused.self) {
+            try await world.wiring.erase { throw Refused() }
+        }
+        #expect(await Self.hour(world.wiring).prefix(before.count) == before[...])
+        #expect(Self.hasModel(feed))
+        feed.close()
+        #expect(await world.wiring.stop(within: VitalsWiringLiveTests.untilEnded))
+    }
+
+    /// The app runs without history then, and the sampler holds an hour all the same.
+    @Test func `on a Mac whose store did not open, the hour goes by the same door`() async {
+        let wiring = VitalsWiring(
+            demo: nil,
+            makeLiveSources: { [SteadyCPU()] },
+            makeLiveProcesses: { nil },
+            storeSession: { _, _ in }
+        )
+        let updates = await wiring.provider.updates()
+        wiring.start()
+        await Self.sampled(updates)
+        let asked = wiring.now()
+        await wiring.erase {}
+        #expect(await Self.hour(wiring).allSatisfy { $0.time >= asked })
+        #expect(await wiring.stop(within: VitalsWiringLiveTests.untilEnded))
     }
 
     // MARK: - System out of sight
@@ -93,8 +160,7 @@ struct EraseTests {
         #expect(!Self.times(feed).isEmpty, "kept to show again")
 
         let asked = wiring.now()
-        await store.erase()
-        await wiring.eraseHour()
+        await wiring.erase { await store.erase() }
         #expect(!Self.hasModel(feed))
 
         // Shown again, its first models have nothing from before, without the store's answer and with it.
@@ -113,7 +179,7 @@ struct EraseTests {
     // MARK: - The meter
 
     /// A meter that fell far behind the sampler loses its messages, the erase among them. This one takes none, since it
-    /// is never started. 10 MB/s an hour's half ago leave 90 KB/s two cells; with no hour behind it, it fills the row.
+    /// is never started. 10 MB/s half an hour ago leave 90 KB/s two cells; with no hour behind it, it fills the row.
     @Test func `the meter's peak goes with the hour, though the sampler's message never came to it`() async {
         let wiring = VitalsWiringLiveTests.liveWiring(factory: CallCount(), store: CallCount())
         let board = AttentionBoard(provider: wiring.provider, processes: nil, now: wiring.now)
@@ -125,7 +191,7 @@ struct EraseTests {
         presenter.present(Meter.readings(at: Meter.start, received: 90000, sent: 0))
         #expect(presenter.picture?.rows[2] == 2)
 
-        await wiring.eraseHour()
+        await wiring.erase {}
         presenter.present(Meter.readings(at: Meter.at(1), received: 90000, sent: 0))
         #expect(presenter.picture?.rows[2] == 4)
         meter.stop()

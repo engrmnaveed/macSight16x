@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Something that keeps what it read of the sampler's hour, and so has to let go of it when the hour is erased. The
-/// wiring tells it (`VitalsWiring.eraseHour()`), since what cannot be seen does not listen to the sampler.
+/// wiring tells it (`VitalsWiring.erase(_:)`), since what cannot be seen does not listen to the sampler.
 @MainActor
 protocol HourHolder: AnyObject {
     /// The hour was erased: nothing read before this may be shown from now on.
