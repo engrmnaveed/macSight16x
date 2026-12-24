@@ -36,6 +36,20 @@ struct OpenWindowsTests {
         #expect(!windows.isOpen(.main))
     }
 
+    /// What the Dock icon brings forward. Going from one window to the other changes no policy.
+    @Test func `the window in front is the one a person went to last, of those that are open`() {
+        let windows = count()
+        #expect(windows.front == nil)
+        windows.opened(.settings)
+        #expect(windows.front == .settings)
+        windows.opened(.main)
+        windows.cameForward(.settings)
+        #expect(windows.front == .settings)
+        windows.closed(.settings)
+        #expect(windows.front == .main)
+        #expect(told.policies == [.regular])
+    }
+
     @Test func `showing a window that is open already tells nothing`() {
         let windows = count()
         windows.opened(.settings)
