@@ -48,28 +48,43 @@ public struct ListedDay: Sendable {
 
     /// The day of a reading, asked for at `moment` by the reader's own clock.
     public init(_ reading: AgentsReading, at moment: Date) {
-        let today = ActorsToday(
-            reading.inputs, dayStart: reading.dayStart, connections: reading.connections, at: moment
+        self.init(
+            reading.sessions,
+            today: ActorsToday(
+                reading.inputs, dayStart: reading.dayStart, connections: reading.connections, at: moment
+            ),
+            countedSince: reading.connectionsCountedSince,
+            at: moment
         )
+    }
+
+    /// The day of one session's page, whose only row is that session, as the list has it.
+    public init(_ reading: AgentSessionReading, at moment: Date) {
+        self.init(
+            [reading.session],
+            today: ActorsToday(
+                reading.inputs, dayStart: reading.dayStart, connections: reading.connections, at: moment
+            ),
+            countedSince: reading.connectionsCountedSince,
+            at: moment
+        )
+    }
+
+    private init(_ sessions: [OngoingSession], today: ActorsToday, countedSince: Observed<Date>, at moment: Date) {
         // With no watermark nothing says how far the streams were read, so no connection is taken as evidence.
         let watermark = today.watermark ?? Watermark(
             connections: .unknown(.notReported),
             processes: .unknown(.notReported),
             now: moment
         )
-        (runs, refused) = ListedRun.listed(
-            reading.sessions,
-            today: today,
-            at: watermark,
-            countedSince: reading.connectionsCountedSince
-        )
+        (runs, refused) = ListedRun.listed(sessions, today: today, at: watermark, countedSince: countedSince)
         now = switch (today.isBehind, watermark.processes) {
         case let (true, .known(read)): min(read, moment)
         case (true, .unknown), (false, _): watermark.readThrough
         }
-        isOfLooks = !reading.connectionsCountedSince.isKnown
+        isOfLooks = !countedSince.isKnown
         isCurrent = watermark.connections.isKnown && watermark.processes.isKnown && !today.isBehind
-            && !CoveredTime(dayStart: reading.dayStart).isBehind(readThrough: watermark.processes, at: moment)
+            && !CoveredTime(dayStart: today.dayStart).isBehind(readThrough: watermark.processes, at: moment)
         self.today = today
     }
 }

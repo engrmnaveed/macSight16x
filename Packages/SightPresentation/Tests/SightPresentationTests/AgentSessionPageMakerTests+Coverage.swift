@@ -14,7 +14,7 @@ extension AgentSessionPageMakerTests {
     // MARK: With no system extension
 
     static let sampledLines = [
-        "Claude Code | acme-api | Working for 50 min",
+        "Claude Code | acme-api | Running for 50 min",
         "In this session Claude Code was connected to at least 16 addresses and ran at least 212 commands.",
         "Sight looks every 5 seconds, so short connections can be missed.",
         "Timeline: 09:12 to now",
@@ -52,9 +52,9 @@ extension AgentSessionPageMakerTests {
             #expect(ledger.title == .connectedTo && !ledger.rows.isEmpty, "\(name)")
             #expect(ledger.columns == AgentSessionLedger.Columns(category: false, status: false, amount: false))
             #expect(try #require(Day.bars(page)).measure == .connections)
-            // But the state, which is the list's own word for the session, and the line that says there are no amounts.
-            for line in Day.lines(page).dropFirst() where !line.contains("how much each app sends") {
-                for word in notSaid {
+            // The state too: a look cannot tell work from idleness. But not the line that says there are no amounts.
+            for line in Day.lines(page) where !line.contains("how much each app sends") {
+                for word in notSaid + ["working", "idle", "active"] {
                     #expect(!line.localizedCaseInsensitiveContains(word), "\(line)")
                 }
             }

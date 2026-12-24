@@ -43,12 +43,20 @@ import SwiftUI
 
         // MARK: B7, at 10:02
 
-        static let header = AgentSessionHeader(
-            kind: .agent,
-            name: AgentWords(name: "Claude Code"),
-            project: AgentsSamples.project("acme-api"),
-            state: AgentWords(plain: "Working for 50 min")
-        )
+        static let header = header(state: "Working for 50 min")
+
+        /// The state where nothing tells whether the agent works: its connections are only looked at, or were not read
+        /// as far as now.
+        static let running = "Running for 50 min"
+
+        static func header(state: String) -> AgentSessionHeader {
+            AgentSessionHeader(
+                kind: .agent,
+                name: AgentWords(name: "Claude Code"),
+                project: AgentsSamples.project("acme-api"),
+                state: AgentWords(plain: state)
+            )
+        }
 
         static let sentence = summary([
             ("In this session ", false),
@@ -275,7 +283,7 @@ import SwiftUI
         /// three not read yet are not known.
         static let behind = AgentSessionPage(
             id: AgentRow.Identity(6),
-            header: header,
+            header: header(state: running),
             notReadAgain: nil,
             summary: summary([
                 ("In this session ", false),
