@@ -117,24 +117,26 @@ public struct DemoAgents: Sendable {
     /// Its commands are the programs it started: Claude Code's are the 212 the copy guide counts, and the day says of
     /// no other session that it ran any. The day keeps every place an agent or a bot reached, so why none is kept is
     /// never asked.
+    ///
+    /// What the day can know is its observer's to say (`DemoObserver`). The sampler alone looks for programs too, so a
+    /// command can have come and gone between two looks, and it sees no file.
     public func sessionReading(of id: SessionID, at moment: Date) -> AgentSessionReading? {
         let inputs = activity.inputs(through: moment)
         let today = ActorsToday(inputs, dayStart: dayStart, at: moment)
         guard let session = sessions.first(where: { $0.subject.session == id }),
               let ongoing = ongoing(session, today: today, at: moment)
         else { return nil }
+        let seen = activity.observer.capabilities
+        let commands = session.processes.dropFirst().map(\.firstSeen).filter { $0 <= moment }
+        let reads = activity.sensitiveReads(through: moment).filter { $0.subject.session == id }
         return AgentSessionReading(
             inputs: inputs,
             dayStart: dayStart,
             connectionsCountedSince: countedSince(at: moment),
-            connections: .exact,
+            connections: .seen(seen.coverage, areDecided: seen.canEnforce),
             session: ongoing,
-            commands: .began(
-                session.processes.dropFirst().map(\.firstSeen).filter { $0 <= moment }, coverage: .exact
-            ),
-            files: .read(
-                activity.sensitiveReads(through: moment).filter { $0.subject.session == id }, coverage: .exact
-            ),
+            commands: .began(commands, coverage: seen.coverage.existence),
+            files: activity.observer == .everything ? .read(reads, coverage: .exact) : .notWatched,
             unkeptPlaces: .noReasonNow,
             isRecentInNetwork: false
         )

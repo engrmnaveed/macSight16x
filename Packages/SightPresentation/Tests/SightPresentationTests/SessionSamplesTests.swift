@@ -21,9 +21,9 @@ struct SessionSamplesTests {
         try Day.maker(change(Day.reading()), context: Day.samplesContext)
     }
 
-    /// A row's words but for its place in the list.
+    /// Every word a row has, in a column of its ledger or not, but for its place in the list.
     static func words(_ rows: [AgentSessionRow]) -> [String] {
-        rows.map { "\(Day.row($0)) | \($0.content) | \($0.status) | \($0.group.kind)" }
+        rows.map { "\(Day.row($0, SessionSamples.columns)) | \($0.content) | \($0.status) | \($0.group.kind)" }
     }
 
     // MARK: The header
@@ -77,6 +77,7 @@ struct SessionSamplesTests {
         // The services the frame names and the knowledge base does not are hosts in the app (§14.9).
         let ledger = try #require(sample.ledger)
         let appLedger = try #require(made.ledger)
+        #expect(ledger.title == appLedger.title && ledger.columns == appLedger.columns)
         #expect(ledger.caption == appLedger.caption && ledger.fold?.words == appLedger.fold?.words)
         #expect(ledger.fold?.rows.count == appLedger.fold?.rows.count && ledger.notes == appLedger.notes)
         let named = Self.words(ledger.rows)
@@ -113,6 +114,7 @@ struct SessionSamplesTests {
         #expect(sample.timeline == made.timeline)
         let ledger = try #require(sample.ledger)
         let appLedger = try #require(made.ledger)
+        #expect(ledger.title == appLedger.title && ledger.columns == appLedger.columns)
         #expect(Self.words(ledger.rows) == Self.words(appLedger.rows))
         #expect(ledger.fold?.rows.count == appLedger.fold?.rows.count && ledger.notes == appLedger.notes)
     }

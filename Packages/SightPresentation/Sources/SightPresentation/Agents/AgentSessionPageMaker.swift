@@ -28,6 +28,9 @@ struct AgentSessionPageMaker {
     /// The moment every length of time ends at, as in the list (`AgentsWording.read`).
     private let readThrough: Date
     private let day: LedgerDay
+    /// What the sources of the session's day can know, which decides the form of the page: its verb, its columns, what
+    /// its bars count and the lines under its rows.
+    private let knowledge: DayKnowledge
     private let commands: SessionCommands?
     private let summary: SessionSummary
     private let ledger: AgentSessionLedger?
@@ -57,10 +60,12 @@ struct AgentSessionPageMaker {
             countedSince: reading.connectionsCountedSince
         )
         let day = reading.day(at: moment)
+        let knowledge = reading.knowledge(of: day)
         let commands = reading.commands(in: day)
         let ran = commands?.total ?? Figure(notKnown: .notCovered)
+        let subject = reading.session.subject
         guard let run = listed.rows.first,
-              let summary = try? SessionSummary(day, of: reading.session.subject, commands: ran)
+              let summary = try? SessionSummary(day, of: subject, commands: ran, knowing: knowledge)
         else { return nil }
         var identities = identities
         self.moment = moment
@@ -70,6 +75,7 @@ struct AgentSessionPageMaker {
         self.listed = run
         readThrough = watermark.readThrough
         self.day = day
+        self.knowledge = knowledge
         self.commands = commands
         self.summary = summary
         ledger = Self.ledger(day, of: reading, summary: summary, identities: &identities, context: context)
@@ -95,7 +101,9 @@ struct AgentSessionPageMaker {
             header: header(standingAt: now),
             notReadAgain: now.map { Sentence.sessionNotReadAgain(lastRead: moment, now: $0, context: context).text },
             summary: Sentence.sessionSummary(summary, depth: .glance, context: context).map(AgentSessionSummary.init),
-            notice: reading.connections.flatMap { Sentence.sessionNotice(day, source: $0, context: context)?.text },
+            notice: reading.connections.existence.flatMap { source in
+                Sentence.sessionNotice(day, source: source, context: context)?.text
+            },
             timeline: timeline(standingAt: now),
             ledger: ledger
         )
@@ -145,8 +153,8 @@ struct AgentSessionPageMaker {
     }
 
     private func networkLane(standingAt now: Date?) -> AgentSessionTimeline.Network {
-        guard reading.connections != nil else { return .notWatched(Sentence.connectionsNotWatched.text) }
-        let traffic = SessionTraffic(reading.inputs, of: day)
+        guard case .seen = reading.connections else { return .notWatched(Sentence.connectionsNotWatched.text) }
+        let traffic = SessionTraffic(reading.inputs, of: day, knowing: knowledge)
         let marks = SessionMark.all(in: reading.inputs, of: day, isLastRead: now != nil, context: context)
         return .seen(
             traffic.slices.map(AgentSessionTimeline.Bar.init),
@@ -181,31 +189,42 @@ struct AgentSessionPageMaker {
         identities: inout NetworkIdentities,
         context: SentenceContext
     ) -> AgentSessionLedger? {
-        guard let source = reading.connections else { return nil }
-        let caption = Sentence.sessionCaption(summary, context: context)?.text
-        let notSeen = [Sentence.notSeenOfPlaces(day)].compactMap(\.self)
-        if let none = Sentence.noConnections(day, source: source) {
-            return AgentSessionLedger(caption: caption, rows: [], notes: [AgentWords(none)])
+        guard let source = reading.connections.existence else { return nil }
+        let knowledge = reading.knowledge(of: day)
+        // The card's form goes by the day alone, whatever stands in it.
+        func card(
+            _ rows: [AgentSessionRow],
+            fold: AgentSessionLedger.Fold? = nil,
+            notes: [Sentence]
+        ) -> AgentSessionLedger {
+            AgentSessionLedger(
+                title: AgentSessionLedger.Title(knowledge),
+                caption: Sentence.sessionCaption(summary, context: context)?.text,
+                columns: AgentSessionLedger.Columns(knowledge),
+                rows: rows,
+                fold: fold,
+                notes: notes.map(AgentWords.init)
+            )
         }
+        if let none = Sentence.noConnections(day, source: source) {
+            return card([], notes: [none])
+        }
+        let notSeen = Sentence.notSeen(day, knowing: knowledge)
         // The summary counts connections where no place is kept, and only there.
         if summary.connections != nil {
             let why = Sentence.placesNotKept(reading.unkeptPlaces, of: reading.session.subject, context: context)
             let recent = reading.isRecentInNetwork ? [Sentence.recentConnectionsInNetwork] : []
-            let notes = [why] + recent + notSeen
-            return AgentSessionLedger(caption: caption, rows: [], notes: notes.map(AgentWords.init))
+            return card([], notes: [why] + recent + notSeen)
         }
-        let fold = SessionFold(day, context: context)
+        let fold = SessionFold(day, knowing: knowledge, context: context)
         let rows = fold.all.map { entry in
             AgentSessionRow(SessionPlaceRow(entry, context: context), id: identities.identity(of: .place(entry.place)))
         }
-        return AgentSessionLedger(
-            caption: caption,
-            rows: rows,
-            fold: fold.line.map { line in
-                AgentSessionLedger.Fold(rows: Set(fold.folded.map { identities.identity(of: $0) }), words: line.text)
-            },
-            notes: (day.placesNotListed(context: context) + notSeen).map(AgentWords.init)
-        )
+        let folded = fold.line.map { line in
+            let rows = Set(fold.folded.map { identities.identity(of: .place($0)) })
+            return AgentSessionLedger.Fold(rows: rows, words: line.text)
+        }
+        return card(rows, fold: folded, notes: day.placesNotListed(context: context) + notSeen)
     }
 }
 

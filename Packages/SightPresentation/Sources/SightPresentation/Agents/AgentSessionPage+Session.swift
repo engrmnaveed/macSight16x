@@ -31,8 +31,23 @@ extension AgentSessionRow {
             detail: row.detail.map { NetworkRow.cell($0, style: .body) },
             status: NetworkStatus(row.status),
             statusText: row.status.text,
-            amount: row.amount?.text
+            amount: row.amount.text
         )
+    }
+}
+
+extension AgentSessionLedger.Columns {
+    /// A column for each thing the session's day can know, and none for what no source of it can.
+    init(_ knowledge: DayKnowledge) {
+        self.init(category: knowledge.names, status: knowledge.decisions, amount: knowledge.amounts)
+    }
+}
+
+extension AgentSessionLedger.Title {
+    /// Talk is seen where a source says what a connection carries, by which the sentence goes too
+    /// (`DayKnowledge.amounts`).
+    init(_ knowledge: DayKnowledge) {
+        self = knowledge.amounts ? .talkedTo : .connectedTo
     }
 }
 

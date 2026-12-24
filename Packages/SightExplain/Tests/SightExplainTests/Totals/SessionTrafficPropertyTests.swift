@@ -33,7 +33,8 @@ struct SessionTrafficPropertyTests {
                 var ledger = DestinationLedger(start: session.day.start, scope: session.day.scope)
                 ledger.apply(session.inputs)
                 let day = ledger.day(at: asked)
-                let traffic = SessionTraffic(session.inputs, of: day)
+                let knowledge = DayKnowledge(day, sources: nil, decide: false)
+                let traffic = SessionTraffic(session.inputs, of: day, knowing: knowledge)
                 #expect(traffic.slices.count <= SessionSlices.most)
                 #expect(traffic.slices.first?.start == day.coverage.time.from)
                 for (one, next) in zip(traffic.slices, traffic.slices.dropFirst()) {
@@ -51,7 +52,8 @@ struct SessionTrafficPropertyTests {
                     short += 1
                 }
                 var random = SplitMix(seed: session.seed)
-                #expect(SessionTraffic(session.inputs.shuffled(using: &random), of: day) == traffic, "\(seed)")
+                let shuffled = session.inputs.shuffled(using: &random)
+                #expect(SessionTraffic(shuffled, of: day, knowing: knowledge) == traffic, "\(seed)")
             }
         }
         if BurstGrouperPropertyTests.count >= 100 {
@@ -63,7 +65,8 @@ struct SessionTrafficPropertyTests {
     @Test func `no slice Sight could not see the whole of is exact`() throws {
         var doubted = 0
         for session in try SessionPagePropertyTests.sessions() {
-            let traffic = SessionTraffic(session.inputs, of: session.day)
+            let knowledge = DayKnowledge(session.day, sources: nil, decide: false)
+            let traffic = SessionTraffic(session.inputs, of: session.day, knowing: knowledge)
             var times: [(from: Date, to: Date)] = []
             for input in session.inputs {
                 if case let .gap(gap) = input, gap.stream == .connections, gap.gap.reason.mayHaveMissed {
@@ -147,7 +150,8 @@ struct SessionTrafficPropertyTests {
         for seed in 0 ..< UInt64(max(200, BurstGrouperPropertyTests.count)) {
             let truth = try Truth(seed: seed)
             let scope = try LedgerScope(Sessions.claudeCode(), life: LedgerScope.Life(start: .began(Clock.at(0))))
-            let traffic = SessionTraffic(truth.inputs, of: Ledgers.day(truth.inputs, scope: scope, at: truth.length))
+            let day = Ledgers.day(truth.inputs, scope: scope, at: truth.length)
+            let traffic = SessionTraffic(truth.inputs, of: day, knowing: .everything)
             var drawn: UInt128 = 0
             var areExact = true
             var before: UInt128 = 0

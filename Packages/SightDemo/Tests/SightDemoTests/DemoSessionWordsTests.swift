@@ -23,11 +23,20 @@ struct DemoSessionWordsTests {
     static func cells(_ entry: LedgerEntry) -> String {
         let row = SessionPlaceRow(entry, context: Activity.context)
         let name = [row.title, row.detail].compactMap { $0?.sentence.text }.joined(separator: " / ")
-        return [row.group.title, name, row.status.text, row.amount?.text ?? "no amount"].joined(separator: " | ")
+        return [row.group.title, name, row.status.text, row.amount.text].joined(separator: " | ")
+    }
+
+    /// What the guide's day can know.
+    static let everything = DayKnowledge(names: true, amounts: true, decisions: true)
+
+    static func summary(_ day: LedgerDay, of subject: Subject, commands: Figure<Int>? = nil) throws -> SessionSummary {
+        try SessionSummary(
+            day, of: subject, commands: commands ?? Figure(notKnown: .notCovered), knowing: everything
+        )
     }
 
     @Test func `the sentence, the caption and the lanes' totals are the frame's`() throws {
-        let summary = try SessionSummary(day, of: subject, commands: Figure(exactly: 212))
+        let summary = try Self.summary(day, of: subject, commands: Figure(exactly: 212))
         let context = Activity.context
         #expect(Sentence.sessionSummary(summary, depth: .glance, context: context)?.text
             == "In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, received 61 MB, "
@@ -47,7 +56,7 @@ struct DemoSessionWordsTests {
         let sentences = try DemoAgentsTests.rows().map { row in
             let scope = LedgerScope(row.run.subject, life: LedgerScope.Life(start: row.run.start))
             let session = DemoLedgerTests.day(of: inputs, scope: scope)
-            let summary = try SessionSummary(session, of: row.run.subject, commands: Figure(notKnown: .notCovered))
+            let summary = try Self.summary(session, of: row.run.subject)
             let services = try #require(Sentence.sessionNetwork(summary, context: context)).text
             let totals = try #require(row.totals.flatMap { Sentence.serviceTotals($0, context: context) }).text
             let said = summary.period == .today ? "today: \(services)" : services
@@ -80,7 +89,7 @@ struct DemoSessionWordsTests {
         for row in rows {
             let scope = LedgerScope(row.run.subject, life: LedgerScope.Life(start: row.run.start))
             let session = DemoLedgerTests.day(of: inputs, scope: scope, at: late)
-            let summary = try SessionSummary(session, of: row.run.subject, commands: Figure(notKnown: .notCovered))
+            let summary = try Self.summary(session, of: row.run.subject)
             let services = try #require(Sentence.sessionNetwork(summary, context: context)).text
             let totals = try #require(row.totals.flatMap { Sentence.serviceTotals($0, context: context) }).text
             let said = summary.period == .today ? "today: \(services)" : services
@@ -112,7 +121,7 @@ struct DemoSessionWordsTests {
     ]
 
     @Test func `the eight rows in sight are the frame's, and the rest are folded`() {
-        let fold = SessionFold(day, context: Activity.context)
+        let fold = SessionFold(day, knowing: Self.everything, context: Activity.context)
         #expect(fold.shown.map(Self.cells) == Self.shown)
         #expect(fold.all.count == 14 && fold.folded.count == 6)
         #expect(fold.line?.text == "6 more, all in scope.")

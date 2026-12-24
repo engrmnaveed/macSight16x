@@ -7,7 +7,7 @@ import SightCore
 ///
 /// Every number is a `Figure`: unknown where Sight could not count it, with the coverage it was counted under. A count
 /// that is not known is left out of the sentence, never shown as zero. It is not `Codable`: it is made again from the
-/// session's records, its connections' part from the session's ledger (`init(_:of:commands:)`).
+/// session's records, its connections' part from the session's ledger (`init(_:of:commands:knowing:)`).
 public struct SessionSummary: Sendable, Equatable {
     /// The time the figures are of, which the sentence names.
     public enum Period: Sendable, Hashable, CaseIterable {
@@ -46,6 +46,10 @@ public struct SessionSummary: Sendable, Equatable {
     /// The time the figures are of.
     public let period: Period
 
+    /// Whether a source of that time counts what a connection carries (`DayKnowledge.amounts`). Where none does, all
+    /// Sight knows is that a connection was open, so the sentence says "connected to" and not "talked to".
+    public let knowsAmounts: Bool
+
     /// Makes a summary, or refuses a subject with no session, a known count below zero, or more new services than
     /// services when both counts are exact (a lower bound or a guess may be either side of the other).
     public init(
@@ -57,7 +61,8 @@ public struct SessionSummary: Sendable, Equatable {
         sent: Figure<UInt64>,
         received: Figure<UInt64>,
         commands: Figure<Int>,
-        period: Period = .session
+        period: Period = .session,
+        knowsAmounts: Bool = true
     ) throws(InputRefusal) {
         guard subject.session != nil else { throw .subjectHasNoSession }
         for count in [services, newServices, addresses, connections, commands] {
@@ -77,6 +82,7 @@ public struct SessionSummary: Sendable, Equatable {
         self.received = received
         self.commands = commands
         self.period = period
+        self.knowsAmounts = knowsAmounts
     }
 }
 

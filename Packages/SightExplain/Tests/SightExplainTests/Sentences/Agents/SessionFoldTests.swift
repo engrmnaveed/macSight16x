@@ -9,8 +9,8 @@ import Testing
 
 /// The order of a session's ledger, which of its places start out of sight, and the line that stands for those.
 struct SessionFoldTests {
-    static func fold(_ records: [Record], limits: DestinationLedger.Limits = .standard) throws -> SessionFold {
-        try SessionFold(Sessions.day(records, limits: limits), context: Sessions.context)
+    static func fold(_ records: [Record], knowing knowledge: DayKnowledge = .everything) throws -> SessionFold {
+        try SessionFold(Sessions.day(records), knowing: knowledge, context: Sessions.context)
     }
 
     static func titles(_ entries: [LedgerEntry]) -> [String] {
@@ -67,6 +67,25 @@ struct SessionFoldTests {
         #expect(Self.titles(fold.all).prefix(3) == ["203.0.113.21", "203.0.113.20", "203.0.113.1"])
         #expect(fold.shown.count == 8 && fold.line?.text == "3 more.")
         #expect(Self.titles(fold.shown).prefix(2) == ["203.0.113.21", "203.0.113.20"])
+    }
+
+    /// The addresses are what such a day is of. A port of this Mac is there, as many connections as it had, and no
+    /// address stands behind it.
+    @Test func `on a day with no names the addresses come first, then what is not kept, and this Mac last`() throws {
+        func seen(_ place: Destination, _ times: Int) throws -> [Record] {
+            try (0 ..< times).map { try Sessions.sampled(place, from: Double($0)) }
+        }
+        let mac = try seen(Places.thisMac(5432), 9)
+        let records = try mac + seen(LedgerWords.address(1, .notCovered), 1) + seen(.notKept, 5)
+            + seen(LedgerWords.address(2, .notCovered), 3)
+        let addresses = ["203.0.113.2", "203.0.113.1"]
+        #expect(try Self.titles(Self.fold(records, knowing: .looks).all) == addresses + ["Not kept", "This Mac"])
+        #expect(try Self.titles(Self.fold(records).all) == ["This Mac", "Not kept"] + addresses)
+        // In sight by how many connections it had, and still last there.
+        let many = try (10 ..< 20).map { try Sessions.sampled(LedgerWords.address($0, .notCovered), from: 0) }
+        let fold = try Self.fold(mac + many, knowing: .looks)
+        #expect(fold.shown.count == 8 && Self.titles(fold.shown).last == "This Mac")
+        #expect(fold.line?.text == "3 more.")
     }
 
     /// Inside a session a connection given as a browser's is read as any other whose place is not kept

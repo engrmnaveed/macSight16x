@@ -36,18 +36,26 @@ enum LedgerNotes {
         if coverage.notFollowed > 0 {
             lines.append(LedgerSummaryKey.notFollowed.text())
         }
-        // Said of the addresses counted, so not on a day with none, such as one of a browser's alone.
-        if coverage.hasNoNames, places > 0 {
-            lines.append(places == 1 ? InspectorKey.namesNotCoveredWhy.text() : LedgerSummaryKey.noNames.text())
-        }
-        if coverage.hasNoAmounts {
-            lines.append(LedgerSummaryKey.noAmounts.text())
-        }
+        lines += notSeen(names: coverage.hasNoNames, amounts: coverage.hasNoAmounts, counting: places)
         if let notKept = notKept(day) {
             lines.append(notKept.text())
         }
         if day.hasAnotherAccounts {
             lines.append(LedgerSummaryKey.anotherAccountsNotCounted.text())
+        }
+        return lines
+    }
+
+    /// The lines for what no source of a day can know: the names, the amounts. A session's page says them too
+    /// (`Sentence.notSeen(_:knowing:)`).
+    static func notSeen(names: Bool, amounts: Bool, counting places: Int) -> [String] {
+        var lines: [String] = []
+        // Said of the addresses counted, so not on a day with none, such as one of a browser's alone.
+        if names, places > 0 {
+            lines.append(places == 1 ? InspectorKey.namesNotCoveredWhy.text() : LedgerSummaryKey.noNames.text())
+        }
+        if amounts {
+            lines.append(LedgerSummaryKey.noAmounts.text())
         }
         return lines
     }

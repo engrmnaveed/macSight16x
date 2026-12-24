@@ -84,20 +84,15 @@ public extension Sentence {
         }
     }
 
-    /// Under the rows, once: "Sight can't see the names of these addresses, or how much data moved." Each half is said
-    /// only where no connection of the session has a source that sees it, so that it is true of every row above it.
-    /// `nil` where neither is so.
-    static func notSeenOfPlaces(_ day: LedgerDay) -> Sentence? {
-        let addresses = day.entries.count { SessionGroup($0) == .notNamed }
-        let hasNoNames = addresses > 0 && day.coverage.names == [.unavailable]
-        // An address past those the ledger lists may be there too.
-        let isOne = addresses == 1 && day.rest.isEmpty
-        let key: SessionSeenKey? = switch (hasNoNames, day.coverage.bytes == [.unavailable]) {
-        case (true, true): isOne ? .nameAndAmountsNotSeen : .namesAndAmountsNotSeen
-        case (true, false): isOne ? .nameNotSeen : .namesNotSeen
-        case (false, true): .amountsNotSeen
-        case (false, false): nil
-        }
-        return key.map { Sentence(body: $0.text()) }
+    /// Under the rows, once, in place of a column that would say it in each of them: why the addresses have no names,
+    /// and that nothing has an amount, in the words of the day's list (`LedgerNotes`). Each is said only where no
+    /// source of the day can know it, so that it is true of every row above it, and none for a session with no
+    /// connection.
+    static func notSeen(_ day: LedgerDay, knowing knowledge: DayKnowledge) -> [Sentence] {
+        guard !day.entries.isEmpty || !day.rest.isEmpty else { return [] }
+        let listed = day.entries.count(where: \.isAddressAlone)
+        let addresses = day.rest.reduce(listed) { $0 + $1.places.number - $1.thisMacPorts }
+        return LedgerNotes.notSeen(names: !knowledge.names, amounts: !knowledge.amounts, counting: addresses)
+            .map { Sentence(body: $0) }
     }
 }

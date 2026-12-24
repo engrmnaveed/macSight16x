@@ -77,7 +77,7 @@ struct SessionPagePropertyTests {
     ) throws {
         var (folds, crowded) = (0, 0)
         for session in try Self.sessions() {
-            let fold = SessionFold(session.day, context: Sessions.context)
+            let fold = SessionFold(session.day, knowing: .everything, context: Sessions.context)
             let rows = fold.all.map { SessionPlaceRow($0, context: Sessions.context) }
             let seed = "seed \(session.seed)"
             #expect(Set(rows.map(\.place)) == Set(session.day.entries.map(\.place)), "\(seed)")
@@ -133,21 +133,10 @@ struct SessionPagePropertyTests {
                 let isSent = isSentAlone || (Self.number(sent) ?? 0) > (Self.number(received) ?? 0)
                 let amount = isSent ? sent : received
                 let bytes = Self.number(amount) ?? 0
-                let countsNoData = sent == .notKnown(.notCovered) && received == .notKnown(.notCovered)
-                guard let said = row.amount else {
-                    #expect(countsNoData && row.place.isNotKept, "seed \(session.seed): no amount")
-                    continue
-                }
-                let words = said.text
-                kinds.insert(said.kind)
+                let words = row.amount.text
+                kinds.insert(row.amount.kind)
                 let seed = "seed \(session.seed): \(words)"
-                #expect((said.kind == .connections) == countsNoData, "\(seed)")
-                switch said.kind {
-                case .connections:
-                    let count = Sessions.context.formatter.count(entry.connections.number)
-                    let noun = entry.connections.number == 1 ? "connection" : "connections"
-                    let least = entry.connections.isExact ? "" : "at least "
-                    #expect(words == "\(least)\(count) \(noun)", "\(seed)")
+                switch row.amount.kind {
                 case .nothing:
                     #expect(sent == .exact(0) && (isSentAlone || received == .exact(0)), "\(seed)")
                     #expect(words.hasPrefix("nothing was sent"), "\(seed)")
@@ -156,7 +145,7 @@ struct SessionPagePropertyTests {
                     #expect(words == "not known", "\(seed)")
                 case .exact, .atLeast:
                     let size = Sessions.context.formatter.byteSize(Int64(bytes))
-                    let least = said.kind == .atLeast ? "at least " : ""
+                    let least = row.amount.kind == .atLeast ? "at least " : ""
                     #expect(amount == (least.isEmpty ? .exact(bytes) : .atLeast(bytes)) && bytes > 0, "\(seed)")
                     #expect(words == "\(isSent ? "sent" : "received") \(least)\(size)", "\(seed)")
                 }
@@ -200,13 +189,15 @@ struct SessionPagePropertyTests {
             let subject = try Sessions.claudeCode()
             let day = Ledgers.day(inputs, scope: LedgerScope(subject, life: life))
 
-            let fold = SessionFold(day, context: Sessions.context)
+            let fold = SessionFold(day, knowing: .everything, context: Sessions.context)
             let rows = fold.shown.map { SessionPlaceRow($0, context: Sessions.context) }
             let notKept = try #require(rows.first { $0.place.isNotKept }, "seed \(seed): the row is out of sight")
             #expect(notKept.words[2] == "Sight couldn't keep where \(late) connection\(late == 1 ? "" : "s") went.")
             #expect(rows.count { $0.place.isNotKept } == 1)
 
-            let summary = try SessionSummary(day, of: subject, commands: Figure(notKnown: .notCovered))
+            let summary = try SessionSummary(
+                day, of: subject, commands: Figure(notKnown: .notCovered), knowing: .everything
+            )
             let text = SessionPageWordsTests.words(summary)
             let list = ActorsToday(inputs).totals(of: subject, during: life)
             let row = list.flatMap { Sentence.serviceTotals($0, context: Sessions.context)?.text }
@@ -244,7 +235,9 @@ struct SessionPagePropertyTests {
     @Test func `the page counts the rows under it, whole only when every one is there`() throws {
         var (whole, least) = (0, 0)
         for session in try Self.sessions() {
-            let summary = try SessionSummary(session.day, of: session.subject, commands: Figure(exactly: 0))
+            let summary = try SessionSummary(
+                session.day, of: session.subject, commands: Figure(exactly: 0), knowing: .everything
+            )
             let namings = session.day.entries.map(\.destination.naming)
             let addresses = session.day.entries.count(where: Self.isAddress)
             let services = namings.count { $0 != .notKept } - addresses
@@ -289,7 +282,7 @@ extension SessionPagePropertyTests {
                 let place = try LedgerWords.service("s\(number)", "S\(number)", owner: nil, category: category)
                 return try Sessions.record(place, sent: 0, received: .random(in: 1 ... 12, using: &random))
             }
-            let fold = try SessionFold(Sessions.day(records), context: Sessions.context)
+            let fold = try SessionFold(Sessions.day(records), knowing: .everything, context: Sessions.context)
             let largest = fold.all.compactMap(Self.size).sorted(by: >).prefix(SessionFold.rows)
             #expect(fold.shown.compactMap(Self.size).sorted(by: >) == Array(largest), "seed \(seed)")
             let hidden = records.count - largest.count
@@ -339,7 +332,10 @@ extension SessionPagePropertyTests {
             let inputs = Self.inputsOfTheDay(session.inputs, start: session.day.start)
             let today = ActorsToday(inputs, dayStart: session.day.start)
             let row = try #require(today.totals(of: session.subject, during: session.life), "seed \(session.seed)")
-            let page = try SessionSummary(session.day, of: session.subject, commands: Figure(exactly: 0))
+            // On a day with no names the page leaves this Mac's ports out, and the list does not do so yet.
+            let page = try SessionSummary(
+                session.day, of: session.subject, commands: Figure(exactly: 0), knowing: .everything
+            )
             let seed = "seed \(session.seed)"
             #expect(page.services == row.services, "\(seed)")
             #expect(page.newServices == row.newServices, "\(seed)")

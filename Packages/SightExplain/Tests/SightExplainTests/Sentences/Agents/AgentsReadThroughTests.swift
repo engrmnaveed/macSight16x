@@ -80,7 +80,7 @@ struct AgentsReadThroughTests {
             row: Sentence.serviceTotals(totals, context: context)?.text,
             crowded: Sentence.sentToday(totals, context: context)?.text,
             page: SessionPageWordsTests.words(
-                SessionSummary(day, of: subject, commands: Figure(notKnown: .notCovered))
+                SessionSummary(day, of: subject, commands: Figure(notKnown: .notCovered), knowing: .everything)
             ),
             rowLine: Sentence.connectionsBehind(today, context: context)?.text,
             pageLine: Sentence.connectionsBehind(day, context: context)?.text

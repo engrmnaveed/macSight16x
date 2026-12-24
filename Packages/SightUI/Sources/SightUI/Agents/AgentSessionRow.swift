@@ -7,6 +7,9 @@ import Foundation
 /// It is made of the parts the destinations ledger has (`NetworkRow`, B9), without the columns B7 does not draw. A
 /// browser that runs inside the session is the agent's activity (decision #98), so its destinations are rows as the
 /// rest are. A place that was not kept is a row too, and names no browser.
+///
+/// A row has every part whatever its day can know. Which of them are drawn and read is the ledger's to say
+/// (`AgentSessionLedger.Columns`), for all its rows alike.
 public struct AgentSessionRow: Sendable, Hashable, Identifiable {
     /// The row's identity, opaque and never printed.
     public let id: NetworkRow.Identity
@@ -31,9 +34,8 @@ public struct AgentSessionRow: Sendable, Hashable, Identifiable {
     public let statusText: String
 
     /// How much data moved, in words that say which way and how sure the figure is: "received 6.2 MB", "sent at least
-    /// 8 KB", "nothing was sent", "not known". Where nothing counts data it says how many connections there were ("at
-    /// least 3 connections"), and `nil` where the name says that already.
-    public let amount: String?
+    /// 8 KB", "nothing was sent", "not known".
+    public let amount: String
 
     /// Makes a row.
     public init(
@@ -44,7 +46,7 @@ public struct AgentSessionRow: Sendable, Hashable, Identifiable {
         detail: ActivityCellText? = nil,
         status: NetworkStatus,
         statusText: String,
-        amount: String?
+        amount: String
     ) {
         self.id = id
         self.group = group

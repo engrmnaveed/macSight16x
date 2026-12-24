@@ -13,9 +13,9 @@ struct SessionLedgerTests {
     }
 
     private func ledger(_ rows: [AgentSessionRow], folding: [String]? = nil) -> AgentSessionLedger {
-        AgentSessionLedger(caption: "", rows: rows, fold: folding.map {
+        Samples.ledger(caption: "", rows, fold: folding.map {
             AgentSessionLedger.Fold(rows: Set($0.map(NetworkRow.Identity.init)), words: "the fold's words")
-        }, notes: [])
+        })
     }
 
     private func rows(_ count: Int, status: NetworkStatus = .inScope) -> [AgentSessionRow] {
@@ -40,6 +40,15 @@ struct SessionLedgerTests {
         #expect(folded == ["anthropic", "github", "npm", "acme", "telemetry", "this-mac", "files-drop"])
         let all = Samples.ledger.shown(all: true).entries.filter(\.startsGroup).map(\.row.id.rawValue)
         #expect(all == ["anthropic", "github", "npm", "mdn", "acme", "telemetry", "jsdelivr", "this-mac", "files-drop"])
+    }
+
+    /// Nothing would say what the hairline between two of its rows is for.
+    @Test func `a ledger with no column for the category is one group`() {
+        for all in [false, true] {
+            let shown = Samples.sampled.ledger?.shown(all: all)
+            #expect(shown?.entries.map(\.startsGroup) == [true] + Array(repeating: false, count: all ? 16 : 7))
+            #expect(shown?.words == (all ? nil : "9 more."))
+        }
     }
 
     @Test(arguments: NetworkStatus.allCases)
@@ -81,8 +90,8 @@ struct SessionLedgerTests {
     @Test(arguments: [nil, ["row.0", "odd"]])
     func `a row whose place is not kept is never out of sight`(folding: [String]?) {
         let row = Samples.row(
-            "odd", NetworkGroup(kind: .notKept, title: "Not kept"), "At least 3 connections, places not kept", nil,
-            status: .seenOnly, word: "Seen only"
+            "odd", NetworkGroup(kind: .notKept, title: "Not kept"), "Not kept", "not known", status: .seenOnly,
+            word: "Seen only"
         )
         for all in [rows(3) + [row], rows(60) + [row]] {
             let shown = ledger(all, folding: folding).shown(all: false)
