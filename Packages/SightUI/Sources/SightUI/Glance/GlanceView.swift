@@ -2,14 +2,16 @@
 
 import SwiftUI
 
-/// Glance whole, as its panel shows it: the chrome around the strip, or around a metric's dropdown in the strip's place
-/// (A3 §2, A7; docs/engineering/views.md §6.11).
+/// Glance whole, as its panel shows it: the chrome around the strip with the agents under it, or around a metric's
+/// dropdown in their place (A3, A7; docs/engineering/views.md §6.11, §16.2).
 ///
-/// It is as tall as what it shows, up to a limit past which a dropdown's middle scrolls. The tile that opened a
-/// dropdown is remembered, so it takes the focus back when the strip returns. Nothing animates: one gives way to the
-/// other at once.
-public struct GlanceView: View {
+/// It is as tall as what it shows, up to a limit past which what stands between the header and the footer scrolls. The
+/// tile that opened a dropdown is remembered, so it takes the focus back when the strip returns. Nothing animates: one
+/// gives way to the other at once.
+public struct GlanceView<NeedsYou: View>: View {
     private let content: GlanceContent
+    private let actors: GlanceActors?
+    private let needsYou: NeedsYou?
     private let heightLimit: CGFloat
     private let actions: GlanceActions
     @State private var lastTile: GlanceVitalsTile.Kind?
@@ -18,15 +20,23 @@ public struct GlanceView: View {
     ///
     /// - Parameters:
     ///   - content: The strip or the dropdown to show.
-    ///   - heightLimit: The tallest it may be, rim included: `GlanceWindow.maximumHeight`, or less on a display with
-    ///     less room.
+    ///   - actors: What stands under the strip, or `nil` for nothing.
+    ///   - needsYou: What needs the person now (A4), or `nil` for nothing. It stands under the header and above the
+    ///     strip, as wide as Glance's content, with a line under it; it brings its own padding and may change its
+    ///     height. Opening Glance leaves the focus on the first tile, never in it.
+    ///   - heightLimit: The tallest Glance may be, rim included: `GlanceWindow.maximumHeight`, or less on a display
+    ///     with less room.
     ///   - actions: What its controls do.
     public init(
         _ content: GlanceContent,
+        actors: GlanceActors? = nil,
+        needsYou: NeedsYou?,
         heightLimit: CGFloat = GlanceWindow.maximumHeight,
         actions: GlanceActions
     ) {
         self.content = content
+        self.actors = actors
+        self.needsYou = needsYou
         self.heightLimit = heightLimit
         self.actions = actions
     }
@@ -36,10 +46,16 @@ public struct GlanceView: View {
             switch content {
             case let .strip(model):
                 GlanceVitalsView(
-                    firstRun: model,
+                    model: model,
+                    // The header never contradicts what needs the person: with something there, its sentence is known.
+                    waitsForStatus: actors == .loading && needsYou == nil,
                     tileActions: actions.tileActions(returnsTo: lastTile, remember: { lastTile = $0 }),
-                    onOpenApp: actions.openApp
+                    onOpenApp: actions.openApp,
+                    accessory: EmptyView(),
+                    needsYou: needsYou,
+                    middle: actors.flatMap { GlanceActorsRegion($0, actions: actions.actors) }?.equatable()
                 )
+                .environment(\.glanceHeightLimit, heightLimit - 2 * GlanceWindow.rim)
             case let .dropdown(dropdown):
                 MetricDropdownView(
                     dropdown,
@@ -49,5 +65,17 @@ public struct GlanceView: View {
                 .environment(\.dropdownHeightLimit, heightLimit - 2 * GlanceWindow.rim)
             }
         }
+    }
+}
+
+public extension GlanceView where NeedsYou == EmptyView {
+    /// Makes the view with nothing that needs the person.
+    init(
+        _ content: GlanceContent,
+        actors: GlanceActors? = nil,
+        heightLimit: CGFloat = GlanceWindow.maximumHeight,
+        actions: GlanceActions
+    ) {
+        self.init(content, actors: actors, needsYou: nil, heightLimit: heightLimit, actions: actions)
     }
 }

@@ -4,14 +4,15 @@ import SightCore
 import SwiftUI
 
 /// The top of Glance (A3 §1, A5): the meter at 32 pt, the status sentence in `heading` with an optional second line
-/// in `caption`, both as given, and an optional control on the right (the mode pill, M3).
+/// in `caption`, both as given, and an optional control on the right (the mode pill, M3). While the status is not known
+/// yet two blocks stand in its place (F1, Loading).
 public struct GlanceHeader<Accessory: View>: View {
-    private let status: GlanceStatus
+    private let status: GlanceStatus?
     private let meter: MeterPicture
     private let accessory: Accessory
 
-    /// Makes a header with a control on the right.
-    public init(status: GlanceStatus, meter: MeterPicture, @ViewBuilder accessory: () -> Accessory) {
+    /// Makes a header with a control on the right. A status of `nil` is not known yet.
+    public init(status: GlanceStatus?, meter: MeterPicture, @ViewBuilder accessory: () -> Accessory) {
         self.status = status
         self.meter = meter
         self.accessory = accessory()
@@ -21,23 +22,29 @@ public struct GlanceHeader<Accessory: View>: View {
         HStack(spacing: SightSpacing.space3) {
             MeterView(meter, multiple: GlanceLayout.headerMeterMultiple)
                 .frameProbe("header.meter")
-            VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: status.sentence)
-                    .sightType(.heading)
-                    .foregroundStyle(SightColor.ink)
-                    .frameProbe("header.sentence")
-                if let detail = status.detail {
-                    Text(verbatim: detail)
-                        .sightType(.caption)
-                        .foregroundStyle(SightColor.ink2)
-                        .frameProbe("header.detail")
+            if let status {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: status.sentence)
+                        .sightType(.heading)
+                        .foregroundStyle(SightColor.ink)
+                        .frameProbe("header.sentence")
+                    if let detail = status.detail {
+                        Text(verbatim: detail)
+                            .sightType(.caption)
+                            .foregroundStyle(SightColor.ink2)
+                            .frameProbe("header.detail")
+                    }
                 }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                .frameProbe("header.status")
+            } else {
+                GlanceStatusSkeleton()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frameProbe("header.status")
             }
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            .frameProbe("header.status")
             accessory
         }
         .padding(.horizontal, SightSpacing.space3)
@@ -47,7 +54,7 @@ public struct GlanceHeader<Accessory: View>: View {
 
 public extension GlanceHeader where Accessory == EmptyView {
     /// Makes a header with nothing on the right, as in first run (A5).
-    init(status: GlanceStatus, meter: MeterPicture) {
+    init(status: GlanceStatus?, meter: MeterPicture) {
         self.init(status: status, meter: meter) { EmptyView() }
     }
 }

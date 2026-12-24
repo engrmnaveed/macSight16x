@@ -39,16 +39,21 @@ struct GlanceWiringSourceTests {
     private static let scaffold = "Dropdowns/DropdownScaffold.swift"
 
     static let wirings: [Wiring] = [
-        Wiring(what: "the strip is given its tiles' actions and its footer's", file: glance, blocks: [
-            """
+        Wiring(what: "the strip is given its tiles' actions, its footer's and the agents'", file: glance, blocks: [
+            #"""
             case let .strip(model):
                 GlanceVitalsView(
-                    firstRun: model,
+                    model: model,
+                    waitsForStatus: actors == .loading && needsYou == nil,
                     tileActions: actions.tileActions(returnsTo: lastTile, remember: { lastTile = $0 }),
-                    onOpenApp: actions.openApp
+                    onOpenApp: actions.openApp,
+                    accessory: EmptyView(),
+                    needsYou: needsYou,
+                    middle: actors.flatMap { GlanceActorsRegion($0, actions: actions.actors) }?.equatable()
                 )
+                .environment(\.glanceHeightLimit, heightLimit - 2 * GlanceWindow.rim)
             case let .dropdown(dropdown):
-            """,
+            """#,
         ]),
         Wiring(what: "a dropdown is given its way back and its footer's", file: glance, blocks: [
             #"""
@@ -64,9 +69,16 @@ struct GlanceWiringSourceTests {
         ]),
         Wiring(what: "the strip hands both on", file: "Glance/GlanceVitalsView.swift", blocks: [
             """
-            GlanceVitalsStrip(tiles: model.tiles, window: model.window, actions: tileActions)
-                .frameProbe("strip")
-            if let middle {
+            ScrollsPastLimit(limit: scrollLimit) {
+                VStack(spacing: 0) {
+                    if let needsYou {
+                        needsYou
+                            .frameProbe("needsYou")
+                        HairlineDivider()
+                    }
+                    GlanceVitalsStrip(tiles: model.tiles, window: model.window, actions: tileActions)
+                        .frameProbe("strip")
+                    if let middle {
             """,
             """
             GlanceFooter(onPauseAgents: onPauseAgents, onOpenApp: onOpenApp)

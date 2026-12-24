@@ -95,5 +95,38 @@ struct GlanceActionsTests {
         let actions = GlanceActions(tiles: [], onSelectTile: { _ in }, onBack: {}, onOpenWindow: nil)
         #expect(actions.openApp == nil)
         #expect(actions.openSystem(from: .cpu(DropdownSamples.cpu)) == nil)
+        #expect(actions.actors.openAgents == nil)
+    }
+
+    // MARK: The agents
+
+    /// A row and the line for what else is online each ask for their own part; the lines for the rest open Agents.
+    @Test func `each part under the strip asks for itself, and the lines for the rest open Agents`() {
+        let pressed = Pressed()
+        var toggled: [GlanceDisclosure] = []
+        let actions = GlanceActions(
+            tiles: [], onSelectTile: { _ in }, onBack: {},
+            onToggle: { toggled.append($0) },
+            onOpenWindow: { pressed.entries.append($0) }
+        ).actors
+        actions.toggle(GlanceActorsSamples.claudeCode)?()
+        actions.toggle(GlanceActorsSamples.openClaw)?()
+        actions.toggle(GlanceActorsSamples.online)?()
+        #expect(toggled == [
+            .row(GlanceActorsSamples.claudeCode.id), .row(GlanceActorsSamples.openClaw.id), .online,
+        ])
+        actions.openAgents?()
+        #expect(pressed.entries == [.agents])
+    }
+
+    /// Nothing that has nothing to open is a button: a row whose maker gave no words for one, a line that names all it
+    /// counts, and every part where Glance is given nothing to do with a press.
+    @Test func `a part that does not open has no button`() {
+        let actions = GlanceActorActions(toggle: { _ in }, openAgents: nil)
+        let closed = GlanceActorRow(id: AgentRow.Identity(1), kind: .agent, name: AgentWords(name: "Cursor"))
+        #expect(actions.toggle(closed) == nil)
+        #expect(actions.toggle(GlanceOnline(line: "macOS is also online.")) == nil)
+        let none = GlanceActions(tiles: [], onSelectTile: { _ in }, onBack: {}, onOpenWindow: { _ in }).actors
+        #expect(none.toggle(GlanceActorsSamples.claudeCode) == nil && none.toggle(GlanceActorsSamples.online) == nil)
     }
 }

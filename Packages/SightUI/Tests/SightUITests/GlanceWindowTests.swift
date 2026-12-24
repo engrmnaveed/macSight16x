@@ -109,7 +109,7 @@ private struct HostedGlance {
     let rects: [String: CGRect]
     private let hosting: NSViewController
 
-    init(_ glance: GlanceView) {
+    init(_ glance: GlanceView<EmptyView>) {
         let box = RectBox()
         let hosting = NSHostingController(rootView: GlanceHanger(onHeightChange: { _ in }, content: { glance })
             .environment(\.frameProbesEnabled, true)
