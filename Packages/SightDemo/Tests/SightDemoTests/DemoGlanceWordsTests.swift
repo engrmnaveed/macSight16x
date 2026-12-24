@@ -40,7 +40,11 @@ struct DemoGlanceWordsTests {
     func places(_ name: String) throws -> TopPlaces {
         let row = try #require(listed.first { DemoAgentsTests.name($0.run.subject) == name })
         let scope = LedgerScope(row.run.subject, life: LedgerScope.Life(start: row.run.start))
-        return TopPlaces(DemoLedgerTests.day(of: inputs, scope: scope), context: Activity.context)
+        return TopPlaces(
+            DemoLedgerTests.day(of: inputs, scope: scope),
+            knowing: DemoSessionWordsTests.everything,
+            context: Activity.context
+        )
     }
 
     static func cells(_ row: ActiveRunRow) -> String {

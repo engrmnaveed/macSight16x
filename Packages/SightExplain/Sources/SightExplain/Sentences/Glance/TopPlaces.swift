@@ -19,6 +19,11 @@ import SightCore
 ///
 /// What is not kept shows besides the three, whatever it carried, and takes none of their rows, since nothing else
 /// here says that Sight could not keep where a connection went.
+///
+/// **Its form goes by what the day can know** (`DayKnowledge`), as the page's does, and never by what a row happens to
+/// hold. On a day of addresses alone this Mac is one row, after every address, however many of its ports the session
+/// used and however often: the rows would have the same words, and would take the three from the addresses. Where no
+/// source has names the line for the rest counts addresses alone, since a port of this Mac is no service.
 public struct TopPlaces: Sendable, Equatable {
     /// How many places show, but for what is not kept.
     public static let most = 3
@@ -27,22 +32,23 @@ public struct TopPlaces: Sendable, Equatable {
     public let rows: [TopPlaceRow]
 
     /// "11 more services in Agents", "At least 6 more services and 2 addresses in Agents", or "More in Agents" where
-    /// how many cannot be said; `nil` when every place shows.
+    /// how many cannot be said, or where only this Mac is out of sight on a day of addresses alone; `nil` when every
+    /// place shows.
     public let more: Sentence?
 
     /// "Today", where the session is older than today: the figures are of today's part of it, and not of all of it, as
     /// its row in the Agents list says (`ServiceTotals.isTodaysPart`). `nil` otherwise, and with no place to show.
     public let period: Sentence?
 
-    /// The top places of a session's ledger.
-    public init(_ day: LedgerDay, context: SentenceContext) {
-        let ordered = day.entries.map(Ranked.init).sorted(by: Ranked.comesFirst).map(\.entry)
+    /// The top places of a session's ledger, on a day whose sources can know so much of its connections.
+    public init(_ day: LedgerDay, knowing knowledge: DayKnowledge, context: SentenceContext) {
+        let ranked = day.entries.map(Ranked.init).sorted(by: Ranked.comesFirst).map(\.entry)
+        let ordered = knowledge.isOfAddressesAlone ? Self.withThisMacLast(ranked) : ranked
         let first = Set(ordered.map(\.place).filter { !$0.isNotKept }.prefix(Self.most))
         let shown = ordered.filter { $0.place.isNotKept || first.contains($0.place) }
-        rows = shown.map { TopPlaceRow($0, context: context) }
+        rows = shown.map { TopPlaceRow($0, knowing: knowledge, context: context) }
         let hidden = ordered.count - shown.count
-        // Glance isn't told yet what the day can know (`DayKnowledge`), so a port of this Mac counts here on every day.
-        let places = SessionPlaces(day, haveNames: true)
+        let places = SessionPlaces(day, haveNames: knowledge.names)
         more = hidden > 0 || !day.rest.isEmpty
             ? Sentence(body: Self.more(places, shown: shown, context.formatter))
             : nil
@@ -50,6 +56,11 @@ public struct TopPlaces: Sendable, Equatable {
         period = isOlder && !shown.isEmpty
             ? Sentence(body: context.formatter.day(day.start, now: day.start, context: .standalone))
             : nil
+    }
+
+    /// The places of a day of addresses alone: this Mac is one row after every other.
+    private static func withThisMacLast(_ places: [LedgerEntry]) -> [LedgerEntry] {
+        places.filter { !$0.place.isThisMac } + places.filter(\.place.isThisMac).withThisMacOnce(\.self)
     }
 
     /// The line for the places that do not show, counted as the session's page counts them (`SessionPlaces`).

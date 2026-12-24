@@ -45,7 +45,7 @@ public struct SessionFold: Sendable, Equatable {
     /// Orders and folds the places of a session's ledger.
     public init(_ day: LedgerDay, knowing knowledge: DayKnowledge, context: SentenceContext) {
         let places = day.entries.map { Place($0, knowing: knowledge) }.sorted(by: Place.comesFirst)
-        let ordered = knowledge.isOfAddressesAlone ? Self.withThisMacOnce(places) : places
+        let ordered = knowledge.isOfAddressesAlone ? places.withThisMacOnce(\.entry) : places
         let calm = ordered.indices.filter { !ordered[$0].staysInSight }.sorted { one, other in
             // Of two that carried the same, the one that stands first in the list.
             Place.isLarger(ordered[one], ordered[other]) ?? (one < other)
@@ -54,17 +54,6 @@ public struct SessionFold: Sendable, Equatable {
         all = ordered.map(\.entry)
         folded = Set(hidden.map(\.entry.place))
         line = hidden.isEmpty ? nil : Sentence(body: Self.line(hidden, context.formatter))
-    }
-
-    /// The places, with one of this Mac's ports for all that would say the same: the first in the list's order.
-    private static func withThisMacOnce(_ places: [Place]) -> [Place] {
-        var names: [ServiceName?] = []
-        return places.filter { place in
-            guard case let .thisMac(name, _) = place.entry.destination.naming else { return true }
-            guard !names.contains(name) else { return false }
-            names.append(name)
-            return true
-        }
     }
 
     private static func line(_ hidden: [Place], _ formatter: SightFormatter) -> String {

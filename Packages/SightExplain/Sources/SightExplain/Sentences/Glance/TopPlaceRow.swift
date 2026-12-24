@@ -9,9 +9,13 @@ import SightCore
 ///
 /// - **a recognized service's** host: the first of them, and how many more there are ("github.com and 2 more"), by the
 ///   timeline's rule for several names (`RowList`). None where the service was found by its address alone;
-/// - **a host's or an address's** that Sight does not recognize "Not recognized", or "Not named yet" where names are
-///   not covered, since no group's title says it here;
+/// - **a host's or an address's** that Sight does not recognize "Not recognized", or "Not named yet" where the
+///   address's own source gives no names, since no group's title says it here. **On a day no source has names, nothing
+///   at all:** the address is all that is known of any place, and nothing says that a name is still to come (the lead's
+///   ruling N3 on M2-14);
 /// - **this Mac's** and **what is not kept**, what the session's page has.
+///
+/// Where no source of the day counts data it has no amount, and is not said to have none.
 public struct TopPlaceRow: Sendable, Equatable {
     /// Which place it is. It holds a host or an address, so it is never drawn, spoken or logged.
     public let place: LedgerPlace
@@ -29,23 +33,30 @@ public struct TopPlaceRow: Sendable, Equatable {
     /// How much went to it, as `received`.
     public let sent: String?
 
-    /// Both, for VoiceOver, which sees no arrow: "received 38 MB and sent 120 KB".
-    public let spoken: String
+    /// Both, for VoiceOver, which sees no arrow: "received 38 MB and sent 120 KB", or "not known". `nil` where no
+    /// source of the day counts data: a screen draws none there, so VoiceOver says none.
+    public let spoken: String?
 
-    /// The one amount the session's page and the Now view have of it: "received 38 MB" (B1).
-    public let amount: SessionAmount
+    /// The one amount the session's page and the Now view have of it: "received 38 MB" (B1). `nil` where no source of
+    /// the day counts data, and never because this one place's is not known (the lead's ruling N7 on M2-14).
+    public let amount: SessionAmount?
 
-    /// The row of a place in a session's ledger.
-    init(_ entry: LedgerEntry, context: SentenceContext) {
+    /// The row of a place in a session's ledger, on a day whose sources can know so much of its connections.
+    init(_ entry: LedgerEntry, knowing knowledge: DayKnowledge, context: SentenceContext) {
         let page = SessionPlaceRow(entry, context: context)
         let formatter = context.formatter
         place = entry.place
         title = page.title
         detail = switch entry.destination.naming {
         case .service: Self.hosts(entry, context)
+        case .address where !knowledge.names: nil
         case .host, .address(_, .notReported): DestinationRow.Line(RowKey.notRecognized.text())
         case .address(_, .notCovered): DestinationRow.Line(RowKey.notNamedYet.text())
         case .thisMac, .notKept: page.detail
+        }
+        guard knowledge.amounts else {
+            (received, sent, spoken, amount) = (nil, nil, nil, nil)
+            return
         }
         received = Self.size(entry.bytes.received, formatter)
         sent = Self.size(entry.bytes.sent, formatter)

@@ -59,12 +59,12 @@ struct GlanceSampledTests {
     /// No place has an amount, so none is said, and none is 0. The three that show had the most connections.
     @Test func `each place has a row with no amount, and the line counts the others`() throws {
         let agent = try Sessions.claudeCode()
-        let top = try TopPlacesTests.top([13, 11, 14, 14, 14, 10, 12, 12].map { try Self.looked(agent, $0) })
+        let records = try [13, 11, 14, 14, 14, 10, 12, 12].map { try Self.looked(agent, $0) }
+        let top = try TopPlacesTests.top(records, knowing: .looks)
         #expect(TopPlacesTests.titles(top) == ["198.51.100.14", "198.51.100.12", "198.51.100.10"])
         for row in top.rows {
-            #expect(row.detail?.sentence.text == "Not named yet")
-            #expect(row.received == nil && row.sent == nil)
-            #expect(row.spoken == "not known" && row.amount.kind == .notKnown)
+            #expect(row.detail == nil)
+            #expect(row.received == nil && row.sent == nil && row.spoken == nil && row.amount == nil)
         }
         #expect(top.more?.text == "At least 2 more addresses in Agents")
     }
@@ -75,7 +75,9 @@ struct GlanceSampledTests {
         let agent = try Sessions.claudeCode()
         let long = InternetAddress.ipv6(high: 0x2001_0DB8_85A3_12F4, low: 0x9C1E_8A2E_0370_7334)
         let records = try [10, 10, 10, 12, 13, 14].map { try Self.looked(agent, $0) }
-        let top = try TopPlacesTests.top(records + [long, long].map { try Self.looked(agent, at: $0) })
+        let top = try TopPlacesTests.top(
+            records + [long, long].map { try Self.looked(agent, at: $0) }, knowing: .looks
+        )
         #expect(TopPlacesTests.titles(top) == [
             "198.51.100.10", "2001:db8:85a3:12f4:9c1e:8a2e:370:7334", "198.51.100.12",
         ])
