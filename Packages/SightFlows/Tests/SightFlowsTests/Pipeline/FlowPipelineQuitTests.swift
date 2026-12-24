@@ -31,7 +31,8 @@ struct FlowPipelineQuitTests {
         let rig = PipelineRig(limits: FlowLimits(), app)
         await rig.pipeline.start()
         try await rig.eventually("The provider is read") { await rig.isLive() }
-        try await rig.pipeline.erase { await rig.sink.erase() }
+        let erasing = Task { try await rig.pipeline.erase { await rig.sink.erase() } }
+        try await result(of: erasing)?.get()
         #expect(await !rig.sink.isToldOfQuit)
         await rig.stop()
     }
