@@ -96,6 +96,15 @@ struct HeldFolder: ~Copyable {
         Self.error(unlinkat(descriptor, name, AT_REMOVEDIR))
     }
 
+    /// Asks the disk to write out what has changed in the folder, and says whether one of the two calls was taken.
+    ///
+    /// Their manual pages, fcntl(2) and fsync(2), say what they do for a file and nothing of a folder. So this is a
+    /// request, and "taken" is no promise.
+    @discardableResult
+    borrowing func writeOut() -> Bool {
+        fcntl(descriptor, F_FULLFSYNC) == 0 || fsync(descriptor) == 0
+    }
+
     private static func error(_ result: Int32) -> Int32? {
         guard result != 0 else { return nil }
         let error = errno
