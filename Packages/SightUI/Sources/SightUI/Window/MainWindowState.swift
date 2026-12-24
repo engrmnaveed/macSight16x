@@ -102,13 +102,16 @@ public final class MainWindowState {
     }
 
     /// Takes a command from outside the window (Glance's "Open 16x Sight" and "Open System", the status item's menu)
-    /// and moves the window to where it leads (`WindowEntry.place(from:sections:)`). Giving the same command again
-    /// changes nothing.
+    /// and moves the window to where it leads (`WindowEntry.place(from:sections:)`). A command that leads to Agents
+    /// opens its list, from a session's page too. Giving the same command again changes nothing.
     public func open(_ entry: WindowEntry) {
         let target = entry.place(from: place, sections: sections)
         guard sections.contains(target.section) else { return }
         if target.section != section {
             clearActivitySelection()
+            agentsRoute = .list
+        }
+        if entry == .agents {
             agentsRoute = .list
         }
         section = target.section

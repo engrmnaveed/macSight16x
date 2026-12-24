@@ -130,6 +130,17 @@ extension MainWindowStateTests {
         #expect(state.agentsRoute == .list)
     }
 
+    /// "Open Agents to see all of them" opens the list, whether a session's page or another section is shown.
+    @Test func `the entry to Agents opens its list, from a session's page too`() {
+        let state = Self.agentsAndSystem()
+        state.showAgentSession(Self.session)
+        state.open(.agents)
+        #expect(state.section == .agents && state.agentsRoute == .list)
+        state.select(.system)
+        state.open(.agents)
+        #expect(state.section == .agents && state.agentsRoute == .list)
+    }
+
     /// "Open 16x Sight" leaves the window where it is, a session's page included.
     @Test func `the app's own entry leaves a session's page where it is`() {
         let state = Self.agentsAndSystem()

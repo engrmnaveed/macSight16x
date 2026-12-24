@@ -29,6 +29,10 @@ public enum WindowEntry: Sendable, Hashable {
     /// (the CPU dropdown opens the CPU detail, B17; the others the overview, B16), wherever the window was.
     case system(SystemRoute)
 
+    /// "11 more services in Agents" and the line for the agents with no row, in Glance (A3, F1): the Agents section,
+    /// wherever the window was. System keeps its page, as with any change of section.
+    case agents
+
     /// Where the window is after the command, given where it was. For a closed window `place` is where it opens:
     /// the section it last showed, on System's overview. A section that is not offered is never the result.
     public func place(from place: WindowPlace, sections: [MainSection]) -> WindowPlace {
@@ -38,6 +42,9 @@ public enum WindowEntry: Sendable, Hashable {
         case let .system(route):
             guard sections.contains(.system) else { return place }
             return WindowPlace(section: .system, systemRoute: route)
+        case .agents:
+            guard sections.contains(.agents) else { return place }
+            return WindowPlace(section: .agents, systemRoute: place.systemRoute)
         }
     }
 }

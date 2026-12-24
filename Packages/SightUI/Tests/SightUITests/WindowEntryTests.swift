@@ -52,6 +52,15 @@ struct WindowEntryTests {
         Row(name: "CPU, at Network", entry: .system(.cpu), start: atNetwork, result: atCPU),
         Row(name: "CPU, open at the overview", entry: .system(.cpu), start: atOverview, result: atCPU),
         Row(name: "CPU, open at the CPU detail", entry: .system(.cpu), start: atCPU, result: atCPU),
+        // "11 more services in Agents": the Agents section, wherever the window is. System keeps its page.
+        Row(name: "Agents, closed, last at System", entry: .agents, start: closedAtSystem, result: atAgents),
+        Row(name: "Agents, open at Activity", entry: .agents, start: atActivity, result: atAgents),
+        Row(name: "Agents, at Agents", entry: .agents, start: atAgents, result: atAgents),
+        Row(name: "Agents, at Network", entry: .agents, start: atNetwork, result: atAgents),
+        Row(
+            name: "Agents, open at the CPU detail", entry: .agents, start: atCPU,
+            result: WindowPlace(section: .agents, systemRoute: .cpu)
+        ),
     ]
 
     @Test(arguments: rows)
@@ -104,6 +113,7 @@ struct WindowEntryTests {
         state.open(.system(.cpu))
         #expect(state.place == WindowPlace(section: .activity, systemRoute: .overview))
         #expect(WindowEntry.system(.cpu).place(from: Self.atActivity, sections: [.activity]) == Self.atActivity)
+        #expect(WindowEntry.agents.place(from: Self.atActivity, sections: [.system, .activity]) == Self.atActivity)
     }
 
     // MARK: The dropdowns
