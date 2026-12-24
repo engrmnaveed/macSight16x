@@ -86,7 +86,8 @@ struct AgentsFeedTests {
     }
 
     /// The clock an hour past what the streams were read through: nothing of that hour was seen, so no length of time
-    /// counts it (the lead's ruling on the feed's review). The page reads as it did at 10:02.
+    /// counts it (the lead's ruling on the feed's review). An agent may have stopped or begun working in that hour, so
+    /// the page says how long each had run at 10:02 and no more.
     @Test func `no length of time is counted past what the streams were read through`() async throws {
         let reading = try AgentsDay.agents().reading(at: AgentsDay.now)
         let clock = Clock(AgentsDay.now.addingTimeInterval(3600))
@@ -101,9 +102,7 @@ struct AgentsFeedTests {
         }
         feed.setShown(true)
         await feed.settle()
-        #expect(try Self.states(feed) == [
-            "Working for 50 min", "Working for 1 h 15 min", "Idle 22 min · active 1 h 35 min today",
-        ])
+        #expect(try Self.states(feed) == ["Running for 50 min", "Running for 1 h 15 min", "Running for 1 h 57 min"])
         #expect(try AgentsDay.list(feed.page).bots.map { AgentsDay.drawn($0.state) } == ["Always on · 19 days"])
     }
 

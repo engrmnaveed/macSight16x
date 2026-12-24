@@ -111,6 +111,9 @@ enum Agents {
 /// one the tests about anything else read with.
 extension AgentsReading {
     static let countedAllAlong = Observed<Date>.known(.distantPast)
+
+    /// What the sources of its day can know: everything.
+    static let knowsAll = AgentSessionReading.Connections.seen(Record.coverage(), areDecided: true)
 }
 
 extension OngoingSession {
@@ -148,8 +151,7 @@ extension ActorsToday {
         configuration: BurstGrouper.Configuration = .standard
     ) {
         self.init(
-            inputs, dayStart: dayStart, connections: .seen(Record.coverage(), areDecided: true), at: moment,
-            configuration: configuration
+            inputs, dayStart: dayStart, connections: AgentsReading.knowsAll, at: moment, configuration: configuration
         )
     }
 }

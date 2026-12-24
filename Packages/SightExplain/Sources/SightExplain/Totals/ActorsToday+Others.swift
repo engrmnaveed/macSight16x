@@ -44,7 +44,7 @@ public extension ActorsToday {
         return AppsSummary(
             programs,
             missed: mayHaveMissed,
-            isReadThrough: watermark?.connections.isKnown ?? false
+            isReadThrough: watermark?.connections.isKnown == true && !isBehind
         )
     }
 
@@ -86,7 +86,7 @@ private extension AppsSummary {
     /// a time in which an app may have connected unseen (`missed`), which makes the totals ones too. How many are
     /// online now is of this moment and not over the day, by the timeline's own reading, which does not call a
     /// connection open that was last heard of before a gap (a limit, views.md §14.5). With the connection stream not
-    /// read it is not known.
+    /// read, or read less far than now (`ActorsToday.isBehind`), it is not known.
     ///
     /// That a browser's places are not among the places counted is a line of its own on the page
     /// (`Sentence.browsersNotKept`), for the person's own browsers. Nothing on it says so of any other program's that

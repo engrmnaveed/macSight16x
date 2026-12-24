@@ -6,8 +6,8 @@ import SightCore
 /// The agents and bots that Glance lists under "Active now" (A3) and the Now view under "Working now" (B1): which of
 /// them show, in which order, and the line that stands for the rest (F1, Very much).
 ///
-/// It takes the rows of the Agents list as they are (`ListedRun.listed`), so the three places have one reading of the
-/// day, and within a group one order.
+/// It takes the rows of the Agents list as they are (`ListedDay`), so the three places have one reading of the day, and
+/// within a group one order.
 ///
 /// - **The order.** The agents working, then those of whom neither can be told, then the bots, then those idle, as A3
 ///   has it: a bot is always on, so it stands before an agent that waits.
@@ -24,11 +24,16 @@ public struct ActiveRuns: Sendable, Equatable {
     /// "5 more agents and 3 bots", or `nil` when every one shows.
     public let more: Sentence?
 
+    /// The rows of a place on a day. `isOffline` is whether this Mac has no network path.
+    public init(_ day: ListedDay, isOffline: Bool, in place: StatusSentence.Place, context: SentenceContext) {
+        self.init(day.runs, today: day.today, isOffline: isOffline, now: day.now, in: place, context: context)
+    }
+
     /// The rows of a place.
     ///
     /// `today` is the day the runs were listed from, which says who each is talking to, and `now` the moment their
-    /// states were read at, as the Agents list has it. `isOffline` is whether this Mac has no network path.
-    public init(
+    /// states were read at, as the Agents list has it.
+    init(
         _ listed: [ListedRun],
         today: ActorsToday,
         isOffline: Bool,

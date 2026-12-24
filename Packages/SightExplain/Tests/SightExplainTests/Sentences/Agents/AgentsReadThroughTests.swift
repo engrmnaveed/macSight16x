@@ -117,8 +117,9 @@ struct AgentsReadThroughTests {
         }
     }
 
-    /// The rows of everything else are of the whole day, and each goes by the same rule and has the same line.
-    @Test func `the Apps row, its apps and macOS say at least too, and how many are online is of the moment read`(
+    /// The rows of everything else are of the whole day, and each goes by the same rule and has the same line. How many
+    /// apps are online now is of this moment, which was not read, so then it is not said at all.
+    @Test func `the Apps row, its apps and macOS say at least too, and how many are online is not said behind`(
     ) throws {
         let app = try Actors.app("app-a")
         let system = try Subjects.system()
@@ -142,7 +143,7 @@ struct AgentsReadThroughTests {
             "1 service · sent 100 bytes",
         ])
         #expect(try said(at: 1121) == [
-            "Apps (at least 1)", "0 online now · at least 1 service · sent at least 100 bytes",
+            "Apps (at least 1)", "At least 1 service · sent at least 100 bytes",
             "At least 1 service · sent at least 100 bytes", "At least 1 service · sent at least 100 bytes",
         ])
     }

@@ -97,9 +97,13 @@ struct AgentsReadThroughTests {
         let entries = list.others.flatMap(\.entries).compactMap { AgentsDay.drawn($0.detail) }
         let others = list.others.map(\.summary) + entries
         #expect(others.count > 2 && others.allSatisfy { $0.contains("sent at least ") }, "\(others)")
-        // Which sessions there are comes from the process stream, which was read. Whether one is idle is not known.
+        // Which sessions there are comes from the process stream, which was read. Whether one works or is idle, and
+        // how many apps are online now, is not known.
         #expect(list.agents.count == 3 && list.bots.count == 1)
-        #expect(!list.status.contains("idle"), "\(list.status)")
+        #expect(list.status == "3 agents are running. 1 bot is always on.")
+        let states = list.agents.compactMap { AgentsDay.drawn($0.state) }
+        #expect(states.count == 3 && states.allSatisfy { $0.hasPrefix("Running for ") }, "\(states)")
+        #expect(others.allSatisfy { !$0.contains("online now") }, "\(others)")
     }
 
     @Test func `never read, the line says no time`() async throws {

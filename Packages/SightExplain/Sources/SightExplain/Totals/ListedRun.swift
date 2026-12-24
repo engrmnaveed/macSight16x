@@ -17,8 +17,16 @@ public struct ListedRun: Sendable, Equatable {
 }
 
 public extension ListedRun {
+    /// Which group of the list the run is in.
+    var group: AgentGroup {
+        AgentGroup(run)
+    }
+}
+
+extension ListedRun {
     /// The sessions of a reading as rows, in the order the list has them, and how many were left out because their
-    /// parts cannot be right (`AgentsInputRefusal`): a refused session is never repaired.
+    /// parts cannot be right (`AgentsInputRefusal`): a refused session is never repaired. A page has them by way of
+    /// `ListedDay`, which gives this the day and the watermark they are read with.
     ///
     /// The order (the lead's ruling Q17 on M2-12): the agents working, then those idle, then those Sight cannot tell
     /// (ruling Q23), then the bots; within a group, by what each sent, the most first, a lower bound by the least it
@@ -26,7 +34,7 @@ public extension ListedRun {
     /// that is the same, by what tells two sessions apart (`SessionTellApart`). The order is total, so the rows never
     /// shuffle. A session given twice is listed once. `countedSince` is the reading's
     /// (`AgentsReading.connectionsCountedSince`).
-    static func listed(
+    public static func listed(
         _ sessions: [OngoingSession],
         today: ActorsToday,
         at watermark: Watermark,
@@ -47,13 +55,6 @@ public extension ListedRun {
         return (rows.sorted { $0.comesBefore($1) }, refused)
     }
 
-    /// Which group of the list the run is in.
-    var group: AgentGroup {
-        AgentGroup(run)
-    }
-}
-
-extension ListedRun {
     /// Whether this row is listed before another.
     func comesBefore(_ other: ListedRun) -> Bool {
         let places = (place, other.place)

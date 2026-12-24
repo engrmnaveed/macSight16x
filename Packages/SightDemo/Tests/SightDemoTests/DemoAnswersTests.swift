@@ -21,15 +21,10 @@ struct DemoAnswersTests {
         init(_ answers: [ActorID: PersonsAnswer]) throws {
             activity = try Activity.make(answers: answers)
             reading = try DemoAgents(scenario: Day.scenario, activity: activity).reading(at: Day.now)
-            today = ActorsToday(reading, at: Day.now)
-            let listed = ListedRun.listed(
-                reading.sessions,
-                today: today,
-                at: DemoActivity.watermark(at: Day.now),
-                countedSince: reading.connectionsCountedSince
-            )
-            #expect(listed.refused == 0)
-            rows = listed.rows
+            let day = ListedDay(reading, at: Day.now)
+            #expect(day.refused == 0)
+            today = day.today
+            rows = day.runs
             let id = try SampleDayPossibleAgentTests.aider().id
             aider = rows.first { $0.run.subject.id == id }
         }
