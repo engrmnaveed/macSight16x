@@ -28,6 +28,14 @@ public final class SightDatabase: Sendable {
     /// write transaction, or while the writer is held.
     let debt: Mutex<CompactionDebt>
 
+    /// Store time, which everything that is stored goes by, whichever store writes it.
+    let time = StoreTimeKeeper()
+
+    /// Store time now, or `nil` until the metrics store has read the clocks once since the start.
+    public var storeTime: StoreMoment? {
+        time.moment
+    }
+
     private let closed = Mutex(false)
 
     /// Whether `close()` has been called.

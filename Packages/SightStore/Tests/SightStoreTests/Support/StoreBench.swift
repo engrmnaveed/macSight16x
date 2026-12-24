@@ -24,19 +24,26 @@ struct StoreBench {
     var seam: SessionSeam<ToldRecognizer>?
     /// The pipeline's clock. Its seconds as a number are for the made-up times only: a wait compared as one may never
     /// come due.
-    private var elapsed: Duration
+    private var elapsed: Duration {
+        didSet { time?.clock.advance(by: (elapsed - oldValue) / .seconds(1)) }
+    }
+
     private let sources: [ProviderCapabilities]
+    /// The store's clocks, where a test has them. They move with the pipeline's.
+    private let time: TimedStore?
 
     init(
         _ store: FlowStore,
         _ programs: [PipelineProgram],
         sources: [ProviderCapabilities] = [.sampling],
         browsers: BrowserList = PipelineProgram.browsers,
-        at now: Double = 0
+        at now: Double = 0,
+        by time: TimedStore? = nil
     ) {
         self.store = store
         self.programs = Dictionary(uniqueKeysWithValues: programs.map { ($0.key, $0) })
         self.sources = sources
+        self.time = time
         elapsed = .seconds(now)
         core = FlowCore(
             sources: sources.map(\.provider),
@@ -44,7 +51,7 @@ struct StoreBench {
             personUserID: 501,
             browsers: browsers,
             agents: .none,
-            at: FlowMoment(elapsed: .seconds(now), store: Made.time(now))
+            at: FlowMoment(elapsed: .seconds(now), store: time?.pipeline.storeTime() ?? Made.time(now))
         )
     }
 
@@ -54,7 +61,7 @@ struct StoreBench {
     }
 
     var moment: FlowMoment {
-        FlowMoment(elapsed: elapsed, store: Made.time(now))
+        FlowMoment(elapsed: elapsed, store: time?.pipeline.storeTime() ?? Made.time(now))
     }
 
     /// Subscribes to every provider and to the session feed, and gives each opening. The feed knows no session: a

@@ -31,8 +31,14 @@ struct PipelineAfternoon {
     private(set) var copies: [ConnectionID: Observed<ObservedString>] = [:]
     private var now = 0.0
     private var browsers = PipelineProgram.browsers
+    /// The store's clocks, where a test has them.
+    private let time: TimedStore?
+    /// What the test does after each look, given the second it is.
+    private let afterLook: (Double) async throws -> Void
 
-    init(seed: UInt64) {
+    init(seed: UInt64, by time: TimedStore? = nil, afterLook: @escaping (Double) async throws -> Void = { _ in }) {
+        self.time = time
+        self.afterLook = afterLook
         random = SeededGenerator(state: seed)
         for number in 0 ..< 20 {
             let pid = Int32(100 + number)
@@ -96,7 +102,7 @@ struct PipelineAfternoon {
 
     /// A pipeline of this world over a store, at the present moment.
     func bench(over store: FlowStore) -> StoreBench {
-        StoreBench(store, Array(programs.values), browsers: browsers, at: now)
+        StoreBench(store, Array(programs.values), browsers: browsers, at: now, by: time)
     }
 
     mutating func run(over first: FlowStore, _ database: FlowsDatabase) async throws {
@@ -106,6 +112,7 @@ struct PipelineAfternoon {
             await bench.pass(Self.look)
             now = bench.now
             await takeLook(&bench)
+            try await afterLook(now)
             switch Int.random(in: 0 ..< 60, using: &random) {
             case 0:
                 bench = await restart(bench, database)
@@ -159,6 +166,7 @@ struct PipelineAfternoon {
         }
         count(stopped)
         now += 30
+        time?.clock.advance(by: 30)
         open = open.filter { $0.end > now }.map { flow, end in
             again += 1
             var flow = flow

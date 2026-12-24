@@ -2,13 +2,40 @@
 
 import Foundation
 import GRDB
+import SightFlows
 
-/// The steps of the store's clock (store.md §7).
+/// The steps of the store's clock, which this store takes for everything in the database (store.md §7).
 extension MetricsStore {
+    /// The time the pipeline runs by, which only the metrics store can start. Everything the pipeline hands the
+    /// flow store is moved from it to store time there, so a correction of the clock after a start needs nothing of it.
+    ///
+    /// The app makes the providers and the session feed after this. A sighting from before the clock began is taken for
+    /// one of an earlier start's, and no correction moves it. It gives the clock that waits are counted on: one that
+    /// never goes back and counts through sleep.
+    public func flowClock(
+        elapsed: @escaping @Sendable () -> Duration,
+        sleep: @escaping @Sendable (_ until: Duration) async throws -> Void
+    ) async throws(StoreError) -> FlowClock {
+        let stored = try await loadedProgress()
+        if stored.clock.anchor == nil {
+            var next = stored
+            next.clock = try await stepClock(stored, now: clock.now()).state
+            // Where it writes nothing, a pull or an erase has taken the first step meanwhile.
+            _ = try await transaction("clock", from: stored, to: next) { _ in }
+        }
+        guard database.time.life != nil else { throw .writeFailed }
+        return FlowClock(
+            elapsed: elapsed,
+            storeTime: { [database, clock] in database.time.pipelineTime ?? clock.now().wall },
+            sleep: sleep
+        )
+    }
+
     /// Steps the clocks, first asking whether the history is clear where store time would move back to.
     func stepClock(_ stored: StoreProgress, now: ClockReading) async throws(StoreError) -> ClockGuard.Step {
-        let clear = try await wallIsClear(ClockGuard.backwardCandidate(stored.clock, now: now), stored)
-        let step = ClockGuard.step(stored.clock, now: now, wallIsClear: clear)
+        let state = try await clockAfterFlows(stored.clock)
+        let clear = try await wallIsClear(ClockGuard.backwardCandidate(state, now: now), stored, now: now)
+        let step = ClockGuard.step(state, now: now, wallIsClear: clear)
         // In the first minutes after a start the skew does not change: store time goes back with the wall clock.
         if step.skewChanged || now.wall < continuityFrom ?? .distantPast {
             continuityFrom = now.wall
@@ -16,21 +43,58 @@ extension MetricsStore {
         return step
     }
 
-    /// Whether store time may move back to a wall-clock time: the store holds no row in the 48 hours after it, and it
-    /// is not so far back that the fifteen-minute tier's retention would delete what is recorded there. `nil` asks
-    /// nothing.
-    private func wallIsClear(_ candidate: Double?, _ stored: StoreProgress) async throws(StoreError) -> Bool {
+    /// At a start, the last store time is that of what the last run of the pipeline stored, where that is a little
+    /// later than the last step that was saved: a step is taken once a minute, and the pipeline writes in between. A
+    /// time further on is not of that run, but of one whose clock was wrong.
+    private func clockAfterFlows(_ state: ClockState) async throws(StoreError) -> ClockState {
+        guard state.anchor == nil, let last = state.lastStoreTime else { return state }
+        let read = try await read { connection in
+            try Double.fetchOne(
+                connection.cachedStatement(sql: StoreSQL.readJustAfter),
+                arguments: ["time": last, "within": ClockGuard.followWindow]
+            )
+        }
+        var state = state
+        // A moment later, so that nothing from before the start has the time of the start.
+        state.lastStoreTime = read.map { $0 + 0.001 } ?? last
+        return state
+    }
+
+    /// Whether store time may move back to a wall-clock time. The store holds no reading in the 48 hours after it, and
+    /// it is not so far back that the fifteen-minute tier's retention would delete what is recorded there. And what
+    /// this run of the app has written of the connections would land on no earlier run of theirs. `nil` asks nothing.
+    private func wallIsClear(
+        _ candidate: Double?,
+        _ stored: StoreProgress,
+        now: ClockReading
+    ) async throws(StoreError) -> Bool {
         guard let candidate else { return false }
         let start = Int64(candidate.rounded(.down))
         if let reference = stored.retentionReference, Double(start) < reference - Double(retention.quarterHourSeconds) {
             return false
         }
+        let life = stored.clock.anchor == nil ? nil : database.time.life
+        return try await read { connection in
+            let end = start + Int64(StoreTimeMove.clearFor)
+            guard try Bool.fetchOne(connection, sql: StoreSQL.anyRowBetween, arguments: [start, end]) == false else {
+                return false
+            }
+            guard let life else {
+                return try StoreTimeMove.isClear(from: candidate, until: candidate, connection)
+            }
+            let seconds = life.seconds(to: candidate, at: now.monotonic)
+            guard seconds != 0 else { return true }
+            let move = try StoreTimeMove.correcting(life, at: now.monotonic, by: seconds, to: candidate, connection)
+            return try move.isClear(until: candidate, connection)
+        }
+    }
+
+    private func read<Value: Sendable>(
+        _ work: @escaping @Sendable (Database) throws -> Value
+    ) async throws(StoreError) -> Value {
         guard !database.isClosed else { throw .closed }
         do {
-            return try await database.pool.read { connection in
-                try !(Bool
-                    .fetchOne(connection, sql: StoreSQL.anyRowBetween, arguments: [start, start + 2 * 86400]) ?? true)
-            }
+            return try await database.pool.read(work)
         } catch {
             throw .writeFailed
         }

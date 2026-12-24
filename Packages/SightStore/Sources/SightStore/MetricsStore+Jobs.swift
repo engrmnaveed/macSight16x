@@ -139,10 +139,10 @@ extension MetricsStore {
     ) async throws(StoreError) -> Bool {
         guard !database.isClosed else { throw .closed }
         do {
-            let isDone = try await database.pool.write { connection in
+            let isDone = try await database.pool.write { [database, stepper, clock] connection in
                 guard try stored.isStored(connection) else { return false }
                 try work(connection)
-                try next.save(connection)
+                try database.time.save(next, after: stored, by: stepper, reading: clock, in: connection)
                 return true
             }
             return reached(isDone ? next : nil, from: stored)

@@ -28,6 +28,8 @@ public actor MetricsStore {
     public nonisolated let database: SightDatabase
     nonisolated let retention: StoreRetention
     let clock: any StoreClock
+    /// Tells this store's steps of the clock from those of another over the same database.
+    let stepper = UUID()
 
     var progress: StoreProgress?
     var memory = IntakeMemory()

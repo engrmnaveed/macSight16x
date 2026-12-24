@@ -7,7 +7,8 @@ import SightFlows
 /// Erasing the connection history from Settings (security-privacy §4).
 public extension FlowStore {
     /// Deletes every connection, everything they name, every roll-up, and when Sight was looking, in one transaction,
-    /// and rebuilds the files so that they keep none of it. Vitals history is `MetricsStore`'s to erase.
+    /// and rebuilds the files so that they keep none of it. The time of the erase is store time
+    /// (`SightDatabase.storeTime`). Vitals history is `MetricsStore`'s to erase.
     ///
     /// It throws only when nothing was erased. The result says whether the files were rebuilt: where they could not
     /// be, the tables are empty all the same, the pages that held the rows stay in the file until they are, and that

@@ -29,7 +29,7 @@ extension MetricsStore {
         let known = seriesIDs
         let sealedBefore = progress.movedThrough ?? Int64.min
         do {
-            return try await database.pool.write { connection in
+            return try await database.pool.write { [database, stepper, clock] connection in
                 guard try stored.isStored(connection) else { return nil }
                 var resolver = SeriesResolver(known: known)
                 let recent = try connection.cachedStatement(sql: StoreSQL.recentReplace)
@@ -68,7 +68,7 @@ extension MetricsStore {
                         item.gap.reason.rawValue,
                     ])
                 }
-                try progress.save(connection)
+                try database.time.save(progress, after: stored, by: stepper, reading: clock, in: connection)
                 return Written(added: resolver.added, refused: resolver.refused)
             }
         } catch {

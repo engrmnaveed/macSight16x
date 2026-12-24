@@ -83,12 +83,20 @@ public extension FlowStore {
         try await read { try $0.lastErased() }
     }
 
-    /// What has no end, for a start to end. A read that failed is a failed step of the pipeline's: it asks again.
+    /// What has no end, for a start to end, in the pipeline's time. A read that failed is a failed step of the
+    /// pipeline's: it asks again.
+    ///
+    /// It is read while the writer is held, as a correction of store time moves what is stored and changes the
+    /// difference between the two times in one write.
     nonisolated func leftOpen() async throws(FlowSinkError) -> FlowLeftovers {
+        guard !database.isClosed else { throw .notOpen }
         do {
-            return try await read { try $0.leftovers() }
+            return try await database.pool.writeWithoutTransaction { [database] connection in
+                let left = try FlowReader(connection).leftovers()
+                return try database.time.life?.given(left) ?? left
+            }
         } catch {
-            throw error == .unavailable ? .notOpen : .writeFailed
+            throw Self.sinkError(error, "read what was left open")
         }
     }
 
