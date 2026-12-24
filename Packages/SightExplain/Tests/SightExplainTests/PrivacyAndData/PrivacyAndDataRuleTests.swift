@@ -2,101 +2,129 @@
 
 import Foundation
 import SightCore
-@testable import SightExplain
+import SightExplain
 import Testing
 
-/// What holds of every sentence of Settings, Privacy and data at once (M6-16).
+/// What holds of every text of Settings, Privacy and data at once (M6-16; docs/engineering/views.md §20.1). The texts
+/// are read from the files (`PageTexts`).
 struct PrivacyAndDataRuleTests {
-    /// Every sentence the page, its sheet and its questions can show, but for the updates' own.
-    static func sentences() throws -> [String] {
-        let context = BrowserListWordsTests.context
-        var all = [
-            PrivacyAndDataText.keeping, PrivacyAndDataText.keepingNote, PrivacyAndDataText.yourData,
-            PrivacyAndDataText.browsers, PrivacyAndDataText.whatLeaves, PrivacyAndDataText.footer,
-        ]
-        all += KeepingRowTests.rows.flatMap { [$0.title, $0.text] }
-        all += try deleting()
-        all += try browsers(context)
-        all += [WhatLeaves(.off(title: "")), WhatLeaves(.builtFromSource), WhatLeaves(.demoMode)]
-            .flatMap { $0.items.flatMap { [$0.title, $0.text] } + [$0.ending] + ($0.note.map { [$0] } ?? []) }
-        return all.filter { !$0.isEmpty }
-    }
+    /// What no text may claim.
+    enum Claim: CaseIterable {
+        /// That a program opened a connection or went to a place, or that an agent worked in a folder. Sight looks at
+        /// which connections there are, and does not see who opened one: a program *was connected* to a place.
+        case act
+        /// That the connections kept are all there were. Sight looks at intervals: they are those it *saw*.
+        case complete
+        /// Anything 1.0 does not have: control, recordings, export, answers about programs, amounts, a service's name,
+        /// the programs of other accounts. It is not promised for later either.
+        case absent
+        /// That everything is gone. Copies can be left in the files, in a backup and on the disk itself.
+        case gone
 
-    private static func deleting() throws -> [String] {
-        let question = DeleteEverythingQuestion()
-        var standings: [RecordStanding] = [.opening, .notOpen, .open(deleted: SampleTime.now, leftovers: nil)]
-        standings += RecordStanding.Leftovers.allCases.map { .open(deleted: SampleTime.now, leftovers: $0) }
-        return try [
-            DeleteEverythingText.rowTitle, DeleteEverythingText.rowCaption, DeleteEverythingText.rowButton,
-            DeleteEverythingText.deleting, DeleteEverythingText.demoMode, question.title, question.confirm,
-            question.cancel,
-        ] + question.lines + EraseFailure.allCases.map(\.text) + standings.map { try #require(DeleteEverythingTextTests.line($0)) }
-    }
-
-    private static func browsers(_ context: SentenceContext) throws -> [String] {
-        let orbit = ObservedString("Orbit")
-        let clearings: [ListedBrowser.Clearing?] = [.underWay, .noRoom(needed: 1), .noRoom(needed: nil), .waiting, nil]
-        let listed = ListedBrowser.Reason.allCases.map { BrowserListWordsTests.browser(1, "Orbit", $0) }
-            + clearings.map { BrowserListWordsTests.browser(2, clearing: $0, isMissing: true) }
-            + [BrowserListWordsTests.webPages]
-        let rows = BrowserRow.rows(listed, context: context)
-        let questions = [
-            BrowserQuestion.adding(orbit, context: context), BrowserQuestion.removing(orbit, context: context),
-        ]
-        let refusals: [BrowserListRefusal] = try [
-            .alreadyListed(orbit), .partOfMacOS(orbit), .sight, .knownAgent(Registry.entry("example-agent")),
-            .isDefault(orbit), .unreadable(orbit), .notSaved,
-        ]
-        return [
-            BrowserListText.rowTitle, BrowserListText.rowButton, BrowserListText.sheetTitle,
-            BrowserListText.sheetCaption, BrowserListText.add, BrowserListText.remove, BrowserListText.done,
-            BrowserListText.demoMode, BrowserListText.rowCaption(listed, formatter: context.formatter),
-            BrowserListText.rowCaption(nil, formatter: context.formatter),
-        ] + rows.flatMap { [$0.name.text, $0.reason, $0.note].compactMap(\.self) }
-            + questions.flatMap { [$0.title.text, $0.confirm, $0.cancel] + $0.lines }
-            + refusals.map { $0.sentence(context).text }
-    }
-
-    /// Sight looks at which connections there are, and does not see who opened one. So a program *was connected* to a
-    /// place, and never connected to it, made a connection or reached a place.
-    @Test func `no sentence says that a program opened a connection`() throws {
-        let acts = [
-            #"(?<!\b(?:is|are|was|were|last) )\bconnected\b"#, #"\bconnects?\b"#, #"\breach(?:es|ed)?\b"#,
-            #"\bmade\b(?! earlier)"#,
-        ]
-        let act = try NSRegularExpression(pattern: acts.joined(separator: "|"), options: .caseInsensitive)
-        for sentence in try Self.sentences() {
-            let range = NSRange(sentence.startIndex..., in: sentence)
-            #expect(act.firstMatch(in: sentence, range: range) == nil, "\(sentence)")
-        }
-    }
-
-    /// 1.0 has no control, no recordings, no answers about programs and no export, and promises none.
-    @Test func `no sentence speaks of what this version does not have`() throws {
-        let words = [
-            "allow", "block", "control", "stopped", "scope", "rule", "recording", "packet", "export", "answer",
-            "coming", "soon", "version", "1.1", "registry", "server name",
-        ]
-        for sentence in try Self.sentences() {
-            for word in words {
-                #expect(!sentence.localizedCaseInsensitiveContains(word), "“\(word)” in: \(sentence)")
+        /// The words that claim it. A browser that an agent opened is no connection that a program opened.
+        var words: [String] {
+            switch self {
+            case .act: [
+                    #"(?<!\b(?:is|are|was|were|last) )\bconnected\b"#, #"\bconnects?\b"#, #"\breach(?:es|ed)?\b"#,
+                    #"\bmade\b(?! earlier)"#, #"\bmakes?\b"#, #"\bopen(?:s|ed)\b(?! (?:one of )?them\b)"#,
+                    #"\bvisit(?:s|ed)?\b"#, #"\bcontact(?:s|ed)?\b"#, #"\bwent\b"#, #"\btalk(?:s|ed)?\b"#,
+                    #"\bwork(?:s|ed|ing)?\b"#,
+                ]
+            case .complete: [
+                    #"\b(?:each|every|all) connections?\b(?! Sight saw)"#, #"\bhow many connections\b"#,
+                ]
+            case .absent: [
+                    "allow", "block", "control", "stopped", "scope", "rule", "recording", "packet", "export", "answer",
+                    "coming", "soon", "version", #"1\.1"#, "registry", "server name", "service's name", "pause",
+                    #"\bheld\b"#, #"\bsent\b"#, "receive", "how much", "other accounts",
+                ]
+            case .gone: [
+                    #"\b(?:is|are) gone\b"#, "nothing is left", "nothing remains", "no trace", "permanently",
+                    "completely", "for good", "erase", "removed from this Mac",
+                ]
             }
         }
+
+        /// The claims of a text.
+        static func made(by text: String) throws -> Set<Claim> {
+            let whole = NSRange(text.startIndex..., in: text)
+            return try Set(allCases.filter { claim in
+                let words = claim.words.joined(separator: "|")
+                let pattern = try NSRegularExpression(pattern: words, options: .caseInsensitive)
+                return pattern.firstMatch(in: text, range: whole) != nil
+            })
+        }
     }
 
-    /// Copies can be left in the files, in a backup and on the disk itself, so no sentence says that all is gone.
-    @Test func `no sentence promises that everything is gone`() throws {
-        for sentence in try Self.sentences() {
-            for words in ["is gone", "are gone", "nothing is left", "permanently", "completely", "for good", "erase"] {
-                #expect(!sentence.localizedCaseInsensitiveContains(words), "\(sentence)")
-            }
+    @Test func `no text claims what Sight does not see, does not have or can't promise`() throws {
+        let texts = try PageTexts.all()
+        #expect(texts.count > 60, "the files were not read")
+        for text in texts {
+            #expect(try Claim.made(by: text).isEmpty, "\(text)")
         }
+    }
+
+    /// Sentences that must never get onto the page, with what each claims.
+    @Test(arguments: [
+        ("Every connection a program opened.", [.act, .complete]),
+        ("Each site a program visited.", [.act]),
+        ("The places a program connected to.", [.act]),
+        ("The servers a program contacted.", [.act]),
+        ("Where each program went.", [.act]),
+        ("Who each program talked to.", [.act]),
+        ("Which program makes a connection.", [.act]),
+        ("The places a program reached.", [.act]),
+        ("The folders agents worked in.", [.act]),
+        ("How many connections each program had, hour by hour.", [.complete]),
+        ("Each connection: which program, and when.", [.complete]),
+        ("How much each program sent and received.", [.absent]),
+        ("What a program sent.", [.absent]),
+        ("What a program received.", [.absent]),
+        ("Sight can pause a program.", [.absent]),
+        ("The programs Sight held.", [.absent]),
+        ("Everything the programs of other accounts were connected to.", [.absent]),
+        ("Hour by hour, with the service's name where Sight knows it.", [.absent]),
+        ("Everything was deleted, and no trace of it remains.", [.gone]),
+        ("Nothing remains.", [.gone]),
+        ("What Sight recorded was removed from this Mac.", [.gone]),
+        (
+            "Everything is gone. Every place a program connected to was blocked and exported.",
+            [.act, .absent, .gone]
+        ),
+    ] as [(String, Set<Claim>)])
+    func `each of these is refused, and for what it claims`(text: String, claims: Set<Claim>) throws {
+        #expect(try Claim.made(by: text) == claims)
     }
 
     @Test func `sight is called by its short name, and marks are the ones the copy guide uses`() throws {
-        for sentence in try Self.sentences() {
-            #expect(!sentence.contains(SightProduct.name), "\(sentence)")
-            #expect(!sentence.contains("’") && !sentence.contains("..") && !sentence.contains("!"), "\(sentence)")
+        for text in try PageTexts.all() {
+            #expect(!text.contains(SightProduct.name), "\(text)")
+            #expect(!text.contains("’") && !text.contains("..") && !text.contains("!"), "\(text)")
         }
+    }
+
+    /// The two ways a text is written, on one line and on several, with a value in it, and a comment that holds none.
+    @Test func `a text is read from the code as a person reads it`() {
+        let code = PageTexts.code(of: #"""
+        /// String(localized: "Not this one.")
+        static let one = String(
+            localized: "Orbit's \"list\".",
+            comment: "Not this."
+        )
+        LocalizedStringResource(
+            """
+            It treats \(count) apps \
+            as browsers.
+            """,
+            comment: """
+            Nor this.
+            """
+        )
+        """#)
+        #expect(PageTexts.places(in: code) == 2)
+        #expect(PageTexts.texts(in: code) == ["Orbit's \"list\".", "It treats N apps as browsers."])
+        // A text that is not written in place is not read, and is noticed.
+        #expect(PageTexts.places(in: "String(localized: text)") == 1)
+        #expect(PageTexts.texts(in: "String(localized: text)").isEmpty)
     }
 }
