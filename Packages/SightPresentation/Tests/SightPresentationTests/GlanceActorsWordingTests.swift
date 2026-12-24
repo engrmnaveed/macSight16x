@@ -73,8 +73,8 @@ struct GlanceActorsWordingTests {
     // MARK: A day of looks
 
     /// The same day as a source that only looks gives it: no name, no amount, no talk, no work and no idleness (the
-    /// lead's rulings N1 and N2 on M2-14). What stands under a place there, and what is said of its amount, is
-    /// `TopPlaces`', which does not go by the day yet.
+    /// lead's rulings N1 and N2 on M2-14). Nothing stands under a place there, which a name could still be found for on
+    /// a day with names, and "Today" stands over them, since the row above says what is open now.
     @Test func `the same day only looked at says what a look sees`() async throws {
         let reading = try GlanceDay.looked()
         let list = try await GlanceDay.list(GlanceDay.read(reading).actors)
@@ -82,16 +82,22 @@ struct GlanceActorsWordingTests {
         #expect(Set(GlanceDay.names(list)) == ["Claude Code", "Cursor", "Codex", "OpenClaw"])
         let row = try #require(list.rows.first { AgentsDay.drawn($0.name) == "Claude Code" })
         #expect(AgentsDay.drawn(row.opens?.show) == "Show what Claude Code was connected to")
+        #expect(AgentsDay.drawn(row.line)?.hasPrefix("Connected to ") == true)
         for line in GlanceDay.lines(list) {
             let line = try #require(line)
             #expect(["Connected to ", "Running for ", "Always on"].contains { line.hasPrefix($0) }, "\(line)")
         }
         let places = try #require(await GlanceDay.read(reading, opening: row.id).opened?.places)
         #expect(places.rows.count == 3 && places.more?.hasPrefix("At least ") == true)
-        #expect(GlanceDay.titles(places).allSatisfy { $0.hasPrefix("198.51.100.") })
+        #expect(GlanceDay.titles(places).allSatisfy { $0.hasPrefix("198.51.100.") } && places.period == "Today")
         for place in places.rows {
-            #expect(place.titleContent == .address && place.received == nil && place.sent == nil)
+            #expect(place.titleContent == .address && place.detail == nil)
+            #expect(place.received == nil && place.sent == nil && place.spokenAmounts == nil)
         }
+        // On a day with names the session's own day is all of it, and nothing is said.
+        let named = try GlanceDay.reading()
+        let first = try #require(await GlanceDay.list(GlanceDay.read(named).actors).rows.first).id
+        #expect(try #require(await GlanceDay.read(named, opening: first).opened?.places).period == nil)
     }
 
     /// Demo mode's own day of looks (`--demo-sampled`), which also misses what came and went between two of them.

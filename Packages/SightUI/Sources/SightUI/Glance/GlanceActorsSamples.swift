@@ -255,7 +255,8 @@ import Foundation
                     spokenAmounts: nil
                 )
             },
-            more: "At least 2 more addresses in Agents"
+            more: "At least 2 more addresses in Agents",
+            period: "Today"
         )
     }
 #endif

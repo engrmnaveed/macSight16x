@@ -186,8 +186,8 @@ struct GlanceActorsAccessibilityTests {
         let words = try heard(GlanceActorsSamples.sampled)
         #expect(words == [
             "Running now", "Running now", "Claude Code, “acme-api”, Connected to 3 addresses",
-            "Hide what Claude Code was connected to", "198.51.100.10", "2001:db8:85a3:12f4:9c1e:8a2e:370:7334",
-            "198.51.100.12", "At least 2 more addresses in Agents",
+            "Hide what Claude Code was connected to", "Today", "198.51.100.10",
+            "2001:db8:85a3:12f4:9c1e:8a2e:370:7334", "198.51.100.12", "At least 2 more addresses in Agents",
             "Codex, “infra-scripts”, Running for 1 h 57 min", "Show what Codex was connected to",
             "At least 3 apps and macOS are also online.", "Show the apps that are online",
         ])
