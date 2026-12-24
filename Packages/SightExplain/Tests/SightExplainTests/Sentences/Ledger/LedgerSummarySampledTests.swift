@@ -107,6 +107,15 @@ struct LedgerSummarySampledTests {
         #expect(summary.stopped == nil && summary.closing == nil)
     }
 
+    /// The system does not always tell the port, and this Mac is no address then either.
+    @Test func `this Mac at a port that is not known is not counted as an address`() throws {
+        let agent = try LedgerWords.claudeCode()
+        let port = Self.record(agent, LedgerPlaceTests.portNotKnown)
+        let summary = try LedgerWords.summary(Self.addresses(2, by: agent) + [port], and: [Self.lookedAllDay()])
+        #expect(summary.headline?.text == "Sight saw this Mac talk to 2 addresses today.")
+        #expect(try LedgerWords.summary([port], and: [Self.lookedAllDay()]).headline == nil)
+    }
+
     /// A day by the times Sight ran and looked in it, the last of which may go on.
     struct Runs: Sendable, CustomTestStringConvertible {
         let testDescription: String
