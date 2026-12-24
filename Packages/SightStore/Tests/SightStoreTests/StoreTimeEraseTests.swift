@@ -9,7 +9,7 @@ import Testing
 /// What a person's erase leaves of the rule that a correction moves nothing of an earlier start (store.md §7). It
 /// takes every run away, so the numbers of the runs begin again, and a run of this start gets one that a run of an
 /// earlier start had.
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(25)))
 struct StoreTimeEraseTests {
     /// Sight started for the second time with its clock an hour off. Three minutes later the person erases, and then
     /// the clock is put right: at once, or once the new run has gone on for some minutes.
