@@ -204,7 +204,7 @@ struct HourErasedTests {
     @Test func `live, the wiring erases its sampler's hour`() async {
         let wiring = VitalsWiringLiveTests.liveWiring(factory: CallCount(), store: CallCount())
         var updates = await wiring.provider.updates().makeAsyncIterator()
-        await wiring.eraseHour()
+        await wiring.erase {}
         #expect(await updates.next() == .historyErased)
     }
 
@@ -213,7 +213,7 @@ struct HourErasedTests {
         await provider.record(MeterSample.cpu(0.23, at: Fix.start))
         let demo = DemoVitalsInput(provider: provider, now: { Fix.start })
         let wiring = VitalsWiring(demo: demo, storeSession: { _, _ in })
-        await wiring.eraseHour()
+        await wiring.erase {}
         #expect(await provider.latest(of: MetricID(CPUMetric.usage)) != nil)
     }
 }
