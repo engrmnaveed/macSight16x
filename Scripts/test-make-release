@@ -363,8 +363,20 @@ class Sandbox:
         if on_main:
             self.change(on_main)
             self.commit(self.origin)
-        for tag, name in (tags or {"v0.9.0": "earlier", "v1.0.0": "version"}).items():
-            git(self.origin, "tag", tag, self.commits[name])
+        tags = tags or {"v0.9.0": "earlier", "v1.0.0": "version"}
+        for tag, name in tags.items():
+            if tag.isascii():
+                git(self.origin, "tag", tag, self.commits[name])
+        if not all(map(str.isascii, tags)):
+            # git gives a tag a file of its name, and the disk of a Mac takes no name that is not UTF-8. So these are
+            # written into the one file that git keeps many tags in.
+            git(self.origin, "pack-refs", "--all")
+            with open(os.path.join(self.origin, ".git/packed-refs"), "rb") as handle:
+                lines = [line for line in handle.read().split(b"\n") if line and not line.startswith(b"#")]
+            lines += [os.fsencode("{} refs/tags/{}".format(self.commits[name], tag)) for tag, name in tags.items()
+                      if not tag.isascii()]
+            with open(os.path.join(self.origin, ".git/packed-refs"), "wb") as handle:
+                handle.write(b"# pack-refs with: \n" + b"".join(line + b"\n" for line in lines))
 
         # The caller's own copy, what the caller has set for git, and tools on the caller's PATH: none may take part.
         write(os.path.join(self.own, "Scripts/make-release"), script, True)
@@ -616,8 +628,8 @@ def environment_problems(sandbox):
 
 def calls_expected(tag=True, library=False, left_out=()):
     """Every call of a good run, in order: the name of the tool, its arguments and the folder it runs in. A change to a
-    call in the script is a change here too, made on purpose. `left_out` are the tags that are there and do not count, each
-    with the name of its commit."""
+    call in the script is a change here too, made on purpose. `left_out` are the names of the commits of the tags that are
+    there and do not count."""
     def gets(*arguments):
         return ["curl", ["-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir",
                          "=https", "--retry", "3", *arguments], "/"]
@@ -634,7 +646,7 @@ def calls_expected(tag=True, library=False, left_out=()):
         return asks("rev-parse", "--verify", "--quiet", reference + "^{commit}")
 
     tags = [asks("show", "refs/remotes/origin/main:" + LIST),
-            asks("for-each-ref", "--format=%(refname:strip=2)", "refs/tags/"),
+            asks("for-each-ref", "--format=%(objectname) %(refname:strip=2)", "refs/tags/"),
             # GitHub is asked only when a tag that does not count is there, until a page is empty.
             *([gets(RELEASES + "1"), gets(RELEASES + "2")] if left_out else [])]
     return [
@@ -644,8 +656,9 @@ def calls_expected(tag=True, library=False, left_out=()):
         asks("merge-base", "--is-ancestor", "VERSION", "refs/remotes/origin/main"),
         asks("checkout", "--quiet", "--detach", "VERSION"),
         asks("ls-tree", "-r", "-z", "--full-tree", "VERSION"),
-        *([*tags, *[call for its, commit in (("v0.9.0", "earlier"), *left_out)
-                    for call in (commit_of("refs/tags/" + its), asks("show", commit.upper() + ":project.yml"))]] if tag else []),
+        # Every other tag is asked for by its digest: no name of one goes into a command.
+        *([*tags, *[call for commit in ("EARLIER", *map(str.upper, left_out))
+                    for call in (commit_of(commit), asks("show", commit + ":project.yml"))]] if tag else []),
         ["xcodebuild", ["-version"], "/"],
         *fetches(XCODEGEN, "WORK/xcodegen.zip", "WORK/xcodegen"),
         *(fetches(SPARKLE, "WORK/pinned/Updates/Sparkle.zip", "WORK/pinned/Updates/Sparkle") if library else []),
@@ -904,6 +917,17 @@ def not_counting(*lines):
 # A tag that stops the version, and the line that takes it out of the way.
 MISTAKEN = {"v0.9.0": "earlier", "v1.0.0": "version", "v10.0.0": "earlier"}
 ITS_LINE = "v10.0.0 2026-12-24 Pushed by mistake for v1.0.0."
+# Tags that git allows and a person may not see the oddity of, and how the list writes each.
+ODD_TAGS = {
+    "v1.0.0\u00a0": "v1.0.0\\xc2\\xa0",           # a hard space at the end
+    "v1.0.0\u200b": "v1.0.0\\xe2\\x80\\x8b",      # a letter of no width at the end
+    "v\u00e9": "v\\xc3\\xa9",                     # one letter, in the two ways it can be written
+    "ve\u0301": "ve\\xcc\\x81",
+    "v1\u2028v2": "v1\\xe2\\x80\\xa8v2",          # two characters that Python takes for the end of a line
+    "v1\u0085v2": "v1\\xc2\\x85v2",
+    "v1.0.0\udcff": "v1.0.0\\xff",                # a byte that is not UTF-8
+    "v1\"'%41#$;`": "v1\"'%41#$;`",               # plain, and written as it is
+}
 
 
 def script_cases():
@@ -962,30 +986,35 @@ def good_cases():
              tags={"v1.0.0-rc.1": "tried", "v1.0.0": "version"}),
         Case("a mistaken later version on the list of tags that do not count", UNSIGNED, 0,
              ["Left out, since main lists it as a tag that does not count: v10.0.0 (2026-12-24: Pushed by mistake for "
-              "v1.0.0.)\n", "Its build number counts all the same: v10.0.0 has 3.\n",
+              "v1.0.0.)\n", "The build number of v10.0.0 counts all the same: 3.\n",
               "The version is above every other that counts, and the build number above that of every other tag: yes"],
-             tags=MISTAKEN, on_main=not_counting(ITS_LINE), look=good_run(left_out=[("v10.0.0", "earlier")])),
+             tags=MISTAKEN, on_main=not_counting(ITS_LINE), look=good_run(left_out=["earlier"])),
         # A mistake made after a version was out must not keep anybody from building that version again.
         *[Case("a version built again, with a mistaken tag on the list " + where, UNSIGNED, 0,
-               ["Its build number counts all the same: v10.0.0 has {}.\n".format(number),
+               ["The build number of v10.0.0 counts all the same: {}.\n".format(number),
                 "that of every other tag, but for those on this commit or a later one, where a release is refused: yes"],
                tags={**MISTAKEN, "v10.0.0": commit}, on_main=not_counting(ITS_LINE))
           for where, commit, number in (("on a later commit, with a higher build number", "later", 9),
                                         ("on the same commit", "version", 7),
                                         ("on a later commit beside main", "beside", 7))],
         Case("a mistaken tag on the list that points at no commit", UNSIGNED, 0,
-             ["v10.0.0 has none that this script can read.\n",
+             ["The build number of v10.0.0 counts all the same: none that this script can read.\n",
               "that of every other tag, but for those whose number cannot be read: yes"],
              tags={"v0.9.0": "earlier", "v1.0.0": "version"}, on_main=not_counting(ITS_LINE), before=lambda sandbox: (
                  git(sandbox.origin, "tag", "v10.0.0", git(sandbox.origin, "rev-parse", "main:App").strip()))),
         # The dash is one that a Mac puts in the place of two hyphens. Everything printed is plain characters.
         Case("mistaken tags on the list that name no version, one with a letter that is not plain", UNSIGNED, 0,
              ["does not count: v1.0 (2026-12-24: One number is missing.)\n",
-              "does not count: v1.0.0\\u2013rc.1 (2026-12-25: Another dash, \\u2013, for a hyphen.)\n"],
+              "does not count: v1.0.0\\xe2\\x80\\x93rc.1 (2026-12-25: Another dash, \\u2013, for a hyphen.)\n"],
              tags={"v0.9.0": "earlier", "v1.0.0": "version", "v1.0": "tried", "v1.0.0\u2013rc.1": "tried"},
              on_main=not_counting("v1.0 2026-12-24 One number is missing.",
-                                  "v1.0.0\u2013rc.1  2026-12-25  Another dash, \u2013, for a hyphen."),
-             look=good_run(left_out=[("v1.0", "tried"), ("v1.0.0\u2013rc.1", "tried")])),
+                                  "v1.0.0\\xe2\\x80\\x93rc.1  2026-12-25  Another dash, \u2013, for a hyphen."),
+             look=good_run(left_out=["tried", "tried"])),
+        Case("mistaken tags of every odd kind on the list", UNSIGNED, 0,
+             [line.format(its) for its in ODD_TAGS.values() for line in (
+                 "does not count: {} (2026-12-24: Made up.)\n", "The build number of {} counts all the same: 3.\n")],
+             tags={"v0.9.0": "earlier", "v1.0.0": "version", **dict.fromkeys(ODD_TAGS, "earlier")},
+             on_main=not_counting(*[its + " 2026-12-24 Made up." for its in ODD_TAGS.values()])),
         Case("a mistaken candidate on the list: the one before it is the last", UNSIGNED, 0,
              ["does not count: v1.0.0-rc.2 (", "Since the last candidate only the two numbers"],
              tags={"v1.0.0-rc.1": "tried", "v1.0.0-rc.2": "aside", "v1.0.0": "version"},
@@ -1072,6 +1101,22 @@ def source_cases():
         case("a tag of another kind of candidate", "names no version", tags={
             "v1.0.0-beta.1": "tried", "v1.0.0": "version"}),
         case("a tag that begins with a v and is a word", "names no version", tags={"vague": "later", "v1.0.0": "version"}),
+        case("a version's name with a letter after it that nobody sees", [
+            "names no version", "The tag in the way is v0.9.0\\xe2\\x80\\x8b, written as Config/tags-that-do-not-count.txt "
+            "writes it. If it was pushed by mistake"], tags={"v0.9.0\u200b": "earlier", "v1.0.0": "version"}),
+        case("the build number of an earlier version whose tag has an entry of its own, with a text", not_above,
+             tags=tagged(v1_0_0="version"), files={"project.yml": spec(number="3")}, before=lambda sandbox: (
+                 git(sandbox.origin, "tag", "--annotate", "--message=made up", "v0.9.0", sandbox.commits["earlier"]))),
+        # Whoever is stopped is told by which tag, so that nobody has to look for it.
+        *[case("the tag in the way is named: " + what, "The tag in the way is {}, written as".format(its), tags=tags,
+               on_main=listed, files={"project.yml": spec(number=number)}, plan=plan)
+          for what, its, tags, listed, number, plan in (
+              ("a later version", "v1.1.0", tagged(v1_0_0="version", v1_1_0="earlier"), None, "7", {}),
+              ("a build number", "v0.9.0", tagged(v1_0_0="version", v0_9_0="earlier"), None, "3", {}),
+              ("a listed tag's build number", "v10.0.0", {"v1.0.0": "version", "v10.0.0": "earlier"},
+               not_counting(ITS_LINE), "3", {}),
+              ("a listed tag with a published release", "v10.0.0", MISTAKEN, not_counting(ITS_LINE), "7",
+               {"published": ["v10.0.0"]}))],
 
         # The list of tags that do not count.
         case("the tag itself on the list", "is on the list of those that do not count",
@@ -1092,7 +1137,18 @@ def source_cases():
               ("a tag that does not begin with a v", ITS_LINE, "10.0.0 2026-12-24 Pushed by mistake."),
               ("a pattern for many tags", "v* 2026-12-24 Pushed by mistake."),
               ("the same tag twice", ITS_LINE, "v10.0.0 2026-12-25 Again."),
+              # A tag is written in one way only, so that a line means one tag to everybody who reads it.
+              ("a tag with a letter that is not plain", "v10.0.0\u2013rc.1 2026-12-24 Pushed by mistake."),
+              ("a tag with a hard space at its end", "v10.0.0\u00a0 2026-12-24 Pushed by mistake."),
+              ("a plain character written as a byte", "v10.0.0\\x2drc.1 2026-12-24 Pushed by mistake."),
+              ("a byte in capital letters", "v10.0.0\\xC2\\xA0 2026-12-24 Pushed by mistake."),
+              ("half a byte", "v10.0.0\\xc 2026-12-24 Pushed by mistake."),
+              ("a letter by its number", "v10.0.0\\u00a0 2026-12-24 Pushed by mistake."),
               ("a character that steers a terminal", ITS_LINE + "\x1b[2K"))],
+        *[case("a tag on the list that has a published release: " + its, ["has a published release", its + ", written as"],
+               tags={"v0.9.0": "earlier", "v1.0.0": "version", tag: "earlier"}, plan={"published": [tag]},
+               on_main=not_counting(its + " 2026-12-24 Made up."))
+          for tag, its in ODD_TAGS.items() if not tag.endswith("\udcff")],
         *[case(name, says, tags=MISTAKEN, on_main=not_counting(ITS_LINE), plan=plan) for name, says, plan in (
             ("a tag on the list that has a published release", "has a published release", {"published": ["v10.0.0"]}),
             ("a tag on the list that has a published release, after a hundred others and a draft", "has a published release",
@@ -1371,9 +1427,7 @@ def broken(cases):
             "request.unsigned and checkout.is_ancestor(commit, other)", "False"),
          "a version built again, with a mistaken tag on the list on a later commit, with a higher build number"),
         ("a listed tag with a higher number excused in silence", (
-            "this one. Raise CURRENT_PROJECT_VERSION in project.yml above it, and make a new tag\")\n"
-            "            but_for.add(ON_A_LATER_COMMIT)\n",
-            "this one. Raise CURRENT_PROJECT_VERSION in project.yml above it, and make a new tag\")\n"),
+            "+ IN_THE_WAY.format(tag))\n            but_for.add(ON_A_LATER_COMMIT)\n", "+ IN_THE_WAY.format(tag))\n"),
          "a version built again, with a mistaken tag on the list on the same commit"),
         ("a listed tag with no number passed over in silence", (
             "            but_for.add(\"those whose number cannot be read\")\n", "            pass\n"),
@@ -1393,10 +1447,21 @@ def broken(cases):
          "a later version beside main"),
         ("a candidate that comes after its version", ("int(found.group(2) or 0) or math.inf", "int(found.group(2) or 0)"),
          "a candidate built again after its version is out"),
-        ("a tag left out in silence", (
-            "        say(\"Left out, since main lists it as a tag that does not count: \"\n"
-            "            + in_plain_characters(\"{} ({}: {})\".format(tag, *listed[tag])))\n", "        pass\n"),
+        ("a tag left out in silence", ("        say(\"Left out, since main lists it", "        str(\"Left out, since main lists it"),
          "a mistaken later version on the list of tags that do not count"),
+        ("the tag in the way not named", ("\"The tag in the way is {}, written as ", "\"The tag in the way is one, written as "),
+         "a version's name with a letter after it that nobody sees"),
+        ("a tag's name ended where Python sees the end of a line", (
+            "for row in out.split(\"\\n\") if row]\n        return {written(", "for row in out.splitlines() if row]\n"
+            "        return {written("), "mistaken tags of every odd kind on the list"),
+        ("the bytes of a tag's name that are no text replaced", ("errors=\"surrogateescape\")\n        if status", (
+            "errors=\"replace\")\n        if status")), "mistaken tags of every odd kind on the list"),
+        ("a letter that is not plain let through in a listed tag", ("[!-~]|", "[^ ]|"),
+         "a line of the list: a tag with a letter that is not plain"),
+        ("a second way to write a plain character let through", ("\\\\x[89a-f][0-9a-f]", "\\\\x[0-9a-f][0-9a-f]"),
+         "a line of the list: a plain character written as a byte"),
+        ("a listed tag looked for on GitHub as the list writes it", ("if as_text(tag) in published:", "if tag in published:"),
+         "a tag on the list that has a published release: v1.0.0\\xe2\\x80\\x8b"),
         ("what main says of a tag printed as it stands", ('.encode("ascii", "backslashreplace").decode("ascii")', ""),
          "mistaken tags on the list that name no version, one with a letter that is not plain"),
         ("the list read from the version's own commit", ("checkout.file_at(MAIN, NOT_COUNTED_PLACE)",
@@ -1418,10 +1483,10 @@ def broken(cases):
                                                 "NOT_COUNTED.fullmatch(line) or "), "a line of the list: no date"),
         ("a character that steers a terminal let through", (" if line.isprintable() else None", ""),
          "a line of the list: a character that steers a terminal"),
-        ("no question to GitHub", ("    if left_out and not published_tags(checkout.tools).isdisjoint(left_out):",
-                                   "    if False:"), "a tag on the list that has a published release"),
-        ("GitHub asked although nothing is left out", ("    if left_out and not published_tags(",
-                                                       "    if not published_tags("),
+        ("no question to GitHub", ("published_tags(checkout.tools) if left_out else set()", "set()"),
+         "a tag on the list that has a published release"),
+        ("GitHub asked although nothing is left out", ("published_tags(checkout.tools) if left_out else set()",
+                                                       "published_tags(checkout.tools)"),
          "a tag on the list that is not there: nothing is left out, and GitHub is not asked"),
         ("a page that is not full taken for the last", ("        if not releases:\n            return tags\n"
                                                         "        tags.update(release[\"tag_name\"] for release in releases)\n",

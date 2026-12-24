@@ -68,10 +68,10 @@ final name, unsigned-v1.0.0, is the last act, once all it holds is on the disk. 
 there, and never mends one and goes on: after a refusal, the next run begins at step 1.
 
 What it prints. Fixed lines of its own, each a yes, and on a refusal one sentence that says at which step, what was
-expected and what to do. It never prints a word that a tool said, or a path outside the repository. Two kinds of words
-that are printed come from the project's own files: a line of the list of the app's files, and what main says of a tag
-that does not count, in plain characters. What the tools said is in the work folder's log.txt, which only its owner can
-open, and which names folders of this Mac.
+expected and what to do. It never prints a word that a tool said, or a path outside the repository. Three kinds of words
+that are printed come from the project itself: a line of the list of the app's files, the name of a tag that does not
+count or is in the way, and what main says of one that does not count, both in plain characters. What the tools said is in
+the work folder's log.txt, which only its owner can open, and which names folders of this Mac.
 
 What a tool is given. An environment that starts empty and is made here (tool_environment), with nothing of the caller's
 but four names that say who and where they are. No other is left out by its name, so none can be forgotten. It matters
@@ -135,16 +135,19 @@ OUTPUT_PLACE = ".build/releases"
 # The project's public address, and main as a clone of it has it.
 REPOSITORY = "https://github.com/engrmnaveed/macSight16x.git"
 MAIN = "refs/remotes/origin/main"
-# The tags that do not count, a file on main. A line of it is a tag, a day and a reason; the characters left out here are
-# the ones that git allows in no tag. The scripts of versions that are out go on reading that file, so neither its place
-# nor the way a line is written may change.
+# The tags that do not count, a file on main. A line of it is a tag, a day and a reason. The scripts of versions that are
+# out go on reading that file, so neither its place nor the way a line is written may change. A tag is written there as
+# written() gives it: the plain characters that git allows in a tag as they are, and every other byte as \x and two digits.
+# No plain character is written that way, and git allows neither a \ nor one of the others left out here, so a tag has one
+# way to be written and a line has one tag to mean.
 NOT_COUNTED_PLACE = "Config/tags-that-do-not-count.txt"
-NOT_COUNTED = re.compile(r"(v[^ ~^:?*\[\\]*) +([0-9]{4}-[0-9]{2}-[0-9]{2}) +([^ ].*)")
+NOT_COUNTED = re.compile(r"(v(?:(?![~^:?*\[\\])[!-~]|\\x[89a-f][0-9a-f])*) +([0-9]{4}-[0-9]{2}-[0-9]{2}) +([^ ].*)")
 # Where GitHub lists the releases that are published, to everybody and without an account: a hundred to a page, and never
 # more than a thousand.
 RELEASES = "https://api.github.com/repos/engrmnaveed/macSight16x/releases?per_page=100&page="
 RELEASE_PAGES = 10
-MISTAKEN = "If that tag was pushed by mistake, docs/engineering/releasing.md says what to do"
+IN_THE_WAY = "The tag in the way is {}, written as " + NOT_COUNTED_PLACE + " writes it"
+MISTAKEN = IN_THE_WAY + ". If it was pushed by mistake, docs/engineering/releasing.md says what to do"
 # The tags that an unsigned build of an old version is not held to.
 ON_A_LATER_COMMIT = "those on this commit or a later one, where a release is refused"
 # The tools a release is built with: the ones CI uses, set in .github/workflows/ci.yml. Scripts/test-make-release holds
@@ -211,7 +214,8 @@ SHORT, CLONE, DOWNLOAD, BUILD = 10, 60, 15, 240
 
 
 class Failed(Exception):
-    """A step refused or failed. The message is fixed text of this script and holds nothing a tool said."""
+    """A step refused or failed. The message is fixed text of this script and holds nothing a tool said, but for a tag's
+    name in plain characters (written)."""
 
 
 def say(text, to=None):
@@ -304,8 +308,9 @@ class Tools:
         self.env = env
         self.log = log
 
-    def run(self, command, minutes=SHORT, cwd=None, env=None):
-        """The status of a command, what it wrote to standard output, and that with standard error."""
+    def run(self, command, minutes=SHORT, cwd=None, env=None, errors="replace"):
+        """The status of a command, what it wrote to standard output, and that with standard error. `errors` says what
+        becomes of bytes that are not UTF-8."""
         process = None
         started = time.monotonic()
         try:
@@ -327,7 +332,7 @@ class Tools:
             if process is not None:
                 stop(process)
             raise
-        out, err = out.decode("utf-8", errors="replace"), err.decode("utf-8", errors="replace")
+        out, err = out.decode("utf-8", errors=errors), err.decode("utf-8", errors=errors)
         self.note(command, "{}{}[exit {}, {:.0f} s]".format(out, err, process.returncode, time.monotonic() - started))
         return process.returncode, out, out + err
 
@@ -339,7 +344,7 @@ class Tools:
         return out
 
     def note(self, command, text):
-        with open(self.log, "a", encoding="utf-8") as handle:
+        with open(self.log, "a", encoding="utf-8", errors="backslashreplace") as handle:
             handle.write("\n$ {}\n{}\n".format(" ".join(command), text))
 
 
@@ -354,9 +359,9 @@ class Checkout:
         # What the commit that is checked out holds, as files_of gives it.
         self.files = None
 
-    def git(self, *arguments):
+    def git(self, *arguments, **how):
         command = [GIT, "-C", self.folder, "-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false"]
-        return self.tools.run([*command, *arguments])
+        return self.tools.run([*command, *arguments], **how)
 
     def clone(self):
         # An empty template: git would otherwise copy the hooks a Mac's own template folder holds.
@@ -367,7 +372,7 @@ class Checkout:
                          "again")
 
     def commit_of(self, reference):
-        """The commit that a full reference or a commit's own name leads to, or None."""
+        """The commit that a full reference or a digest leads to, or None."""
         status, out, _ = self.git("rev-parse", "--verify", "--quiet", reference + "^{commit}")
         found = out.strip()
         return found if status == 0 and COMMIT.fullmatch(found) else None
@@ -380,10 +385,15 @@ class Checkout:
         return status == 0
 
     def tags(self):
-        status, out, _ = self.git("for-each-ref", "--format=%(refname:strip=2)", "refs/tags/")
+        """Every tag, as written() gives it, with the digest of what it points at. A tag is asked for by that digest from
+        here on, so that no odd name goes into a command. Only a line feed ends a name: git allows in one what Python
+        takes for the end of a line."""
+        status, out, _ = self.git("for-each-ref", "--format=%(objectname) %(refname:strip=2)", "refs/tags/",
+                                  errors="surrogateescape")
         if status != 0:
             raise Failed("git could not list the tags. Try again from a new run")
-        return out.splitlines()
+        rows = [row.partition(" ") for row in out.split("\n") if row]
+        return {written(name): digest for digest, _, name in rows}
 
     def file_at(self, commit, path):
         """The text of a file as a commit has it, or None."""
@@ -419,6 +429,18 @@ class Checkout:
                 return handle.read()
         except (OSError, UnicodeDecodeError):
             return None
+
+
+def written(tag):
+    """A tag's name as the list of those that do not count writes it, and as this script prints it: every byte that is not
+    a plain character as \\x and its two digits. No two tags are written alike, although they can look alike elsewhere."""
+    return "".join(chr(byte) if 0x21 <= byte <= 0x7E else "\\x{:02x}".format(byte)
+                   for byte in tag.encode("utf-8", errors="surrogateescape"))
+
+
+def as_text(its):
+    """What written() was given, as text, with each byte that is no text replaced."""
+    return its.encode("ascii").decode("unicode_escape").encode("latin-1").decode("utf-8", errors="replace")
 
 
 def setting(spec, name):
@@ -584,28 +606,28 @@ def published_tags(tools):
 
 
 def tags_that_count(request, checkout):
-    """Every tag but the ones that main lists as not counting, and those. Each of them that is there is said, with its day
-    and its reason. None of them is built, and none is left out that has a published release: people may have that
-    version."""
+    """Every tag but the ones that main lists as not counting, and those, each with what it points at (Checkout.tags). Each
+    listed one that is there is said, with its day and its reason. None of them is built, and none is left out that has a
+    published release: people may have that version."""
     listed = tags_that_do_not_count(checkout)
     if request.tag in listed:
         raise Failed("this tag is on the list of those that do not count, {} on main, so nothing is built from it. Give "
                      "the version another number and a new tag".format(NOT_COUNTED_PLACE))
     tags = checkout.tags()
-    left_out = [tag for tag in tags if tag in listed]
-    if left_out and not published_tags(checkout.tools).isdisjoint(left_out):
-        raise Failed("a tag on the list of those that do not count has a published release. People may have that version, "
-                     "so its tag counts. Take it off the list, {} on main, and give the next version a number above "
-                     "it".format(NOT_COUNTED_PLACE))
+    left_out = {tag: its for tag, its in tags.items() if tag in listed}
+    published = published_tags(checkout.tools) if left_out else set()
+    for tag in left_out:
+        # GitHub's answer is text, which a name that is not UTF-8 cannot be: how it would write one is not known here.
+        if as_text(tag) in published:
+            raise Failed("a tag on the list of those that do not count has a published release. People may have that "
+                         "version, so its tag counts. Take it off the list, {} on main, and give the next version a number "
+                         "above it. ".format(NOT_COUNTED_PLACE) + IN_THE_WAY.format(tag))
     for tag in left_out:
         # These words are not the script's own but main's, reviewed there.
-        say("Left out, since main lists it as a tag that does not count: "
-            + in_plain_characters("{} ({}: {})".format(tag, *listed[tag])))
-    return [tag for tag in tags if tag not in listed], left_out
-
-
-def in_plain_characters(text):
-    return text.encode("ascii", "backslashreplace").decode("ascii")
+        day, reason = listed[tag]
+        say("Left out, since main lists it as a tag that does not count: {} ({}: {})".format(
+            tag, day, reason.encode("ascii", "backslashreplace").decode("ascii")))
+    return {tag: its for tag, its in tags.items() if tag not in listed}, left_out
 
 
 def build_number_at(commit, checkout):
@@ -629,14 +651,14 @@ def refuse_out_of_order(request, commit, number, tags, left_out, checkout):
     count, on this commit or on any that comes after it. Otherwise one mistake would keep everybody from building again
     what is out already."""
     but_for = set()
-    for tag in tags:
+    for tag, points_at in tags.items():
         if tag == request.tag or not tag.startswith("v"):
             continue
-        other = checkout.commit_of("refs/tags/" + tag)
+        other = checkout.commit_of(points_at)
         place = place_of(tag)
         if place is None:
             raise Failed("a tag that begins with a v names no version: it is written neither as v1.0.0 nor as v1.0.0-rc.1. "
-                         "Nobody can say what comes before what while it counts. " + MISTAKEN)
+                         "Nobody can say what comes before what while it counts. " + MISTAKEN.format(tag))
         if place > place_of(request.tag):
             if request.unsigned and other not in (None, commit) and checkout.is_ancestor(commit, other) \
                     and checkout.is_ancestor(other, MAIN):
@@ -644,26 +666,26 @@ def refuse_out_of_order(request, commit, number, tags, left_out, checkout):
                 continue
             raise Failed("a later version than this one has a tag already. Updates go by the build number, so whoever has "
                          "the later version would be offered this older one. Give this one a version above every other. "
-                         + MISTAKEN)
+                         + MISTAKEN.format(tag))
         its = build_number_at(other, checkout)
         if its is None:
             raise Failed("the build number of another version's tag could not be read. Look at where that tag points. "
-                         + MISTAKEN)
+                         + MISTAKEN.format(tag))
         if int(its) >= int(number):
             raise Failed("the build number is not above that of every other version's tag. Raise CURRENT_PROJECT_VERSION in "
-                         "project.yml and make a new tag: updates go by this number")
-    for tag in left_out:
-        other = checkout.commit_of("refs/tags/" + tag)
+                         "project.yml and make a new tag: updates go by this number. " + IN_THE_WAY.format(tag))
+    for tag, points_at in left_out.items():
+        other = checkout.commit_of(points_at)
         its = build_number_at(other, checkout)
-        say("Its build number counts all the same: {} has {}.".format(in_plain_characters(tag), its or "none that this "
-                                                                      "script can read"))
+        say("The build number of {} counts all the same: {}.".format(tag, its or "none that this script can read"))
         if its is None:
             but_for.add("those whose number cannot be read")
         elif int(its) >= int(number):
             if not (request.unsigned and checkout.is_ancestor(commit, other)):
                 raise Failed("the build number is not above that of a tag that does not count. The list frees the version of "
                              "such a tag and never its build number: whoever has an app with a higher one is never offered "
-                             "this one. Raise CURRENT_PROJECT_VERSION in project.yml above it, and make a new tag")
+                             "this one. Raise CURRENT_PROJECT_VERSION in project.yml above it, and make a new tag. "
+                             + IN_THE_WAY.format(tag))
             but_for.add(ON_A_LATER_COMMIT)
     say("The version is above every other that counts, and the build number above that of every other tag{}: yes".format(
         ", but for " + " and ".join(sorted(but_for)) if but_for else ""))
@@ -681,7 +703,7 @@ def refuse_untried_changes(request, commit, tags, checkout):
     if not tried:
         say("No candidate of this version was tagged before it.")
         return
-    last = checkout.commit_of("refs/tags/" + max(tried)[1])
+    last = checkout.commit_of(tags[max(tried)[1]])
     if not (last and checkout.is_ancestor(last, commit) and same_but_for_numbers(last, commit, checkout)):
         raise Failed("more than project.yml's two numbers, the change log and the list of tags that do not count has changed "
                      "since the version's last candidate, or that candidate is not on the way to this commit. What people "
