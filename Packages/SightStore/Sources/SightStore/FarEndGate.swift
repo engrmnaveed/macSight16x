@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightFlows
+
 /// Whether what is stored of where things connected may be read (store.md §15.8).
 ///
 /// It is closed for as long as the file may hold where a listed browser connected: from the moment a list is named, or
