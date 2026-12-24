@@ -14,7 +14,7 @@
 #                       Scripts/test-inspect-profile)
 #   8. left-out steps   the tests of --changed-since (below): Scripts/test-spikes-unchanged, that nothing but a pull
 #                       request that changes no file steps 9 and 10 read leaves those two steps out; and
-#                       Scripts/test-package-files, that a package is left out of step 16 only when no file it may read
+#                       Scripts/test-package-files, that a package is left out of step 17 only when no file it may read
 #                       changed, and that a test which reads any other file of the repository fails
 #   9. watch-only       Scripts/check-watch-only (spike S1's content filter: every file it compiles, the spike's
 #                       Package.swift, project.yml and build script, and the Config/ signing settings and entitlements
@@ -50,19 +50,22 @@
 #                       this script that names the spike outside that branch, or its build script anywhere, and the
 #                       rest (a path in a variable, a glob, a sourced script) rests on review of this script.
 #  11. data file digests swift Scripts/check-digests.swift
-#  12. design tokens    Scripts/gen-tokens --check, and Scripts/gen-icon --check: the app's icon is what the tokens give
-#  13. generate         xcodegen generate
-#  14. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
-#  15. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
-#                       no profile, as a fresh clone builds it, and that it names an icon and carries it; and the tests
-#                       of that check and of the --signed option of Scripts/build-app
-#  16. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
+#  12. app updates      swift Scripts/check-update-key.swift (the address and the key for updates, and the settings of
+#                       the update library)
+#  13. design tokens    Scripts/gen-tokens --check, and Scripts/gen-icon --check: the app's icon is what the tokens give
+#  14. generate         xcodegen generate
+#  15. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
+#  16. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
+#                       no profile, as a fresh clone builds it, and that it names an icon and carries it; the tests of
+#                       that check and of the --signed option of Scripts/build-app; and that the built app has no
+#                       address to ask for updates and no key (Scripts/check-update-key.swift --built)
+#  17. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
 #                       in the probe tool (Scripts/probe) and in spike S3's tools (Scripts/spikes/s3-capture; neither
 #                       tool is run and nothing is captured), a few packages side by side (Scripts/check-packages, and
 #                       its own tests: Scripts/test-check-packages). Each runs in a folder that holds only the files it
 #                       may read, which Scripts/package-files lists: under .build/check-packages, and on GitHub in the
 #                       runner's temporary folder, outside this checkout. They start before step 1 and run beside steps
-#                       1 to 15; what they print waits for this step, each package's lines whole and in this order. A
+#                       1 to 16; what they print waits for this step, each package's lines whole and in this order. A
 #                       package that fails has its log's lines with errors and its last lines printed, marked with its
 #                       name. SIGHT_CHECK_JOBS sets how many run at once.
 #
@@ -72,7 +75,7 @@
 #   Scripts/check                          every step; run this before a pull request
 #   Scripts/check --changed-since COMMIT   the same, but without steps 9 and 10 when nothing they read has changed since
 #                                          this checkout left COMMIT, which Scripts/spikes-unchanged decides, and in
-#                                          step 16 without each package that may read none of the changed files, which
+#                                          step 17 without each package that may read none of the changed files, which
 #                                          Scripts/package-files decides: they run unless it is certain. CI passes it on
 #                                          a pull request, and never on main; `Scripts/check --changed-since
 #                                          origin/main` is how to see here what CI does.
@@ -163,7 +166,7 @@ python3 -I Scripts/package-files "${since[@]}" "$package_files" "${package_folde
     || fail "package tests: the files each package may read could not be listed (see above), so no package is tested"
 
 # The package tests take longest, so they start now and run beside the steps below; nothing of theirs is printed until
-# their own step (16). Stopping this script stops them too. Without the list, Scripts/check-packages runs none and fails.
+# their own step (17). Stopping this script stops them too. Without the list, Scripts/check-packages runs none and fails.
 Scripts/check-packages --files "$package_files" --log-dir "$log_dir" --failures "$package_failures" \
     --scratch-dir "${RUNNER_TEMP:-$build_dir}/check-packages" "${package_folders[@]}" >"$package_output" 2>&1 &
 packages_pid=$!
@@ -286,6 +289,9 @@ fi
 step "Data file digests"
 swift Scripts/check-digests.swift || fail "data file digests: a bundled file and its digest in CompiledDigests.swift differ (see above)"
 
+step "App updates (the address, the key and the library's settings)"
+swift Scripts/check-update-key.swift || fail "app updates: the address, the key or a setting is not as it must be (see above)"
+
 step "Design tokens (Scripts/gen-tokens --check)"
 Scripts/gen-tokens --check || fail "design tokens: run 'Scripts/gen-tokens' to regenerate"
 Scripts/gen-icon --check || fail "design tokens: run 'Scripts/gen-icon' to draw the app's icon again"
@@ -340,6 +346,7 @@ if [ -n "$built_products" ]; then
         fail "unsigned build: expected one app in $built_products, found ${#built_apps[@]}"
     else
         Scripts/check-unsigned-build "${built_apps[0]}" || fail "unsigned build: the built app is signed with more than a fresh clone's build, or lacks its icon (see above)"
+        swift Scripts/check-update-key.swift --built "${built_apps[0]}" || fail "app updates: the built app is no release, and has an address or a key for updates, or a setting that is not as it must be (see above)"
     fi
 else
     echo "Skipped: there is no built app to look at."

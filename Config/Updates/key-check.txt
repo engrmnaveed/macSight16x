@@ -1,0 +1,7 @@
+16x Sight: a text to check the update key with.
+
+The maintainer signs this text once, with the key that signs the app's updates. The signature stands beside it, in
+key-check.signature. It shows that the public key in project.yml was copied without a mistake, and that the maintainer
+holds the other half.
+
+It is good for nothing else. This text is neither an app nor a list of versions.
