@@ -84,7 +84,11 @@ The last line of a list, `# To compare:`, is one SHA-256 over everything that is
 - `unsigned-files.txt`, the list, and `facts.txt`, with the tag, the commit and the versions of the tools;
 - `catalogs/`, with each `Assets.car` at the path it has in the app, for the case below that only one Mac can decide.
 
-There is no app in it, on purpose: people would take it for a release. To hold your own build to it:
+There is no app in it, on purpose: people would take it for a release.
+
+**Whether you must be signed in to GitHub to get it, we do not know yet.** GitHub's page on downloading what a run offers asks for read access to the repository, which everybody has to a public one, and does not say whether that is enough without an account. The list is also on the run's page. Whether that page is shown to somebody who is not signed in is not verified by us either. A release's own page is to carry the list too.
+
+To hold your own build to it:
 
 ```bash
 python3 -I Scripts/compare-builds .build/releases/unsigned-v1.0.0/unsigned-files.txt to-compare/unsigned-files.txt
@@ -95,6 +99,7 @@ GitHub runs the workflow as the tag's commit has it, so that file is a part of w
 **Before a version's tag is pushed,** whoever releases does this:
 
 1. Start the workflow by hand on `main`, while the version's commit is the newest there, and wait until that run has gone through. Changes that start no run by themselves can make a build fail too: one to `App/Info.plist`, to a package's pin, or to `Scripts/check-update-key.swift`, which the script runs for a tag (it comes with the updates, M6-02). This run builds the commit alone. What the script asks of a tag only (§1) is tried first by the version's candidate, if it has one.
+2. Push the tag alone. GitHub's page on what starts a workflow says that no event is created when more than three tags are created at once, so GitHub would build none of them.
 
 **The named parts.** Two builds of one commit are never equal in every file. Four parts are left out of the second SHA-256 that the list gives each file, and no other. The first three come out otherwise each time, even on one Mac, and the fourth when the two Macs have different builds of macOS:
 
