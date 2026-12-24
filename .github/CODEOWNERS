@@ -40,10 +40,15 @@
 /Packages/SightPolicy/          @engrmnaveed
 /Packages/SightIPC/             @engrmnaveed
 
-# How the app updates itself: the package that holds the update library as built code, pinned by its SHA-256, and the
-# check that holds the same pin and says which code may import what
-/Packages/SightUpdates/         @engrmnaveed
-/Scripts/check-imports.swift    @engrmnaveed
+# How the app updates itself: the package that holds the update library as built code, its manifest, which pins that
+# code by its SHA-256 and is named again so that a change to it is plainly theirs, and the check that holds the same pin
+# and says which code may import and link what
+/Packages/SightUpdates/                 @engrmnaveed
+/Packages/SightUpdates/Package.swift    @engrmnaveed
+/Scripts/check-imports.swift            @engrmnaveed
+
+# What the Xcode project is made from: which target links which package, and what each target compiles
+/project.yml                    @engrmnaveed
 
 # The agent registry and the service knowledge base
 /Resources/Registry/            @engrmnaveed
