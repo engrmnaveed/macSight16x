@@ -34,6 +34,7 @@ public final class MeterPresenter<Display: MeterDisplay> {
 
     private weak var display: Display?
     private let isDemo: Bool
+    private let readsConnections: Bool
     private let formatter: SightFormatter
     /// The label for the rows shown and the count of agents last given.
     private var label: String
@@ -53,12 +54,13 @@ public final class MeterPresenter<Display: MeterDisplay> {
         levels.map { MeterPicture($0, showing: rows) }
     }
 
-    /// Makes a presenter for a display. The label says demo mode in demo mode, and how many agents and bots run where
-    /// the readings do and the meter has their row (`GlanceStatusText`), the number as `formatter` writes it: by the
-    /// person's own settings unless told otherwise.
+    /// Makes a presenter for a display. The label says demo mode in demo mode, "vitals only" while the build has no
+    /// source of connections, and how many agents and bots run where the readings do and the meter has their row
+    /// (`GlanceStatusText`), the number as `formatter` writes it: by the person's own settings unless told otherwise.
     public init(
         display: Display,
         isDemo: Bool,
+        readsConnections: Bool = false,
         increasedContrast: Bool,
         formatter: SightFormatter = SightFormatter(
             locale: .autoupdatingCurrent,
@@ -68,8 +70,9 @@ public final class MeterPresenter<Display: MeterDisplay> {
     ) {
         self.display = display
         self.isDemo = isDemo
+        self.readsConnections = readsConnections
         self.formatter = formatter
-        label = GlanceStatusText.statusItemLabel(isDemo: isDemo)
+        label = GlanceStatusText.statusItemLabel(isDemo: isDemo, readsConnections: readsConnections)
         self.increasedContrast = increasedContrast
     }
 
@@ -104,7 +107,9 @@ public final class MeterPresenter<Display: MeterDisplay> {
     /// Makes the label again. It counts agents only while the meter has their row: a row turned off is not told of.
     private func nameAgain() {
         let running = rows.contains(.agents) ? agents : nil
-        label = GlanceStatusText.statusItemLabel(isDemo: isDemo, running: running, formatter: formatter)
+        label = GlanceStatusText.statusItemLabel(
+            isDemo: isDemo, readsConnections: readsConnections, running: running, formatter: formatter
+        )
     }
 
     /// Takes the Increase Contrast setting, and shows the meter again only if it changed and a picture is shown.

@@ -30,6 +30,10 @@ struct GlanceStatusTextTests {
     @Test func `the menu bar item is read as the product, vitals only, or demo mode`() {
         #expect(GlanceStatusText.statusItemLabel(isDemo: false) == "\(SightProduct.name), vitals only")
         #expect(GlanceStatusText.statusItemLabel(isDemo: true) == "\(SightProduct.name), demo mode")
+        // With a source of connections it is more than vitals. Demo mode says so whatever it has.
+        #expect(GlanceStatusText.statusItemLabel(isDemo: false, readsConnections: true) == SightProduct.name)
+        #expect(GlanceStatusText.statusItemLabel(isDemo: true, readsConnections: true)
+            == "\(SightProduct.name), demo mode")
     }
 
     static func label(_ running: Observed<RunningAgents>?, isDemo: Bool = false) -> String {

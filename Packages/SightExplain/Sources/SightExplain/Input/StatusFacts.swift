@@ -23,6 +23,12 @@ public struct StatusFacts: Sendable, Equatable {
         /// Network protection stopped when no one asked it to, at this time (C6). A time ahead of now, from a clock
         /// that differs, reads as now.
         case failed(since: Date)
+        /// Connections are only looked at now and then, as on every day with no system extension
+        /// (`ListedDay.isOfLooks`), with how many agents are running, or why that is not known. A look sees that an
+        /// agent runs and not that it works, so `agentsWorking` is not read here.
+        ///
+        /// It is a fact about what feeds the day and not about demo mode, whose sample day is `running`.
+        case sampled(agentsRunning: Observed<Int>)
         /// Network protection is running.
         case running
     }
@@ -32,11 +38,12 @@ public struct StatusFacts: Sendable, Equatable {
         /// How many things need the person now: at least one.
         public let count: Int
 
-        /// The actor of the hold the person sees first.
-        public let first: Subject
+        /// The actor of the hold the person sees first, or `nil` where the caller knows only that something waits: the
+        /// window then says nobody's name.
+        public let first: Subject?
 
         /// Makes the holds, or refuses a count below one.
-        public init(count: Int, first: Subject) throws(InputRefusal) {
+        public init(count: Int, first: Subject?) throws(InputRefusal) {
             guard count >= 1 else { throw .emptyCount }
             self.count = count
             self.first = first
@@ -126,7 +133,11 @@ public struct StatusFacts: Sendable, Equatable {
         gaps: [StreamGap],
         watermark: Watermark
     ) throws(InputRefusal) {
-        for count in [toReview, agentsWorking] {
+        var counts = [toReview, agentsWorking]
+        if case let .sampled(agentsRunning) = protection {
+            counts.append(agentsRunning)
+        }
+        for count in counts {
             if case let .known(number) = count, number < 0 {
                 throw .negativeCount
             }

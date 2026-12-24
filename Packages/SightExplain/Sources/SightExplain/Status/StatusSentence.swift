@@ -86,9 +86,32 @@ public enum StatusSentence {
                     StatusKey.stillLive.text()
                 )
             )
+        case let .sampled(agentsRunning):
+            sampled(facts, agentsRunning: agentsRunning, in: place, context: context)
         case .running:
             protected(facts, in: place, context: context)
         }
+    }
+
+    /// The status on a day on which connections are only looked at now and then. It has a branch of its own, so that no
+    /// fact leads from here to "All quiet." or to "Protection is off.": a look can miss a connection, and there is no
+    /// protection that could be on (the lead's ruling on a sampled day's header, M2-14).
+    ///
+    /// "Vitals are live." is the sentence, with how many agents run under it, or the offline line. What waits, what was
+    /// stopped, a pause and a review are not read, since with nothing that can hold or stop a connection there is none.
+    ///
+    /// The count has no "at least", although the day is a sample: it counts processes that are running and that the
+    /// list shows, not connections, and a look at the processes sees every one that runs then.
+    private static func sampled(
+        _ facts: StatusFacts,
+        agentsRunning: Observed<Int>,
+        in place: Place,
+        context: SentenceContext
+    ) -> Lines {
+        let detail = GlanceStatusText.detail(connectivity: facts.connectivity)
+            ?? agentsRunningLine(agentsRunning, in: place, context.formatter)
+        let sentence = busy(facts, context: context) ?? Sentence(body: GlanceStatusText.sentence)
+        return Lines(sentence: sentence, detail: detail)
     }
 
     /// The status while protection runs, in ruling L8's order.
@@ -101,7 +124,9 @@ public enum StatusSentence {
                 : StatusKey.thingsNeedYou.text(formatter.count(holds.count))
             // A4 draws no second line under the held sentence in Glance.
             guard place == .window else { return Lines(sentence: sentence, detail: offline) }
-            let held = StatusKey.isHeld.text(holds.first.actorPhrase(atStart: true, tool: nil, context: context))
+            let held = holds.first.map { first in
+                StatusKey.isHeld.text(first.actorPhrase(atStart: true, tool: nil, context: context))
+            }
             return Lines(sentence: sentence, detail: joined(held, agents))
         }
         if let stop = facts.latestStop, shows(stop, now: facts.watermark.now),
@@ -120,16 +145,22 @@ public enum StatusSentence {
             let key = Plural.key(for: count, one: StatusKey.thingToReview, other: .thingsToReview)
             return Lines(sentence: key.text(formatter.count(count)), detail: agents)
         }
-        if case let .known(busy?) = facts.busy, busy.shareOfCPUInUse > mostOfTheCPU {
-            let actor = busy.actor.actorPhrase(atStart: false, tool: nil, context: context)
-            let sentence = Sentence(lead: StatusKey.busyLead.text(), body: StatusKey.usingMostOfTheCPU.text(actor))
-            return Lines(sentence: sentence, detail: agents)
+        if let busy = busy(facts, context: context) {
+            return Lines(sentence: busy, detail: agents)
         }
         guard knowsItIsQuiet(facts) else {
             return Lines(sentence: StatusKey.cannotTellIfQuiet.text(), detail: agents)
         }
         let quiet = place == .window ? nothingNew(facts, formatter) : nil
         return Lines(sentence: StatusKey.allQuiet.text(), detail: joined(agents, quiet))
+    }
+
+    /// "Busy: Claude Code is using most of the CPU.", or `nil` unless one actor is known to use more than half of the
+    /// CPU in use (`mostOfTheCPU`). Nothing tells of it before M2-15.
+    private static func busy(_ facts: StatusFacts, context: SentenceContext) -> Sentence? {
+        guard case let .known(busy?) = facts.busy, busy.shareOfCPUInUse > mostOfTheCPU else { return nil }
+        let actor = busy.actor.actorPhrase(atStart: false, tool: nil, context: context)
+        return Sentence(lead: StatusKey.busyLead.text(), body: StatusKey.usingMostOfTheCPU.text(actor))
     }
 
     /// Whether "All quiet." is known: no fact it rests on is unknown, no stream's gap is current (one that ends at
@@ -157,6 +188,21 @@ public enum StatusSentence {
         case .window: Plural.key(for: count, one: StatusKey.agentIsWorking, other: .agentsAreWorking)
         }
         return key.text(formatter.count(count))
+    }
+
+    /// "2 agents running." in Glance, "2 agents are running." in the window as in the Agents list, or `nil` for a count
+    /// that is not known or zero.
+    private static func agentsRunningLine(
+        _ count: Observed<Int>,
+        in place: Place,
+        _ formatter: SightFormatter
+    ) -> String? {
+        guard case let .known(count) = count, count > 0 else { return nil }
+        let number = formatter.count(count)
+        return switch place {
+        case .glance: Plural.key(for: count, one: StatusKey.agentRunning, other: .agentsRunning).text(number)
+        case .window: Plural.key(for: count, one: AgentStatusKey.agentIsRunning, other: .agentsAreRunning).text(number)
+        }
     }
 
     /// Whether a stop is still the status: for `stoppedShowsFor` after it, and never before it.

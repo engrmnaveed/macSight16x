@@ -21,6 +21,11 @@ enum StatusKey: WordsKey {
     case agentsAreWorking
     /// "1 agent is working." (F3, Agents, Very little).
     case agentIsWorking
+    /// "2 agents running." Proposal: in place of "2 agents working." where connections are only looked at now and then.
+    /// The window's "2 agents are running." is `AgentStatusKey`'s.
+    case agentsRunning
+    /// "1 agent running." Proposal, as above.
+    case agentRunning
     /// "Nothing new since 09:40." (B1).
     case nothingNewSince
     /// "Busy:", the lead of the busy sentence (§4, Busy).
@@ -83,6 +88,16 @@ enum StatusKey: WordsKey {
             LocalizedStringResource(
                 "\(first) agent is working.",
                 comment: "The window's second line: one agent is working. The argument is 1."
+            )
+        case .agentsRunning:
+            LocalizedStringResource(
+                "\(first) agents running.",
+                comment: "Glance's short second line: agents run, and Sight can't see if they work. Argument: a count."
+            )
+        case .agentRunning:
+            LocalizedStringResource(
+                "\(first) agent running.",
+                comment: "Glance's short second line: one agent runs, and Sight can't see if it works. Argument: 1."
             )
         case .nothingNewSince:
             LocalizedStringResource(
