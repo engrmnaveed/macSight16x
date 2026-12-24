@@ -138,6 +138,10 @@ public struct ThisMacRow: Sendable, Equatable {
     /// Who connected.
     public let users: DestinationUsers
 
+    /// "Claude Code, Mail, and 3 more connected to a program on this Mac.": the row for a person who hears it. Its
+    /// names stand where every other row has addresses, and only a sentence says that they are not.
+    public let sentence: Sentence
+
     /// "Now", while a connection is open, else when one was last seen.
     public let lastSeen: String
 
@@ -146,6 +150,7 @@ public struct ThisMacRow: Sendable, Equatable {
         guard let users = programs.thisMacOnly, let all = LedgerUser(ofPlaces: users.named) else { return nil }
         title = Sentence(body: ExposureKey.thisMacOnlyRow.text())
         self.users = DestinationUsers(users, context: context)
+        sentence = Sentence(body: LedgerKey.usersOfThisMac.text(DestinationUsers.line(users, context)))
         lastSeen = all.lastSeenText(of: day, context.formatter)
     }
 }

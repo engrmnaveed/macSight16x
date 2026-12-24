@@ -191,10 +191,12 @@ struct NetworkProgramsTests {
         #expect(try NetworkDay.programs(later.page).rows.map(\.lastSeen) == ["10:01"] && later.worded == 1)
     }
 
-    /// A row keeps its number, by which the view knows that it is open, whether the list is folded or not.
+    /// A row keeps its number, by which the view knows that it is open, whether the list is folded or not. This Mac's
+    /// row shows both times and is no app: twelve and three more are the fifteen that "Show all" says and shows.
     @Test func `the list folds, opens, and gives each program one number`() async throws {
         let programs = try (0 ..< 15).map { try Self.connection(by: Self.subject("program-\($0)")) }
-        let given = LedgerInputs(book: NetworkDay.book(), mark: 1, inputs: programs, coverage: .sampled)
+        let local = try Self.connection(by: Self.subject("program-15"), to: Self.port(5000))
+        let given = LedgerInputs(book: NetworkDay.book(), mark: 1, inputs: programs + [local], coverage: .sampled)
         let keeper = NetworkDay.keeper { given.read(through: $1) }
         let folded = try await LedgerKeeperTests.read(keeper).page
         let open = try #require(await keeper.page(isOpen: true)).page
@@ -203,6 +205,9 @@ struct NetworkProgramsTests {
         let (few, all) = try (NetworkDay.programs(folded).rows, NetworkDay.programs(open).rows)
         #expect(few.count == 12 && all.count == 15 && Array(all.prefix(12)) == few)
         #expect(Set(all.map(\.id)).count == 15)
+        for page in [folded, open] {
+            #expect(try Self.cells(NetworkDay.programs(page).thisMac) == "This Mac only | program-15 | 10:01")
+        }
     }
 
     @Test func `nothing of the programs is kept when the day begins again`() async throws {

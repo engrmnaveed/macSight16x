@@ -41,10 +41,14 @@ struct NetworkProgramSpokenTests {
             + row.lines.map(NetworkSpoken.place).joined(separator: ", ") + ", Last seen Now")
     }
 
-    @Test func `this Mac's row reads who used it`() throws {
+    /// Its names stand in the column of addresses, so it is read in sentences and that column's title is not.
+    @Test func `this Mac's row reads as a sentence, and its programs never as an address`() throws {
         let row = try #require(NetworkSamples.programs.thisMac)
         #expect(NetworkSpoken.thisMac(row) == SpokenElement(
-            label: "This Mac only, Used by Claude Code, Last seen 9:58\u{202F}AM"
+            label: "This Mac only. Claude Code connected to a program on this Mac. Last seen 9:58\u{202F}AM."
+        ))
+        #expect(try NetworkSpoken.thisMac(#require(NetworkProgramReferenceTests.kinds.thisMac)) == SpokenElement(
+            label: "This Mac only. Claude Code, Mail, and 3 more connected to a program on this Mac. Last seen Now."
         ))
     }
 

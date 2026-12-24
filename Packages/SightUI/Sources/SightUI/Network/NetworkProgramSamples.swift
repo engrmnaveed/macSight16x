@@ -94,7 +94,8 @@ import Foundation
                 ),
             ],
             thisMac: NetworkThisMacRow(
-                title: "This Mac only", users: named("Claude Code"), lastSeen: "9:58\u{202F}AM"
+                title: "This Mac only", users: named("Claude Code"),
+                spoken: "Claude Code connected to a program on this Mac.", lastSeen: "9:58\u{202F}AM"
             )
         )
 

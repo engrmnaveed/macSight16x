@@ -34,6 +34,7 @@ struct LedgerWordsSourceTests {
             "namesAndMore": ["Claude Code", "Cursor", "3"], "sent": ["120 KB"], "sentAtLeast": ["120 KB"],
             "newToday": ["09:26"], "port": ["443"],
             "connectionsAtLeast": ["31"], "connectionAtLeast": ["1"],
+            "usersOfThisMac": ["Claude Code, Mail, and 3 more"],
             // LedgerSummaryKey
             "talkedToday": ["41 services"], "talkedSoFar": ["1 service"], "sawToday": ["26 services"],
             "addressesStopped": ["2"], "addressStopped": ["1"], "gapNotRunning": ["03:25", "07:41"],
