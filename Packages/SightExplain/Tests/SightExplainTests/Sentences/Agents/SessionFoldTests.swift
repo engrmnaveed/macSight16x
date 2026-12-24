@@ -58,34 +58,69 @@ struct SessionFoldTests {
 
     /// Where no source counts data nothing else tells a busy place from a quiet one, in the list or in the fold.
     @Test func `of places with no amount the one with the most connections comes first`() throws {
-        func seen(_ address: UInt8, _ times: Int) throws -> [Record] {
-            try (0 ..< times).map { try Sessions.sampled(LedgerWords.address(address, .notCovered), from: Double($0)) }
-        }
-        let few = try (1 ... 9).flatMap { try seen(UInt8($0), 1) }
-        let many = try seen(20, 3) + seen(21, 5)
+        let few = try (1 ... 9).flatMap { try Self.seen(LedgerWords.address(UInt8($0), .notCovered), 1) }
+        let many = try Self.seen(LedgerWords.address(20, .notCovered), 3)
+            + Self.seen(LedgerWords.address(21, .notCovered), 5)
         let fold = try Self.fold(few + many)
         #expect(Self.titles(fold.all).prefix(3) == ["203.0.113.21", "203.0.113.20", "203.0.113.1"])
         #expect(fold.shown.count == 8 && fold.line?.text == "3 more.")
         #expect(Self.titles(fold.shown).prefix(2) == ["203.0.113.21", "203.0.113.20"])
     }
 
+    /// So many connections to a place, each seen at looks alone.
+    static func seen(_ place: Destination, _ times: Int) throws -> [Record] {
+        try (0 ..< times).map { try Sessions.sampled(place, from: Double($0)) }
+    }
+
     /// The addresses are what such a day is of. A port of this Mac is there, as many connections as it had, and no
     /// address stands behind it.
     @Test func `on a day with no names the addresses come first, then what is not kept, and this Mac last`() throws {
-        func seen(_ place: Destination, _ times: Int) throws -> [Record] {
-            try (0 ..< times).map { try Sessions.sampled(place, from: Double($0)) }
-        }
-        let mac = try seen(Places.thisMac(5432), 9)
-        let records = try mac + seen(LedgerWords.address(1, .notCovered), 1) + seen(.notKept, 5)
-            + seen(LedgerWords.address(2, .notCovered), 3)
+        let mac = try Self.seen(Places.thisMac(5432), 9)
+        let records = try mac + Self.seen(LedgerWords.address(1, .notCovered), 1) + Self.seen(.notKept, 5)
+            + Self.seen(LedgerWords.address(2, .notCovered), 3)
         let addresses = ["203.0.113.2", "203.0.113.1"]
         #expect(try Self.titles(Self.fold(records, knowing: .looks).all) == addresses + ["Not kept", "This Mac"])
         #expect(try Self.titles(Self.fold(records).all) == ["This Mac", "Not kept"] + addresses)
-        // In sight by how many connections it had, and still last there.
-        let many = try (10 ..< 20).map { try Sessions.sampled(LedgerWords.address($0, .notCovered), from: 0) }
-        let fold = try Self.fold(mac + many, knowing: .looks)
-        #expect(fold.shown.count == 8 && Self.titles(fold.shown).last == "This Mac")
-        #expect(fold.line?.text == "3 more.")
+    }
+
+    /// The sentence counts the addresses and leaves this Mac out, so the rows in sight and the line under them have to
+    /// come to the same number: this Mac is never among those out of sight, and takes one row however many its ports.
+    @Test func `on a day of addresses alone those out of sight are addresses, whatever this Mac's ports had`() throws {
+        let addresses = try (10 ..< 20).flatMap { try Self.seen(LedgerWords.address($0, .notCovered), 2) }
+        for times in [1, 5] {
+            let ports = try (1 ... 12).flatMap { try Self.seen(Places.thisMac(8000 + $0), times) }
+            let fold = try Self.fold(ports + addresses, knowing: .looks)
+            #expect(Self.titles(fold.shown) == (10 ..< 17).map { "203.0.113.\($0)" } + ["This Mac"], "\(times)")
+            #expect(fold.line?.text == "3 more.", "\(times)")
+        }
+        // Where names can be known a port is a place like any other.
+        let fold = try Self.fold(Self.seen(Places.thisMac(8000), 1) + addresses)
+        #expect(!Self.titles(fold.shown).contains("This Mac") && fold.line?.text == "3 more.")
+    }
+
+    /// A port is not said at 1×, so on such a day two of them would be two rows with the same words. One that the
+    /// knowledge base has a name for says something else.
+    @Test func `on a day of addresses alone this Mac's ports are one row, and one more for each name`() throws {
+        let postgres = try Destination(
+            naming: .thisMac(name: ServiceName(validated: ObservedString("Postgres")), port: .known(5432)),
+            claim: nil,
+            category: nil,
+            ownerKnown: false
+        )
+        let ports = try (1 ... 12).flatMap { try Self.seen(Places.thisMac(8000 + $0), 3) } + Self.seen(postgres, 1)
+        let address = try Self.seen(LedgerWords.address(1, .notCovered), 1)
+        let fold = try Self.fold(ports + address, knowing: .looks)
+        let words = fold.all.map { SessionPlaceRow($0, context: Sessions.context).detail?.sentence.text }
+        #expect(Self.titles(fold.all) == ["203.0.113.1", "This Mac", "This Mac"])
+        #expect(words == [nil, "this Mac only", "Postgres"] && fold.folded.isEmpty && fold.line == nil)
+        // With an amount or a status beside it, each port is a row that says its own.
+        for knowledge in [
+            DayKnowledge(names: false, amounts: true, decisions: false),
+            DayKnowledge(names: false, amounts: false, decisions: true),
+            DayKnowledge(names: true, amounts: false, decisions: false),
+        ] {
+            #expect(try Self.fold(ports + address, knowing: knowledge).all.count == 14, "\(knowledge)")
+        }
     }
 
     /// Inside a session a connection given as a browser's is read as any other whose place is not kept

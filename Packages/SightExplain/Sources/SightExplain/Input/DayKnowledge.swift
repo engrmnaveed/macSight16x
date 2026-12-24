@@ -24,6 +24,11 @@ public struct DayKnowledge: Sendable, Hashable {
     /// Whether a source decides on connections, so that each has a status.
     public let decisions: Bool
 
+    /// Whether all it can know of a connection is the address it went to, so that a row has nothing beside it.
+    var isOfAddressesAlone: Bool {
+        !names && !amounts && !decisions
+    }
+
     /// Makes what a day can know.
     public init(names: Bool, amounts: Bool, decisions: Bool) {
         self.names = names
