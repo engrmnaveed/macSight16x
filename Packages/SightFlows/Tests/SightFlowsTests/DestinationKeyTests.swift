@@ -118,12 +118,13 @@ struct DestinationKeyTests {
         ),
     ]
 
-    @Test(arguments: cases)
-    func `the far end's key follows its address class and the direction`(_ item: Case) throws {
+    @Test(arguments: cases, [true, false])
+    func `the far end's key follows its address class and the direction`(_ item: Case, isInferred: Bool) throws {
         let key = DestinationKey.farEnd(
             remote: .known(item.remote),
             local: .known(item.local),
-            direction: .known(item.direction)
+            direction: .known(item.direction),
+            directionIsInferred: isInferred
         )
         #expect(key.value?.bytes == item.bytes)
         let thisMac = item.remote.address.addressClass.isThisMac(asFarEndOf: item.direction)
@@ -131,12 +132,62 @@ struct DestinationKeyTests {
         #expect(try DestinationKey(bytes: item.bytes) == key.value)
     }
 
+    /// The two ports of a loopback connection read as outbound, and the port it is known by: where the direction was
+    /// inferred, and where the provider was told it.
+    struct Ports: Sendable {
+        let near: UInt16
+        let far: UInt16
+        let inferred: UInt16
+        let told: UInt16
+    }
+
+    static let ports: [Ports] = [
+        // A program's own request to a server on this Mac, and the server's side of it, read as its own request.
+        Ports(near: 53000, far: 5432, inferred: 5432, told: 5432),
+        Ports(near: 5432, far: 53000, inferred: 5432, told: 53000),
+        // The first and the last that macOS gives out by itself, and the last that it does not.
+        Ports(near: 5432, far: 49152, inferred: 5432, told: 49152),
+        Ports(near: 5432, far: 65535, inferred: 5432, told: 65535),
+        Ports(near: 5432, far: 49151, inferred: 49151, told: 49151),
+        Ports(near: 49151, far: 53000, inferred: 49151, told: 53000),
+        // Two ports that macOS gave out: nothing says which of them is the server's.
+        Ports(near: 49152, far: 53000, inferred: 53000, told: 53000),
+        // Two that were asked for.
+        Ports(near: 5432, far: 8080, inferred: 8080, told: 8080),
+        // No port at all is no server's.
+        Ports(near: 0, far: 53000, inferred: 53000, told: 53000),
+    ]
+
+    /// A server's side of a loopback connection can be read as outbound. Its far port is then one that macOS picked for
+    /// that one connection, and each of them would be a place of its own.
+    @Test(arguments: ports, [InternetAddress.ipv4(127, 0, 0, 1), .ipv6(high: 0, low: 1), mappedLoopback])
+    func `a server's side read as outbound goes by the server's port`(_ ports: Ports, address: InternetAddress) throws {
+        for (sighted, port) in [(true, ports.inferred), (false, ports.inferred), (nil, ports.told)] {
+            let facts = try Fixture.facts(
+                remote: .known(Fixture.endpoint(address, ports.far)),
+                local: .known(Fixture.endpoint(address, ports.near)),
+                sighted: sighted
+            )
+            #expect(facts.destination == .known(.thisMac(port: port)))
+        }
+    }
+
+    @Test func `the near port says nothing where it is not known, or where the far end is another Mac`() throws {
+        let passing = Fixture.endpoint(.ipv4(127, 0, 0, 1), 53000)
+        #expect(try Fixture.facts(remote: .known(passing), local: .unknown(.notReported)).destination
+            == .known(.thisMac(port: 53000)))
+        let elsewhere = Fixture.endpoint(Fixture.documentation4, 53000)
+        #expect(try Fixture.facts(remote: .known(elsewhere), local: .known(Fixture.endpoint(.ipv4(192, 0, 2, 10), 22)))
+            .destination == .known(.address(Fixture.documentation4)))
+    }
+
     @Test func `with the direction not known, the address is the key, loopback included`() {
         for address in [InternetAddress.ipv4(127, 0, 0, 1), .ipv4(0, 0, 0, 0), Fixture.documentation4] {
             let key = DestinationKey.farEnd(
                 remote: .known(Fixture.endpoint(address, 8080)),
                 local: .known(Fixture.local),
-                direction: .unknown(.notReported)
+                direction: .unknown(.notReported),
+                directionIsInferred: true
             )
             #expect(key == .known(.address(address)))
         }
@@ -147,14 +198,16 @@ struct DestinationKeyTests {
             let key = DestinationKey.farEnd(
                 remote: .unknown(reason),
                 local: .known(Fixture.local),
-                direction: .known(.outbound)
+                direction: .known(.outbound),
+                directionIsInferred: true
             )
             #expect(key == .unknown(reason))
         }
         let notKept = DestinationKey.farEnd(
             remote: .unknown(.notKept),
             local: .known(Fixture.local),
-            direction: .known(.outbound)
+            direction: .known(.outbound),
+            directionIsInferred: true
         )
         #expect(notKept == .known(.notKept))
         #expect(DestinationKey.notKept.bytes == [0x04])
@@ -164,7 +217,8 @@ struct DestinationKeyTests {
         let key = DestinationKey.farEnd(
             remote: .known(Fixture.endpoint(.ipv4(127, 0, 0, 1), 53000)),
             local: .unknown(.notReported),
-            direction: .known(.inbound)
+            direction: .known(.inbound),
+            directionIsInferred: true
         )
         #expect(key == .unknown(.notReported))
     }

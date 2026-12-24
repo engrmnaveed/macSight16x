@@ -80,16 +80,21 @@ public struct DestinationKey: Sendable, Hashable {
     /// - any other far end, and any far end whose direction is not known, is its address.
     ///
     /// What follows from it: the key holds a port and no transport or family, so TCP and UDP on one port share a key,
-    /// and so do the two loopback families (127.0.0.1 and ::1). And it is only as right as the direction: where the
-    /// sampling provider's direction rule (`DirectionRule`, architecture §16.9) reads a server's side of a loopback
-    /// connection as outbound, that side is keyed by the client's port, which the system picked for that one
-    /// connection. It does so in the three cases the rule documents: a connection accepted through another process's
-    /// listener (a descriptor passed on, a socket the system's launcher handed over), one whose listener closed before
-    /// the look that first saw it, and a UDP "server", which has no listener.
+    /// and so do the two loopback families (127.0.0.1 and ::1).
+    ///
+    /// And it is only as right as the direction. The sampling provider infers it, and its rule (`DirectionRule`,
+    /// architecture §16.9) reads a server's side of a loopback connection as outbound in three cases: a connection
+    /// accepted through another process's listener (a descriptor passed on, a socket the system's launcher handed
+    /// over), one whose listener closed before the look that first saw it, and a UDP "server", which has no listener.
+    /// The far end's port is then the client's, which macOS picked for that one connection, and each would be a place
+    /// of its own. So where the direction is inferred, a far port that macOS gives out by itself (`firstPassingPort`)
+    /// is not the key's when this Mac's own port is none: the port that both sides know the server by is. Where both
+    /// are such ports, or a person has macOS begin with lower ones, a server's side still goes by the client's port.
     public static func farEnd(
         remote: FlowFact<Endpoint>,
         local: FlowFact<Endpoint>,
-        direction: FlowFact<Direction>
+        direction: FlowFact<Direction>,
+        directionIsInferred: Bool
     ) -> FlowFact<DestinationKey> {
         let far: Endpoint
         switch remote {
@@ -101,10 +106,19 @@ public struct DestinationKey: Sendable, Hashable {
             return .known(.address(far.address))
         }
         switch way {
-        case .outbound: return .known(.thisMac(port: far.port))
-        case .inbound: return local.map { .thisMac(port: $0.port) }
+        case .outbound:
+            guard directionIsInferred, far.port >= firstPassingPort, case let .known(near) = local,
+                  (1 ..< firstPassingPort).contains(near.port)
+            else { return .known(.thisMac(port: far.port)) }
+            return .known(.thisMac(port: near.port))
+        case .inbound:
+            return local.map { .thisMac(port: $0.port) }
         }
     }
+
+    /// The first of the ports that macOS gives a connection for which the program asked for none, as macOS sets it
+    /// (`net.inet.ip.portrange.first`, read on macOS 27.2).
+    static let firstPassingPort: UInt16 = 49152
 }
 
 extension DestinationKey: RedactedPrinting {

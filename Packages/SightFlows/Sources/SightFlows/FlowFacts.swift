@@ -151,9 +151,12 @@ public struct FlowFacts: Sendable, Hashable {
             && firstSeen == other.firstSeen && firstSeenIsStart == other.firstSeenIsStart
     }
 
-    /// The destination's key, from the far end and the direction (`DestinationKey.farEnd`).
+    /// The destination's key, from the far end and the direction (`DestinationKey.farEnd`), which a provider that only
+    /// looks can but infer.
     public var destination: FlowFact<DestinationKey> {
-        DestinationKey.farEnd(remote: remote, local: local, direction: direction)
+        DestinationKey.farEnd(
+            remote: remote, local: local, direction: direction, directionIsInferred: sighted != nil
+        )
     }
 
     /// Whether the far end was not kept.
