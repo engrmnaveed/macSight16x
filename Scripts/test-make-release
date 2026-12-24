@@ -18,8 +18,10 @@ refusal, by its step and its sentence; that the caller's git settings, rules and
 are never printed; and that a refusal, an interrupt or a kill at any call leaves no folder with a finished name. Then the
 script is broken in one place at a time, and a case must notice each.
 
-One case runs on this repository's own files, as they are on the disk, so that a file here that the script cannot read is
-found by it. Only what fetches and what builds is a stand-in there too.
+A few cases run on this repository's own files, as they are on the disk, so that a file here that the script cannot read is
+found by them. Only what fetches and what builds is a stand-in there, and the app that it "builds" has what
+Scripts/check-release-app asks for: these cases run that check itself. In all others it is a stand-in as well, since it has
+a test of its own (Scripts/test-check-release-app, from which the made-up archives and programs come).
 
 What it cannot show is that the real tools answer as the stand-ins do. GitHub's own run of the script shows that.
 
@@ -34,6 +36,7 @@ import hashlib
 import json
 import os
 import re
+import runpy
 import shutil
 import signal
 import stat
@@ -51,12 +54,21 @@ SPARKLE = "https://example.com/made-up/Sparkle.zip"
 TOOLS = ("git", "curl", "unzip", "xcodebuild", "swift", "sw_vers")
 
 
+# The made-up archives and programs are made by the test of the app's own check, which has to read them.
+OF_AN_APP = runpy.run_path(os.path.join(HERE, "test-check-release-app"))
+
+
 def packed(files):
-    """A made-up archive: the stand-in for unzip writes the files it names. A text that begins with an arrow is a link."""
-    return json.dumps(files, sort_keys=True).encode()
+    """An archive. As everywhere here, a text that begins with an arrow is a link, and a name without a dot is a program's,
+    but for a name in capitals."""
+    def what(name, text):
+        if text.startswith("-> "):
+            return OF_AN_APP["Link"](text[3:])
+        return text if "." in name or name.isupper() else OF_AN_APP["Program"](text.encode())
+
+    return OF_AN_APP["zipped"]({path: what(os.path.basename(path), text) for path, text in files.items()})
 
 
-ZIP = packed({"xcodegen/bin/xcodegen": "THE STAND-IN"})
 # What every stand-in says on standard error: the script must never repeat it.
 TOOLS_WORDS = "words of a tool, in /Users/nobody"
 UPDATES = "https://updates.example.com/1/list.xml"
@@ -92,7 +104,7 @@ UPDATE_CHECK = ('// made up\nlet dumped = try output(of: ["xcodegen", "dump"])\n
 CHANGES = "# Changes\n\n## 1.0.0\n\nThe first version.\n\n## 0.9.0\n\nTried by a few.\n"
 
 STAND_IN = "#!" + sys.executable + """ -I
-import json, os, re, shutil, signal, subprocess, sys, time
+import json, os, plistlib, re, shutil, signal, subprocess, sys, time
 # Every tool is given TMPDIR, and each case has a folder of its own there.
 FOLDER = os.environ["TMPDIR"]
 OWN = os.path.join(FOLDER, "stand-ins")
@@ -133,12 +145,33 @@ def write_all(folder, files):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             os.symlink(text[3:], path)
             continue
-        if text == "THE STAND-IN":
-            with open(os.path.abspath(sys.argv[0])) as handle:
-                text = handle.read()
-        write(path, text)
-        # The made-up programs have names without a dot.
-        os.chmod(path, 0o644 if "." in os.path.basename(path) else 0o755)
+        write(path, bytes.fromhex(text[4:]) if text.startswith("hex ") else text)
+        # The made-up programs have names without a dot. Two texts have that too, and are named in capitals.
+        os.chmod(path, 0o644 if "." in path.split("/")[-1] or path.split("/")[-1].isupper() else 0o755)
+
+def filled(text):
+    "As Xcode fills in a value: from the inside out, a name that has no value with nothing."
+    while True:
+        found = re.search(r"\\$\\(([A-Za-z_][A-Za-z0-9_]*)\\)", text)
+        if not found:
+            return text
+        text = text[:found.start()] + settings.get(found.group(1), "") + text[found.end():]
+
+def info_of(project):
+    "The Info.plist that Xcode makes of the project's own files, but for what it says of itself."
+    with open("App/Info.plist", "rb") as handle:
+        info = plistlib.loads(handle.read(), fmt=plistlib.FMT_XML)
+    info = {{key: filled(value) if isinstance(value, str) else value for key, value in info.items()}}
+    ours = re.split(r"\\n  (?=\\w)", project.partition("\\ntargets:\\n")[2].partition("  Sight:\\n")[2])[0]
+    for key, value in re.findall(r'(?m)^ +INFOPLIST_KEY_(\\w+): "?([^"\\n]*?)"?$', ours):
+        info[key] = {{"true": True, "false": False}}.get(value, filled(value))
+    named = {{"CFBundleName": "SIGHT_PRODUCT_NAME", "CFBundleExecutable": "SIGHT_PRODUCT_NAME",
+             "CFBundleIdentifier": "SIGHT_BUNDLE_ID_PREFIX", "CFBundleShortVersionString": "MARKETING_VERSION",
+             "CFBundleVersion": "CURRENT_PROJECT_VERSION", "LSMinimumSystemVersion": "MACOSX_DEPLOYMENT_TARGET",
+             "CFBundleIconFile": "ASSETCATALOG_COMPILER_APPICON_NAME",
+             "CFBundleIconName": "ASSETCATALOG_COMPILER_APPICON_NAME"}}
+    return plistlib.dumps({{**info, **{{key: settings[name] for key, name in named.items()}}, "DTXcode": "2730",
+                           "CFBundlePackageType": "APPL"}}).decode()
 
 if name == "git":
     env = os.environ
@@ -160,14 +193,17 @@ if name == "swift":
     if not starts or not all(shutil.which(program) for program in starts):
         print("a program that the check starts is not on its PATH, or it names none")
         sys.exit(1)
-    if "--release" in args and os.path.lexists(option("--release") + "/Contents/Frameworks/Sparkle.framework/XPCServices"):
-        print("this is not the app that goes out: it still has the services")
-        sys.exit(1)
+looked_at = option("--release") if "--release" in args else args[0] if name == "check-release-app" else None
+if looked_at and os.path.lexists(looked_at + "/Contents/Frameworks/Sparkle.framework/XPCServices"):
+    print("this is not the app that goes out: it still has the services")
+    sys.exit(1)
+if name == "check-release-app" and not all(os.path.isfile(arg) for arg in args if arg.endswith(".zip")):
+    print("an archive that is named is not there")
+    sys.exit(1)
 if name == "curl":
     write(option("--output"), bytes.fromhex(plan["downloads"][args[-1]]))
 if name == "unzip":
-    with open(args[1]) as handle:
-        write_all(option("-d"), json.load(handle))
+    os.execv("/usr/bin/unzip", ["unzip", *args])
 if name == "xcodegen":
     write("Sight.xcodeproj/project.pbxproj", "made up")
     change(plan["generating"])
@@ -198,20 +234,23 @@ elif name == "xcodebuild":
     write_all(os.path.join(packages, "artifacts"), plan["artifacts"])
     products = os.path.join(option("-archivePath"), "Products", "Applications")
     os.makedirs(products)
-    # As Xcode does: the two values reach the app only when the switch is passed, and the settings in a file that this
-    # variable names win over all others.
-    settings = {{"SIGHT_UPDATE_FEED_YES": plan["address"], "SIGHT_UPDATE_KEY_YES": plan["key"]}}
-    settings.update(arg.split("=", 1) for arg in args if arg.startswith("SIGHT_UPDATES="))
+    # As Xcode does: what the command line passes goes before what project.yml sets, and the settings in a file that this
+    # variable names win over all others. The case can put other values in the places for the updates.
+    with open("project.yml", encoding="utf-8") as handle:
+        project = handle.read()
+    settings = dict(re.findall(r'(?m)^ +([A-Z][A-Z0-9_]*): "?([^"\\n]*?)"?(?: +#.*)?$', project))
+    settings.update({{"SIGHT_UPDATE_FEED_YES": plan["address"], "SIGHT_UPDATE_KEY_YES": plan["key"]}})
+    settings.update(arg.split("=", 1) for arg in args if "=" in arg)
     if os.environ.get("XCODE_XCCONFIG_FILE"):
         with open(os.environ["XCODE_XCCONFIG_FILE"]) as handle:
             settings.update(line.strip().split(" = ") for line in handle)
-    on = settings.get("SIGHT_UPDATES") == "YES"
-    write_all(products, {{path: text.replace("THE ADDRESS", settings["SIGHT_UPDATE_FEED_YES"] if on else "").replace(
-        "THE KEY", settings["SIGHT_UPDATE_KEY_YES"] if on else "") for path, text in plan["products"].items()}})
+    write_all(products, {{path: info_of(project) if text == "OF THE PROJECT" else filled(text)
+                         for path, text in plan["products"].items()}})
     for command in plan["building_runs"]:
         subprocess.run(command, check=True)
     change(plan["building"])
-"""
+""".format(git=GIT, address=ADDRESS, outside=OUTSIDE, words=TOOLS_WORDS)
+ZIP = packed({"xcodegen/bin/xcodegen": STAND_IN})
 
 
 def git(folder, *arguments):
@@ -333,6 +372,8 @@ class Sandbox:
         write(os.path.join(self.origin, "Scripts/make-release"), script, True)
         for name in ("check-app-packages", "compare-builds"):
             write(os.path.join(self.origin, "Scripts", name), read(os.path.join(HERE, name)), True)
+        # The check of the app has a test of its own. The cases on this repository's own files run the real one.
+        write(os.path.join(self.origin, "Scripts/check-release-app"), STAND_IN, True)
         git(self.origin, "init", "--quiet", "--initial-branch=main")
         self.commits = {"earlier": self.commit(self.origin)}
         # The candidate is the version with a lower build number and other words in the change log.
@@ -353,7 +394,8 @@ class Sandbox:
 
     def make_real(self, script):
         """This repository's own files, with what a release needs and is not there yet, or stands for what fetches: the
-        digests of made-up archives, a higher version, a text for it, and the two values for the updates."""
+        digests of made-up archives, a higher version, a text for it, and the two values for the updates. The app that the
+        stand-in for Xcode builds has what the real one would have, as far as Scripts/check-release-app looks."""
         for path in filter(None, git(TOP, "ls-files", "-z").split("\0")):
             there, copy = os.path.join(TOP, path), os.path.join(self.origin, path)
             if os.path.lexists(there):
@@ -361,8 +403,18 @@ class Sandbox:
                 shutil.copy2(there, copy, follow_symlinks=False)
         write(os.path.join(self.origin, "Scripts/make-release"), script, True)
         downloads, artifacts = {XCODEGEN: ZIP.hex()}, {}
-        product = re.search(r'(?m)^    SIGHT_PRODUCT_NAME: "(.+)"$', read(os.path.join(TOP, "project.yml"))).group(1)
-        products = {product + path[len("Made Up"):]: text for path, text in APP.items()}
+        product, macos, icon = (
+            re.search(r'(?m)^ +{}: "?([^"\n]+)"?$'.format(name), read(os.path.join(TOP, "project.yml"))).group(1)
+            for name in ("SIGHT_PRODUCT_NAME", "MACOSX_DEPLOYMENT_TARGET", "ASSETCATALOG_COMPILER_APPICON_NAME"))
+        major, minor = map(int, macos.split("."))
+        inside, notice = product + ".app/Contents/", read(os.path.join(TOP, "NOTICE"))
+        products = {
+            inside + "Info.plist": "OF THE PROJECT",
+            inside + "MacOS/" + product: "hex " + OF_AN_APP["program"](oldest=major << 16 | minor << 8).hex(),
+            inside + "Resources/LICENSE": read(os.path.join(TOP, "LICENSE")), inside + "Resources/NOTICE": notice,
+            inside + "Resources/{}.icns".format(icon): "made up", inside + "Resources/Assets.car": "made up"}
+        # The notices must hold the text of an archive's license. They hold their own.
+        library = {**LIBRARY, "LICENSE": notice}
         for package in os.listdir(os.path.join(self.origin, "Packages")):
             pins, manifest = (os.path.join(self.origin, "Packages", package, name)
                               for name in ("Package.resolved", "Package.swift"))
@@ -370,10 +422,10 @@ class Sandbox:
                 document = json.loads(read(pins))
                 write(pins, json.dumps({**document, "pins": [self.pin] if document["pins"] else []}))
             if os.path.isfile(manifest) and "binaryTarget" in read(manifest):
-                downloads[re.search(r'url: "([^"]+)"', read(manifest)).group(1)] = packed(LIBRARY).hex()
+                downloads[re.search(r'url: "([^"]+)"', read(manifest)).group(1)] = packed(library).hex()
                 write(manifest, re.sub(r'checksum: "[0-9a-f]{64}"', 'checksum: "{}"'.format(
-                    hashlib.sha256(packed(LIBRARY)).hexdigest()), read(manifest)))
-                artifacts.update({package.lower() + "/Sparkle/" + path: text for path, text in LIBRARY.items()})
+                    hashlib.sha256(packed(library)).hexdigest()), read(manifest)))
+                artifacts.update({package.lower() + "/Sparkle/" + path: text for path, text in library.items()})
                 products.update({product + path[len("Made Up"):]: text for path, text in library_in_the_app().items()})
                 self.plan["library_of"] = package
         self.plan.update(downloads=downloads, artifacts=artifacts, products=products, macos=None)
@@ -557,6 +609,9 @@ def calls_expected(tag=True, library=False):
                         "-packageCachePath", "WORK/package-cache", "-archivePath", "WORK/Sight.xcarchive", "archive",
                         "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "SIGHT_BUILD_COMMIT=VERSION7", "SIGHT_BUILD_MODIFIED=",
                         *(["SIGHT_UPDATES=YES"] if tag else [])], "WORK/checkout"],
+        # It is told how the app was built, and gets the archives to hold the libraries to.
+        ["check-release-app", ["UNFINISHED/Made Up.app", "VERSION", *(["SIGHT_UPDATES=YES"] if tag else []),
+                               *(["WORK/pinned/Updates/Sparkle.zip"] if library else [])], "/"],
         *([["swift", ["WORK/checkout/Scripts/check-update-key.swift", "--release", "UNFINISHED/Made Up.app"], "/"]]
           if tag else []),
         ["sw_vers", [], "/"],
@@ -567,10 +622,11 @@ def order_problems(sandbox, tag):
     """The scripts of the checkout, which are not among the stand-ins' calls, run where they must: none before the files
     were looked at, the packages asked before the build and after it, and the list written last. The log has them all."""
     marks = {"xcodegen generate": "generate", "--before ": "pins", " archive ARCHS": "build", "pins.json /": "packages",
-             "check-update-key.swift\n": "updates", "--release ": "the app's updates", "--list ": "list"}
+             "check-release-app ": "the app", "check-update-key.swift\n": "updates", "--release ": "the app's updates",
+             "--list ": "list"}
     log = read(os.path.join(sandbox.folders("work")[0], "log.txt"))
     seen = [marks[mark] for line in re.findall(r"(?m)^\$ .*\n", log) for mark in marks if mark in line]
-    expected = ["generate", "updates", "pins", "build", "packages", "the app's updates", "list"]
+    expected = ["generate", "updates", "pins", "build", "packages", "the app", "the app's updates", "list"]
     expected = [name for name in expected if tag or "updates" not in name]
     return [] if seen == expected else ["the order is " + ", ".join(seen)]
 
@@ -640,8 +696,8 @@ def not_unpacked(sandbox, said):
 
 UNSIGNED = ["--unsigned", "v1.0.0", "version"]
 ONLY_COMMIT = ["--unsigned", "version"]
-APP_INFO = ('<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>SUFeedURL</key><string>THE ADDRESS'
-            '</string><key>SUPublicEDKey</key><string>THE KEY</string></dict></plist>\n')
+APP_INFO = ('<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>SUFeedURL</key><string>'
+            '$(SIGHT_UPDATE_FEED)</string><key>SUPublicEDKey</key><string>$(SIGHT_UPDATE_KEY)</string></dict></plist>\n')
 APP = {"Made Up.app/Contents/MacOS/Made Up": "program", "Made Up.app/Contents/Info.plist": APP_INFO}
 FRAMEWORK = "Made Up.app/Contents/Frameworks/Sparkle.framework/"
 # What a made-up archive of the update library holds, shaped as the real one's.
@@ -821,6 +877,7 @@ def good_cases():
              ["The tag is at the commit you gave: yes",
               "The version and the build number are above those of every other version: yes",
               "No candidate of this version was tagged before it.", "Building version 1.0.0, build 7, commit ",
+              "The app is what a release must be, before it is signed: yes",
               "The app names the address and the key for its updates: yes", "This is not a release: nothing is signed",
               ".build/releases/unsigned-v1.0.0"], look=good_run()),
         Case("a tag alone", ["--unsigned", "v1.0.0"], 0, "The tag names the version in project.yml: yes",
@@ -1085,7 +1142,16 @@ def build_cases():
         case("an app that names another address for its updates", others, step=4, address=UPDATES.replace("/1/", "/2/")),
         case("an app that names another key for its updates", others, step=4, key=KEY.replace("bWFk", "bWFl")),
         case("an app of a commit without a tag that asks for updates", others, step=4, arguments=ONLY_COMMIT, products={
-            **APP, "Made Up.app/Contents/Info.plist": APP_INFO.replace("THE ADDRESS", UPDATES)}),
+            **APP, "Made Up.app/Contents/Info.plist": APP_INFO.replace("$(SIGHT_UPDATE_FEED)", UPDATES)}),
+        case("an app that is not what a release must be", "the app is not what a release must be", step=4,
+             fails=["check-release-app"]),
+        case("an app of a commit without a tag that is not what it must be", "the app is not what a release must be", step=4,
+             arguments=ONLY_COMMIT, fails=["check-release-app"]),
+        # With the real check and not a stand-in.
+        Case("this repository's own files, in an app without its notices", ["--unsigned", "earlier"], 1,
+             "the app is not what a release must be", step=4, real=True, tags={"v0.0.1": "earlier"}, plan={
+                 "products": lambda sandbox: {path: text for path, text in sandbox.plan["products"].items()
+                                              if not path.endswith("/NOTICE")}}),
         case("an app whose settings cannot be read", "Info.plist could not be read", step=4, products={
             **APP, "Made Up.app/Contents/Info.plist": "settings"}),
         case("an app whose settings the check of the updates refuses", "updates, as the finished app has them", step=4,
@@ -1201,10 +1267,21 @@ def broken(cases):
         ("the finished app not looked at", ('        check_updates(checkout, xcodegen, tools, "--release", app)\n', ""),
          "an app whose settings the check of the updates refuses"),
         ("the app looked at before its services are out", (
-            "    without_services(app)\n    refuse_other_libraries(app, libraries)\n    refuse_other_updates(app, source, "
-            "checkout, xcodegen, tools)\n",
+            "    without_services(app)\n    refuse_other_libraries(app, libraries)\n",
+            "    refuse_what_no_release_is(app, source, checkout, libraries, tools)\n    without_services(app)\n"
+            "    refuse_other_libraries(app, libraries)\n"),
+         "a library that comes built: held to its archive, its two services taken out"),
+        ("the app looked at for its updates before its services are out", (
+            "    without_services(app)\n    refuse_other_libraries(app, libraries)\n",
             "    refuse_other_updates(app, source, checkout, xcodegen, tools)\n    without_services(app)\n"
             "    refuse_other_libraries(app, libraries)\n"),
+         "a library that comes built: held to its archive, its two services taken out"),
+        ("no look at what a release must be", (
+            "    refuse_what_no_release_is(app, source, checkout, libraries, tools)\n", ""),
+         "an app that is not what a release must be"),
+        ("the look at the app not told how it was built", ("source.commit, *source.switches,", "source.commit,"), good),
+        ("the look at the app without the archives", ("                  *[library.archive for library in libraries]],\n",
+                                                      "                  ],\n"),
          "a library that comes built: held to its archive, its two services taken out"),
         ("a changed XcodeGen let through", ("    if not xcodegen.is_exact():", "    if False:"),
          "XcodeGen changed while it builds"),
@@ -1212,8 +1289,8 @@ def broken(cases):
             "for library in libraries for path, what in library.files.items()}",
             'for library in libraries for path, what in contents(\n                  os.path.join(work, "pinned", '
             "library.package, library.name)).items()}"), "a program of a library changed in every copy while it builds"),
-        ("the updates not switched on", (",\n         *switches],", "],"), good),
-        ("the updates switched on in every build", (" if source.updates else []", ""),
+        ("the updates not switched on", (",\n         *source.switches],", "],"), good),
+        ("the updates switched on in every build", (" if updates else []", ""),
          "a commit alone: no question about a tag, the changes or the updates"),
         ("no look at the app's own updates", ("    if its != {name: source", "    if False and {name: source"),
          "an app that names another key for its updates"),
@@ -1380,8 +1457,7 @@ def main():
             concurrent.futures.ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
         Sandbox.tools = os.path.join(os.path.realpath(folder), "tools")
         for name in TOOLS:
-            write(os.path.join(Sandbox.tools, name),
-                  STAND_IN.format(git=GIT, address=ADDRESS, outside=OUTSIDE, words=TOOLS_WORDS), True)
+            write(os.path.join(Sandbox.tools, name), STAND_IN, True)
         Sandbox.plain = Sandbox(os.path.join(folder, "plain"), tags={"made-up": "earlier"})
         git(Sandbox.plain.origin, "tag", "--delete", "made-up")
         for (name, _), result in zip(work, pool.map(lambda item: attempt(item[1]), work)):

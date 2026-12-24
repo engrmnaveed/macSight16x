@@ -53,7 +53,7 @@ What follows from the choice:
 Files to add (ticket M0-12):
 
 - `LICENSE`: the unmodified Apache License 2.0 text, taken from apache.org. Do not retype or edit it.
-- `NOTICE`: the product name, the copyright line with the legal holder from §2, and attributions that dependencies require.
+- `NOTICE`: the product name, the copyright line with the legal holder from §2, and attributions that dependencies require. The app carries it and `LICENSE` in its resources, and no release is made without them (`../engineering/releasing.md` §4).
 - A one-line header in every source file: `// SPDX-License-Identifier: Apache-2.0`. CI checks for it.
 
 ## 4. What is open and what is not
