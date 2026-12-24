@@ -23,14 +23,17 @@ struct LedgerCoverageTally: Sendable {
     }
 }
 
-/// How far the connection stream was read, by watermarks in any order: the latest moment one gave, else why none did.
+/// How far a stream was read, the connections' unless another is asked for, by watermarks in any order: the latest
+/// moment one gave, else why none did.
 struct LedgerReading: Sendable {
     /// Whether any watermark was given, one that says the stream was not read too.
     private(set) var isGiven = false
+    private let stream: StreamKind
     private var through: Date?
     private var unknown = BurstTally.Unknown()
 
-    init(_ watermarks: [Watermark] = []) {
+    init(_ watermarks: [Watermark] = [], of stream: StreamKind = .connections) {
+        self.stream = stream
         for watermark in watermarks {
             note(watermark)
         }
@@ -38,7 +41,7 @@ struct LedgerReading: Sendable {
 
     mutating func note(_ watermark: Watermark) {
         isGiven = true
-        switch watermark.observedThrough(.connections) {
+        switch watermark.observedThrough(stream) {
         case let .known(time) where !time.timeIntervalSinceReferenceDate.isNaN:
             through = max(through ?? time, time)
         case .known: break

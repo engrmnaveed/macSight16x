@@ -48,6 +48,21 @@ enum Sessions {
         }
     }
 
+    /// A connection of the session as the sampling provider tells of it: seen at looks for five seconds and then found
+    /// gone, with no count and no decision.
+    static func sampled(_ place: Destination, from start: Double) throws -> Record {
+        try Record(claudeCode(), place).with {
+            $0.firstSeen = start
+            $0.firstSeenIsStart = false
+            $0.lastSeen = start + 5
+            $0.end = start + 10
+            $0.endIsExact = false
+            $0.bytes = .unknown(.notCovered)
+            $0.coverage = ProviderCapabilities.sampling.coverage
+            $0.interval = ProviderCapabilities.sampling.interval
+        }
+    }
+
     /// A service of the code hosting category that so many bytes were received from.
     static func service(_ name: String, received: UInt64 = 200) throws -> Record {
         try record(
@@ -71,8 +86,9 @@ enum Sessions {
 }
 
 extension SessionPlaceRow {
-    /// The row as it reads: its group, its name and what goes with it, its status and its amount.
+    /// The row as it reads: its group, its name and what goes with it, its status and its amount, empty for one it does
+    /// not have.
     var words: [String] {
-        [group.title, title.sentence.text, detail?.sentence.text ?? "", status.text, amount.text]
+        [group.title, title.sentence.text, detail?.sentence.text ?? "", status.text, amount?.text ?? ""]
     }
 }

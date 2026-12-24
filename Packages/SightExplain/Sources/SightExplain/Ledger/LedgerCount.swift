@@ -40,9 +40,7 @@ struct LedgerCount: Sendable {
     /// Takes in the count a later record gives.
     mutating func note(_ record: ConnectionActivity) {
         endIsCovered = record.end?.isExact ?? true
-        // A count worked out from other facts may be wrong either way, so it is no count, not even a least one.
-        let given: Observed<ByteCounts> = record.coverage.bytes == .inferred ? .unknown(.notReported) : record.bytes
-        switch given {
+        switch Self.given(by: record) {
         case let .known(count):
             last = count
             missing = nil
@@ -56,6 +54,12 @@ struct LedgerCount: Sendable {
         case let .unknown(reason):
             missing = reason
         }
+    }
+
+    /// The count a record gives, or why it gives none. One worked out from other facts may be wrong either way, so it
+    /// is no count, not even a least one.
+    static func given(by record: ConnectionActivity) -> Observed<ByteCounts> {
+        record.coverage.bytes == .inferred ? .unknown(.notReported) : record.bytes
     }
 
     /// What it carried in the day. What a gap can have hidden is the whole day's to say (`CoveredTime`).
