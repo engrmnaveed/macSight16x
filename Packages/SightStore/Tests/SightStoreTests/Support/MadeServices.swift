@@ -34,20 +34,25 @@ enum MadeServices {
         return try DestinationKnowledgeBase(decoding: Array(file.utf8), suffixes: suffixes)
     }
 
-    private static let suffixes: PublicSuffixList = {
+    /// The public suffix list the app bundles, with the digest of its bytes.
+    static let suffixes: PublicSuffixList = {
+        let bytes = bundled("Resources/Registry/public_suffix_list.dat")
+        return PublicSuffixList(bundled: bytes, sha256: Array(SHA256.hash(data: bytes)))
+    }()
+
+    /// The bytes of a file of this checkout. A test for which it is not there fails.
+    static func bundled(_ path: String) -> [UInt8] {
         var root = URL(filePath: #filePath)
         for _ in 0 ..< 6 {
             root.deleteLastPathComponent()
         }
-        let path = "Resources/Registry/public_suffix_list.dat"
-        var bytes = Data()
         do {
-            bytes = try Data(contentsOf: root.appending(path: path))
+            return try Array(Data(contentsOf: root.appending(path: path)))
         } catch {
             Issue.record(error, "\(path) could not be read")
+            return []
         }
-        return PublicSuffixList(bundled: Array(bytes), sha256: Array(SHA256.hash(data: bytes)))
-    }()
+    }
 }
 
 extension FlowStore {
