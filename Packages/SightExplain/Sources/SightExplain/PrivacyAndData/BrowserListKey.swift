@@ -19,7 +19,7 @@ enum BrowserListKey: WordsKey {
     case alreadyListed
     /// "Orbit is part of macOS, so it can't be added."
     case partOfMacOS
-    /// "Sight knows Claude as an agent, so it can't be added. What agents are connected to is kept."
+    /// "Sight knows Claude Code as an agent, so it can't be added. What agents are connected to is kept."
     case knownAgent
     /// "Orbit is your default browser now, so it stays on the list."
     case isDefault
