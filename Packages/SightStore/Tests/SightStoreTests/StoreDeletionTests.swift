@@ -13,6 +13,9 @@ struct StoreDeletionTests {
     /// The copy of a check that never finished.
     static let checkCopies = StoreFiles.checkFiles.map { "Sight check copy/" + $0 }
 
+    /// The empty file whose locks say which copies of Sight are open.
+    static let lock = "Sight.lock"
+
     private static func link(_ link: URL, to target: URL) throws {
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
     }
@@ -86,6 +89,19 @@ struct StoreDeletionTests {
         #expect(try LeftRecord.contents(of: left.outer.url).count == before.count + 1, "only theirs is left")
     }
 
+    /// Sight opens no lock through a link, so nothing of its own lies behind this one either.
+    @Test(arguments: ["theirs", "nothing"])
+    func `in the place of the lock a link goes as a link`(target: String) async throws {
+        let left = try await LeftRecord.make()
+        let (file, bytes) = (left.folder.appending(path: Self.lock), Data("theirs".utf8))
+        try bytes.write(to: left.outer.file("theirs"))
+        try FileManager.default.removeItem(at: file)
+        try Self.link(file, to: left.outer.file(target))
+        #expect(left.files.link() == nil)
+        #expect(await left.files.delete() == .deleted)
+        #expect(try LeftRecord.contents(of: left.outer.url) == ["theirs": bytes])
+    }
+
     @Test func `the look leaves an open database as it is`() async throws {
         let fixture = try await StoreFixture()
         let url = try await SightDatabaseTests.databaseWithRows(fixture)
@@ -131,12 +147,13 @@ struct StoreDeletionTests {
         #expect(database.close())
     }
 
-    @Test(arguments: record.dropFirst() + checkCopies)
+    /// The lock stays with it: the copy that uninstalls is still open, and another that is opened must see that.
+    @Test(arguments: record.dropFirst() + checkCopies + [lock])
     func `where another file can't be deleted, the rest is, and it says so`(name: String) async throws {
         let left = try await LeftRecord.make()
         let result = try LeftRecord.locking(left.folder.appending(path: name)) { left.files.delete { _ in } }
         #expect(result == .failed)
-        #expect(try left.contents().compactMapValues(\.self).keys.sorted() == [name])
+        #expect(try Set(left.contents().compactMapValues(\.self).keys) == [name, Self.lock])
     }
 
     @Test func `where the folder can't be changed, nothing is deleted`() async throws {
@@ -174,7 +191,7 @@ struct StoreDeletionTests {
     }
 
     /// Another copy of Sight, opened after the last look for one.
-    @Test(arguments: record + checkCopies)
+    @Test(arguments: record + checkCopies + [lock])
     func `a file that comes back while the others go is not said to be deleted`(name: String) async throws {
         let left = try await LeftRecord.make()
         let file = left.folder.appending(path: name)
@@ -187,6 +204,26 @@ struct StoreDeletionTests {
             }
         }
         #expect(result == .failed)
-        #expect(try left.contents().compactMapValues(\.self) == [name: Data("new".utf8)])
+        let after = try left.contents().compactMapValues(\.self)
+        #expect(after[name] == Data("new".utf8))
+        #expect(Set(after.keys) == [name, Self.lock])
+    }
+
+    /// It finds no lock by then, so it records, into a database of its own.
+    @Test func `a copy that is opened once the lock is gone keeps what it made`() async throws {
+        let left = try await LeftRecord.make()
+        let made = [Self.lock: Data(), "Sight.sqlite": Data("new".utf8)]
+        let result = left.files.delete { gone in
+            guard gone == Self.lock else { return }
+            do {
+                for (name, bytes) in made {
+                    try bytes.write(to: left.folder.appending(path: name))
+                }
+            } catch {
+                Issue.record("The files could not be written: \(error)")
+            }
+        }
+        #expect(result == .failed)
+        #expect(try left.contents().compactMapValues(\.self) == made)
     }
 }

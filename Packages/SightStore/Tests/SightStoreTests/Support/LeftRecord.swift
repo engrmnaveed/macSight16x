@@ -6,7 +6,8 @@ import GRDB
 import Testing
 
 /// A data folder as a Sight leaves it that died during a check: the database, a log with a row that is not in it yet,
-/// the memory its connections shared, a journal, and the copy that was being checked with the same beside it.
+/// the memory its connections shared, a journal, the copy that was being checked with the same beside it, and the empty
+/// file whose locks said that it was open.
 struct LeftRecord {
     /// It stands in the database, in its log and in the copy, and nowhere else.
     static let text = "only-in-this-record"
@@ -49,6 +50,7 @@ struct LeftRecord {
         }
         try Data(text.utf8).write(to: folder.appending(path: "Sight.sqlite-journal"))
         try Data(text.utf8).write(to: check.appending(path: StoreFiles.checkCopy + "-journal"))
+        try Data().write(to: folder.appending(path: "Sight.lock"))
         #expect(database.close())
         return record
     }

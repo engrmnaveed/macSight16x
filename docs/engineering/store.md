@@ -1104,6 +1104,7 @@ For an uninstall that deletes what Sight recorded (M6-03). `StoreFiles` holds th
 | `Sight.sqlite-wal`, `Sight.sqlite-shm` | Its log, and the memory its connections share | As above, also after a quit (§8) |
 | `Sight.sqlite-journal` | The journal that SQLite writes while a new file has no log yet | For a moment at the first start, and after it only if Sight died in that moment |
 | `Sight check copy`, a folder with `copy for checking.sqlite` and the same three beside it | The copy that is checked (§11) | During a start, and after it only if Sight died in the check |
+| `Sight.lock` | An empty file whose locks say which copies of Sight are open over the database | From the first start on, in a version that looks for another copy that is open |
 
 - **A later version may add a name and never takes one off:** somebody can still have the file. A test holds the names as they stand here.
 - **Whatever else of Sight comes to write into the data folder belongs on it too.** Otherwise an uninstall leaves that file, and says of it that Sight didn't make it.
@@ -1117,7 +1118,8 @@ For an uninstall that deletes what Sight recorded (M6-03). `StoreFiles` holds th
 2. `Sight.sqlite` goes. Where it can't, nothing else is tried, and the record is whole.
 3. The other files go. One that can't doesn't keep the rest.
 4. Every name is looked for again. "Deleted" is said only of what is seen to be gone, so a file that another copy of Sight has made meanwhile is a failure.
-5. The folder goes if it is empty. Only names on the list are ever deleted, so somebody else's file stays, and the folder with it. Where the folder stays, what stands there by then is looked at once more: a file of the list is a failure, and another's is somebody else's. An empty folder that can't be removed is no failure.
+5. `Sight.lock` goes, the last of the files. The copy that uninstalls holds its locks until it has ended, so one that is opened before this step sees that, records nothing and makes no new database. Where an earlier step failed the file stays, since Sight is still open. A link in its place goes as a link: Sight never opens it through one.
+6. The folder goes if it is empty. Only names on the list are ever deleted, so somebody else's file stays, and the folder with it. Where the folder stays, what stands there by then is looked at once more: a file of the list is a failure, and another's is somebody else's. An empty folder that can't be removed is no failure.
 
 It needs no free room and no database that opens, and a caller that is cancelled does not cut it off.
 

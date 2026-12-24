@@ -18,6 +18,7 @@ struct StoreFilesTests {
     @Test func `the list has every name that any version made`() {
         let files = StoreFiles(of: URL(filePath: "/nowhere/Sight.sqlite"))
         #expect(files.record == ["Sight.sqlite", "Sight.sqlite-wal", "Sight.sqlite-shm", "Sight.sqlite-journal"])
+        #expect(files.lock == "Sight.lock")
         #expect(files.checkFolder == "Sight check copy")
         #expect(StoreFiles.checkFiles == [
             "copy for checking.sqlite",
@@ -84,7 +85,7 @@ struct StoreFilesTests {
 
     // MARK: - Deleting
 
-    @Test func `every file of the record goes, the database first, and then the folder`() async throws {
+    @Test func `every file goes, the database first and the lock last, and then the folder`() async throws {
         let left = try await LeftRecord.make()
         #expect(try LeftRecord.holders(in: left.folder).count == 6, "the shared memory holds no text")
         #expect(left.files.link() == nil)
@@ -110,7 +111,7 @@ struct StoreFilesTests {
             cut()
         }
         #expect(result == .deleted)
-        #expect(gone == left.files.record + StoreFiles.checkFiles)
+        #expect(gone == left.files.record + StoreFiles.checkFiles + ["Sight.lock"])
 
         for steps in 0 ... gone.count {
             let folder = cuts.file("\(steps)")
