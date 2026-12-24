@@ -109,7 +109,38 @@ struct DayPartsTests {
         #expect(page.records(of: 1).map(\.lastSeen) == [Clock.at(10), Clock.at(100)])
     }
 
+    /// A run that is over was read until its end, which its last reading did not have to reach.
+    @Test func `once every run is over the day was read until the last of them ended`() async throws {
+        var day = MadeDay()
+        let first = try day.open(at: 0)
+        try day.read(first, through: 40)
+        try day.end(first, at: 50)
+        let last = try day.open(at: 60)
+        try day.add(1, in: last, at: 70)
+        try day.read(last, through: 100)
+        try day.end(1, lastSeen: 100, at: 120)
+        try day.end(last, at: 130)
+        var page = DayPage(over: DayStore(day))
+        try await page.read(at: 160)
+        #expect(page.readThrough == 130)
+        #expect(page.records(of: 1).last?.end?.time == Clock.at(120))
+    }
+
     // MARK: - Gaps
+
+    /// Sight was running where another source ran through the gap, whatever became of the one that has it.
+    @Test func `a gap that another source ran through does not say that Sight was not running`() async throws {
+        var day = MadeDay()
+        try day.read(day.open(at: 0), through: 100)
+        let filter = try day.open(Self.filter, at: 0)
+        try day.read(filter, through: 20)
+        try day.end(filter, at: 20)
+        try day.gap(20, 40, of: .contentFilter)
+        try day.read(day.open(Self.filter, at: 40), through: 100)
+        var page = DayPage(over: DayStore(day))
+        try await page.read(at: 100)
+        #expect(page.gaps.map(\.reason) == [.unknown(.notReported)])
+    }
 
     /// The store says "not running" of a late look too. A page says it only where Sight was not running.
     @Test func `a gap inside a run does not say that Sight was not running`() async throws {
