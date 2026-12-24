@@ -11,7 +11,7 @@ struct DayNotes: View {
     var isCentered = false
 
     /// Between two lines.
-    static let gap: CGFloat = 2
+    static let gap = SightSpacing.space0_5
 
     var body: some View {
         if !notes.isEmpty {

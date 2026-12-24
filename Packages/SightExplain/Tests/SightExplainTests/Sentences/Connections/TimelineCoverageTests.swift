@@ -117,6 +117,17 @@ struct TimelineCoverageTests {
         #expect(Self.notes([goingOn, over, next]) == [Sampled.looks])
     }
 
+    /// What was learned of at a look, on a day with no stretch given, is told as looks of no known time. A stretch that
+    /// is given and over says when they were, so they are not going on.
+    @Test func `connections of a stretch of looks that is over do not say that Sight looks`() throws {
+        let port = try Sampled.record(Self.agent(), Places.thisMac(5432)).input
+        #expect(Self.notes([port]) == [Sampled.looks])
+        let over = try BurstGrouper.Input.lookedOnly(Marks.looks(0, 600))
+        for inputs in [[port, over], [over, port]] {
+            #expect(Self.notes(inputs).isEmpty)
+        }
+    }
+
     /// The page of a day and its list of destinations never say two things of one day.
     @Test func `the notes are the ones the day's list of destinations gives`() throws {
         let agent = try Self.agent()
