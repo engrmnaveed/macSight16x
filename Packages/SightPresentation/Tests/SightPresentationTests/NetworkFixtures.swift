@@ -32,10 +32,11 @@ enum NetworkDay {
         clock: ActivityFeedTests.Clock = .init(now),
         connectivity: ActivityConnectivity? = nil,
         limit: Gate? = nil,
+        names: Coverage? = nil,
         _ inputs: @escaping @Sendable (LedgerPosition?, Date) async -> LedgerInputs
     ) -> NetworkFeed {
         NetworkFeed(
-            source: LedgerSource(inputs: inputs),
+            source: LedgerSource(names: names, inputs: inputs),
             context: context,
             connectivity: connectivity,
             now: { clock.now },
@@ -52,7 +53,7 @@ enum NetworkDay {
     static func keeper(
         _ inputs: @escaping @Sendable (LedgerPosition?, Date) async -> LedgerInputs
     ) -> LedgerKeeper {
-        LedgerKeeper(source: LedgerSource(inputs: inputs), context: ActivityDemoTests.context)
+        LedgerKeeper(source: LedgerSource(names: nil, inputs: inputs), context: ActivityDemoTests.context)
     }
 
     /// The page the feed makes of the sample day at a moment, read once, and after "Show all" where that `isOpen`.

@@ -16,10 +16,13 @@ import SwiftUI
 
         /// The section in the content area, the part the app passes to the window, drawn whole.
         static func content(
-            _ page: NetworkPage?, size: CGSize = first, showAll: (() -> Void)? = {}
+            _ page: NetworkPage?,
+            loading: NetworkCardKind? = .byPlace,
+            size: CGSize = first,
+            showAll: (() -> Void)? = {}
         ) -> some View {
             WindowContentArea {
-                NetworkPageView(page: page, showAll: showAll)
+                NetworkPageView(page: page, loading: loading, showAll: showAll)
             }
             .environment(\.networkPageScrolls, false)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -84,6 +87,10 @@ import SwiftUI
 
     #Preview("F4, loading") {
         WindowPreviewFrame(scheme: .light) { NetworkPreviewContent.content(nil) }
+    }
+
+    #Preview("By program, loading") {
+        WindowPreviewFrame(scheme: .light) { NetworkPreviewContent.content(nil, loading: .byProgram) }
     }
 
     #Preview("F4, empty") {

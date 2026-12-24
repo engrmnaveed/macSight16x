@@ -76,6 +76,7 @@ struct NetworkSection: View {
     var body: some View {
         NetworkPageView(
             page: feed.page,
+            loading: feed.loading,
             showAll: { [feed] in feed.showAll() },
             onRefresh: feed.isRefreshing ? { @MainActor [feed] in feed.refresh() } : nil
         )

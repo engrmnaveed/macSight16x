@@ -53,7 +53,9 @@ struct NetworkProgramReferenceTests {
     }
 
     /// The names of the references.
-    nonisolated static let names = ["network-programs", "network-programs-minimum", "network-programs-kinds"]
+    nonisolated static let names = [
+        "network-programs", "network-programs-minimum", "network-programs-kinds", "network-programs-loading",
+    ]
 
     static func view(_ name: String) -> AnyView {
         switch name {
@@ -61,6 +63,8 @@ struct NetworkProgramReferenceTests {
             AnyView(page(width: NetworkPreviewContent.first.width))
         case "network-programs-minimum":
             AnyView(page(width: NetworkPreviewContent.minimum.width))
+        case "network-programs-loading":
+            AnyView(NetworkPreviewContent.content(nil, loading: .byProgram))
         default:
             AnyView(NetworkPreviewContent.programs(
                 kinds, width: 704, open: [kinds.rows[0]],

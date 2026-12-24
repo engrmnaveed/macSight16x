@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightCore
 import SightExplain
 import SightNet
 
@@ -21,6 +22,11 @@ public struct DemoNetwork: Sendable {
     public init(scenario: DemoScenario, activity: DemoActivity) {
         self.activity = activity
         book = LedgerBook(midnight: scenario.dayStart, erased: nil, edition: 1)
+    }
+
+    /// What the day's observer can cover of the host names. It is known before the day is read.
+    public var names: Coverage {
+        activity.observer.capabilities.coverage.hostName
     }
 
     /// What the day has gained since a position, as it stood at `moment`, with a watermark that has read both of demo

@@ -16,7 +16,7 @@ struct NetworkSamplesTests {
     private static func page(of network: DemoNetwork) async throws -> NetworkPage {
         let base = ActivityDemoTests.context
         let keeper = LedgerKeeper(
-            source: LedgerSource { network.inputs(after: $0, at: $1) },
+            source: LedgerSource(names: network.names) { network.inputs(after: $0, at: $1) },
             context: SentenceContext(
                 reserved: base.reserved, suffixes: base.suffixes, formatter: FixedRendering.formatter
             )

@@ -20,7 +20,7 @@ struct NetworkSourceTests {
     static let drawing = [
         "NetworkCells.swift", "NetworkColumns.swift", "NetworkLedgerView.swift", "NetworkPageView.swift",
         "NetworkStateViews.swift", "NetworkStatus.swift", "NetworkLayout.swift", "NetworkProgramsView.swift",
-        "NetworkProgramCells.swift",
+        "NetworkProgramCells.swift", "NetworkSkeletonView.swift",
     ]
 
     /// The one source that makes fixed words, the only place a localized string is made.
