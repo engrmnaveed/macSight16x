@@ -2,6 +2,7 @@
 
 import Foundation
 import GRDB
+import SightFlows
 import Synchronization
 
 /// Store time at a moment, and whether it is settled.
@@ -76,6 +77,18 @@ final class StoreTimeKeeper: Sendable {
         let started = Date(timeIntervalSince1970: min(stored.map { $0 + 0.001 - life.moved } ?? asked, life.began))
         kept.withLock { $0?.life.reachBack(to: started.stored) }
         return started
+    }
+
+    /// Takes in that a run was opened in this start. Its number comes after that of every run that is stored, but not
+    /// of every run that was: once an erase has taken the runs away, the numbers begin again, and it may have one that
+    /// a run from before this start had. No run from before is left then that has that number or a later one.
+    func opened(_ run: FlowRunID, in connection: Database) {
+        connection.afterNextTransaction { [self] _ in
+            kept.withLock { kept in
+                guard let last = kept?.life.runsBefore, run.rawValue <= last else { return }
+                kept?.life.runsBefore = run.rawValue - 1
+            }
+        }
     }
 
     /// Saves a progress that a metrics store worked out from another, and does what its step of the clocks asks for:

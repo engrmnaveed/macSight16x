@@ -30,8 +30,9 @@ struct StoreLife: Sendable, Equatable {
     /// that were equal still are. It follows `corrected` once that is more than two seconds away.
     private(set) var moved: Double = 0
 
-    /// The last provider run that was stored before this start. The runs of this start come after it, and nothing holds
-    /// them while their time may still be corrected.
+    /// The last provider run that was stored before this start, or a lower number once an erase has taken it away
+    /// (`StoreTimeKeeper.opened(_:in:)`). The runs of this start come after it, and nothing holds them while their time
+    /// may still be corrected.
     var runsBefore: Int64 = 0
 
     /// What gave way to this start and does not stand where it was written, the earliest first (`StoreTimeCorrection`).
