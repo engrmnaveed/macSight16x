@@ -64,9 +64,9 @@ Outside the scope, permanently:
 
 - **A guard has to be inspectable.** A tool that sees every connection and runs with system privileges is itself a large grant of trust. Asking people to make that grant blind would repeat the problem the product exists to solve. The code, the data files and the build process are in plain sight too.
 - **The knowledge improves faster in the open.** Recognizing agents and naming services is a community-sized job.
-- **We are our own first users.** 16xBrains will run 16x Sight while building its other apps and services, to check what its own products do before anyone else has to ask.
+- **We are our own first users.** The maintainer will run 16x Sight while building other apps and services, to check what they do before anyone else has to ask.
 - **It keeps up better.** The product depends on what Apple allows. When macOS changes, people who rely on the product can see what broke and help fix it.
-- **Trust is the return.** If people value it, they can support it. If nobody pays, the work still earns the standing that later 16xBrains products will rest on.
+- **Trust is the return.** If people value it, they can support it. If nobody pays, the work still earns the standing that the maintainer's later products will rest on.
 
 Commitments that follow from this:
 
@@ -86,7 +86,7 @@ Anyone with a Mac who has given software more access than they can keep track of
 - People leave protection on, because it is quiet and has not been wrong in ways that cost them.
 - Someone non-technical can say what an agent did yesterday.
 - Outside contributors keep the list of agents and services current.
-- 16xBrains has caught something in its own products with it.
+- It has caught something in the maintainer's own products.
 - When people discuss what a well-behaved Mac app should do with its permissions, they point to what 16x Sight shows.
 
 ## 8. Deciding when the plan does not say
@@ -108,7 +108,7 @@ If two of these pull against each other, the first four win, in that order.
 
 ## 9. The name
 
-**16x** is the 16xBrains mark. Inside the product it is the deepest level of the depth dial (1×, 4×, 16×) and the sixteen cells of the menu bar meter.
+**16x** is the deepest level of the depth dial (1×, 4×, 16×) and the sixteen cells of the menu bar meter.
 
 **Sight** is what the product gives. It also supplies words for what the product does with it: oversight (your own watch over what software does on your Mac), insight (understanding what you see), hindsight (going back over what happened), foresight (noticing early), and "in plain sight", which is both the promise to the person and the standard the project holds itself to.
 
@@ -120,3 +120,4 @@ If two of these pull against each other, the first four win, in that order.
 | 3 Dec 2026 | The product is a helper that gives the person better oversight. It never claims abuse is impossible |
 | 3 Dec 2026 | Nothing hidden: it watches software, never people; no hidden mode; no telemetry; no paid tier; no paid labels |
 | 3 Dec 2026 | License: Apache-2.0 |
+| 24 Dec 2026 | 16x Sight is made, maintained and signed by Muhammad Naveed, and affiliated with 16xBrains, which shows it in its portfolio |
