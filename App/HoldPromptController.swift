@@ -23,6 +23,7 @@ final class HoldPromptController {
     /// The window and what hosts the prompt in it, made with the first hold and kept.
     private var made: (window: HoldPromptWindow, hosting: NSHostingController<HoldPromptRootView>)?
     private var observers: [any NSObjectProtocol] = []
+    private let turns = HoldPromptTurns()
 
     /// Told where the window stands whenever that changes, and `nil` when it goes. Glance stands beside it.
     var onStanding: ((CGRect?) -> Void)?
@@ -33,6 +34,8 @@ final class HoldPromptController {
         self.statusItem = statusItem
         feed.onChange = { [weak self] in self?.follow($0) }
         feed.onAnnounce = { Self.announce($0) }
+        feed.pressAge = { [turns] in turns.pressAge }
+        turns.onEnd = { [weak self] in self?.draw() }
         observe(NSApplication.didChangeScreenParametersNotification, of: nil) { $0.displaysChanged() }
     }
 
@@ -57,6 +60,7 @@ final class HoldPromptController {
     // MARK: The window
 
     private func show() {
+        turns.start()
         let (window, hosting) = made ?? make()
         made = (window, hosting)
         window.setFrame(place(CGSize(width: HoldWindow.width, height: Self.contentHeight(in: hosting))), display: true)
@@ -86,7 +90,18 @@ final class HoldPromptController {
         window.invalidateShadow()
     }
 
+    /// Draws what changed as the main thread's turn ends, gives it to macOS for the screen, and tells the feed. The
+    /// second a person has to read it starts there, however long the turn was.
+    private func draw() {
+        guard feed.awaitsDrawing, let window = made?.window, window.isVisible else { return }
+        fit()
+        window.displayIfNeeded()
+        CATransaction.flush()
+        feed.windowDrew()
+    }
+
     private func close() {
+        turns.stop()
         made?.window.orderOut(nil)
         onStanding?(nil)
     }
@@ -124,6 +139,7 @@ final class HoldPromptController {
         // The window's frame is set from the prompt's own size, not by the hosting controller.
         hosting.sizingOptions = []
         let window = HoldPromptWindow(content: hosting.view)
+        window.onEvent = { [turns] in turns.saw($0) }
         observe(NSWindow.didMoveNotification, of: window) { $0.reportPlace() }
         observe(NSWindow.didChangeOcclusionStateNotification, of: window) { $0.reportSight() }
         return (window, hosting)
