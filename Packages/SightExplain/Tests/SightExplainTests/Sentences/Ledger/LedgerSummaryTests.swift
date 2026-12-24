@@ -130,6 +130,16 @@ struct LedgerSummaryTests {
             ]
         ),
         Missed(
+            testDescription: "a start that was held up: it was not running, and then not looking yet",
+            gaps: [Gap(3600, 7200), Gap(7200, 7440, .notLooking)],
+            notes: [
+                "Sight wasn't running from 1:00\u{202F}AM to 2:00\u{202F}AM, so any connections made then "
+                    + "may not be counted.",
+                "Sight wasn't looking from 2:00\u{202F}AM to 2:04\u{202F}AM, so any connections made then "
+                    + "may not be counted.",
+            ]
+        ),
+        Missed(
             testDescription: "it stopped observing, and why is not known",
             gaps: [Gap(3600, 7200, because: .unknown(.notReported)), Gap(9000, 10800, because: .unknown(.notCovered))],
             notes: [
@@ -206,7 +216,7 @@ struct LedgerSummaryTests {
         let note = try #require(notes.first?.text)
         #expect(notes.count == 1)
         #expect(note.contains("running") == (reason == .known(.notRunning)), "\(note)")
-        #expect(note.contains("looking") == !reason.isKnown, "\(note)")
+        #expect(note.contains("looking") == (!reason.isKnown || reason == .known(.notLooking)), "\(note)")
     }
 
     /// A line for each gap the ledger lists would say that there were no others.
@@ -246,7 +256,9 @@ struct LedgerSummaryTests {
         let summary = try LedgerWords.summary([], source: .sampled)
         #expect(summary.notes.map(\.text) == ["Sight looks at intervals, so short connections can be missed."])
     }
+}
 
+extension LedgerSummaryTests {
     // MARK: Nothing
 
     /// "Nothing yet." only when the system would have told of every connection, all day.
