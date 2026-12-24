@@ -57,8 +57,8 @@ enum LedgerSummaryKey: WordsKey {
     /// "Sight wasn't running from 03:25 to 07:41, so any connections made then may not be counted.": one still open
     /// when it ran again is. Proposal.
     case gapNotRunning
-    /// "Sight wasn't looking from 03:25 to 07:41, so any connections made then may not be counted.": why is not known,
-    /// and the line claims no reason. Proposal.
+    /// "Sight wasn't looking from 03:25 to 07:41, so any connections made then may not be counted.": it ran and had not
+    /// begun to look, or why is not known, and the line claims no reason. Proposal.
     case gapNotLooking
     /// "Sight may have missed connections from 03:25 to 07:41." Proposal.
     case gap

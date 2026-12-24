@@ -143,13 +143,14 @@ private struct Missed {
     let to: Date
     private let kind: Kind
 
-    /// Where the reason is not known, the line claims none, and least that Sight was not running.
+    /// Where the reason is not known, the line claims none, and least that Sight was not running. It then reads as
+    /// where Sight ran and had not begun to look.
     init(_ gap: StreamGap) {
         (from, to) = (gap.from, gap.to)
         kind = switch gap.reason {
         case .known(.notRunning): .notRunning
+        case .known(.notLooking), .unknown: .notLooking
         case .known: .gap
-        case .unknown: .notLooking
         }
     }
 
