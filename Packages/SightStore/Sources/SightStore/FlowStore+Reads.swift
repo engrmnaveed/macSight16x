@@ -41,12 +41,20 @@ public extension FlowStore {
         after position: FlowDayPosition?,
         limit: Int
     ) async throws(FlowReadError) -> FlowDayPart {
-        try await readFarEnds { try $0.day(from: start, after: position, limit: limit) }
+        let runsBefore = database.time.life?.runsBefore
+        return try await readFarEnds {
+            try $0.day(from: start, after: position, limit: limit, runsBefore: runsBefore)
+        }
     }
 
     /// What is stored of the day that began at `start` but its connections.
+    ///
+    /// Which run was the last before this start is read a moment before the rest. The two can disagree only while an
+    /// erase or the first run of a start is being written, and the frame then has no run of this start, as before it
+    /// had one. The next read has it.
     nonisolated func frame(ofDayFrom start: Date) async throws(FlowReadError) -> FlowDayFrame {
-        try await read { try $0.frame(ofDayFrom: start) }
+        let runsBefore = database.time.life?.runsBefore
+        return try await read { try $0.frame(ofDayFrom: start, runsBefore: runsBefore) }
     }
 
     /// The runs with no end: the one going on, and any that a stop of the app left unfinished.

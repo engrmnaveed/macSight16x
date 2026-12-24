@@ -159,6 +159,7 @@ actor DayStore: FlowDayReads {
             .sorted { $0.run.started < $1.run.started }
         return FlowDayFrame(
             runs: runs,
+            runsOfThisStart: Set(runs.map(\.id).filter { $0.rawValue > day.runsBefore }),
             longestIntervals: day.intervals.filter { interval in runs.contains { $0.id == interval.key } },
             gaps: day.gaps.filter { $0.to > start },
             unreadable: day.unreadableFrame,

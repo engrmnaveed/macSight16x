@@ -8,6 +8,11 @@ public struct FlowDayFrame: Sendable, Hashable {
     /// The runs that were going on in the day, oldest first.
     public let runs: [FlowRunRecord]
 
+    /// Which of them Sight opened since it started. There is none until the pipeline has opened its first: until then
+    /// the last start's run is the latest that is stored, and it has no end, since neither a crash nor an ordinary
+    /// quit writes one.
+    public let runsOfThisStart: Set<FlowRunID>
+
     /// The longest time between two looks that was in force in the day, by run. One with exact times has none, and nor
     /// has one of which no minute of the day is stored.
     public let longestIntervals: [FlowRunID: Duration]
@@ -36,6 +41,7 @@ public struct FlowDayFrame: Sendable, Hashable {
     /// Makes the frame of a day.
     public init(
         runs: [FlowRunRecord],
+        runsOfThisStart: Set<FlowRunID>,
         longestIntervals: [FlowRunID: Duration],
         gaps: [FlowGapRecord],
         unreadable: Int,
@@ -45,6 +51,7 @@ public struct FlowDayFrame: Sendable, Hashable {
         clockAhead: TimeInterval
     ) {
         self.runs = runs
+        self.runsOfThisStart = runsOfThisStart
         self.longestIntervals = longestIntervals
         self.gaps = gaps
         self.unreadable = unreadable

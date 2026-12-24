@@ -7,8 +7,9 @@ extension FlowReader {
     /// The most sessions that are read of a day, which no ordinary day has. A day with more says so.
     static let sessionsOfDay = 2000
 
-    /// What is stored of the day that began at a time but its connections.
-    func frame(ofDayFrom start: Date) throws -> FlowDayFrame {
+    /// What is stored of the day that began at a time but its connections. `runsBefore` is the last run from before
+    /// this start of Sight (`StoreLife.runsBefore`), or `nil` where this start has not opened one yet.
+    func frame(ofDayFrom start: Date, runsBefore: Int64?) throws -> FlowDayFrame {
         let day = start ..< max(start, .distantFuture)
         let looked = try looked(over: day)
         let interval = try connection.cachedStatement(sql: StoreSQL.longestInterval)
@@ -22,6 +23,7 @@ extension FlowReader {
         let clock = try connection.cachedStatement(sql: StoreSQL.clockSkew)
         return try FlowDayFrame(
             runs: looked.runs.values,
+            runsOfThisStart: Set(looked.runs.values.map(\.id).filter { $0.rawValue > runsBefore ?? .max }),
             longestIntervals: intervals,
             gaps: looked.gaps.values.flatMap(\.self),
             unreadable: looked.runs.unreadable + looked.gaps.unreadable,

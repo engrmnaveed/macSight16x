@@ -4,20 +4,25 @@ import Foundation
 import SightFlows
 
 extension FarEndReader {
-    /// A part of the day that began at a time, from a position on.
-    func day(from start: Date, after position: FlowDayPosition?, limit: Int) throws -> FlowDayPart {
+    /// A part of the day that began at a time, from a position on. `runsBefore` is the frame's
+    /// (`FlowReader.frame(ofDayFrom:runsBefore:)`).
+    func day(
+        from start: Date,
+        after position: FlowDayPosition?,
+        limit: Int,
+        runsBefore: Int64?
+    ) throws -> FlowDayPart {
+        let frame = try reader.frame(ofDayFrom: start, runsBefore: runsBefore)
         switch position {
         case nil:
-            try firstSeen(
-                in: start,
-                after: (seconds: -.greatestFiniteMagnitude, number: 0),
-                changedSince: nil,
-                limit: limit
-            )
+            let first = (seconds: -Double.greatestFiniteMagnitude, number: Int64(0))
+            return try firstSeen(in: start, after: first, changedSince: nil, limit: limit, with: frame)
         case let .firstSeen(seconds, number, revision):
-            try firstSeen(in: start, after: (seconds, number), changedSince: revision, limit: limit)
+            return try firstSeen(
+                in: start, after: (seconds, number), changedSince: revision, limit: limit, with: frame
+            )
         case let .changed(revision):
-            try changed(in: start, since: revision, limit: limit)
+            return try changed(since: revision, limit: limit, with: frame)
         }
     }
 
@@ -27,7 +32,8 @@ extension FarEndReader {
         in start: Date,
         after last: (seconds: Double, number: Int64),
         changedSince revision: Int64?,
-        limit: Int
+        limit: Int,
+        with frame: FlowDayFrame
     ) throws -> FlowDayPart {
         let limit = max(limit, 1)
         let rows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.flowsOfDay), [
@@ -42,21 +48,18 @@ extension FarEndReader {
         } else {
             .changed(revision: revision)
         }
-        return try FlowDayPart(
+        return FlowDayPart(
             page: page,
             position: position,
             hasMore: page.isCut || page.revision > revision,
-            frame: reader.frame(ofDayFrom: start)
+            frame: frame
         )
     }
 
-    private func changed(in start: Date, since revision: Int64, limit: Int) throws -> FlowDayPart {
+    private func changed(since revision: Int64, limit: Int, with frame: FlowDayFrame) throws -> FlowDayPart {
         let page = try changes(after: revision, limit: limit)
-        return try FlowDayPart(
-            page: page,
-            position: .changed(revision: page.revision),
-            hasMore: page.isCut,
-            frame: reader.frame(ofDayFrom: start)
+        return FlowDayPart(
+            page: page, position: .changed(revision: page.revision), hasMore: page.isCut, frame: frame
         )
     }
 }
