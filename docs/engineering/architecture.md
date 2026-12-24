@@ -272,6 +272,7 @@ The meter (M1-10), the vitals views, alerts (M1-14) and the metrics store (M1-09
 - **One door for "Delete everything"** (`VitalsWiring.erase(_:)`). It takes the store's erase, runs it, and drops the hour only once that has returned, so the wrong order has to be written on purpose. With the hour gone first, a page of a day would ask a store that is still full, draw what it answers, and hear nothing afterwards.
   - *A store that throws* has erased nothing, and the hour stays. *One that answers that old pages may remain in its files* has erased the rows, and the hour goes. *Where the store did not open* the hour is there all the same: the same door, with nothing to do for the store.
   - *It tells what the wiring made and what keeps something of the hour,* the meter's feed and every System feed, beside the sampler's own message (`HourHolder`): a System page out of sight does not listen to the sampler, and a meter far behind it can lose the message ([views.md](views.md) §11.3, §6.3). An open dropdown of Glance reads each second and finds by itself that what it kept is gone.
+  - *No reader can erase.* `VitalsProvider` has nothing that does, and `VitalsProviderTests` pins its names, since the compiler says nothing when a requirement with a default joins them. The app and the store's feed are not handed the sampler either, but its readings (`ReadingsOnly`), so a cast does not reach the erase.
 - Downsampling for the stored tiers belongs to M1-09.
 
 ### 6.5 Cost of the sampler

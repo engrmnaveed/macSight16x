@@ -38,7 +38,8 @@ public protocol VitalsProvider: Sendable {
     /// screen reads them again when `factsChanged` comes for their source.
     func facts<Facts: VitalsFacts>(_ type: Facts.Type) async -> Observed<Facts>
 
-    /// A new stream of everything recorded from now on: samples, gaps, capability changes and changes of facts.
+    /// A new stream of everything recorded from now on: samples, gaps, capability changes, changes of facts and erases
+    /// of the hour.
     func updates() async -> AsyncStream<VitalsUpdate>
 
     /// Says which sources someone is looking at, so they are read more often.

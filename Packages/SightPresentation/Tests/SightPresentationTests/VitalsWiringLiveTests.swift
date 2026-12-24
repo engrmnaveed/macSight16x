@@ -124,13 +124,15 @@ struct VitalsWiringLiveTests {
         #expect(factory.value == 1)
         #expect(store.value == 0)
         #expect(!wiring.isDemo)
-        #expect(wiring.provider is VitalsSampler<ContinuousClock>)
+        // The sampler's readings, and not the sampler: a cast does not reach its erase, here or in the store's feed.
+        #expect(!(wiring.provider is VitalsSampler<ContinuousClock>))
         wiring.start()
         wiring.start()
         await began.wait()
         #expect(offMain.value == true)
-        let sampler = wiring.provider as? VitalsSampler<ContinuousClock>
-        let fed = given.value as? VitalsSampler<ContinuousClock>
+        #expect(!(given.value is VitalsSampler<ContinuousClock>))
+        let sampler = (wiring.provider as? ReadingsOnly)?.source as? VitalsSampler<ContinuousClock>
+        let fed = (given.value as? ReadingsOnly)?.source as? VitalsSampler<ContinuousClock>
         #expect(sampler != nil && sampler === fed)
         #expect(await wiring.stop(within: Self.untilEnded))
         #expect(factory.value == 1)

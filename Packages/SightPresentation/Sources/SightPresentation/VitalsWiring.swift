@@ -68,7 +68,8 @@ public typealias VitalsStoreSession = @Sendable (any VitalsProvider, VitalsHisto
 /// calls them.
 @MainActor
 public final class VitalsWiring {
-    /// Where vitals are read from: the sampler, or demo mode's hour.
+    /// Where vitals are read from: the sampler's readings, or demo mode's hour. It only reads, and is not the sampler
+    /// itself: what erases the hour is `erase(_:)`.
     public let provider: any VitalsProvider
 
     /// The provider's "now": the Mac's clock live, the demo clock in demo mode.
@@ -123,7 +124,7 @@ public final class VitalsWiring {
             let sources = makeLiveSources()
             let sampler = VitalsSampler(sources: sources, clock: ContinuousClock())
             let live = makeLiveProcesses()
-            provider = sampler
+            provider = ReadingsOnly(source: sampler)
             now = { Date.now }
             processes = live?.provider
             history = VitalsHistoryHandle(.opening)
