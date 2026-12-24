@@ -7,9 +7,9 @@ import SightCore
 @testable import SightStore
 import Testing
 
-/// How long the writer is held where a program with thirty days stored turns out to be a browser's, and what the search
-/// costs that finds nothing, in a file of about 1 GB and in one of about 4 GB. It takes up to an hour and room for
-/// 20 GB, and runs only when asked for:
+/// How long the writer is held where a program, or an agent's sessions, with thirty days stored turn out to be a
+/// browser's, and what the search costs that finds nothing, in a file of about 1 GB and in one of about 4 GB. It takes
+/// up to an hour and room for 20 GB, and runs only when asked for:
 ///
 ///     SIGHT_MEASURE=flow-programs swift test -c release -Xswiftc -enable-testing \
 ///         --package-path Packages/SightStore --filter FlowStoreProgramMeasurementTests
@@ -55,6 +55,44 @@ struct FlowStoreProgramMeasurementTests {
         try await Self.search(for: Self.programs, "that finds them", in: flows)
         try await Self.clear("two in three of macOS's programs", in: flows) { try $0.runPrograms(Self.programs) }
         try await Self.search(for: Self.programs, "once they are cleared", in: flows)
+    }
+
+    /// One in fifty of the sessions, those of one program, and then one in five, all that an agent has. The search is
+    /// the dearest once they are cleared: nothing it meets ends it early.
+    @Test(.timeLimit(.minutes(60)), arguments: [1, 4])
+    func `sessions of agents whose programs join the list, with thirty days stored`(times: Int) async throws {
+        let flows = try await Self.history(times, .apps)
+        try await Self.searchSessions(of: Self.nobody, "that finds none", in: flows)
+        for (what, list) in [("one program's sessions", Self.agents(each: 50)), ("an agent's", Self.agents(each: 5))] {
+            try await Self.searchSessions(of: list, "for \(what)", in: flows)
+            try await Self.clear(what, in: flows) { try $0.runSessions(list) }
+            try await Self.searchSessions(of: list, "for \(what), once cleared", in: flows)
+        }
+    }
+
+    /// The programs of one in so many of the sessions.
+    private static func agents(each step: Int) -> BrowserList {
+        BrowserList(bundlePaths: [], signatures: stride(from: 0, to: 50, by: step).map {
+            BrowserSignature(
+                teamIdentifier: "EXAMPLE123", signingIdentifier: "com.example.agent-\($0)", programName: ""
+            )
+        })
+    }
+
+    private static func searchSessions(
+        of browsers: BrowserList,
+        _ what: String,
+        in flows: FlowsDatabase
+    ) async throws {
+        var spent = Spending()
+        var isAny = false
+        for _ in 0 ..< 3 {
+            isAny = try await spent.measure {
+                try await flows.pool.read { try FlowBrowserSessions.areAnyLeft(of: browsers, in: $0) }
+            }
+        }
+        let left = isAny ? "some" : "none"
+        StoreMeasurementTests.report("a search \(what), \(left) left: \(spent); load \(Spending.load)")
     }
 
     private static func history(_ times: Int, _ others: FullHistory.Others) async throws -> FlowsDatabase {
