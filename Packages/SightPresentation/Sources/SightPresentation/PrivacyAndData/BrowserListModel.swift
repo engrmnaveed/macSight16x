@@ -127,9 +127,23 @@ public final class BrowserListModel {
         guard let service else { return }
         switch stage {
         case let .adding(app): change { await service.add(app) }
-        case let .removing(browser): change { await service.remove(browser.id) }
+        case let .removing(browser): takeOff(browser.id, through: service)
         case .list, .choosing, .changing: break
         }
+    }
+
+    /// Takes an app off as the list has it now. While the question stood it can have become the default browser, which
+    /// is said, or be gone or one of Sight's own, which the list shows.
+    private func takeOff(_ id: ListedBrowser.ID, through service: any BrowserListService) {
+        let browser = browsers?.first { $0.id == id }
+        guard let browser, browser.canRemove else {
+            if let browser, browser.reason == .isDefault {
+                refusal = Self.name(of: browser).map(BrowserListRefusal.isDefault)
+            }
+            stage = .list
+            return
+        }
+        change { await service.remove(id) }
     }
 
     /// The sheet closed: an app that was being chosen, and a question that stands, are dropped, and a refusal that was
