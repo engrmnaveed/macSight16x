@@ -6,7 +6,8 @@ import SightCore
 /// The words of "Delete everything" in Settings, Privacy and data (E5, M6-16), but for its question.
 ///
 /// "Deleted" is said once the rows are gone. Copies can stay in the files for a while after that, and then the line
-/// names them. No line says that everything is gone.
+/// names them. They can as well be copies of something else, so the line never says that they are that deletion's. No
+/// line says that everything is gone.
 public enum DeleteEverythingText {
     /// The row's title (E5).
     public static let rowTitle = String(
@@ -57,11 +58,9 @@ public enum DeleteEverythingText {
         case .notOpen:
             return Words.notOpen
         case let .open(deleted, leftovers):
-            let time = deleted.flatMap { moment($0, now: now, formatter) }
-            guard let leftovers else { return time.map(Words.lastDeleted) }
-            let left = Words.leftovers(leftovers)
-            guard let time else { return left }
-            return "\(Words.deleted(time)) \(left)"
+            let time = deleted.flatMap { moment($0, now: now, formatter) }.map(Words.lastDeleted)
+            let sentences = [time, leftovers.map(Words.leftovers)].compactMap(\.self)
+            return sentences.isEmpty ? nil : sentences.joined(separator: " ")
         }
     }
 
@@ -89,16 +88,9 @@ private enum Words {
     static func lastDeleted(_ time: String) -> String {
         String(
             localized: "Last deleted \(time).",
-            comment: "Settings, Privacy and data: when everything was last deleted, as in “today at 9:12 AM”."
-        )
-    }
-
-    static func deleted(_ time: String) -> String {
-        String(
-            localized: "Deleted \(time).",
             comment: """
-            Settings, Privacy and data: when everything was deleted, as in “today at 9:12 AM”. A sentence about \
-            leftover copies follows.
+            Settings, Privacy and data: when everything was last deleted, as in “today at 9:12 AM”. A sentence about \
+            copies can follow, which need not be of what was deleted then.
             """
         )
     }
@@ -112,18 +104,18 @@ private enum Words {
     }
 
     private static let clearing = String(
-        localized: "Sight is still clearing leftover copies from its files.",
-        comment: "Settings, Privacy and data: copies of what was deleted are still being cleared from the files."
+        localized: "Copies of things Sight deleted are still to be cleared from its files.",
+        comment: "Settings, Privacy and data: copies of something deleted are being cleared, or will be before long."
     )
     private static let noRoom = String(
         localized: """
-        Leftover copies may still be in Sight's files: the disk needs more free space to clear them. Sight tries again \
-        while it's open.
+        Copies of things Sight deleted may still be in its files: the disk needs more free space to clear them. Sight \
+        tries again while it's open.
         """,
-        comment: "Settings, Privacy and data: copies of what was deleted can't be cleared, for lack of disk space."
+        comment: "Settings, Privacy and data: copies of something deleted can't be cleared, for lack of disk space."
     )
     private static let waiting = String(
-        localized: "Leftover copies may still be in Sight's files. Sight tries again while it's open.",
-        comment: "Settings, Privacy and data: copies of what was deleted could not be cleared yet."
+        localized: "Copies of things Sight deleted may still be in its files. Sight tries again while it's open.",
+        comment: "Settings, Privacy and data: copies of something deleted could not be cleared yet."
     )
 }

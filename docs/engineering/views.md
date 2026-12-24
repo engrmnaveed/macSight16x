@@ -4302,15 +4302,15 @@ Under them: “Sight clears out what is past its time once a day, while it runs.
 | Never deleted, nothing to clear | None | On |
 | Being deleted | “Deleting. This can take a few minutes.” | Off |
 | The last try deleted nothing | “Nothing was deleted: Sight couldn't change its record. Quit Sight, open it again, then try once more.” | On |
-| Deleted, copies being cleared | “Deleted {day} at {time}. Sight is still clearing leftover copies from its files.” | On |
-| Deleted, too little room to clear them | “Deleted {day} at {time}. Leftover copies may still be in Sight's files: the disk needs more free space to clear them. Sight tries again while it's open.” | On |
-| Deleted, not cleared for another reason | “Deleted {day} at {time}. Leftover copies may still be in Sight's files. Sight tries again while it's open.” | On |
-| Deleted, and the files are clear | “Last deleted {day} at {time}.” | On |
-| Copies of something else to clear | The three lines above without their first sentence | On |
+| Deleted, however long ago | “Last deleted {day} at {time}.” | On |
+| Copies being cleared, or about to be | “Copies of things Sight deleted are still to be cleared from its files.” | On |
+| Copies, and too little room to clear them | “Copies of things Sight deleted may still be in its files: the disk needs more free space to clear them. Sight tries again while it's open.” | On |
+| Copies not cleared for another reason | “Copies of things Sight deleted may still be in its files. Sight tries again while it's open.” | On |
 | The record is being opened | “Sight is opening its record.” | Off |
 | The record could not be opened | “Sight couldn't open its record, so nothing can be deleted from here. Quit Sight and open it again.” | Off |
 | Demo mode | “Demo mode deletes nothing.” | Off |
 
+- **The time and the copies are two sentences, and neither leans on the other.** Where both hold, the time comes first. The copies can be of something else than what was deleted then: the past of an app that came to the list of browsers, or what went past its time. The store does not say which, so the line does not either. Nor does it say that Sight clears them now, since the clean-up can wait for minutes before it starts.
 - **The page keeps no copy of how the record stands.** `RecordEraser` is observable, and the line is made from its `standing` each time, so it goes when the files are clear.
 - **One answer deletes once,** however often the button is pressed. A deletion that began goes on when the window closes. If it fails then, the row says so when the window opens again.
 - **It can be used while something is still to be cleared.** Where the disk has no room to clear one app's past, deleting everything is a way out.
