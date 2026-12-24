@@ -51,17 +51,21 @@ phase=$1
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --package-path) folder=$2; shift ;;
-        --scratch-path) lane=$2; shift ;;
+        --scratch-path) lane=$(dirname "$2"); shift ;;
         -j) jobs=$2; shift ;;
     esac
     shift
 done
 name=$(basename "$folder")
-build=pass test=pass pause=0 noise=0 other= stubborn=no
+build=pass test=pass pause=0 noise=0 other= stubborn=no file= look=no
 . "$folder/behaviour"
 if [ "$stubborn" = yes ]; then trap '' INT; fi
 touch "$STUB_RUNNING/$name"
 echo "start $name $phase $(basename "$lane") $(ls "$STUB_RUNNING" | wc -l | tr -d ' ') $$ ${jobs:-none}" >>"$STUB_LOG"
+# Writes down every file of the folder it runs in, but for the build products.
+if [ "$look" = yes ]; then
+    find . -name .build -prune -o ! -type d -print | sort >"$STUB_RUNNING/../seen-$name-$phase"
+fi
 work() {
     for i in $(seq 1 "$noise"); do echo "$name $phase noise line $i"; done
     sleep "$pause"
@@ -103,7 +107,13 @@ case "$test" in
     pass) echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."; exit 0 ;;
     skip) echo "➜ Test \"a check\" skipped: \"not on this Mac\""
           echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."; exit 0 ;;
-    warn) echo "/x/$name/Sources/File.swift:1:1: warning: a made-up warning"
+    # Reads a file by its path in the folder it runs in. The first tells of one that is not there as Foundation does.
+    read) if [ -f "$file" ]; then echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."; exit 0; fi
+          echo "✘ Test \"a check\" recorded an issue at File.swift:1:1: Caught error: UserInfo={NSFilePath=$PWD/$file}"
+          exit 1 ;;
+    lose) if [ -f "$file" ]; then exit 0; fi
+          echo "✘ Test \"a check\" recorded an issue at File.swift:1:1: Expectation failed: text.isEmpty"; exit 1 ;;
+    warn) echo "$folder/Sources/File.swift:1:1: warning: a made-up warning"
           echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."; exit 0 ;;
     fail) echo "↳ a comment on a check that passed"
           echo "✘ Test \"a check\" recorded an issue"
@@ -154,6 +164,7 @@ class Sandbox:
         self.stub_log = os.path.join(folder, "stub.log")
         self.stub_processes = os.path.join(folder, "processes.log")
         self.failures = os.path.join(folder, "failures.txt")
+        self.list = os.path.join(folder, "list.json")
         self.logs = os.path.join(self.folder, "logs")
 
     def package(self, name, depends_on=(), **behaviour):
@@ -166,7 +177,28 @@ class Sandbox:
             handle.write("".join("{}={}\n".format(key, value) for key, value in behaviour.items()))
         return os.path.join("Packages", name)
 
+    def add(self, path, text="made up\n"):
+        """A file of the repository."""
+        place = os.path.join(self.folder, path)
+        os.makedirs(os.path.dirname(place), exist_ok=True)
+        with open(place, "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+    def write_list(self, folders, also=None, left_out=()):
+        """The list that Scripts/package-files would write: for each package its own files, and what `also` gives it."""
+        paths = [os.path.relpath(os.path.join(place, name), self.folder)
+                 for place, _, names in os.walk(self.folder) for name in names]
+        repository = [path for path in paths if path.split("/")[0] not in ("lanes", "logs")]
+        folders = [os.path.normpath(folder) for folder in folders]
+        files = {folder: [path for path in repository if path.startswith(folder + "/")] + (also or {}).get(folder, [])
+                 for folder in folders}
+        with open(self.list, "w", encoding="utf-8") as handle:
+            json.dump({"repository": repository, "files": files, "left_out": list(left_out)}, handle)
+
     def command(self, folders, arguments=(), path=None, jobs_variable=None):
+        if "--files" not in arguments:
+            self.write_list(folders)
+            arguments = ["--files", self.list, *arguments]
         env = {
             "PATH": (self.bin + ":/usr/bin:/bin") if path is None else path,
             "HOME": os.path.dirname(self.folder),
@@ -325,8 +357,8 @@ def case_warnings():
         box = Sandbox(folder)
         code, out, err = box.run([box.package("A", test="warn")])
         expect("a warning fails a package that passed", code == 1, "exit {}".format(code))
-        expect("the warning is printed, marked with the package's name",
-               "A | /x/A/Sources/File.swift:1:1: warning: a made-up warning" in out.splitlines(), out)
+        expect("the warning is printed, marked with the package's name, with the file's path in the repository",
+               "A | Packages/A/Sources/File.swift:1:1: warning: a made-up warning" in out.splitlines(), out)
         expect("the list of failures says it has warnings",
                box.failure_lines() == ["tests: A has warnings (full log: logs/test-A.log)"], str(box.failure_lines()))
 
@@ -609,6 +641,251 @@ def case_environment():
         expect("neither its build nor its tests see one, and they see the others",
                result.returncode == 0 and given == ["build none kept", "test none kept"],
                "exit {}: {}".format(result.returncode, given))
+
+
+def seen(box, name, phase):
+    """The files that the stand-in for swift found in the folder it ran in, without the ones every package has."""
+    with open(os.path.join(os.path.dirname(box.folder), "seen-{}-{}".format(name, phase)), encoding="utf-8") as handle:
+        found = [line[2:] for line in handle.read().splitlines()]
+    return [path for path in found if path not in (".git", *("Packages/{}/{}".format(name, own)
+                                                            for own in ("Package.swift", "behaviour")))]
+
+
+def case_its_files():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package("A", look="yes"), box.package("B", look="yes")]
+        for path in ("docs/a.md", "docs/both.md", "docs/none.md", "Resources/deep/er/b.json", "README.md"):
+            box.add(path)
+        os.symlink("a.md", os.path.join(box.folder, "docs/link.md"))
+        os.symlink("nowhere", os.path.join(box.folder, "docs/broken.md"))
+        os.utime(os.path.join(box.folder, "docs/both.md"), ns=(10**18 + 7, 10**18 + 7))
+        lane = os.path.join(box.folder, "lanes/lane-1")
+        also = {"Packages/A": ["docs/a.md", "docs/both.md", "docs/link.md", "docs/broken.md"],
+                "Packages/B": ["docs/both.md", "Resources/deep/er/b.json"]}
+
+        def run(order, given=also):
+            box.write_list(order, given)
+            return box.run(order, ["--files", box.list, "--jobs", "1"])
+
+        # Both run in the one folder, in turn. B is first: neither is in the list of the longest.
+        code, out, err = run(folders)
+        expect("two packages pass in one folder", code == 0 and {event[3] for event in box.events()} == {"lane-1"},
+               "exit {}: {}{}".format(code, out, err))
+        for phase in ("build", "test"):
+            expect("a package's {} finds the files on its list and no other".format(phase),
+                   seen(box, "A", phase) == sorted(also["Packages/A"]), str(seen(box, "A", phase)))
+            expect("the package after it finds its own, and none of the one before ({})".format(phase),
+                   seen(box, "B", phase) == sorted(also["Packages/B"]), str(seen(box, "B", phase)))
+        expect("a folder that the package before had alone is gone", not os.path.exists(
+            os.path.join(lane, "Packages/A")), str(os.listdir(os.path.join(lane, "Packages"))))
+        expect("nothing else is there", sorted(os.listdir(lane)) == [".git", "Packages", "Resources", "docs"],
+               str(os.listdir(lane)))
+        with open(os.path.join(lane, ".git"), encoding="utf-8") as handle:
+            expect("an empty .git stands there", handle.read() == "", "")
+        copy = os.stat(os.path.join(lane, "docs/both.md"))
+        expect("a copy keeps its file's date to the nanosecond", copy.st_mtime_ns == 10**18 + 7, str(copy.st_mtime_ns))
+
+        box.add("lanes/lane-1/.build/product")
+        box.add("lanes/lane-1/Packages/B/.build/product")
+        code, out, err = run([folders[1]])
+        expect("a file that both lists have is not copied again", os.stat(
+            os.path.join(lane, "docs/both.md")).st_ino == copy.st_ino, "")
+        box.add("lanes/lane-1/docs/both.md", "changed in the folder\n")
+        os.unlink(os.path.join(lane, "Resources/deep/er/b.json"))
+        os.mkdir(os.path.join(lane, "Resources/deep/er/b.json"))
+        code, out, err = run([folders[1]])
+        with open(os.path.join(lane, "docs/both.md"), encoding="utf-8") as handle:
+            text = handle.read()
+        expect("a copy that was changed in the folder is replaced", code == 0 and text == "made up\n",
+               "exit {}: {}{}{}".format(code, text, out, err))
+        expect("a folder in the place of a file is replaced", seen(box, "B", "build") == sorted(also["Packages/B"]),
+               str(seen(box, "B", "build")))
+        box.add("docs/both.md", "changed in the repository\n")
+        code, out, err = run([folders[1]])
+        with open(os.path.join(lane, "docs/both.md"), encoding="utf-8") as handle:
+            text = handle.read()
+        expect("a file that changed is copied again", code == 0 and text == "changed in the repository\n", text)
+        expect("the build products stay", all(os.path.exists(os.path.join(lane, place)) for place in (
+            ".build/product", "Packages/B/.build/product")), "")
+
+        code, out, err = run([folders[0]])
+        link = os.path.join(lane, "docs/link.md")
+        expect("a link is copied as a link, a broken one too", code == 0 and os.path.islink(link) and
+               os.readlink(link) == "a.md" and os.readlink(os.path.join(lane, "docs/broken.md")) == "nowhere",
+               "exit {}: {}{}".format(code, out, err))
+
+        # A file on the list that is gone by the time its package starts.
+        box.write_list(folders, also)
+        os.unlink(os.path.join(box.folder, "docs/a.md"))
+        os.unlink(box.stub_log)
+        code, out, err = box.run(folders, ["--files", box.list, "--jobs", "1"])
+        expect("a folder that cannot be filled fails its package, says why, and runs no swift in it",
+               code == 1 and "A | check-packages: error: could not fill the folder " in out and "docs/a.md" in out and
+               "A: FAILED: its build." in out and {event[1] for event in box.events()} == {"B"},
+               "exit {}: {}{}".format(code, out, err))
+        expect("only that one fails", box.failure_lines() == ["tests: A (full log: logs/test-A.log)"],
+               str(box.failure_lines()))
+
+        # Nothing outside the folder is touched when somebody put a link in its place.
+        outside = os.path.join(folder, "outside")
+        os.makedirs(outside)
+        with open(os.path.join(outside, "keep"), "w", encoding="utf-8"):
+            pass
+        os.rename(lane, lane + "-old")
+        os.symlink(outside, lane)
+        code, out, err = box.run([folders[1]], ["--jobs", "1"])
+        expect("a link in the place of the folder is refused, and what it leads to is left alone",
+               code == 1 and os.listdir(outside) == ["keep"] and "it is a link" in out, out)
+
+
+def case_missing_file():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package("Tells", test="read", file="docs/guide.md"),
+                   box.package("Silent", test="lose", file="docs/guide.md"),
+                   box.package("Broken", build="fail"), box.package("Passes")]
+        box.add("docs/guide.md")
+        code, out, err = box.run(folders, ["--jobs", "1"])
+        lines = out.splitlines()
+        lane = os.path.realpath(os.path.join(box.folder, "lanes/lane-1"))
+        expect("a test that reads a file which is not on its package's list fails, whether it tells or not",
+               code == 1 and [line.split(" ")[1] for line in box.failure_lines()] == ["Tells", "Silent", "Broken"],
+               "exit {}: {}".format(code, box.failure_lines()))
+        ran = "it ran in {}, which holds only the files that it may read (Scripts/package-files).".format(lane)
+        for name in ("Tells", "Silent", "Broken"):
+            expect("{} is said to have run in a folder of its own".format(name), "{}: {}".format(name, ran) in lines,
+                   out)
+        expect("a file that the log names is named, and how to declare it", "Tells:   docs/guide.md" in lines and
+               "Tells: If a test reads it, add this line to that test's file: // Reads: docs/guide.md" in lines, out)
+        for name in ("Silent", "Broken"):
+            expect("one whose log names none is told how to find out ({})".format(name), any(
+                line.startswith("{0}: If `swift test --package-path Packages/{0}` passes, a test reads a file that is "
+                                "not there.".format(name)) for line in lines), out)
+        expect("one that passed is told nothing", not any(
+            line.startswith("Passes: ") and ("it ran in" in line or "Reads:" in line) for line in lines), out)
+        expect("the printed log has the repository's paths", any(
+            line.startswith("Tells | ") and "NSFilePath=docs/guide.md" in line for line in lines), out)
+        with open(os.path.join(box.logs, "test-Tells.log"), encoding="utf-8") as handle:
+            text = handle.read()
+        expect("the log keeps them whole", "NSFilePath={}/docs/guide.md".format(lane) in text, text)
+
+        box.write_list(folders, {folders[0]: ["docs/guide.md"], folders[1]: ["docs/guide.md"]})
+        code, out, err = box.run(folders, ["--files", box.list, "--jobs", "1"])
+        expect("both pass once the file is on their lists", [line.split(" ")[1] for line in box.failure_lines()] ==
+               ["Broken"], str(box.failure_lines()))
+
+
+def case_advice():
+    module = script()
+    files = {"Packages/A/Package.swift", "docs/given.md", "docs/part/given.md"}
+    others = {"docs/given.md.old", "docs/part/other.md", "App/Sources/App.swift", "App/Info.plist"}
+    package = module.Package("Packages/A", "logs", 1, files, others)
+    for named, missing in (
+        (["docs/part/other.md"], ["docs/part/other.md"]),
+        (["docs/part/other.md."], ["docs/part/other.md"]),
+        (["App/Sources/"], ["App/Sources/"]),
+        (["App", "App/Info.plist"], ["App/", "App/Info.plist"]),
+        # What it has, what nobody has, and a folder of which it has a part.
+        (["docs/given.md", "Packages/A/Package.swift", "docs/made-up.md", "docs/part", "docs", ".build/x", ""], []),
+    ):
+        expect("of {} its folder lacks {}".format(named, missing), package.missing(named) == missing,
+               str(package.missing(named)))
+    many = module.Package("Packages/A", "logs", 1, files, {"docs/{}.md".format(number) for number in range(30)})
+    many.lane = "/lane"
+    lines = many.advice(["docs/{}.md".format(number) for number in range(30)])
+    expect("no more than ten are named", len([line for line in lines if line.startswith("A:   ")]) == 10, str(lines))
+
+
+def case_left_out():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package(name, build="fail" if name == "B" else "pass") for name in "ABC"]
+
+        def run(left_out, given=folders):
+            if os.path.exists(box.stub_log):
+                os.remove(box.stub_log)
+            box.write_list(folders, left_out=left_out)
+            code, out, err = box.run(given, ["--files", box.list, "--jobs", "2"])
+            return code, out, err, sorted({event[1] for event in box.events()})
+
+        code, out, err, started = run(["Packages/B"])
+        lines = [line for line in out.splitlines() if line.startswith("B")]
+        expect("a package that is left out is neither built nor tested, and the others are",
+               code == 0 and started == ["A", "C"], "exit {}, started {}: {}{}".format(code, started, out, err))
+        expect("it says so in its place, in one line", len(lines) == 1 and lines[0].startswith("B: not run: ")
+               and owners(out).index("B") == owners(out).index("C") - 1, out)
+        expect("the first line and the last one count it", "3 packages, 1 of them not run, " in out.splitlines()[0]
+               and ": 2 tested, 1 not run (" in out.splitlines()[-1], out)
+        expect("a run without every package prints no order by times", "Longest first" not in out, out)
+        expect("it is no failure", box.failure_lines() == [], str(box.failure_lines()))
+
+        code, out, err, started = run(["Packages/A"], [place + "/" for place in folders])
+        expect("a package that fails still fails beside one left out", code == 1 and started == ["B", "C"]
+               and box.failure_lines() == ["tests: B (full log: logs/test-B.log)"],
+               "exit {}, started {}, {}".format(code, started, box.failure_lines()))
+        code, out, err, started = run(folders)
+        expect("every package can be left out", code == 0 and started == [] and ": 0 tested, 3 not run (" in out
+               and out.count(": not run: ") == 3, "exit {}, started {}: {}{}".format(code, started, out, err))
+        code, out, err, started = run([])
+        expect("a list that leaves nothing out runs everything", started == ["A", "B", "C"] and "not run" not in out,
+               out)
+
+
+def case_list():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        package = box.package("A")
+        own = [package + "/Package.swift", package + "/behaviour"]
+        good = {"repository": own, "files": {package: own}, "left_out": []}
+        for name, written in (
+            ("is not there", None),
+            ("is not JSON", "{"),
+            ("is a list", []),
+            ("has no files", {"repository": own, "left_out": []}),
+            ("does not say what is left out", {"repository": own, "files": {package: own}}),
+            ("has none for the package", dict(good, files={"Packages/B": own})),
+            ("gives a file the repository does not have", dict(good, repository=own[:1])),
+            ("leaves out a package that was not given", dict(good, left_out=["Packages/B"])),
+            ("leaves out by a name alone", dict(good, left_out=["A"])),
+            ("holds a full path", dict(good, repository=[*own, "/etc/hosts"], files={package: [*own, "/etc/hosts"]})),
+            ("leads out of the repository", dict(good, repository=[*own, "docs/../../x"])),
+            ("holds an empty path", dict(good, repository=[*own, ""])),
+        ):
+            if os.path.exists(box.list):
+                os.unlink(box.list)
+            if written is not None:
+                with open(box.list, "w", encoding="utf-8") as handle:
+                    handle.write(written if isinstance(written, str) else json.dumps(written))
+            code, out, err = box.run([package], ["--files", box.list])
+            expect("a list that {} is a usage error, and nothing is run".format(name),
+                   code == 2 and "Usage:" in err and box.events() == [] and
+                   not os.path.exists(os.path.join(box.folder, "lanes")), "exit {}: {}{}".format(code, out, err))
+        command, env = box.command([package])
+        place = command.index("--files")
+        result = subprocess.run(command[:place] + command[place + 2:], cwd=box.folder, env=env, capture_output=True,
+                                timeout=60)
+        expect("no list is a usage error", result.returncode == 2 and b"--files is needed" in result.stderr,
+               str(result.stderr))
+
+
+def case_on_github():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        package = box.package("A")
+        os.symlink(box.folder, os.path.join(folder, "link"))
+        outside = os.path.join(folder, "lanes")
+        for place, code in (("lanes", 2), (".", 2), (os.path.join(folder, "link", "lanes"), 2), (outside, 0)):
+            command, env = box.command([package])
+            command[command.index("--scratch-dir") + 1] = place
+            result = subprocess.run(command, cwd=box.folder, env=dict(env, GITHUB_ACTIONS="true"), capture_output=True,
+                                    timeout=60)
+            expect("on GitHub the packages' folders {} {}".format(
+                "may lie in" if code == 0 else "may not lie in", os.path.relpath(place, folder) if place != "." and
+                place != "lanes" else "the repository, as " + place), result.returncode == code and
+                (code == 0 or b"must lie outside the repository" in result.stderr), "exit {}: {}{}".format(
+                    result.returncode, result.stdout, result.stderr))
+        expect("they are where they were asked for", os.path.isdir(os.path.join(outside, "lane-1", "Packages/A")), "")
 
 
 def case_no_swift():
@@ -960,7 +1237,13 @@ def case_real_package():
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write(text)
-        command = driven([sys.executable, SCRIPT, "--log-dir", "logs", "--scratch-dir", "lanes", "Hangs"],
+        listed = os.path.join(folder, "list.json")
+        files = ["Hangs/" + path for path in ("Package.swift", "Sources/Hangs/Hangs.swift",
+                                              "Tests/HangsTests/HangsTests.swift")]
+        with open(listed, "w", encoding="utf-8") as handle:
+            json.dump({"repository": files, "files": {"Hangs": files}, "left_out": []}, handle)
+        command = driven([sys.executable, SCRIPT, "--files", listed, "--log-dir", "logs", "--scratch-dir", "lanes",
+                          "Hangs"],
                          {"LIMIT_MINUTES": SHORT_LIMIT}, {"Hangs": [mark, ["process", "child", "end"]]})
         result = subprocess.run(command, cwd=folder, capture_output=True, timeout=1200)
         out = result.stdout.decode(errors="replace")
@@ -993,6 +1276,9 @@ USED = {
     "os.path.realpath", "os.remove", "os.sysconf", "os.wait4", "os.waitpid", "os.waitstatus_to_exitcode",
     "subprocess.DEVNULL", "subprocess.Popen", "subprocess.STDOUT", "subprocess.SubprocessError", "subprocess.run",
     "sys.argv", "sys.exit", "sys.stderr", "sys.stdout.flush",
+    # For the folder a package is tested in: these look at files, copy them and remove them.
+    "json.load", "os.listdir", "os.lstat", "os.path.islink", "os.path.lexists", "os.rmdir", "os.unlink", "os.walk",
+    "shutil.copy2",
 }
 
 
@@ -1007,7 +1293,8 @@ def case_starts_nothing_else():
     nodes = list(ast.walk(tree))
     imports = {ast.unparse(node) for node in nodes if isinstance(node, (ast.Import, ast.ImportFrom))}
     expect("the script imports the modules it is known to, each by its own name", imports == {
-        "import " + name for name in ("ctypes", "os", "re", "signal", "subprocess", "sys", "time")}, str(imports))
+        "import " + name for name in ("ctypes", "json", "os", "re", "shutil", "signal", "subprocess", "sys", "time")},
+           str(imports))
     within = {id(node.value) for node in nodes if isinstance(node, ast.Attribute)}
     names = {ast.unparse(node) for node in nodes if isinstance(node, (ast.Attribute, ast.Name)) and
              id(node) not in within}
@@ -1023,7 +1310,7 @@ def case_starts_nothing_else():
                     for node in nodes if isinstance(node, ast.Call) and
                     ast.unparse(node.func) in ("subprocess.Popen", "subprocess.run"))
     expect("it starts swift in one place, and sysctl for the swap in use in another", starts == [
-        ("subprocess.Popen", ["self.command(phase)"], ["env", "start_new_session", "stderr", "stdin", "stdout"]),
+        ("subprocess.Popen", ["self.command(phase)"], ["cwd", "env", "start_new_session", "stderr", "stdin", "stdout"]),
         ("subprocess.run", ["['sysctl', '-n', 'vm.swapusage']"], ["capture_output", "timeout"])], str(starts))
     named = [ast.unparse(node) for node in nodes if isinstance(node, ast.Attribute) and
              ast.unparse(node) in ("subprocess.Popen", "subprocess.run", "ctypes.CDLL")]
@@ -1132,6 +1419,12 @@ def main():
     case_order_by_times()
     case_timer()
     case_environment()
+    case_its_files()
+    case_missing_file()
+    case_advice()
+    case_left_out()
+    case_list()
+    case_on_github()
     case_no_swift()
     case_stopped(signal.SIGTERM, "SIGTERM")
     case_stopped(signal.SIGHUP, "SIGHUP")

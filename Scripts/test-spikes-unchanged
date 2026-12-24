@@ -13,7 +13,8 @@ Four parts:
      which builds and checks nothing and writes down that it was called. What CI does is read from the workflow file:
      the text of its step and the depth of its checkout, run with the variables GitHub sets. So a change to the
      workflow, to Scripts/check or to Scripts/spikes-unchanged that left a spike step out of a build of main, or of a
-     pull request that changes a file the step reads, fails here. This test runs in every build, whatever that build
+     pull request that changes a file the step reads, fails here. So does one that stopped telling Scripts/package-files
+     what a pull request is compared with, or told it so on main. This test runs in every build, whatever that build
      leaves out;
   4. what the two steps read: no file they run or read names a folder that the rule lets change.
 
@@ -92,7 +93,13 @@ RULE_CASES = [
     ("a path that is not UTF-8, outside the list", [b"Scripts/\xff\n::error::made up"], False),
 ]
 
-# Stand-ins. Each writes down how it was called, from the repository's top, and succeeds.
+# The tests of what a pull request's build may leave out, which no build leaves out.
+TESTS = ["Scripts/test-spikes-unchanged", "Scripts/test-package-files", "Scripts/test-check-packages"]
+# How Scripts/check asks which files each package may read, and what it tells it that the build is compared with.
+LISTING = re.compile(r"python3 -I Scripts/package-files (?:--changed-since (\S+) )?(<top>/\S+) (.*)")
+
+# Stand-ins. Each writes down how it was called, from the repository's top, and succeeds, unless it was called as
+# STUB_FAILS says.
 RECORD = '#!/bin/bash\necho "{0} $*" >>"$STUB_CALLS"\n[ "{0} $*" != "${{STUB_FAILS:-}}" ] || exit 1\n'
 TOOLS = {
     "swift": "",
@@ -417,16 +424,31 @@ def whole_cases(sandbox, step, depth):
     missing = [call for call in SPIKE_CALLS if call not in everything]
     expect("by hand, no option: every step runs", status == 0 and not missing and LEFT_OUT not in output,
            "status {}, not called: {}; {}".format(status, missing, output[-300:]))
-    expect("by hand, no option: this test runs too", "Scripts/test-spikes-unchanged" in everything)
+    for test in TESTS:
+        expect("by hand, no option: {} runs too".format(test), test in everything)
+    listing = [LISTING.fullmatch(call) for call in everything if "Scripts/package-files" in call]
+    packages = [call for call in everything if call.startswith("Scripts/check-packages ")]
+    expect("the files of each package are listed once, and the packages tested with that list",
+           len(listing) == 1 and len(packages) == 1 and listing[0] and listing[0][1] is None and
+           " --files {} ".format(listing[0][2]) in packages[0] and packages[0].endswith(" " + listing[0][3]),
+           str(packages + [call for call in everything if "Scripts/package-files" in call]))
     rest = list(everything)
     for call in SPIKE_CALLS:
         if call in rest:
             rest.remove(call)
 
-    def judge(name, wanted, result):
+    def judge(name, wanted, result, since=None):
         """`wanted` is "everything" or "the rest": what must have run. A step that was left out says so, on the line
-        after its heading, and no other step does."""
+        after its heading, and no other step does. `since` is the commit that the build must be compared with, for the
+        packages' files as well."""
         status, output, calls = result
+        listings = [LISTING.fullmatch(call) for call in calls if "Scripts/package-files" in call]
+        expect("{}: the packages' files are listed with {}".format(
+            name, "no commit to compare with" if since is None else "what changed since " + since),
+               [listing and listing[1] for listing in listings] == [since], str(calls))
+        # Without that commit, the calls are the same whatever the build is compared with.
+        calls = sorted(call.replace("package-files --changed-since {} ".format(since), "package-files ")
+                       for call in calls)
         lines = output.splitlines()
         said = [heading for heading, line in zip(lines, lines[1:]) if line == LEFT_OUT]
         due, headings = (everything, []) if wanted == "everything" else (rest, HEADINGS)
@@ -442,31 +464,45 @@ def whole_cases(sandbox, step, depth):
 
     asked = ["Scripts/check", "--changed-since"]
     judge("the workflow, a push to main that changes a package", "everything", workflow([PACKAGE], event="push"))
-    judge("the workflow, a pull request that changes a package", "the rest", workflow([PACKAGE]))
+    judge("the workflow, a pull request that changes a package", "the rest", workflow([PACKAGE]), since="HEAD^1")
     for path in ["Scripts/spikes/s1-filter/Filter/Made.swift", "Scripts/spikes/s6-es/Client/Core/Made.swift",
                  "Scripts/fixtures/watch-only/Made.swift", "Config/Signing.xcconfig", "Scripts/check", "New/made"]:
-        judge("the workflow, a pull request that also changes " + path, "everything", workflow([PACKAGE, path]))
-    judge("the workflow, what changed cannot be worked out", "everything", workflow([PACKAGE], depth=1))
+        judge("the workflow, a pull request that also changes " + path, "everything", workflow([PACKAGE, path]),
+              since="HEAD^1")
+    judge("the workflow, what changed cannot be worked out", "everything", workflow([PACKAGE], depth=1),
+          since="HEAD^1")
+    # Scripts/package-files refuses to leave a package out there, as Scripts/spikes-unchanged does with the steps.
     judge("a push to main, asked to leave the steps out", "everything",
-          workflow([PACKAGE], event="push", command=asked + ["HEAD^1"]))
+          workflow([PACKAGE], event="push", command=asked + ["HEAD^1"]), since="HEAD^1")
+
+    # On GitHub the packages are tested outside the checkout, in the runner's temporary folder.
+    folder, variables = sandbox.build(depth, [PACKAGE])
+    _, _, calls = sandbox.run(ci, folder, dict(variables, RUNNER_TEMP="/made-up"))
+    expect("the workflow: the packages are tested in the runner's temporary folder",
+           [" --scratch-dir /made-up/check-packages " in call for call in calls
+            if call.startswith("Scripts/check-packages ")] == [True], str(calls))
 
     # A step that fails fails the build, whatever the build leaves out.
+    listed = "{} {}".format(listing[0][2], listing[0][3]) if listing and listing[0] else ""
     for fails, change, event in [
         ("swiftformat --lint .", [PACKAGE], "pull_request"),
-        ("Scripts/test-spikes-unchanged ", [PACKAGE], "pull_request"),
+        *((test + " ", [PACKAGE], "pull_request") for test in TESTS),
         ("swiftformat --lint .", [PACKAGE], "push"),
         ("python3 -I Scripts/check-watch-only", [PACKAGE, "New/made"], "pull_request"),
         ("python3 -I Scripts/check-notify-only", [PACKAGE], "push"),
+        ("python3 -I Scripts/package-files --changed-since HEAD^1 " + listed, [PACKAGE], "pull_request"),
+        ("python3 -I Scripts/package-files " + listed, [PACKAGE], "push"),
     ]:
         folder, variables = sandbox.build(depth, change, event=event)
-        status, output, _ = sandbox.run(ci, folder, dict(variables, STUB_FAILS=fails))
+        status, output, _ = sandbox.run(ci, folder, dict(variables, STUB_FAILS=fails.replace("<top>", folder)))
         expect("the workflow, a {} in which {} fails: the build fails".format(event, fails.strip()),
                status != 0 and "\nChecks failed:" in output, "status {}: {}".format(status, output[-200:]))
 
     folder = sandbox.clone()
     write(folder, PACKAGE, "changed\n")
-    judge("by hand, a package changed", "the rest", sandbox.run(asked + ["origin/main"], folder))
-    judge("by hand, a commit that is not there", "everything", sandbox.run(asked + ["no-such-commit"], folder))
+    judge("by hand, a package changed", "the rest", sandbox.run(asked + ["origin/main"], folder), since="origin/main")
+    judge("by hand, a commit that is not there", "everything", sandbox.run(asked + ["no-such-commit"], folder),
+          since="no-such-commit")
     judge("by hand, no option and a package changed", "everything", sandbox.run(["Scripts/check"], folder))
     judge("by hand, no option and the answer set as a variable", "everything",
           sandbox.run(["Scripts/check"], folder, {"leave_out_spikes": "yes"}))

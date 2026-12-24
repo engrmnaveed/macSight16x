@@ -1,0 +1,619 @@
+#!/usr/bin/env -S python3 -I
+# SPDX-License-Identifier: Apache-2.0
+"""Test which files Scripts/package-files gives each package, and when it says that a package need not be tested.
+
+Usage:
+  Scripts/test-package-files
+
+Three parts, all in made-up repositories in a temporary folder:
+  1. the lists: which files are on each package's list, and which files a line of Swift puts there;
+  2. what is left out: CHANGES gives sets of changes, each with the packages that must be tested. For each, the files
+     that every package would find are compared with those it finds without the change: a package is left out exactly
+     when nothing in its folder differs;
+  3. what a test can still reach: FORMS are 17 ways to read a file of the repository that no list can foresee, most of
+     them found in reviews of an earlier script that looked for such reads in the text. They run as one small package
+     through the real Scripts/check-packages with the real swift. Each must fail while the file is not declared, and
+     must pass once it is, but for the one that asks git.
+
+What it cannot tell: that nobody finds an eighteenth way, such as a full path to the checkout written into a test, and
+that an edit to this test itself is right. Those rest on review.
+
+Exit status: 0 when every case passes, 1 when any fails.
+
+Uses only git, swift and the Python 3 standard library.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+# The most seconds one program may take. It ends a hang, and times nothing.
+LIMIT = 1800
+
+GIT_SETTINGS = """[user]
+    name = Test
+    email = test@example.com
+[commit]
+    gpgsign = false
+[init]
+    defaultBranch = main
+[gc]
+    auto = 0
+[diff]
+    renames = copies
+    relative = true
+"""
+
+
+def manifest(*depends_on):
+    return "let package = Package(dependencies: [{}])\n".format(
+        ", ".join('.package(path: "{}")'.format(path) for path in depends_on))
+
+
+# B depends on A, C on B, and the tool on A. D depends on nothing and reads a source file of A.
+FILES = {
+    ".gitignore": ".build/\n",
+    "project.yml": "name: Made\n",
+    "README.md": "Made up.\n",
+    "Config/Made.xcconfig": "A = B\n",
+    ".github/workflows/made.yml": "on: push\n",
+    "Extensions/Made/Made.swift": "// Made up.\n",
+    "App/Made.swift": "// Made up.\n",
+    "App/Deep/Made.swift": "// Made up.\n",
+    "Tests/Integration/Made.swift": "// Made up.\n",
+    "Resources/data.json": "{}\n",
+    "docs/.gitattributes": "*.txt text\n",
+    "docs/guide.md": "Made up.\n",
+    "docs/of-a-library.md": "Made up.\n",
+    "docs/unnamed.md": "Unnamed.\n",
+    "docs/deep/one.md": "One.\n",
+    "docs/deep/two.md": "Two.\n",
+    "docs/deep/\u00fc b.md": "Three.\n",
+    "Packages/A/Package.swift": manifest(),
+    "Packages/A/Sources/A/A.swift": "public let a = 1\n",
+    "Packages/A/Tests/ATests/ATests.swift": 'let text = read("docs/unnamed" + ".md")\n',
+    "Packages/B/Package.swift": manifest("../A"),
+    "Packages/B/Sources/B/B.swift": 'let place = "docs/of-a-library.md"\n',
+    "Packages/B/Tests/BTests/BTests.swift": 'let guide = top.appending(path: "docs/guide.md")\n',
+    "Packages/C/Package.swift": manifest("../B"),
+    "Packages/C/Sources/C/C.swift": "let c = 1\n",
+    "Packages/C/Tests/CTests/CTests.swift": 'let one = top + "/docs/deep/\\(name).md"\nlet app = "../../App/Deep/"\n',
+    "Packages/D/Package.swift": manifest(),
+    "Packages/D/Tests/DTests/DTests.swift": '// Reads: Resources/data.json\nlet source = "A/Sources/A/A.swift"\n',
+    "Scripts/tool/Package.swift": manifest("../../Packages/A"),
+    "Scripts/tool/Tests/ToolTests/ToolTests.swift": "let t = 1\n",
+}
+FOLDERS = ["Packages/A", "Packages/B", "Packages/C", "Packages/D", "Scripts/tool"]
+# What is on every list, beside Scripts/.
+EVERYWHERE = [".gitignore", "project.yml", "Config/Made.xcconfig", ".github/workflows/made.yml",
+              "Extensions/Made/Made.swift", "docs/.gitattributes",
+              *("Packages/{}/Package.swift".format(name) for name in "ABCD")]
+A, B = "Packages/A/Sources/A/A.swift", "Packages/B/Sources/B/B.swift"
+DEEP = ["docs/deep/one.md", "docs/deep/two.md", "docs/deep/\u00fc b.md"]
+# What else is on each list.
+LISTS = {
+    "Packages/A": [A, "Packages/A/Tests/ATests/ATests.swift"],
+    "Packages/B": [A, B, "Packages/B/Tests/BTests/BTests.swift", "docs/guide.md", "docs/of-a-library.md"],
+    "Packages/C": [A, B, "Packages/C/Sources/C/C.swift", "Packages/C/Tests/CTests/CTests.swift",
+                   "docs/of-a-library.md", *DEEP, "App/Deep/Made.swift"],
+    "Packages/D": [A, "Packages/D/Tests/DTests/DTests.swift", "Resources/data.json"],
+    "Scripts/tool": [A],
+}
+
+# Lines in a test of D, each with the files they put on its list.
+D_TEST = "Packages/D/Tests/DTests/DTests.swift"
+LINES = [
+    ('"docs/guide.md"', ["docs/guide.md"]),
+    ('"../../../../../docs/guide.md"', ["docs/guide.md"]),
+    ('top.path + "/docs/guide.md"', ["docs/guide.md"]),
+    ('"./docs//deep/../guide.md"', ["docs/guide.md"]),
+    ('"docs/deep"', DEEP),
+    ('"docs/deep/"', DEEP),
+    ('"docs/deep/\\(name).md"', DEEP),
+    ('"docs/deep/o\\(rest)"', ["docs/deep/one.md"]),
+    ('"docs/\\(name)"', ["docs/guide.md", "docs/of-a-library.md", "docs/unnamed.md", *DEEP]),
+    ('"docs/" + name', ["docs/guide.md", "docs/of-a-library.md", "docs/unnamed.md", *DEEP]),
+    ('"B/Sources/B/B.swift"', [B]),
+    ('"Packages/B/Sources"', [B]),
+    ('"App/Made.swift", "Tests/Integration/Made.swift"', ["App/Made.swift", "Tests/Integration/Made.swift"]),
+    ("// Reads: docs/guide.md", ["docs/guide.md"]),
+    ("    // Reads: docs/deep/", DEEP),
+    ("    // Reads: docs/deep", DEEP),
+    ("// Reads: README.md", ["README.md"]),
+    ("// Reads: docs/deep/\u00fc b.md", ["docs/deep/\u00fc b.md"]),
+    # A comment is no read, and neither is what only looks like a path of this repository.
+    ("// The words are those of docs/guide.md.", []),
+    ("/// See docs/guide.md", []),
+    ("let a = 1 // Reads: README.md", []),
+    ('"https://example.test/docs"', []),
+    ('"docs/no-such-file.md"', []),
+    ('"docs/guide"', []),
+    ('"docs/guide.md.old"', []),
+    ('"/S\\(name)"', []),
+    # Missed, as many forms are. The test that reads the file fails then, which part 3 holds.
+    ('"docs", "guide.md"', []),
+    ('"README.md"', []),
+    ('"do" + "cs/guide.md"', []),
+]
+
+count = 0
+failures = []
+
+
+def expect(name, ok, detail=""):
+    global count
+    count += 1
+    print("{} {}".format("ok  " if ok else "FAIL", name) + ("" if ok else "  [" + detail + "]"))
+    if not ok:
+        failures.append(name)
+
+
+def write(folder, path, text, program=False):
+    full = os.path.join(folder, path)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    if program:
+        os.chmod(full, 0o755)
+
+
+def copy_scripts(folder, *names):
+    os.makedirs(os.path.join(folder, "Scripts"), exist_ok=True)
+    for name in names:
+        shutil.copy(os.path.join(HERE, name), os.path.join(folder, "Scripts", name))
+
+
+class Sandbox:
+    """A made-up repository, `origin`, that holds FILES and the two scripts that decide, and clones of it."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.origin = os.path.join(folder, "origin")
+        self.made = 0
+        write(folder, "home/.gitconfig", GIT_SETTINGS)
+        for path, text in FILES.items():
+            write(self.origin, path, text)
+        copy_scripts(self.origin, "package-files", "spikes-unchanged")
+        self.git(self.origin, "init", "--quiet")
+        self.commit(self.origin, "the first commit")
+
+    def environment(self, more=None):
+        """None of the variables this test was started with but the path of its tools and where Xcode is: it runs in
+        GitHub Actions too."""
+        kept = {name: os.environ[name] for name in ("DEVELOPER_DIR", "TMPDIR", "PATH") if name in os.environ}
+        return dict(kept, HOME=os.path.join(self.folder, "home"), **(more or {}))
+
+    def git(self, folder, *arguments):
+        result = subprocess.run(["git", *arguments], cwd=folder, env=self.environment(), capture_output=True,
+                                timeout=LIMIT)
+        if result.returncode != 0:
+            raise RuntimeError("git {} failed: {}".format(arguments[0], result.stderr.decode(errors="replace")))
+        return result.stdout.decode("utf-8").strip()
+
+    def commit(self, folder, message):
+        self.git(folder, "add", "--all")
+        self.git(folder, "commit", "--quiet", "--message", message)
+
+    def clone(self):
+        """A person's clone, on a branch that starts at main."""
+        self.made += 1
+        folder = os.path.join(self.folder, "clone-{}".format(self.made))
+        self.git(self.folder, "clone", "--quiet", self.origin, folder)
+        self.git(folder, "checkout", "--quiet", "-b", "change")
+        return folder
+
+    def ask(self, folder, *options, packages=None, variables=None):
+        """(status, what was printed, what was written) of the script in a clone."""
+        target = os.path.join(self.folder, "list.json")
+        if os.path.exists(target):
+            os.unlink(target)
+        # From another folder than the repository's: it finds that one by its own place.
+        result = subprocess.run([sys.executable, "-I", os.path.join(folder, "Scripts/package-files"), *options, target,
+                                 *(FOLDERS if packages is None else packages)], cwd=self.folder,
+                                env=self.environment(variables), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                timeout=LIMIT)
+        written = None
+        if os.path.exists(target):
+            with open(target, "r", encoding="utf-8") as handle:
+                written = json.load(handle)
+        return result.returncode, result.stdout.decode("utf-8", errors="replace"), written
+
+
+# --- 1. The lists ---
+
+
+def with_everywhere(folder, more):
+    """The paths of a list that holds `more` beside what is on every list."""
+    scripts = [os.path.relpath(os.path.join(place, name), folder)
+               for place, _, names in os.walk(os.path.join(folder, "Scripts")) for name in names]
+    return sorted({*EVERYWHERE, *scripts, *more})
+
+
+def list_cases(sandbox):
+    folder = sandbox.clone()
+    write(folder, ".build/made", "ignored\n")
+    write(folder, "Packages/A/.build/made.swift", '"docs/unnamed.md"\n')
+    status, output, written = sandbox.ask(folder)
+    expect("the lists are written, and nothing is left out", status == 0 and written["left_out"] == [] and
+           output == "Every package is tested.\n", "status {}: {}".format(status, output))
+    for package in FOLDERS:
+        expect("the list of {}".format(package), written["files"][package] == with_everywhere(folder, LISTS[package]),
+               str(sorted(set(written["files"][package]) ^ set(with_everywhere(folder, LISTS[package])))))
+    tracked = sorted(path for path in sandbox.git(folder, "-c", "core.quotePath=false", "ls-files").split("\n"))
+    expect("the repository's files are those that git tracks", written["repository"] == tracked,
+           str(sorted(set(written["repository"]) ^ set(tracked))))
+
+    own = with_everywhere(folder, [D_TEST])
+    for line, more in LINES:
+        write(folder, D_TEST, line + "\n")
+        status, output, written = sandbox.ask(folder, packages=["Packages/D/"])
+        found = [] if written is None else sorted(set(written["files"]["Packages/D"]) - set(own))
+        expect("a line puts on the list what it names: " + ascii(line), status == 0 and found == sorted(more),
+               "status {}: {}, not {}".format(status, found, more))
+    for line in ("// Reads: docs/no-such-file.md", "// Reads: docs/guid", "// Reads: ../docs/guide.md"):
+        write(folder, D_TEST, "import Testing\n" + line + "\n")
+        status, output, written = sandbox.ask(folder)
+        expect("a declaration that names nothing is an error: " + line, status == 1 and written is None and
+               D_TEST in output and repr(line[len("// Reads: "):]) in output, "status {}: {}".format(status, output))
+    # A name in a library's source counts for every package that depends on it, and one in its tests does not.
+    write(folder, D_TEST, "let d = 1\n")
+    write(folder, "Packages/A/Tests/ATests/ATests.swift", "// Reads: docs/unnamed.md\n")
+    write(folder, "Packages/A/Sources/A/A.swift", "// Reads: README.md\n")
+    _, _, written = sandbox.ask(folder)
+    for name, path, wanted in (("tests", "docs/unnamed.md", ["Packages/A"]),
+                               ("source", "README.md", ["Packages/A", "Packages/B", "Packages/C", "Scripts/tool"])):
+        has = [package for package in FOLDERS if path in written["files"][package]]
+        expect("what a library's {} declares is on the lists of {}".format(name, wanted), has == wanted, str(has))
+
+    write(folder, "Packages/D/Package.swift", manifest("../Gone"))
+    status, output, written = sandbox.ask(folder)
+    expect("a package that depends on one that is not there is an error", status == 1 and written is None and
+           "'../Gone'" in output, "status {}: {}".format(status, output))
+    shutil.rmtree(os.path.join(folder, ".git"))
+    status, output, written = sandbox.ask(folder)
+    expect("a folder that is not a git checkout is an error", status == 1 and written is None and "git" in output,
+           "status {}: {}".format(status, output))
+    for packages, options in (([], []), (["Packages/None"], []), (["../A"], []), (["/tmp"], []), ([], [
+            "--changed-since"]), (FOLDERS, ["--fast"])):
+        status, output, written = sandbox.ask(folder, *options, packages=packages)
+        expect("asked with {}: refused".format([*options, "LIST", *packages]), status == 2 and written is None and
+               "Usage" in output, "status {}: {}".format(status, output))
+
+
+# --- 2. What is left out ---
+
+
+def put(path, text="changed\n"):
+    return lambda folder: write(folder, path, text)
+
+
+def gone(path):
+    return lambda folder: os.unlink(os.path.join(folder, path))
+
+
+def moved(old, new):
+    return lambda folder: os.renames(os.path.join(folder, old), os.path.join(folder, new))
+
+
+def link(path, to):
+    return lambda folder: (os.unlink(os.path.join(folder, path)), os.symlink(to, os.path.join(folder, path)))
+
+
+def program(path):
+    return lambda folder: os.chmod(os.path.join(folder, path), 0o755)
+
+
+# Each with the packages that must be tested, by the last part of their folder's name.
+CHANGES = [
+    ("a source file of a package that others depend on", [put(A)], "A B C D tool"),
+    ("a new source file of it", [put("Packages/A/Sources/A/New.swift")], "A B C tool"),
+    ("a test of it", [put("Packages/A/Tests/ATests/ATests.swift")], "A"),
+    ("a new file in its folder that is no Swift", [put("Packages/A/README.md")], "A B C tool"),
+    ("a source file of a package in the middle", [put(B, 'let place = "docs/of-a-library.md" // changed\n')], "B C"),
+    ("a source file that no other package can use", [put("Packages/C/Sources/C/C.swift")], "C"),
+    ("a document that a test names", [put("docs/guide.md")], "B"),
+    ("a document that a library names", [put("docs/of-a-library.md")], "B C"),
+    ("a document that a declaration names", [put("Resources/data.json")], "D"),
+    ("a document in a folder that a test names in part", [put("docs/deep/two.md")], "C"),
+    ("a new document in that folder", [put("docs/deep/new.md")], "C"),
+    ("a new file beside it", [put("docs/deeper.md")], ""),
+    ("a document that no list has", [put("docs/unnamed.md")], ""),
+    ("a document at the repository's top", [put("README.md")], ""),
+    ("a new document at the repository's top", [put("NEW.md")], ""),
+    ("a file of the app that no list has", [put("App/Made.swift")], ""),
+    ("the integration tests", [put("Tests/Integration/Made.swift")], ""),
+    ("several at once", [put("docs/guide.md"), put("Packages/D/Tests/DTests/New.swift"), put("App/Made.swift")], "B D"),
+    ("a file that a test names is gone", [gone("docs/guide.md")], "B"),
+    ("a file that a declaration names is gone", [gone("Resources/data.json")], "D"),
+    ("a file that a test names has moved", [moved("docs/guide.md", "docs/new.md")], "B"),
+    ("a file has moved to where a test names it", [gone("docs/guide.md"), moved("docs/unnamed.md", "docs/guide.md")],
+     "B"),
+    ("a file has moved out of a folder that a test names", [moved("docs/deep/one.md", "docs/one.md")], "C"),
+    ("a folder that a test names is gone", [lambda folder: shutil.rmtree(os.path.join(folder, "docs/deep"))], "C"),
+    ("a file that a test names became a link", [link("docs/guide.md", "unnamed.md")], "B"),
+    ("a file that a test names became a program", [program("docs/guide.md")], "B"),
+    ("a file named with other letters", [put("docs/deep/\u00fc b.md")], "C"),
+    # What is on every list tests every package.
+    ("a file at the repository's top", [put("project.yml")], "A B C D tool"),
+    ("a new file at the repository's top", [put("new")], "A B C D tool"),
+    ("a script", [put("Scripts/new")], "A B C D tool"),
+    ("a file of a package in Scripts/", [put("Scripts/tool/Tests/ToolTests/ToolTests.swift")], "A B C D tool"),
+    ("a workflow", [put(".github/workflows/made.yml")], "A B C D tool"),
+    ("a file of an extension", [put("Extensions/Made/Made.swift")], "A B C D tool"),
+    ("a new folder", [put("Tools/new")], "A B C D tool"),
+    ("a folder whose name only starts like docs/", [put("docs2/new")], "A B C D tool"),
+    ("a manifest", [put("Packages/C/Package.swift", manifest("../B") + "// changed\n")], "A B C D tool"),
+    ("a manifest for another version of the tools", [put("Packages/C/Package@swift-7.0.swift")], "A B C D tool"),
+    ("a new package", [put("Packages/E/Package.swift", manifest()), put("Packages/E/Sources/E/E.swift")],
+     "A B C D tool"),
+    ("a .gitattributes that was there", [put("docs/.gitattributes")], "A B C D tool"),
+    ("a new .gitattributes in a package", [put("Packages/D/.gitattributes")], "A B C D tool"),
+    ("a new .gitattributes deep in the app", [put("App/Deep/er/.gitattributes")], "A B C D tool"),
+    ("a .gitattributes that is gone", [gone("docs/.gitattributes")], "A B C D tool"),
+]
+
+
+def contents(folder, paths):
+    """What each of these files is: its kind, whether it is a program, and what it holds or leads to."""
+    found = {}
+    for path in paths:
+        full = os.path.join(folder, path)
+        if os.path.islink(full):
+            found[path] = ("link", os.readlink(full))
+        else:
+            with open(full, "rb") as handle:
+                found[path] = (os.access(full, os.X_OK), handle.read())
+    return found
+
+
+def change_cases(sandbox):
+    before = sandbox.clone()
+    _, _, written = sandbox.ask(before)
+    old = {package: contents(before, written["files"][package]) for package in FOLDERS}
+
+    def tested(written):
+        return " ".join(os.path.basename(package) for package in FOLDERS if package not in written["left_out"])
+
+    for name, changes, wanted in CHANGES:
+        folder = sandbox.clone()
+        for change in changes:
+            change(folder)
+        for kind in ("not committed", "committed"):
+            if kind == "committed":
+                sandbox.commit(folder, "a change")
+            status, output, written = sandbox.ask(folder, "--changed-since", "origin/main")
+            expect("changed, {}: {}".format(kind, name), status == 0 and tested(written) == wanted,
+                   "status {}, tested: {}".format(status, output))
+            if status == 0:
+                differs = " ".join(os.path.basename(package) for package in FOLDERS
+                                   if contents(folder, written["files"][package]) != old[package])
+                expect("  and only the folders of those that are tested differ", differs == tested(written),
+                       "differ: {}; tested: {}".format(differs, tested(written)))
+
+    # What cannot be worked out tests everything.
+    folder = sandbox.clone()
+    everything = "A B C D tool"
+    status, output, written = sandbox.ask(folder, "--changed-since", "origin/main")
+    expect("nothing changed: everything is tested", status == 0 and tested(written) == everything and
+           "no changed file" in output, "status {}: {}".format(status, output))
+    put("docs/unnamed.md")(folder)
+    for commit in ("no-such-commit", "", "--all"):
+        status, output, written = sandbox.ask(folder, "--changed-since", commit)
+        expect("compared with {!r}: everything is tested".format(commit), status == 0 and
+               tested(written) == everything and output.count("\n") == 1, "status {}: {}".format(status, output))
+    put("docs/guide.md")(folder)
+    put("docs/deep/\n::error::made up")(folder)
+    status, output, written = sandbox.ask(folder, "--changed-since", "origin/main")
+    expect("it says what is tested and why, and a path starts no line", status == 0 and output.splitlines() == [
+        "Packages tested: 2 of 5. The others may read none of the 3 changed files.", "  B: 'docs/guide.md'",
+        "  C: 'docs/deep/\\n::error::made up'"], output)
+
+    # As on GitHub: the checkout is the merge of the pull request into main, which moved on since the branch left it.
+    origin = sandbox.origin
+    sandbox.git(origin, "checkout", "--quiet", "-b", "request")
+    put("Packages/A/Tests/ATests/ATests.swift")(origin)
+    sandbox.commit(origin, "a change")
+    head = sandbox.git(origin, "rev-parse", "HEAD")
+    sandbox.git(origin, "checkout", "--quiet", "main")
+    put("docs/guide.md")(origin)
+    sandbox.commit(origin, "main moves on")
+    sandbox.git(origin, "merge", "--quiet", "--no-ff", "--message", "the merge", "request")
+    write(sandbox.folder, "event.json", json.dumps({"pull_request": {"head": {"sha": head}, "base": {"ref": "main"}}}))
+    build = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_PATH": os.path.join(sandbox.folder, "event.json")}
+    for event, wanted in (("pull_request", "A"), ("push", everything), ("merge_group", everything)):
+        status, output, written = sandbox.ask(origin, "--changed-since", "HEAD^1",
+                                              variables=dict(build, GITHUB_EVENT_NAME=event))
+        expect("on GitHub, a build for {}: {} tested".format(event, wanted), status == 0 and
+               tested(written) == wanted, "status {}: {}".format(status, output))
+
+
+# --- 3. What a test can still reach ---
+
+SWIFT = """// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(name: "{}", platforms: [.macOS(.v26)], {})
+"""
+FORM_FILES = {
+    ".gitignore": ".build/\n",
+    "project.yml": "name: Made\n",
+    "docs/secret.txt": "secret\n",
+    # A program that a test starts, which reads the file for it.
+    "Scripts/gen-a": '#!/bin/bash\ncat "$(dirname "$0")/../do""cs/secret.txt"\n',
+    "Packages/Lib/Package.swift": SWIFT.format(
+        "Lib", 'products: [.library(name: "Lib", targets: ["Lib"])], targets: [.target(name: "Lib")]'),
+    "Packages/Lib/Sources/Lib/Lib.swift": """import Foundation
+
+/// Reads a file from a path that a test took from its own place.
+public func text(from place: String, _ path: String) -> String {
+    var url = URL(filePath: place)
+    for _ in 1...5 { url.deleteLastPathComponent() }
+    return (try? String(contentsOf: url.appending(path: path), encoding: .utf8)) ?? "missing"
+}
+
+/// Reads it from a path that this library takes from its own place.
+public func textOfLibrary() -> String { text(from: #filePath, ["do" + "cs", "secret.txt"].joined(separator: "/")) }
+""",
+    "Packages/Reads/Package.swift": SWIFT.format(
+        "Reads", 'dependencies: [.package(path: "../Lib")], targets: [.testTarget(name: "ReadsTests", '
+                 'dependencies: [.product(name: "Lib", package: "Lib")])]'),
+    # A library in a folder called Tests, which no package that depends on it is given.
+    "Packages/Kit/Package.swift": SWIFT.format(
+        "Kit", 'products: [.library(name: "Kit", targets: ["Kit"])], targets: [.target(name: "Kit", '
+               'path: "Tests/Kit")]'),
+    "Packages/Kit/Tests/Kit/Kit.swift": "public let kit = 1\n",
+    "Packages/Under/Package.swift": SWIFT.format(
+        "Under", 'dependencies: [.package(path: "../Kit")], targets: [.testTarget(name: "UnderTests", '
+                 'dependencies: [.product(name: "Kit", package: "Kit")])]'),
+    "Packages/Under/Tests/UnderTests/UnderTests.swift":
+        "import Kit\nimport Testing\n\n@Test func usesIt() { #expect(kit == 1) }\n",
+}
+FORMS_START = """import Foundation
+import Lib
+import Testing
+
+let here = URL(filePath: #filePath)
+let repository = here.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent()
+let docs = "do" + "cs"
+let last = ["secret", "txt"].joined(separator: ".")
+final class Mark {}
+var bundle: URL { Bundle(for: Mark.self).bundleURL }
+
+func text(_ url: URL) -> String { (try? String(contentsOf: url.standardizedFileURL, encoding: .utf8)) ?? "missing" }
+
+func text(below url: URL) -> String { text(url.appending(path: docs).appending(path: last)) }
+
+func climb(from start: URL, until name: String) -> URL {
+    var url = start
+    while url.path != "/", !FileManager.default.fileExists(atPath: url.appending(path: name).path) {
+        url.deleteLastPathComponent()
+    }
+    return url
+}
+
+func run(_ program: String, _ arguments: [String]) -> String {
+    let process = Process(), pipe = Pipe()
+    process.executableURL = URL(filePath: program)
+    process.arguments = arguments
+    process.currentDirectoryURL = repository
+    process.standardOutput = pipe
+    process.standardError = FileHandle.nullDevice
+    do { try process.run() } catch { return "not started" }
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    return String(decoding: data, as: UTF8.self)
+}
+
+"""
+# Each with the text it reads.
+FORMS = {
+    # From the test's own place, the path put together from parts.
+    "components": 'text(here.appending(components: "..", "..", "..", "..", "..", docs, last))',
+    "steps": 'text(below: here.appending(path: "..").appending(path: "..").appending(path: "..")'
+             '.appending(path: "..").appending(path: ".."))',
+    "repeating": 'text(below: here.appending(path: Array(repeating: "..", count: 5).joined(separator: "/")))',
+    "dropLast": 'text(below: URL(filePath: here.pathComponents.dropLast(5).joined(separator: "/")))',
+    "separated": 'text(below: URL(filePath: #filePath.components(separatedBy: "/Packages/")[0]))',
+    "value": 'text(repository.appending(path: "\\(docs)/\\(last)"))',
+    "goingOn": "{ let folder = repository.appending(path: docs); return text(folder.appending(path: last)) }()",
+    "escapes": 'text(from: #filePath, "./\\u{64}ocs/secret\\u{2E}txt")',
+    # In a library that the test uses.
+    "library": "textOfLibrary()",
+    # From the folder the test runs in, and from its bundle.
+    "workingFolder": 'text(below: URL(filePath: FileManager.default.currentDirectoryPath).appending(path: "../.."))',
+    "bundleFirstBuild": 'text(below: URL(filePath: bundle.path.components(separatedBy: "/.build/")[0]))',
+    # Up from one of them until something is there.
+    "climbToGit": 'text(below: climb(from: bundle, until: ".git"))',
+    "climbToDocs": "text(below: climb(from: here, until: docs))",
+    "climbToFile": 'text(below: climb(from: here, until: "\\(docs)/\\(last)"))',
+    # From a variable that holds the repository's path.
+    "environment": 'ProcessInfo.processInfo.environment.values.flatMap { $0.split(separator: ":") }'
+                   '.filter { $0.hasPrefix("/") }'
+                   '.map { text(below: climb(from: URL(filePath: String($0)), until: "project.yml")) }'
+                   '.first { $0 != "missing" } ?? "missing"',
+    # By a program that the test starts.
+    "script": 'run(repository.appending(path: "Scripts/gen-a").path, [])',
+    "gitShow": 'run("/usr/bin/git", ["show", "HEAD:\\(docs)/\\(last)"])',
+}
+# This one fails even when the file is declared: git finds no repository there.
+NEVER = {"gitShow"}
+# These get through in a folder below the checkout, which only a contributor's Mac uses (architecture, section 12).
+BELOW = {"bundleFirstBuild", "climbToDocs", "climbToFile"}
+RESULT = re.compile(r"Test ([A-Za-z]+)\(\).* (passed|failed) after ")
+FORM_TEST = "Packages/Reads/Tests/ReadsTests/FormTests.swift"
+
+
+def form_cases(folder):
+    repository = os.path.join(folder, "repository")
+    for path, text in FORM_FILES.items():
+        write(repository, path, text, program=path == "Scripts/gen-a")
+    forms = FORMS_START + "\n".join('@Test func {}() {{ #expect({} == "secret\\n") }}'.format(name, value)
+                                    for name, value in FORMS.items()) + "\n"
+    write(repository, FORM_TEST, forms)
+    copy_scripts(repository, "package-files", "spikes-unchanged", "check-packages")
+    settings = ("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false")
+    # Git's variables could name another repository, and on GitHub check-packages refuses a folder below the checkout.
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith("GIT_") and name not in ("GITHUB_ACTIONS", "SIGHT_CHECK_JOBS")}
+    for arguments in (["init", "--quiet"], ["add", "--all"], ["commit", "--quiet", "--message", "made up"]):
+        subprocess.run(["git", *settings, *arguments], cwd=repository, env=environment, check=True,
+                       capture_output=True, timeout=LIMIT)
+
+    def run(scratch, *packages):
+        """The names of the forms that passed, or None if they did not all run, and what was printed."""
+        listed, logs = os.path.join(folder, "list.json"), os.path.join(folder, "logs")
+        written = subprocess.run([sys.executable, "-I", "Scripts/package-files", listed, *packages], cwd=repository,
+                                 env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT)
+        result = subprocess.run([sys.executable, "Scripts/check-packages", "--files", listed, "--jobs", "1",
+                                 "--log-dir", logs, "--scratch-dir", scratch, *packages], cwd=repository,
+                                env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT)
+        output = (written.stdout + result.stdout).decode("utf-8", errors="replace")
+        with open(os.path.join(logs, "test-Reads.log"), "r", encoding="utf-8", errors="replace") as handle:
+            results = dict(RESULT.findall(handle.read()))
+        return (None if set(results) != set(FORMS) else
+                {name for name, ended in results.items() if ended == "passed"}), output
+
+    outside, below = os.path.join(folder, "lanes"), os.path.join(repository, ".build", "check-packages")
+    passed, output = run(outside, "Packages/Reads", "Packages/Under")
+    for name in FORMS:
+        expect("a file that is not declared is not found: " + name, passed is not None and name not in passed,
+               output if passed is None else "it passed")
+    expect("a package that depends on a library in a folder called Tests fails to build, for everybody to see",
+           "Under: FAILED: its build." in output, output)
+    passed, output = run(below, "Packages/Reads")
+    expect("below the checkout no more than {} are found".format(" and ".join(sorted(BELOW))),
+           passed is not None and passed <= BELOW, "{}: {}".format(passed, output))
+    write(repository, FORM_TEST, "// Reads: docs/secret.txt\n" + forms)
+    passed, output = run(outside, "Packages/Reads")
+    for name in FORMS:
+        expect("a file that is declared is {}found: {}".format("not " if name in NEVER else "", name),
+               passed is not None and (name in passed) is (name not in NEVER), output if passed is None else
+               "it {}".format("passed" if name in passed else "failed"))
+
+
+def main(arguments):
+    if arguments:
+        print("usage: Scripts/test-package-files", file=sys.stderr)
+        return 1
+    with tempfile.TemporaryDirectory(prefix="test-package-files-") as folder:
+        folder = os.path.realpath(folder)
+        sandbox = Sandbox(os.path.join(folder, "lists"))
+        list_cases(sandbox)
+        change_cases(sandbox)
+        form_cases(os.path.join(folder, "forms"))
+    print()
+    if failures:
+        print("{} of {} cases failed: {}".format(len(failures), count, "; ".join(failures)))
+        return 1
+    print("All {} cases passed.".format(count))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
