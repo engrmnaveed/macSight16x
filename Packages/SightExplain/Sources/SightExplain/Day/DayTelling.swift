@@ -19,7 +19,9 @@ public struct DayTelling: Sendable {
     public let closed: PastClosed?
 
     /// How many connections, runs and gaps of the day are not among the inputs because they could not be read, as when
-    /// a later version wrote them. While it is not zero, every total of the day is the least there may have been.
+    /// a later version wrote them. While it is not zero, every total of the day is the least there may have been, so a
+    /// page has to read it before it gives one as exact. It may itself be too high, since a connection that could not
+    /// be read and has changed since is counted twice: a page can say that some are missing, and not how many.
     public let unreadable: Int
 
     /// Makes a telling.
