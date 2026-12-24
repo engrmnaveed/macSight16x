@@ -41,6 +41,24 @@ struct NetworkSampledDayTests {
         #expect(try await NetworkDay.list(Self.page(seenBy: .everything)).covers == nil)
     }
 
+    /// How a source finds connections says nothing of whose it finds: that is its own to say, on a day with places in
+    /// it and on an empty one.
+    @Test(arguments: [Coverage.exact, .sampled], [false, true])
+    func `whose processes a day covers is what its source says, however it looks`(
+        coverage: Coverage, isOwnProcessesOnly: Bool
+    ) async throws {
+        let covers: ProcessList.Scope? = isOwnProcessesOnly ? .yourProcesses : nil
+        let connection = try NetworkDay.connection(after: 60)
+        for inputs in [[connection], []] {
+            let given = LedgerInputs(
+                book: NetworkDay.book(), mark: 1, inputs: inputs, coverage: coverage,
+                isOwnProcessesOnly: isOwnProcessesOnly
+            )
+            let page = try await LedgerKeeperTests.read(NetworkDay.keeper { given.read(through: $1) }).page
+            #expect(try (inputs.isEmpty ? NetworkDay.empty(page).covers : NetworkDay.list(page).covers) == covers)
+        }
+    }
+
     /// As the day begins nothing has been found yet.
     @Test func `an empty sampled day says whose processes it covers too`() async throws {
         let empty = try await NetworkDay.empty(Self.page(seenBy: .sampler, at: NetworkDay.at(0, 0)))

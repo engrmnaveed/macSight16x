@@ -255,11 +255,12 @@ extension LedgerInputs {
         guard let follows else {
             return LedgerInputs(
                 book: position.book, mark: position.mark, inputs: inputs + [mark], coverage: coverage,
-                hasMore: hasMore
+                hasMore: hasMore, isOwnProcessesOnly: isOwnProcessesOnly
             )
         }
         return LedgerInputs(
-            after: follows, mark: position.mark, inputs: inputs + [mark], coverage: coverage, hasMore: hasMore
+            after: follows, mark: position.mark, inputs: inputs + [mark], coverage: coverage, hasMore: hasMore,
+            isOwnProcessesOnly: isOwnProcessesOnly
         )
     }
 }
