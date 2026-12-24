@@ -3,8 +3,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    /// The tallest Glance's solid content is drawn before what stands between its header and its footer scrolls. With
-    /// no limit nothing scrolls, for images, which draw nothing of a scroll view's content.
+    /// The tallest Glance's solid content is drawn before what stands under its strip scrolls. With no limit nothing
+    /// scrolls, for images, which draw nothing of a scroll view's content.
     @Entry var glanceHeightLimit: CGFloat = .infinity
 }
 
@@ -16,7 +16,8 @@ extension EnvironmentValues {
 /// left out with its line, so no empty band is drawn. `GlanceChrome` draws the glass rim and the corners around it,
 /// and the window draws the shadow. Nothing here animates, so Reduce Motion has nothing to turn off.
 ///
-/// Past the height limit everything between the header and the footer scrolls, and those two stay (A4).
+/// Past the height limit the middle region scrolls and everything else stays (A4). Where scroll bars are always shown
+/// the bar takes 17 of what scrolls: the middle region has the room for it, and a tile does not (`TileFitTests`).
 public struct GlanceVitalsView<Accessory: View, NeedsYou: View, Middle: View>: View {
     private let model: GlanceVitalsModel
     private let waitsForStatus: Bool
@@ -61,25 +62,39 @@ public struct GlanceVitalsView<Accessory: View, NeedsYou: View, Middle: View>: V
     }
 
     public var body: some View {
+        Group {
+            if heightLimit.isFinite {
+                // Offered the limit, the parts of a fixed height take theirs, and the middle region has what is left.
+                ActivityHeightCap(maximum: heightLimit) { parts(middleLimit: .room) }
+            } else {
+                parts(middleLimit: .whole)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .background(SightColor.surface0)
+    }
+
+    private func parts(middleLimit: ScrollLimit) -> some View {
         VStack(spacing: 0) {
             GlanceHeader(status: waitsForStatus ? nil : model.status, meter: model.meter) { accessory }
                 .frameProbe("header")
             HairlineDivider()
-            ScrollsPastLimit(limit: scrollLimit) {
-                VStack(spacing: 0) {
-                    if let needsYou {
-                        needsYou
-                            .frameProbe("needsYou")
-                        HairlineDivider()
-                    }
-                    GlanceVitalsStrip(tiles: model.tiles, window: model.window, actions: tileActions)
-                        .frameProbe("strip")
-                    if let middle {
-                        HairlineDivider()
-                        middle
-                            .frameProbe("middle")
-                    }
+            if let needsYou {
+                needsYou
+                    // Never less than it needs, or its sentence would be cut before the middle region scrolls.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frameProbe("needsYou")
+                HairlineDivider()
+            }
+            GlanceVitalsStrip(tiles: model.tiles, window: model.window, actions: tileActions)
+                .frameProbe("strip")
+            if let middle {
+                HairlineDivider()
+                ScrollsPastLimit(limit: middleLimit) {
+                    middle
+                        .frameProbe("middle")
                 }
+                .frameProbe("middle.region")
             }
             if GlanceFooter.hasControl(onPauseAgents: onPauseAgents, onOpenApp: onOpenApp) {
                 HairlineDivider()
@@ -87,17 +102,6 @@ public struct GlanceVitalsView<Accessory: View, NeedsYou: View, Middle: View>: V
                     .frameProbe("footer")
             }
         }
-        .frame(maxWidth: .infinity)
-        .background(SightColor.surface0)
-    }
-
-    /// The most that what stands between the header and the footer may take: the limit less those two and the lines
-    /// beside them.
-    private var scrollLimit: CGFloat? {
-        guard heightLimit.isFinite else { return nil }
-        let hasFooter = GlanceFooter.hasControl(onPauseAgents: onPauseAgents, onOpenApp: onOpenApp)
-        let footer = hasFooter ? GlanceLayout.footerHeight + HairlineDivider.width : 0
-        return max(heightLimit - GlanceLayout.headerHeight - HairlineDivider.width - footer, 0)
     }
 }
 

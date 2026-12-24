@@ -150,10 +150,10 @@ struct DropdownScaffold<Middle: View>: View {
     }
 
     /// The most the middle may take: the limit less the header, the footer and the lines between them.
-    private var middleLimit: CGFloat? {
-        guard heightLimit.isFinite else { return nil }
+    private var middleLimit: ScrollLimit {
+        guard heightLimit.isFinite else { return .whole }
         let footer = onOpenSystem == nil ? 0 : GlanceLayout.footerHeight + HairlineDivider.width
-        return max(heightLimit - GlanceLayout.headerHeight - HairlineDivider.width - footer, 0)
+        return .points(max(heightLimit - GlanceLayout.headerHeight - HairlineDivider.width - footer, 0))
     }
 
     /// The back button when there is one; the name in `heading` over the second line in `caption`, `ink-2`; the

@@ -133,8 +133,8 @@ struct GlanceVitalsTileView: View {
 extension GlanceVitalsTileView {
     /// What the system draws a tile's focus ring around, outside it: the tile less 4 on each side.
     ///
-    /// The strip stands in a scroll view that is exactly as high as the tiles, and against Glance's edge, and both cut
-    /// what is drawn past them. Around the whole tile the ring would lose its top, its bottom and an outer side.
+    /// The first and the last tile stand against Glance's edge, which cuts what is drawn past it, and the tiles against
+    /// each other. Around the whole tile the ring would lose an outer side, and lie over the tile beside it.
     static var focusShape: some InsettableShape {
         Rectangle().inset(by: SightSpacing.space1)
     }

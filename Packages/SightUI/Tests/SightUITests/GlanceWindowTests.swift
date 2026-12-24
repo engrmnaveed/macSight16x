@@ -88,6 +88,48 @@ struct GlanceWindowTests {
         }
     }
 
+    // MARK: Scroll bars that always show
+
+    /// macOS shows scroll bars always while a mouse is connected, or where the person asks for it. The bar then takes
+    /// its width from what scrolls, which a tile does not have: "↓ 999 MB/s" would be cut (`TileFitTests`). So the
+    /// tiles stand outside what scrolls. No image shows a bar, so this asks a window, with the setting made for its
+    /// process alone.
+    @Test func `with scroll bars always shown no tile is narrower, and the rows have their form`() async {
+        await #expect(processExitsWith: .success) {
+            alarm(600)
+            let defaults = UserDefaults.standard
+            var arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+            arguments["AppleShowScrollBars"] = "Always"
+            defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+            try await Self.checkBesideABar()
+        }
+    }
+
+    /// Hosts Glance at 10:02 with a row and the line for the apps both there, which is more than its 640 pt.
+    static func checkBesideABar() throws {
+        let actors = GlanceActorsSamples.openClawOpen
+        let drawn = { (limit: CGFloat) in
+            HostedGlance(GlanceView(
+                GlanceViewTests.strip, actors: actors, heightLimit: limit, actions: GlanceViewTests.actions
+            )).rects
+        }
+        let whole = drawn(.infinity)
+        let rects = drawn(GlanceWindow.maximumHeight)
+        let content = GlanceLayout.contentWidth
+        let middle = try #require(rects["middle"], "cannot tell: the window did not lay out what scrolls")
+        try #require(middle.width < content - 10, "cannot tell: no scroll bar took any width")
+        #expect(rects["strip"]?.width == content)
+        for tile in 0 ..< 4 {
+            let name = "tile.\(tile)"
+            #expect(rects[name] != nil && rects[name] == whole[name], "\(name) moved")
+        }
+        // The same parts, the form of an open row's places among them, and none under the bar.
+        #expect(Set(rects.keys) == Set(whole.keys))
+        for (name, rect) in rects where name.hasPrefix("row.") || name.hasPrefix("place") || name.hasPrefix("online") {
+            #expect(rect.maxX <= middle.maxX + 0.5, "\(name) is under the scroll bar")
+        }
+    }
+
     /// How many pixels of a region stand out from its background, the color most of its pixels have.
     static func drawn(_ pixels: Pixels, in region: CGRect) -> Int {
         let rows = Int(region.minY * HostedGlance.scale) ..< Int(region.maxY * HostedGlance.scale)
