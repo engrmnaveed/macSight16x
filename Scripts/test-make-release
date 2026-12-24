@@ -520,13 +520,24 @@ class Sandbox:
         names = os.listdir(self.outputs) if os.path.isdir(self.outputs) else []
         return sorted(os.path.join(self.outputs, name) for name in names if name.startswith(kind + "-"))
 
-    def run(self, arguments, plan, isolated=True, script=None, by_itself=False, out=subprocess.PIPE, unset=()):
+    @classmethod
+    def put_tools(cls, folder):
+        """The stand-ins for the tools, in a folder of their own, before the first sandbox is made."""
+        cls.tools = os.path.join(os.path.realpath(folder), "tools")
+        for name in TOOLS:
+            write(os.path.join(cls.tools, name), STAND_IN, True)
+
+    def tell(self, plan):
+        """What the stand-ins are to do in the next run. Scripts/test-build-to-compare uses this too."""
         write(os.path.join(self.stand_ins, "plan.json"), json.dumps({
             "signal": None, "sleep": 60, "fails": [], "hangs": [], "downloads": {XCODEGEN: ZIP.hex()}, "generating": {},
             "building": {}, "building_runs": [], "building_says": "note: made up", "address": UPDATES, "key": KEY,
             "xcode": "Xcode 27.3\nBuild version 27C47", "library_of": "Updates", "published": ["v0.9.0"], "answer": None,
             "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t26.4.1\nBuildVersion:\t\t25E253",
             "resolved": self.pinned, "artifacts": {}, "products": APP, **self.plan, **plan}))
+
+    def run(self, arguments, plan, isolated=True, script=None, by_itself=False, out=subprocess.PIPE, unset=()):
+        self.tell(plan)
         env = {"PATH": self.planted + ":/usr/bin:/bin", "HOME": self.home, "USER": "made-up", "TMPDIR": self.folder,
                # None of these may reach a tool, and nor may any other name that ALLOWED does not hold. SDKROOT and
                # TOOLCHAINS are left out on purpose. The git and the python3 in /usr/bin are stand-ins of Apple's that look
@@ -1735,9 +1746,7 @@ def main():
     # Most of a case is waiting for git. A few side by side: Scripts/check builds packages at the same time.
     with tempfile.TemporaryDirectory() as folder, \
             concurrent.futures.ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
-        Sandbox.tools = os.path.join(os.path.realpath(folder), "tools")
-        for name in TOOLS:
-            write(os.path.join(Sandbox.tools, name), STAND_IN, True)
+        Sandbox.put_tools(folder)
         Sandbox.plain = Sandbox(os.path.join(folder, "plain"), tags={"made-up": "earlier"})
         git(Sandbox.plain.origin, "tag", "--delete", "made-up")
         for (name, _), result in zip(work, pool.map(lambda item: attempt(item[1]), work)):

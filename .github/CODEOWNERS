@@ -58,6 +58,7 @@
 /Scripts/test-check-release-app         @engrmnaveed
 /Scripts/compare-builds                 @engrmnaveed
 /Scripts/test-compare-builds            @engrmnaveed
+/Scripts/test-build-to-compare          @engrmnaveed
 /docs/engineering/releasing.md          @engrmnaveed
 
 # The policy evaluator and the interfaces between the app, the filter and the helper
