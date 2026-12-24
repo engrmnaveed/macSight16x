@@ -23,7 +23,8 @@ struct FlowWriter {
     /// The places this batch cleared connections from, and when those were first seen, until they are settled.
     var forgotten: (places: Set<Int64>, firstSeen: Set<Double>) = ([], [])
 
-    /// When the connections that this batch gave to another actor, at the same place, were first seen, until then.
+    /// When the connections that this batch gave to another actor or session, at the same place, were first seen, until
+    /// then.
     var moved: Set<Double> = []
 
     /// The revision the next write of a connection takes.

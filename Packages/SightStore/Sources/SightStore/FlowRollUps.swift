@@ -142,9 +142,10 @@ struct FlowRollUps {
         }
     }
 
-    /// The same for connections that turned out to be another actor's and keep their far ends, in the minutes and the
-    /// hours that cannot be made again. A row of theirs goes on counting such a connection under the actor it had, and
-    /// were the other one named as a browser later, nothing would tell which. The rest the job makes again.
+    /// The same for connections that turned out to be another actor's or another session's and keep their far ends, in
+    /// the minutes and the hours that cannot be made again. A row of theirs goes on counting such a connection under
+    /// what it had, and were the other one named as a browser's later, nothing would tell which. The rest the job makes
+    /// again.
     ///
     /// Nothing is deleted that was first seen after the time ages are measured from: one that begins later lost none.
     mutating func forgetPlacesWhereShort(firstSeen: Set<Double>) throws {
