@@ -14,6 +14,7 @@ import SwiftUI
             var status = GlanceStatus(sentence: "All quiet.", detail: "2 agents working.")
             var actors: GlanceActors?
             var needsYou = false
+            var isOffline = false
         }
 
         static let shots: [String: Shot] = [
@@ -29,7 +30,7 @@ import SwiftUI
             "glance-actors-little": Shot(status: quiet("1 agent working."), actors: GlanceActorsSamples.veryLittle),
             "glance-actors-much": Shot(status: quiet("9 agents working."), actors: GlanceActorsSamples.veryMuch),
             "glance-actors-offline": Shot(
-                status: quiet("This Mac is offline."), actors: GlanceActorsSamples.offline
+                status: quiet("This Mac is offline."), actors: GlanceActorsSamples.offline, isOffline: true
             ),
             "glance-actors-behind": Shot(status: live, actors: GlanceActorsSamples.behind),
             "glance-actors-sampled": Shot(
@@ -55,7 +56,7 @@ import SwiftUI
         /// The solid content of Glance, without its chrome.
         static func content(_ shot: Shot) -> some View {
             GlanceVitalsView(
-                model: model(shot.status),
+                model: model(shot),
                 waitsForStatus: shot.actors?.isLoading == true,
                 onOpenApp: {},
                 accessory: EmptyView(),
@@ -64,11 +65,11 @@ import SwiftUI
             )
         }
 
-        static func model(_ status: GlanceStatus) -> GlanceVitalsModel {
+        static func model(_ shot: Shot) -> GlanceVitalsModel {
             GlanceVitalsModel(
-                status: status,
-                meter: GlanceSamples.calmMeter,
-                tiles: GlanceSamples.tiles,
+                status: shot.status,
+                meter: shot.isOffline ? GlanceSamples.offlineMeter : GlanceSamples.calmMeter,
+                tiles: shot.isOffline ? GlanceSamples.offlineTiles : GlanceSamples.tiles,
                 now: GlanceSamples.now
             )
         }
