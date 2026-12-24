@@ -32,7 +32,8 @@ Every line is a question and its answer, yes or no, and under a no, what is wron
     the right to run it, not by its name or place. The programs of a pinned archive are its publisher's, and may be for
     Intel too. That exception is by the archive: a program that is not byte for byte the archive's is held to this
     question, wherever it lies;
-  - that program loads libraries from macOS and from inside the app, and from nowhere else;
+  - that program loads libraries from macOS and from inside the app, and from nowhere else, by what the program's file says:
+    each of its load commands is one that this script knows. What its code opens while it runs is not asked;
   - it holds what the source puts into it, and nothing else. The list is closed: every file that project.yml names as a
     resource, and every file that a package's manifest does, each byte for byte the source's; Info.plist, PkgInfo, the
     program, the icon and the packages' compiled colors, which Apple's tools make; and the pinned libraries. A file
@@ -128,6 +129,11 @@ PROGRAMS = (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xf
 ARM64, EXECUTE, MACOS = 0x0100000C, 2, 1
 LOADS_LIBRARY = {0xC, 0x20, 0x80000018, 0x8000001F, 0x80000023}
 SEGMENT, LOADER, BUILT_FOR, SEARCHES, LOADERS_SETTING = 0x19, 0xE, 0x32, 0x8000001C, 0x27
+# The load commands that a program may have and that name no other code: its symbols (two), its identifier, a signature,
+# where its functions begin and what among them is data, the version of its source, where it starts, and what it offers to
+# others and takes from them. With those of the two lines above, the ones that Xcode 27.3 writes into ours. The list is
+# closed, since a new one can name a library in a new way, as 0x3A does (a library that is loaded when it is first used).
+KNOWN = {SEGMENT, LOADER, BUILT_FOR, SEARCHES, 0x2, 0xB, 0x1B, 0x1D, 0x26, 0x29, 0x2A, 0x80000028, 0x80000033, 0x80000034}
 SEARCHED = "@executable_path/../Frameworks"
 OF_MACOS = re.compile(r"/(?:System/Library|usr/lib)(?:/[A-Za-z0-9_+-][A-Za-z0-9_+.-]*)+")
 
@@ -529,6 +535,8 @@ def wrong_loading(app, source, pinned):
             wrong.append("a place to look for libraries that is not the app's own: " + shown(path))
         elif number == LOADERS_SETTING:
             wrong.append("a setting for macOS's loader")
+        elif number not in KNOWN:
+            wrong.append("a load command that this script does not know: {:#x}".format(number))
     return wrong
 
 
@@ -650,7 +658,7 @@ def wrong_paths(app, ours):
 def questions(app, source, packages, pinned, licenses):
     files, bundles = source.files(packages)
     # What is not, byte for byte, a pinned archive's is ours, wherever it lies.
-    ours =sorted(path for path, what in app.found.items() if what[0] != "link" and pinned.get(path) != what)
+    ours = sorted(path for path, what in app.found.items() if what[0] != "link" and pinned.get(path) != what)
     return [
         ("its Info.plist says what the source says, and nothing else", wrong_info(app, source)),
         ("its libraries are, file for file, the ones in the pinned archives", wrong_libraries(app, pinned)),

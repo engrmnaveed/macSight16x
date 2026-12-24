@@ -517,6 +517,11 @@ def loading_cases():
              searched=(SEARCHED, "/tmp/build")),
         case("another loader", "not the app's own: /tmp/dyld", loader="/tmp/dyld"),
         case("a setting for the loader", "a setting for macOS's loader", more=named(0x27, "DYLD_LIBRARY_PATH=/tmp")),
+        # The linker's -lazy_library for macOS 27 and later: the library's path stands elsewhere in the file.
+        case("a library that is loaded when it is first used", "a load command that this script does not know: 0x3a",
+             more=struct.pack("<IIII", 0x3A, 16, 0, 0)),
+        case("a load command that there is not today", "a load command that this script does not know: 0x8000007f",
+             more=struct.pack("<IIII", 0x8000007F, 16, 0, 0)),
     ]
 
 
@@ -802,6 +807,8 @@ def broken():
         ("any version of macOS", ("if builds != [(MACOS, major << 16 | minor << 8)]:", "if not builds:"),
          "the app's program for an earlier macOS"),
         ("a library from anywhere", ("if number in LOADS_LIBRARY:", "if False:"), "a library from a folder of the Mac"),
+        ("a load command that nobody knows let through", ("elif number not in KNOWN:", "elif False:"),
+         "a library that is loaded when it is first used"),
         ("a library of macOS known by how it begins", ("OF_MACOS.fullmatch(path)", 'path.startswith("/usr/lib/")'),
          "a library by a way around"),
         ("a library that is not in the app let through", (" and inside in pinned and inside in app.found", ""),
