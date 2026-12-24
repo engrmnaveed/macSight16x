@@ -44,17 +44,33 @@ public struct ActiveRuns: Sendable, Equatable {
         let runs = groups.flatMap { grouped[$0] ?? [] }
         let shown = runs.prefix(Self.most)
         let names = Dictionary(grouping: shown) { Sentence.agentName($0.run, context: context) }
-        rows = shown.map { listed in
+        rows = Self.numbered(Array(shown)) { listed, number in
             let isAlone = names[Sentence.agentName(listed.run, context: context)]?.count == 1
             return ActiveRunRow(
                 listed,
                 ActiveRunRow.Moment(of: listed.run.subject, in: today, isOffline: isOffline, now: now),
                 in: place,
-                saysProject: !isAlone,
+                tellApart: ActiveRunRow.TellApart(saysProject: !isAlone, number: number),
                 context: context
             )
         }
         more = Self.more(runs.dropFirst(Self.most), context.formatter)
+    }
+
+    /// The rows made with no number, and again with one where their button would have the words of another's: two
+    /// sessions of one agent in one project, or in none. The first to begin is the first, so that a number stays with
+    /// its row whatever the order of the rows is.
+    private static func numbered(
+        _ shown: [ListedRun],
+        row: (ListedRun, ActiveRunRow.Number?) -> ActiveRunRow
+    ) -> [ActiveRunRow] {
+        let rows = shown.map { row($0, nil) }
+        let alike = Dictionary(grouping: rows, by: \.opens?.show)
+        return rows.map { one in
+            guard let words = one.opens?.show, let others = alike[words], others.count > 1 else { return one }
+            let earlier = others.count { $0.listed.began(before: one.listed) }
+            return row(one.listed, ActiveRunRow.Number(number: earlier + 1, count: others.count))
+        }
     }
 
     private static func more(_ hidden: some Collection<ListedRun>, _ formatter: SightFormatter) -> Sentence? {

@@ -37,6 +37,7 @@ struct GlanceWordsSourceTests {
             "show": ["Claude Code"], "showIn": ["Claude Code", "acme-api"], "showPast": ["Claude Code"],
             "showPastIn": ["Claude Code", "acme-api"], "hide": ["Claude Code"], "hideIn": ["Claude Code", "acme-api"],
             "hidePast": ["Claude Code"], "hidePastIn": ["Claude Code", "acme-api"],
+            "numbered": ["Show what Claude Code is talking to in acme-api", "1", "2"],
             // AlsoOnlineKey
             "appsAndMacOSToo": ["5"], "appAndMacOSToo": ["1"], "appsToo": ["5"], "appToo": ["1"],
             "appsAndMacOS": ["5"], "appAndMacOS": ["1"], "apps": ["5"], "app": ["1"],

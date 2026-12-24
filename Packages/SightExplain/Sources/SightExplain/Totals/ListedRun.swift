@@ -103,6 +103,12 @@ extension ListedRun {
         case (nil, nil):
             break
         }
+        return began(before: other)
+    }
+
+    /// Whether the run began before another, or has the smaller identifier where both began at one moment: an order of
+    /// two sessions that never changes while both go on.
+    func began(before other: ListedRun) -> Bool {
         let starts = (run.start.firstSeen, other.run.start.firstSeen)
         if starts.0 != starts.1 {
             return starts.0 < starts.1

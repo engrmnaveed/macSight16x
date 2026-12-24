@@ -54,9 +54,12 @@ enum ActiveRunKey: WordsKey {
     case hidePast
     /// "Hide what Claude Code was talking to in acme-api". Proposal.
     case hidePastIn
+    /// "Show what Claude Code is talking to in acme-api, 1 of 2": where two rows have one name and one project, for
+    /// any of the words above. Proposal.
+    case numbered
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
-    func resource(_ first: String, _ second: String, _: String, _: String) -> LocalizedStringResource {
+    func resource(_ first: String, _ second: String, _ third: String, _: String) -> LocalizedStringResource {
         switch self {
         case .waiting:
             LocalizedStringResource(
@@ -124,6 +127,11 @@ enum ActiveRunKey: WordsKey {
             LocalizedStringResource(
                 "Hide what \(first) was talking to in \(second)",
                 comment: "VoiceOver, a button that closes a row, while offline. Args: the agent, then its project."
+            )
+        case .numbered:
+            LocalizedStringResource(
+                "\(first), \(second) of \(third)",
+                comment: "VoiceOver, one of several buttons with the same words. Args: the words, which, how many."
             )
         }
     }
