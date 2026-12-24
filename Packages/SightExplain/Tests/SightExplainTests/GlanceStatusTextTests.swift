@@ -31,4 +31,29 @@ struct GlanceStatusTextTests {
         #expect(GlanceStatusText.statusItemLabel(isDemo: false) == "\(SightProduct.name), vitals only")
         #expect(GlanceStatusText.statusItemLabel(isDemo: true) == "\(SightProduct.name), demo mode")
     }
+
+    static func label(_ running: Observed<RunningAgents>?, isDemo: Bool = false) -> String {
+        GlanceStatusText.statusItemLabel(isDemo: isDemo, running: running, formatter: Formats.formatter)
+    }
+
+    /// Proposals, for the copy guide: every one that runs is counted, where the meter's row has four cells.
+    @Test(arguments: [
+        (1, 0, "1 agent running"), (2, 0, "2 agents running"), (0, 1, "1 bot running"), (0, 3, "3 bots running"),
+        (1, 1, "1 agent and 1 bot running"), (2, 1, "2 agents and 1 bot running"),
+        (12, 34, "12 agents and 34 bots running"), (1200, 0, "1,200 agents running"), (0, 0, "no agents running"),
+        (-1, -1, "no agents running"),
+    ])
+    func `the menu bar item says how many agents and bots run`(agents: Int, bots: Int, words: String) {
+        let running = Observed.known(RunningAgents(agents: agents, bots: bots))
+        #expect(Self.label(running) == "\(SightProduct.name), \(words)")
+        #expect(Self.label(running, isDemo: true) == "\(SightProduct.name), demo mode, \(words)")
+    }
+
+    @Test func `the menu bar item says when it can't tell which agents run, and nothing where none are counted`() {
+        #expect(Self.label(.unknown(.notCovered)) == "\(SightProduct.name), can't tell which agents are running")
+        #expect(Self.label(.unknown(.notReported), isDemo: true)
+            == "\(SightProduct.name), demo mode, can't tell which agents are running")
+        #expect(Self.label(nil) == GlanceStatusText.statusItemLabel(isDemo: false))
+        #expect(Self.label(nil, isDemo: true) == GlanceStatusText.statusItemLabel(isDemo: true))
+    }
 }

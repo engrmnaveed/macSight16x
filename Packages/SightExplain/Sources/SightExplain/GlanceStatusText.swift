@@ -4,7 +4,7 @@ import Foundation
 import SightCore
 import SightVitals
 
-/// The words at the top of Glance and the menu bar item's spoken label, in M1: vitals only, nothing to decide.
+/// The words at the top of Glance, in M1 (vitals only, nothing to decide), and the menu bar item's spoken label.
 ///
 /// From the copy guide's status sentences (§4) and its demo mode note (§5), and the A5 frame. The app wraps the two
 /// lines in Glance's `GlanceStatus`. Busy, held and the other sentences name an actor, so they come with M2 and M3.
@@ -30,11 +30,44 @@ public enum GlanceStatusText {
         connectivity == .notConnected ? offline : nil
     }
 
-    /// What VoiceOver reads for the menu bar item: the product, then vitals only (A5) or demo mode (copy guide §5).
+    /// What VoiceOver reads for the menu bar item where nothing counts agents: the product, then vitals only (A5) or
+    /// demo mode (copy guide §5).
     ///
-    /// It names no value: the meter's rows are not read aloud in M1, and a row with no value is drawn unlit.
+    /// It names no value: the meter's vitals are not read aloud, and a row with no value is drawn unlit.
     public static func statusItemLabel(isDemo: Bool) -> String {
         isDemo ? demoModeLabel : vitalsOnlyLabel
+    }
+
+    /// What VoiceOver reads for the menu bar item where something counts the agents and bots that run now: the
+    /// product, "demo mode" in demo mode, and how many run, every one of them, where the meter's row has four cells
+    /// at most. `nil` stands for nothing that counts them: the label is then the one without a count.
+    ///
+    /// Not knowing is said, since the row is unlit then as it is for none.
+    public static func statusItemLabel(
+        isDemo: Bool,
+        running: Observed<RunningAgents>?,
+        formatter: SightFormatter
+    ) -> String {
+        guard let running else { return statusItemLabel(isDemo: isDemo) }
+        let item = isDemo ? demoModeLabel : SightProduct.name
+        guard case let .known(running) = running else { return StatusItemKey.cannotTell.text(item) }
+        let agents = counted(running.agents, one: StatusItemKey.agent, other: .agents, formatter)
+        let bots = counted(running.bots, one: ActiveRunKey.bot, other: .bots, formatter)
+        return switch (agents, bots) {
+        case let (agents?, bots?): StatusItemKey.running.text(item, JoinPhrase.twoNames.text(agents, bots))
+        case let (count?, nil), let (nil, count?): StatusItemKey.running.text(item, count)
+        case (nil, nil): StatusItemKey.noneRunning.text(item)
+        }
+    }
+
+    /// "1 agent" or "2 agents", or `nil` for none.
+    private static func counted<Key: WordsKey>(
+        _ number: Int,
+        one: Key,
+        other: Key,
+        _ formatter: SightFormatter
+    ) -> String? {
+        number == 0 ? nil : Plural.key(for: number, one: one, other: other).text(formatter.count(number))
     }
 
     private static let vitalsOnlyLabel = String(

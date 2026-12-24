@@ -43,6 +43,7 @@ struct WordsKeyTests {
             PermissionPhrase.allCases.map { Key(key: $0) },
             SummaryKey.allCases.map { Key(key: $0) },
             StatusKey.allCases.map { Key(key: $0) },
+            StatusItemKey.allCases.map { Key(key: $0) },
             AgentStatusKey.allCases.map { Key(key: $0) },
             AgentRowKey.allCases.map { Key(key: $0) },
             PossibleAgentKey.allCases.map { Key(key: $0) },
