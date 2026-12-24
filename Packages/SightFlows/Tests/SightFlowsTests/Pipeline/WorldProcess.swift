@@ -94,9 +94,15 @@ struct WorldProcess {
         made.knownAt != nil && made.signedAt.map { $0 <= made.exitAt ?? .infinity } == true
     }
 
+    /// Whether where it connects may never be stored, whatever the process is: a session of it may have been lost, and
+    /// that may have been a browser's.
+    var isInDoubt: Bool {
+        made.mayHaveLostSession
+    }
+
     /// When it can first be known whether it is a browser; `nil` when it never can.
     var settles: Double? {
-        guard let known = made.knownAt else { return nil }
+        guard let known = made.knownAt, !isInDoubt else { return nil }
         switch kind {
         case .helper, .lookalike:
             return isSignatureRead ? made.signedAt.map { max(known, $0) } : nil
@@ -154,6 +160,8 @@ extension WorldProcess {
             default:
                 break
             }
+            // Only an answer that names no session can say that it may have lost one.
+            process.made.mayHaveLostSession = process.made.session == nil && random.oneIn(8)
             return process
         }
     }

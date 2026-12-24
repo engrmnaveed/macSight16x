@@ -145,6 +145,10 @@ extension FlowWorld {
             #expect(row.facts.isFarEndNotKept, "seed \(seed): the far end of \(process.kind) is stored")
             return 0
         }
+        guard !process.isInDoubt else {
+            #expect(row.facts.isFarEndNotKept, "seed \(seed): \(process.kind) may have been in a browser's session")
+            return 0
+        }
         guard row.facts.isFarEndNotKept, !(process.isBrowserByLongerList && hasNewBrowsers),
               !(process.kind == .renamed && process.isSignatureRead)
         else { return 0 }
@@ -169,6 +173,7 @@ extension FlowWorld {
         else { return }
         #expect(row.attribution.actor.key == ActorKey(of: process.made.actor), "seed \(seed)")
         #expect(!row.attribution.joinFlags.contains(.provisional), "seed \(seed)")
+        #expect(row.attribution.joinFlags.contains(.mayHaveLostSession) == process.isInDoubt, "seed \(seed)")
     }
 
     private func checkGaps() {
