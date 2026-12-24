@@ -87,13 +87,27 @@ struct GlanceSampledTests {
         #expect(try Self.rows([run], records, in: .window).first?.line?.text == "Connected to 198.51.100.10.")
     }
 
-    @Test func `offline it waits, unless it is connected to a program on this Mac`() throws {
+    /// A look cannot know that an agent waits, and one at its prompt waits for nothing. So offline a row says what it
+    /// says online with nothing open, and the header says that the Mac is offline.
+    @Test func `offline nobody waits, and one connected to a program on this Mac still is`() throws {
         let agent = try Sessions.claudeCode()
         let away = try Self.looked(agent, 10)
-        #expect(try Self.row([away], in: .glance, isOffline: true).line?.text == "Waiting for a connection")
+        let closed = away.with { $0.end = 100 }
         let here = Self.looked(agent, to: Places.thisMac(5432))
-        #expect(try Self.row([away, here], in: .glance, isOffline: true).line?.text
-            == "Connected to a program on this Mac")
+        for (place, runs, connected) in [
+            (StatusSentence.Place.glance, "Running for 50 min", "Connected to a program on this Mac"),
+            (.window, "Running.", "Connected to a program on this Mac."),
+        ] {
+            let row = try Self.row([away], in: place, isOffline: true)
+            #expect(row.line?.text == runs)
+            #expect(try row.line == Self.row([closed], in: place).line, "as online with nothing open")
+            #expect(try Self.row([away, here], in: place, isOffline: true).line?.text == connected)
+        }
+        let bot = try AgentsGoldenTests.openClaw()
+        let its = try [Self.looked(bot.subject, 10)]
+        #expect(try Self.rows([bot], its, in: .glance, isOffline: true).first?.line?.text == "Always on · 19 days")
+        let inWindow = try #require(Self.rows([bot], its, in: .window, isOffline: true).first)
+        #expect(inWindow.line == nil, "its state is beside its name")
     }
 
     /// Read less far than now, what was open may have closed. The button's words speak of the day and stay.

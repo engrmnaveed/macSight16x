@@ -3691,7 +3691,7 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 
 **What is not known is not said.**
 
-- **Offline**, a row reads "Waiting for a connection" (F1). An idle agent waits for none. One with a connection open inside this Mac, such as to a model that runs on it, is still talking to it, and says so in the timeline's words for this Mac, even when one to somewhere else was active later: only what stays on the Mac still goes through.
+- **Offline**, a row reads "Waiting for a connection" (F1). An idle agent waits for none. One with a connection open inside this Mac, such as to a model that runs on it, is still talking to it, and says so in the timeline's words for this Mac, even when one to somewhere else was active later: only what stays on the Mac still goes through. On a day of looks no row waits (below).
 - **While the connections are read more than two minutes less far than now** (`CoveredTime`, §15.1), what was open then may have closed, and who worked or was idle may have changed. So nobody is said to be talking to anyone, to be working or to be idle: a row says "Running for 50 min", as the list's does (§14.5), Now's card lists an agent that was idle then, the button that opens a row says "was talking to", as it does of a row that waits, and there is no line for what else is online.
 - **"At least"** goes with each figure by the list's and the ledger's own rules. A total of zero that may be short, and an amount not known, are left out, never shown as 0.
 - **A bot, or an agent, whose session is older than today** has today's figures, and they say so: “Today: at least 9 services” in Now, and "Today" (`period`) over the places of an open row in Glance.
@@ -3705,7 +3705,7 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 **On a day of looks** (`ListedDay.isOfLooks`) connections are only looked at now and then (`ProviderCapabilities.sampling`), as on every day with no system extension. A look sees that a program runs and that a connection of it is open. It does not see talk, work or idleness, so on such a day nothing in Glance, in the Now view or in the Agents list says "Talking to", "Working", "Idle" or "active" (the lead's rulings N1 and N2). `GlanceSampledTests` holds the words:
 
 - **A row with a connection open at the last look says to what:** “Connected to 198.51.100.10”, or "Connected to Anthropic" where Sight recognizes the address. **With several open it counts them,** “Connected to 3 addresses”, since nothing tells which of them the agent is at work with. The count has no "at least": it is of one look, which sees everything that is open then.
-- **One with none open says how long it has run,** "Running for 59 min", as in the Agents list, and in Now "Running."
+- **One with none open says how long it has run,** "Running for 59 min", as in the Agents list, and in Now "Running." Offline too, where only a connection inside this Mac counts as open: no row says "Waiting for a connection" on such a day. A look cannot know that an agent waits, and one at its prompt waits for nothing. The header says that the Mac is offline.
 - **The button that opens a row** has one form, of the day and not of this moment: “Show what Claude Code was connected to”. A look does not see which side opened a connection, so nothing says that an agent connected to a place: it is connected, or was.
 - **An address stands alone in the row** (ruling N3; §12.4). One of this Mac or of a local network has its own words there.
 
