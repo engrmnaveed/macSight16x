@@ -53,11 +53,11 @@ struct NetworkProgramElementTests {
         #expect(Array(said.dropFirst()) == ["192.168.1.20, On a private network", "192.0.2.11"])
     }
 
-    /// Its title alone would leave out who connected, and what the view draws would read programs out as addresses.
+    /// Its title alone would leave out the programs, and what the view draws would read them out as addresses.
     @Test func `this Mac's row is one element that says the whole sentence`() throws {
         let row = try #require(NetworkSamples.crowded.thisMac)
         #expect(Self.said(Self.tree(NetworkThisMacRowView(row: row, hasRuleAbove: true))) == [
-            "This Mac only. Claude Code, Mail, and 3 more connected to a program on this Mac. Last seen Now.",
+            "This Mac only. Connected to a program on this Mac: Claude Code, Mail, and 3 more. Last seen Now.",
         ])
     }
 }

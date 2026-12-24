@@ -90,25 +90,25 @@ import Foundation
                 ),
                 program(
                     "safari", .other, "Safari", title: "Not kept",
-                    notes: ["Sight doesn't keep where browsers connect."], lastSeen: "9:30\u{202F}AM"
+                    notes: ["Sight doesn't keep what browsers are connected to."], lastSeen: "9:30\u{202F}AM"
                 ),
             ],
             thisMac: NetworkThisMacRow(
                 title: "This Mac only", users: named("Claude Code"),
-                spoken: "Claude Code connected to a program on this Mac.", lastSeen: "9:58\u{202F}AM"
+                spoken: "Connected to a program on this Mac: Claude Code.", lastSeen: "9:58\u{202F}AM"
             )
         )
 
         /// The sample day at 10:02 as the sampling provider sees it.
         static let sampledDay = NetworkPage.list(NetworkList(
-            headline: "Sight saw this Mac connect to 26 addresses today.",
+            headline: "Sight saw this Mac connected to 26 different addresses today.",
             notes: [
                 "Sight wasn't running from 3:25\u{202F}AM to 7:41\u{202F}AM, so any connections made then may not be "
                     + "counted.",
                 "Sight looks every 5 seconds, so short connections can be missed.",
                 "Sight can't see lookups on this Mac, so it has no names for these addresses.",
                 "Sight can't see yet how much each app sends or receives.",
-                "Sight doesn't keep where browsers connect, so those places aren't counted.",
+                "Sight doesn't keep what browsers are connected to, so those places aren't counted.",
             ],
             card: .byProgram(programs),
             covers: .yourProcesses

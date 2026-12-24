@@ -13,7 +13,7 @@ struct LedgerSummarySampledTests {
     static let noNames = "Sight can't see lookups on this Mac, so it has no names for these addresses."
     static let noName = "Sight can't see lookups on this Mac, so it has no name for this address."
     static let noAmounts = "Sight can't see yet how much each app sends or receives."
-    static let browsers = "Sight doesn't keep where browsers connect, so those places aren't counted."
+    static let browsers = "Sight doesn't keep what browsers are connected to, so those places aren't counted."
 
     /// What the sampling provider covers, as its connections carry it.
     static let coverage = ProviderCapabilities.sampling.coverage
@@ -54,19 +54,19 @@ struct LedgerSummarySampledTests {
         Case(
             testDescription: "addresses, this Mac's ports and a browser",
             addresses: 214, ports: 14, hasBrowser: true,
-            headline: "Sight saw this Mac connect to 214 addresses today.",
+            headline: "Sight saw this Mac connected to 214 different addresses today.",
             notes: [looks, noNames, noAmounts, browsers]
         ),
         Case(
             testDescription: "addresses alone",
             addresses: 3,
-            headline: "Sight saw this Mac connect to 3 addresses today.",
+            headline: "Sight saw this Mac connected to 3 different addresses today.",
             notes: [looks, noNames, noAmounts]
         ),
         Case(
             testDescription: "one address beside this Mac's ports",
             addresses: 1, ports: 2,
-            headline: "Sight saw this Mac connect to 1 address today.",
+            headline: "Sight saw this Mac connected to 1 address today.",
             notes: [looks, noName, noAmounts]
         ),
         Case(testDescription: "this Mac's ports alone", ports: 2, headline: nil, notes: [looks, noAmounts]),
@@ -74,14 +74,14 @@ struct LedgerSummarySampledTests {
         Case(
             testDescription: "more of both than are listed",
             addresses: 5, ports: 9, limits: Ledgers.limits(places: 2, thisMacPorts: 3),
-            headline: "Sight saw this Mac connect to at least 5 addresses today.",
+            headline: "Sight saw this Mac connected to at least 5 different addresses today.",
             notes: [looks, noNames, noAmounts]
         ),
         // Every address is listed, so the ports past those listed say nothing of how many addresses there are.
         Case(
             testDescription: "more of this Mac's ports than are listed, beside a few addresses",
             addresses: 5, ports: 9, limits: Ledgers.limits(thisMacPorts: 3),
-            headline: "Sight saw this Mac connect to 5 addresses today.",
+            headline: "Sight saw this Mac connected to 5 different addresses today.",
             notes: [looks, noNames, noAmounts]
         ),
         Case(
@@ -107,12 +107,21 @@ struct LedgerSummarySampledTests {
         #expect(summary.stopped == nil && summary.closing == nil)
     }
 
+    /// The list under the sentence is by program, so its counts add up to more: the sentence says why.
+    @Test func `an address two programs were connected to is one of the different addresses`() throws {
+        let records = try Self.addresses(3, by: LedgerWords.claudeCode()) + Self.addresses(2, by: Actors.app("Mail"))
+        let summary = try LedgerWords.summary(records, and: [Self.lookedAllDay()])
+        #expect(summary.headline?.text == "Sight saw this Mac connected to 3 different addresses today.")
+        let programs = try LedgerByProgram(Ledgers.day(of: records)).programs
+        #expect(programs.map(\.placeCount) == [3, 2])
+    }
+
     /// The system does not always tell the port, and this Mac is no address then either.
     @Test func `this Mac at a port that is not known is not counted as an address`() throws {
         let agent = try LedgerWords.claudeCode()
         let port = Self.record(agent, LedgerPlaceTests.portNotKnown)
         let summary = try LedgerWords.summary(Self.addresses(2, by: agent) + [port], and: [Self.lookedAllDay()])
-        #expect(summary.headline?.text == "Sight saw this Mac connect to 2 addresses today.")
+        #expect(summary.headline?.text == "Sight saw this Mac connected to 2 different addresses today.")
         #expect(try LedgerWords.summary([port], and: [Self.lookedAllDay()]).headline == nil)
     }
 
@@ -191,7 +200,8 @@ struct LedgerSummarySampledTests {
         let summary = try LedgerWords.summarySinceErase(
             at: 7200, Self.addresses(2, by: agent) + Self.ports(3, by: agent), and: [Self.lookedAllDay()]
         )
-        #expect(summary.headline?.text == "Sight has seen this Mac connect to 2 addresses since 2:00\u{202F}AM.")
+        #expect(summary.headline?.text
+            == "Sight has seen this Mac connected to 2 different addresses since 2:00\u{202F}AM.")
         #expect(summary.notes.dropFirst().map(\.text) == [Self.looks, Self.noNames, Self.noAmounts])
     }
 
@@ -227,7 +237,14 @@ struct LedgerSummarySampledTests {
         }
         // That a connection was open is not that anything was said over it.
         let uncounted = try LedgerWords.summary(noAmounts)
-        #expect(uncounted.headline?.text == "Sight saw this Mac connect to 2 addresses today.")
+        #expect(uncounted.headline?.text == "Sight saw this Mac connected to 2 different addresses today.")
         #expect(uncounted.notes.map(\.text) == [Self.noAmounts])
+        let services = try ["svc-a", "svc-b"].map { name in
+            try Record(agent, Places.service(name)).with {
+                ($0.bytes, $0.coverage) = (.unknown(.notCovered), Record.coverage(bytes: .unavailable))
+            }
+        }
+        #expect(try LedgerWords.summary(services).headline?.text
+            == "Sight saw this Mac connected to 2 services today.")
     }
 }

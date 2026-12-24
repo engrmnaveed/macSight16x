@@ -31,7 +31,7 @@ import Foundation
                         + "have been missed.",
                     "Sight wasn't running from 3:25\u{202F}AM to 7:41\u{202F}AM, so any connections made then may "
                         + "not be counted.",
-                    "Sight doesn't keep where browsers connect, so those places aren't counted.",
+                    "Sight doesn't keep what browsers are connected to, so those places aren't counted.",
                     "Another account's places aren't counted.",
                 ],
                 card: .byPlace(ledger),

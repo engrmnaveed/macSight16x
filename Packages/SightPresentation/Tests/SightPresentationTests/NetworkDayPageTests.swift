@@ -75,7 +75,7 @@ struct NetworkDayPageTests {
         let list = try await NetworkDay.list(Self.page(inputs))
         #expect(list.headline == nil && list.stopped == nil && list.ledger.rows.count == 2)
         #expect(list.notes.suffix(2) == [
-            "Sight doesn't keep where browsers connect, so those places aren't counted.",
+            "Sight doesn't keep what browsers are connected to, so those places aren't counted.",
             "Another account's places aren't counted.",
         ])
     }

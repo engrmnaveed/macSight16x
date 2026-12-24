@@ -9,8 +9,8 @@ import Testing
 struct ProgramRowTests {
     typealias Sampled = LedgerSummarySampledTests
 
-    static let browsers = "Sight doesn't keep where browsers connect."
-    static let notTold = "Sight couldn't keep where this went."
+    static let browsers = "Sight doesn't keep what browsers are connected to."
+    static let notTold = "Sight couldn't keep what this was connected to."
     static let morning = "3:04\u{202F}AM"
 
     /// The rows of a day, in the order of the list, and the row of this Mac.
@@ -132,11 +132,11 @@ struct ProgramRowTests {
         NotKept(testDescription: "not told in time", notKept: 2, title: "Not kept", notes: [notTold]),
         NotKept(
             testDescription: "a browser, not told in time at first", ofBrowser: 3, notKept: 1,
-            title: "Not kept", notes: [browsers, "Sight couldn't keep where 1 connection went."]
+            title: "Not kept", notes: [browsers, "Sight couldn't keep the address of 1 connection."]
         ),
         NotKept(
             testDescription: "beside one address", addresses: 1, notKept: 2,
-            title: nil, notes: ["Sight couldn't keep where 2 connections went."]
+            title: nil, notes: ["Sight couldn't keep the addresses of 2 connections."]
         ),
         // Sight never lists where a browser connected, and that is no less so of what it saw before it knew.
         NotKept(
@@ -150,7 +150,7 @@ struct ProgramRowTests {
         NotKept(
             testDescription: "found to be a browser after more than a row shows", addresses: 120, ofBrowser: 1,
             notKept: 2, listed: 0,
-            title: "Not kept", notes: [browsers, "Sight couldn't keep where 2 connections went."]
+            title: "Not kept", notes: [browsers, "Sight couldn't keep the addresses of 2 connections."]
         ),
     ]
 
@@ -242,7 +242,7 @@ struct ProgramRowTests {
         }
         let thisMac = try #require(Self.rows(elsewhere + ports).thisMac)
         #expect(thisMac.users.text.text == users.text)
-        #expect(thisMac.sentence.text == "\(users.text) connected to a program on this Mac.")
+        #expect(thisMac.sentence.text == "Connected to a program on this Mac: \(users.text).")
         for sentence in [thisMac.users.text, thisMac.sentence] {
             #expect(sentence.reading(.styled).names.count == (users.programs > 4 ? 2 : users.programs))
         }

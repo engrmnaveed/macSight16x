@@ -70,14 +70,14 @@ enum NetworkText {
     static let programs = String(
         localized: "Connections by app and agent",
         bundle: .module,
-        comment: "VoiceOver name of the card that lists the day's apps and agents with the addresses each connected to."
+        comment: "VoiceOver name of the card that lists the day's apps and agents, each with its addresses."
     )
 
     /// The Address column's title. Proposed.
     static let columnAddress = String(
         localized: "Address",
         bundle: .module,
-        comment: "Title of the column that lists the addresses an app or an agent connected to."
+        comment: "Title of the column that lists the addresses an app or an agent was connected to."
     )
 
     /// The Last seen column's title (F4, Offline).

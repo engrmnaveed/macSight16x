@@ -102,6 +102,6 @@ struct ProgramFoldTests {
         let records = try Sampled.addresses(3, by: program)
         #expect(try LedgerByProgram(Ledgers.day(of: records)).programsNotListed() == nil)
         let cut = try LedgerByProgram(Ledgers.day(of: records, limits: Ledgers.limits(places: 1)))
-        #expect(cut.programsNotListed()?.text == "Some apps that connected may not be listed here.")
+        #expect(cut.programsNotListed()?.text == "Some apps that were online may not be listed here.")
     }
 }

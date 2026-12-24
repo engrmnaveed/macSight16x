@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// One program of a day of addresses alone, with where it connected (views.md §15.9): its mark and name, how many
+/// One program of a day of addresses alone, with what it was connected to (views.md §15.9): its mark and name, how many
 /// addresses there are and the newest of them, and when it was last seen connected.
 ///
 /// `SightUI` words nothing: every word and every number arrives made, and what a row holds back is said by the words it
@@ -96,7 +96,7 @@ public struct NetworkThisMacRow: Sendable, Hashable {
     /// "Claude Code, Mail, and 3 more".
     public let users: ActivityCellText
 
-    /// "Claude Code, Mail, and 3 more connected to a program on this Mac.", which VoiceOver reads in place of the
+    /// "Connected to a program on this Mac: Claude Code, Mail, and 3 more.", which VoiceOver reads in place of the
     /// names, since they stand in the column of addresses.
     public let spoken: String
 

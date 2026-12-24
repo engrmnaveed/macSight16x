@@ -139,7 +139,7 @@ struct AgentSessionPageMakerTests {
             else { return input }
             return try .connection(record.going(to: .notKept))
         }
-        let kept = reading.with(inputs: inputs, unkeptPlaces: .treatedAsBrowser(.opensWebLinks))
+        let kept = reading.with(inputs: inputs, unkeptPlaces: .treatedAsBrowser(.listedSignature))
         let page = try Day.page(kept)
         let ledger = try #require(page.ledger)
         #expect(ledger.rows.isEmpty && ledger.fold == nil)
@@ -150,9 +150,6 @@ struct AgentSessionPageMakerTests {
         #expect(ledger.notes.first?.nameCount == 1)
         #expect(ledger.caption?.hasSuffix(" connections") == true)
         #expect(page.summary?.spoken.contains(" had ") == true)
-        let recent = try Day.page(kept.with(isRecentInNetwork: true))
-        #expect(recent.ledger?.notes.last?.spoken
-            == "Recent connections are shown in Network for up to ten minutes after they end.")
     }
 
     /// The store clears such a session's places by and by. Until then they are in the reading, and the page has none of
@@ -185,7 +182,7 @@ struct AgentSessionPageMakerTests {
         })
         #expect(try Day.lines(Day.page(part)) == Day.lines(Day.page(reading)))
         // On a day of looks there are addresses to name.
-        let looked = try Day.lines(Day.page(whole.sampled().with(unkeptPlaces: .treatedAsBrowser(.opensWebLinks))))
+        let looked = try Day.lines(Day.page(whole.sampled().with(unkeptPlaces: .treatedAsBrowser(.listedSignature))))
         #expect(looked.contains("Connected to: At least \(count) connections") && looked.contains(why))
         #expect(!looked.contains { $0.contains("198.51.100") || $0.contains("This Mac") || $0.contains("lookups") })
     }

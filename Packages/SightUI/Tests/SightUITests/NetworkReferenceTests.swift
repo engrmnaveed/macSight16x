@@ -70,9 +70,9 @@ struct NetworkReferenceTests {
     /// The smallest window's width and a height that holds every row of the long texts there.
     static let longTall = CGSize(width: NetworkPreviewContent.minimum.width, height: 760)
 
-    /// The first window's width and a height that holds the sample day, under a banner too: 26 points more than the
+    /// The first window's width and a height that holds the sample day, under a banner too: 36 points more than the
     /// first window shows of it without one.
-    static let dayTall = CGSize(width: NetworkPreviewContent.first.width, height: 790)
+    static let dayTall = CGSize(width: NetworkPreviewContent.first.width, height: 800)
 
     /// What a reference draws: its page and the size of its content area.
     static func parts(_ name: String) -> (page: NetworkPage?, size: CGSize) {

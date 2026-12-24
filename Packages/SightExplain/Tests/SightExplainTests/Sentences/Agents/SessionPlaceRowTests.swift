@@ -75,15 +75,16 @@ struct SessionPlaceRowTests {
     @Test(arguments: [Destination.notKept, .ofBrowser])
     func `a place not kept says how many connections, and names no browser`(_ destination: Destination) throws {
         let one = try Sessions.record(destination, received: 5000)
-        #expect(try Sessions.row([one]).words
-            == ["Not kept", "Not kept", "Sight couldn't keep where 1 connection went.", "In scope", "received 5.0 KB"])
+        #expect(try Sessions.row([one]).words == [
+            "Not kept", "Not kept", "Sight couldn't keep the address of 1 connection.", "In scope", "received 5.0 KB",
+        ])
         let three = try (0 ..< 3).map { _ in try Sessions.record(destination) }
-        #expect(try Sessions.row(three).words[2] == "Sight couldn't keep where 3 connections went.")
+        #expect(try Sessions.row(three).words[2] == "Sight couldn't keep the addresses of 3 connections.")
         let gap = try LedgerWords.gap(30, 40)
         #expect(try Sessions.row(three, and: [gap]).words[2]
-            == "Sight couldn't keep where at least 3 connections went.")
+            == "Sight couldn't keep the addresses of at least 3 connections.")
         #expect(try Sessions.row([one], and: [gap]).words[2]
-            == "Sight couldn't keep where at least 1 connection went.")
+            == "Sight couldn't keep the address of at least 1 connection.")
         #expect(try Sessions.row(three).words.allSatisfy { !$0.lowercased().contains("browser") })
     }
 
@@ -160,7 +161,7 @@ struct SessionPlaceRowTests {
         #expect(row.words == ["Not named yet", "203.0.113.9", "", "Seen only", "not known"])
         let unkept = try Sessions.row([Sessions.sampled(.notKept, from: 0), Sessions.sampled(.notKept, from: 10)])
         #expect(unkept.words.dropFirst(2)
-            == ["Sight couldn't keep where at least 2 connections went.", "Seen only", "not known"])
+            == ["Sight couldn't keep the addresses of at least 2 connections.", "Seen only", "not known"])
     }
 
     /// The night's looks and the morning's counts: what the counted one carried is the least there was.

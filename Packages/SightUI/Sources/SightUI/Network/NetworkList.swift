@@ -13,7 +13,7 @@ public struct NetworkList: Sendable, Hashable {
     public enum Card: Sendable, Hashable {
         /// Each place with who used it (B9).
         case byPlace(NetworkLedger)
-        /// Each program with where it connected, on a day of addresses alone (views.md §15.9).
+        /// Each program with what it was connected to, on a day of addresses alone (views.md §15.9).
         case byProgram(NetworkPrograms)
 
         /// Whether it has no row.

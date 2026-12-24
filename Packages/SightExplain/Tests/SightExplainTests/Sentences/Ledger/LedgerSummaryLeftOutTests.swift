@@ -36,7 +36,7 @@ struct LedgerSummaryLeftOutTests {
         let beside = try LedgerWords.summary([safari] + Self.services(2))
         #expect(beside.headline?.text == "Sight saw this Mac talk to 2 services today.")
         #expect(beside.notes.map(\.text)
-            == ["Sight doesn't keep where browsers connect, so those places aren't counted."])
+            == ["Sight doesn't keep what browsers are connected to, so those places aren't counted."])
         let alone = try LedgerWords.summary([safari])
         #expect(alone.headline == nil && alone.closing == nil)
         #expect(alone.notes.count == 1)
@@ -51,15 +51,15 @@ struct LedgerSummaryLeftOutTests {
             let beside = try LedgerWords.summary(records + Self.services(2))
             #expect(beside.headline?.text == "Sight saw this Mac talk to 2 services today.")
             #expect(beside.notes.map(\.text)
-                == ["Sight couldn't keep where some connections went, so those places aren't counted."])
+                == ["Sight couldn't keep the addresses of some connections, so those places aren't counted."])
             let alone = try LedgerWords.summary(records)
             #expect(alone.headline == nil && alone.closing == nil && alone.notes.count == 1)
         }
         let both = try LedgerWords.summary([slack, Record(Actors.app("Safari"), .ofBrowser)] + Self.services(1))
         #expect(both.headline?.text == "Sight saw this Mac talk to 1 service today." && both.closing == nil)
         #expect(both.notes.map(\.text) == [
-            "Sight doesn't keep where browsers connect and couldn't keep where some other connections went, "
-                + "so those places aren't counted.",
+            "Sight doesn't keep what browsers are connected to and couldn't keep the addresses of some other "
+                + "connections, so those places aren't counted.",
         ])
     }
 
@@ -72,7 +72,7 @@ struct LedgerSummaryLeftOutTests {
         #expect(another.notes.map(\.text) == ["Another account's places aren't counted."])
         let both = try LedgerWords.summary([Record(Actors.app("Safari"), .ofBrowser), theirs] + Self.services(2))
         #expect(both.notes.map(\.text) == [
-            "Sight doesn't keep where browsers connect, so those places aren't counted.",
+            "Sight doesn't keep what browsers are connected to, so those places aren't counted.",
             "Another account's places aren't counted.",
         ])
     }

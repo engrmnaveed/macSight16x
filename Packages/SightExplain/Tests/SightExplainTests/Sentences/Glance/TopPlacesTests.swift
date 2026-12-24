@@ -112,7 +112,7 @@ struct TopPlacesTests {
         let notKept = try Sessions.record(.notKept, sent: 1, received: 1)
         let top = try Self.top(services + [notKept])
         #expect(Self.titles(top) == ["S1", "S2", "S3", "Not kept"])
-        #expect(top.rows.last?.detail?.sentence.text == "Sight couldn't keep where 1 connection went.")
+        #expect(top.rows.last?.detail?.sentence.text == "Sight couldn't keep the address of 1 connection.")
         #expect(top.more?.text == "At least 1 more service in Agents")
         #expect(try Self.titles(Self.top([notKept] + services.prefix(2))) == ["S1", "S2", "Not kept"])
     }
@@ -279,7 +279,7 @@ extension TopPlacesTests {
         #expect(try detail(Places.address(.ipv4(203, 0, 113, 42))) == "Not recognized")
         #expect(try detail(Places.address(.ipv4(203, 0, 113, 42), .notCovered)) == "Not named yet")
         #expect(try detail(Places.thisMac(5432)) == "this Mac only")
-        #expect(try detail(.notKept) == "Sight couldn't keep where 1 connection went.")
+        #expect(try detail(.notKept) == "Sight couldn't keep the address of 1 connection.")
     }
 
     @Test func `each direction has its amount, and VoiceOver hears which is which`() throws {

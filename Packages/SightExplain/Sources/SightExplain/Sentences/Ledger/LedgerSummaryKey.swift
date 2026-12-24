@@ -9,7 +9,11 @@ import Foundation
 /// Words from the copy guide or a frame say so; the rest are proposals, listed in `docs/engineering/views.md` §15.2.
 enum LedgerSummaryKey: WordsKey {
     // The first sentence. How many places is `AgentRowKey`'s "41 services" or, where none has a name, "2 addresses",
-    // with `ConnectionPhrase.atLeast`'s "at least 26" in the number's place.
+    // with `ConnectionPhrase.atLeast`'s "at least 26" in the number's place. A day of looks has the count below.
+
+    /// "214 different addresses": on a day of looks, whose list is by program. An address that two programs were
+    /// connected to stands in both rows, so the rows add up to more. One is "1 address". Proposal.
+    case differentAddresses
 
     /// "Today this Mac talked to 41 services."
     /// Part of B9's "Today this Mac talked to 41 services. 2 addresses Sight doesn't recognize were stopped."
@@ -19,8 +23,9 @@ enum LedgerSummaryKey: WordsKey {
     /// "Sight saw this Mac talk to 26 services today.": where something may have been missed, or places that are not
     /// kept or are another account's are not counted. Proposal (the lead's ruling Q7 on M2-13).
     case sawToday
-    /// "Sight saw this Mac connect to 214 addresses today.": where no source counts what a connection carries, so that
-    /// one was open and nothing more is known. Proposal (the lead's ruling A2 on M2-13).
+    /// "Sight saw this Mac connected to 214 different addresses today.": where no source counts what a connection
+    /// carries, so that all that is known is that one was open, and not who opened it. Proposal (the lead's ruling A2
+    /// on M2-13).
     case sawConnected
     /// "Nothing yet." (F4, Empty).
     case nothingYet
@@ -34,7 +39,7 @@ enum LedgerSummaryKey: WordsKey {
     case talkedSince
     /// "Sight has seen this Mac talk to 26 services since 14:00." Proposal.
     case sawSince
-    /// "Sight has seen this Mac connect to 214 addresses since 14:00." Proposal.
+    /// "Sight has seen this Mac connected to 214 different addresses since 14:00." Proposal.
     case sawConnectedSince
     /// "Nothing since 14:00." Proposal.
     case nothingSince
@@ -90,13 +95,14 @@ enum LedgerSummaryKey: WordsKey {
     /// "Sight can't see yet how much each app sends or receives.": on a day no source of amounts saw. The words the
     /// System section and Glance's network dropdown say already. Proposal (the lead's ruling R5).
     case noAmounts
-    /// "Sight doesn't keep where browsers connect, so those places aren't counted." Proposal (`../decisions.md` #98).
+    /// "Sight doesn't keep what browsers are connected to, so those places aren't counted." Proposal
+    /// (`../decisions.md` #98).
     case browsersNotCounted
-    /// "Sight couldn't keep where some connections went, so those places aren't counted.": those of programs that could
-    /// not be told from a browser in time, none of which is known to be one. Proposal (`../decisions.md` #98).
+    /// "Sight couldn't keep the addresses of some connections, so those places aren't counted.": those of programs that
+    /// could not be told from a browser in time, none of which is known to be one. Proposal (`../decisions.md` #98).
     case placesNotCounted
-    /// "Sight doesn't keep where browsers connect and couldn't keep where some other connections went, so those places
-    /// aren't counted.": both on one day. Proposal (`../decisions.md` #98).
+    /// "Sight doesn't keep what browsers are connected to and couldn't keep the addresses of some other connections, so
+    /// those places aren't counted.": both on one day. Proposal (`../decisions.md` #98).
     case browsersAndPlacesNotCounted
     /// "Another account's places aren't counted." Proposal (`../decisions.md` #62 a).
     case anotherAccountsNotCounted
@@ -111,6 +117,11 @@ enum LedgerSummaryKey: WordsKey {
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     func resource(_ first: String, _ second: String, _ third: String, _: String) -> LocalizedStringResource {
         switch self {
+        case .differentAddresses:
+            LocalizedStringResource(
+                "\(first) different addresses",
+                comment: "In the day's summary. The argument is a count (2 or more), or 'at least' and a count."
+            )
         case .talkedToday:
             LocalizedStringResource(
                 "Today this Mac talked to \(first).",
@@ -128,8 +139,8 @@ enum LedgerSummaryKey: WordsKey {
             )
         case .sawConnected:
             LocalizedStringResource(
-                "Sight saw this Mac connect to \(first) today.",
-                comment: "The day's summary when no amounts are known. The argument is such as '214 addresses'."
+                "Sight saw this Mac connected to \(first) today.",
+                comment: "The day's summary with no amounts known. The argument is such as '214 different addresses'."
             )
         case .nothingYet:
             LocalizedStringResource(
@@ -153,8 +164,8 @@ enum LedgerSummaryKey: WordsKey {
             )
         case .sawConnectedSince:
             LocalizedStringResource(
-                "Sight has seen this Mac connect to \(first) since \(second).",
-                comment: "The same when no amounts are known. Such as '214 addresses', and a time."
+                "Sight has seen this Mac connected to \(first) since \(second).",
+                comment: "The same when no amounts are known. Such as '214 different addresses', and a time."
             )
         case .nothingSince:
             LocalizedStringResource(
@@ -253,19 +264,19 @@ enum LedgerSummaryKey: WordsKey {
             )
         case .browsersNotCounted:
             LocalizedStringResource(
-                "Sight doesn't keep where browsers connect, so those places aren't counted.",
+                "Sight doesn't keep what browsers are connected to, so those places aren't counted.",
                 comment: "Under the day's summary, on a day a browser went online."
             )
         case .placesNotCounted:
             LocalizedStringResource(
-                "Sight couldn't keep where some connections went, so those places aren't counted.",
+                "Sight couldn't keep the addresses of some connections, so those places aren't counted.",
                 comment: "Under the day's summary: connections of programs that aren't known to be browsers."
             )
         case .browsersAndPlacesNotCounted:
             LocalizedStringResource(
                 """
-                Sight doesn't keep where browsers connect and couldn't keep where some other connections went, \
-                so those places aren't counted.
+                Sight doesn't keep what browsers are connected to and couldn't keep the addresses of some other \
+                connections, so those places aren't counted.
                 """,
                 comment: "Under the day's summary, on a day with both a browser's connections and such others."
             )

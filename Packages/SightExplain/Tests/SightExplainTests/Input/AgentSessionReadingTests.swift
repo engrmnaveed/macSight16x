@@ -27,8 +27,7 @@ struct AgentSessionReadingTests {
             ),
             commands: commands,
             files: files,
-            unkeptPlaces: unkeptPlaces,
-            isRecentInNetwork: false
+            unkeptPlaces: unkeptPlaces
         )
     }
 

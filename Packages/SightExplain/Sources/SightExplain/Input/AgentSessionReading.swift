@@ -88,9 +88,6 @@ public struct AgentSessionReading: Sendable {
     /// the other two are read only where none is kept.
     public let unkeptPlaces: UnkeptPlaces
 
-    /// Whether Sight still has in memory where one of the session's connections goes, so that Network shows it.
-    public let isRecentInNetwork: Bool
-
     /// Makes a reading.
     public init(
         inputs: [BurstGrouper.Input],
@@ -100,8 +97,7 @@ public struct AgentSessionReading: Sendable {
         session: OngoingSession,
         commands: Commands,
         files: Files,
-        unkeptPlaces: UnkeptPlaces,
-        isRecentInNetwork: Bool
+        unkeptPlaces: UnkeptPlaces
     ) {
         self.inputs = switch unkeptPlaces {
         case .treatedAsBrowser: inputs.map(\.placeNotKept)
@@ -114,7 +110,6 @@ public struct AgentSessionReading: Sendable {
         self.commands = commands
         self.files = files
         self.unkeptPlaces = unkeptPlaces
-        self.isRecentInNetwork = isRecentInNetwork
     }
 
     /// The session's own ledger as of a moment, which every figure, row and slice of the page is made from.

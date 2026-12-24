@@ -3,10 +3,9 @@
 /// Why nothing says where an agent's session connected, though its connections are listed. The caller works it out from
 /// what is stored of the program that started the session and from the list of browsers in use.
 public enum UnkeptPlaces: Sendable, Hashable {
-    /// What makes Sight treat a program as a browser.
+    /// What makes Sight treat a program as a browser. That its app says it opens web links is no reason
+    /// (`../decisions.md` #175).
     public enum BrowserGround: Sendable, Hashable, CaseIterable {
-        /// macOS lists the app it is in among those that open web links.
-        case opensWebLinks
         /// Its signature is on Sight's list of browsers.
         case listedSignature
     }

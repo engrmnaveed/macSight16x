@@ -40,7 +40,7 @@ struct NetworkPageTests {
     /// A day on which only browsers connected has no sentence, since no place of theirs is counted; what it leaves out
     /// and may have missed is said all the same.
     @Test func `what a day leaves out stands over the card where no sentence does`() {
-        let notes = ["Sight doesn't keep where browsers connect, so those places aren't counted."]
+        let notes = ["Sight doesn't keep what browsers are connected to, so those places aren't counted."]
         let ledger = NetworkLedger(rows: [NetworkSamples.browsersRow])
         let rects = rects(.list(NetworkList(notes: notes, card: .byPlace(ledger))))
         expectRect(rects, "note.0", left: 24, top: 20, height: 14)
@@ -89,7 +89,8 @@ struct NetworkPageTests {
 
     /// "All" is never said beside places the list does not hold: what is not listed stands in the same line.
     @Test func `what the day does not list stands under what does not show, line by line`() throws {
-        let rects = rects(NetworkSamples.dayPastItsLimits)
+        // As high as the page needs: the page scrolls in the app, and here it does not (`networkPageScrolls`).
+        let rects = rects(NetworkSamples.dayPastItsLimits, size: NetworkReferenceTests.dayTall)
         let fold = try part(rects, "fold")
         #expect(abs(fold.height - (4 * 14 + 3 * 2 + 2 * 4)) <= 0.5, "\(fold.height)")
         var top = fold.minY + 4

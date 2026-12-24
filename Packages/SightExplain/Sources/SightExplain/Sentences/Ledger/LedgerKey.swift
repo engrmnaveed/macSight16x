@@ -6,7 +6,7 @@ import Foundation
 /// looked up). A status is `VerdictWord`'s, a group's name `LedgerGroup`'s, and the words this list shares with the
 /// timeline's 4× rows ("This Mac", "Another account on this Mac", "Not kept", "Not named yet", "Not known",
 /// "Seen before", "At least 1.2 MB") are `RowKey`'s, one key wherever they are shown. So are "31 connections"
-/// (`CountPhrase`), "1 connection" and "Sight doesn't keep where browsers connect." (`AgentsListKey`).
+/// (`CountPhrase`), "1 connection" and "Sight doesn't keep what browsers are connected to." (`AgentsListKey`).
 ///
 /// Words from the copy guide or a frame say so; the rest are proposals, listed in `docs/engineering/views.md` §15.2.
 enum LedgerKey: WordsKey {
@@ -20,8 +20,8 @@ enum LedgerKey: WordsKey {
     case addressNotRecognized
     /// "this Mac only". Part of B9's "you · this Mac only".
     case thisMacOnly
-    /// "Sight couldn't keep where this went.": under "Not kept", for programs that could not be told from a browser in
-    /// time. It names no browser, since none is known to be one. Proposal (`../decisions.md` #98).
+    /// "Sight couldn't keep what this was connected to.": under "Not kept", for programs that could not be told from a
+    /// browser in time. It names no browser, since none is known to be one. Proposal (`../decisions.md` #98).
     case placeNotKept
 
     // The Used by column, as VoiceOver and a help tag read it.
@@ -53,9 +53,10 @@ enum LedgerKey: WordsKey {
     case onLocalNetwork
     /// "On a private network": beside a private address (`LocalNetwork.privateUse`). Proposal.
     case onPrivateNetwork
-    /// "Claude Code, Mail, and 3 more connected to a program on this Mac.": the row of what never left this Mac, as
+    /// "Connected to a program on this Mac: Claude Code, Mail, and 3 more.": the row of what never left this Mac, as
     /// VoiceOver reads it. Proposal, with the sentences' phrase for this Mac's ports
-    /// (`ConnectionPhrase.programOnThisMac`). Each connected to one at least, so it is true however many there are.
+    /// (`ConnectionPhrase.programOnThisMac`). Each was connected to one at least, so it is true however many there
+    /// are, whoever opened the connections, and whether one is open now or none is.
     case usersOfThisMac
     /// "Now": a connection is open. The copy guide's word for the moment shown (§8), which no frame has in a cell.
     case now
@@ -100,7 +101,7 @@ enum LedgerKey: WordsKey {
             )
         case .placeNotKept:
             LocalizedStringResource(
-                "Sight couldn't keep where this went.",
+                "Sight couldn't keep what this was connected to.",
                 comment: "Under 'Not kept' in the destinations list: connections of programs not known to be browsers."
             )
         case .namesAndMore:
@@ -133,17 +134,17 @@ enum LedgerKey: WordsKey {
         case .onLocalNetwork:
             LocalizedStringResource(
                 "On a local network",
-                comment: "Beside a link-local address an app connected to, which may be this Mac's own."
+                comment: "Beside a link-local address an app was connected to, which may be this Mac's own."
             )
         case .onPrivateNetwork:
             LocalizedStringResource(
                 "On a private network",
-                comment: "Beside a private address an app connected to, perhaps a VPN's."
+                comment: "Beside a private address an app was connected to, perhaps a VPN's."
             )
         case .usersOfThisMac:
             LocalizedStringResource(
-                "\(first) connected to a program on this Mac.",
-                comment: "Who connected to this Mac itself today. The argument is one or more names of apps and agents."
+                "Connected to a program on this Mac: \(first).",
+                comment: "Which apps and agents had a connection inside this Mac today. The argument is their names."
             )
         case .now:
             LocalizedStringResource("Now", comment: "When an app was last seen connected: it is connected now.")

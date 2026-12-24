@@ -86,7 +86,7 @@ struct DestinationRowTests {
     @Test func `what a browser reached reads Not kept, even when the policy noted it`() throws {
         let row = try LedgerWords.row([Record(Actors.app("Safari"), .ofBrowser).with { $0.verdict = .note }])
         #expect(row.group == .browsers && row.group.title == "Browsers")
-        #expect(row.service() == "Not kept / Sight doesn't keep where browsers connect.")
+        #expect(row.service() == "Not kept / Sight doesn't keep what browsers are connected to.")
         #expect(row.firstSeen == FirstSeenField(kind: .notKept, text: "Not kept"))
         #expect(row.status == .noted)
         #expect(row.data.text == "300 bytes")
@@ -102,7 +102,7 @@ struct DestinationRowTests {
         for subject in try [Actors.app("Slack"), LedgerWords.claudeCode()] {
             let row = try LedgerWords.row([Record(subject, .notKept)])
             #expect(row.group == .notKept && row.group.title == "Not kept")
-            #expect(row.service() == "Not kept / Sight couldn't keep where this went.")
+            #expect(row.service() == "Not kept / Sight couldn't keep what this was connected to.")
             #expect(row.firstSeen == FirstSeenField(kind: .notKept, text: "Not kept"))
             #expect(row.data.text == "300 bytes")
         }

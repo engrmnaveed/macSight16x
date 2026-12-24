@@ -130,7 +130,7 @@ struct NetworkProgramsTests {
             "Mail | 2 addresses, 198.51.100.60, 192.0.2.21 | 09:02",
             "Slack | 2 addresses, 192.0.2.20, 192.0.2.19 | 09:05",
             "Spotify | 2 addresses, 192.0.2.23, 192.0.2.22 | 09:15",
-            "Safari | Not kept, Sight doesn't keep where browsers connect. | 09:30",
+            "Safari | Not kept, Sight doesn't keep what browsers are connected to. | 09:30",
         ])
         #expect(programs.rows.map(\.actor) == [.agent, .bot, .agent, .agent, .other, .other, .other, .other, .other]
             + [.other])
@@ -148,10 +148,10 @@ struct NetworkProgramsTests {
             + (1 ... 15).map { try Self.connection(by: agent, to: Self.port(5000 + $0)) } + [browser]
         let list = try await Self.list(inputs)
         let programs = try NetworkDay.programs(.list(list))
-        #expect(list.headline == "Sight saw this Mac connect to 26 addresses today.")
+        #expect(list.headline == "Sight saw this Mac connected to 26 different addresses today.")
         #expect(programs.rows.map(Self.cells) == [
             "program-a | 26 addresses, 203.0.113.1, 203.0.113.2, 24 more addresses | 10:01",
-            "program-b | Not kept, Sight doesn't keep where browsers connect. | 10:01",
+            "program-b | Not kept, Sight doesn't keep what browsers are connected to. | 10:01",
         ])
         #expect(Self.cells(programs.thisMac) == "This Mac only | program-a | 10:01")
         #expect(list.fold == nil && list.notListed.isEmpty)
@@ -166,13 +166,13 @@ struct NetworkProgramsTests {
             + [Self.connection(by: late, to: Self.port(5000))]
         let others = try (4 ... 5).map { try Self.connection(by: other, to: Self.address($0)) }
         let before = try await Self.words(Self.list(seen + others))
-        #expect(before.first == "Sight saw this Mac connect to 5 addresses today.")
+        #expect(before.first == "Sight saw this Mac connected to 5 different addresses today.")
         #expect(before.last == "This Mac only | program-a | 10:01")
         let after = try await Self.words(Self.list(seen + others + [Self.connection(by: late, to: .ofBrowser)]))
-        #expect(after.first == "Sight saw this Mac connect to 2 addresses today.")
+        #expect(after.first == "Sight saw this Mac connected to 2 different addresses today.")
         #expect(after.suffix(2) == [
             "program-b | 2 addresses, 203.0.113.4, 203.0.113.5 | 10:01",
-            "program-a | Not kept, Sight doesn't keep where browsers connect. | 10:01",
+            "program-a | Not kept, Sight doesn't keep what browsers are connected to. | 10:01",
         ])
         let theirs = (1 ... 3).map { "203.0.113.\($0)" }
         #expect(!after.contains { words in theirs.contains { words.contains($0) } })

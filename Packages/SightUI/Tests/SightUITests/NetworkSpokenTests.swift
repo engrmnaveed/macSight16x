@@ -46,7 +46,7 @@ struct NetworkSpokenTests {
         #expect(another == "Unrecognized, Another account on this Mac, 192.0.2.17, "
             + "Used by Not known, Data today At least 12 KB sent, First seen Not known, Seen only")
         #expect(browsers == "Browsers, Not kept, "
-            + "Sight doesn't keep where browsers connect., Used by Safari, Data today At least 92 MB, "
+            + "Sight doesn't keep what browsers are connected to., Used by Safari, Data today At least 92 MB, "
             + "First seen Not kept, Allowed")
         let nothing = NetworkSamples.stoppedRow(data: NetworkSamples.nothingSent)
         #expect(NetworkSpoken.row(nothing).label.contains("Data today Nothing sent, "))

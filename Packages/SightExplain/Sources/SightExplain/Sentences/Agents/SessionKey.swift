@@ -11,10 +11,10 @@ import Foundation
 enum SessionKey: WordsKey {
     // MARK: A row of the ledger
 
-    /// "Sight couldn't keep where 3 connections went.": beside "Not kept", in the words the destinations card has for
-    /// such a place (`LedgerKey.placeNotKept`). Proposal.
+    /// "Sight couldn't keep the addresses of 3 connections.": beside "Not kept". The destinations card says it of such
+    /// a place without a count (`LedgerKey.placeNotKept`). Proposal.
     case placesNotKept
-    /// "Sight couldn't keep where 1 connection went." Proposal.
+    /// "Sight couldn't keep the address of 1 connection." Proposal.
     case placeNotKept
     /// "on a local network": beside a link-local address, as the sentence for one has it
     /// (`ConnectionPhrase.addressOnLocalNetwork`). It never says whose. Proposal.
@@ -72,12 +72,12 @@ enum SessionKey: WordsKey {
         switch self {
         case .placesNotKept:
             LocalizedStringResource(
-                "Sight couldn't keep where \(first) connections went.",
+                "Sight couldn't keep the addresses of \(first) connections.",
                 comment: "Beside 'Not kept', in an agent's session. The argument is a count (2 or more)."
             )
         case .placeNotKept:
             LocalizedStringResource(
-                "Sight couldn't keep where \(first) connection went.",
+                "Sight couldn't keep the address of \(first) connection.",
                 comment: "Beside 'Not kept', in an agent's session. The argument is 1, or 'at least 1'."
             )
         case .onLocalNetwork:

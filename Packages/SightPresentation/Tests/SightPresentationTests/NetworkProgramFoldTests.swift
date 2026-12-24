@@ -41,7 +41,7 @@ struct NetworkProgramFoldTests {
 
     /// A place names 32 programs. With one more, a program that connected nowhere else is on no list, and only this
     /// line says that there may be one.
-    @Test(arguments: [(32, [String]()), (33, ["Some apps that connected may not be listed here."])])
+    @Test(arguments: [(32, [String]()), (33, ["Some apps that were online may not be listed here."])])
     func `a list that may leave programs out says so`(_ programs: Int, _ notListed: [String]) async throws {
         let inputs = try (0 ..< programs).map { try Programs.connection(by: Programs.subject("program-\($0)")) }
         let list = try await Programs.list(inputs)

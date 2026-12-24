@@ -68,7 +68,7 @@ struct NetworkGeometryTests {
     /// `border-top` under `box-sizing: border-box`), so it does not add a point. A row is 36 high and a place 44, or as
     /// tall as its Service cell needs with 4 above and below when that is more: at the first window a second line
     /// that does not fit one line wraps to two (the fix round's F4), so the three Unrecognized rows whose words are
-    /// wider than the column are 52.
+    /// wider than the column are 52, and the browsers' row, whose title is in words, is 54.
     @Test func `rows are 36 high, a place 44 or what its cell needs, and follow one another`() throws {
         let rects = rects()
         var top = try #require(rects["header"]).maxY
@@ -81,11 +81,14 @@ struct NetworkGeometryTests {
             grown += height > minimum ? 1 : 0
             top += height
         }
-        #expect(grown == 3, "the three Unrecognized rows whose second line wraps: \(grown)")
-        for id in ["anthropic", "pypi", "this-mac", "browsers", "another-account"] {
-            let place = Self.place(id)
-            let band = try #require(rects["row.\(place)"])
-            #expect(band.height == (id == "anthropic" || id == "pypi" || id == "this-mac" ? 36 : 44), "\(id)")
+        #expect(grown == 4, "three Unrecognized rows and the browsers', whose second line wraps: \(grown)")
+        let heights: [(String, CGFloat)] = [
+            ("anthropic", 36), ("pypi", 36), ("this-mac", 36), ("another-account", 44), ("files-drop", 52),
+            ("browsers", 54),
+        ]
+        for (id, height) in heights {
+            let band = try #require(rects["row.\(Self.place(id))"])
+            #expect(abs(band.height - height) <= 0.5, "\(id): \(band.height)")
         }
     }
 
@@ -232,7 +235,7 @@ struct NetworkGeometryTests {
             #expect(abs((title.minY + detail.maxY) / 2 - band.midY) <= 0.5, "\(id): the two centred")
             #expect(band.height >= 44, "\(id)")
         }
-        expectRect(rects, "row.\(Self.place("browsers")).detail", height: 14)
+        expectRect(rects, "row.\(Self.place("browsers")).detail", height: 28)
         expectRect(rects, "row.\(Self.place("another-account")).detail", height: 14)
         expectRect(rects, "row.\(Self.place("files-drop")).detail", height: 28)
         expectRect(rects, "row.\(Self.place("files-drop")).title", height: 16)

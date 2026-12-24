@@ -24,26 +24,27 @@ struct LedgerSummaryBrowserTests {
     }
 
     static func saw(_ addresses: String) -> String {
-        "Sight saw this Mac connect to \(addresses) today."
+        "Sight saw this Mac connected to \(addresses) today."
     }
 
     static let cases = [
         Case(
             testDescription: "one it shares still counts, by the other program", browser: 1 ... 4, mail: 4 ... 5,
-            before: saw("5 addresses"), after: saw("2 addresses"), names: [Sampled.noNames]
+            before: saw("5 different addresses"), after: saw("2 different addresses"), names: [Sampled.noNames]
         ),
         Case(
             testDescription: "one is left", browser: 1 ... 4, mail: 4 ... 4,
-            before: saw("4 addresses"), after: saw("1 address"), names: [Sampled.noName]
+            before: saw("4 different addresses"), after: saw("1 address"), names: [Sampled.noName]
         ),
         Case(
             testDescription: "there is none but its own", browser: 1 ... 4,
-            before: saw("4 addresses"), after: nil, names: []
+            before: saw("4 different addresses"), after: nil, names: []
         ),
         // Whose the places past those listed were is not known, so they may be the browser's.
         Case(
             testDescription: "more than are listed", browser: 1 ... 1, mail: 1 ... 5, limits: Ledgers.limits(places: 2),
-            before: saw("at least 5 addresses"), after: saw("at least 2 addresses"), names: [Sampled.noNames]
+            before: saw("at least 5 different addresses"), after: saw("at least 2 different addresses"),
+            names: [Sampled.noNames]
         ),
     ]
 
