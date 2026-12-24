@@ -44,6 +44,7 @@ struct FlowWorldTests {
             counts.farEndsNotKept.roomLimit += world.bench.core.counts.farEndsNotKept.roomLimit
             counts.farEndsNotKept.noProcess += world.bench.core.counts.farEndsNotKept.noProcess
             counts.farEndsNotKept.rootNotKnown += world.bench.core.counts.farEndsNotKept.rootNotKnown
+            counts.farEndsNotKept.sessionMayBeLost += world.bench.core.counts.farEndsNotKept.sessionMayBeLost
             counts.revisions += world.bench.core.counts.revisions
             counts.farEndsTakenBack.beforeStored += world.bench.core.counts.farEndsTakenBack.beforeStored
             counts.farEndsTakenBack.afterStored += world.bench.core.counts.farEndsTakenBack.afterStored
@@ -57,7 +58,7 @@ struct FlowWorldTests {
             counts.farEndsNotKept.browser, counts.farEndsNotKept.timeLimit, counts.farEndsNotKept.roomLimit,
             counts.farEndsNotKept.noProcess, counts.revisions, counts.farEndsChanged, counts.writesFailed,
             counts.farEndsTakenBack.beforeStored, counts.farEndsTakenBack.afterStored, counts.farEndsUnsettled.unsigned,
-            counts.farEndsNotKept.rootNotKnown,
+            counts.farEndsNotKept.rootNotKnown, counts.farEndsNotKept.sessionMayBeLost,
         ]
         #expect(numbers.allSatisfy { $0 > 5 }, "\(counts)")
         for kind in WorldProcess.Kind.allCases {
