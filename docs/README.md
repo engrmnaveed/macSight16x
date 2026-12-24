@@ -2,7 +2,7 @@
 
 **Everything your Mac does, in plain sight.**
 
-16x Sight is a planned open-source Mac menu bar app by 16xBrains. It is meant to show how the machine is doing and who is doing what on it, with AI agents and bots treated as first-class actors. It fills a gap in macOS: a permission is checked once, when it is granted, and after that little shows how it is used. 16x Sight is meant to be the account of what happens after the yes.
+16x Sight is a planned open-source Mac menu bar app, made and maintained by Muhammad Naveed. It is affiliated with 16xBrains, which shows it in its portfolio. It is meant to show how the machine is doing and who is doing what on it, with AI agents and bots treated as first-class actors. It fills a gap in macOS: a permission is checked once, when it is granted, and after that little shows how it is used. 16x Sight is meant to be the account of what happens after the yes.
 
 This folder holds the project's plans and design. They were written on 2 and 3 December 2026, and the design phase closed on 3 December 2026 ([decisions](decisions.md) #5). **Most of what is described here is not built yet.** For what exists today, start at the [front page](../README.md).
 
@@ -86,7 +86,7 @@ Where things stand:
 ## Things to know before you rely on this
 
 - **The network filter is the big risk.** macOS drops connections if a content filter crashes and stalls them if it hangs. The plan leaves it out of 1.0, keeps it tiny, runs it watch-only for a whole version (1.1) before it may stop anything, and requires a separate test Mac or virtual machine. Do not test it on your working machine.
-- **Some capabilities depend on Apple.** The network filter needs a paid Apple developer account, which the project now has; nothing in the repository depends on it ([decisions](decisions.md) #68). Seeing permission changes and file reads needs the Endpoint Security entitlement, which Apple grants case by case and granted to the project on 15 December 2026 ([decisions](decisions.md) #78). What needs nothing from Apple is built first, and the rest sits behind a provider seam ([decisions](decisions.md) #4). 1.0 ships without either. The vision is incomplete until the permission watch is built on Endpoint Security, which is planned for 1.4.
+- **Some capabilities depend on Apple.** The network filter needs a paid Apple developer account, which the maintainer now has; nothing in the repository depends on it ([decisions](decisions.md) #68). Seeing permission changes and file reads needs the Endpoint Security entitlement, which Apple grants case by case and granted to the project on 15 December 2026 ([decisions](decisions.md) #78). What needs nothing from Apple is built first, and the rest sits behind a provider seam ([decisions](decisions.md) #4). 1.0 ships without either. The vision is incomplete until the permission watch is built on Endpoint Security, which is planned for 1.4.
 - **"Impossible" is not on offer.** The product is meant to make abuse of a permission hard to do unnoticed and easy to stop. The docs say plainly what it cannot see, and the public materials must too.
 - **The space is active.** Outbound, Flowlight, ACTVT, Little Snitch and a growing list of agent monitors each cover part of this ([landscape](product/landscape.md) §3). The bet is on putting it together, in the open, so that a non-specialist can read it.
 - **No version has a date.** The estimates in the roadmap are planning figures from before the versions, one for each area of work.

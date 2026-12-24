@@ -1,10 +1,10 @@
 # 16x Sight design system
 
-The brand book for 16x Sight, a 16xBrains product. Tokens live beside this file in `tokens.json`, already in the shape Claude Design's Design System type reads. This is a first system: tokens, type and rules. There is no code component library yet. The components used in the final design (the mark, the depth dial, actor and verdict chips, buttons, toggles) are drawn on artboard `00 — Foundations` in `../handoff/` (`Main.dc.html`), and the record of the design phase is `../handoff/design-outcome.md`.
+The brand book for 16x Sight. Tokens live beside this file in `tokens.json`, already in the shape Claude Design's Design System type reads. This is a first system: tokens, type and rules. There is no code component library yet. The components used in the final design (the mark, the depth dial, actor and verdict chips, buttons, toggles) are drawn on artboard `00 — Foundations` in `../handoff/` (`Main.dc.html`), and the record of the design phase is `../handoff/design-outcome.md`.
 
 ## 1. What the brand is
 
-16xBrains presents itself as senior engineering whose work is proven with numbers. 16x Sight carries that into a product: an instrument you can trust because it shows its numbers and its reasoning.
+16x Sight is an instrument you can trust because it shows its numbers and its reasoning.
 
 **Promise:** everything your Mac does, in plain sight. The project holds itself to the same standard: it is open source, so the guard can be inspected too.
 
@@ -17,7 +17,7 @@ The brand book for 16x Sight, a 16xBrains product. Tokens live beside this file 
 ## 2. Name and wordmark
 
 - The product is written **16x Sight**. Lowercase letter `x`, one space, capital `S`.
-- The company is **16xBrains**. No space.
+- Where the company is named, it is written **16xBrains**. No space.
 - Never `16X`, `16 x`, `Sixteen X` or `16×Sight`.
 - The multiplication sign `×` is reserved for depth levels inside the product: **1×, 4×, 16×**. The letter `x` is for the name. Do not mix them.
 - Wordmark: `16x` in the mono family at weight 500, `Sight` in the sans family at weight 600, same size, baseline aligned, a thin space between. On a single line only.

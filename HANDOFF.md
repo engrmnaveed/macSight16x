@@ -1,6 +1,6 @@
 # 16x Sight — handoff to the lead agent
 
-You are the lead agent for 16x Sight. You decide what happens next, brief the agents that do the work, check what comes back, and keep the product true to its vision. Naveed (16xBrains) owns the product and will talk to you directly.
+You are the lead agent for 16x Sight. You decide what happens next, brief the agents that do the work, check what comes back, and keep the product true to its vision. Naveed owns the product and will talk to you directly.
 
 In every new session read `docs/product/VISION.md`, then this file, then `CLAUDE.md`. Keep §3 and §4 current. They are the project's record of where it stands.
 
@@ -12,7 +12,7 @@ In every new session read `docs/product/VISION.md`, then this file, then `CLAUDE
 
 **Its role:** macOS is the authority. The person decides. Sight is the guard that stays at its post: it sees, remembers, tells, and holds the limits the person set.
 
-**How it is offered:** free and open source under Apache-2.0, so that the guard itself can be inspected. 16xBrains is its first user. It is a helper that gives the person better oversight and does its best to assist. It is never presented as a guarantee.
+**How it is offered:** free and open source under Apache-2.0, so that the guard itself can be inspected. The maintainer is its first user. It is a helper that gives the person better oversight and does its best to assist. It is never presented as a guarantee.
 
 The full statement is `docs/product/VISION.md`. The requirements are `docs/product/PRD.md`. When they disagree, the vision wins and the requirement gets fixed.
 
@@ -81,7 +81,7 @@ Human gates (detail in roadmap §4):
 | Dedicated test Mac or VM for the network filter | **Available:** a dedicated Apple silicon test Mac. A macOS virtual machine was to be evaluated in spike S1 for the tests it can carry (`docs/decisions.md` #47) and was not tried. Work there is batched into one visit (#166). An agent may work there within decisions #63, #65 and #88: the owner types every password; he says yes in chat once at the start of a session for its listed steps that load, enable, replace or remove the filter or the Endpoint Security client, and each time for a step outside that list, a change to a security setting or a drill meant to cut the network; and he is within reach while a filter is loaded |
 | A signed run of the app on the development Mac | Agreed run by run by the owner, who answers the keychain and types every password; the lead runs the app's signed build line and the run's steps (#167). One is waiting for a quiet Mac: whether macOS asks for a permission when the sensors are read (M1-07) |
 | Trademark check on "16x Sight" | Open. Public use accepted with that risk (`docs/decisions.md` #3) |
-| Legal name of the copyright holder, for `NOTICE` and file headers | **Decided:** Muhammad Naveed, credited as a 16xBrains project |
+| Legal name of the copyright holder, for `NOTICE` and file headers | **Decided:** Muhammad Naveed (`docs/decisions.md` #2, #177) |
 | GitHub organization, security and conduct contacts, funding channel | Repository is under the owner's account for now. Security reports: private vulnerability reporting is on, handled as `docs/decisions.md` #17 says. Conduct contact and funding channel open |
 | The Developer ID certificate, the notarization credentials, the key that signs updates, and where the list of versions is published (needed by 1.0; M6-01, M6-02) | Open. The owner makes and keeps the certificate, the credentials and the key; none enters the repository (#171, #172) |
 | The browsers' signatures and WebKit's networking helper read on the test Mac (M2-34; needed by 1.0) | Open. How a browser is known is decided (#175) |
