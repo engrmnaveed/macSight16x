@@ -39,13 +39,7 @@ extension FlowWriter {
     private func storedProgram(of id: Int64, _ session: SessionRoot) throws -> FlowRootProgram? {
         let statement = try connection.cachedStatement(sql: StoreSQL.sessionRootProgram)
         guard let row = try FlowRow.fetchOne(statement, ["id": id]) else { throw FlowRowRefusal.missing }
-        do {
-            return try row.rootProgram(of: session)
-        } catch is FlowValueRefusal {
-            return nil
-        } catch FlowRowRefusal.malformed {
-            return nil
-        }
+        return try row.rootProgramIfReadable(of: session)
     }
 
     // MARK: - Where the session connects
