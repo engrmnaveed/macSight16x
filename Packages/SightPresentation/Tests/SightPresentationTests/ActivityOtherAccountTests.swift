@@ -3,7 +3,7 @@
 import Foundation
 import SightCore
 import SightDemo
-import SightExplain
+@testable import SightExplain
 import SightNet
 @testable import SightPresentation
 @testable import SightUI

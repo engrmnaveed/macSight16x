@@ -25,8 +25,9 @@ public struct Subject: Sendable, Equatable {
     /// The agent's or bot's session, or `nil` for a subject that has none.
     public let session: SessionID?
 
-    /// What the actor is.
-    public let kind: Kind
+    /// What the actor is. It is this package's alone, so that nothing outside can draw a mark from it: a mark says no
+    /// more than the name beside it, which is `shownKind`.
+    let kind: Kind
 
     /// What the actor is called.
     public let name: Name
@@ -61,6 +62,12 @@ public struct Subject: Sendable, Equatable {
 }
 
 public extension Subject {
+    /// Whether the actor is a bot, whose row has no project where an agent's has one (B6). It picks no mark beside a
+    /// name: that is `shownKind`.
+    var isBot: Bool {
+        kind == .bot
+    }
+
     /// Whose account a subject's program runs as.
     enum Account: Sendable, Hashable {
         /// The person's own account, or one Sight cannot tell from it.

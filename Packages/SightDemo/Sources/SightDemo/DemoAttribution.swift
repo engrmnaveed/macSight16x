@@ -179,6 +179,11 @@ struct DemoAttribution: Sendable {
         order.compactMap { facts[$0] }
     }
 
+    /// What each actor is, by its identifier.
+    var kinds: [ActorID: Subject.Kind] {
+        facts.mapValues(\.kind)
+    }
+
     /// The processes of `actor`, the one it started from first, each as it stands at "now".
     func processes(of actor: DemoActor) -> [ObservedProcess] {
         actor.processes.compactMap { processes[$0] }

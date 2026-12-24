@@ -99,7 +99,7 @@ struct AgentSessionPageMaker {
 
     /// The name, the project and the state of the session's row in the list. A bot has no project.
     private func header(standingAt now: Date?) -> AgentSessionHeader {
-        let isBot = listed.run.subject.kind == .bot
+        let isBot = listed.run.subject.isBot
         let state = Sentence.agentState(listed.run, now: readThrough, context: context)
         return AgentSessionHeader(
             kind: isBot ? .bot : .agent,

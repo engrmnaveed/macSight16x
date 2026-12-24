@@ -93,20 +93,4 @@ struct ActorMarkTests {
             }
         }
     }
-
-    /// No source of the feeds reads a subject's kind for a mark. A row of the Agents list is a run of an agent or a
-    /// bot, so its file may ask which of the two it is.
-    @Test func `no source of the feeds reads a subject's kind past the one rule`() throws {
-        let files = try #require(
-            FileManager.default.enumerator(at: ActivitySourceScanTests.sources, includingPropertiesForKeys: nil)
-        )
-        var readers: [String] = []
-        for case let file as URL in files where file.pathExtension == "swift" {
-            let text = try String(contentsOf: file, encoding: .utf8)
-            if text.contains("subject.kind") || text.contains("subject?.kind") {
-                readers.append(file.lastPathComponent)
-            }
-        }
-        #expect(readers == ["AgentRow+Run.swift"])
-    }
 }

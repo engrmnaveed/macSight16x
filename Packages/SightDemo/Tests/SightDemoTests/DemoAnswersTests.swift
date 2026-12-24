@@ -4,7 +4,7 @@ import Foundation
 import SightActorsSessions
 import SightCore
 @testable import SightDemo
-import SightExplain
+@testable import SightExplain
 import Testing
 
 /// The sample day after a person said what aider is (C5): its place in the Agents list, and Activity's word for it.

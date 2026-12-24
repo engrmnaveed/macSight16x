@@ -4,7 +4,7 @@ import Foundation
 import SightActorsCore
 import SightCore
 import SightDemo
-import SightExplain
+@testable import SightExplain
 import SightNet
 @testable import SightPresentation
 import SightUI
