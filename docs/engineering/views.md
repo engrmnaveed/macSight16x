@@ -4185,7 +4185,7 @@ Never by a clock. The menus' line and Glance's have no such sentence beside them
 
 **A press waits its turn.** One made while a check is under way waits for that check's answer. One made between an answer and the updater's word that it is done waits for that word (`isWaiting`), since the library drops a check it is asked for too early. Closing the update window in that moment takes back a question of the window's own, and not one that was asked in Settings.
 
-**What became of "Check now" is said** (`sayAnswer`). In Settings only the words beside the button change, and nothing moves VoiceOver to them. So the last step of an answer that the person waits for there has it said, once. A daily check says nothing, and neither does an answer that the update window shows, since VoiceOver goes to its headline.
+**What became of "Check now" is said** (`sayAnswer`). In Settings only the words beside the button change, and nothing moves VoiceOver to them. So the last step of an answer that the person waits for there has it said, once. A daily check says nothing. Where the update window asked last, Settings says nothing either, since VoiceOver goes to that window's headline. Where "Check now" was pressed last, Settings says the answer, also while the update window is open behind it and shows it too. A headline there that stays the same is not said, and whether VoiceOver goes to a new one nobody knows; once too often is better than not at all.
 
 **"Last checked" is our own record** (`UpdateAnswer`): when the list of versions last answered, and the newest release that could be had. The library's own date is set when a check begins, so also for one that got no answer. The record names a release and not "newer" or "not newer", so it stays true when another version of Sight reads it. A newer release that this copy could not take stands beside it (`UpdateOutOfReach`), and never in its place, so nothing offers it: with what stood in the way (`UpdateObstacle`), and which release and which macOS asked. **That is compared with this Mac when it is shown**, since by the next run the person may have updated macOS or Sight. What still stands in the way is said; where it no longer does, only the date of the check is, until the next check. `UpdateAnswerStore` keeps the record beside the settings of §17.1, under `Updates.answer`. Anything else that stands there reads as no answer.
 
@@ -4390,6 +4390,7 @@ No frame draws it. It is our own and not the update library's, so that it says o
 With a build that has an address and a key:
 
 - "Check now" keeps the keyboard's focus while it checks, and VoiceOver says the answer once.
+- The same with the update window open behind Settings: the answer is said, and how often.
 - The line in the menu bar item's menu and the one under "About" say the same, and each opens the window; so does Glance's, which closes Glance.
 - The window opens in the middle of the screen, and as its words change its top edge stays and it never jumps.
 - With only the update window open, the Dock icon brings it forward.
