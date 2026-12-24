@@ -68,16 +68,15 @@ public extension ActorsToday {
 }
 
 extension ActorToday {
-    /// Whether it is said as several programs that look like part of macOS: more than one connection of theirs. Nothing
-    /// says how many programs made them, since a source can give all of macOS one identifier. One connection is one
-    /// program's.
-    var isSeveralLikeMacOS: Bool {
-        subject.kind == .system && subject.basis.strength != .observed && sum.connections > 1
+    /// Whether it is what only looks like part of macOS, and was not read as macOS's own.
+    var onlyLooksLikeMacOS: Bool {
+        subject.kind == .system && subject.basis.strength != .observed
     }
 
-    /// Whether it may stand for several programs, so that a count with it in is the least there are.
+    /// Whether it may stand for several programs, so that a count with it in is the least there are: one Sight knows
+    /// nothing about, and what only looks like part of macOS, since a source can give all of macOS one identifier.
     var mayBeSeveral: Bool {
-        subject.kind == .notKnown || isSeveralLikeMacOS
+        subject.kind == .notKnown || onlyLooksLikeMacOS
     }
 }
 

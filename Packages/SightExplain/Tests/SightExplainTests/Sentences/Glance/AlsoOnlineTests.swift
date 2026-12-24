@@ -87,10 +87,10 @@ struct AlsoOnlineTests {
     }
 
     /// Sight says "macOS" only of what it read as macOS's from the process table as it stands (`Subject.actorPhrase`).
-    @Test func `a program that only looks like part of macOS is one of the apps`() throws {
+    @Test func `what only looks like part of macOS is one of the apps, and may be more`() throws {
         let online = try #require(Self.online(Self.today([Subjects.system(strength: .remembered)])))
-        #expect(online.line.text == "1 app is also online.")
-        #expect(online.programs.map(\.name.text) == ["A program that looks like part of macOS"])
+        #expect(online.line.text == "At least 1 app is also online.")
+        #expect(online.programs.map(\.name.text) == ["Software that looks like part of macOS"])
     }
 
     // MARK: What is not known
