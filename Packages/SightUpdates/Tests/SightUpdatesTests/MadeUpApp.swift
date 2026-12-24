@@ -80,6 +80,14 @@ final class MadeUpApp {
         UserDefaults.standard.register(defaults: ["SUInitialFailedFeedSigningValidationDate_\(identifier)": date])
     }
 
+    /// Makes the folder that the app is in one that nobody can write to, for as long as this takes.
+    func withLockedFolder(_ body: () throws -> Void) throws {
+        let path = folder.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path) }
+        try body()
+    }
+
     /// Whether the library put anything into the folder where it keeps what it fetched for this app.
     var hasDownloads: Bool {
         let folder = URL.cachesDirectory.appending(path: identifier)
@@ -105,6 +113,11 @@ final class MadeUpApp {
         while !reports.contains(where: isLast) {
             try await Task.sleep(for: .milliseconds(10))
         }
+        return takeReports()
+    }
+
+    /// Everything the updater said until now, which is then forgotten.
+    func takeReports() -> [UpdateModel.Report] {
         defer { reports = [] }
         return reports
     }

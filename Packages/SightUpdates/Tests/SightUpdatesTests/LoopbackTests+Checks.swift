@@ -146,11 +146,11 @@ extension LoopbackTests {
         }
 
         /// Put off is not skipped: the library would then never offer that version again by itself. The version that
-        /// somebody else wrote down as skipped is offered too.
+        /// somebody else wrote down as skipped before a start is offered too.
         @Test func `a version that was put off is found again the next day`() async throws {
-            let hostile: [String: Any] = ["SUSkippedVersion": "4"]
-            try await withMadeUpApp(.newer, isAutomatic: true, preferences: hostile) { app, server in
+            try await withMadeUpApp(.newer, isAutomatic: true) { app, server in
                 for day in 1 ... 2 {
+                    app.defaults.set("4", forKey: "SUSkippedVersion")
                     app.updater.start()
                     let said = try await app.reports(until: \.isFind)
                     #expect(said.first == .began)
