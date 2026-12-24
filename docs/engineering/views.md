@@ -3747,7 +3747,7 @@ The first run (M1-16) shows the login row too, and any window counts among Sight
 | `LoginItemModel` | The shared one, so two windows never say two things. In the app's SwiftUI join, `.reads(loginItem)` on the screen that shows the row reads when it appears and each time Sight becomes active; the row is `loginItem.row`, and the switch calls `set(_:)` |
 | `LoginItemSettingRow` (`SightUI`) | The row itself, with its line, its button and its switch |
 | `OpenWindows` (`SightPresentation`) | The one count of open windows. A window adds a case to `WindowPresence.Window`, and its controller says `opened(_:)` each time it shows it, `cameForward(_:)` as it becomes the key window and `closed(_:)` as it closes. Closing one never puts Sight back in the menu bar while another is open. What the app opened again brings forward is a `switch` over the windows in `AppDelegate`, so the compiler asks for the new one there |
-| `SightWindow` (`App/`) | The class of a titled window: Command-W closes it, and macOS never brings it back by itself |
+| `SightWindow` (`App/`) | The class of a titled window: Command-W closes it, Escape does nothing (§17.4), and macOS never brings it back by itself |
 | `AppPlace.lasts` (`App/`) | Whether Sight runs from a place that is still there at the next login |
 
 ### 17.4 The window
@@ -3759,6 +3759,7 @@ The first run (M1-16) shows the login row too, and any window counts among Sight
 - **Tabs.** General, Menu bar, Privacy and data, and Advanced are 1.0's. A tab exists only once it has a row, so none opens empty (`SettingsTab`). The window takes the open tab's size and its name, and has no minimize button and no resizing.
 - **It saves nothing:** not its place, not the open tab, not a state of macOS's. It opens in the middle of the screen on its first tab, so nothing of it can come back after an uninstall has cleared the settings.
 - **It is let go when it closes,** as the main window is (§7.1), and it counts as an open window until then (§17.3).
+- **Escape does nothing, and makes no sound,** as in any titled window of Sight's: AppKit beeps for a key that nobody answers, so `SightWindow` answers it. The main window goes back from a page with it (§11.6) and does nothing where there is nowhere to go back to. A sheet is a window of its own and closes on Escape, as the notices' does (§17.6).
 - **Appearance.** `AppAppearance` (`App/`) gives the choice to the app itself, at launch before anything is drawn and again when it changes, so every window and panel of Sight's takes it. "Match system" gives macOS's back.
 
 `SettingsWindowSourceTests` reads the app's sources for what a package's test cannot make: both ways in, what demo mode is not given, that nothing is saved, that every window is counted, what the app opened again brings forward, what macOS's answers about the login item mean, when the row is read, and that every choice of an appearance is taken.
@@ -3807,7 +3808,8 @@ With a person at a Mac, live unless said otherwise:
 - The switch is `accent` when it is on, in light and dark. A test's window is never the active one, where the system draws it gray.
 - Each appearance changes the open windows, Glance and the hold prompt at once, and leaves the meter to the menu bar.
 - VoiceOver says the window's name and the tab's, and reads the rows in their order.
-- The notices' sheet opens and closes, and its text can be copied, once a build carries the files.
+- Escape in the Settings window does nothing and makes no sound, wherever the keyboard's focus is.
+- The notices' sheet opens and closes, with Escape too, and its text can be copied, once a build carries the files.
 - In demo mode the login row cannot be used, and an appearance chosen there is gone at the next start.
 
 ## 18. The first run (M1-16, M6-15)
