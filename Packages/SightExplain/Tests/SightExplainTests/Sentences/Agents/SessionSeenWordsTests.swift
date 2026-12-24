@@ -61,6 +61,8 @@ struct SessionSeenWordsTests {
         let sampled = try Self.day([Sessions.sampled(LedgerWords.address(9, .notCovered), from: 0)], and: [looks])
         #expect(notice(sampled, .sampled) == looking)
         #expect(try notice(Self.day([], and: [looks]), .sampled) == looking)
+        // With no stretch and no connection only the source says that it looks at intervals.
+        #expect(try notice(Self.day([]), .sampled) == "Sight looks at intervals, so short connections can be missed.")
         #expect(try notice(Self.day([Sessions.service("GitHub")]), .exact) == nil)
         #expect(try notice(Self.day([]), .exact) == nil)
 
@@ -72,8 +74,6 @@ struct SessionSeenWordsTests {
         let line = try #require(Sentence.connectionsBehind(behind, context: context)?.text)
         #expect(notice(behind, .sampled) == "\(line) \(looking)")
     }
-
-    // MARK: No connection
 
     /// Four hours in which Sight was not running are no small reason beside "at least", and that Sight only looks from
     /// time to time would stand in for them (the lead's ruling N2 on the review of A7a).
@@ -119,6 +119,8 @@ struct SessionSeenWordsTests {
             #expect(try LedgerWords.summary(records, and: inputs).notes.map(\.text) == [page?.text])
         }
     }
+
+    // MARK: No connection
 
     @Test func `a session with no connection says so, and only as surely as Sight could see one`() throws {
         func words(_ day: LedgerDay, _ source: Coverage) -> String? {
