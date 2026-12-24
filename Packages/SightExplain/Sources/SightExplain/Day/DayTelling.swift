@@ -8,8 +8,8 @@ public struct DayTelling: Sendable {
     /// The day's connections, gaps and stretches, and how far it was read.
     public let inputs: LedgerInputs
 
-    /// The sessions that were seen to start in the day, all of them each time, in time order. A session that was
-    /// already running when Sight first saw it is not among them, and a source that only looks never sees one start.
+    /// The sessions that started in the day, all of them each time, in time order. One that was running before Sight
+    /// looked, or of which it is not known when it started, is not among them (store.md §15.12).
     public let begun: [SessionStart]
 
     /// What the day's sources can know.

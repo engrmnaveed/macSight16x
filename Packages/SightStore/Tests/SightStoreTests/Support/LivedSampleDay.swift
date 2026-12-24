@@ -2,6 +2,7 @@
 
 import Foundation
 import SightActorsCore
+import SightActorsSessions
 import SightCore
 @testable import SightDemo
 import SightExplain
@@ -40,9 +41,9 @@ struct LivedSampleDay {
 
         let first = try await SightDatabase.open(at: file)
         var bench = StoreBench(FlowStore(database: first), actors, at: -600)
-        await bench.subscribe()
+        await bench.subscribeToSample(every: interval)
         for second in stride(from: -600 + interval, through: DemoHistory.absence.from, by: interval) {
-            await bench.look(events[second] ?? [], at: second)
+            await bench.look(events[second] ?? [], every: interval, at: second)
         }
         _ = await bench.quit()
         first.close()
@@ -55,10 +56,10 @@ struct LivedSampleDay {
             ToldPage(StoredDays(store: store, sources: [.sampling], names: names, partSize: 50) { _ in Made.time(0) })
         }
         bench = StoreBench(store, actors, at: Double(DemoHistory.absence.to))
-        await bench.subscribe()
+        await bench.subscribeToSample(every: interval)
         var along = page()
         for second in stride(from: DemoHistory.absence.to + interval, through: SampleDay.now, by: interval) {
-            await bench.look(events[second] ?? [], at: second)
+            await bench.look(events[second] ?? [], every: interval, at: second)
             if second >= SampleDay.at(8, 0), second.isMultiple(of: 600) {
                 try await along.read(at: Made.time(Double(second)))
             }
@@ -110,9 +111,19 @@ private extension StoreBench {
         sample = actors
     }
 
+    /// Subscribes as Sight starts, when the first look finds the sessions that are running already.
+    mutating func subscribeToSample(every interval: Int) async {
+        let running = (sample?.sessions ?? []).filter { Double($0.found(every: interval)) <= now }
+        await subscribe(sessions: running.map { $0.seen(at: Self.streamTime(now)) })
+    }
+
     /// Time goes by until a look, which finds what it finds.
-    mutating func look(_ events: [ConnectionEvent], at second: Int) async {
+    mutating func look(_ events: [ConnectionEvent], every interval: Int, at second: Int) async {
         await pass(Double(second) - now)
+        for session in sample?.sessions ?? [] where session.found(every: interval) == second {
+            let time = Self.streamTime(now)
+            core.take(.opened(session.seen(at: time), at: time), at: moment)
+        }
         for event in events {
             core.take(event, from: .sampling, at: moment)
         }

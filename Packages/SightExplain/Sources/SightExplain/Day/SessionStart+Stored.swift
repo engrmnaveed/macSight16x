@@ -5,18 +5,22 @@ import SightCore
 import SightFlows
 
 extension SessionStart {
-    /// The sessions of a stored day that were seen to start in it, in time order. One that Sight first saw already
-    /// running is not among them: when it started is not known.
-    static func stored(_ sessions: [FlowSessionRecord], in book: DayBook, names: DayNames) -> [SessionStart] {
-        sessions
-            .filter { $0.session.firstSeenIsStart && $0.session.firstSeen >= book.start }
-            .sorted { ($0.session.firstSeen, $0.id.rawValue) < ($1.session.firstSeen, $1.id.rawValue) }
-            .compactMap { try? stored($0, by: book.clock, names: names) }
+    /// The sessions of a stored day that began in it, in time order. One of which it is not known when it began is not
+    /// among them (`SessionBeginnings`).
+    static func stored(_ frame: FlowDayFrame, in book: DayBook, names: DayNames) -> [SessionStart] {
+        let beginnings = SessionBeginnings(frame: frame, clock: book.clock)
+        return frame.sessions.sessions
+            .compactMap { record in
+                beginnings.start(of: record.session).map { (record: record, start: $0) }
+            }
+            .filter { $0.start >= book.ledger.start }
+            .sorted { ($0.start, $0.record.id.rawValue) < ($1.start, $1.record.id.rawValue) }
+            .compactMap { try? stored($0.record, start: $0.start, names: names) }
     }
 
     private static func stored(
         _ record: FlowSessionRecord,
-        by clock: DayClock,
+        start: Date,
         names: DayNames
     ) throws(InputRefusal) -> SessionStart {
         let session = record.session
@@ -27,11 +31,7 @@ extension SessionStart {
             rootRunning: .known(true),
             names: names
         )
-        return try SessionStart(
-            subject: subject,
-            project: session.folderName,
-            start: clock.shown(session.firstSeen)
-        )
+        return try SessionStart(subject: subject, project: session.folderName, start: start)
     }
 }
 
