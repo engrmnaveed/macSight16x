@@ -9,10 +9,6 @@ Licensed under the Apache License, Version 2.0. See the LICENSE file.
 Third-party attributions
 ------------------------
 
-When a dependency or other third-party material that requires an
-attribution notice is added to this repository, its notice goes in this
-section.
-
 GRDB.swift (https://github.com/groue/GRDB.swift), version 7.12.1, used by
 Packages/SightStore. Its license, as published with that version:
 
