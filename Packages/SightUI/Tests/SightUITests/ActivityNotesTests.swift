@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import CoreGraphics
+import SightCore
+@testable import SightUI
+import SwiftUI
+import Testing
+
+/// What the Activity page says once of what Sight may have missed (views.md §13.8), which no frame draws: under the
+/// chips, in Network's words, type and ink, with B3's gap around it.
+@MainActor
+struct ActivityNotesTests {
+    typealias State = ActivityStateTests
+
+    private func rects(
+        _ timeline: ActivityTimeline,
+        depth: Depth = .glance,
+        size: CGSize = ActivityPreviewContent.first
+    ) -> [String: CGRect] {
+        WindowCheck.rects(of: ActivityPreviewContent.content(.timeline(timeline), depth: depth, size: size))
+    }
+
+    private static func timeline(_ lines: [ActivityLine], offline: Bool = false) -> ActivityTimeline {
+        ActivityTimeline(
+            lines: lines, now: State.now, depth: .glance, notes: ActivitySamples.looks.notes, isOffline: offline
+        )
+    }
+
+    @Test func `the notes stand under the chips and over the card, twelve apart`() throws {
+        let rects = rects(ActivitySamples.looks)
+        let chips = try #require(rects["chips"])
+        expectRect(rects, "chips", left: 24, top: 20)
+        expectRect(rects, "note.0", left: 24, top: chips.maxY + 12, height: 14)
+        expectRect(rects, "note.1", left: 24, top: chips.maxY + 12 + 14 + 2, height: 14)
+        expectRect(rects, "card", left: 24, top: chips.maxY + 12 + 30 + 12, width: 924)
+        #expect(rects["note.2"] == nil)
+    }
+
+    /// With none, the page is as B3 has it.
+    @Test func `a page with nothing to say has no room for it`() throws {
+        let rects = rects(ActivitySamples.timeline)
+        let chips = try #require(rects["chips"])
+        expectRect(rects, "card", top: chips.maxY + 12)
+        #expect(rects["note.0"] == nil)
+    }
+
+    /// "Nothing yet." is where silence is most easily read as nothing having happened.
+    @Test func `an empty day and one offline say it too`() throws {
+        let empty = rects(Self.timeline([], offline: true))
+        let (banner, chips) = try (#require(empty["offline"]), #require(empty["chips"]))
+        #expect(chips.minY > banner.maxY)
+        expectRect(empty, "note.0", left: 24, top: chips.maxY + 12)
+        let words = try #require(empty["empty"])
+        #expect(try words.minY > #require(empty["note.1"]).maxY)
+    }
+
+    /// The smallest window holds each on one line, and a longer one wraps and is never cut.
+    @Test func `a long note wraps`() throws {
+        let minimum = ActivityDetailStripTests.minimum
+        for place in 0 ..< 2 {
+            expectRect(rects(ActivitySamples.looks, size: minimum), "note.\(place)", height: 14)
+        }
+        let long = ActivityTimeline(
+            lines: ActivitySamples.lines, now: State.now, depth: .glance,
+            notes: [Array(repeating: "Sight looks every 5 seconds.", count: 9).joined(separator: " ")]
+        )
+        let note = try #require(rects(long, size: minimum)["note.0"])
+        #expect(note.height > 14 && note.maxX <= minimum.width - 24)
+    }
+
+    /// Lines worded at one depth are not drawn at another, and nor is what is said over them.
+    @Test func `the notes of another depth are not drawn`() {
+        #expect(rects(ActivitySamples.looks, depth: .detail)["note.0"] == nil)
+    }
+
+    /// "That's everything so far today." is never said where something may have been missed.
+    @Test func `beside a note the closing sentence is never said`() {
+        let few = [State.line(1, secondsAgo: 60)]
+        #expect(rects(State.timeline(few))["complete"] != nil)
+        #expect(rects(Self.timeline(few))["complete"] == nil)
+        let state = ActivityState.of(
+            .timeline(Self.timeline(few)), depth: .glance, filter: .all, calendar: State.formatter.calendar
+        )
+        #expect(state.content == .lines && !state.isComplete)
+    }
+
+    @Test(arguments: [ColorScheme.light, .dark])
+    func `a note is in ink-2`(scheme: ColorScheme) throws {
+        let view = ActivityPreviewContent.content(.timeline(ActivitySamples.looks))
+        let rect = try #require(WindowCheck.rects(of: view, scheme: scheme)["note.1"])
+        let pixels = try WindowCheck.pixels(of: view, scheme: scheme)
+        let inked = mostInked(pixels, in: rect, background: rgba(.surface0, scheme))
+        expectPixel(pixels, column: inked.column, row: inked.row, rgba(.ink2, scheme), "note.1")
+    }
+}

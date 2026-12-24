@@ -7,7 +7,8 @@ import SwiftUI
 /// Unavailable banner while Sight has no source of connections; otherwise the Offline banner while the Mac has no
 /// network path, the chips, and under them skeleton rows until the feed's first page, "Nothing yet." for an empty
 /// timeline at 1× or the table at 4× (B4). At 16×, which a later piece builds (P9) and Activity does not offer yet, it
-/// is the empty content area.
+/// is the empty content area. What the page says once of what Sight may have missed stands under the chips, whatever
+/// is under it.
 ///
 /// While it is given `onRefresh`, which the app passes only while Activity can be seen, it asks the feed for a newer
 /// page once a minute, so the times and the lines that read against the time ("is talking to", "was last seen")
@@ -57,6 +58,9 @@ public struct ActivitySectionView: View {
                             .frameProbe("offline")
                     }
                     ActivityChips(selection: $filter, counts: counts)
+                    if case let .timeline(timeline) = page, timeline.depth == depth {
+                        DayNotes(notes: timeline.notes)
+                    }
                 }
                 .padding(ActivityLayout.aboveChips)
                 switch state.content {

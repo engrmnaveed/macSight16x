@@ -7,9 +7,10 @@ import SwiftUI
 import Testing
 
 /// The Activity section against reference images, in light and dark: B3's lines at 1× in the first window's content
-/// area, with their groups, chips, lead words and the gap's line; F2's Unavailable, Loading and Empty states; B4's
-/// table at 4× (views.md §13.10), with its header, cells, verdict chips and the gap's row, also with Increase Contrast;
-/// and B4's selected row with its detail strip (§13.11), at the first window and at the smallest, where the rows that
+/// area, with their groups, chips, lead words and the gap's line; a day of looks, with what the page says once of what
+/// Sight may have missed (§13.8), which no frame draws; F2's Unavailable, Loading and Empty states; B4's table at 4×
+/// (views.md §13.10), with its header, cells, verdict chips and the gap's row, also with Increase Contrast; and B4's
+/// selected row with its detail strip (§13.11), at the first window and at the smallest, where the rows that
 /// fit above the strip are drawn, and a row with the strip's longest values at the smallest window, wrapped. This
 /// guards against change only: the lead compares each reference with its frame (B3, B4, F2) when it is recorded. See
 /// `ReferenceImages`.
@@ -21,6 +22,7 @@ struct ActivityReferenceTests {
         case "activity-unavailable": .unavailable
         case "activity-loading": nil
         case "activity-empty": .timeline(ActivityTimeline(lines: [], now: ActivitySamples.now, depth: .glance))
+        case "activity-1x-looks", "activity-1x-looks-minimum": .timeline(ActivitySamples.looks)
         case "activity-4x", "activity-4x-contrast", "activity-4x-selected": .timeline(ActivityTableSamples.timeline)
         case "activity-4x-selected-minimum": .timeline(ActivityDetailStripTests.fewer)
         case "activity-4x-longest-minimum": .timeline(ActivityDetailStripTests.longestTimeline)
@@ -55,7 +57,8 @@ struct ActivityReferenceTests {
     }
 
     nonisolated static let names = [
-        "activity-1x", "activity-1x-contrast", "activity-unavailable", "activity-loading", "activity-empty",
+        "activity-1x", "activity-1x-contrast", "activity-1x-looks", "activity-1x-looks-minimum",
+        "activity-unavailable", "activity-loading", "activity-empty",
         "activity-4x", "activity-4x-contrast", "activity-4x-selected", "activity-4x-selected-minimum",
         "activity-4x-longest-minimum", "activity-4x-events", "activity-4x-events-minimum",
         "activity-4x-other-account", "activity-4x-other-account-minimum",

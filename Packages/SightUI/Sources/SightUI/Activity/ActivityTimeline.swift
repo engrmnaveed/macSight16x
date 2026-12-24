@@ -22,6 +22,10 @@ public struct ActivityTimeline: Sendable, Hashable {
     /// The depth the lines or rows were worded at: lines at 1×, the table's rows at 4× (views.md §13.10).
     public let depth: Depth
 
+    /// What the page says once over the lines of what Sight may have missed or cannot see, so that no line has to, as
+    /// sentences. Given at 1× alone (views.md §13.8).
+    public let notes: [String]
+
     /// Whether the Mac had no network path at `now`, as System's notice reads it (F2, Offline).
     public let isOffline: Bool
 
@@ -35,11 +39,13 @@ public struct ActivityTimeline: Sendable, Hashable {
         now: Date,
         depth: Depth,
         gaps: [ActivityGapLine] = [],
+        notes: [String] = [],
         isOffline: Bool = false
     ) {
         self.lines = lines
         self.rows = rows
         self.gaps = gaps
+        self.notes = notes
         self.now = now
         self.depth = depth
         self.isOffline = isOffline
