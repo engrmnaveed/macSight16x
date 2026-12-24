@@ -250,7 +250,7 @@ For design to look at and object to:
 - **"Open System" is a dropdown's footer** (§6.2), the strip's is "Open 16x Sight". Each closes Glance first, then opens the window: "Open System" at the page its metric belongs to (`MetricDropdown.systemEntry`: the CPU dropdown the CPU detail, B17; the others System's overview, B16; §6.11, §7.10).
 - **The status item has a third VoiceOver action, "Open 16x Sight"**, beside "Show menu" and "Quit 16x Sight", so VoiceOver and keyboard users reach it without opening the menu (§7.10). No frame draws the item's actions.
 
-**Accessibility.** As §3: the panel is "Glance"; VoiceOver reads the header as one heading, the tiles in order, then "Open 16x Sight"; Escape closes it from the strip and goes back from a dropdown. The hosting view takes the keyboard when Glance opens, so Escape reaches it, and the CPU tile, Glance's first control since its tiles open dropdowns, takes the focus under full keyboard access (§6.11, a **Verify** item there).
+**Accessibility.** As §3: the panel is "Glance"; VoiceOver reads the header as one heading, the tiles in order (since M2-14 in a scroll area, §16.2), then "Open 16x Sight"; Escape closes it from the strip and goes back from a dropdown. The hosting view takes the keyboard when Glance opens, so Escape reaches it, and the CPU tile, Glance's first control since its tiles open dropdowns, takes the focus under full keyboard access (§6.11, a **Verify** item there).
 
 **Cost against NFR-1.** Measured on 10 December 2026 on one Mac (Apple silicon, release build), as §6.3's meter was: the live wiring's seven sources, the meter's feed with a counting display, and Glance's feed building its model once a second with the battery watched, ten minutes per run after ten seconds to settle, the Mac left as it was. CPU time and wakeups are the test process's own (`proc_pid_rusage`); each build is timed. The run with Glance closed is the meter alone, so the difference is Glance's:
 
@@ -3579,7 +3579,9 @@ What stands under the vitals (A3 §3 and §4, F1's six states) and the place abo
 
 **What the frames show and a day with no names and no amounts cannot** (the pictures `glance-actors-sampled`; §16.1 has the words). Two lines under the name in place of "Talking to Anthropic"; an address in `data` where a service's name stands, with "Not named yet" where its host does; and no amounts, so the right side of each place is empty. **Which day a reader is looking at:** those pictures are of a day that connections are only sampled on. Demo mode's sample day has names, amounts, holds and stops, and is every other picture here. The vitals are the sample's calm ones in all of them, offline too.
 
-**Accessibility.** After the header VoiceOver reads what needs the person, then the tiles, then "Active now", a region with its heading. A row is one element, "Claude Code, “acme-api”, Talking to Anthropic", and its button the next, "Show what Claude Code is talking to", or "Hide what …" while it is open. An open row's places follow its button, each one element with its amounts in words, "npm, registry.npmjs.org, received 38 MB and sent 120 KB"; an amount that is not drawn is not said. Every button is 28 pt high at the least, none has a key, and none is there without something to do. A tile's glyph is not read: a row's words do not say "agent" or "bot", as in the Agents list.
+**VoiceOver meets a scroll area where the tiles were**, in today's Glance too, with nothing but the tiles in it. After the header a person hears "scroll area", and by macOS's convention goes into it to reach the tiles, comes out of it, and goes on to "Open 16x Sight". Before this piece the four tiles followed the header with nothing between. The dropdowns' middles have been so since M1-12 (§6.11). No test hears it: a window that is never shown gives nothing of what scrolls (§5.4).
+
+**Accessibility.** After the header VoiceOver reads the scroll area, and in it what needs the person, then the tiles, then "Active now", a region with its heading. A row is one element, "Claude Code, “acme-api”, Talking to Anthropic", and its button the next, "Show what Claude Code is talking to", or "Hide what …" while it is open. An open row's places follow its button, each one element with its amounts in words, "npm, registry.npmjs.org, received 38 MB and sent 120 KB"; an amount that is not drawn is not said. Every button is 28 pt high at the least, none has a key, and none is there without something to do. A tile's glyph is not read: a row's words do not say "agent" or "bot", as in the Agents list.
 
 **Words of the views' own** (`GlanceText`): "Active now", "Active now, loading", "Loading status", "Open Agents to see all of them" and "Show the apps that are online" are the frames'. **Proposed:** "Hide the apps that are online", the same button while the list is open.
 
@@ -3587,13 +3589,20 @@ What stands under the vitals (A3 §3 and §4, F1's six states) and the place abo
 
 **Tests.** `GlanceActorsTests` (the values), `GlanceActorsGeometryTests` (every part against the frames' numbers, each state's height, each form of a place), `GlanceActorsWrapTests` (the longest names, hosts, addresses, sentences and amounts: nothing cut but a name, nothing out of the content, nothing over what is under it), `GlanceActorsFillTests` (each text's token, the accent on tiles alone, no status color), `GlanceSpokenTests` and `GlanceActorsAccessibilityTests` (word for word; every element in its order; each button pressed, and what it reports), `GlanceActorsViewTests` (Glance whole: its height, the limit, nothing added where nothing is given, what is built again), `GlanceActorsSourceTests` (the Agents list's rules on these sources too, §14, and no status color, no motion, no state of its own, only two names cut), `GlanceActorsReferenceTests` (15 states, light and dark). `WindowEntryTests` and `MainWindowStateTests`: the entry to Agents.
 
-**What no test holds**, and is for a person at a Mac, in demo mode, once the app gives Glance its agents:
+**A tile's focus ring stands inside the tile.** The system draws a ring outside the shape it is given. The scroll view is exactly as high as the tiles, and the strip meets Glance's edge at both ends, so a ring around the whole tile would lose its top, its bottom and an outer side. A tile gives a shape 4 pt inside its own (`GlanceVitalsTileView.focusShape`), and the ring has that room.
+
+**What no test holds of today's Glance**, and is for a person at a Mac as soon as this piece is in the app:
+
+- With full keyboard access: the ring of the CPU tile as Glance opens, and of each other tile as Tab reaches it, is whole on all four sides, and stands clear of the line between two tiles. No image has a ring: only a window that has the keyboard draws one.
+- With VoiceOver: after the header, the scroll area; the four tiles in it, in their order; then "Open 16x Sight". On return from a dropdown, the tile that was left is read, although it is in a scroll area now.
+
+**What no test holds of the agents**, and is for a person at a Mac, in demo mode, once the app gives Glance its agents:
 
 - Glance opens without a visible jump as the skeletons give way to rows.
 - Opening and closing a row moves the panel's bottom edge only, and the top edge stays under the menu bar.
 - Past 640 pt, and on a display with less room, what is between the header and the footer scrolls and those two stay. With scroll bars always shown the bar covers no chevron and narrows nothing into a cut.
 - The keyboard alone: Tab goes from the tiles to the rows' chevrons, "11 more services in Agents", the line for what else is online and the footer; a control the focus reaches is scrolled into view; Space opens a row, and the focus stays on its button; Escape closes Glance.
-- The focus ring of a tile and of a chevron is whole. Both now stand in a scroll view, which cuts what is drawn past its edge.
+- The focus ring of a chevron is whole. It stands in a scroll view, which cuts what is drawn past its edge, 12 pt from the content's.
 - VoiceOver by ear: each row, then what its button does, then the places of an open row with both amounts; after a press the new words of the same button.
 - "11 more services in Agents" and the chevron of the line for the rest close Glance and open the window at the Agents list.
 - The accent shows on agents and bots only, in light and dark, with Increase Contrast and with Reduce Transparency.
