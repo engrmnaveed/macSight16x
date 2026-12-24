@@ -14,7 +14,9 @@ final class BusyPool: Sendable {
     /// is held to.
     private static let ceiling = Duration.seconds(120)
 
-    private let begun = Atomic<Int>(0)
+    /// How many threads such tasks hold at this moment, whichever test they are of. One that gives way holds none.
+    private static let atWork = Atomic<Int>(0)
+
     private let isOver = Atomic<Bool>(false)
 
     /// Does some work while the pool is full, and fails where it was over only once the pool was left free.
@@ -30,7 +32,10 @@ final class BusyPool: Sendable {
         }
         let value = try await Task.detached(priority: .high) {
             defer { pool.isOver.store(true, ordering: .relaxed) }
-            while pool.begun.load(ordering: .relaxed) < threads {
+            // This task has one of the threads itself. Where the pool is held to fewer than the Mac has, or shared with
+            // other tests, that many may never be counted, and it is full all the same.
+            let settled = ContinuousClock.now + .seconds(5)
+            while atWork.load(ordering: .relaxed) < threads - 1, ContinuousClock.now < settled {
                 await Task.yield()
             }
             return try await work()
@@ -42,10 +47,11 @@ final class BusyPool: Sendable {
     }
 
     private func keepBusy(until deadline: ContinuousClock.Instant) async {
-        begun.add(1, ordering: .relaxed)
         while !isOver.load(ordering: .relaxed), ContinuousClock.now < deadline {
+            Self.atWork.add(1, ordering: .relaxed)
             let next = ContinuousClock.now + .milliseconds(1)
             while ContinuousClock.now < next {}
+            Self.atWork.subtract(1, ordering: .relaxed)
             await Task.yield()
         }
     }
