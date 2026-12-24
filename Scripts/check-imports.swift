@@ -138,6 +138,19 @@
 // a value where only its type says which it is (`.init`), and a table's name put together at run time, which
 // Scripts/check-sql.swift refuses.
 //
+// What belongs to the person's own Mac is reached from the app alone (docs/engineering/views.md §17.1, §17.2;
+// `LoginItemsCheck`), on code with its comments and the text of its strings taken out, tests too:
+// - `App/LoginItem.swift` is the one file in App/, Extensions/, Helper/ and Packages/ that names `ServiceManagement`,
+//   `SMAppService` or `SMLoginItemSetEnabled`. So no test can change what opens at login;
+// - no file under Packages/ names `UserDefaults.standard`, but one test that writes to no file;
+// - no other defaults are made, handed over or held in a package (`UserDefaults` in any use, `CFPreferences…`), but in
+//   the file that has them keep Sight's settings and in its tests;
+// - no file at all names `AppStorage` or `SceneStorage`, with which SwiftUI saves by itself, in demo mode too.
+// The rule is proved on its own fixture (Scripts/fixtures/login-items-violations.swift), read as a source of a package,
+// as a test of one, as a second file of the app's, as the filter and the helper, and as the files that may. It fails if
+// one of those does not exist or `App/LoginItem.swift` does not hold what it may. What spelling cannot catch: defaults
+// that something else hands out where no line names their type, such as `.standard` given to a call of the system's.
+//
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
 // Outside SightDemo and SightSampling, system modules other than the interface frameworks are not restricted here.
@@ -2997,6 +3010,197 @@ enum AnswerCheck {
     }
 }
 
+/// That one file of the project reaches macOS's login items, that no package takes the person's own defaults or holds
+/// any but where it is said here, and that SwiftUI saves nothing by itself (docs/engineering/views.md §17.1, §17.2). It
+/// is read from every Swift file of the app, the filter, the helper and the packages, tests too, on code with its
+/// comments and the text of its strings taken out.
+enum LoginItemsCheck {
+    /// What the rule looks for. The name of each is its mark in the fixture.
+    enum Finding: String, CaseIterable {
+        /// The framework that adds an app to the login items, and what of it does.
+        case loginItems = "login items"
+        /// The defaults of whoever runs the code: the person's, in the app and in a test alike.
+        case ownDefaults = "own defaults"
+        /// Any other defaults: made, handed over, or the type a value has.
+        case defaults
+        /// SwiftUI's own way to the defaults and to a window's saved state.
+        case savedBySwiftUI = "saved by SwiftUI"
+    }
+
+    /// The one file that may reach the login items.
+    static let loginItem = "App/LoginItem.swift"
+
+    /// The files under Packages/ that may take the person's own defaults. Each is a test that leaves nothing there. The
+    /// one so far sets, in a process of its own, how scroll bars show, in a domain that lives in memory and that no
+    /// file ever gets.
+    static let takeOwnDefaults = ["Packages/SightUI/Tests/SightUITests/GlanceWindowTests.swift"]
+
+    /// The files under Packages/ that may hold defaults they are given or make: the one that has them keep Sight's
+    /// settings, and its tests, whose defaults are in memory.
+    static let holdDefaults = [
+        "Packages/SightPresentation/Sources/SightPresentation/Settings/SettingsStorage.swift",
+        "Packages/SightPresentation/Tests/SightPresentationTests/SettingsStorageTests.swift",
+    ]
+
+    /// Where the product's code is, and what in it a build leaves there.
+    static let folders = ["App", "Extensions", "Helper", "Packages"]
+    static let built: Set<String> = [".build", "DerivedData"]
+
+    static let fixture = "Scripts/fixtures/login-items-violations.swift"
+
+    /// What the fixture is read as, with what passes there: each file named above; a second file of the app's, the
+    /// filter and the helper; a source of a package and a test of one; and the names above in places where they give
+    /// no leave, or in another spelling.
+    static let readings: [(paths: [String], passing: Set<Finding>)] = [
+        ([loginItem], [.loginItems, .ownDefaults, .defaults]),
+        (takeOwnDefaults, [.ownDefaults, .defaults]),
+        (holdDefaults, [.defaults]),
+        ([
+            "App/AppPlace.swift",
+            "Extensions/NetworkFilter/main.swift",
+            "Helper/main.swift",
+            "App/Settings/LoginItem.swift",
+            "app/loginitem.swift",
+        ], [.ownDefaults, .defaults]),
+        ([
+            "Packages/SightPresentation/Sources/SightPresentation/Settings/LoginItemModel.swift",
+            "Packages/SightPresentation/Tests/SightPresentationTests/LoginItemModelTests.swift",
+            "Packages/SightUI/Sources/SightUI/Settings/LoginItem.swift",
+            "Packages/SightUI/Sources/SightUI/Settings/SettingsStorage.swift",
+        ], []),
+    ]
+
+    static func run(root: URL) -> [Violation] {
+        var violations = selfTest(root: root) + placeViolations(root: root)
+        for file in folders.flatMap({ swiftFiles(in: root.appending(path: $0)) }) {
+            let path = ImportCheck.relativePath(of: file, root: root)
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else {
+                violations.append(Violation(location: path, message: "could not read the file"))
+                continue
+            }
+            violations += refused(in: text, readAs: path).map { line in
+                Violation(location: "\(path):\(line.number)", message: line.message)
+            }
+        }
+        return violations
+    }
+
+    /// How a finding is written. `UserDefaults.standard` is the person's own and no other finding.
+    static func pattern(of finding: Finding) -> String {
+        switch finding {
+        case .loginItems: #"\b(?:ServiceManagement|SMAppService|SMLoginItemSetEnabled)\b"#
+        case .ownDefaults: #"\bUserDefaults\s*\.\s*standard\b"#
+        case .defaults: #"\b(?:UserDefaults\b(?!\s*\.\s*standard\b)|CFPreferences\w+)"#
+        case .savedBySwiftUI: #"\b(?:AppStorage|SceneStorage)\b"#
+        }
+    }
+
+    /// Whether a file may hold a finding.
+    static func passes(_ finding: Finding, in path: String) -> Bool {
+        switch finding {
+        case .loginItems: path == loginItem
+        case .ownDefaults: !path.hasPrefix("Packages/") || takeOwnDefaults.contains(path)
+        case .defaults: !path.hasPrefix("Packages/") || (takeOwnDefaults + holdDefaults).contains(path)
+        case .savedBySwiftUI: false
+        }
+    }
+
+    /// Why a finding is refused, and what to do in its place.
+    static func message(for finding: Finding) -> String {
+        switch finding {
+        case .loginItems:
+            "only \(loginItem) may reach macOS's login items: everything else is given a `LoginItemService`, so that "
+                + "no test can change what opens at login"
+        case .ownDefaults:
+            "no package takes the person's own defaults: the app hands them to `AppSettings`, and a test keeps what it "
+                + "needs in memory"
+        case .defaults:
+            "only the files this rule names may hold defaults in a package: a setting is kept through "
+                + "`SettingsStorage`, which a test plays in memory"
+        case .savedBySwiftUI:
+            "SwiftUI would write into the person's defaults by itself, in demo mode and in a test too: a setting goes "
+                + "through `AppSettings`, and Sight saves no other state of a view"
+        }
+    }
+
+    /// Everything the rule refuses in a file's text. Few files hold a word of it, and only those are cleaned.
+    static func refused(in text: String, readAs path: String) -> [(number: Int, message: String)] {
+        let words = [
+            "ServiceManagement", "SMAppService", "SMLoginItem", "UserDefaults", "CFPreferences", "AppStorage",
+            "SceneStorage",
+        ]
+        guard words.contains(where: text.contains) else { return [] }
+        let code = SourceCleaner.clean(text, keepingStrings: false)
+        return Finding.allCases.filter { !passes($0, in: path) }.flatMap { finding in
+            SamplingCheck.matches(of: pattern(of: finding), in: code).map { ($0.number, message(for: finding)) }
+        }
+    }
+
+    /// A violation if a file that the rule names does not exist, or if the first does not reach the login items: the
+    /// rule would then guard nothing.
+    static func placeViolations(root: URL) -> [Violation] {
+        let missing = ([loginItem] + takeOwnDefaults + holdDefaults).flatMap {
+            SamplingCheck.missingFile($0, root: root, rule: "login items")
+        }
+        guard missing.isEmpty else { return missing }
+        let text = (try? String(contentsOf: root.appending(path: loginItem), encoding: .utf8)) ?? ""
+        let code = SourceCleaner.clean(text, keepingStrings: false)
+        guard SamplingCheck.matches(of: pattern(of: .loginItems), in: code).isEmpty else { return [] }
+        return [Violation(location: loginItem, message: "the login items rule finds no use of them here")]
+    }
+
+    /// Checks that the rule refuses exactly the fixture's marked lines, by which file the fixture is read as.
+    static func selfTest(root: URL) -> [Violation] {
+        guard let text = try? String(contentsOf: root.appending(path: fixture), encoding: .utf8) else {
+            return [Violation(location: fixture, message: "could not read the fixture")]
+        }
+        var marked: [Finding: Set<Int>] = [:]
+        for finding in Finding.allCases {
+            marked[finding] = FileImportCheck.lines(of: text, marked: "// expect: \(finding.rawValue)")
+        }
+        var problems = Finding.allCases.filter { marked[$0, default: []].isEmpty }.map {
+            Violation(location: fixture, message: "the fixture has no line marked `expect: \($0.rawValue)`")
+        }
+        for reading in readings {
+            let refused = marked.filter { !reading.passing.contains($0.key) }.values.reduce(into: Set()) {
+                $0.formUnion($1)
+            }
+            problems += reading.paths.flatMap { check(text, readAs: $0, refused: refused) }
+        }
+        if problems.isEmpty {
+            print("Refused all \(marked.values.map(\.count).reduce(0, +)) deliberate lines in \(fixture), each but "
+                + "where it may stand.")
+        }
+        return problems
+    }
+
+    /// Checks that the rule refuses exactly these lines of the fixture, read as the file at a path.
+    static func check(_ text: String, readAs path: String, refused lines: Set<Int>) -> [Violation] {
+        let found = Set(refused(in: text, readAs: path).map(\.number))
+        return lines.subtracting(found).sorted().map {
+            Violation(location: "\(fixture):\($0)", message: "read as \(path), the login items rule missed this line")
+        } + found.subtracting(lines).sorted().map {
+            Violation(location: "\(fixture):\($0)", message: "read as \(path), the login items rule refused this line")
+        }
+    }
+
+    /// Every Swift file under a folder, but for what a build leaves there.
+    static func swiftFiles(in folder: URL) -> [URL] {
+        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else {
+            return []
+        }
+        var files: [URL] = []
+        for case let url as URL in enumerator {
+            if built.contains(url.lastPathComponent) {
+                enumerator.skipDescendants()
+            } else if url.pathExtension == "swift" {
+                files.append(url)
+            }
+        }
+        return files.sorted { $0.path < $1.path }
+    }
+}
+
 let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let violations = (
     ImportCheck.run(root: root) + InterfaceImportCheck.run(root: root) + FileImportCheck.run(root: root)
@@ -3004,7 +3208,7 @@ let violations = (
         + RootCodeCheck.run(root: root) + ProjectCheck.run(root: root)
         + AppImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
         + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root) + RegistryCheck.run(root: root)
-        + AnswerCheck.run(root: root)
+        + AnswerCheck.run(root: root) + LoginItemsCheck.run(root: root)
 ).sorted()
 for violation in violations {
     print("\(violation.location): error: \(violation.message)")
@@ -3015,6 +3219,7 @@ if violations.isEmpty {
 } else {
     print("\(violations.count) import rule violation(s). The rules are in docs/engineering/architecture.md "
         + "§3, §15.1, §16.9 (SightFlows and SightPolicy: §3), for the I/O registry in "
-        + "docs/engineering/vitals/README.md rule 9, and for the person's answers in docs/engineering/store.md §16.")
+        + "docs/engineering/vitals/README.md rule 9, for the person's answers in docs/engineering/store.md §16, and "
+        + "for the login items and the person's own defaults in docs/engineering/views.md §17.1 and §17.2.")
     exit(1)
 }
