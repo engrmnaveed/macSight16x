@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightCore
+import SightExplain
+
+/// What the update window shows, in words. Its title is `UpdateText.windowTitle` whatever it shows.
+public struct UpdateWindowContent: Sendable, Hashable {
+    /// How far something is.
+    public enum Progress: Sendable, Hashable {
+        /// Something is under way, and how much of it is left is not known.
+        case unknown
+        /// A share of the whole, from 0 to 1.
+        case share(Double)
+    }
+
+    /// The sentence at the top.
+    public let headline: String
+
+    /// The line under it.
+    public var detail: String?
+
+    /// What changed in the version that is offered, under `UpdateText.whatChanged`. An offer with no notes has none.
+    public var notes: UpdateNotes?
+
+    /// What the first button does, above the buttons.
+    public var explanation: String?
+
+    /// How far a check, a download or an installation is.
+    public var progress: Progress?
+
+    /// The buttons, the main one first. Closing the window by other means is the same as the last one, except while
+    /// there is no button: then it only closes the window.
+    public let actions: [UpdateAction]
+}
+
+public extension UpdateModel {
+    /// What the update window shows, or `nil` while it is closed.
+    func windowContent(now: Date, formatter: SightFormatter) -> UpdateWindowContent? {
+        switch window {
+        case nil:
+            nil
+        case .live:
+            liveContent(formatter: formatter)
+        case .answered:
+            answeredContent(now: now, formatter: formatter)
+        case let .fault(fault, release):
+            faultContent(fault, release: release, now: now, formatter: formatter)
+        }
+    }
+
+    /// Whether a check is under way, or waits to be asked.
+    internal var isChecking: Bool {
+        session == .checking || (session == .ending && isWaiting)
+    }
+
+    private func liveContent(formatter: SightFormatter) -> UpdateWindowContent {
+        switch session {
+        case .none, .checking, .ending:
+            UpdateWindowContent(headline: UpdateText.checkingForNewer, progress: .unknown, actions: [.cancel])
+        case let .offered(offer):
+            UpdateWindowContent(
+                headline: UpdateText.isAvailable(offer.release, over: setup.running),
+                detail: UpdateText.youHave(setup.running, beside: offer.release),
+                notes: offer.notes.lines.isEmpty ? nil : offer.notes,
+                explanation: UpdateText.whatHappens,
+                actions: [.updateAndReopen, .notNow]
+            )
+        case let .working(release, .downloading(received, expected)):
+            UpdateWindowContent(
+                headline: UpdateText.downloading(release, over: setup.running),
+                detail: Self.amount(received, of: expected, formatter: formatter),
+                progress: Self.share(received, of: expected).map { .share($0) } ?? .unknown,
+                actions: [.cancel]
+            )
+        case let .working(release, .unpacking):
+            UpdateWindowContent(
+                headline: UpdateText.unpacking(release, over: setup.running), progress: .unknown, actions: []
+            )
+        case let .working(release, .installing):
+            UpdateWindowContent(
+                headline: UpdateText.installing(release, over: setup.running), progress: .unknown, actions: []
+            )
+        }
+    }
+
+    private func answeredContent(now: Date, formatter: SightFormatter) -> UpdateWindowContent {
+        if let newer {
+            return UpdateWindowContent(
+                headline: UpdateText.isAvailable(newer, over: setup.running),
+                detail: UpdateText.youHave(setup.running, beside: newer),
+                actions: [.update, .close]
+            )
+        }
+        let last = answer.map { UpdateText.lastChecked($0.date, now: now, formatter: formatter) }
+        return UpdateWindowContent(
+            headline: UpdateText.isUpToDate,
+            detail: [UpdateText.version(setup.running), last].compactMap(\.self).joined(separator: " "),
+            actions: [.close]
+        )
+    }
+
+    private func faultContent(
+        _ fault: UpdateFault, release: UpdateRelease?, now: Date, formatter: SightFormatter
+    ) -> UpdateWindowContent {
+        let actions: [UpdateAction]
+        var last: String?
+        switch fault {
+        case .noAnswer, .listNotSigned:
+            actions = [.tryAgain, .close]
+            last = answer.map { UpdateText.lastChecked($0.date, now: now, formatter: formatter) }
+        case .downloadFailed, .downloadNotSigned:
+            actions = [.tryAgain, .close]
+        case .installFailed:
+            actions = [.tryAgain, .openDownloadPage, .close]
+        case .accountMayNotReplace:
+            actions = [.openDownloadPage, .close]
+        }
+        return UpdateWindowContent(
+            headline: UpdateText.fault(fault, release: release, running: setup.running), detail: last, actions: actions
+        )
+    }
+
+    // MARK: - Amounts
+
+    /// The share that is here. Both numbers come from the network: a whole that is not above zero, or less than what is
+    /// here already, is no whole.
+    private static func share(_ received: Int64, of expected: Int64?) -> Double? {
+        guard let expected, expected > 0, (0 ... expected).contains(received) else { return nil }
+        return Double(received) / Double(expected)
+    }
+
+    private static func amount(_ received: Int64, of expected: Int64?, formatter: SightFormatter) -> String? {
+        guard received > 0 else { return nil }
+        let here = formatter.byteSize(received)
+        guard let expected, share(received, of: expected) != nil else { return here }
+        return UpdateText.amount(here, of: formatter.byteSize(expected))
+    }
+}
