@@ -9,6 +9,9 @@ import SightExplain
 /// `App/Info.plist` holds, filled in from build settings by `Scripts/build-app`. What the panel says of them is decided
 /// by `AboutText.buildField`; a build made without the record, or with a record of another shape, opens the panel with
 /// no options, as the system's own About item does.
+///
+/// The line that says whose Sight is has no text here either: the panel shows the app's own
+/// `NSHumanReadableCopyright` from its Info.plist, and no such line in a build without that key (M6-18).
 @MainActor
 enum AboutPanel {
     /// The Info.plist key that holds the commit's short hash.
