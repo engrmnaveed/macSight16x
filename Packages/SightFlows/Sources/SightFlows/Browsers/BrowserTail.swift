@@ -46,6 +46,9 @@ struct BrowserTail: Sendable {
     /// How long an ended connection's far end is held.
     static let span = KeptRecord.browsersPlaces.time
 
+    /// How long this one holds it: `span`, but in a test of what that time is used for.
+    private let span: Duration
+
     /// The most ended connections held.
     let endedLimit: Int
 
@@ -54,8 +57,9 @@ struct BrowserTail: Sendable {
     /// The ended ones, in the order they were noted. A connection ends once, so each is in it once.
     private var order: [ConnectionID] = []
 
-    init(endedLimit: Int) {
+    init(endedLimit: Int, span: Duration = Self.span) {
         self.endedLimit = endedLimit
+        self.span = span
     }
 
     /// How many open connections it holds.
@@ -125,18 +129,17 @@ struct BrowserTail: Sendable {
 
     /// Forgets everything.
     mutating func clear() {
-        self = BrowserTail(endedLimit: endedLimit)
+        self = BrowserTail(endedLimit: endedLimit, span: span)
     }
 
     private mutating func close(_ id: ConnectionID, _ farEnd: RecentFarEnd, at moment: FlowMoment) {
         open[id] = nil
         guard ended[id] == nil else { return }
-        // An end already in the past has used up some of its ten minutes. One that reads as in the future, after the
-        // clock was set back, gets ten minutes from now and no more.
-        let age = moment.store.timeIntervalSince(farEnd.ended ?? moment.store)
-        let left = Self.span - .seconds(max(0, min(age, 600)))
-        guard left > .zero else { return }
-        let expires = moment.elapsed + left
+        // An end already in the past has used up some of its time. One that reads as in the future, after the clock was
+        // set back, gets all of it from now and no more.
+        let age = max(0, moment.store.timeIntervalSince(farEnd.ended ?? moment.store))
+        guard age < Double(span.components.seconds) else { return }
+        let expires = moment.elapsed + span - .seconds(age)
         ended[id] = Ended(farEnd: farEnd, expires: expires)
         nextExpiry = min(nextExpiry ?? expires, expires)
         order.append(id)
