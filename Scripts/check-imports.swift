@@ -39,9 +39,11 @@
 //   hold any) imports only Sight modules that link no third-party code, and system modules. That is proved on a fixture
 //   (`RootCodeCheck`, Scripts/fixtures/root-imports-violations.swift);
 // - a folder of root code holds nothing but Swift files, a few kinds of file that no compiler takes, and plain folders,
-//   and neither such a folder nor App/ holds a link. That is proved on a made-up tree (`RootCodeCheck`, `LinkCheck`);
-// - project.yml names no package but the folders under Packages/, and compiles only folders with a rule here. That is
-//   proved on made-up projects (`ProjectCheck`, in this script; it asks `xcodegen`);
+//   and neither such a folder nor App/ nor a package holds a link. That is proved on made-up trees (`RootCodeCheck`,
+//   `LinkCheck`);
+// - project.yml names no package but the folders under Packages/ and no framework that the macOS SDK does not hold,
+//   compiles only folders with a rule here, and has XcodeGen write or run nothing. That is proved on made-up projects
+//   (`ProjectCheck`, in this script; it asks `xcodegen`);
 // - no target but the app links a product of a package that holds third-party code, whatever package the dependency
 //   names. That is read in the project `xcodegen` generates, and proved on one of deliberate mistakes
 //   (`LinkedProductCheck`).
@@ -428,6 +430,22 @@ struct Violation: Comparable {
     }
 }
 
+/// What a program printed, or `nil` when it could not be started, failed, or was still running after five minutes.
+func output(of arguments: [String]) -> Data? {
+    let process = Process()
+    process.executableURL = URL(filePath: "/usr/bin/env")
+    process.arguments = arguments
+    let output = Pipe()
+    process.standardOutput = output
+    guard (try? process.run()) != nil else { return nil }
+    let limit = DispatchWorkItem { process.terminate() }
+    DispatchQueue.global().asyncAfter(deadline: .now() + 300, execute: limit)
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    limit.cancel()
+    return process.terminationReason == .exit && process.terminationStatus == 0 ? data : nil
+}
+
 enum ImportCheck {
     /// Matches an import declaration, at the start of a line or after a semicolon, and captures the top-level module
     /// name. Handles attributes (`@testable`, `@preconcurrency`), access levels (`public import`), kinds
@@ -631,24 +649,9 @@ enum ImportCheck {
 
     /// Reads a package manifest through SwiftPM, so the check sees exactly what the build sees.
     static func dumpPackage(at packageURL: URL) -> PackageManifest? {
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/env")
-        process.arguments = ["swift", "package", "dump-package", "--package-path", packageURL.path]
-        let output = Pipe()
-        process.standardOutput = output
-        do {
-            try process.run()
-        } catch {
-            return nil
-        }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
-            return nil
-        }
-        return manifest(from: json)
+        output(of: ["swift", "package", "dump-package", "--package-path", packageURL.path]).flatMap {
+            try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+        }.flatMap(manifest)
     }
 
     /// The manifest from SwiftPM's `dump-package` output.
@@ -1096,26 +1099,90 @@ enum OutsideImportCheck {
     }
 }
 
-/// Every link in a folder with a rule (`ImportRules.folderRules`), and the folder itself if it is one. The project
-/// compiles what a link leads to, and this script reads only the folder's own files, so a link there would bring in
-/// code that nobody read. `RootCodeCheck.treeSelfTest` proves it on real links.
+/// Every link in a folder with a rule (`ImportRules.folderRules`) or in a package, and the folder itself if it is one.
+/// Xcode and SwiftPM compile what a link leads to, and this script reads only the folder's own files, so a link there
+/// would bring in code that nobody read. First the rule runs on a made-up tree of files and links in a temporary
+/// folder, and fails unless it refuses exactly the links that count; `RootCodeCheck` proves it on a tree of root code.
 enum LinkCheck {
-    /// The folders of code that does not run as root. `RootCodeCheck` asks for its own.
+    /// The folder SwiftPM builds a package in. It holds links of its own, and SwiftPM compiles nothing in it.
+    static let buildFolder = ".build"
+
     static func run(root: URL) -> [Violation] {
-        ImportRules.folderRules.filter { !$0.runsAsRoot }.flatMap { rule in
-            refused(in: root.appending(path: rule.path), root: root)
-        }
+        selfTest() + look(in: root)
     }
 
-    static func refused(in folder: URL, root: URL) -> [Violation] {
+    /// The folders of code that does not run as root, whose links `RootCodeCheck` asks for, and every package that this
+    /// script reads.
+    static func look(in root: URL) -> [Violation] {
+        let packages = ["Packages"] + DependencyCheck.otherPackageFolders(root: root)
+        return ImportRules.folderRules.filter { !$0.runsAsRoot }.flatMap { rule in
+            refused(in: root.appending(path: rule.path), root: root)
+        } + packages.flatMap { refused(in: root.appending(path: $0), root: root, isPackage: true) }
+    }
+
+    static func refused(in folder: URL, root: URL, isPackage: Bool = false) -> [Violation] {
+        var links = isLink(folder) ? [folder] : []
         let inside = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)
-        return ([folder] + (inside?.compactMap { $0 as? URL } ?? [])).filter(isLink).map { link in
+        while let file = inside?.nextObject() as? URL {
+            let isBuilt = isPackage && file.lastPathComponent == buildFolder
+            if !isLink(file) {
+                // Asked of a link, this would leave out what stands beside it.
+                if isBuilt {
+                    inside?.skipDescendants()
+                }
+            } else if !isBuilt {
+                links.append(file)
+            }
+        }
+        return links.map { link in
             Violation(
                 location: ImportCheck.relativePath(of: link, root: root),
-                message: "is a link: the project compiles what it leads to, which is not read here. Put the file "
+                message: "is a link: the build compiles what it leads to, which is not read here. Put the file "
                     + "itself in the folder"
             )
         }
+    }
+
+    /// Links in a made-up tree, each with what it leads to: a folder, a file, a whole package, one in a package that is
+    /// not under Packages/, and one in a folder of the app's that only SwiftPM would leave out.
+    static let wrongLinks = [
+        "App/Linked": "Elsewhere", "App/.build/Linked": "Elsewhere",
+        "Packages/Made/Sources/Made/Far.swift": "Elsewhere/Far.swift",
+        "Packages/Made/Sources/Made/Linked": "Elsewhere", "Packages/Whole": "Elsewhere",
+        "Scripts/probe/Sources": "Elsewhere",
+    ]
+    /// Links of SwiftPM's own, and a person's who builds somewhere else.
+    static let rightLinks = ["Packages/Right/.build/debug": "Elsewhere", "Packages/Made/.build": "Elsewhere"]
+
+    static func selfTest() -> [Violation] {
+        let location = "Scripts/check-imports.swift"
+        let manager = FileManager.default
+        let tree = manager.temporaryDirectory.appending(path: "sight-links-\(UUID().uuidString)")
+        defer { try? manager.removeItem(at: tree) }
+        let files = [
+            "Elsewhere/Far.swift", "App/.build/Made.swift", "Packages/Made/Sources/Made/Made.swift",
+            "Packages/Right/.build/made", "Scripts/probe/Package.swift",
+        ]
+        do {
+            for file in files {
+                let made = tree.appending(path: file)
+                try manager.createDirectory(at: made.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data("import SightCore\n".utf8).write(to: made)
+            }
+            for (link, target) in Array(wrongLinks) + Array(rightLinks) {
+                try manager.createSymbolicLink(
+                    at: tree.appending(path: link), withDestinationURL: tree.appending(path: target)
+                )
+            }
+        } catch {
+            return [Violation(location: location, message: "could not make the made-up tree of links")]
+        }
+        let found = look(in: tree).map(\.location).sorted()
+        guard found == wrongLinks.keys.sorted() else {
+            return [Violation(location: location, message: "the link rule refused \(found) in the made-up tree")]
+        }
+        print("Refused all \(found.count) deliberate links in packages and in App/.")
+        return []
     }
 
     static func isLink(_ file: URL) -> Bool {
@@ -1325,7 +1392,11 @@ enum RootCodeCheck {
 ///   links of a package, and that only the app links one of those two, is `LinkedProductCheck`'s: this reading does not
 ///   say it;
 /// - every target compiles the files of folders that have an import rule (`ImportRules.folderRules`): the app those of
-///   App, any other target those of another folder. So a target of tests is refused until its folder has a rule.
+///   App, any other target those of another folder. So a target of tests is refused until its folder has a rule;
+/// - nothing in it has XcodeGen write a file beside the project or run a command, since this script has the project
+///   generated too (`LinkedProductCheck`), and may change nothing here.
+/// A framework of the system is one that the macOS SDK holds by that name. Xcode takes any name, and looks for it among
+/// what the build has made as well, where the app's own Sparkle.framework lies.
 /// First the rule runs on made-up projects, each with one deliberate mistake, and fails unless it refuses each of them
 /// and lets the right one through. What it does not see: a library named in a build setting, and what a build script
 /// does.
@@ -1337,26 +1408,47 @@ enum ProjectCheck {
         guard let project = dumpProject(root.appending(path: file)) else {
             return [Violation(location: file, message: "could not read the project file with xcodegen")]
         }
-        return selfTest() + check(project).map { Violation(location: file, message: $0) }
+        let system = systemLibraries()
+        guard system.contains("Security.framework"), system.contains("libz.tbd") else {
+            return [Violation(location: file, message: "could not read which frameworks the macOS SDK holds")]
+        }
+        return selfTest() + check(project, system: system).map { Violation(location: file, message: $0) }
     }
 
     static func dumpProject(_ file: URL) -> [String: Any]? {
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/env")
-        process.arguments = ["xcodegen", "dump", "--type", "parsed-json", "--no-env", "--spec", file.path]
-        let output = Pipe()
-        process.standardOutput = output
-        guard (try? process.run()) != nil else { return nil }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        output(of: ["xcodegen", "dump", "--type", "parsed-json", "--no-env", "--spec", file.path]).flatMap {
+            try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+        }
     }
 
-    static func check(_ project: [String: Any]) -> [String] {
+    /// The frameworks and libraries of the macOS SDK, by the names a project gives them.
+    static func systemLibraries() -> Set<String> {
+        guard let path = output(of: ["xcrun", "--sdk", "macosx", "--show-sdk-path"]),
+              let sdk = String(data: path, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        else { return [] }
+        return ["System/Library/Frameworks", "usr/lib"].reduce(into: []) { names, folder in
+            names.formUnion((try? FileManager.default.contentsOfDirectory(atPath: "\(sdk)/\(folder)")) ?? [])
+        }
+    }
+
+    /// What XcodeGen would write into the repository or run when it generates the project.
+    static func writers(in project: [String: Any]) -> [String] {
+        let options = project["options"] as? [String: Any] ?? [:]
+        let targets = project["targets"] as? [String: [String: Any]] ?? [:]
+        return ["postGenCommand", "preGenCommand"].filter { options[$0] is String }
+            + targets.sorted { $0.key < $1.key }.flatMap { name, target in
+                ["entitlements", "info"].filter { target[$0] is [String: Any] }.map { "\($0) of the target \(name)" }
+            }
+    }
+
+    static func check(_ project: [String: Any], system: Set<String>) -> [String] {
         let packages = project["packages"] as? [String: [String: Any]] ?? [:]
         let targets = project["targets"] as? [String: [String: Any]] ?? [:]
-        var messages: [String] = []
+        var messages = writers(in: project).map { writer in
+            "it has \(writer): XcodeGen would write a file or run a command wherever the project is generated, this "
+                + "script among them. Write the file by hand, and name it in a setting (INFOPLIST_FILE, "
+                + "CODE_SIGN_ENTITLEMENTS)"
+        }
         if packages.isEmpty || targets[app]?["type"] as? String != "application" {
             messages.append("it has no packages, or no application named \(app), as this check reads it")
         }
@@ -1370,13 +1462,15 @@ enum ProjectCheck {
                 + "rule in this script, and a package under Packages/ that holds it")
         }
         for (name, target) in targets.sorted(by: { $0.key < $1.key }) {
-            messages += check(target, named: name, packages: Set(packages.keys), targets: Set(targets.keys))
+            messages += check(
+                target, named: name, packages: Set(packages.keys), targets: Set(targets.keys), system: system
+            )
         }
         return messages
     }
 
     static func check(
-        _ target: [String: Any], named name: String, packages: Set<String>, targets: Set<String>
+        _ target: [String: Any], named name: String, packages: Set<String>, targets: Set<String>, system: Set<String>
     ) -> [String] {
         guard let dependencies = target["dependencies"] as? [[String: Any]],
               let sources = target["sources"] as? [[String: Any]]
@@ -1389,8 +1483,8 @@ enum ProjectCheck {
                 continue
             }
             let other = dependency["target"] as? String
-            let system = dependency["root"] is String ? nil : dependency["sdk"] as? String
-            if !targets.contains(other ?? ""), system?.contains("/") ?? true {
+            let library = dependency["root"] is String ? nil : dependency["sdk"] as? String
+            if !targets.contains(other ?? ""), !system.contains(library ?? "") {
                 let what = dependency.filter { $0.value is String }.map { "\($0.key) \($0.value)" }.sorted()
                 messages.append("the target \(name) links something that is no package under Packages/, no target here "
                     + "and no framework of the system: \(what.joined(separator: ", "))")
@@ -1449,10 +1543,25 @@ enum ProjectCheck {
             project["targets"] = targets
             return project
         }
-        var elsewhere = madeUp()
-        elsewhere["projectReferences"] = ["Other": ["path": "Vendor/Other.xcodeproj"]]
+        func written(_ key: String) -> [String: Any] {
+            var project = madeUp()
+            var targets = project["targets"] as? [String: [String: Any]] ?? [:]
+            targets["MadeHelper"]?[key] = ["path": "Helper/Written.plist", "properties": [String: Any]()]
+            project["targets"] = targets
+            return project
+        }
+        func project(_ key: String, _ value: [String: Any]) -> [String: Any] {
+            madeUp().merging([key: value]) { _, new in new }
+        }
         return [
-            ("another project", elsewhere),
+            ("another project", project("projectReferences", ["Other": ["path": "Vendor/Other.xcodeproj"]])),
+            ("a command before it is generated", project("options", ["preGenCommand": "made-up"])),
+            ("a command after it", project("options", ["postGenCommand": "made-up", "preGenCommand": NSNull()])),
+            ("an Info.plist that XcodeGen writes", written("info")),
+            ("entitlements that XcodeGen writes", written("entitlements")),
+            ("a helper that links the app's framework by name", target(
+                "MadeHelper", "dependencies", ["sdk": "Sparkle.framework", "root": NSNull()]
+            )),
             ("a package from an address", package("Other", ["github": "made-up/other.git", "majorVersion": "7.0.0"])),
             ("a package of ours from an address", package("SightCore", ["url": "https://example.com/SightCore.git"])),
             ("a package from another folder", package("Other", ["path": "Vendor/Other"])),
@@ -1472,9 +1581,12 @@ enum ProjectCheck {
     static func selfTest() -> [Violation] {
         let location = "Scripts/check-imports.swift"
         let mistakes = mistakes()
-        var problems = check(madeUp()).map { "the project rule refused a made-up project with nothing wrong: \($0)" }
+        let system: Set = ["Security.framework"]
+        var problems = check(madeUp(), system: system).map {
+            "the project rule refused a made-up project with nothing wrong: \($0)"
+        }
         for mistake in mistakes {
-            let found = check(mistake.project).count
+            let found = check(mistake.project, system: system).count
             if found != 1 {
                 problems.append("the project rule refused \(mistake.what) \(found) time(s), not once")
             }
@@ -1536,21 +1648,20 @@ enum LinkedProductCheck {
         }
     }
 
-    /// The products each target links or depends on, by the target's name, or `nil` when the project cannot be read.
+    /// The products each target links or depends on, by the target's name, or `nil` when the project cannot be read, or
+    /// would write or run something when it is generated (`ProjectCheck` says what).
     static func linkedProducts(of spec: URL) -> [String: Set<String>]? {
         let manager = FileManager.default
         let folder = manager.temporaryDirectory.appending(path: "sight-project-\(UUID().uuidString)")
         defer { try? manager.removeItem(at: folder) }
-        guard (try? manager.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return nil }
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/env")
-        process.arguments = [
-            "xcodegen", "generate", "--quiet", "--no-env", "--spec", spec.path, "--project", folder.path,
-        ]
-        guard (try? process.run()) != nil else { return nil }
-        process.waitUntilExit()
+        guard let dumped = ProjectCheck.dumpProject(spec), ProjectCheck.writers(in: dumped).isEmpty,
+              (try? manager.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
+              output(of: [
+                  "xcodegen", "generate", "--quiet", "--no-env", "--spec", spec.path, "--project", folder.path,
+              ]) != nil
+        else { return nil }
         let made = (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        guard process.terminationStatus == 0, let project = made.first, made.count == 1,
+        guard let project = made.first, made.count == 1,
               let data = try? Data(contentsOf: project.appending(path: "project.pbxproj")),
               let list = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               let objects = list["objects"] as? [String: [String: Any]]
