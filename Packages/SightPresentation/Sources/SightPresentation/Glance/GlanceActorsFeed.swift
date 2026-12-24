@@ -14,11 +14,16 @@ import SightVitals
 /// **When it reads.** `GlanceFeed` tells it at each build of the strip that the strip shows (`show(_:)`), with the
 /// network path as its header has it. It reads when there is nothing to show yet, and at once when the Mac goes offline
 /// or comes back. While the strip stays it reads again by one clock (`Refresh`): its own minute, or the one that brings
-/// new data, where its source is told of that (`dayHasNewData()`).
+/// new data, where it is told of that (`dayHasNewData()`). A feed that is told waits for that call at an opening too,
+/// for a second at most (`GlanceFirstRead`).
 ///
 /// **What it keeps.** While a dropdown shows it reads nothing and keeps what it had (`hide()`). What is a minute old by
 /// the time the strip is back is not shown again: rows and header load, as at an opening. Closed, it lets go of all of
 /// it (`close()`), so that Glance never opens on what was so an hour ago.
+///
+/// **What it says of now.** Where it is told of new data and nothing newer was read for three minutes
+/// (`longestShown`), what stands there is worded again as a day read too short a way: no agent is talking, working or
+/// connected then, none is counted, and a line says how far the connections were read.
 ///
 /// **What it publishes.** Each read runs off the main actor (`GlanceActorsWording`), and only the last one asked for is
 /// published. A read has `AgentsFeed.readLimit` to answer in, and then Glance says that the connections could not be
@@ -33,13 +38,10 @@ public final class GlanceActorsFeed {
     /// shown may be as the strip comes back.
     static let interval: TimeInterval = 60
 
-    /// What makes the feed read again while the strip stays. There is one clock and never two.
-    public enum Refresh: Sendable {
-        /// Its own minute, where nothing says when there is new data, as in demo mode.
-        case everyMinute
-        /// `dayHasNewData()` alone. Whoever makes the feed so has to call it.
-        case whenTold
-    }
+    /// How long what was read is said to be so now, in seconds, by a feed that reads only when it is told. It is longer
+    /// than any read takes that a call each minute asks for, so it passes only where the calls stopped, or no read of
+    /// them is answered.
+    static let longestShown: TimeInterval = 3 * 60
 
     /// What stands under the strip.
     public private(set) var actors: GlanceActors
@@ -57,6 +59,7 @@ public final class GlanceActorsFeed {
     @ObservationIgnored private let refresh: Refresh
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let waitForLimit: @Sendable () async -> Void
+    @ObservationIgnored let firstRead: GlanceFirstRead
 
     /// The heading the rows had last, which the ones that load have too.
     @ObservationIgnored private var heading: GlanceActorsHeading
@@ -67,6 +70,9 @@ public final class GlanceActorsFeed {
     @ObservationIgnored private var opened: GlanceActorsWording.Opened?
     /// The moment that what is shown is of, or `nil` while it loads.
     @ObservationIgnored private var shownMoment: Date?
+    /// The day that what is shown was worded from, until it is worded again as one too old, or `nil` with none.
+    @ObservationIgnored private var shownDay: AgentsReading?
+    @ObservationIgnored private(set) var wordingAgain: Task<Void, Never>?
 
     @ObservationIgnored private var isShown = false
     /// The network path as the strip read it last.
@@ -81,25 +87,12 @@ public final class GlanceActorsFeed {
     /// The number of the last read asked for, or a later one once it was dropped: a read with another is stale.
     @ObservationIgnored private var latest = 0
     @ObservationIgnored private var isReading = false
-    @ObservationIgnored private var reading: Task<Void, Never>?
-    @ObservationIgnored private var limit: Task<Void, Never>?
+    @ObservationIgnored private(set) var reading: Task<Void, Never>?
+    @ObservationIgnored private(set) var limit: Task<Void, Never>?
 
     /// How many reads were asked for and how many values were published: for tests and measurement.
     @ObservationIgnored private(set) var started = 0
     @ObservationIgnored private(set) var published = 0
-
-    /// Where a day is read from, and what its words are made with.
-    public struct Source {
-        let agents: AgentsSource
-        let context: SentenceContext
-
-        /// Pairs a source with the context of its words, whose reserved names come from the registry the source named
-        /// its agents by.
-        public init(_ agents: AgentsSource, context: SentenceContext) {
-            self.agents = agents
-            self.context = context
-        }
-    }
 
     /// Makes a feed that reads nothing until the strip shows.
     ///
@@ -127,12 +120,14 @@ public final class GlanceActorsFeed {
         )
     }
 
-    /// The same, with what the wait for a read's limit is: a test passes one it ends itself.
+    /// The same, with what the wait for a read's limit is, and the first read's for a call: a test passes ones it ends
+    /// itself.
     init(
         isOfLooks: Bool,
         refresh: Refresh,
         now: @escaping @Sendable () -> Date,
         waitForLimit: @escaping @Sendable () async -> Void,
+        waitForCall: @escaping @Sendable () async -> Void = GlanceFirstRead.waitForLimit,
         source: (@MainActor () -> Source?)?
     ) {
         let heading: GlanceActorsHeading = isOfLooks ? .runningNow : .activeNow
@@ -140,41 +135,15 @@ public final class GlanceActorsFeed {
         self.refresh = refresh
         self.now = now
         self.waitForLimit = waitForLimit
+        firstRead = GlanceFirstRead(waitForLimit: waitForCall)
         self.source = source
         actors = source == nil ? Self.notVisible : .loading(heading)
-    }
-
-    /// A feed of a build that reads no connections: "Connections aren't visible yet.", and a header of the vitals
-    /// alone.
-    public static func unavailable() -> GlanceActorsFeed {
-        // It never loads and never reads, so neither the kind of day nor the clock matters.
-        GlanceActorsFeed(
-            isOfLooks: false,
-            refresh: .whenTold,
-            now: { .now },
-            waitForLimit: AgentsFeed.waitForReadLimit,
-            source: nil
-        )
-    }
-
-    private static var notVisible: GlanceActors {
-        .unavailable(GlanceNotice.notVisibleYet.text.text)
     }
 
     /// What the header says, by the last read, the network path as the strip read it last and what waits for the
     /// person now.
     var status: GlanceStatus {
         GlanceStatus(header, connectivity: connectivity, holds: holds, now: now(), context: wording?.context)
-    }
-
-    /// Returns once the last read asked for has finished or been dropped. For tests.
-    func settle() async {
-        await reading?.value
-    }
-
-    /// Returns once the limit of the last read asked for has passed and been acted on, or was called off. For tests.
-    func settleLimit() async {
-        await limit?.value
     }
 }
 
@@ -201,7 +170,15 @@ public extension GlanceActorsFeed {
     /// It may be called as often as there is new data, whatever Glance shows. A read that is out is let finish, since
     /// one that takes longer than the time between two calls would never be shown, and one more follows it. What comes
     /// behind a dropdown is read as the strip comes back, and what comes while Glance is closed as it opens.
+    ///
+    /// The first call after Glance began to open is the one its first read waits for, also where the strip is still to
+    /// come.
     func dayHasNewData() {
+        if firstRead.isAwaited {
+            firstRead.end()
+            readFirst()
+            return
+        }
         guard wording != nil else { return }
         if !isShown {
             asked = nil
@@ -216,6 +193,13 @@ public extension GlanceActorsFeed {
 // MARK: - What the strip tells it
 
 extension GlanceActorsFeed {
+    /// Glance opens, and its strip reads the vitals before it shows. The first read of a feed that is told of new data
+    /// waits from here on for that call. A feed with a minute of its own reads as the strip shows.
+    func open() {
+        guard refresh == .whenTold, source != nil || wording != nil else { return }
+        firstRead.begin { [weak self] in self?.readFirst() }
+    }
+
     /// The strip shows, with the network path as it reads now. It reads if it has to, and returns at once.
     func show(_ connectivity: NetworkConnectivity?) {
         if let source {
@@ -229,20 +213,27 @@ extension GlanceActorsFeed {
         let isBack = !isShown
         self.connectivity = connectivity
         isShown = true
-        guard wording != nil else { return }
+        // While the first read waits, the path is only noted: the Mac being offline is no reason to read before it.
+        guard wording != nil, !firstRead.isAwaited else { return }
         let moment = now()
-        if isBack, let shownMoment, Self.isPast(shownMoment, at: moment) {
-            load()
+        if let shownMoment {
+            if isBack, Self.isPast(shownMoment, by: Self.interval, at: moment) {
+                load()
+            } else if refresh == .whenTold, Self.isPast(shownMoment, by: Self.longestShown, at: moment) {
+                wordAgain(asOf: max(moment, shownMoment.addingTimeInterval(Self.longestShown)))
+            }
         }
-        let isPast = asked.map { Self.isPast($0, at: moment) && (isBack || refresh == .everyMinute) } ?? true
+        let isPast = asked.map {
+            Self.isPast($0, by: Self.interval, at: moment) && (isBack || refresh == .everyMinute)
+        } ?? true
         if isPast || isOffline != wasOffline {
             read(at: moment)
         }
     }
 
-    /// Whether a minute has passed since an earlier moment, or the clock was set back by as much.
-    private static func isPast(_ earlier: Date, at moment: Date) -> Bool {
-        abs(moment.timeIntervalSince(earlier)) >= interval
+    /// Whether so many seconds have passed since an earlier moment, or the clock was set back by as much.
+    private static func isPast(_ earlier: Date, by seconds: TimeInterval, at moment: Date) -> Bool {
+        abs(moment.timeIntervalSince(earlier)) >= seconds
     }
 
     /// Lets go of what was shown, rows and header, which then load. The part the person opened stays asked for.
@@ -251,6 +242,7 @@ extension GlanceActorsFeed {
         header = nil
         opened = nil
         shownMoment = nil
+        letGoOfDay()
     }
 
     /// A dropdown shows in the strip's place: whatever is being read is dropped, to be read again when the strip is
@@ -265,6 +257,7 @@ extension GlanceActorsFeed {
 
     /// Glance closed: nothing of what it showed is kept, but for the numbers of the rows, which are never given again.
     func close() {
+        firstRead.end()
         hide()
         connectivity = nil
         guard wording != nil else { return }
@@ -290,6 +283,18 @@ private extension GlanceActorsFeed {
         limit?.cancel()
     }
 
+    /// The first read of an opening waits no longer. With the strip still to come, `show(_:)` reads.
+    func readFirst() {
+        guard isShown, asked == nil else { return }
+        read(at: now())
+    }
+
+    /// The row whose places are to be read, or `nil` with none.
+    var wantedRow: AgentRow.Identity? {
+        guard case let .row(row) = wanted else { return nil }
+        return row
+    }
+
     func read(at moment: Date) {
         guard let wording else { return }
         drop()
@@ -297,12 +302,8 @@ private extension GlanceActorsFeed {
         isReading = true
         started += 1
         let request = latest
-        var row: AgentRow.Identity?
-        if case let .row(asked) = wanted {
-            row = asked
-        }
-        let (isOffline, identities, waitForLimit) = (isOffline, identities, waitForLimit)
-        reading = Task { [weak self, row] in
+        let (row, isOffline, identities, waitForLimit) = (wantedRow, isOffline, identities, waitForLimit)
+        reading = Task { [weak self] in
             let result = await wording.read(at: moment, isOffline: isOffline, opening: row, identities: identities)
             self?.finish(result, request: request)
         }
@@ -318,18 +319,47 @@ private extension GlanceActorsFeed {
         guard request == latest else { return }
         isReading = false
         limit?.cancel()
+        letGoOfDay()
         identities = result.identities
+        shownMoment = asked
+        shownDay = result.day
+        say(result)
+        if hasNewer {
+            read(at: now())
+        }
+    }
+
+    /// Shows the words of a read, its rows and its header in one turn.
+    func say(_ result: GlanceActorsWording.Read) {
         header = result.header
         opened = result.opened
-        shownMoment = asked
         if case let .listed(list) = result.actors {
             heading = list.heading
         }
         publish(result.actors)
         onRead?()
-        if hasNewer {
-            read(at: now())
+    }
+
+    /// What is shown is too old to be said of now. Its day is worded once more, as of a moment by which it counts as
+    /// read too short a way. That reads nothing, and a read that is out goes on: what it gives takes the place of this.
+    func wordAgain(asOf moment: Date) {
+        guard let wording, let day = shownDay else { return }
+        letGoOfDay()
+        let (row, isOffline, identities) = (wantedRow, isOffline, identities)
+        wordingAgain = Task { [weak self] in
+            // The numbers of its agents are the ones they have, so what it gives of them is not kept.
+            let result = await wording.words(
+                of: day, at: moment, isOffline: isOffline, opening: row, identities: identities
+            )
+            guard !Task.isCancelled else { return }
+            self?.say(result)
         }
+    }
+
+    /// Lets go of the day that what is shown was worded from, so that it is not worded again.
+    func letGoOfDay() {
+        shownDay = nil
+        wordingAgain?.cancel()
     }
 
     /// Drops a read that is still out when its limit has passed, and says that the connections could not be read.
@@ -337,6 +367,7 @@ private extension GlanceActorsFeed {
         guard request == latest else { return }
         let readsAgain = hasNewer
         drop()
+        letGoOfDay()
         SightLog(.presentation).error("Glance's agents: a read did not answer in time and was dropped")
         header = nil
         opened = nil

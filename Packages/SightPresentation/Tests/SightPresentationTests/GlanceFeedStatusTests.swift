@@ -18,8 +18,10 @@ struct GlanceFeedStatusTests {
     static let quiet = GlanceStatus(sentence: "All quiet.", detail: "2 agents working.")
 
     /// Glance over a scripted provider whose network is connected, with these agents.
-    static func glance(_ agents: GlanceActorsFeed) async -> GlanceFeed {
-        let provider = ScriptedProvider(table: GlanceTable.laptop)
+    static func glance(
+        _ agents: GlanceActorsFeed,
+        _ provider: ScriptedProvider = ScriptedProvider(table: GlanceTable.laptop)
+    ) async -> GlanceFeed {
         await GlanceFeedTests.calmMinute(provider)
         let clock = TestNow(GlanceFeedTests.openedAt)
         let presenter = MeterPresenter(display: CountingDisplay(), isDemo: false, increasedContrast: false)
@@ -64,6 +66,31 @@ struct GlanceFeedStatusTests {
         #expect(after.tiles == before.tiles && after.now == before.now && after.meter == before.meter)
         glance.close()
         #expect(glance.model == nil && agents.actors == .loading(.activeNow))
+    }
+
+    /// The first read waits for the call that the day was brought (`GlanceActorsOpeningTests`), and Glance waits for
+    /// neither. The call may come while it still reads its vitals, so the wait begins before them.
+    @Test(arguments: [true, false])
+    func `the first read is of what was brought, also where that came before the strip`(isEarly: Bool) async throws {
+        let (agents, provider) = try (AgentsDay.agents(), ScriptedProvider(table: GlanceTable.laptop))
+        let feed = GlanceActorsFeedTests.feed(refresh: .whenTold) { agents.reading(at: $0) }
+        let glance = await Self.glance(feed, provider)
+        await provider.hold()
+        async let opened: Void = glance.open()
+        await provider.waitUntilHeld()
+        if isEarly {
+            feed.dayHasNewData()
+            #expect(feed.started == 0, "nothing is read before the strip shows")
+        }
+        await provider.release()
+        await opened
+        #expect(glance.model?.status == Self.live && feed.started == (isEarly ? 1 : 0))
+        if !isEarly {
+            feed.dayHasNewData()
+        }
+        await feed.settle()
+        #expect(glance.model?.status == Self.quiet && feed.started == 1)
+        glance.close()
     }
 
     /// A closed Glance is told nothing: a read that was out changes no model.

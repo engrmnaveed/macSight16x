@@ -120,20 +120,28 @@ struct GlanceActorsRefreshTests {
 
     // MARK: Told of new data
 
-    /// Live mode has one clock, the one that brings the data. The feed has none of its own beside it.
+    /// Live mode has one clock, the one that brings the data. The feed has none of its own beside it: not before the
+    /// first call, and not once a call was read either, for as long as none follows.
     @Test func `a feed that is told of new data reads on no timer of its own`() async throws {
         let clock = Clock(AgentsDay.now)
         let feed = try Self.told(clock)
-        for second in stride(from: 0.0, through: 900, by: 1) {
-            clock.set(Self.later(second))
-            feed.show(.connected)
+        func stay(_ seconds: ClosedRange<Double>) async {
+            for second in stride(from: seconds.lowerBound, through: seconds.upperBound, by: 1) {
+                clock.set(Self.later(second))
+                feed.show(.connected)
+            }
+            await feed.settle()
         }
-        await feed.settle()
+        await stay(0 ... 900)
         #expect(feed.started == 1)
-        feed.dayHasNewData()
-        await feed.settle()
-        #expect(feed.started == 2 && feed.published == 2)
-        #expect(try GlanceActorsFeedTests.lines(feed).last == "Idle 37 min")
+        for (call, minute) in [(1, "37"), (2, "52")] {
+            feed.dayHasNewData()
+            await feed.settle()
+            #expect(feed.started == call + 1)
+            #expect(try GlanceActorsFeedTests.lines(feed).last == "Idle \(minute) min")
+            await stay(Double(call) * 900 ... Double(call + 1) * 900)
+            #expect(feed.started == call + 1, "nothing was read after the call that was not told")
+        }
     }
 
     /// Behind a dropdown it reads nothing, and does so once as the strip comes back, however often it was told. What
