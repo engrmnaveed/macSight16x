@@ -46,12 +46,22 @@ struct PipelineAfternoon {
             programs[program.key] = program
         }
         let all = programs.values.sorted { $0.pid < $1.pid }
-        planned = (1 ... 240).map { number in
+        var planned = (1 ... 240).map { number in
             let start = Double.random(in: 0 ... Self.length, using: &random)
             let end = start + Double.random(in: 1 ... 200, using: &random)
             let program = all[Int.random(in: 0 ..< all.count, using: &random)]
-            return (PipelineFlow(number, program, at: start), end)
-        }.sorted { $0.flow.firstSeen < $1.flow.firstSeen }
+            return (flow: PipelineFlow(number, program, at: start), end: end)
+        }
+        // An app that is gone early, and an agent's tool that is gone late. A connection of each ends with it, which is
+        // when the pipeline asks whether the process is gone too.
+        for (number, exit) in [(10, 100.0), (8, 560)] {
+            var program = all[number]
+            (program.knownAt, program.signedAt, program.exitsAt) = (0, 0, exit)
+            programs[program.key] = program
+            planned.removeAll { $0.flow.process == program.key && $0.end > exit }
+            planned.append((PipelineFlow(400 + number, program, at: exit - 40), exit))
+        }
+        self.planned = planned.sorted { $0.flow.firstSeen < $1.flow.firstSeen }
     }
 
     private static func program(

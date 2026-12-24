@@ -41,6 +41,7 @@ struct StoreTimeCorrectionTests {
             try Row.fetchAll(connection, sql: "PRAGMA foreign_key_check").count
         }
         #expect(broken == 0)
+        #expect(try #require(await time.number("SELECT count(exit_time) FROM process")) > 0)
         return try await StoredFlows(time.flows.database)
     }
 

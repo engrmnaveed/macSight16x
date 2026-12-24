@@ -22,6 +22,8 @@ struct PipelineProgram {
     var signedAt: Double? = 0
     /// The actor the seam names before its signature is known, when that is another one.
     var takenFor: AttributedActor?
+    /// When it exits, if it does.
+    var exitsAt: Double?
 
     // What follows is of the session it is in, when it is in one.
 
@@ -196,7 +198,7 @@ struct PipelineProgram {
             responsible: .unknown(.notReported),
             firstSeen: StoreBench.streamTime(0),
             lastSeen: StoreBench.streamTime(max(0, now)),
-            exit: nil
+            exit: exitsAt.flatMap { $0 <= now ? ProcessExit(time: StoreBench.streamTime($0), isExact: false) : nil }
         )
     }
 }
