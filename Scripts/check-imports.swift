@@ -3448,10 +3448,14 @@ enum LoginItemsCheck {
     /// The one file that may reach the login items.
     static let loginItem = "App/LoginItem.swift"
 
-    /// The files under Packages/ that may take the person's own defaults. Each is a test that leaves nothing there. The
-    /// one so far sets, in a process of its own, how scroll bars show, in a domain that lives in memory and that no
-    /// file ever gets.
-    static let takeOwnDefaults = ["Packages/SightUI/Tests/SightUITests/GlanceWindowTests.swift"]
+    /// The files under Packages/ that may take the person's own defaults. Each is a test's, and leaves nothing there.
+    /// Both set one value in a domain that lives in memory, for their own process, and that no file ever gets: the
+    /// first how scroll bars show, the second a day that the update library asks for. What else the second keeps is a
+    /// made-up app's, in a temporary folder.
+    static let takeOwnDefaults = [
+        "Packages/SightUI/Tests/SightUITests/GlanceWindowTests.swift",
+        "Packages/SightUpdates/Tests/SightUpdatesTests/MadeUpApp.swift",
+    ]
 
     /// The files under Packages/ that may hold defaults they are given or make: the one that has them keep Sight's
     /// settings, and its tests, whose defaults are in memory.
