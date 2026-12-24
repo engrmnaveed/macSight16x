@@ -10,11 +10,17 @@ program, the asset catalog and the settings file in them are made here byte by b
 build to build where the real tools put them. A change to such a part alone must be named, and every other change must be
 found, also when it stands right beside such a part or tries to hide in one.
 
+A made-up catalog is none to Apple's tool, so a stand-in answers for it: with the names, what each stands for, a digest
+of the colors and, as the real one does, the date of the file it is given; or with what the case tells it to. Then the
+script is broken in one place at a time, and a case must notice each.
+
 Exit status: 0 when every case passes, 1 when any fails.
 
 Uses only the Python 3 standard library.
 """
 
+import hashlib
+import json
 import os
 import shutil
 import struct
@@ -23,6 +29,20 @@ import sys
 import tempfile
 
 TOOL = os.path.join(os.path.dirname(os.path.realpath(__file__)), "compare-builds")
+APPLES_TOOL = 'ASSETUTIL = "/usr/bin/assetutil"'
+STAND_IN = "#!" + sys.executable + """ -I
+import hashlib, json, os, sys
+with open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "answers.json")) as handle:
+    answers = json.load(handle)
+with open(sys.argv[2], "rb") as handle:
+    code, said = answers.get(hashlib.sha256(handle.read()).hexdigest(), [1, ""])
+if sys.argv[1] != "--info" or len(sys.argv) != 3:
+    sys.exit(2)
+print(said.replace("DATE", str(os.stat(sys.argv[2]).st_mtime_ns)))
+sys.exit(code)
+"""
+# What the stand-in answers for each catalog made here, by its SHA-256.
+answers = {}
 PROGRAM = "Contents/MacOS/Made Up"
 CATALOG = "Contents/Resources/Assets.car"
 SETTINGS = "Contents/Info.plist"
@@ -50,9 +70,17 @@ def program(identifier=b"\x11" * 16, code=b"code" * 20, signature=b"signed" * 8,
     return header + commands + code + signature + after
 
 
-def catalog(order=(0, 1, 2), stands_for=(1, 6, 0), names=NAMES, colors=b"colors" * 10, before=0):
+def listing(stands_for=(1, 6, 0), names=NAMES, colors=b"colors" * 10, **more):
+    """What the stand-in says of a catalog: nothing of the order in it, as the real tool."""
+    said = {name.decode(): number for name, number in zip(names, stands_for)}
+    return json.dumps([{"Appearances": said, "Timestamp": "DATE", **more}, {"SHA1Digest": hashlib.sha1(colors).hexdigest()}],
+                      sort_keys=True)
+
+
+def catalog(order=(0, 1, 2), stands_for=(1, 6, 0), names=NAMES, colors=b"colors" * 10, before=0, answer=None):
     """An asset catalog as compare-builds describes one: blocks, a table of them, and an index of the appearances' names
-    whose blocks were written in the order given."""
+    whose blocks were written in the order given. `answer` is what the stand-in for Apple's tool ends with and says of
+    it, in place of what is right."""
     blocks = [b"", colors, None, None]
     entries = {}
     for name in order:
@@ -75,6 +103,7 @@ def catalog(order=(0, 1, 2), stands_for=(1, 6, 0), names=NAMES, colors=b"colors"
         data += struct.pack(">IB", number, len(name)) + name
     struct.pack_into(">8sIIIIII", data, 0, b"BOMStore", 1, len(table), table_at, names_at - table_at, names_at,
                      len(data) - names_at)
+    answers[hashlib.sha256(data).hexdigest()] = answer or (0, listing(stands_for, names, colors))
     return bytes(data)
 
 
@@ -103,14 +132,14 @@ def make_app(folder):
     return app
 
 
-def run(*arguments, isolated=True):
-    command = [sys.executable, *(["-I"] if isolated else []), TOOL, *arguments]
+def run(*arguments, isolated=True, script=TOOL):
+    command = [sys.executable, *(["-I"] if isolated else []), script, *arguments]
     result = subprocess.run(command, capture_output=True, text=True, cwd="/")
     return result.returncode, result.stdout + result.stderr
 
 
-def listed(app):
-    code, said = run("--list", app)
+def listed(app, script=TOOL):
+    code, said = run("--list", app, script=script)
     return said if code == 0 else "exit {}: {}".format(code, said)
 
 
@@ -118,17 +147,37 @@ def total(text):
     return text.splitlines()[-1]
 
 
-def case(name, answer, path, change):
-    """`change` is made to the second app. `answer` is what must be said of the file at `path`: None for the same, the
-    words for a named part, or "different"."""
+def with_stand_in(folder, edits, there):
+    """A copy of the script that asks the stand-in, or a file that is not there, in place of Apple's tool, with the edits
+    made in it."""
+    write(folder, "tool/assetutil", STAND_IN.encode(), executable=True)
+    write(folder, "tool/answers.json", json.dumps(answers).encode())
+    with open(TOOL, encoding="utf-8") as handle:
+        text = handle.read()
+    stand_in = os.path.join(folder, "tool", "assetutil" if there else "nothing")
+    for old, new in [(APPLES_TOOL, "ASSETUTIL = {!r}".format(stand_in)), *edits]:
+        if text.count(old) != 1:
+            raise AssertionError("the script holds {!r} {} times, not once".format(old, text.count(old)))
+        text = text.replace(old, new)
+    compile(text, "compare-builds", "exec")
+    write(folder, "tool/compare-builds", text.encode())
+    return os.path.join(folder, "tool/compare-builds")
+
+
+def problems_of(answer, path, change, first=None, there=True, edits=()):
+    """What a case finds wrong. `change` is made to the second app, and `first` to the first. `answer` is what must be
+    said of the file at `path`: None for the same, the words for a named part, or "different"."""
     with tempfile.TemporaryDirectory() as folder:
         one, other = make_app(os.path.join(folder, "one")), make_app(os.path.join(folder, "other"))
         change(other)
-        code, said = run(one, other)
-        lists = [listed(one), listed(other)]
+        if first:
+            first(one)
+        script = with_stand_in(folder, edits, there)
+        code, said = run(one, other, script=script)
+        lists = [listed(one, script), listed(other, script)]
         for number, text in enumerate(lists):
             write(folder, "list-{}".format(number), text.encode())
-        by_list = run(os.path.join(folder, "list-0"), os.path.join(folder, "list-1"))
+        by_list = run(os.path.join(folder, "list-0"), os.path.join(folder, "list-1"), script=script)
     problems = []
     if code != (1 if answer == "different" else 0):
         problems.append("exit {}".format(code))
@@ -143,7 +192,19 @@ def case(name, answer, path, change):
         problems.append("the last line of the lists says otherwise")
     if "Traceback" in said:
         problems.append("a traceback")
-    expect(name, not problems, "; ".join(problems) + " | " + said.strip().replace("\n", " | ")[:300])
+    return problems and [*problems, said.strip().replace("\n", " | ")[:300]]
+
+
+def case(name, answer, path, change, **how):
+    problems = problems_of(answer, path, change, **how)
+    expect(name, not problems, "; ".join(problems))
+
+
+def broken(name, old, new, answer, change, first=None):
+    """The script with one place broken: the case on the catalog, which passes without that, must fail."""
+    problems = problems_of(answer, CATALOG, change, first=first, edits=[(old, new)])
+    expect("broken: " + name, problems and not any("traceback" in problem for problem in problems),
+           "no case noticed it, or the script stopped on an error of its own")
 
 
 def put(path, data, executable=False):
@@ -195,6 +256,43 @@ def main():
     case("a file that is missing", "different", PLAIN, lambda app: os.remove(os.path.join(app, PLAIN)))
     case("a link to somewhere else", "different", LINK, relink)
     case("a file in a link's place", "different", LINK, file_for_link)
+
+    print("Apple's tool is the judge of a catalog, and what cannot be read is never the same:")
+    another = put(CATALOG, catalog(order=(2, 0, 1)))
+
+    def answered(code, said):
+        """Another order, for which the stand-in gives this answer. Another one each time, since answers go by content."""
+        colors = b"colors" * 9 + "{:06}".format(len(answers)).encode()
+        return {"first": put(CATALOG, catalog(colors=colors, answer=(code, said))),
+                "change": put(CATALOG, catalog(order=(2, 0, 1), colors=colors, answer=(code, said)))}
+
+    more = put(CATALOG, catalog(order=(1, 0, 2), answer=(0, listing(More="made up"))))
+    silent = put(CATALOG, catalog(colors=b"colors" * 9 + b"colour", answer=(0, listing())))
+    unknown = {"first": put(CATALOG, catalog(before=1)), "change": put(CATALOG, catalog(order=(2, 0, 1), before=1))}
+    case("only the order differs, but the tool says something else of the two", "different", CATALOG, more)
+    case("a color differs, of which the tool says nothing", "different", CATALOG, silent)
+    case("two that the tool cannot read", "different", CATALOG, **answered(1, ""))
+    case("two of which the tool gives the same list, and an error", "different", CATALOG, **answered(1, listing()))
+    case("two of which the tool gives an empty list", "different", CATALOG, **answered(0, "[]"))
+    case("two of which the tool lists nothing but the file itself", "different", CATALOG, **answered(0, "[{}]"))
+    case("two of which the tool gives the same words, and no list", "different", CATALOG, **answered(0, "made up"))
+    case("no tool", "different", CATALOG, another, there=False)
+    case("two laid out in a way we do not know, of which the tool says the same", "different", CATALOG, **unknown)
+    case("two that are the same file, laid out in a way we do not know", None, CATALOG,
+         put(CATALOG, catalog(before=1)), first=put(CATALOG, catalog(before=1)))
+    case("two that are the same file, and no tool", None, CATALOG, lambda app: None, there=False)
+
+    print("The script, broken in one place at a time:")
+    asks, answers_line = "apples_listing(data), in_index_order(data)", "None if said is None or kept is None else "
+    broken("the tool not asked", asks, 'b"", in_index_order(data)', "different", more)
+    broken("the tool alone asked", asks, 'apples_listing(data), b""', "different", silent)
+    broken("a layout that is not known let through", answers_line + "hashlib.sha256(said).digest() + kept",
+           'None if said is None else hashlib.sha256(said).digest() + (kept or b"")', "different", **unknown)
+    broken("no answer let through", answers_line + "hashlib.sha256(said).digest() + kept",
+           'None if kept is None else hashlib.sha256(said or b"").digest() + kept', "different", **answered(1, ""))
+    broken("an error let through", "result.returncode == 0 and ", "", "different", **answered(1, listing()))
+    broken("an empty list let through", "len(listing) > 1", "True", "different", **answered(0, "[]"))
+    broken("the file's own date left in", "        os.utime(path, (0, 0))\n", "", order, another)
 
     print("What it cannot compare, it says so:")
     with tempfile.TemporaryDirectory() as folder:
