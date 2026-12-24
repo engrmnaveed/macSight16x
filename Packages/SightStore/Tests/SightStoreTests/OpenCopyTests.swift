@@ -130,4 +130,32 @@ struct OpenCopyTests {
         try Data().write(to: folder.file("Data"))
         #expect(throws: StoreError.cannotOpen) { try OpenCopy(beside: database) }
     }
+
+    // MARK: - A lock that fails
+
+    /// Makes a pipe with a name. It opens as a file does, and the system locks no part of it.
+    private func makePipe(at url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try #require(mkfifo(url.path(percentEncoded: false), 0o600) == 0)
+    }
+
+    /// A lock that failed is not one that this copy has, and not one that another has either.
+    @Test func `where the file takes no locks it throws`() throws {
+        try makePipe(at: OpenCopy.file(beside: database))
+        #expect(throws: StoreError.cannotOpen) { try OpenCopy(beside: database) }
+    }
+
+    /// An uninstall asks this before it deletes anything, so what is not known must not read as "nobody".
+    @Test func `where asking fails, another copy is taken to be open`() throws {
+        let copy = try OpenCopy(beside: database)
+        #expect(!copy.isAnotherOpen)
+        let url = folder.file("pipe")
+        try makePipe(at: url)
+        let pipe = open(url.path(percentEncoded: false), O_RDWR | O_CLOEXEC)
+        try #require(pipe >= 0)
+        defer { close(pipe) }
+        // From here on the copy's own descriptor is the pipe's, and every question about locks fails.
+        try #require(dup2(pipe, copy.descriptor) == copy.descriptor)
+        #expect(copy.isAnotherOpen)
+    }
 }
