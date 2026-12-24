@@ -253,6 +253,17 @@ struct SessionTrafficSampledTests {
         ])
     }
 
+    /// A look proves a connection for its own moment. Only a source that tells of every end says that it is open since.
+    @Test func `one still open counts until its last sighting, or until now where an end would be told`() throws {
+        let seen = try Self.seen(2700, 2710)
+        let looked = try SessionTrafficTests.traffic([seen], and: Self.looking())
+        #expect(SessionTrafficTests.notable(looked) == [45: .exact(1)])
+        let told = seen.with { $0.coverage = Record.coverage(existence: .exact, bytes: .unavailable) }
+        #expect(try SessionTrafficTests.notable(SessionTrafficTests.traffic([told])) == [
+            45: .exact(1), 46: .exact(1), 47: .exact(1), 48: .exact(1), 49: .exact(1),
+        ])
+    }
+
     /// Sight looked and saw none there, which is not the same as not having looked.
     @Test func `a slice Sight looked in and saw nothing in is none, and one it did not look in is not known`() throws {
         let records = try [Self.seen(10, 15, gone: 20), Self.seen(250, 255, gone: 260)]
