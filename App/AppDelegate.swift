@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isDemo: wiring.isDemo,
             increasedContrast: WorkspaceWatch.increasedContrast
         )
-        let feed = MeterFeed(provider: wiring.provider, now: wiring.now, presenter: presenter, board: board)
+        let feed = wiring.makeMeterFeed(board: board, presenter: presenter)
         // Glance opens from the item's plain click, from the same provider, and closes when the meter cannot be seen.
         let glance = GlanceController(wiring: wiring, presenter: presenter, board: board, statusItem: controller)
         // The main window is made when it first opens, from Glance's footer or the item's menu. Its System section is
