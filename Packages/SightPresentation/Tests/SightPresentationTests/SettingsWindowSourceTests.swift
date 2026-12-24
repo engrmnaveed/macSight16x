@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import Testing
+
+/// How the app joins Settings to macOS, read from its sources (docs/engineering/views.md §17.4). No package has the
+/// app's windows or its way to the login items, and no test may add a login item to the Mac it runs on. So these tests
+/// hold what has one place, what demo mode is not given, and what is never saved. They do not show that macOS does as
+/// it is told: a person does (views.md §17.7).
+struct SettingsWindowSourceTests {
+    /// Every Swift file of the app, by its name, with its lines of code.
+    private static func sources() throws -> [(file: String, code: [String])] {
+        try FileManager.default.subpathsOfDirectory(atPath: ActivityDemoTests.root.appending(path: "App").path)
+            .filter { $0.hasSuffix(".swift") }
+            .sorted()
+            .map { try ($0, HoldWindowSourceTests.code($0)) }
+    }
+
+    /// The files of the app in which a line of code has a text.
+    private static func files(with text: String) throws -> [String] {
+        try sources().filter { source in source.code.contains { $0.contains(text) } }.map(\.file)
+    }
+
+    /// Whether lines stand in a file whole, in their order and once.
+    private static func holds(_ lines: [String], in file: String) throws -> Bool {
+        let code = try HoldWindowSourceTests.code(file)
+        return code.indices.count { code[$0...].starts(with: lines) } == 1
+    }
+
+    // MARK: One place
+
+    @Test(arguments: [
+        ("LoginItem()", "WindowsShare.swift"),
+        ("LoginItemModel(", "WindowsShare.swift"),
+        ("AppSettings(", "WindowsShare.swift"),
+        ("= .ofTheApp()", "WindowsShare.swift"),
+        ("WindowsShare(", "AppDelegate.swift"),
+        ("volumeIsReadOnly", "AppPlace.swift"),
+        ("setActivationPolicy(", "OpenWindows+Policy.swift"),
+        ("NSApplication.shared.appearance", "AppAppearance.swift"),
+    ])
+    func `one file of the app does it`(text: String, file: String) throws {
+        #expect(try Self.files(with: text) == [file])
+    }
+
+    /// Whether macOS opens Sight again at login because it ran when the person logged out is not known yet, so nothing
+    /// changes what macOS does there.
+    @Test func `the app leaves what macOS reopens at login alone`() throws {
+        #expect(try Self.files(with: "RelaunchOnLogin").isEmpty)
+    }
+
+    // MARK: Demo mode
+
+    @Test func `demo mode is given no settings and no way to the login items`() throws {
+        #expect(try Self.holds([
+            "demo = Self.demoSession(arguments)",
+            "let shared = WindowsShare(isDemo: demo != nil)",
+            "appearance = AppAppearance(settings: shared.settings)",
+        ], in: "AppDelegate.swift"))
+        #expect(try Self.holds([
+            "init(isDemo: Bool) {",
+            "settings = AppSettings(storage: isDemo ? nil : UserDefaults.standard)",
+            "loginItem = LoginItemModel(service: isDemo ? nil : LoginItem())",
+            "windows = .ofTheApp()",
+            "}",
+        ], in: "WindowsShare.swift"))
+    }
+
+    // MARK: The ways in
+
+    @Test func `the menu bar item's menu opens Settings`() throws {
+        #expect(try Self.holds([
+            "@objc private func openSettings(_: NSMenuItem) {", "onOpenSettings?()", "}",
+        ], in: "StatusItemController.swift"))
+        #expect(try Self.holds([
+            "title: StatusItemText.openSettings,", "action: #selector(openSettings(_:)),", #"keyEquivalent: ",""#, ")",
+            "settings.tag = openSettingsTag",
+        ], in: "StatusItemController.swift"))
+        #expect(try Self.holds([
+            "menu.item(withTag: Self.openSettingsTag)?.target = self",
+        ], in: "StatusItemController.swift"))
+        #expect(try Self.holds([
+            "let settingsWindow = SettingsWindowController(shared)",
+            "item.onOpenSettings = { [weak settingsWindow] in settingsWindow?.show() }",
+            "return settingsWindow",
+        ], in: "AppDelegate.swift"))
+        #expect(try Self.holds([
+            "settingsWindow = Self.settingsWindow(shared, from: controller)",
+        ], in: "AppDelegate.swift"))
+    }
+
+    @Test func `the app menu and Command-comma open it too`() throws {
+        #expect(try Self.holds([
+            "CommandGroup(replacing: .appSettings) {", "Button(StatusItemText.openSettings) {",
+            "appDelegate.showSettings()", "}", #".keyboardShortcut(",", modifiers: .command)"#, "}",
+        ], in: "SightApp.swift"))
+        #expect(try Self.holds(["func showSettings() {", "settingsWindow?.show()", "}"], in: "AppDelegate.swift"))
+    }
+
+    // MARK: The window
+
+    /// Every titled window of Sight's is of the one kind that macOS never brings back by itself.
+    @Test func `no window of Sight's is restored`() throws {
+        #expect(try Self.holds(["isRestorable = false"], in: "SightWindow.swift"))
+        #expect(try Self.files(with: "isRestorable") == ["SightWindow.swift"])
+        #expect(try Self.files(with: ": NSWindow {") == ["SightWindow.swift"])
+        #expect(try Self.files(with: " NSWindow(").isEmpty)
+    }
+
+    /// Nothing of the Settings window is kept, so nothing of it can come back after an uninstall.
+    @Test(arguments: ["UserDefaults", "AutosaveName", "saveFrame", "setFrameUsingName", "AppStorage", "SceneStorage"])
+    func `the Settings window saves nothing`(text: String) throws {
+        for file in ["SettingsWindowController.swift", "GeneralSettings.swift", "SightWindow.swift"] {
+            #expect(try !HoldWindowSourceTests.code(file).contains { $0.contains(text) }, "\(file)")
+        }
+    }
+
+    /// Each window tells the shared count, once as it is shown and once as it closes.
+    @Test(arguments: [
+        ("MainWindowController.swift", "windows", ".main"),
+        ("SettingsWindowController.swift", "shared.windows", ".settings"),
+    ])
+    func `each window is counted`(file: String, count: String, window: String) throws {
+        #expect(try Self.holds(["\(count).opened(\(window))"], in: file))
+        #expect(try Self.holds(["\(count).closed(\(window))"], in: file))
+    }
+
+    // MARK: The About panel (M6-18)
+
+    /// The panel is the system's, which takes the line from the app's own `NSHumanReadableCopyright`. With no text of
+    /// ours for it there is one place that says whose Sight is.
+    @Test func `the About panel's copyright line is not written in the code`() throws {
+        let code = try HoldWindowSourceTests.code("AboutPanel.swift")
+        #expect(!code.contains { $0.localizedCaseInsensitiveContains("copyright") || $0.contains("credits") })
+        #expect(code.contains { $0.contains("orderFrontStandardAboutPanel(options:") })
+    }
+}
