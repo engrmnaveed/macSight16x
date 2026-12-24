@@ -73,11 +73,10 @@ struct TimedStore {
         }
     }
 
-    /// A pipeline of one app that begins now, with a connection of the app's that stays open, or with none.
-    func bench(_ flow: Int?) async -> StoreBench {
-        let app = PipelineProgram.app(10)
-        var bench = StoreBench(store, [app], at: elapsed, by: self)
-        await bench.subscribe(flow.map { [PipelineFlow($0, app, at: elapsed)] } ?? [])
+    /// A pipeline of one program that begins now, with a connection of its that stays open, or with none.
+    func bench(_ flow: Int?, of program: PipelineProgram = .app(10)) async -> StoreBench {
+        var bench = StoreBench(store, [program], at: elapsed, by: self)
+        await bench.subscribe(flow.map { [PipelineFlow($0, program, at: elapsed)] } ?? [])
         return bench
     }
 

@@ -61,6 +61,24 @@ struct StoreTimeMove {
         try connection.cachedStatement(sql: StoreSQL.moveRuns).execute(arguments: columns.arguments)
     }
 
+    /// A start that stood before an earlier run for a while called itself the first to see what both saw, and one that
+    /// goes back before an earlier run was the first. So where what moved has passed a run that stayed, what was seen
+    /// first is told again by all that is stored.
+    func keepFirstSightings(_ connection: Database) throws {
+        let (low, high) = seconds > 0 ? (from, landed.from) : (landed.through, through)
+        let passed = try Bool.fetchOne(
+            connection.cachedStatement(sql: StoreSQL.runPassed), arguments: ["low": low, "high": high]
+        )
+        guard passed == true else { return }
+        let names: StatementArguments = ["from": landed.from, "through": landed.through]
+        try connection.cachedStatement(sql: StoreSQL.contactsFirst).execute(arguments: names)
+        try connection.cachedStatement(sql: StoreSQL.destinationsFirst).execute(arguments: names)
+        try connection.cachedStatement(sql: StoreSQL.actorsFirst).execute(arguments: names)
+        try connection.cachedStatement(sql: StoreSQL.processesFirst).execute(arguments: names)
+        try connection.cachedStatement(sql: StoreSQL.sessionsFirst).execute(arguments: names)
+        try connection.cachedStatement(sql: StoreSQL.contactsSinceFirstRun).execute()
+    }
+
     private func moveCoverage(_ connection: Database) throws {
         guard minutes != 0 else { return }
         try connection.cachedStatement(sql: StoreSQL.moveCoverageAside)
