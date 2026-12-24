@@ -37,6 +37,8 @@ public actor FlowPipeline {
     /// Whether an erase or a stop is under way: nothing new is begun meanwhile, and the next one waits its turn.
     private var isClosed = false
     private var waitingForTurn: [CheckedContinuation<Void, Never>] = []
+    /// The latest change of the browsers and the agents that was asked for. The next one waits for it. Tests read it.
+    private(set) var latestChange: Task<Void, Never>?
     private var isStarted = false
     private var isStopped = false
 
@@ -91,16 +93,36 @@ public actor FlowPipeline {
         await Task { await writeAndClose() }.value
     }
 
-    /// Changes the list of browsers. What was stored of where each connected is cleared, and nothing more is written
-    /// until it is.
-    public func setBrowsers(_ browsers: BrowserList) {
-        core.use(browsers)
-        pump()
+    /// Changes the browsers and the agents, as when the registry is refreshed or an app that opens web links comes or
+    /// goes. What was stored of where a new browser connected is cleared, and nothing more is written until it is.
+    ///
+    /// `recognizing` is to change what recognizes the agents. A program may leave one list for the other, and until it
+    /// is recognized by the new registry it must not be taken for neither. So while `recognizing` runs, the old list
+    /// and the new one are in use together. It always runs, once, and may do nothing when the registry stays.
+    ///
+    /// Changes are made one at a time, in the order in which they were asked for, and to their end though the caller is
+    /// cancelled. So `recognizing` must not ask for another: that one would wait for it.
+    public func change(
+        to browsers: BrowserList,
+        agents: FlowAgents,
+        recognizing: @escaping @Sendable () async -> Void
+    ) async {
+        let before = latestChange
+        let turn = Task {
+            await before?.value
+            use(core.browsers.union(browsers))
+            // Before the sessions: one of a new agent is then stored with its name.
+            core.use(agents)
+            await recognizing()
+            use(browsers)
+        }
+        latestChange = turn
+        await turn.value
     }
 
-    /// Changes the agents, as when the registry is refreshed.
-    public func setAgents(_ agents: FlowAgents) {
-        core.use(agents)
+    private func use(_ browsers: BrowserList) {
+        core.use(browsers)
+        pump()
     }
 
     /// Erases what the store has by the work given, and everything held here with it. Nothing from before comes back:
@@ -361,23 +383,5 @@ private extension FlowPipeline {
         guard timerDue == due else { return }
         timerDue = nil
         pump()
-    }
-
-    func logCounts() {
-        let kept = core.counts.farEndsKept
-        let notKept = core.counts.farEndsNotKept
-        let takenBack = core.counts.farEndsTakenBack
-        let unsettled = core.counts.farEndsUnsettled
-        Self.log.notice("""
-        Stopped. Far ends kept: \(kept.inSession, privacy: .public) in sessions, \
-        \(kept.bySignature, privacy: .public) by signature, \(kept.byPath, privacy: .public) by path. \
-        Not kept: \(notKept.browser, privacy: .public) of browsers, \
-        \(notKept.lost, privacy: .public) not settled. \
-        Taken back: \(takenBack.beforeStored, privacy: .public) before they were stored, \
-        \(takenBack.afterStored, privacy: .public) after. Kept with no signature: \
-        \(unsettled.unsigned, privacy: .public) that will have none, \
-        \(unsettled.timeLimit, privacy: .public) after the longest wait, \
-        \(unsettled.roomLimit, privacy: .public) for want of room, \(unsettled.quitting, privacy: .public) at the end
-        """)
     }
 }

@@ -2,7 +2,7 @@
 
 import SightActorsCore
 import SightCore
-import SightFlows
+@testable import SightFlows
 @testable import SightStore
 
 /// A made-up program that connects: where it is, and who signed it as far as anyone read.

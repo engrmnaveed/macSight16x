@@ -3,7 +3,7 @@
 import Foundation
 import SightActorsCore
 import SightCore
-import SightFlows
+@testable import SightFlows
 import SightNet
 @testable import SightStore
 import Testing
