@@ -163,4 +163,16 @@ extension FlowRow {
             signing: fact(signature(named: "root_"), reason: "root_signing_unknown")
         )
     }
+
+    /// The same, or `nil` where this version cannot read it. Such a row vouches for nothing: no far end is kept in its
+    /// session, and one that is stored there is cleared.
+    func rootProgramIfReadable(of session: SessionRoot) throws -> FlowRootProgram? {
+        do {
+            return try rootProgram(of: session)
+        } catch is FlowValueRefusal {
+            return nil
+        } catch FlowRowRefusal.malformed {
+            return nil
+        }
+    }
 }
