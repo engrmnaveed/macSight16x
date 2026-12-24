@@ -34,7 +34,8 @@ struct FlowStoreProgramWorldTests {
     }
 
     /// No contact is there that the browser alone made. None begins earlier than it would have, but for one: a contact
-    /// of the agent's own that went on because a connection of the browser's was the agent's for a time.
+    /// of an agent's own that went on because a connection of the browser's was the agent's, for a time or in a session
+    /// of its own.
     private static func compareContacts(_ world: ProgramWorld) async throws {
         let (late, never) = try await world.rows(.contacts)
         let wanted = Dictionary(uniqueKeysWithValues: never.map { ($0[0] + " " + $0[1], $0) })

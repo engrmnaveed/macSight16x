@@ -53,12 +53,25 @@ struct FlowClearingRoomTests {
         /// One of macOS's programs. Ten connections of another of them are gone, so that what they left is made again
         /// too: ten contacts, and the rows of ten minutes.
         case program
+        /// One of an agent's sessions. Ten connections of another of them are gone, and only their ten contacts are
+        /// made again: a minute's rows are each of one session.
+        case session
 
         func maker(isCleared: Bool) throws -> FlowAttribution {
             switch self {
             case .app where isCleared: try Made.app("/Applications/Browser.app", process: Made.process(4242))
             case .app: try Made.app(process: Made.process(4243))
             case .program: try (isCleared ? MadeProgram.copy : .tool).forSystem(isCleared ? 4242 : 4243)
+            case .session: try (isCleared ? MadeRoot.added : .addedHonest).tool(isCleared ? 4242 : 4243)
+            }
+        }
+
+        /// The pages of what those ten left.
+        var pagesOfGone: Int64 {
+            switch self {
+            case .app: 0
+            case .program: 10 * 10 + 10 * 8
+            case .session: 10 * 10
             }
         }
     }
@@ -88,7 +101,7 @@ struct FlowClearingRoomTests {
             })
         }
         try await fixture.rollOnly()
-        if cleared == .program {
+        if cleared != .app {
             try await fixture.flows.pool.write { try $0.execute(sql: "DELETE FROM flow WHERE id IN (\(Self.gone))") }
         }
         await fixture.flows.database.emptyLog()
@@ -100,7 +113,7 @@ struct FlowClearingRoomTests {
             return
         }
         let asked = (needed - DiskRoom.spare) / (4096 + 24)
-        #expect(asked == (each == 2 ? Int64(pages) : 27 * 48 + (cleared == .program ? 10 * 10 + 10 * 8 : 0)))
+        #expect(asked == (each == 2 ? Int64(pages) : 27 * 48 + cleared.pagesOfGone))
         disk.free(nil)
         #expect(try await fixture.store.scrubFarEnds(of: MadeProgram.browsers).connections == count / each)
         let size = try #require(log.size)
