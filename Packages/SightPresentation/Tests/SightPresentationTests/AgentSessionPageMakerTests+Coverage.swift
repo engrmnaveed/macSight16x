@@ -123,7 +123,9 @@ extension AgentSessionPageMakerTests {
     /// The sample day lists no command of Cursor's. With no system extension Sight can have missed one, so an empty
     /// lane would say more than it knows.
     @Test func `a lane of commands is empty only where none can have been missed`() throws {
-        #expect(try Day.lines(Day.page(Day.reading("Cursor"))).contains("Commands: 0 commands"))
+        let whole = try Day.lines(Day.page(Day.reading("Cursor")))
+        // The lane says it, and the sentence is of what the agent did.
+        #expect(whole.contains("Commands: 0 commands") && !whole.contains { $0.contains(" ran ") })
         let sampled = try Day.lines(Day.page(Day.reading("Cursor").sampled()))
         #expect(sampled.contains("Sight hasn't seen any commands."))
         #expect(sampled.contains("In this session Cursor was connected to at least 6 addresses."))
