@@ -19,8 +19,11 @@ public struct HoldPressTime: Sendable, Equatable {
     /// found something waiting already.
     static let rest: TimeInterval = 0.005
 
-    /// When the mouse button went down in the window, while it is down. Whatever is pressed meanwhile is judged by it.
+    /// When the mouse button went down in the window, until the window is told that it went up. Whatever is pressed
+    /// while it is held is judged by it.
     private var down: TimeInterval?
+    /// Whether the main thread has rested with the button up since, and the window was not told.
+    private var isLetGo = false
     /// When it went down for the click whose end is being handled.
     private var click: TimeInterval?
 
@@ -28,6 +31,8 @@ public struct HoldPressTime: Sendable, Equatable {
     private var busySince: TimeInterval
     /// Since when it has waited, while it does.
     private var waitsSince: TimeInterval?
+    /// Whether the button was held down as it began to.
+    private var wasButtonDown = false
 
     /// Starts with the window on its way to the screen.
     public init(at now: TimeInterval) {
@@ -37,6 +42,7 @@ public struct HoldPressTime: Sendable, Equatable {
     /// The mouse button went down in the window, by its event's time.
     public mutating func buttonWentDown(at time: TimeInterval) {
         down = time
+        isLetGo = false
         click = nil
     }
 
@@ -47,23 +53,33 @@ public struct HoldPressTime: Sendable, Equatable {
         down = nil
     }
 
-    /// The main thread has nothing more to do and waits.
-    public mutating func threadWaits(at now: TimeInterval) {
+    /// The main thread has nothing more to do and waits, with the mouse button held down or not.
+    public mutating func threadWaits(at now: TimeInterval, isButtonDown: Bool) {
         waitsSince = now
+        wasButtonDown = isButtonDown
     }
 
     /// The main thread goes on.
+    ///
+    /// What it handles after a rest was pressed after that rest began. If the button was up by then, no press but the
+    /// end of that very click is judged by it any longer. The window may never be told of that end: a scroller follows
+    /// the mouse in a loop of its own and takes the event. If it is still on its way, it is dated by its button.
     public mutating func threadWoke(at now: TimeInterval) {
         guard let start = waitsSince else { return }
         waitsSince = nil
         guard now - start >= Self.rest else { return }
         busySince = now
         click = nil
+        if !wasButtonDown {
+            isLetGo = true
+        }
     }
 
     /// How long ago the press that is being handled was made, in microseconds: at the most, where that is not known.
     public func age(at now: TimeInterval) -> Int64 {
-        guard let made = click ?? down, made > 0, made <= now else { return Self.microseconds(now - busySince) }
+        guard let made = click ?? (isLetGo ? nil : down), made > 0, made <= now else {
+            return Self.microseconds(now - busySince)
+        }
         return Self.microseconds(now - made)
     }
 

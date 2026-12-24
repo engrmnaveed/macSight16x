@@ -12,8 +12,8 @@ struct HoldPressTimeTests {
         /// The button went down at a reading, by its event.
         case down(TimeInterval)
         case release
-        /// The main thread waits from one reading to another.
-        case waits(TimeInterval, until: TimeInterval)
+        /// The main thread waits from one reading to another, with the button up or held down as it begins to.
+        case waits(TimeInterval, until: TimeInterval, held: Bool = false)
     }
 
     struct Case: Sendable, CustomTestStringConvertible {
@@ -40,8 +40,13 @@ struct HoldPressTimeTests {
         ),
         Case(
             what: "a button held down over many turns",
-            steps: [.waits(100.1, until: 100.2), .down(100.2), .waits(100.3, until: 104), .release],
+            steps: [.waits(100.1, until: 100.2), .down(100.2), .waits(100.3, until: 104, held: true), .release],
             handled: 104, made: 100.2
+        ),
+        Case(
+            what: "a click whose button is up already while the window is still to be told so",
+            steps: [.waits(100.1, until: 100.2), .down(100.2), .waits(100.9, until: 101.1), .release],
+            handled: 101.2, made: 100.2
         ),
         Case(
             what: "a control that acts a turn after the button went up, with no rest between",
@@ -50,7 +55,18 @@ struct HoldPressTimeTests {
         ),
         Case(
             what: "a control that acts before the window is told that the button went up",
-            steps: [.waits(100.1, until: 100.2), .down(100.2), .waits(100.3, until: 103)], handled: 103.1, made: 100.2
+            steps: [.waits(100.1, until: 100.2), .down(100.2), .waits(100.3, until: 103, held: true)],
+            handled: 103.1, made: 100.2
+        ),
+        Case(
+            what: "the same, after a wait with the button up that is too short to be a rest",
+            steps: [.down(100.2), .waits(100.3, until: 103, held: true), .waits(103.1, until: 103.104)],
+            handled: 103.2, made: 100.2
+        ),
+        Case(
+            what: "a button held down after one that the window was never told had gone up",
+            steps: [.down(100.2), .waits(100.3, until: 110), .down(110), .waits(110.1, until: 112, held: true)],
+            handled: 112.1, made: 110
         ),
         Case(
             what: "the second of two clicks",
@@ -76,6 +92,17 @@ struct HoldPressTimeTests {
             what: "a press with no click, long after a click that a rest has ended",
             steps: [.down(100.2), .release, .waits(100.3, until: 103)], handled: 103, made: 103
         ),
+        // A scroller follows the mouse in a loop of its own. It takes the event that says the button went up.
+        Case(
+            what: "a press with no click, long after a scroller was dragged",
+            steps: [.down(100.2), .waits(100.3, until: 103, held: true), .waits(103.5, until: 135)],
+            handled: 135.01, made: 135
+        ),
+        Case(
+            what: "the same, with the button held down in another app since",
+            steps: [.down(100.2), .waits(100.3, until: 103), .waits(103.1, until: 120, held: true)],
+            handled: 120.01, made: 120
+        ),
         Case(
             what: "an event with no time",
             steps: [.waits(100.1, until: 100.4), .down(0), .release], handled: 101, made: 100.4
@@ -99,8 +126,8 @@ struct HoldPressTimeTests {
                 time.buttonWentDown(at: moment)
             case .release:
                 time.buttonWentUp()
-            case let .waits(start, end):
-                time.threadWaits(at: start)
+            case let .waits(start, end, isHeld):
+                time.threadWaits(at: start, isButtonDown: isHeld)
                 time.threadWoke(at: end)
             }
         }
