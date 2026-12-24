@@ -17,9 +17,22 @@ struct KeepingRowTests {
             "How many connections each program had, hour by hour, with the service's name where Sight knows it and "
                 + "never an address. Agents' sessions. This Mac's vitals, by the hour after 31 days. When Sight was "
                 + "looking.",
-            "What browsers are connected to. Sight holds it in memory for 10 min after a connection ends.",
+            "What browsers are connected to, unless an agent opened them. Sight holds it in memory for up to 10 min after "
+                + "a connection ends.",
         ])
         #expect(Self.rows.map(\.id) == KeepingRow.Span.allCases)
+    }
+
+    /// What a browser is connected to in an agent's session is kept with the agent, so no place on the page may say
+    /// without that exception that it is not kept.
+    @Test func `nothing is said to be never stored that is stored for an agent`() throws {
+        let row = try #require(Self.rows.first { $0.id == .neverStored }).text
+        let captions = [nil, [BrowserListWordsTests.browser(1)], [1, 2].map { BrowserListWordsTests.browser($0) }]
+            .map { BrowserListText.rowCaption($0, formatter: Formats.formatter) }
+        #expect(Set(captions).count == 3)
+        for text in captions + [row] {
+            #expect(text.contains("browsers are connected to, unless an agent opened them."), "\(text)")
+        }
     }
 
     /// Each row has one time: were one kind in it to get another, its row would say what is not so.
