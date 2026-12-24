@@ -78,13 +78,23 @@ custom_rules:
   # A test that reads a file with try? goes on with nothing when the file is not there, and can pass with nothing
   # tested. Every package is tested in a folder that holds only the files it may read (Scripts/package-files), so a file
   # that nobody declared is not there. This rule catches the honest mistake: a try? in the same expression as one of
-  # Foundation's readers. It does not see one that is further away, such as in a helper that throws, or a reader that
-  # gives nil by itself, such as FileManager's contents(atPath:). A line whose file may be missing says so at its end,
-  # as `// may be missing: <why>`.
+  # Foundation's readers. It does not see one that is further away, such as in front of a helper that throws, a catch
+  # that gives back nothing, or enumerator(at:), which walks a folder that is not there as an empty one. A line whose
+  # file may be missing says so at its end, as `// may be missing: <why>`.
   silent_file_read:
     name: "No file read behind try? in a test"
-    regex: '\btry\?(?:(?!\b(?:let|var|try)\b)(?:[^;{}=\n]|(?<=[(\[,])\n|\n(?=\s*[.)\]])))*?\b(?:contentsOf|contentsOfFile|forReadingFrom|contentsOfDirectory\s*\(\s*at(?:Path)?)\s*:(?![^\n]*// may be missing: \S)'
+    regex: '\btry\?(?:(?!\b(?:let|var|try)\b)(?:[^;{}=\n]|(?<=[(\[,])\n|\n(?=\s*[.)\]])))*?\b(?:contentsOf|contentsOfFile|forReadingFrom|(?:contents|subpaths)OfDirectory\s*\(\s*at(?:Path)?)\s*:(?![^\n]*// may be missing: \S)'
     included: '/Tests/'
     excluded_match_kinds: [comment, doccomment]
     message: "Let a file that cannot be read fail the test: use try, or end the line with \"// may be missing: <why>\"."
+    severity: error
+  # The same of the four readers that give nil by themselves. Spike S6's tests are left out: they run in the checkout,
+  # and what they read this way are files that they wrote themselves.
+  silent_nil_read:
+    name: "No file read that gives nil in a test"
+    regex: '\b(?:(?:contents|subpaths|enumerator)\s*\(\s*atPath|forReadingAtPath)\s*:(?![^\n]*// may be missing: \S)'
+    included: '/Tests/'
+    excluded: '/Scripts/spikes/s6-es/'
+    excluded_match_kinds: [comment, doccomment]
+    message: "This gives nil when the file is not there. Use a reader that throws, or end the line with \"// may be missing: <why>\"."
     severity: error
