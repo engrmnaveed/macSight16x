@@ -39,7 +39,8 @@ extension SightDatabase {
     }
 
     /// Sight is about to quit. From then on a compaction is run only for what was cleared, and only if `rebuilding`.
-    /// Any other that is under way is given up and stays owed, whichever store began it.
+    /// Any other that is under way is given up and stays owed, whichever store began it, unless it is already being
+    /// written back (`compact(by:room:)`).
     func prepareToQuit(rebuilding: Bool) {
         compactions.withLock { $0.reasons = rebuilding ? [.cleared] : [] }
         guard compactionToRun == nil else { return }

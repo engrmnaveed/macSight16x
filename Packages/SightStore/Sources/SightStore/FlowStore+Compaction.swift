@@ -7,10 +7,10 @@ import SightFlows
 ///
 /// SQLite leaves old copies of rows it moved in the unused part of a page, where overwriting what is deleted does not
 /// reach. Only rebuilding the file clears them. A scrub or an erase does it at once. A revision that cleared one
-/// connection owes it: that is done once for all the revisions of an interval. A quit does not wait for it, and one
-/// still owed is done when the database is next opened. Only as Sight is removed with its record kept is it tried
-/// before the store closes (`prepareToQuit(rebuilding:)`). What goes by its age owes it once in thirty days
-/// (`FlowRetention.compactionDays`), and neither a quit nor a start waits for that.
+/// connection owes it: that is done once for all the revisions of an interval. A quit begins none, and one still owed
+/// is done when the database is next opened. Only as Sight is removed with its record kept is it tried before the store
+/// closes (`prepareToQuit(rebuilding:)`). What goes by its age owes it once in thirty days
+/// (`FlowRetention.compactionDays`), and neither a quit nor a start begins that.
 extension FlowStore {
     /// How long after something asked for a compaction the files are rebuilt. So a copy that a revision left stays no
     /// longer while Sight runs, and no two compactions that revisions asked for come closer together. After one that
@@ -23,8 +23,8 @@ extension FlowStore {
         return compactionWait.failure.map(FlowCompaction.failed) ?? .owed
     }
 
-    /// Rebuilds the files now if that is owed for something that was cleared, as at an orderly quit. One that is owed
-    /// for age alone stays owed.
+    /// Rebuilds the files now if that is owed for something that was cleared, as when Sight is removed. One that is
+    /// owed for age alone stays owed.
     @discardableResult
     public func compactIfOwed() async -> FlowCompaction {
         guard database.debt.withLock(\.reason) == .cleared else { return compaction }
@@ -32,7 +32,9 @@ extension FlowStore {
     }
 
     /// Sight is about to quit. From then on a compaction is run only for what was cleared, and only if `rebuilding`.
-    /// Any other that is under way is given up and stays owed, also one that the erase of the vitals began.
+    /// Any other that is under way is given up and stays owed, also one that the erase of the vitals began. But SQLite
+    /// does not stop one that it is already writing back: the last writes wait for that, and it is then kept (store.md
+    /// §15.8).
     public func prepareToQuit(rebuilding: Bool) {
         database.prepareToQuit(rebuilding: rebuilding)
         guard database.compactionToRun == nil else { return }

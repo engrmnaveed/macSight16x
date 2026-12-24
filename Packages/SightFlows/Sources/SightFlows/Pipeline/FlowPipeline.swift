@@ -87,8 +87,9 @@ public actor FlowPipeline {
     /// not take is lost, and the next start's gap says so.
     ///
     /// With `rebuilding` it then rebuilds the store's files, once, if that is owed for something cleared: as when Sight
-    /// is removed and its record kept, so that no start will do it. Without, no rebuild is waited for, one that is
-    /// under way is given up, and the next start pays what is owed. The answer says how that stands.
+    /// is removed and its record kept, so that no start will do it. Without, none is begun, one that is under way is
+    /// given up, and the next start pays what is owed. One that is already being written back cannot be given up, and
+    /// the last writes wait for it (docs/engineering/store.md §15.8). The answer says how that stands.
     ///
     /// It runs to its end though the caller is cancelled, since a cancelled write stores nothing. It waits for the
     /// store and for each provider and session seam to come back from what they were asked: one that never does hangs
