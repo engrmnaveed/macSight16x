@@ -63,10 +63,12 @@ struct LocalAddressPhraseTests {
     }
 
     @Test(arguments: others)
-    func `any other address reads as before, a carrier's shared range among them`(_ address: InternetAddress) throws {
+    func `any other address says nothing of a network, a carrier's shared range among them`(
+        _ address: InternetAddress
+    ) throws {
         let text = address.sentenceText
         let notCovered = try Self.burst(address, .notCovered)
-        #expect(Words.text(notCovered) == "Claude Code talked to an address Sight can't name yet (\(text)).")
+        #expect(Words.text(notCovered) == "Claude Code talked to \(text).")
         let hidden = try Self.burst(address, .notReported)
         #expect(Words.text(hidden) == "Claude Code talked to an address Sight doesn't recognize (\(text)).")
     }

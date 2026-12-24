@@ -16,9 +16,6 @@ enum ConnectionPhrase: WordsKey {
     /// "an address Sight doesn't recognize (203.0.113.42)": an address with no name, or a host that is not a name a
     /// person could tell an owner by (§2, Destination host; §3, Stopped).
     case addressNotRecognized
-    /// "an address Sight can't name yet (198.51.100.10)": an address where names are not covered at all. Proposal
-    /// (plan part 5).
-    case addressNotNamedYet
     /// "an address on a local network (169.254.7.12)": a link-local address (`LocalNetwork.linkLocal`). Proposal. It
     /// never says "a device" or "your": the address may be this Mac's own, or a virtual machine's on it.
     case addressOnLocalNetwork
@@ -53,11 +50,6 @@ enum ConnectionPhrase: WordsKey {
             LocalizedStringResource(
                 "an address Sight doesn't recognize (\(first))",
                 comment: "Where a connection went, when Sight has no name for it. The argument is the address or host."
-            )
-        case .addressNotNamedYet:
-            LocalizedStringResource(
-                "an address Sight can't name yet (\(first))",
-                comment: "Where a connection went, when names are not available at all. The argument is the address."
             )
         case .addressOnLocalNetwork:
             LocalizedStringResource(
