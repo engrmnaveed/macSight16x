@@ -10,8 +10,8 @@ import SightCore
 /// rule. What differs is what goes with the name, since the page has one line where the card has two:
 ///
 /// - **A recognized service** is its name alone: its owner is the card's.
-/// - **A host or an address Sight does not recognize** is itself alone, since its group says "Unrecognized", but for
-///   an address Sight cannot name yet, which says so.
+/// - **A host or an address with no service** is itself alone, since its group says "Unrecognized", or "Not named yet"
+///   where no source gives names (`SessionGroup`).
 /// - **This Mac** is followed by what the card has: the name of what listens there, or "this Mac only".
 /// - **A place not kept** reads "Not kept" and says how many connections went where Sight does not know: "Sight
 ///   couldn't keep where 3 connections went." It is a row like any other, and no service (`SessionSummary`).
@@ -23,8 +23,8 @@ public struct SessionPlaceRow: Sendable, Equatable {
     /// Which place it is. It holds a host or an address, so it is never drawn, spoken or logged.
     public let place: LedgerPlace
 
-    /// The category it is in: never "Browsers".
-    public let group: LedgerGroup
+    /// The group it is in: never "Browsers".
+    public let group: SessionGroup
 
     /// What it is called: a service, a host, an address, "This Mac" or "Not kept".
     public let title: DestinationRow.Line
@@ -35,22 +35,24 @@ public struct SessionPlaceRow: Sendable, Equatable {
     /// What the policy did.
     public let status: VerdictWord
 
-    /// How much data moved.
-    public let amount: SessionAmount
+    /// How much data moved, or where no source counts it how many connections there were; `nil` for a place not kept
+    /// where none does, since what goes with its name has that count already.
+    public let amount: SessionAmount?
 
     /// The row of a place in a session's ledger.
     public init(_ entry: LedgerEntry, context: SentenceContext) {
         let card = DestinationRow(entry, context: context)
         place = entry.place
-        group = LedgerGroup(entry)
+        group = SessionGroup(entry)
         title = card.title
         detail = switch entry.destination.naming {
-        case .service, .host, .address(_, .notReported): nil
-        case .address(_, .notCovered), .thisMac: card.detail
+        case .service, .host, .address: nil
+        case .thisMac: card.detail
         case .notKept: DestinationRow.Line(Self.notKept(entry.connections, context.formatter))
         }
         status = card.status
-        amount = SessionAmount(entry, status: card.status, formatter: context.formatter)
+        let amount = SessionAmount(entry, status: card.status, formatter: context.formatter)
+        self.amount = entry.place.isNotKept && amount.kind == .connections ? nil : amount
     }
 
     /// "Sight couldn't keep where at least 3 connections went."

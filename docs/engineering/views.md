@@ -2835,17 +2835,36 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 - **The caller says which it is**, from the program stored for the session and the list of browsers in use (`BrowserList.standing(of:)`). `SightExplain` holds no list. `listedBySignature` and `opensWebLinks` are `.treatedAsBrowser` with that reason, `mayBeABrowser` and `rootNotKnown` are `.notToldInTime`, and `notABrowser` is `.noReasonNow`, and so is `pathGoneByAge`: the store no longer has where the program is, more than 31 days after the session ended (store.md §15.11).
 - **The session's sentence has its connections where its services would stand** whenever no place of it is kept, whatever the reason, as the row in the list has them. It left them out before.
 
+**A day the sampler gives has addresses, no names and no amounts** (A7a). Until there is a filter, Sight looks every five seconds at which connections there are. "Not known" would then stand in every row and say nothing of any, so the page has a form of its own for each part:
+
+| Part | Says | From |
+|---|---|---|
+| The sentence | "In this session Claude Code talked to at least 5 addresses and ran 212 commands." The sizes are left out | `Sentence.sessionSummary` |
+| The line under it | "Sight looks every 5 seconds, so short connections can be missed.", after the line for connections read behind where both hold | `Sentence.sessionNotice(_:source:context:)`, in the words of the day's list (§15.2) |
+| The group of an address | "Not named yet", once at the head of its rows and not beside each: no source gives names, so nothing was looked up. "Unrecognized" stays for one that was | `SessionGroup` |
+| A row's amount | "at least 3 connections". A place not kept has none, since its sentence has the count | `SessionAmount`, `.connections` |
+| The order in a group | the most connections first | `SessionFold` |
+| Under the rows, once | "Sight can't see the names of these addresses, or how much data moved." | `Sentence.notSeenOfPlaces(_:)` |
+
+- **Only `notCovered` has this form**: no source of the connection gives such a thing. An amount a source should have given and did not stays "not known", so a day of both kinds has both.
+- **The line under the rows is said only where it is true of every row**: no connection of the session had a name, or none was counted.
+- **It does not say "until network visibility is turned on"**, as the destinations card and the inspector do. The first release has nothing to turn on.
+
+**A session with no connection says so** (`Sentence.noConnections(_:source:)`): "No connections yet." only where Sight would have seen one, which takes a source that tells of every connection, a session seen from its start and nothing missed or unread since; and otherwise "Sight hasn't seen any connections." Of a session that began before today both speak of today.
+
+**A page that could not be read again** says it under its header, since it is about all of the page: "Sight couldn't read this session again. This is how it was at 10:02." (`Sentence.sessionNotReadAgain`), and its state is of then: "Working for 50 min, as of 10:02" (`Sentence.sessionState(_:asOf:now:context:)`). The time is always by the clock, since "4 min ago" would grow old on a page nothing reads again.
+
 **One amount a row**, where the destinations card has a column for both ways together:
 
 - a place whose status is a hold or a stop says what left this Mac ("nothing was sent"), never what would have been sent;
 - a host or an address Sight does not recognize says what was sent to it, however much came back, as the card does;
 - any other place says the larger direction, received where the two are the same.
 
-**What is out of sight.** `SessionFold` is not the day's `LedgerFold`: this card has room for eight rows and no pages of its own. The groups come in the ledger's order, and in each the most data first by the amount the card shows, one not known last. A new, noted, held or stopped place and one not kept are always in sight; the largest of the rest fill the card up to eight. The line says "all in scope" only when every place it stands for is: before the filter runs nothing is decided, so it reads "6 more."
+**What is out of sight.** `SessionFold` is not the day's `LedgerFold`: this card has room for eight rows and no pages of its own. The groups come in the ledger's order, and in each the most data first by the amount the card shows, those not known last and of them the one with the most connections first. A new, noted, held or stopped place and one not kept are always in sight; the largest of the rest fill the card up to eight. The line says "all in scope" only when every place it stands for is: before the filter runs nothing is decided, so it reads "6 more."
 
 **Departures from B7,** on the sample day at 10:02 (`DemoSessionWordsTests`): Postgres is "This Mac" with "this Mac only"; Acme staging reads as the host it is, under "Unrecognized", and so says what was sent to it; the upload the person kept stopped reads "Stopped by you"; sizes have the formatter's digits ("sent 8.0 KB"). The groups stand in the destinations card's order, which puts This Mac after Analytics. The caption has no "drag to select a range…", since nothing can be dragged yet.
 
-**Words proposed,** each on its key in `SessionKey`, `SummaryKey` or `UnkeptPlacesKey`, for the owner's batch:
+**Words proposed,** each on its key in `SessionKey`, `SessionSeenKey`, `SummaryKey` or `UnkeptPlacesKey`, for the owner's batch:
 
 - The sentence: “Today in this session Claude Code talked to 14 services.” (of a session that began before today), “talked to 2 addresses”, “had 8 connections” (no place is kept), and "at least" before any of its figures.
 - A session with no place kept: “Sight treats Example Browser as a browser and doesn't keep where it connects.”, “Sight treats Example Browser as a browser, so it doesn't keep where this session connected. Its times are kept, and its amounts where Sight could see them.”, “It's part of an app that macOS lists as able to open web links.”, “Its signature is on Sight's list of browsers.”, “Recent connections are shown in Network for up to ten minutes after they end.”, “Sight couldn't check in time which program started this session, so it didn't keep where it connected.”, “Sight didn't keep where this session connected.”.
@@ -2853,6 +2872,9 @@ What B7 says of an agent's session and of a bot's, in `SightExplain`: the senten
 - The rows out of sight: “1 more, in scope.”, “6 more.”.
 - The lanes: “1 command”, “3 sensitive reads”, “Commands aren't being watched.”, “Connections aren't being watched.”.
 - The time, while the page stands as it was last read: “09:12 to 10:02”.
+- A page that could not be read again: “Sight couldn't read this session again. This is how it was at 10:02.”, “Sight couldn't read this session again.” (the time cannot be shown), “Working for 50 min, as of 10:02”.
+- A session with no connection: “No connections yet.”, “No connections yet today.”, “Sight hasn't seen any connections.”, “Sight hasn't seen any connections today.”.
+- Connections with no name or no amount: “Sight can't see the names of these addresses, or how much data moved.”, “Sight can't see the name of this address, or how much data moved.”, “Sight can't see the names of these addresses.”, “Sight can't see the name of this address.”, “Sight can't see how much data moved.”.
 
 **Limits:**
 

@@ -36,10 +36,17 @@ enum WhenPhrase: WordsKey {
     /// show the date.
     static func moment(_ date: Date, now: Date, formatter: SightFormatter) -> String? {
         let stamp = formatter.timestamp(date, now: now, context: .middleOfSentence)
-        let clock = formatter.clockTime(date)
-        guard stamp != SightFormatter.placeholder, clock != SightFormatter.placeholder else { return nil }
+        guard stamp != SightFormatter.placeholder, let time = time(date, now: now, formatter: formatter)
+        else { return nil }
         // The timestamp is the clock time itself unless it is relative.
-        guard stamp == clock else { return stamp }
+        return stamp == formatter.clockTime(date) ? time : stamp
+    }
+
+    /// When `date` was by the clock, however short ago: "at 10:01" today; "yesterday at 23:58"; "on Dec 9 at 23:58".
+    /// `nil` when the formatter cannot show the date.
+    static func time(_ date: Date, now: Date, formatter: SightFormatter) -> String? {
+        let clock = formatter.clockTime(date)
+        guard clock != SightFormatter.placeholder else { return nil }
         let calendar = formatter.calendar
         if calendar.isDate(date, inSameDayAs: now) {
             return atTime.text(clock)

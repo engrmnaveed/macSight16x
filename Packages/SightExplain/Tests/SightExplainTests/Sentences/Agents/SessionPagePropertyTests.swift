@@ -83,14 +83,15 @@ struct SessionPagePropertyTests {
             #expect(Set(rows.map(\.place)) == Set(session.day.entries.map(\.place)), "\(seed)")
             #expect(rows.count == session.day.entries.count, "\(seed)")
 
-            let groups = rows.compactMap { LedgerGroup.allCases.firstIndex(of: $0.group) }
-            #expect(groups == groups.sorted(), "\(seed): the groups are out of order")
-            for (one, next) in zip(fold.all, fold.all.dropFirst()) where LedgerGroup(one) == LedgerGroup(next) {
-                // One that is not known comes last.
+            let groups = rows.compactMap { SessionGroup.allCases.firstIndex(of: $0.group) }
+            #expect(groups.count == rows.count && groups == groups.sorted(), "\(seed): the groups are out of order")
+            for (one, next) in zip(fold.all, fold.all.dropFirst()) where SessionGroup(one) == SessionGroup(next) {
+                // One that is not known comes last, and of those the one with the most connections first.
                 let isInOrder = switch (Self.size(one), Self.size(next)) {
                 case let (mine?, other?): mine >= other
                 case (nil, .some): false
-                case (_, nil): true
+                case (.some, nil): true
+                case (nil, nil): one.connections.number >= next.connections.number
                 }
                 #expect(isInOrder, "\(seed): a smaller place stands before a larger one")
             }
@@ -132,10 +133,21 @@ struct SessionPagePropertyTests {
                 let isSent = isSentAlone || (Self.number(sent) ?? 0) > (Self.number(received) ?? 0)
                 let amount = isSent ? sent : received
                 let bytes = Self.number(amount) ?? 0
-                let words = row.amount.text
-                kinds.insert(row.amount.kind)
+                let countsNoData = sent == .notKnown(.notCovered) && received == .notKnown(.notCovered)
+                guard let said = row.amount else {
+                    #expect(countsNoData && row.place.isNotKept, "seed \(session.seed): no amount")
+                    continue
+                }
+                let words = said.text
+                kinds.insert(said.kind)
                 let seed = "seed \(session.seed): \(words)"
-                switch row.amount.kind {
+                #expect((said.kind == .connections) == countsNoData, "\(seed)")
+                switch said.kind {
+                case .connections:
+                    let count = Sessions.context.formatter.count(entry.connections.number)
+                    let noun = entry.connections.number == 1 ? "connection" : "connections"
+                    let least = entry.connections.isExact ? "" : "at least "
+                    #expect(words == "\(least)\(count) \(noun)", "\(seed)")
                 case .nothing:
                     #expect(sent == .exact(0) && (isSentAlone || received == .exact(0)), "\(seed)")
                     #expect(words.hasPrefix("nothing was sent"), "\(seed)")
@@ -144,7 +156,7 @@ struct SessionPagePropertyTests {
                     #expect(words == "not known", "\(seed)")
                 case .exact, .atLeast:
                     let size = Sessions.context.formatter.byteSize(Int64(bytes))
-                    let least = row.amount.kind == .atLeast ? "at least " : ""
+                    let least = said.kind == .atLeast ? "at least " : ""
                     #expect(amount == (least.isEmpty ? .exact(bytes) : .atLeast(bytes)) && bytes > 0, "\(seed)")
                     #expect(words == "\(isSent ? "sent" : "received") \(least)\(size)", "\(seed)")
                 }

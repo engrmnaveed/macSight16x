@@ -65,6 +65,8 @@ struct AgentsWordsSourceTests {
             "placesNotKept": ["3"], "placeNotKept": ["1"], "moreInScope": ["6"], "oneMoreInScope": ["1"],
             "more": ["6"], "grouped": ["14 services"], "commands": ["212"], "command": ["1"],
             "sensitiveReads": ["3"], "sensitiveRead": ["1"], "toNow": ["09:12"], "toTime": ["09:12", "10:02"],
+            // SessionSeenKey
+            "notReadAgain": ["at 10:02"], "stateAsOf": ["Working for 50 min", "10:02"],
             // UnkeptPlacesKey
             "treatedAsBrowser": ["Example Browser"], "sessionTreatedAsBrowser": ["Example Browser"],
         ]
@@ -78,6 +80,7 @@ struct AgentsWordsSourceTests {
             AgentsNoticeKey.allCases.map { Key(key: $0, file: "AgentsNoticeKey.swift") },
             AgentsListKey.allCases.map { Key(key: $0, file: "AgentsListKey.swift") },
             SessionKey.allCases.map { Key(key: $0, file: "SessionKey.swift") },
+            SessionSeenKey.allCases.map { Key(key: $0, file: "SessionSeenKey.swift") },
             UnkeptPlacesKey.allCases.map { Key(key: $0, file: "UnkeptPlacesKey.swift") },
         ].flatMap(\.self)
     }
