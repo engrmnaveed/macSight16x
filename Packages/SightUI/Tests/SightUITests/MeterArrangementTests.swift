@@ -123,6 +123,75 @@ struct MeterArrangementTests {
         #expect(arrangement.order == [.memory, .cpu, .agents, .network])
     }
 
+    // MARK: The rows a build can light
+
+    /// The rows release 1.0 can light.
+    private static let three: Set<MeterRow> = [.cpu, .memory, .network]
+
+    @Test func `a row the build cannot light is shown, and is not listed`() {
+        let arrangement = MeterArrangement(order: [.agents, .network, .cpu, .memory], offering: Self.three)
+        #expect(arrangement.listed == [.network, .cpu, .memory])
+        #expect(MeterRow.allCases.filter(arrangement.isListed) == [.cpu, .memory, .network])
+        #expect(arrangement.shown == [.agents, .network, .cpu, .memory])
+        #expect(!arrangement.canChange(.agents))
+        #expect(!arrangement.canMove(.agents, .higher) && !arrangement.canMove(.agents, .lower))
+    }
+
+    /// Else the meter could be left with a row that is always dark.
+    @Test func `it does not count for the one row that stays on`() {
+        for last in Self.three {
+            var arrangement = MeterArrangement(offering: Self.three)
+            for row in MeterRow.allCases where row != last {
+                arrangement.setShown(false, for: row)
+            }
+            #expect(arrangement.listed.filter(arrangement.isShown) == [last])
+            #expect(!arrangement.canChange(last))
+            arrangement.setShown(false, for: last)
+            #expect(arrangement.isShown(last))
+            #expect(arrangement.isShown(.agents))
+        }
+    }
+
+    /// What a build with four rows kept: only the agents' row on.
+    @Test func `with every row it can light off, those are on`() {
+        let kept = MeterArrangement(order: [.agents, .memory], hidden: Self.three, offering: Self.three)
+        #expect(kept.hidden.isEmpty)
+        #expect(kept.shown == [.agents, .memory, .cpu, .network])
+        let all = MeterArrangement(hidden: Set(MeterRow.allCases), offering: Self.three)
+        #expect(all.shown == [.cpu, .memory, .network])
+    }
+
+    @Test func `the listed rows move among themselves, past one that is not listed`() {
+        var arrangement = MeterArrangement(order: [.cpu, .agents, .memory, .network], offering: Self.three)
+        #expect(!arrangement.canMove(.cpu, .higher) && arrangement.canMove(.cpu, .lower))
+        arrangement.move(.cpu, .lower)
+        #expect(arrangement.order == [.memory, .agents, .cpu, .network])
+        arrangement.move(.network, to: 0)
+        #expect(arrangement.order == [.network, .agents, .memory, .cpu])
+        arrangement.move(.agents, to: 3)
+        #expect(arrangement.order == [.network, .agents, .memory, .cpu])
+    }
+
+    /// Every move of every row of every order lands where it was asked to, whatever the build can light.
+    @Test func `a listed row lands on its place, and one that is not listed stays`() {
+        let choices = Self.hiddenSets.map { Set(MeterRow.allCases).subtracting($0) }
+        for order in Self.orders {
+            for offered in choices {
+                let start = MeterArrangement(order: order, offering: offered)
+                for (row, place) in offered.flatMap({ row in (0 ..< offered.count).map { (row, $0) } }) {
+                    var moved = start
+                    moved.move(row, to: place)
+                    Self.check(moved)
+                    #expect(moved.listed[place] == row)
+                    #expect(moved.listed.filter { $0 != row } == start.listed.filter { $0 != row })
+                    #expect(zip(moved.order, order).allSatisfy { $0 == $1 || offered.contains($0) })
+                }
+            }
+        }
+    }
+
+    // MARK: Every change
+
     /// A row that is off keeps its place, and moves like the others.
     @Test func `every change keeps every row, and one on`() {
         for order in Self.orders {

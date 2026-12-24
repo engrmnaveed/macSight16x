@@ -94,7 +94,7 @@ struct VitalModelCodingTests {
     }
 
     @Test func `decoding keeps the rules of the initializers`() throws {
-        let json = #"{"cpu": 9, "memory": -1, "network": 2, "agents": 4}"#
+        let json = #"{"rows": [9, -1, 2, 4, 3]}"#
         let picture = try JSONDecoder().decode(MeterPicture.self, from: Data(json.utf8))
         #expect(picture.rows == [4, 0, 2, 4])
         let series = VitalSeries(

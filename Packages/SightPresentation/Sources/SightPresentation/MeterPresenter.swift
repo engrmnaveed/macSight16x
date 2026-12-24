@@ -35,21 +35,27 @@ public final class MeterPresenter<Display: MeterDisplay> {
     private weak var display: Display?
     private let isDemo: Bool
     private let formatter: SightFormatter
-    /// The label for the count of agents last given.
+    /// The label for the rows shown and the count of agents last given.
     private var label: String
     private var agents: Observed<RunningAgents>?
     private var increasedContrast: Bool
     private var canBeSeen = true
     private var quantizer = MeterQuantizer()
+    /// Every row's level as last worked out, or `nil` before the first readings.
+    private var levels: MeterLevels?
+    /// The rows shown, from the top.
+    private var rows = MeterArrangement.standard.shown
     private var images = MeterImageCache<Display.Image>(limit: MeterPresenterLimits.images)
     private var shown: Shown?
 
     /// The latest picture, or `nil` before the first readings. Glance's header draws the same one.
-    public private(set) var picture: MeterPicture?
+    public var picture: MeterPicture? {
+        levels.map { MeterPicture($0, showing: rows) }
+    }
 
     /// Makes a presenter for a display. The label says demo mode in demo mode, and how many agents and bots run where
-    /// the readings do (`GlanceStatusText`), the number as `formatter` writes it: by the person's own settings unless
-    /// told otherwise.
+    /// the readings do and the meter has their row (`GlanceStatusText`), the number as `formatter` writes it: by the
+    /// person's own settings unless told otherwise.
     public init(
         display: Display,
         isDemo: Bool,
@@ -80,12 +86,25 @@ public final class MeterPresenter<Display: MeterDisplay> {
 
     /// Works out the picture from one wakeup's readings, and shows it if anything shown changed.
     public func present(_ readings: MeterReadings) {
-        picture = quantizer.picture(for: readings)
+        levels = quantizer.levels(for: readings)
         if readings.agents != agents {
             agents = readings.agents
-            label = GlanceStatusText.statusItemLabel(isDemo: isDemo, running: agents, formatter: formatter)
+            nameAgain()
         }
         showIfChanged()
+    }
+
+    /// Takes the rows a person chose, from the top, and shows the meter with them at once, from the levels it has.
+    func setRows(_ rows: [MeterRow]) {
+        self.rows = rows
+        nameAgain()
+        showIfChanged()
+    }
+
+    /// Makes the label again. It counts agents only while the meter has their row: a row turned off is not told of.
+    private func nameAgain() {
+        let running = rows.contains(.agents) ? agents : nil
+        label = GlanceStatusText.statusItemLabel(isDemo: isDemo, running: running, formatter: formatter)
     }
 
     /// Takes the Increase Contrast setting, and shows the meter again only if it changed and a picture is shown.

@@ -5,7 +5,8 @@ import SightCore
 import SightExplain
 import SightUI
 
-/// Turns the vitals into the meter's picture: one level from 0 to 4 per row, damped at the boundaries.
+/// Turns the vitals into the meter's levels: one from 0 to 4 per row, damped at the boundaries. Every row is worked
+/// out, the ones a person turned off too, so that one comes back at its level.
 ///
 /// The rows follow design-system §3, with the provisional boundaries of `MeterBoundaries`:
 /// - **CPU**: one cell per 25 percent of total load.
@@ -17,8 +18,8 @@ import SightUI
 ///   so it is not damped: a session that began or ended shows at once.
 ///
 /// A row with no current value is unlit (docs/decisions.md #43). A row changes level only past the damping of
-/// spike S5 §6.2 (`MeterRowDamper`). The quantizer keeps that state from one picture to the next, so one value serves
-/// the meter for as long as it runs.
+/// spike S5 §6.2 (`MeterRowDamper`). The quantizer keeps that state from one set of readings to the next, so one value
+/// serves the meter for as long as it runs.
 public struct MeterQuantizer: Sendable {
     private var cpu = MeterRowDamper()
     private var memory = MeterRowDamper()
@@ -53,8 +54,8 @@ public struct MeterQuantizer: Sendable {
         peak = NetworkPeak()
     }
 
-    /// The picture for a set of readings. Call it once per sampler wakeup, with every row's newest reading.
-    public mutating func picture(for readings: MeterReadings) -> MeterPicture {
+    /// Every row's level for a set of readings. Call it once per sampler wakeup, with every row's newest reading.
+    public mutating func levels(for readings: MeterReadings) -> MeterLevels {
         let cpuLevel = Self.level(
             readings.cpu.meterReading(at: readings.now),
             &cpu,
@@ -62,7 +63,7 @@ public struct MeterQuantizer: Sendable {
         )
         let memoryLevel = memoryRow(readings)
         let networkLevel = networkRow(readings)
-        return MeterPicture(
+        return MeterLevels(
             cpu: cpuLevel,
             memory: memoryLevel,
             network: networkLevel,

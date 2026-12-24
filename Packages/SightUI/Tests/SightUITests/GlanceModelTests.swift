@@ -119,4 +119,35 @@ struct MeterCellTests {
         let full = MeterPicture(cpu: 4, memory: 4, network: 4, agents: 4).cells(multiple: 1)
         #expect(full.allSatisfy { $0.isLit })
     }
+
+    // MARK: The rows a person chose (E2)
+
+    @Test func `the picture has the rows chosen, in the order chosen`() {
+        let levels = MeterLevels(cpu: 1, memory: 2, network: 7, agents: -3)
+        #expect(MeterRow.allCases.map { levels[$0] } == [1, 2, 4, 0])
+        #expect(MeterPicture(levels, showing: MeterRow.allCases).rows == [1, 2, 4, 0])
+        #expect(MeterPicture(levels, showing: [.network, .cpu]).rows == [4, 1])
+        #expect(MeterPicture(levels, showing: [.memory]).rows == [2])
+    }
+
+    /// Whichever rows are off, the cells keep their size and columns, every edge is on a pixel at 1× and at 2×, and as
+    /// much is free above them as below.
+    @Test(arguments: [1, 2, 3, 4], [1, 2] as [CGFloat])
+    func `with rows off the others keep their size and stand in the middle`(count: Int, scale: CGFloat) throws {
+        let whole = MeterPicture(cpu: 4, memory: 4, network: 4, agents: 4)
+        let some = MeterPicture(
+            MeterLevels(cpu: 4, memory: 4, network: 4, agents: 4), showing: Array(MeterRow.allCases.prefix(count))
+        )
+        for multiple: CGFloat in [1, 2] {
+            let all = whole.cells(multiple: multiple, scale: scale)
+            let cells = some.cells(multiple: multiple, scale: scale)
+            #expect(cells.count == count * 4)
+            #expect(cells.map(\.rect.minX) == Array(all.map(\.rect.minX).prefix(count * 4)))
+            #expect(cells.allSatisfy { $0.rect.size == all[0].rect.size })
+            let edges = cells.flatMap { [$0.rect.minY, $0.rect.maxY] }.map { $0 * scale }
+            #expect(edges.allSatisfy { $0 == $0.rounded() })
+            let (top, bottom) = try (#require(all.first).rect.minY, #require(all.last).rect.maxY)
+            #expect(try #require(cells.first).rect.minY - top == bottom - #require(cells.last).rect.maxY)
+        }
+    }
 }
