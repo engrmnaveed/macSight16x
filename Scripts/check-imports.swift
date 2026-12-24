@@ -3673,9 +3673,10 @@ extension NetworkRequestCheck {
 /// What the rule looks for. The lists are closed: a way to the network that is on none of them is not seen, and one
 /// that is found missing is added here, with a line in the fixture.
 extension NetworkRequestCheck {
-    /// Each finding's ways, as one pattern.
+    /// Each finding's ways, as one pattern. The names of the calls stand in it as one group: with each name's ways on
+    /// their own, the scan took most of its time over them.
     static let written = Dictionary(uniqueKeysWithValues: Finding.allCases.map { finding in
-        (finding, patterns(of: finding).joined(separator: "|"))
+        (finding, patterns(of: finding, calls: calling).joined(separator: "|"))
     })
 
     /// The system's modules that ask, or that load by themselves what an address names, and the update library.
@@ -3782,12 +3783,17 @@ extension NetworkRequestCheck {
 
     /// Every way a finding is written, each on its own, so that the fixture can be held to show each.
     static func patterns(of finding: Finding) -> [String] {
+        patterns(of: finding) { names in names.flatMap { calling([$0]) } }
+    }
+
+    /// Every way a finding is written, with those of the system's calls as `calls` makes them of their names.
+    static func patterns(of finding: Finding, calls: ([String]) -> [String]) -> [String] {
         switch finding {
         case .module: modules.map(importing)
         case .request: requests.map(beginning)
-        case .socket: socketCalls.flatMap(calling) + lookups.map(beginning) + hosts
+        case .socket: calls(socketCalls) + lookups.map(beginning) + hosts
         case .anyAddress: reads
-        case .anotherProgram: programs.map(beginning) + programCalls.flatMap(calling) + links + started
+        case .anotherProgram: programs.map(beginning) + calls(programCalls) + links + started
         case .byName: namesInStrings
         case .handedOn: [#"@_exported\b"#]
         }
@@ -3801,18 +3807,24 @@ extension NetworkRequestCheck {
         #"\b"# + name + #"\w*"#
     }
 
-    /// A call of the system's by its bare name; its name after that of a module of the system's, called or not; and a
-    /// call after any other capitalized name, which can be a module's too. A method, a declaration and a case of an
-    /// enumeration with that name are ours, as `connect(_:)`, `socket(of:descriptor:)` and `case socket(SocketRecord)`
-    /// are, and so is a call whose first argument has a label: a function of the system's has none. `system` is a word
-    /// of ours after a type's name too (`NameMarker.system(…)`), so it has no pattern for any capitalized name.
-    static func calling(_ name: String) -> [String] {
-        let call = "`?" + name + #"`?\s*\((?!\s*\w+\s*:)"#
+    /// A call of one of the system's by its bare name; its name after that of a module of the system's, called or not;
+    /// and a call after any other capitalized name, which can be a module's too. A method, a declaration and a case of
+    /// an enumeration with that name are ours, as `connect(_:)`, `socket(of:descriptor:)` and
+    /// `case socket(SocketRecord)` are, and so is a call whose first argument has a label: a function of the system's
+    /// has none. `system` is a word of ours after a type's name too (`NameMarker.system(…)`), so it is not looked for
+    /// after any capitalized name.
+    static func calling(_ names: [String]) -> [String] {
+        func anyOf(_ names: [String]) -> String {
+            "`?(?:" + names.joined(separator: "|") + ")"
+        }
+        let called = #"`?\s*\((?!\s*\w+\s*:)"#
         let ways = [
-            #"(?<![.\w`])(?<!func\s)(?<!case\s)"# + call,
-            #"\b(?:"# + withTheSystemsCalls + #")\s*\.\s*`?"# + name + #"\b"#,
+            #"(?<![.\w`])(?<!func\s)(?<!case\s)"# + anyOf(names) + called,
+            #"\b(?:"# + withTheSystemsCalls + #")\s*\.\s*"# + anyOf(names) + #"\b"#,
         ]
-        return name == "system" ? ways : ways + [#"(?<!case\s)(?<!case\slet\s)\b[A-Z]\w*\s*\.\s*"# + call]
+        let others = names.filter { $0 != "system" }
+        guard !others.isEmpty else { return ways }
+        return ways + [#"(?<!case\s)(?<!case\slet\s)\b[A-Z]\w*\s*\.\s*"# + anyOf(others) + called]
     }
 }
 

@@ -109,7 +109,7 @@ Sight asks the network for two things: which version is the newest, and a new ve
 - **a function or a class found by its name**, such as with `dlsym` or `NSClassFromString`, which could be any of these;
 - **an import handed on** (`@_exported`), which gives a module to files that do not name it.
 
-Each list is closed and written out in the check, which fails unless its fixture (`Scripts/fixtures/network-request-violations.swift`) shows everything on it. A way that is found missing is added to both. What only shares a word with the system passes: `case socket(…)`, our own `connect(_:)`, our own type `Process`.
+Each list is closed and written out in the check, which fails unless its fixture (`Scripts/fixtures/network-request-violations.swift`) shows everything on it. A way that is found missing is added to both. What only shares a word with the system passes: `case socket(…)`, our own `connect(_:)`, our own type `Process`, but where a function gives it, write its whole name, as in `-> [SystemTableModel.Process]`: `Process` alone is taken there for Foundation's.
 
 **What may stand** is written in the check, each thing for its one file, word for word as it stands there:
 

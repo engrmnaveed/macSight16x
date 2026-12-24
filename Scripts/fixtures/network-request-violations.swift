@@ -317,7 +317,7 @@ struct Programs {
         try Process.run(remote, arguments: names) // expect: another program
         let other: Foundation.Process? // expect: another program
         let old: NSTask? // expect: another program
-        let row = Process(id: 1, name: names[0])
+        let rows: () -> [Programs.Process] = { [Process(id: 1, name: names[0])] }
         _ = posix_spawn(nil, names[0], nil, nil, nil, nil) // expect: another program
         _ = popen(names[0], names[1]) // expect: another program
         _ = system(names[0]) // expect: another program
