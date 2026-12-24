@@ -208,8 +208,9 @@ import Foundation
             status: .held, statusText: "Held"
         ).row
 
-        /// One row of every group, for checking each group's symbol.
-        static let kinds = NetworkLedger(rows: NetworkGroup.Kind.allCases.map { kind in
+        /// One row of every group the card can have, for checking each group's symbol. "Not named yet" is a session's
+        /// page's alone (views.md §14.9).
+        static let kinds = NetworkLedger(rows: NetworkGroup.Kind.allCases.filter { $0 != .notNamed }.map { kind in
             Sample(
                 id: "kind.\(kind)", group: group(kind, "Sample"), title: "Sample", detail: "Owner",
                 users: users([.other], "A program"), data: size("1 KB")

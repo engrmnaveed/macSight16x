@@ -35,10 +35,12 @@ struct NetworkRowMappingTests {
 
     // MARK: Each part
 
+    /// "Not named yet" is a session's page's alone (views.md §14.9).
     @Test func `every group has a kind of its own, and only the person's own services have no group yet`() {
         let kinds = LedgerGroup.allCases.map { NetworkGroup($0).kind }
         #expect(Set(kinds).count == LedgerGroup.allCases.count)
-        #expect(Set(NetworkGroup.Kind.allCases).subtracting(kinds) == [.ownServices])
+        #expect(Set(NetworkGroup.Kind.allCases).subtracting(kinds) == [.ownServices, .notNamed])
+        #expect(NetworkGroup(SessionGroup.notNamed).kind == .notNamed)
         #expect(LedgerGroup.allCases.allSatisfy { NetworkGroup($0).title == $0.title && !$0.title.isEmpty })
         #expect(NetworkGroup(.browsers).kind == .browsers && NetworkGroup(.notKept).kind == .notKept)
         #expect(NetworkGroup(.otherServices).kind == .otherServices && NetworkGroup(.thisMac).kind == .thisMac)
