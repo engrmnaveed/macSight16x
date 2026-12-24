@@ -128,6 +128,51 @@ struct PullLoopLimitTests {
         await running.end()
     }
 
+    /// What a pull writes beside the minutes it takes: only the clocks in the first minutes after a start, and the jobs
+    /// that are due.
+    enum Write: CaseIterable {
+        case clocks, sealing, downsampling, retention
+    }
+
+    /// Something else can take the database before any of them.
+    @Test(arguments: Write.allCases)
+    func `every write of a pull has the pull's limit`(write: Write) async throws {
+        let fixture = try await StoreFixture()
+        let source = TestSource.cpu
+        await fixture.provider.setCapabilities(source.capabilities(.standard), of: source.id)
+        await fixture.provider.record(source.metric, of: source.id, StoreFixture.points(from: 0, to: 600, every: 10))
+        fixture.clock.advance(by: 600)
+        try await fixture.store.pull(from: fixture.provider)
+        // An hour after the day all three jobs are due, in this order.
+        let due = StoreFixture.at(25 * 3600)
+        let seconds = Int64(due.timeIntervalSince1970)
+        let store = write == .clocks ? try await fixture.reopened() : fixture.store
+        if [.downsampling, .retention].contains(write) {
+            try await store.sealIfDue(at: seconds)
+        }
+        if write == .retention {
+            try await store.downsampleIfDue(at: seconds)
+        }
+
+        let (clock, hold) = (HandClock(), Hold())
+        let holding = Task { try await store.database.pool.writeWithoutTransaction { try hold.wait($0) } }
+        #expect(await eventually { hold.isInside })
+        let writing = Task {
+            let wait = WriterWait(MetricsStore.writerWait, on: clock)
+            if write == .clocks {
+                try await store.pull(from: fixture.provider, within: wait)
+            } else {
+                try await store.runJobs(at: due, within: wait)
+            }
+        }
+        #expect(await eventually { clock.waiting == [MetricsStore.writerWait] })
+        clock.advance(by: MetricsStore.writerWait)
+        await #expect(throws: StoreError.writeFailed) { try await writing.value }
+        #expect(hold.isInside)
+        hold.letGo()
+        try await holding.value
+    }
+
     /// Something in the work does not come back: the second call's, until the loop is ended. The vitals go on without
     /// it, and so does what is done each minute.
     @Test func `a work that goes on past its limit holds back neither the pulls nor the next minute's work`()
