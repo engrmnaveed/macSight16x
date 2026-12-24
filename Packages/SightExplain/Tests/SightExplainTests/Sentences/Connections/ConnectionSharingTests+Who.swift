@@ -91,7 +91,7 @@ extension ConnectionSharingTests {
     }
 
     /// macOS is named only on strong ground, so what only looks like a part of it is on another line, as is what
-    /// nothing is known about.
+    /// nothing is known about. All that only looks like it has one identifier, so the line's words claim no number.
     @Test func `what is said to be macOS and what only looks like it are never one line`() throws {
         let system = try Subjects.system()
         let bursts = try [
@@ -101,7 +101,7 @@ extension ConnectionSharingTests {
             Self.seen(4, by: system, at: 3, to: Self.place(4)),
         ]
         #expect(Self.read(bursts) == [
-            "1 A program that looks like part of macOS was connected to 2 addresses.",
+            "1 Software that looks like part of macOS was connected to 2 addresses.",
             "0 macOS was connected to 2 addresses.",
         ])
     }

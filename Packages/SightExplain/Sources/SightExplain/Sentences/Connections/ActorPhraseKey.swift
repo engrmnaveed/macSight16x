@@ -7,9 +7,10 @@ import Foundation
 enum ActorPhraseKey: WordsKey {
     /// "macOS", the system, named only when the attribution was read from the process table as it stands.
     case macOS
-    /// "A program that looks like part of macOS", where a sentence starts: the system on weaker ground.
+    /// "Software that looks like part of macOS", where a sentence starts: the system on weaker ground. It claims no
+    /// number, since all that only looks like macOS has one identifier.
     case looksLikeMacOSAtStart
-    /// "a program that looks like part of macOS", inside a sentence.
+    /// "software that looks like part of macOS", inside a sentence.
     case looksLikeMacOS
     /// "A program Sight couldn't identify", where a sentence starts: nothing is known of who made it.
     case notIdentifiedAtStart
@@ -31,9 +32,9 @@ enum ActorPhraseKey: WordsKey {
         case .macOS:
             LocalizedStringResource("macOS", comment: "The system's name, where a sentence names who did something.")
         case .looksLikeMacOSAtStart:
-            LocalizedStringResource("A program that looks like part of macOS", comment: "Starts a sentence.")
+            LocalizedStringResource("Software that looks like part of macOS", comment: "Starts a sentence.")
         case .looksLikeMacOS:
-            LocalizedStringResource("a program that looks like part of macOS", comment: "Inside a sentence.")
+            LocalizedStringResource("software that looks like part of macOS", comment: "Inside a sentence.")
         case .notIdentifiedAtStart:
             LocalizedStringResource("A program Sight couldn't identify", comment: "Starts a sentence.")
         case .notIdentified:

@@ -16,9 +16,6 @@ enum AgentsListKey: WordsKey {
     /// "Sight doesn't keep where browsers connect." Proposal (`../decisions.md` #98): why a browser's row counts
     /// connections and no services.
     case browsersNotKept
-    /// "Software that looks like part of macOS": in the Apps row, all that Sight could not read as macOS's own. It
-    /// names no number, since nothing says how many programs it is. Proposal.
-    case softwareLikeMacOS
     /// "Another account on this Mac · 1 connection · sent 12 KB". Proposal (`../decisions.md` #62 a).
     case anotherAccountAnd
     /// "Today: 9 services · sent 640 KB". Proposal: the figures of a session that began before today, which are of
@@ -63,11 +60,6 @@ enum AgentsListKey: WordsKey {
             LocalizedStringResource(
                 "Sight doesn't keep where browsers connect.",
                 comment: "Above the apps in the Agents list: why a browser has a count of connections, not services."
-            )
-        case .softwareLikeMacOS:
-            LocalizedStringResource(
-                "Software that looks like part of macOS",
-                comment: "In the Agents list, in place of an app's name: one program or several, perhaps macOS's own."
             )
         case .anotherAccountAnd:
             LocalizedStringResource(

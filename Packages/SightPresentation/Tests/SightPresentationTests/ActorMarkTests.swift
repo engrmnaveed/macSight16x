@@ -42,7 +42,7 @@ struct ActorMarkTests {
         Case(name: "A program left over from helper's session", kind: .bot, isRunning: .known(false), mark: .other),
         Case(name: "A program from helper's session", kind: .agent, isRunning: .unknown(.notCovered), mark: .other),
         Case(name: "macOS", kind: .system, mark: .system),
-        Case(name: "A program that looks like part of macOS", kind: .system, strength: .remembered, mark: .other),
+        Case(name: "Software that looks like part of macOS", kind: .system, strength: .remembered, mark: .other),
     ]
 
     @Test(arguments: cases)
