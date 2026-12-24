@@ -113,6 +113,60 @@ struct TopPlacesTests {
         #expect(try Self.titles(Self.top([notKept] + services.prefix(2))) == ["S1", "S2", "Not kept"])
     }
 
+    /// It takes none of the three rows, wherever its data puts it: the third of the others shows beside it.
+    @Test(arguments: [900_000, 3500, 2])
+    func `what is not kept takes no other place's row, however much it carried`(notKept: UInt64) throws {
+        let records = try [
+            Sessions.service("S1", received: 4000), Sessions.service("S2", received: 3000),
+            Sessions.record(Places.host("files.drop.example"), sent: 0, received: 2500),
+            Sessions.service("S3", received: 2000), Sessions.service("S4", received: 1000),
+            Sessions.record(.notKept, sent: 0, received: notKept),
+        ]
+        let top = try Self.top(records)
+        #expect(Self.titles(top).filter { $0 != "Not kept" } == ["S1", "S2", "files.drop.example"])
+        #expect(Self.titles(top).firstIndex(of: "Not kept") == [900_000: 0, 3500: 1, 2: 3][notKept])
+        #expect(top.more?.text == "At least 2 more services in Agents")
+    }
+
+    /// A browser an agent drives is where most of its connections go, and has no amount either.
+    @Test func `with no amount known, what is not kept takes no other place's row either`() throws {
+        let addresses = try (1 ... 4).flatMap { last in
+            try Self.uncounted(Places.address(.ipv4(198, 51, 100, last), .notCovered), seen: [Double(90 - last)])
+        }
+        let top = try Self.top(addresses + Self.uncounted(.notKept, seen: [10, 11, 12]))
+        #expect(Self.titles(top) == ["Not kept", "198.51.100.1", "198.51.100.2", "198.51.100.3"])
+        #expect(top.more?.text == "At least 1 more address in Agents")
+    }
+
+    /// Recognition never puts a place Sight does not recognize behind one it does, in a tie either: every open
+    /// connection that the first look finds has that look's moment.
+    @Test func `in a tie a place Sight does not recognize stands before those it does`() throws {
+        let services = try (1 ... 4).map { try Sessions.service("S\($0)").destination }
+        for (unnamed, title) in try [
+            (Places.address(.ipv4(203, 0, 113, 42)), "203.0.113.42"), (Places.host("z.drop.example"), "z.drop.example"),
+        ] {
+            let places = services + [unnamed, Places.thisMac(5432)]
+            let counted = try Self.top(places.map { try Sessions.record($0, sent: 10, received: 20) })
+            #expect(Self.titles(counted) == [title, "S1", "S2"], "equal amounts")
+            let nothing = try Self.top(places.map { try Sessions.record($0, sent: 0, received: 0) })
+            #expect(Self.titles(nothing) == [title, "S1", "S2"], "nothing carried")
+            let looked = try Self.top(places.flatMap { try Self.uncounted($0, seen: [60]) })
+            #expect(Self.titles(looked) == [title, "S1", "S2"], "one connection each, of one look")
+        }
+    }
+
+    /// Among themselves they fold like any others, and the line counts them as addresses (the lead's ruling on the
+    /// review of piece 1).
+    @Test func `of many places Sight does not recognize three show, and the line counts the rest`() throws {
+        let services = try (1 ... 2).map {
+            try Sessions.record(Sessions.service("S\($0)").destination, sent: 0, received: 20)
+        }
+        let unnamed = try (1 ... 5).map { try Sessions.record(LedgerWords.address($0), sent: 0, received: 20) }
+        let top = try Self.top(services + unnamed)
+        #expect(top.rows.allSatisfy { $0.detail?.sentence.text == "Not recognized" } && top.rows.count == 3)
+        #expect(top.more?.text == "2 more services and 2 addresses in Agents")
+    }
+
     // MARK: The line for the rest
 
     @Test func `the line counts the services and the addresses that do not show`() throws {
