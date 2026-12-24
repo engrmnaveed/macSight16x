@@ -20,6 +20,10 @@ their dates, and from one package to the next only the difference is copied or r
 it. The folder has an empty .git, so that git finds no repository there. A folder of which no file is on the list is not
 there either, so that a test which lists it fails and does not go on with nothing.
 
+No case. Swift Testing passes a test whose arguments are empty, and loses an issue that is recorded while they are
+worked out. So a test that takes its cases from a file that is not there would test nothing and pass. A package with a
+test that found no case fails here, whatever the reason.
+
 What is left out. A package that LIST says need not be tested is not run. It says so in its place, and the last lines
 count those that were not run. Scripts/package-files leaves one out only when no file on its list changed.
 
@@ -45,8 +49,8 @@ output is the same, in the same order, however the packages' times fall, and one
 another's. A path in the package's folder is printed as the repository's: Packages/NAME/... The log keeps it whole.
 
 --failures FILE: one line per failed package, for Scripts/check's list of failed checks ("tests: NAME (full log:
-PATH)", "tests: NAME gave up after N minutes (full log: PATH)", or "tests: NAME has warnings (full log: PATH)").
-Written even when nothing failed.
+PATH)", "tests: NAME gave up after N minutes (full log: PATH)", or "tests: NAME has warnings (full log: PATH)", where
+it can also have a test with no case, or both). Written even when nothing failed.
 
 Limits. A package's build, and then its tests, may each take so many minutes: LIMIT_MINUTES below for the packages it
 names, DEFAULT_LIMIT_MINUTES for every other. A step that is not over by then hangs: this script gives up on it, ends
@@ -83,8 +87,8 @@ that something may be left. Scripts/test-check-packages fails when this script a
 or starts a program other than swift and the one that tells the swap in use. That holds against a careless change, not
 against a writer who means to get round it: the review of every change to this script is the other half.
 
-Exit status: 0 when every package built and passed its tests with no warnings, 1 when any did not, 2 for a usage error,
-128 plus the signal's number when stopped.
+Exit status: 0 when every package built and passed its tests with no warnings and no test without a case, 1 when any did
+not, 2 for a usage error, 128 plus the signal's number when stopped.
 
 Uses only the Python 3 standard library.
 """
@@ -154,6 +158,8 @@ ERROR_PATTERN = re.compile(r"(^|: )error: |✘")
 COMMENT_PATTERN = re.compile(r"^\s*↳")
 SUMMARY_PATTERN = re.compile(r"Test run with")
 SKIPPED_PATTERN = re.compile(r"^.{0,4}Test .* skipped: ")
+# What Swift Testing says of a test whose arguments are empty. Scripts/test-package-files has the real one say it.
+NO_CASES_PATTERN = re.compile(SKIPPED_PATTERN.pattern + r"\"No test cases found\.\"\s*$")
 LOCAL_DEPENDENCY = re.compile(r"\.package\(\s*path:\s*\"([^\"]+)\"")
 
 
@@ -554,9 +560,13 @@ class Package:
                 found.add(path + "/")
         return sorted(found)
 
+    def where(self):
+        """That it saw only the files on its list."""
+        return "it ran in {}, which holds only the files that it may read (Scripts/package-files).".format(self.lane)
+
     def advice(self, named):
         """For one that failed: that it saw only the files on its list, and what to do if it needs another."""
-        lines = ["it ran in {}, which holds only the files that it may read (Scripts/package-files).".format(self.lane)]
+        lines = [self.where()]
         missing = self.missing(named)
         if missing:
             lines.append("Its log names what the repository has and that folder does not:")
@@ -604,11 +614,26 @@ class Package:
             out.append("{}: the last {} lines of its log (full log: {}):".format(self.name, TAIL_LINES, self.log))
             out += [marked + line for line in lines[-TAIL_LINES:]]
             return out, "tests: {}{} (full log: {})".format(self.name, gave_up, self.log)
+        has = []
         warnings = [line for line in lines if WARNING_PATTERN.search(line)]
         if warnings:
+            has.append("warnings")
             out.append("{}: FAILED: warnings (full log: {}):".format(self.name, self.log))
             out += [marked + line for line in warnings[:ERROR_LINES]]
-            return out, "tests: {} has warnings (full log: {})".format(self.name, self.log)
+        no_cases = [line for line in lines if NO_CASES_PATTERN.search(line)]
+        if no_cases:
+            has.append("a test with no case")
+            out.append("{}: FAILED: a test ran with no case, so it tested nothing (full log: {}):".format(
+                self.name, self.log))
+            out += [marked + line for line in no_cases[:ERROR_LINES]]
+            out += ["{}: {}".format(self.name, line) for line in (
+                self.where(),
+                "If its cases come from a file that is not there, add this line to that test's file, with the path in "
+                "the repository: // Reads: PATH",
+                "And let what reads the file throw (arguments: try ...): an issue recorded before a test starts is "
+                "lost.")]
+        if has:
+            return out, "tests: {} has {} (full log: {})".format(self.name, " and ".join(has), self.log)
         return out, None
 
 
