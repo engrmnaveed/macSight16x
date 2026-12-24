@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightCore
 import SightExplain
+import SightNet
 @testable import SightPresentation
 @testable import SightUI
 import Testing
@@ -59,8 +61,6 @@ extension AgentSessionPageMakerTests {
         }
     }
 
-    // MARK: A day that can know, and its sources
-
     /// The bot ran through a night with four hours in which Sight did not. That is the reason for "at least" that
     /// matters, so it is said before the small one.
     @Test func `the page of a session through the night says when Sight was not running`() throws {
@@ -73,6 +73,8 @@ extension AgentSessionPageMakerTests {
         #expect(try Day.page(Day.reading(seenBy: .sampler)).notice
             == "Sight looks every 5 seconds, so short connections can be missed.")
     }
+
+    // MARK: A day that can know, and its sources
 
     /// The morning was only looked at and the rest is told of whole. What the day can know has its place on the page
     /// though this connection or that has none of it: the row says so itself.
@@ -118,6 +120,79 @@ extension AgentSessionPageMakerTests {
         let sampled = try Day.reading().sampled()
         let nothing = try Day.page(sampled.with(inputs: sampled.withoutConnections)).ledger
         #expect(nothing?.title == .connectedTo && nothing?.columns.category == false)
+    }
+
+    /// Each of the three facts alone, as no source of a release gives them: a part of the page made from the wrong one
+    /// looks right on every other day.
+    @Test func `each part of the page goes by its own fact`() throws {
+        let sampled = try Day.reading().sampled()
+        func page(names: Bool, amounts: Bool, decisions: Bool) throws -> AgentSessionPage {
+            var coverage = ProviderCapabilities.sampling.coverage
+            coverage.hostName = names ? .exact : .unavailable
+            coverage.bytes = amounts ? .exact : .unavailable
+            return try Day.page(sampled.with(connections: .seen(coverage, areDecided: decisions)))
+        }
+        let noNames = "Sight can't see lookups on this Mac, so it has no names for these addresses."
+        let noAmounts = "Sight can't see yet how much each app sends or receives."
+
+        let names = try page(names: true, amounts: false, decisions: false)
+        #expect(names.ledger?.title == .connectedTo)
+        #expect(names.ledger?.columns == AgentSessionLedger.Columns(category: true, status: false, amount: false))
+        #expect(try #require(Day.bars(names)).measure == .connections)
+        #expect(names.ledger?.notes.map(\.spoken) == [noAmounts])
+
+        let amounts = try page(names: false, amounts: true, decisions: false)
+        #expect(amounts.ledger?.title == .talkedTo)
+        #expect(amounts.ledger?.columns == AgentSessionLedger.Columns(category: false, status: false, amount: true))
+        #expect(try #require(Day.bars(amounts)).measure == .data)
+        #expect(amounts.ledger?.notes.map(\.spoken) == [noNames])
+
+        let decisions = try page(names: false, amounts: false, decisions: true)
+        #expect(decisions.ledger?.title == .connectedTo)
+        #expect(decisions.ledger?.columns == AgentSessionLedger.Columns(category: false, status: true, amount: false))
+        #expect(try #require(Day.bars(decisions)).measure == .connections)
+        #expect(decisions.ledger?.notes.map(\.spoken) == [noNames, noAmounts])
+    }
+
+    /// With no connection only the source says that it looks at intervals, and "Sight hasn't seen any connections."
+    /// has the reason beside it. A stretch of looks says how often.
+    @Test func `a session with no connection on a day of looks says that Sight only looks`() throws {
+        let sampled = try Day.reading().sampled()
+        let nothing = sampled.with(inputs: sampled.withoutConnections)
+        let page = try Day.page(nothing)
+        #expect(page.notice == "Sight looks every 5 seconds, so short connections can be missed.")
+        #expect(page.ledger?.notes.map(\.spoken) == ["Sight hasn't seen any connections."])
+        let bare = try Day.page(nothing.with(inputs: nothing.inputs.filter { input in
+            guard case .lookedOnly = input else { return true }
+            return false
+        }))
+        #expect(bare.notice == "Sight looks at intervals, so short connections can be missed.")
+        #expect(bare.ledger?.notes.map(\.spoken) == ["Sight hasn't seen any connections."])
+        // Told of every one, there was none, and nothing is to be said of it.
+        let whole = try Day.reading()
+        #expect(try Day.page(whole.with(inputs: whole.withoutConnections)).notice == nil)
+    }
+
+    /// More places than a ledger lists, which for this Mac's ports is 1,024: the page says how many it leaves out.
+    @Test func `places past those listed are said under the rows`() throws {
+        let whole = try Day.reading()
+        let record = try #require(whole.inputs.lazy.compactMap { input -> ConnectionActivity? in
+            guard case let .connection(record) = input, record.subject.session == whole.session.subject.session
+            else { return nil }
+            return record
+        }.first)
+        let ports = try (1 ... 1030).map { port -> BurstGrouper.Input in
+            try .connection(record.going(
+                to: Destination(
+                    naming: .thisMac(name: nil, port: .known(port)), claim: nil, category: nil, ownerKnown: false
+                ),
+                as: ConnectionID()
+            ))
+        }
+        let page = try Day.page(whole.with(inputs: ports + whole.withoutConnections))
+        #expect(page.ledger?.rows.count == 1024)
+        #expect(page.ledger?.notes.map(\.spoken) == ["And 6 more places, not listed here."])
+        #expect(page.ledger?.caption == "At least 1,024 services, grouped by what they are")
     }
 
     /// The sample day lists no command of Cursor's. With no system extension Sight can have missed one, so an empty
