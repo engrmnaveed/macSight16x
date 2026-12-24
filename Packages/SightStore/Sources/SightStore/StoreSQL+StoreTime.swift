@@ -11,8 +11,13 @@ extension StoreSQL {
     static let lastRun = "SELECT max(id) FROM flow_run"
 
     /// Whether a run from before this start, so up to `:before`, keeps what moves where it is. What moves is found by
-    /// its time, so a run that lies only partly in that stretch would be torn. And one that lies in it whole may not
+    /// its time, so a run that lies only partly in that stretch would be torn. So would one that this start stands in
+    /// the middle of (`:began`), since what gives way ends where the start began. And one that lies in it whole may not
     /// move once its time is known, since it or a run after it settled, or once a roll-up counted a connection of it.
+    ///
+    /// And whether the last run of a provider is still not ended: this start's pipeline has not opened its own yet, so
+    /// nobody has said what a crash left there. What it stored after it was read would be taken for this start's. A run
+    /// that has no end and that another came after tells of nothing here.
     ///
     /// A connection that was left open is changed again after it was counted, so its revision does not tell. The minute
     /// it was first seen in does: it then counts its actor. Another connection of that actor's may have been what was
@@ -24,10 +29,14 @@ extension StoreSQL {
     SELECT EXISTS (SELECT 1 FROM flow_run WHERE id <= :before
       AND started <= :through AND ifnull(ended, read_through) > :from
       AND (started < :from OR ifnull(ended, read_through) > :through
+        OR (started < :began AND ifnull(ended, read_through) > :began)
         OR id <= (SELECT ifnull(max(id), 0) FROM flow_run WHERE offset_settled = 1)
         OR EXISTS (SELECT 1 FROM flow JOIN flow_minute ON flow_minute.source = flow_run.source
             AND flow_minute.actor = flow.actor AND minute = CAST(flow.first_seen / 60 AS INTEGER) * 60
           WHERE flow.run = flow_run.id AND flow.first_seen BETWEEN flow_run.started AND :through)))
+      OR EXISTS (SELECT 1 FROM flow_run AS last_run WHERE id <= :before AND ended IS NULL
+        AND NOT EXISTS (SELECT 1 FROM flow_run AS later WHERE later.source = last_run.source
+          AND later.id > last_run.id AND later.id <= :before))
     """
 
     /// Whether a run stands where what moves would land, or up to a time after it, but for the runs that move

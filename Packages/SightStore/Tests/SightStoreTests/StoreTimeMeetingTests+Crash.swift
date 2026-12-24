@@ -11,11 +11,11 @@ extension StoreTimeMeetingTests {
     private static let day = 86400.0
 
     /// The times that the run of `cutOff()` stored, all but the first two later than the run was read.
-    private static let left: [String: [[Double?]]] = [
+    static let left: [String: [[Double?]]] = [
         "connections": [[0], [600], [893]], "found gone": [[898]], "sessions": [[893]], "exits": [[898]],
     ]
 
-    private static func left(_ time: TimedStore) async throws -> [String: [[Double?]]] {
+    static func left(_ time: TimedStore) async throws -> [String: [[Double?]]] {
         try await [
             "connections": time.times("first_seen", of: "flow", where: "run = 1"),
             "found gone": time.times("end_time", of: "flow", where: "run = 1 AND end_in_gap = 0"),
@@ -27,7 +27,7 @@ extension StoreTimeMeetingTests {
     /// A run of a quarter of an hour and a second, with the right clock: its time is settled, and the jobs have counted
     /// it. Nobody can say whose the connection is that it sees at 890, so that one is held. At 893 it sees another and
     /// hears of an agent's session, and at 898 it finds a third gone with its program. Then it is cut off.
-    private func cutOff() async throws -> TimedStore {
+    func cutOff() async throws -> TimedStore {
         let first = try await TimedStore.make()
         let (app, brief) = (PipelineProgram.app(10), PipelineProgram.app(12, "Brief"))
         var slow = PipelineProgram.app(11, "Slow")
