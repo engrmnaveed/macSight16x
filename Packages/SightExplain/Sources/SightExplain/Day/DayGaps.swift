@@ -65,12 +65,12 @@ private extension FlowDayFrame {
     ///
     /// The store has one word, "not running", for two things: the time between two runs of a source, and a look that
     /// came late inside one, as after a night's sleep. Sight was running through the second. So it is said only of a
-    /// gap that no run of the source goes through; and while a run of the day cannot be read, of none.
+    /// gap that no run goes through, of whatever source: Sight was running if one does. While a run of the day cannot
+    /// be read it is said of none.
     func knownReason(of gap: FlowGapRecord) -> Observed<GapReason> {
         guard gap.reason == .known(.notRunning) else { return gap.reason }
         let isInsideRun = runs.contains { record in
-            record.run.source == gap.source && record.run.started <= gap.from
-                && record.progress.ended.map { $0 >= gap.to } ?? true
+            record.run.started <= gap.from && record.progress.ended.map { $0 >= gap.to } ?? true
         }
         return isInsideRun || unreadable > 0 ? .unknown(.notReported) : gap.reason
     }
