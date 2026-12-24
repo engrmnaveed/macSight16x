@@ -17,8 +17,9 @@ public extension Destination {
         /// A host the knowledge base does not recognize, named by something tied to the address. It reads as the host.
         case host(BoundName)
 
-        /// An address with no name tied to it. `nameUnknown` says why: `notCovered` where names are not covered at all
-        /// ("an address Sight can't name yet"), `notReported` where the name is hidden or the connection named none.
+        /// An address with no name tied to it. `nameUnknown` says why: `notCovered` where names are not covered at all,
+        /// so that a sentence has the address alone; `notReported` where the name is hidden or the connection named
+        /// none ("an address Sight doesn't recognize").
         case address(InternetAddress, nameUnknown: UnknownReason)
 
         /// An address of this Mac, read from the address alone and never from a name: a connection to loopback reads

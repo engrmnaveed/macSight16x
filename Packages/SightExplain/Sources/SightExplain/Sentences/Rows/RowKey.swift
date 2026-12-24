@@ -38,8 +38,7 @@ enum RowKey: WordsKey {
 
     /// "Not recognized": a destination the knowledge base has no entry for (§5; B4).
     case notRecognized
-    /// "Not named yet": an address where names are not covered at all. Proposal, after the sentences' "an address Sight
-    /// can't name yet".
+    /// "Not named yet": an address where names are not covered at all. Proposal.
     case notNamedYet
     /// "A service with no readable name", where a service's name has nothing readable left. Proposal, after the
     /// sentences' "a service with no readable name".

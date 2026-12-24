@@ -41,9 +41,9 @@ struct GlanceSampledTests {
         return try #require(runs.rows.first)
     }
 
-    @Test func `an agent is talking to an address Sight can't name yet`() throws {
+    @Test func `an agent is talking to an address, which stands alone`() throws {
         let agent = try Sessions.claudeCode()
-        let words = "Talking to an address Sight can't name yet (198.51.100.10)"
+        let words = "Talking to 198.51.100.10"
         #expect(try Self.row([Self.looked(agent, 10)], in: .glance).line?.text == words)
         #expect(try Self.row([Self.looked(agent, 10)], in: .window).line?.text == words + ".")
     }

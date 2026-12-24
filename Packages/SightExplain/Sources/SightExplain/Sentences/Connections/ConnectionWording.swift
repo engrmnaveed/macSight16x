@@ -98,8 +98,8 @@ struct ConnectionWording {
     }
 
     /// Where the connections went, at 1× and 16×. Another account's address stands as it is ("192.0.2.17"): Sight looks
-    /// for no name there, so it says neither that it doesn't recognize the address, which marks a destination worth a
-    /// look, nor that it can't name it yet.
+    /// for no name there, so it does not say that it doesn't recognize the address, which marks a destination worth a
+    /// look.
     var destination: String {
         if isAnotherAccounts, case let .address(address, _) = burst.destination.naming {
             return address.sentenceText

@@ -92,7 +92,7 @@ struct ConnectionNameTests {
             ),
             Naming(
                 destination: Places.address(.ipv4(198, 51, 100, 10), .notCovered),
-                glance: "an address Sight can't name yet (198.51.100.10)",
+                glance: "198.51.100.10",
                 row: "an address"
             ),
             Naming(

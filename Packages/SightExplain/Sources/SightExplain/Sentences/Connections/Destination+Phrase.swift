@@ -15,8 +15,9 @@ extension Destination {
     /// - An address of a local network with no name reads as what the address alone says, whether names are covered or
     ///   not: "an address on a local network (169.254.7.12)" for a link-local one, "an address on a private network
     ///   (192.168.1.20)" for a private one (proposals; destinations.md §4).
-    /// - Any other address with no name reads "an address Sight doesn't recognize (203.0.113.42)", or, where names are
-    ///   not covered at all, "an address Sight can't name yet (198.51.100.10)" (a proposal).
+    /// - Any other address with no name reads "an address Sight doesn't recognize (203.0.113.42)". Where names are not
+    ///   covered at all it reads as itself, "198.51.100.10" (the lead's ruling N3 on M2-14): there every address is
+    ///   without one, so to say so of each tells nothing about it, and nothing says that a name is still to come.
     /// - An address of this Mac reads "Postgres on this Mac", or "a program on this Mac" (a proposal); its port starts
     ///   at 4× and is the row's to show.
     /// - One that is not kept reads "an address", and only where the words cannot stand without a destination
@@ -39,7 +40,7 @@ extension Destination {
         case let .address(address, .notReported):
             ConnectionPhrase.addressNotRecognized.text(address.sentenceText)
         case let .address(address, .notCovered):
-            ConnectionPhrase.addressNotNamedYet.text(address.sentenceText)
+            address.sentenceText
         case let .thisMac(name, _):
             Self.thisMacPhrase(name)
         case .notKept:
