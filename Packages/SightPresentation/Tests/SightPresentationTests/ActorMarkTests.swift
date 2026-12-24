@@ -22,7 +22,7 @@ struct ActorMarkTests {
         let mark: ActivityLine.Actor
 
         var testDescription: String {
-            "\(name), \(kind)"
+            "\(name), \(kind), \(strength)"
         }
 
         /// An agent and a bot are in a session, and macOS has no name of its own.
@@ -42,6 +42,8 @@ struct ActorMarkTests {
         Case(name: "A program left over from helper's session", kind: .bot, isRunning: .known(false), mark: .other),
         Case(name: "A program from helper's session", kind: .agent, isRunning: .unknown(.notCovered), mark: .other),
         Case(name: "macOS", kind: .system, mark: .system),
+        // The strength the resolver gives it on a day of 1.0, where no process is seen to answer for itself.
+        Case(name: "Software that looks like part of macOS", kind: .system, strength: .incomplete, mark: .other),
         Case(name: "Software that looks like part of macOS", kind: .system, strength: .remembered, mark: .other),
     ]
 
