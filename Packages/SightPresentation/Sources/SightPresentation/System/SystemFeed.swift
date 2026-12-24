@@ -18,7 +18,7 @@ import SightVitals
 /// (`take(_:)`). Moving to the other page starts again for that page, as coming into sight does: the page left builds
 /// nothing more and its model is let go, so coming back to it shows the empty content area until its first new model.
 /// Hidden, it withdraws its claim, stops listening and builds nothing, and keeps the model of the page last seen to
-/// show again, unless the hour is erased meanwhile (`hourErased()`); closed (`close()`), it lets go of everything.
+/// show again, unless the hour was erased since it was made (`hourErased()`); closed (`close()`), it lets go of all.
 ///
 /// **What it reads when.** The sampler's hour of each of the page's chart lines once when shown and whenever the
 /// charts are due, and what is new at each wakeup in between. The charts (`SystemChart`) are due, and the store asked
@@ -57,6 +57,8 @@ public final class SystemFeed {
     @ObservationIgnored private var session = 0
     /// Counts what ends the round under way: the page hidden or left, and the hour erased. Such a round is dropped.
     @ObservationIgnored var epoch = 0
+    /// Whether the hour was erased since the model shown was made: such a model is not kept to show again.
+    @ObservationIgnored var isFromBeforeErase = false
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
 
     @ObservationIgnored private var sourceList: Set<MetricSourceID> = []
@@ -188,6 +190,9 @@ public final class SystemFeed {
         }
         tasks = []
         charts.reset()
+        if isFromBeforeErase {
+            letGoOfAll()
+        }
         pending = []
         isBeginning = false
         resumeIfIdle()
@@ -266,6 +271,7 @@ public final class SystemFeed {
         tails = SystemTails()
         snapshot = nil
         lists = nil
+        isFromBeforeErase = false
     }
 
     /// Asks for a round; refused while the page begins, before the source list is known, as begin asks for the first.
@@ -363,6 +369,7 @@ extension SystemFeed {
             let next = await readings.overview(lines: lines)
             guard shows(epoch: begun, range: readings.range) else { return }
             overviewsBuilt += 1
+            isFromBeforeErase = false
             guard next != overview else { return }
             overview = next
             overviewsPublished += 1
@@ -370,6 +377,7 @@ extension SystemFeed {
             let next = await readings.cpuDetail(lines: lines)
             guard shows(epoch: begun, range: readings.range) else { return }
             detailsBuilt += 1
+            isFromBeforeErase = false
             guard next != cpuDetail else { return }
             cpuDetail = next
             detailsPublished += 1

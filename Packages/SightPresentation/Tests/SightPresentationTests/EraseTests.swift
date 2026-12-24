@@ -192,6 +192,40 @@ struct EraseTests {
         #expect(await wiring.stop(within: VitalsWiringLiveTests.untilEnded))
     }
 
+    // MARK: - System in sight
+
+    /// The person presses the button with the main window beside Settings, and puts that window away at once. What the
+    /// page showed was to stay until its next model, and none comes to a page out of sight.
+    @Test(arguments: [SystemRoute.overview, .cpu], [SystemRange.hour, .day, .month])
+    func `a page of System in sight at the erase and hidden right after it shows nothing from before again`(
+        page: SystemRoute,
+        range: SystemRange
+    ) async {
+        let world = await Self.world()
+        let (wiring, store) = (world.wiring, world.store)
+        let feed = wiring.makeSystemFeed(board: world.board, range: range)
+        feed.setPage(page)
+        await feed.settle()
+        #expect(!Self.times(feed).isEmpty)
+
+        let asked = wiring.now()
+        await store.hold()
+        await wiring.erase { await store.erase() }
+        feed.setPage(nil)
+        #expect(Self.times(feed).allSatisfy { $0 >= asked })
+        await store.release()
+        await feed.settle()
+        #expect(Self.times(feed).allSatisfy { $0 >= asked })
+
+        feed.setPage(page)
+        #expect(Self.times(feed).allSatisfy { $0 >= asked }, "what it draws at once")
+        await feed.settle()
+        #expect(Self.hasModel(feed))
+        #expect(Self.times(feed).allSatisfy { $0 >= asked })
+        feed.close()
+        #expect(await wiring.stop(within: VitalsWiringLiveTests.untilEnded))
+    }
+
     // MARK: - The meter
 
     /// A meter that fell far behind the sampler loses its messages, the erase among them. This one takes none, since it
