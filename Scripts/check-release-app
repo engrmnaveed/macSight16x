@@ -196,9 +196,6 @@ class Source:
 
     def setting(self, name):
         found = re.findall(r"^[ \t]+" + re.escape(name) + r":(.*)$", self.spec, re.MULTILINE)
-        if not found and name.endswith("_"):
-            # What is left of FEED_$(SWITCH) when the switch is empty. Xcode finds no such setting, and puts nothing.
-            return ""
         if len(found) != 1:
             raise CouldNotCheck("project.yml does not set {} exactly once".format(name))
         value = plain(found[0])

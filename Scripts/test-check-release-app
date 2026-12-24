@@ -58,9 +58,11 @@ settings:
     CURRENT_PROJECT_VERSION: "7"  # raised by hand
     SIGHT_BUILD_COMMIT: ""
     SIGHT_BUILD_MODIFIED: ""
-    # As the settings of the app's updates are: a switch that is empty here, and values that only the switch opens.
+    # As the settings of the app's updates are: a switch that is empty here, and a value for it when it is empty and when
+    # it is on.
     MADE_UP_SWITCH: ""
     MADE_UP_ADDRESS: $(MADE_UP_ADDRESS_$(MADE_UP_SWITCH))
+    MADE_UP_ADDRESS_: ""
     MADE_UP_ADDRESS_YES: https://updates.example.com/1/list.xml
 
 targets:
@@ -674,6 +676,12 @@ def other_cases():
             "App/Info.plist": INFO.replace("$(MADE_UP_ADDRESS)", "$(MADE_UP_ADRESS)")}),
         Case("a switch with a value that opens nothing", 2, "does not set MADE_UP_ADDRESS_NO exactly once",
              passed=("MADE_UP_SWITCH=NO",)),
+        Case("a source that does not say what an empty switch gives", 2, "does not set MADE_UP_ADDRESS_ exactly once",
+             passed=(), source={"project.yml": SPEC.replace('    MADE_UP_ADDRESS_: ""\n', "")}),
+        Case("a slip in a name that ends in an underscore", 2, "does not set MADE_UP_ADRESS_ exactly once", source={
+            "App/Info.plist": INFO.replace("$(MADE_UP_ADDRESS)", "$(MADE_UP_ADRESS_)")}),
+        Case("a setting that the source does not have, which ends in an underscore", 2, "does not set MADE_UP_ exactly once",
+             passed=(SWITCH, "MADE_UP_=YES")),
         Case("another commit by a setting", ["info"], "SightBuildCommit is not", passed=(SWITCH, "SIGHT_BUILD_COMMIT=7654321"),
              app={"Contents/Info.plist": info(SightBuildCommit="7654321")}),
         Case("a setting that names itself", 2, "without an end", source={
@@ -735,8 +743,11 @@ def broken():
         ("a setting that is not there let through", ("                source.setting(name)\n", "                pass\n"),
          "a setting that the source does not have"),
         ("a setting given twice let through", (" or len(dict(settings)) != len(settings)", ""), "a setting given twice"),
-        ("any name without a setting taken for an empty one", ('if not found and name.endswith("_"):', "if not found:"),
-         "a slip in the name of a setting"),
+        ("a name without a setting taken for an empty one", (
+            '        if len(found) != 1:\n            raise CouldNotCheck("project.yml does not set {}',
+            '        if not found and name.endswith("_"):\n            return ""\n'
+            '        if len(found) != 1:\n            raise CouldNotCheck("project.yml does not set {}'),
+         "a slip in a name that ends in an underscore"),
         ("a setting within a setting's name not read", ("range(20)", "range(2)"), "an app as it should be"),
         ("the icon taken as it is", ("info.update({key: self.resolved(plain(icon)) for key in ICON_KEYS})", "pass"),
          "an app as it should be"),
