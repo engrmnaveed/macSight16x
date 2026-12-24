@@ -51,12 +51,6 @@ public actor FlowStore: FlowSink, FlowDayReads {
     var compactionTimer: Task<Void, Never>?
     var compactionTimerWait = FlowStore.compactionInterval
 
-    /// The compaction last begun.
-    var compactionUnderWay: Task<FlowCompaction, Never>?
-
-    /// What a compaction is still run for: both reasons, until Sight is about to quit.
-    var reasonsToCompact: Set<CompactionReason> = [.cleared, .aged]
-
     /// Makes a store over an open database, which names the services of the hours it keeps by a classifier.
     public init(database: SightDatabase, classifier: DestinationClassifier) {
         self.init(database: database, classifier: classifier, clock: ContinuousClock())

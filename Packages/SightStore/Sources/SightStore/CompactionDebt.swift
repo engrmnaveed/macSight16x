@@ -29,9 +29,17 @@ struct CompactionDebt {
     /// How often one had been asked for when the last rebuild began that was finished.
     private var rebuilt: Int?
 
+    /// How often one had been asked for when the last rebuild began whose log was emptied too.
+    private var cleaned: Int?
+
     /// Whether the file was rebuilt since anything asked last, so that only its log is still to be emptied.
     var isRebuilt: Bool {
         rebuilt == asked
+    }
+
+    /// Whether the files keep nothing any more of what one was asked for, by what `asked` was after that.
+    func isPaid(for number: Int) -> Bool {
+        cleaned.map { $0 >= number } ?? false
     }
 
     init(_ reason: CompactionReason? = nil) {
@@ -49,6 +57,11 @@ struct CompactionDebt {
     /// The file was rebuilt, for everything that had asked by then: nothing is written while it is.
     mutating func wasRebuilt() {
         rebuilt = asked
+    }
+
+    /// The log was emptied, so the files are as the last rebuild left them. More may have asked in between.
+    mutating func logWasEmptied() {
+        cleaned = rebuilt
     }
 
     /// The file was rebuilt and its log emptied, and nothing asked in between.

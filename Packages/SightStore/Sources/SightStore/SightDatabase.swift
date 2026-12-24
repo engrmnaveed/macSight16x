@@ -28,6 +28,9 @@ public final class SightDatabase: Sendable {
     /// write transaction, or while the writer is held.
     let debt: Mutex<CompactionDebt>
 
+    /// The compactions under way, and what a quit leaves of them.
+    let compactions = Mutex(CompactionsUnderWay())
+
     /// Store time, which everything that is stored goes by, whichever store writes it.
     let time = StoreTimeKeeper()
 

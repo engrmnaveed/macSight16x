@@ -61,6 +61,7 @@ extension SightDatabase {
             guard isOwed else { return .notOwed }
             return try await pool.alone { [self] connection in
                 guard try Self.truncateWAL(connection) else { return .failed(.busy) }
+                debt.withLock { $0.logWasEmptied() }
                 guard debt.withLock(\.isRebuilt) else { return .owed }
                 try connection.execute(sql: StoreSQL.compactionDone)
                 debt.withLock { $0.paid() }

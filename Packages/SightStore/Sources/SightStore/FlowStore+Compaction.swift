@@ -32,24 +32,19 @@ extension FlowStore {
     }
 
     /// Sight is about to quit. From then on a compaction is run only for what was cleared, and only if `rebuilding`.
-    /// Any other that is under way is given up and stays owed, so that the last writes need not wait for it.
+    /// Any other that is under way is given up and stays owed, also one that the erase of the vitals began.
     public func prepareToQuit(rebuilding: Bool) {
-        reasonsToCompact = rebuilding ? [.cleared] : []
-        guard compactionToRun == nil else { return }
+        database.prepareToQuit(rebuilding: rebuilding)
+        guard database.compactionToRun == nil else { return }
         compactionTimer?.cancel()
         compactionTimer = nil
-        compactionUnderWay?.cancel()
     }
 
     /// Rebuilds the files if it is still owed when the writer is free, and tries again later if they could not be. It
-    /// does nothing where a quit has left it to the next start.
-    ///
-    /// It runs to its end though the caller is cancelled: the tables are clear, and only this clears the files.
+    /// does nothing where a quit has left it to the next start, and does not end when its caller is cancelled.
     func compact() async -> FlowCompaction {
-        guard compactionToRun != nil else { return compaction }
-        let work = Task { [database, rebuild, room] in await database.compact(by: rebuild, room: room) }
-        compactionUnderWay = work
-        let outcome = await work.value
+        guard database.compactionToRun != nil else { return compaction }
+        let outcome = await database.compactUnlessQuitting(by: rebuild, room: room)
         if case let .failed(failure) = outcome {
             compactionWait.failed(failure, owedFor: database.debt.withLock(\.reason))
         } else {
@@ -71,7 +66,7 @@ extension FlowStore {
 
     /// Starts waiting for the time an owed compaction is due, unless it is being waited for and is due no later.
     func startTimerIfOwed() {
-        guard !database.isClosed, let reason = compactionToRun else { return }
+        guard !database.isClosed, let reason = database.compactionToRun else { return }
         let wait = compactionWait.next(for: reason)
         // Something was cleared while one owed for age waits for a day.
         guard compactionTimer == nil || wait < compactionTimerWait else { return }
@@ -86,12 +81,7 @@ extension FlowStore {
     private func compactWhenDue() async {
         guard !Task.isCancelled else { return }
         compactionTimer = nil
-        guard compactionToRun != nil else { return }
+        guard database.compactionToRun != nil else { return }
         _ = await compact()
-    }
-
-    /// Why one is owed that is not left to the next time Sight runs, or `nil`.
-    private var compactionToRun: CompactionReason? {
-        database.debt.withLock(\.reason).flatMap { reasonsToCompact.contains($0) ? $0 : nil }
     }
 }
