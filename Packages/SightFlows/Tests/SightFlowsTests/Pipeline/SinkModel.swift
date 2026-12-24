@@ -8,12 +8,13 @@ import SightNet
 
 /// The store as a plain model: it holds what it is given in dictionaries and refuses what the store's rules refuse
 /// (store.md §15.4 and §15.7), a whole batch at a time. The real store is held to the same steps in its own package's
-/// tests.
+/// tests. One rule the store does not have yet, and is to get before anything live writes to it: no far end in a
+/// session that is not known to be no browser's.
 struct SinkModel {
     /// Why a batch was refused, for the tests' messages.
     enum Refusal: Error, Hashable {
         case openTwice, unknownRun, outsideCoverage, noOpenRow, farEndWouldChange, notProvisional, otherProcess
-        case browserFarEnd, bytesReason, endInsideGap, demo
+        case browserFarEnd, sessionFarEnd, bytesReason, endInsideGap, demo
     }
 
     /// One stored connection.
@@ -44,6 +45,8 @@ struct SinkModel {
     private(set) var progress: [FlowRunID: FlowRunProgress] = [:]
     private(set) var rows: [ConnectionID: Row] = [:]
     private(set) var sessions: [SessionRoot: FlowSession] = [:]
+    /// The program each session was recognized by, as far as the sessions and the connections it was given told of it.
+    private var programs: [SessionRoot: FlowRootProgram] = [:]
     private(set) var exits: [ProcessKey: FlowProcessExit] = [:]
     private(set) var gaps: [GapKey: Date] = [:]
     private(set) var coverage: [Minute: CoverageReading] = [:]
@@ -162,6 +165,7 @@ struct SinkModel {
     private mutating func write(_ batch: FlowBatch) throws(Refusal) {
         for session in batch.sessions {
             sessions[session.root] = session
+            learn(session.rootProgram)
         }
         for change in batch.changes {
             try apply(change)
@@ -216,15 +220,27 @@ struct SinkModel {
         guard facts.end?.isInsideGap != true else { throw .endInsideGap }
     }
 
-    private func isBrowser(_ attribution: FlowAttribution) -> Bool {
-        browsers?.holds(attribution.actor.key) ?? true
+    /// Notes what is told of the program a session was recognized by. What is known of it stays, whatever knows less.
+    private mutating func learn(_ program: FlowRootProgram) {
+        programs[program.session] = programs[program.session]?.completed(by: program) ?? program
+    }
+
+    /// Refuses a far end that may not be stored: a listed browser's, and one of a session unless that is known to be
+    /// no browser's. A session goes by what is stored of its program, which may be more than the connection says.
+    private func checkFarEnd(by attribution: FlowAttribution) throws(Refusal) {
+        guard let browsers, !browsers.holds(attribution.actor.key) else { throw .browserFarEnd }
+        guard let session = attribution.session else { return }
+        guard let program = programs[session], browsers.standing(of: program).keepsFarEnds else { throw .sessionFarEnd }
     }
 
     private mutating func open(_ opening: FlowOpening) throws(Refusal) {
         let facts = opening.facts
         guard rows[facts.connection] == nil else { throw .openTwice }
         try check(facts, opening.run)
-        guard facts.isFarEndNotKept || !isBrowser(opening.attribution) else { throw .browserFarEnd }
+        opening.attribution.rootProgram.map { learn($0) }
+        if !facts.isFarEndNotKept {
+            try checkFarEnd(by: opening.attribution)
+        }
         rows[facts.connection] = Row(run: opening.run, facts: facts, attribution: opening.attribution, end: nil)
     }
 
@@ -253,7 +269,10 @@ struct SinkModel {
         guard row.isOpen || (isProvisional && !revision.keepsFarEnd) else { throw .noOpenRow }
         guard isProvisional else { throw .notProvisional }
         guard row.attribution.process?.key == revision.attribution.process?.key else { throw .otherProcess }
-        guard !revision.keepsFarEnd || !isBrowser(revision.attribution) else { throw .browserFarEnd }
+        revision.attribution.rootProgram.map { learn($0) }
+        if revision.keepsFarEnd {
+            try checkFarEnd(by: revision.attribution)
+        }
         rows[revision.connection]?.attribution = revision.attribution
         if !revision.keepsFarEnd {
             rows[revision.connection]?.facts = row.facts.farEndNotKept()
