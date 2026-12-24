@@ -877,7 +877,8 @@ enum OutsideDependencyCheck {
 
 /// Built code: a package holds the archives `ImportRules.binaryArchives` lists for it, all of them and no other, each
 /// at the address and with the SHA-256 listed. SwiftPM refuses an archive whose bytes have another digest, so a file
-/// that is changed at that address stops the build, and a change of the digest shows in two reviewed files.
+/// that is changed at that address stops the build, and a digest that is changed in the manifest alone, or here alone,
+/// stops this check. One that is changed in both is for the maintainer to see (docs/engineering/updates.md §2.1).
 /// First the rule runs on made-up manifests, each with one deliberate mistake, and fails unless it refuses each of them
 /// and lets the right one through. What it does not see: what the archive holds, which the package's own tests list.
 enum BinaryArchiveCheck {
