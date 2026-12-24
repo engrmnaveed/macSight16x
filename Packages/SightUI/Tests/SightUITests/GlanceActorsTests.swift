@@ -59,6 +59,23 @@ struct GlanceActorsTests {
         #expect(GlanceActorList(rows: Self.rows([1]), online: macOS, open: .online).open == nil)
     }
 
+    /// The pictures are shown to a person as what a day looks like, so none has what the words cannot give: a line for
+    /// the rest stands only under the three places that show (`TopPlaces.most`), and a line that opens lists every
+    /// program that it counts.
+    @Test func `the samples are states that a day can have`() {
+        for places in [Self.places, Self.samples.shortPlaces, Self.samples.openClawPlaces, Self.samples.sampledPlaces] {
+            #expect(places.more != nil && places.rows.count == 3)
+        }
+        for actors in [Self.samples.withApps, Self.samples.veryLittle, Self.samples.veryMuch, Self.samples.sampled] {
+            guard case let .listed(list) = actors, let online = list.online else {
+                Issue.record("a sample with no line for what else is online")
+                continue
+            }
+            let apps = online.line.split(separator: " ").compactMap { Int($0) }.first ?? 0
+            #expect(online.programs.count == apps, "\(online.line)")
+        }
+    }
+
     // MARK: No region
 
     @Test @MainActor func `with nothing to show there is no region`() {

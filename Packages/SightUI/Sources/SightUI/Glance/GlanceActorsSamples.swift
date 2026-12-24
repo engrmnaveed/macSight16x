@@ -214,24 +214,25 @@ import Foundation
             notice: "Sight has read connections only through 08:00, so any made since then may not be counted."
         ))
 
-        /// A day on which connections are only sampled: addresses with no name, and no amounts.
+        /// A day on which connections are only sampled: addresses with no name, and no amounts. `GlanceSampledTests`
+        /// holds that the words come out so. It has no bot: none is recognized in live mode yet.
         static let sampled = GlanceActors.listed(GlanceActorList(
             rows: [
                 row(
                     1, .agent, "Claude Code", project: "acme-api",
                     line: words("Talking to an address Sight can't name yet (", "198.51.100.10", ")")
                 ),
-                openClaw,
+                row(3, .agent, "Codex", project: "infra-scripts", line: plain("Running for 1 h 57 min")),
             ],
             online: GlanceOnline(
                 line: "At least 3 apps and macOS are also online.",
-                programs: [GlanceOnline.Program(name: name("Safari"))]
+                programs: ["Safari", "Slack", "Mail"].map { GlanceOnline.Program(name: name($0)) }
             ),
             open: .row(claudeCode.id, sampledPlaces)
         ))
 
         static let sampledPlaces = GlancePlaces(
-            rows: ["198.51.100.10", "2001:db8:85a3:12f4:9c1e:8a2e:370:7334"].map { address in
+            rows: ["198.51.100.10", "2001:db8:85a3:12f4:9c1e:8a2e:370:7334", "198.51.100.12"].map { address in
                 GlancePlaceRow(
                     title: cell(address, style: .data),
                     titleContent: .address,
