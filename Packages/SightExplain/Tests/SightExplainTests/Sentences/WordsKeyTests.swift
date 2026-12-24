@@ -71,6 +71,7 @@ struct WordsKeyTests {
             HoldAnswerKey.allCases.map { Key(key: $0) },
             HoldLimitKey.allCases.map { Key(key: $0) },
             HoldNoticeKey.allCases.map { Key(key: $0) },
+            BrowserListKey.allCases.map { Key(key: $0) },
         ].flatMap(\.self)
 
         func resource(_ arguments: [String]) -> LocalizedStringResource {

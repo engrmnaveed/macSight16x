@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightCore
+@testable import SightExplain
+import Testing
+
+/// "How long Sight keeps things" (M6-16): four rows, each true of every kind of record in it.
+struct KeepingRowTests {
+    static let rows = KeepingRow.rows(formatter: Formats.formatter)
+
+    @Test func `the rows, word for word`() {
+        #expect(Self.rows.map(\.title) == ["30 days", "31 days", "1 year", "Never stored"])
+        #expect(Self.rows.map(\.text) == [
+            "Each connection: which program, what it was connected to, and when. The folders agents worked in. When a "
+                + "program was first and last connected to a place, counted from the last time.",
+            "How many connections each program had, minute by minute, and what it was connected to.",
+            "How many connections each program had, hour by hour, with the service's name where Sight knows it and "
+                + "never an address. Agents' sessions. This Mac's vitals, by the hour after 31 days. When Sight was "
+                + "looking.",
+            "What browsers are connected to. Sight holds it in memory for 10 min after a connection ends.",
+        ])
+        #expect(Self.rows.map(\.id) == KeepingRow.Span.allCases)
+    }
+
+    /// Each row has one time: were one kind in it to get another, its row would say what is not so.
+    @Test(arguments: KeepingRow.Span.allCases)
+    func `every kind in a row is kept for the time the row says`(id: KeepingRow.Span) throws {
+        let kinds = KeptRecord.allCases.filter { $0.told == .row(id) }
+        let title = try #require(Self.rows.first { $0.id == id }).title
+        guard id != .neverStored else {
+            #expect(kinds.isEmpty)
+            return
+        }
+        #expect(!kinds.isEmpty)
+        for kind in kinds {
+            #expect(Formats.formatter.retention(kind.time) == title, "\(kind)")
+        }
+    }
+
+    @Test func `a time said in a row's sentence is the kind's own`() throws {
+        for kind in KeptRecord.allCases {
+            guard case let .sentence(id) = kind.told else { continue }
+            let text = try #require(Self.rows.first { $0.id == id }).text
+            #expect(text.contains(" \(Formats.formatter.retention(kind.time))"), "\(kind)")
+        }
+    }
+
+    /// What the page leaves out, so that nothing drops out of it unseen.
+    @Test func `only two kinds are left to the help page`() {
+        #expect(KeptRecord.allCases.filter { $0.told == .helpPage } == [.sessionPrograms, .vitalsMinutes])
+    }
+}
