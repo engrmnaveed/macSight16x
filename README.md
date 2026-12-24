@@ -2,7 +2,7 @@
 
 **Everything your Mac does, in plain sight.**
 
-> **Status: pre-alpha.** The design and the plans are finished, and the first milestones are under way. **There is nothing to download or install yet.** An app can be built from source: it shows a menu bar meter, Glance (the panel that opens from it) and the main window's System overview, with this Mac's vitals or, in demo mode, sample data. Everything else this page describes is planned.
+> **Status: pre-alpha.** The design is finished, and the first version, 1.0, is being built. **There is nothing to download or install yet.** An app can be built from source: it shows a menu bar meter, Glance (the panel that opens from it) and the main window's System overview, with this Mac's vitals. In demo mode it shows them with sample data, and with them the Activity, Agents and Network pages of a made-up day. Everything else this page describes is planned.
 
 ## What it is
 
@@ -24,7 +24,7 @@ Sight will not replace macOS security, grant permissions or decide for you. It i
 
 ## What is planned
 
-Of this section, only the first vitals screens exist yet: the meter, Glance and the main window's shell.
+Of this section, most of the vitals exist, without the temperatures. Parts of Activity exist in demo mode only: the app does not show the connections of your own Mac yet.
 
 | Ring | What it covers |
 |---|---|
@@ -34,21 +34,23 @@ Of this section, only the first vitals screens exist yet: the meter, Glance and 
 
 Two ideas run through all of it. Activity is shown by actor ("Claude Code, working in acme-api"), not by raw process. And lists and details open at three depths: plain sentences at 1×, names and numbers at 4×, connections and packets at 16×.
 
-The work is planned in milestones:
+It is planned to come out version by version ([decision 169](docs/decisions.md)):
 
-| Milestone | Planned outcome |
+| Version | What it is planned to add |
 |---|---|
-| **M0** Foundations (under way) | Project skeleton, continuous integration, design tokens, a demo mode that runs on sample data, and seven short technical spikes |
-| **M1** Vitals (alpha, under way) | Menu bar meter, the Glance popover, metric dropdowns, a System section, alerts. Needs no permissions |
-| **M2** See (beta 1, under way) | Connections attributed to apps, agents and bots, observed only: nothing is blocked in this milestone |
-| **M3** Control (beta 2, started) | Scopes per agent, Watch, Guard and Lockdown modes, a review queue, a hold prompt, pause |
-| **M4** Inspect (started) | Connection inspector, packet capture scoped to one agent session, export in the pcapng format Wireshark opens |
-| **M5** Access and permission watch | Keys (names and locations only, never values), connected tools, programs reachable from the network, startup items. Permission grants and observed use where macOS gives a signal, which depends on an entitlement from Apple, granted on 15 December 2026 |
-| **M6** Release | Hardening, signed updates, clean uninstall, a signed and notarized 1.0 |
+| **1.0** (being built) | Vitals: the menu bar meter, Glance, the System section and history. And who is connected to where, by app and agent, with its history. It only watches, and it needs no system extension and no helper |
+| **1.1** | A network extension that still only watches: connections with their names and sizes, where they can be seen |
+| **1.2** | Control: scopes per agent, Watch, Guard and Lockdown modes, a review queue, a hold prompt, pause |
+| **1.3** | Inspection: packet recording scoped to one agent session, a packet view, export in the pcapng format Wireshark opens |
+| **1.4** | Access and the permission watch: keys (names and locations only, never values), connected tools, programs reachable from the network, startup items. Permission grants and observed use where macOS gives a signal, which depends on an entitlement from Apple, granted on 15 December 2026 |
+
+**What 1.0 will not see.** It will look at connections every few seconds, so what it shows will be a sample, and short connections can be missed. "Where" will be an address: the names that programs asked for, and how much each connection sent and received, come with 1.1. Who operates an address will be shown only if that is built for 1.0, which is open. System services and other accounts will not be included, and 1.0 will not be able to stop anything.
+
+No version has a date, and a part of one may move to a later one. The areas of work behind the versions are in the [roadmap](docs/planning/roadmap.md).
 
 What needs nothing from Apple comes first. The network filter needs a paid Apple developer account, which the project now has. So far only a test filter that can do nothing but watch has run, on a dedicated test Mac; the product's filter is not built yet. The permission watch needs the Endpoint Security entitlement, which Apple grants case by case and granted to this project on 15 December 2026; nothing that uses it has run yet. Both are planned behind a seam, so they can be added without reshaping the app, and the app should be useful without them. Nothing in the repository depends on the account: it builds, tests and runs with no team, and signing with a team is local and optional ([CONTRIBUTING.md](CONTRIBUTING.md#signing)).
 
-The target is macOS 26 or later on Apple silicon, and releases are planned as a signed, notarized direct download, beside building from source; there will be no Mac App Store edition ([decision 46](docs/decisions.md)). Details are in the [requirements](docs/product/PRD.md) and the [roadmap](docs/planning/roadmap.md).
+The target is macOS 26 or later on Apple silicon. The app has not been run on macOS 26 yet: every test so far ran on macOS 27, and a smoke test on macOS 26, in a virtual machine, is planned before 1.0. Releases are planned as a signed, notarized direct download, beside building from source; there will be no Mac App Store edition ([decision 46](docs/decisions.md)). Details are in the [requirements](docs/product/PRD.md) and the [roadmap](docs/planning/roadmap.md).
 
 ## Commitments
 
@@ -60,7 +62,7 @@ The target is macOS 26 or later on Apple silicon, and releases are planned as a 
 
 ## What it will not be able to see
 
-Stated before the product is built, on purpose. Even when every planned milestone is done:
+Stated before the product is built, on purpose. Even when every planned version is out:
 
 - **What was said.** Most traffic is encrypted. Sight is planned to show who talked to whom and how much, not the content.
 - **Some names.** Encrypted DNS, Encrypted Client Hello and connections to bare addresses hide where a connection goes. Sight will say "name hidden".
@@ -78,10 +80,10 @@ The full lists are in [docs/engineering/security-privacy.md](docs/engineering/se
 
 There is no app to download yet. You can:
 
-- **Build it from source** by following [CONTRIBUTING.md](CONTRIBUTING.md), and run it with `--demo` to see the meter, Glance and the main window's System overview on sample data (`--demo --demo-no-battery` for a sample Mac without a battery, `--demo --demo-hold` for the prompt about a held connection). No Apple developer account is needed.
+- **Build it from source** by following [CONTRIBUTING.md](CONTRIBUTING.md), and run it with `--demo` to see the meter, Glance and the main window's System, Activity, Agents and Network pages on sample data (`--demo --demo-no-battery` for a sample Mac without a battery, `--demo --demo-hold` for the prompt about a held connection). No Apple developer account is needed.
 - **Read the plans** and tell us what is wrong or unclear by opening an issue. Start with the [vision](docs/product/VISION.md), then the [requirements](docs/product/PRD.md) and the [roadmap](docs/planning/roadmap.md).
-- **Watch the repository.** Work arrives as pull requests, starting with milestone M0.
-- **Contribute** by following [CONTRIBUTING.md](CONTRIBUTING.md). Every commit carries a Developer Certificate of Origin sign-off (`git commit -s`). Later, the easiest way to help will be adding agents and services to the lists Sight uses to name them. That path opens in milestone M2.
+- **Watch the repository.** Work arrives as pull requests.
+- **Contribute** by following [CONTRIBUTING.md](CONTRIBUTING.md). Every commit carries a Developer Certificate of Origin sign-off (`git commit -s`). Later, the easiest way to help will be adding agents and services to the lists Sight uses to name them. That path is not open yet.
 - **Report a security problem privately**, as [SECURITY.md](SECURITY.md) describes. Please never in a public issue.
 
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). How decisions are made is in [GOVERNANCE.md](GOVERNANCE.md).
@@ -97,7 +99,7 @@ The product will be native: Swift 6, SwiftUI and AppKit. The maintainer sets the
 | [docs/README.md](docs/README.md) | Index of every planning and design document |
 | [Vision](docs/product/VISION.md) | Why the project exists, its role, and how to decide when the plan does not say |
 | [Requirements](docs/product/PRD.md) | What will be built, with requirement IDs and priorities |
-| [Roadmap](docs/planning/roadmap.md) | Milestones, spikes, the steps that need a person, risks |
+| [Roadmap](docs/planning/roadmap.md) | Versions, areas of work, spikes, the steps that need a person, risks |
 | [Architecture](docs/engineering/architecture.md) | Processes, packages, storage, failure handling |
 | [Security and privacy](docs/engineering/security-privacy.md) | Threat model, the data it will hold, engineering rules, limits |
 | [Open-source plan](docs/product/open-source.md) | How the project is run in the open |

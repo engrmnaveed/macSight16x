@@ -147,7 +147,7 @@ How one entry is compared with one destination. A scope's lists, a rule's destin
 
 ## 4. Signals and scoring
 
-Additive and explainable. Each signal contributes points and a sentence. The numbers are starting values, to be tuned against recorded sessions before Beta 2.
+Additive and explainable. Each signal contributes points and a sentence. The numbers are starting values, to be tuned against recorded sessions before version 1.2, the first that can hold or stop a connection (`../decisions.md` #169).
 
 | Signal | Points | Sentence shown |
 |---|---|---|
