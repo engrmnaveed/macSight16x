@@ -170,6 +170,30 @@ struct GlanceActorsAgeTests {
         await gate.letOneThrough()
     }
 
+    /// A day that was shown before goes with the read that was given up. Kept, it would be worded again three minutes
+    /// later, and its rows would take the place of the words.
+    @Test func `the day shown before a read that was given up doesn't come back`() async throws {
+        let (clock, gate, limit) = (Clock(AgentsDay.now), Gate(), Gate())
+        let (feed, _) = try Self.told(clock, limit: limit, gate: gate)
+        feed.show(.connected)
+        await gate.waitForArrivals(1)
+        await gate.letOneThrough()
+        await feed.settle()
+        #expect(try GlanceDay.list(feed.actors).rows.count == 4)
+        clock.set(AgentsDay.now.addingTimeInterval(60))
+        feed.dayHasNewData()
+        await limit.waitForArrivals(2)
+        // The first read's limit is still at its gate, with nothing left to give up.
+        await limit.letOneThrough()
+        await limit.letOneThrough()
+        await feed.settleLimit()
+        let words = GlanceActors.unavailable("Sight couldn't read today's connections.")
+        #expect(feed.actors == words)
+        await Self.build(feed, clock, at: 240)
+        #expect(feed.actors == words && feed.published == 2 && feed.wordingAgain == nil)
+        await gate.letOneThrough()
+    }
+
     /// Back from a dropdown what is a minute old loads and is read again, so there it never comes to this.
     @Test func `back from a dropdown after three minutes the rows load, and are worded once`() async throws {
         let clock = Clock(AgentsDay.now)
