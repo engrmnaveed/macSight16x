@@ -52,6 +52,7 @@ extension SeamWorld {
             let mayChange = isBusy && processes[key]?.isRunning == true && processes[key]?.isReported == true
             if mayChange, random.oneIn(50) {
                 (processes[key]?.exit(at: bench.now)).map { send($0) }
+                workOut(key, .exit)
                 continue
             }
             var found: (event: ProcessEvent, news: SeamProcess.News)?
@@ -77,6 +78,7 @@ extension SeamWorld {
         for key in order where processes[key]?.isRunning == true && processes[key]?.isReported == true {
             if random.oneIn(20) {
                 _ = processes[key]?.exit(at: bench.now)
+                workOut(key, .exit)
             } else if let found = processes[key]?.restated(at: bench.now) {
                 send(found.event)
                 workOut(key, found.news)

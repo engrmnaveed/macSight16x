@@ -17,6 +17,9 @@ extension SessionEngine {
     ///
     /// A process that exited, and whose final record the table let go of since, over its limit, has no answer to work
     /// out; it still stopped holding open what it held.
+    ///
+    /// Last, if a program read late shows that the process runs an agent, the answers that rest on it are worked out
+    /// again later in the moment (`SessionEngine+LateReadings`).
     mutating func resolve(_ key: ProcessKey, _ item: News, touched: inout Set<SessionRoot>) {
         let previous = tracked[key]
         guard let record = table.process(key) else {
@@ -26,16 +29,16 @@ extension SessionEngine {
             }
             return
         }
-        var (answer, mayHaveLostSession) = resolver.resolveNotingLoss(key, in: table, memory: &memory)
-        if let found = answer.session, found.process != key, !goesOn(found), !memory.hasEnded(found),
-           runsAgent(record, of: found)
-        {
-            memory.markEnded(found)
-            (answer, mayHaveLostSession) = resolver.resolveNotingLoss(key, in: table, memory: &memory)
-        }
+        // One found to have been in another session all along leaves that one, not the one its answer named.
+        let movedTo = corrections.movedTo.removeValue(forKey: key)
+        let left = movedTo ?? previous?.answer.session
+        let kept = memory.session(of: key)
+        let (answer, mayHaveLostSession) = item.isCorrection && exitedUnknown(record)
+            ? resolver.resolveNotingLoss(key, in: TableWithoutProgram(table: table, process: key), memory: &memory)
+            : workOut(record)
         let named = answer.session
         if let named, !keeps(named), table.isRunning(named.process) || (named.process == key && item.started) {
-            start(named, from: answer, news: item, left: previous?.answer.session)
+            start(named, from: answer, news: item, left: left)
         }
         // A session never kept, such as one whose root a new registry file recognized only after it exited, ended
         // unseen: `review` never sees it, so it is marked here. One kept is marked here too once it has ended.
@@ -48,27 +51,52 @@ extension SessionEngine {
         place(key, from: previous?.member, in: member, isRunning: record.exit == nil, runsTheAgent: runsTheAgent)
         if let old = previous?.member {
             touched.insert(old)
+            if movedTo != nil, old != member {
+                change(old) { $0.counts.joined -= 1 }
+            }
         }
+        let isRemembered = memory.session(of: key) != nil || named != nil && answer.link.isOnWalk
         tracked[key] = Tracked(
             answer: answer,
             member: member,
             runsTheAgent: runsTheAgent,
             mayHaveLostSession: named == nil && mayHaveLostSession,
-            rootProgram: named.map { rootProgram(of: $0, heldBy: previous) }
+            rootProgram: named.map { rootProgram(of: $0, heldBy: previous) },
+            isRemembered: isRemembered,
+            isKept: isRemembered
         )
         if let held {
             touched.insert(held)
-            let enclosing = answer.enclosing
-            let evidence = item.isActivity ? ActivityEvidence(kind: .process, moment: item.moment) : nil
-            change(held) { session in
-                session.take(enclosing)
-                if let evidence {
-                    session.activity.note(evidence)
-                }
-            }
+            take(answer, item, into: held)
         }
         takeRootRecord(record, answer: answer, touched: &touched)
         noteHolderLeaving(record, item, held: runsTheAgent ? member : nil, heldBefore: previous)
+        noteReading(record, item, wasKept: previous?.isKept ?? false, kept: kept)
+    }
+
+    /// Takes into a kept session what an answer that names it says of its chain, and the activity it came with.
+    private mutating func take(_ answer: Attribution, _ item: News, into session: SessionRoot) {
+        let enclosing = answer.enclosing
+        let evidence = item.isActivity ? ActivityEvidence(kind: .process, moment: item.moment) : nil
+        change(session) { session in
+            session.take(enclosing)
+            if let evidence {
+                session.activity.note(evidence)
+            }
+        }
+    }
+
+    /// Works out the answer for a process, by the resolver.
+    private mutating func workOut(_ record: ObservedProcess) -> (answer: Attribution, mayHaveLostSession: Bool) {
+        let key = record.key
+        var found = resolver.resolveNotingLoss(key, in: table, memory: &memory)
+        if let session = found.answer.session, session.process != key, !goesOn(session), !memory.hasEnded(session),
+           runsAgent(record, of: session)
+        {
+            memory.markEnded(session)
+            found = resolver.resolveNotingLoss(key, in: table, memory: &memory)
+        }
+        return found
     }
 
     /// Whether the engine keeps this session.
@@ -233,6 +261,7 @@ extension SessionEngine {
     /// Forgets a process the table let go of: from the memory and from every map of the engine. Nothing can ask about
     /// it again.
     mutating func forget(_ key: ProcessKey, touched: inout Set<SessionRoot>) {
+        forgetNotes(of: key)
         memory.forget(key)
         droppedPrograms[key] = nil
         if let member = tracked.removeValue(forKey: key)?.member {

@@ -28,6 +28,8 @@ struct SessionStreamHistory {
     static let programs: [EngineProgram] = [
         .agent, .agent, .otherAgent, .pathAgent, .bot, .shell, .shell, .curl, .node, .tmux, .terminal, .unreadable,
     ]
+    /// The programs this stream draws from: those, with six more unreadable ones if many are read late.
+    let programs: [EngineProgram]
     static let folders: [String?] = [
         "/Users/example/dev/acme-api", "/Users/example/dev/storefront", "/Users/example", "/", "/tmp/scratch", nil,
     ]
@@ -71,8 +73,9 @@ struct SessionStreamHistory {
 
     /// The stream of a seed: one with second openings if the seed is even, unless told to have none. The streams that
     /// have none are drawn as they were before second openings were added.
-    init(seed: UInt64, steps: Int = 150, secondOpenings: Bool = true) {
+    init(seed: UInt64, steps: Int = 150, secondOpenings: Bool = true, areReadLate: Bool = false) {
         self.seed = seed
+        programs = Self.programs + Array(repeating: .unreadable, count: areReadLate ? 6 : 0)
         hasSecondOpenings = secondOpenings && seed.isMultiple(of: 2)
         random = SeededGenerator(state: seed)
         quirks = SeededGenerator(state: seed ^ 0x9E37_79B9_7F4A_7C15)
@@ -119,7 +122,7 @@ struct SessionStreamHistory {
         if roll < 34 || running.isEmpty {
             start()
         } else if roll < 52 {
-            exec(running[random.below(running.count)])
+            exec(nextToRun())
         } else if roll < 57 {
             chdir(running[random.below(running.count)])
         } else if roll < 86 {
@@ -196,9 +199,9 @@ struct SessionStreamHistory {
         let pid = freePID()
         let roll = random.below(100)
         var parent: ProcessKey?
-        var program = Self.programs[random.below(Self.programs.count)]
+        var program = programs[random.below(programs.count)]
         if roll < 70, !running.isEmpty {
-            let chosen = running[random.below(running.count)]
+            let chosen = nextToStart()
             parent = chosen
             if let parentProgram = programOf[chosen], random.chance(30) {
                 // Seen between fork and exec: still the parent's program.
@@ -224,7 +227,7 @@ struct SessionStreamHistory {
     }
 
     mutating func exec(_ key: ProcessKey) {
-        var program = Self.programs[random.below(Self.programs.count)]
+        var program = programs[random.below(programs.count)]
         if program == programOf[key] {
             program = program == .shell ? .agent : .shell
         }

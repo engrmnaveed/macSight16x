@@ -85,6 +85,18 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     /// Whether the doubt of some answer kept over a change of registry file waits to be asked about when the moment
     /// under way is resolved.
     var keptAnswersWait = false
+    /// How many moments were resolved.
+    var moments = 0
+    /// What the answers rest on that may still be read, for each process that is still to be read itself or whose
+    /// answer rests on another.
+    var notes: [ProcessKey: Notes] = [:]
+    /// For each process whose reading may change the answers of others, those that rest on it (`Notes.restsOn`).
+    var restingOn: [ProcessKey: Set<ProcessKey>] = [:]
+    /// What a program read in the moment being resolved corrects. Empty between moments.
+    var corrections = Corrections()
+    /// The processes whose answers were worked out again with no news of them, since the engine's owner last asked
+    /// (`takeAnsweredAgain()`). It holds no process the table let go of.
+    var answeredAgain: Set<ProcessKey> = []
 
     /// Makes an engine for a stream from its first event, the start of its opening.
     ///
@@ -133,7 +145,8 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
             ProcessAnswer(
                 attribution: held.answer,
                 mayHaveLostSession: held.mayHaveLostSession,
-                rootProgram: held.rootProgram
+                rootProgram: held.rootProgram,
+                awaitsSignature: awaitsSignature(process, held)
             )
         }
     }
@@ -165,9 +178,9 @@ public struct SessionEngineLimits: Sendable, Hashable {
     /// (`ProviderStream.openRecordLimit`) and the table keeps exited (`exitedLimit`) together.
     ///
     /// Twice, because the engine remembers what is new at a moment before it forgets what is gone, and each can be all
-    /// that the table holds: for a moment, both are in the memory. So with `nil` it lets go of nothing on a stream that
-    /// keeps its contract, and no program can push another out of it. It is worked out from the two limits, so a change
-    /// to either moves it.
+    /// that the table holds: for a moment, both are in the memory. So with `nil` it lets go of no process on a stream
+    /// that keeps its contract, and no program can push another out of it. It is worked out from the two limits, so a
+    /// change to either moves it.
     ///
     /// **A smaller number decides how much Sight can store.** From the first process the memory lets go of, every
     /// answer of no session that is worked out says that it may have lost one (`ProcessAnswer.mayHaveLostSession`), for
@@ -206,6 +219,8 @@ extension SessionEngine {
         /// Only noted to be resolved again, with no event of the moment about it yet: an event that comes after it is
         /// news of its own, as if the note had not been made.
         var isRestated = false
+        /// Noted for no other reason than that a program above it was read late (`workOutAgain`).
+        var isCorrection = false
         /// The moment of the latest event about it.
         var moment: Date
         /// For news a resync gave, or a program that only the final record gives, the process's last sighting before
@@ -213,6 +228,9 @@ extension SessionEngine {
         var sightedBefore: Date?
         /// Running before a resync that left it out: it exited at some time inside the gap before the resync.
         var leftOutOfRun = false
+        /// It runs another program than when it was last resolved, whether that was seen live, only in a resync or only
+        /// in its final record.
+        var ranAnother = false
 
         /// Whether it is activity of the process kind: a start, another program in its place or an exit, seen live. A
         /// fact that was only read is none: the process did nothing then.
@@ -234,6 +252,13 @@ extension SessionEngine {
         /// Whether an answer of no session is in doubt only until the engine has asked whether the change of registry
         /// file that brought the doubt can have shown a session missed (`askKeptAnswers()`).
         var doubtWaits = false
+        /// Whether its own walk by parents found the session. The memory then keeps it for the process, but for a walk
+        /// cut short that met nothing the memory knew. Not when the answer names none, or rests on the process the
+        /// system holds responsible.
+        var isRemembered = true
+        /// Whether it is noted that the memory keeps a session for it: that one, or since then one that another's walk
+        /// found on its way past.
+        var isKept = true
     }
 
     /// The running members of a session, its root left out.

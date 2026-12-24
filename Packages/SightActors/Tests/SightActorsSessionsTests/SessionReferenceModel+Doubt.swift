@@ -159,9 +159,36 @@ extension SessionReferenceModel {
     mutating func resolveBoth(_ key: ProcessKey) -> Resolved {
         let shown = lineage(of: key)
         doubt.latestRead = max(doubt.latestRead, shown.latest)
-        let answer = resolver.resolve(key, in: table, memory: &memory)
-        let plain = resolver.resolve(key, in: table, memory: &doubt.shadow)
+        noteWalk(shown, of: key)
+        let ranUnknown = reported[key]?.isCorrection == true && table.process(key)?.exit != nil
+            && past.programs[key].map { $0.isAgentSince == nil } ?? false
+        let (answer, plain) = ranUnknown
+            ? resolveBoth(key, in: ProgramUnsaid(table: table, process: key)) : resolveBoth(key, in: table)
+        noteStays(answer)
         return Resolved(answer: answer, plain: plain, shown: shown)
+    }
+
+    private mutating func resolveBoth(
+        _ key: ProcessKey, in table: some ProcessTable
+    ) -> (answer: Attribution, plain: Attribution) {
+        let answer = resolver.resolve(key, in: table, memory: &memory)
+        return (answer, resolver.resolve(key, in: table, memory: &doubt.shadow))
+    }
+
+    /// The table for a process that had exited before a file knew its agent. When a program read late moves it, it is
+    /// where it would have been then, so what it ran is left unsaid.
+    private struct ProgramUnsaid: ProcessTable {
+        let table: ProcessTableState
+        let process: ProcessKey
+
+        func process(_ key: ProcessKey) -> ObservedProcess? {
+            var record = table.process(key)
+            if key == process {
+                record?.signing = .unknown(.notReported)
+                record?.executablePath = .unknown(.notReported)
+            }
+            return record
+        }
     }
 
     /// Holds an answer to the rule, against the same answer without any change (`plain`), and gives whether an answer

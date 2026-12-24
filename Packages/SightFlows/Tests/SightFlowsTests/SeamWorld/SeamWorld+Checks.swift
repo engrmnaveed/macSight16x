@@ -92,6 +92,8 @@ extension SeamWorld {
         var lost: [ConnectionID] = []
         /// Those that have one because the engine was not told whose their process is (`SeamProcess.Membership`).
         var untold: [ConnectionID] = []
+        /// Those that have one because only a later list says that their session is a browser's (`wasKeptWhenOver`).
+        var keptWhenOver: [ConnectionID] = []
         /// Those of sessions that are certainly no browser's, and those of them that have no far end.
         var honest = 0
         var honestNotKept: [ConnectionID] = []
@@ -110,8 +112,10 @@ extension SeamWorld {
             }
             if isBrowsers(flow, by: list) {
                 stored.browsers += 1
-                if isKept, processes[flow.process]?.isTold(opened: flow.opened) == false {
+                if isKept, processes[flow.process]?.isTold(opened: flow.opened, hasRoom: hasRoom) == false {
                     stored.untold.append(id)
+                } else if isKept, wasKeptWhenOver(flow, row.attribution) {
+                    stored.keptWhenOver.append(id)
                 } else if isKept {
                     stored.lost.append(id)
                 }
@@ -126,6 +130,19 @@ extension SeamWorld {
             }
         }
         return stored
+    }
+
+    /// Whether a connection was over when the final answer about its process came, and that named a session that was no
+    /// browser's by the list in use then. It kept its far end, and one that is over is not revised for its session
+    /// alone. So its row still names what the answer before did, and no later list finds it by its session.
+    private func wasKeptWhenOver(_ flow: Flow, _ row: FlowAttribution) -> Bool {
+        guard flow.isOver, row.joinFlags.contains(.provisional) else { return false }
+        return bench.answersOfBatches.contains { told in
+            guard let told = told[flow.process], told.answer.isFinal, let then = lists[told.browsers],
+                  let session = told.answer.answer?.attribution.session, session != row.session
+            else { return false }
+            return !isBrowsers(session, by: then)
+        }
     }
 
     /// Whether the row of a connection that was lost names a session, which is another one than its own: what an engine

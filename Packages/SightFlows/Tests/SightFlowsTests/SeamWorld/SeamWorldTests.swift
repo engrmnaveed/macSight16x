@@ -61,6 +61,7 @@ struct SeamWorldTests {
         // and then it names another session.
         #expect(mayBeLost > 500)
         #expect(lost > 20)
+        // Of processes that were there before the browser above them began, and that nothing was new of since.
         #expect(untold > 10)
         #expect(before > 40)
         #expect(takenBack > 30, "\(takenBack)")
