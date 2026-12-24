@@ -131,7 +131,7 @@ struct SettingsWindowSourceTests {
         }
     }
 
-    /// Each window tells the shared count, once as it is shown and once as it closes.
+    /// Each window tells the shared count: once as it is shown, once as the person goes to it, once as it closes.
     @Test(arguments: [
         ("MainWindowController.swift", "windows", ".main"),
         ("SettingsWindowController.swift", "shared.windows", ".settings"),
@@ -151,3 +151,20 @@ struct SettingsWindowSourceTests {
         #expect(code.contains { $0.contains("orderFrontStandardAboutPanel(options:") })
     }
 }
+        #expect(try Self.holds([
+            "func windowDidBecomeKey(_: Notification) {", "\(count).cameForward(\(window))", "}",
+        ], in: file))
+    /// The Dock icon with only Settings open brings Settings forward and opens nothing. A window that is added gets a
+    /// case here, since the compiler asks for one.
+    @Test func `the app opened again brings forward what is open, and else opens the main window`() throws {
+        #expect(try Self.holds([
+            "func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {",
+            "switch mainWindow?.windows.front {",
+            "case .settings: settingsWindow?.show()",
+            "case .main, nil: mainWindow?.show()",
+            "}",
+            "return false",
+            "}",
+        ], in: "AppDelegate.swift"))
+    }
+
