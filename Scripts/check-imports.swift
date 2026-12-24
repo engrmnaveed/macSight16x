@@ -188,7 +188,9 @@
 // address that is not called a URL, outside `for try await`; and a link inside a text.
 //
 // A test target may import its module under test, whatever that module may import, and the modules
-// `ImportRules.testImports` lists for it.
+// `ImportRules.testImports` lists for it. For SightStore, that its sources may not, and that the two modules its tests
+// import never import SightStore, is proved on a fixture (`TestImportCheck`,
+// Scripts/fixtures/test-imports-violations.swift).
 // Outside SightDemo and SightSampling, system modules other than the interface frameworks are not restricted here.
 // Prints one line per violation and exits with status 1 if there is any.
 
@@ -245,9 +247,21 @@ enum ImportRules {
     /// against demo mode's sample hour; the library itself never links demo mode (a lead's ruling on M1-10). They make
     /// the activity feed's sentence context from the public suffix list and the agent registry, which the library is
     /// passed by the app and never imports (the lead's ruling on M2-11's review).
+    ///
+    /// SightStore's tests write demo mode's sample day into a real file and hold what a page is then told of it to what
+    /// demo mode says (a lead's ruling on M2-07's P7, R11). The store's sources import neither module, and SightExplain
+    /// and SightDemo never import SightStore, neither their sources nor their tests: then a sentence would depend on
+    /// how a day is stored. `TestImportCheck` holds all of it.
     static let testImports: [String: Set<String>] = [
         "SightPresentation": ["SightDemo", "SightNet", "SightActorsCore"],
+        "SightStore": ["SightExplain", "SightDemo"],
     ]
+
+    /// The Sight modules that a module's sources may import, or its tests, which may also import the module itself and
+    /// what `testImports` adds.
+    static func allowed(_ module: String, by rule: Set<String>, inTests isTest: Bool) -> Set<String> {
+        isTest ? rule.union([module]).union(testImports[module] ?? []) : rule
+    }
 
     /// Interface frameworks. A module may import one only if `uiImports` lists it for that module.
     static let uiFrameworks: Set<String> = ["AppKit", "Charts", "Cocoa", "CoreText", "SwiftUI", "UIKit", "WebKit"]
@@ -555,7 +569,7 @@ enum ImportCheck {
                 message: "\(module) has no import rule; add it to architecture §3 and to this script"
             )]
         }
-        let sightAllowed = isTest ? rule.union([module]).union(ImportRules.testImports[module] ?? []) : rule
+        let sightAllowed = ImportRules.allowed(module, by: rule, inTests: isTest)
         let executables = Set(manifest.targets.filter { $0.type == "executable" }.map(\.name))
         let dependencyAllowed = isTest ? sightAllowed.union(executables) : sightAllowed
         let uiAllowed = ImportRules.uiImports[module] ?? []
@@ -884,6 +898,56 @@ enum AppImportCheck {
         }
         if problems.isEmpty {
             print("Refused what the app may not import yet in \(fixture), and no other Sight module.")
+        }
+        return problems
+    }
+}
+
+/// That what SightStore's tests may import beside the store (`ImportRules.testImports`) stays with its tests, and that
+/// nothing leads back from there to SightStore. A fixture of deliberate mistakes that is never built is read as a
+/// source and as a test of each of the three modules. Each of its marked lines names the places it must be refused in,
+/// and it must pass in the others.
+enum TestImportCheck {
+    static let fixture = "Scripts/fixtures/test-imports-violations.swift"
+    static let mark = "// refused in "
+    static let modules = ["SightStore", "SightExplain", "SightDemo"]
+
+    static func run(root: URL) -> [Violation] {
+        guard let text = try? String(contentsOf: root.appending(path: fixture), encoding: .utf8) else {
+            return [Violation(location: fixture, message: "could not read the fixture")]
+        }
+        let marked = text.components(separatedBy: "\n").enumerated().compactMap { offset, line in
+            line.range(of: mark).map { (number: offset + 1, places: String(line[$0.upperBound...])) }
+        }
+        var problems: [Violation] = []
+        for module in modules {
+            guard let rule = ImportRules.sightImports[module] else {
+                problems.append(Violation(location: fixture, message: "\(module) has no import rule"))
+                continue
+            }
+            for isTest in [false, true] {
+                let place = "\(module)'s \(isTest ? "tests" : "sources")"
+                let refused = Set(marked.filter { $0.places.contains(place) }.map(\.number))
+                if refused.isEmpty, !(isTest && module == "SightStore") {
+                    problems.append(Violation(location: fixture, message: "no line is refused in \(place)"))
+                }
+                // As `ImportCheck.checkTarget` reads a file of a target.
+                let allowed = ImportCheck.Allowed(
+                    sight: ImportRules.allowed(module, by: rule, inTests: isTest).union([module]),
+                    interface: [],
+                    outside: []
+                )
+                let found = Set(ImportCheck.checkImports(in: text, readAs: fixture, owner: module, allowed: allowed)
+                    .compactMap { $0.location.split(separator: ":").last.flatMap { Int($0) } })
+                problems += refused.symmetricDifference(found).sorted().map { line in
+                    let what = found.contains(line) ? "refused" : "missed"
+                    let message = "read as one of \(place), the import rule \(what) this line"
+                    return Violation(location: "\(fixture):\(line)", message: message)
+                }
+            }
+        }
+        if problems.isEmpty {
+            print("Refused the \(marked.count) deliberate lines in \(fixture) wherever they may not stand.")
         }
         return problems
     }
@@ -4378,10 +4442,10 @@ let violations = (
     ImportCheck.run(root: root) + InterfaceImportCheck.run(root: root) + FileImportCheck.run(root: root)
         + BinaryArchiveCheck.selfTest() + OutsideImportCheck.run(root: root)
         + LinkCheck.run(root: root) + RootCodeCheck.run(root: root) + ProjectCheck.run(root: root)
-        + AppImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
-        + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root) + RegistryCheck.run(root: root)
-        + AnswerCheck.run(root: root) + LoginItemsCheck.run(root: root) + NetworkRequestCheck.run(root: root)
-        + TestsFolderCheck.selfTest()
+        + AppImportCheck.run(root: root) + TestImportCheck.run(root: root) + DemoCheck.run(root: root)
+        + SamplingCheck.run(root: root) + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root)
+        + RegistryCheck.run(root: root) + AnswerCheck.run(root: root) + LoginItemsCheck.run(root: root)
+        + NetworkRequestCheck.run(root: root) + TestsFolderCheck.selfTest()
 ).sorted()
 for violation in violations {
     print("\(violation.location): error: \(violation.message)")

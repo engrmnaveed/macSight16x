@@ -21,6 +21,10 @@ let package = Package(
         .package(path: "../SightNet"),
         .package(path: "../SightActors"),
         .package(path: "../SightFlows"),
+        // Test only: what the pages are told of a stored day, and the sample day they are built on. SightStore itself
+        // imports neither, and neither of them ever depends on SightStore (Scripts/check-imports.swift).
+        .package(path: "../SightExplain"),
+        .package(path: "../SightDemo"),
         // App only (architecture §3). Pinned to one release; docs/engineering/store.md records why and its license.
         .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1"),
     ],
@@ -61,6 +65,8 @@ let package = Package(
                 .product(name: "SightActorsCore", package: "SightActors"),
                 .product(name: "SightActorsSessions", package: "SightActors"),
                 .product(name: "SightFlows", package: "SightFlows"),
+                .product(name: "SightExplain", package: "SightExplain"),
+                .product(name: "SightDemo", package: "SightDemo"),
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
             resources: [.copy("Fixtures")],
