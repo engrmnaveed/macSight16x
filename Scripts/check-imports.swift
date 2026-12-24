@@ -228,8 +228,8 @@ enum ImportRules {
         // already. DemoCheck still scans the demo's own sources; it does not scan SightExplain's.
         "SightDemo": modelModules.union(["SightCore", "SightExplain"]),
         // What the app shows, worked out from the vitals: the menu bar meter's quantizer and presenter. Only the app
-        // imports it, and it imports no interface framework: SightUI's model types, not its views. SightPolicy, for the
-        // holds the prompt shows and what an answer to one changes (a lead's ruling on M3-10).
+        // and SightUpdates import it, and it imports no interface framework: SightUI's model types, not its views.
+        // SightPolicy, for the holds the prompt shows and what an answer to one changes (a lead's ruling on M3-10).
         "SightPresentation": ["SightCore", "SightVitals", "SightExplain", "SightUI", "SightPolicy"],
         // The sampling provider (M2-00): only the app imports it. It is not a model package, so neither the store,
         // the sentences nor demo mode may import it, and the network filter never links it. Its pure target may not

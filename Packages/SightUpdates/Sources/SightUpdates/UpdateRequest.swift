@@ -5,7 +5,7 @@ import SightCore
 import SightExplain
 
 /// What a request for the list of versions, or for a new version, says about this Mac: which version of Sight asks, and
-/// nothing else (docs/engineering/views.md §19.2). `UpdateRequestTests` holds the whole request.
+/// nothing else (docs/engineering/views.md §19.2). `LoopbackTests` holds the whole request.
 enum UpdateRequest {
     /// Who asks: the app's name and version, and nothing of the library, the system or the Mac.
     static func userAgent(_ version: UpdateVersion) -> String {
