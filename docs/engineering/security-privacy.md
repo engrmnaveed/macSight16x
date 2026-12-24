@@ -99,7 +99,7 @@ Product code logs only through `SightLog` in `SightCore`, a thin wrapper over th
 
 ### Requests over the network
 
-Sight asks the network for two things: which version is the newest, and a new version when the person asks for it. Neither is on `main` yet. The registry checks and the lookup of the public address, which the rules allow too, are not built.
+Sight asks the network for two things: which version is the newest, and a new version when the person asks for it. The code for both is in the update package, and the app does not start it yet ([updates.md](updates.md) §1). The registry checks and the lookup of the public address, which the rules allow too, are not built.
 
 `Scripts/check-imports.swift`, a step of `Scripts/check`, refuses the ways we know for Sight's own code to ask for anything else (`NetworkRequestCheck`). It is a list of ways, not a proof. It reads the app, the filter, the helper and the packages, but not a package's tests, with comments and the text of strings taken out. It refuses:
 
@@ -122,7 +122,7 @@ Each list is closed and written out in the check, which fails unless its fixture
 | `App/Notices+Bundle.swift` | One `String(contentsOf:)` of the address that the bundle gave | A file of the app's own bundle |
 | `GeneralSettingsView.swift` in SightUI | One `Link`, to `SightProduct.repository` | The person's own browser goes to the repository's page, on their press. Sight makes no request |
 | `App/AppUpdates+App.swift`, not on `main` yet | One `NSWorkspace.shared.open`, of `SightProduct.downloadPage` | The person's own browser goes to the download page, on their press. Sight makes no request |
-| Five files of the update package, four of them not on `main` yet | `import Sparkle` | The two requests that Sight makes |
+| Five files of the update package | `import Sparkle` | The two requests that Sight makes |
 | `ReportLibrary.swift` in SightVitals | One `dlopen` of `libIOReport`, by its path, and its `dlsym` | A library of the system's that counts how much power the parts of this Mac use |
 | `HIDEventSystem.swift` in SightVitals | One `dlopen` of `IOKit`, by its path, and its `dlsym` | A framework of the system's that reads the temperatures inside this Mac |
 
