@@ -15,8 +15,8 @@ import SightNet
 ///   its own source gives no names (`SessionGroup`); on a day no source has names the page has no groups and says so
 ///   once. Beside an address of a local network stands what the address alone says: "on a private network".
 /// - **This Mac** is followed by what the card has: the name of what listens there, or "this Mac only".
-/// - **A place not kept** reads "Not kept" and says how many connections went where Sight does not know: "Sight
-///   couldn't keep where 3 connections went." It is a row like any other, and no service (`SessionSummary`).
+/// - **A place not kept** reads "Not kept" and says of how many connections: "Sight couldn't keep the addresses of 3
+///   connections." It is a row like any other, and no service (`SessionSummary`).
 ///
 /// **No row names a browser.** Inside a session a connection is the agent's, whichever program made it. One whose maker
 /// was found late can come from a program on the list of browsers, and is read as any other whose place is not kept
@@ -64,7 +64,7 @@ public struct SessionPlaceRow: Sendable, Equatable {
         }
     }
 
-    /// "Sight couldn't keep where at least 3 connections went."
+    /// "Sight couldn't keep the addresses of at least 3 connections."
     private static func notKept(_ connections: LedgerCounted, _ formatter: SightFormatter) -> String {
         let count = formatter.count(connections.number)
         return Plural.key(for: connections.number, one: SessionKey.placeNotKept, other: .placesNotKept)

@@ -20,7 +20,8 @@ struct NetworkProgramSpokenTests {
             label: "aider, Address 198.51.100.10, Last seen 8:38\u{202F}AM"
         ))
         #expect(NetworkSpoken.program(Self.rows[9], isOpen: false) == SpokenElement(
-            label: "Safari, Address Not kept, Sight doesn't keep where browsers connect., Last seen 9:30\u{202F}AM"
+            label: "Safari, Address Not kept, Sight doesn't keep what browsers are connected to., "
+                + "Last seen 9:30\u{202F}AM"
         ))
     }
 
@@ -45,10 +46,10 @@ struct NetworkProgramSpokenTests {
     @Test func `this Mac's row reads as a sentence, and its programs never as an address`() throws {
         let row = try #require(NetworkSamples.programs.thisMac)
         #expect(NetworkSpoken.thisMac(row) == SpokenElement(
-            label: "This Mac only. Claude Code connected to a program on this Mac. Last seen 9:58\u{202F}AM."
+            label: "This Mac only. Connected to a program on this Mac: Claude Code. Last seen 9:58\u{202F}AM."
         ))
         #expect(try NetworkSpoken.thisMac(#require(NetworkSamples.crowded.thisMac)) == SpokenElement(
-            label: "This Mac only. Claude Code, Mail, and 3 more connected to a program on this Mac. Last seen Now."
+            label: "This Mac only. Connected to a program on this Mac: Claude Code, Mail, and 3 more. Last seen Now."
         ))
     }
 

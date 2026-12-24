@@ -166,9 +166,10 @@ import Foundation
         ]
 
         /// The one row that stands for every browser (the owner's ruling of 16 December 2026): Sight keeps how many
-        /// connections a browser made and how much data moved, never where it connected.
+        /// connections a browser had and how much data moved, never what it was connected to.
         static let browsersRow = Sample(
-            id: "browsers", group: browsers, title: "Not kept", detail: "Sight doesn't keep where browsers connect.",
+            id: "browsers", group: browsers, title: "Not kept",
+            detail: "Sight doesn't keep what browsers are connected to.",
             users: users([.other], "Safari"), data: atLeast("92 MB"), form: .place, firstSeen: "Not kept",
             status: .allowed, statusText: "Allowed"
         ).row

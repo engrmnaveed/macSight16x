@@ -4,7 +4,7 @@ import Foundation
 import SightCore
 import SightNet
 
-/// One program of a day shown by program, in words: its name, how many addresses it connected to and the newest of
+/// One program of a day shown by program, in words: its name, how many addresses it was connected to and the newest of
 /// them, and when it was last seen connected (the lead's ruling R1 on M2-13; no frame draws it).
 ///
 /// - **One address** stands alone, up to `places` of them under their count, and of more the first two, the count and
@@ -130,16 +130,16 @@ public extension ProgramRow {
     }
 }
 
-/// The row of what never left this Mac, on a day shown by program: "This Mac only", and every program that connected
-/// to a port of this Mac. The ports are not told at 1×.
+/// The row of what never left this Mac, on a day shown by program: "This Mac only", and every program that was
+/// connected to another on this Mac, at either end of the connection. The ports are not told at 1×.
 public struct ThisMacRow: Sendable, Equatable {
     /// "This Mac only".
     public let title: Sentence
 
-    /// Who connected.
+    /// Which programs they are.
     public let users: DestinationUsers
 
-    /// "Claude Code, Mail, and 3 more connected to a program on this Mac.": the row for a person who hears it. Its
+    /// "Connected to a program on this Mac: Claude Code, Mail, and 3 more.": the row for a person who hears it. Its
     /// names stand where every other row has addresses, and only a sentence says that they are not.
     public let sentence: Sentence
 

@@ -47,8 +47,8 @@ struct DemoLedgerWordsTests {
         "Messaging | Telegram / Telegram | OpenClaw | At least 1.4 MB | Seen before | In scope",
         "Analytics | Toolchain telemetry / Example Toolchain | Claude Code | At least 10 KB | New today, 09:26 | New",
         "This Mac | This Mac / this Mac only | Claude Code | At least 108 KB | Seen before | In scope",
-        "Browsers | Not kept / Sight doesn't keep where browsers connect. | Safari | At least 92 MB | Not kept "
-            + "| Allowed",
+        "Browsers | Not kept / Sight doesn't keep what browsers are connected to. | Safari | At least 92 MB "
+            + "| Not kept | Allowed",
         "Unrecognized | Another account on this Mac / 192.0.2.17 | Not known | At least 12 KB sent | Not known "
             + "| Seen only",
         "Unrecognized | files.drop.example / \(host) | Claude Code | Not known | New today, 09:40 | Stopped by you",
@@ -84,7 +84,7 @@ struct DemoLedgerWordsTests {
         #expect(summary.notes.map(\.text) == [
             "Sight looked every 5 seconds from 03:00 to 03:25, so short connections may have been missed.",
             "Sight wasn't running from 03:25 to 07:41, so any connections made then may not be counted.",
-            "Sight doesn't keep where browsers connect, so those places aren't counted.",
+            "Sight doesn't keep what browsers are connected to, so those places aren't counted.",
             "Another account's places aren't counted.",
         ])
         #expect(summary.closing == nil)

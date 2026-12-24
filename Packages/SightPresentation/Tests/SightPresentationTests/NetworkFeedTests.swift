@@ -31,8 +31,8 @@ struct NetworkFeedTests {
         let host = "An address Sight doesn't recognize. Owner not known."
         for row in [
             "Code hosting | GitHub / GitHub | Codex, Cursor, and Claude Code | At least 28 MB | Seen before | In scope",
-            "Browsers | Not kept / Sight doesn't keep where browsers connect. | Safari | At least 92 MB | Not kept "
-                + "| Allowed",
+            "Browsers | Not kept / Sight doesn't keep what browsers are connected to. | Safari | At least 92 MB "
+                + "| Not kept | Allowed",
             "Unrecognized | Another account on this Mac / 192.0.2.17 | Not known | At least 12 KB sent | Not known "
                 + "| Seen only",
             "Unrecognized | files.drop.example / \(host) | Claude Code | Not known | New today, 09:40 "

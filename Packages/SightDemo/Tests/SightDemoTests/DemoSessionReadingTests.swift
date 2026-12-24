@@ -47,7 +47,6 @@ struct DemoSessionReadingTests {
         #expect(Activity.records(reading.inputs) == Activity.records(list.inputs))
         #expect(reading.connectionsCountedSince == list.connectionsCountedSince)
         #expect(reading.connections == .seen(ProviderCapabilities.demo.coverage, areDecided: true))
-        #expect(!reading.isRecentInNetwork)
     }
 
     /// The first release's day (`--demo-sampled`): what no look can tell is not known of it, a command between two

@@ -19,7 +19,7 @@ import Foundation
                 program(
                     "claude-code", claudeCode, "Claude Code", title: "At least 120 addresses",
                     addresses: (1 ... 100).map { "203.0.113.\($0)" }, moreWhenClosed: "118 more addresses",
-                    moreWhenOpened: "20 more addresses", notes: ["Sight couldn't keep where 1 connection went."]
+                    moreWhenOpened: "20 more addresses", notes: ["Sight couldn't keep the address of 1 connection."]
                 ),
                 program(
                     "openclaw", openClaw, "OpenClaw", title: "At least 4 addresses",
@@ -34,7 +34,7 @@ import Foundation
                     text: "Claude Code, Mail, and 3 more", names: [0 ..< 11, 13 ..< 17],
                     spoken: "Claude Code, Mail, and 3 more"
                 ),
-                spoken: "Claude Code, Mail, and 3 more connected to a program on this Mac.", lastSeen: "Now"
+                spoken: "Connected to a program on this Mac: Claude Code, Mail, and 3 more.", lastSeen: "Now"
             )
         )
 
@@ -42,7 +42,7 @@ import Foundation
         static let crowdedFold = NetworkFold(words: "31 more apps.", showAll: "Show all 43")
         static let crowdedNotListed = [
             "And at least 3 more places of another account, not listed here.",
-            "Some apps that connected may not be listed here.",
+            "Some apps that were online may not be listed here.",
         ]
 
         /// The name says "a program", so its mark is a program's, and the agent's name in it is set apart as a name.

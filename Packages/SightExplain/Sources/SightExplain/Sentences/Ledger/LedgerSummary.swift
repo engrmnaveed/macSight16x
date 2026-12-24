@@ -19,7 +19,9 @@ import SightCore
 ///   is by program (`LedgerByProgram`), that holds for what was seen of a browser before it was known to be one: an
 ///   address that no other program used is not counted, however lately the store clears it.
 /// - "Talk" is said only where some source counts what a connection carries. Where none does (`hasNoAmounts`), Sight
-///   sees that a connection was open and no more: "Sight saw this Mac connect to 214 addresses today."
+///   sees that a connection was open, and neither what went over it nor who opened it: "Sight saw this Mac connected to
+///   214 different addresses today." They are different ones, since the list under it is by program and an address two
+///   programs were connected to is in both rows.
 /// - "Services" is the guide's word for every place counted. Where each one is an address with no name, they are
 ///   called addresses, since one service can be many of them. On a day whose source has no names at all
 ///   (`LedgerCoverage.hasNoNames`) this Mac's own ports are not counted: it is a day of addresses, and none of them is
@@ -143,8 +145,9 @@ private struct Counted {
             : Plural.key(for: places, one: .service, other: .services)
         let phrase = key.text(number)
         guard isTalk else {
-            return since.map { LedgerSummaryKey.sawConnectedSince.text(phrase, $0) }
-                ?? LedgerSummaryKey.sawConnected.text(phrase)
+            let connected = isAddresses && places > 1 ? LedgerSummaryKey.differentAddresses.text(number) : phrase
+            return since.map { LedgerSummaryKey.sawConnectedSince.text(connected, $0) }
+                ?? LedgerSummaryKey.sawConnected.text(connected)
         }
         if let since {
             return (isWhole ? LedgerSummaryKey.talkedSince : .sawSince).text(phrase, since)

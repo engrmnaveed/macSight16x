@@ -115,8 +115,7 @@ extension AgentSessionReading {
         connections: Connections? = nil,
         commands: Commands? = nil,
         files: Files? = nil,
-        unkeptPlaces: UnkeptPlaces? = nil,
-        isRecentInNetwork: Bool? = nil
+        unkeptPlaces: UnkeptPlaces? = nil
     ) -> AgentSessionReading {
         AgentSessionReading(
             inputs: inputs ?? self.inputs,
@@ -126,8 +125,7 @@ extension AgentSessionReading {
             session: session,
             commands: commands ?? self.commands,
             files: files ?? self.files,
-            unkeptPlaces: unkeptPlaces ?? self.unkeptPlaces,
-            isRecentInNetwork: isRecentInNetwork ?? self.isRecentInNetwork
+            unkeptPlaces: unkeptPlaces ?? self.unkeptPlaces
         )
     }
 

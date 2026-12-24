@@ -141,7 +141,7 @@ struct NetworkWrapTests {
     /// A second line in words wraps to a second line before it loses its end: the browsers' "Not kept" explanation at
     /// the smallest window is two lines, whole; one longer than two lines is cut at its end.
     @Test func `a second line in words wraps to two lines, then is cut at its end`() throws {
-        let words = "Sight doesn't keep where browsers connect."
+        let words = "Sight doesn't keep what browsers are connected to."
         let ledger = NetworkTextCheck.place(title: "Not kept", .words, detail: words)
         for (size, service) in NetworkTextCheck.sizes {
             let (rects, _) = try draw(ledger, size: size)

@@ -193,7 +193,8 @@ struct SessionPagePropertyTests {
             let fold = SessionFold(day, knowing: .everything, context: Sessions.context)
             let rows = fold.shown.map { SessionPlaceRow($0, context: Sessions.context) }
             let notKept = try #require(rows.first { $0.place.isNotKept }, "seed \(seed): the row is out of sight")
-            #expect(notKept.words[2] == "Sight couldn't keep where \(late) connection\(late == 1 ? "" : "s") went.")
+            let addresses = late == 1 ? "the address of 1 connection" : "the addresses of \(late) connections"
+            #expect(notKept.words[2] == "Sight couldn't keep \(addresses).")
             #expect(rows.count { $0.place.isNotKept } == 1)
 
             let summary = try SessionSummary(

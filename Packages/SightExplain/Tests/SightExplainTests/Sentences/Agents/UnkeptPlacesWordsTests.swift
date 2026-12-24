@@ -7,9 +7,7 @@ import Testing
 /// What a person is told where nothing says where an agent's session connected: that it is Sight's doing, and why. It
 /// is never said with silence, nor in words that call the agent a browser (`../decisions.md` #98).
 struct UnkeptPlacesWordsTests {
-    static let every: [UnkeptPlaces] = [
-        .treatedAsBrowser(.opensWebLinks), .treatedAsBrowser(.listedSignature), .notToldInTime, .noReasonNow,
-    ]
+    static let every: [UnkeptPlaces] = [.treatedAsBrowser(.listedSignature), .notToldInTime, .noReasonNow]
 
     /// An agent by the person's word, named as observed.
     static func told(_ name: String) throws -> Subject {
@@ -34,34 +32,23 @@ struct UnkeptPlacesWordsTests {
     /// connected.
     @Test func `a session's page says why it has no places`() throws {
         let agent = try Self.told("Example Browser")
-        let treated = "Sight treats Example Browser as a browser, so it doesn't keep what this session was connected "
-            + "to. Its times are kept, and its amounts where Sight could see them."
         #expect(Self.every.map { Self.page($0, agent) } == [
-            treated,
-            treated,
-            "Sight couldn't check in time which program started this session, so it didn't keep what the session was "
-                + "connected to.",
+            "Sight treats Example Browser as a browser, so it doesn't keep what this session was connected to. "
+                + "Its times are kept, and its amounts where Sight could see them.",
+            "Sight couldn't check in time which program started this session, "
+                + "so it didn't keep what the session was connected to.",
             "Sight didn't keep what this session was connected to.",
         ])
     }
 
     @Test func `the reason is said where there is one`() {
-        #expect(Self.every.map { Sentence.whyTreatedAsBrowser($0)?.text } == [
-            "It's part of an app that macOS lists as able to open web links.",
-            "Its signature is on Sight's list of browsers.",
-            nil,
-            nil,
-        ])
+        #expect(Self.every.map { Sentence.whyTreatedAsBrowser($0)?.text }
+            == ["Its signature is on Sight's list of browsers.", nil, nil])
     }
 
     @Test func `the agent's row in the list says it too`() throws {
         #expect(try Self.row(Self.told("Example Browser"))
             == "Sight treats Example Browser as a browser and doesn't keep what it's connected to.")
-    }
-
-    @Test func `where the recent ones are shown is said with its limit`() {
-        #expect(Sentence.recentConnectionsInNetwork.text
-            == "Recent connections are shown in Network for up to ten minutes after they end.")
     }
 
     /// Only what Sight does is said, and of a session whose first program was not known not even that word.

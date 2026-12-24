@@ -40,7 +40,7 @@ struct AgentsListSentenceTests {
         #expect(Sentence.appDetail(many, context: Self.context).text == "8 connections · sent 2.0 MB")
         let one = try Self.actor(browser, .notKept, sent: 2_000_000)
         #expect(Sentence.appDetail(one, context: Self.context).text == "1 connection · sent 2.0 MB")
-        #expect(Sentence.browsersNotKept.text == "Sight doesn't keep where browsers connect.")
+        #expect(Sentence.browsersNotKept.text == "Sight doesn't keep what browsers are connected to.")
     }
 
     /// `../decisions.md` #62 a: shown clearly as another user's, with nothing judged of it.

@@ -203,8 +203,7 @@ struct AgentSessionPageMaker {
         // The summary counts connections where no place is kept, and only there.
         if summary.connections != nil {
             let why = Sentence.placesNotKept(reading.unkeptPlaces, of: reading.session.subject, context: context)
-            let recent = reading.isRecentInNetwork ? [Sentence.recentConnectionsInNetwork] : []
-            return card([], notes: [why] + recent + notSeen)
+            return card([], notes: [why] + notSeen)
         }
         let fold = SessionFold(day, knowing: knowledge, context: context)
         let rows = fold.all.map { entry in

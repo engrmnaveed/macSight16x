@@ -146,14 +146,15 @@ struct DemoSampledDayTests {
             .filter { Day.scenario.destination(of: $0.id)?.category != .notKept }
             .compactMap(\.remote.knownValue?.address)
             .filter { $0.addressClass == .other }
-        #expect(summary.headline?.text == "Sight saw this Mac connect to \(Set(addresses).count) addresses today.")
+        #expect(summary.headline?.text
+            == "Sight saw this Mac connected to \(Set(addresses).count) different addresses today.")
         #expect(summary.stopped == nil && summary.closing == nil)
         #expect(summary.notes.map(\.text) == [
             "Sight wasn't running from 03:25 to 07:41, so any connections made then may not be counted.",
             "Sight looks every 5 seconds, so short connections can be missed.",
             "Sight can't see lookups on this Mac, so it has no names for these addresses.",
             "Sight can't see yet how much each app sends or receives.",
-            "Sight doesn't keep where browsers connect, so those places aren't counted.",
+            "Sight doesn't keep what browsers are connected to, so those places aren't counted.",
         ])
     }
 }

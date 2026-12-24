@@ -39,7 +39,7 @@ public extension Sentence {
     }
 
     /// The line over the apps when Sight knows one of them to be a browser (`ActorToday.isBrowser`): "Sight doesn't
-    /// keep where browsers connect."
+    /// keep what browsers are connected to."
     static var browsersNotKept: Sentence {
         Sentence(body: AgentsListKey.browsersNotKept.text())
     }

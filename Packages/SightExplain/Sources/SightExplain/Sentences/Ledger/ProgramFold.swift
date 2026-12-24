@@ -44,7 +44,7 @@ public struct ProgramFold: Sendable, Equatable {
 }
 
 public extension LedgerByProgram {
-    /// "Some apps that connected may not be listed here.", or `nil` when every program is.
+    /// "Some apps that were online may not be listed here.", or `nil` when every program is.
     func programsNotListed() -> Sentence? {
         mayMissPrograms ? Sentence(body: LedgerRestKey.someAppsNotListed.text()) : nil
     }

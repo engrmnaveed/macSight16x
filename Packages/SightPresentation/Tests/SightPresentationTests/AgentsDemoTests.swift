@@ -90,7 +90,7 @@ struct AgentsDemoTests {
         let apps = try #require(list.others.first)
         #expect(apps.title == "Apps (at least 6)" && apps.entries.count == 6)
         #expect(apps.summary == "0 online now · at least 9 services and at least 1 address · sent at least 5.2 MB")
-        #expect(apps.note == "Sight doesn't keep where browsers connect.")
+        #expect(apps.note == "Sight doesn't keep what browsers are connected to.")
         #expect(apps.entries.map { [AgentsDay.drawn($0.name), AgentsDay.drawn($0.detail)] } == [
             ["Safari", "At least 8 connections · sent at least 2.0 MB"],
             ["Slack", "At least 2 services · sent at least 1.5 MB"],

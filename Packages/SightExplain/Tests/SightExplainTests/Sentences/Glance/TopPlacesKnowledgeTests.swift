@@ -97,8 +97,8 @@ struct TopPlacesKnowledgeTests {
 
     // MARK: A session Sight treats as a browser
 
-    /// Sight could keep its places and does not, so the row says that and never "Sight couldn't keep where 5
-    /// connections went." The words are the Agents list's for such an agent. What the connections carried is kept.
+    /// Sight could keep its places and does not, so the row says that and never "Sight couldn't keep the addresses of 5
+    /// connections." The words are the Agents list's for such an agent. What the connections carried is kept.
     @Test(arguments: [DayKnowledge.looks, .everything])
     func `the open row of a session treated as a browser says that Sight doesn't keep its places`(
         _ knowledge: DayKnowledge
@@ -115,7 +115,7 @@ struct TopPlacesKnowledgeTests {
         #expect(top.more == nil && top.rows.first?.received == (knowledge == .looks ? nil : "100 bytes"))
         // One that Sight does not treat as one lost them.
         let other = try TopPlacesTests.top(records, knowing: knowledge)
-        #expect(Self.rows(other) == ["Not kept / Sight couldn't keep where 5 connections went."])
+        #expect(Self.rows(other) == ["Not kept / Sight couldn't keep the addresses of 5 connections."])
     }
 
     // MARK: Which time

@@ -68,9 +68,9 @@ enum LedgerFoldKey: WordsKey {
         case .hiddenPlace:
             LocalizedStringResource("\(first) more place", comment: "One more, another account's. The argument is 1.")
         case .moreApps:
-            LocalizedStringResource("\(first) more apps", comment: "How many more apps connected today (2 or more).")
+            LocalizedStringResource("\(first) more apps", comment: "How many more apps were online today (2 or more).")
         case .moreApp:
-            LocalizedStringResource("\(first) more app", comment: "One more app connected today. The argument is 1.")
+            LocalizedStringResource("\(first) more app", comment: "One more app was online today. The argument is 1.")
         case .moreCalm:
             LocalizedStringResource(
                 "\(first), all in scope or allowed.",

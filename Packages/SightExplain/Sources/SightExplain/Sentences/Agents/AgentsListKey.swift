@@ -13,8 +13,8 @@ enum AgentsListKey: WordsKey {
     case connection
     /// "Online today": something that connected, with no figure known exactly. Proposal.
     case onlineToday
-    /// "Sight doesn't keep where browsers connect." Proposal (`../decisions.md` #98): why a browser's row counts
-    /// connections and no services.
+    /// "Sight doesn't keep what browsers are connected to." Proposal (`../decisions.md` #98): why a browser's row
+    /// counts connections and no services. A state, since a look does not see who opened a connection.
     case browsersNotKept
     /// "Another account on this Mac · 1 connection · sent 12 KB". Proposal (`../decisions.md` #62 a).
     case anotherAccountAnd
@@ -58,7 +58,7 @@ enum AgentsListKey: WordsKey {
             LocalizedStringResource("Online today", comment: "An app that connected today, with no figure known.")
         case .browsersNotKept:
             LocalizedStringResource(
-                "Sight doesn't keep where browsers connect.",
+                "Sight doesn't keep what browsers are connected to.",
                 comment: "Above the apps in the Agents list: why a browser has a count of connections, not services."
             )
         case .anotherAccountAnd:

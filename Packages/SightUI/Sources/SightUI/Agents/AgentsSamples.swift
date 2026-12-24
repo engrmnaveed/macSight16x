@@ -107,7 +107,7 @@ import SwiftUI
             kind: .apps,
             title: "Apps (12)",
             summary: "5 online now · 9 services · sent 5.2 MB",
-            note: "Sight doesn't keep where browsers connect.",
+            note: "Sight doesn't keep what browsers are connected to.",
             entries: [
                 entry(1, "Safari", "8 connections · sent 2.0 MB"),
                 entry(2, "Slack", "2 services · sent 1.4 MB"),

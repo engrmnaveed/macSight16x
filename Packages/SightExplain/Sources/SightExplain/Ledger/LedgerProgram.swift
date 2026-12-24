@@ -3,9 +3,9 @@
 import Foundation
 import SightCore
 
-/// One program of a day with everywhere it connected off this Mac (`LedgerByProgram`): a user of the day's places,
-/// told from another as a place tells its users apart (`LedgerUsers`), so that a program left over from a session is
-/// never counted as its agent.
+/// One program of a day with everything it was connected to off this Mac (`LedgerByProgram`): a user of the day's
+/// places, told from another as a place tells its users apart (`LedgerUsers`), so that a program left over from a
+/// session is never counted as its agent.
 public struct LedgerProgram: Sendable, Equatable {
     /// Which program it is. It holds an identifier alone, and is never drawn, spoken or logged.
     public struct Key: Sendable, Hashable {
