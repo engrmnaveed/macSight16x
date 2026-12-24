@@ -24,20 +24,40 @@ struct ToldLife {
 
     let seam: SessionSeam<ToldRecognizer>
 
+    /// An agent that runs already when Sight starts, and a tool it started.
+    struct Agent {
+        var root = ToldLife.root
+        var tool = ToldLife.tool
+        /// Where its program is, and whose it is.
+        let path: String
+        var signature = ToldLife.signature
+    }
+
     /// Sight starts while the process runs the program at a path.
     init(rootAt path: String, now: Double = 0) throws {
+        seam = try Self.seam(of: [Agent(path: path)], ToldRecognizer(.empty, answers: [Self.signature: .agent]), now)
+    }
+
+    /// What the engine knows once Sight has started while these agents run.
+    static func seam(
+        of agents: [Agent],
+        _ recognizer: ToldRecognizer,
+        _ now: Double = 0
+    ) throws -> SessionSeam<ToldRecognizer> {
         var seam = try SessionSeam(engine: SessionEngine(
-            recognizer: ToldRecognizer(.empty, answers: [Self.signature: .agent]),
+            recognizer: recognizer,
             began: StoreBench.streamTime(now),
             home: #require(ProjectRule(home: "/Users/example")),
             startsAreExact: false
         ))
         let launchd = ProcessKey(pid: 1, startMicroseconds: 1_795_000_000_000_000)
-        seam.apply(.appeared(Self.record(Self.root, of: launchd, at: path, Self.signature, now)))
-        seam.apply(.appeared(Self.record(Self.tool, of: Self.root, at: "/usr/bin/curl", nil, now)))
+        for agent in agents {
+            seam.apply(.appeared(record(agent.root, of: launchd, at: agent.path, agent.signature, now)))
+            seam.apply(.appeared(record(agent.tool, of: agent.root, at: "/usr/bin/curl", nil, now)))
+        }
         seam.apply(.resynchronized)
         seam.settle()
-        self.seam = seam
+        return seam
     }
 
     /// What the engine says of the tool's connections.
@@ -46,7 +66,7 @@ struct ToldLife {
     }
 
     /// A process by its pid and when it started, in seconds of the pipeline's clock.
-    private static func key(_ pid: Int32, startedAt seconds: Double) -> ProcessKey {
+    static func key(_ pid: Int32, startedAt seconds: Double) -> ProcessKey {
         let started = StoreBench.streamTime(seconds).timeIntervalSince1970
         return ProcessKey(pid: pid, startMicroseconds: Int64(started * 1_000_000))
     }

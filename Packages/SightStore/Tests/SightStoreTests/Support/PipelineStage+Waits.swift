@@ -33,6 +33,11 @@ extension PipelineStage {
         try await finish("The pipeline stops") { await pipeline.stop() }
     }
 
+    /// Changes the list of browsers, and nothing else.
+    func change(to browsers: BrowserList) async throws {
+        try await finish("The list is in use") { await pipeline.change(to: browsers, agents: .none) {} }
+    }
+
     /// Has the pipeline erase the history by some work.
     func erase(by work: @escaping @Sendable () async throws -> Void) async throws {
         try await finish("The history is erased") { try await pipeline.erase(by: work) }
