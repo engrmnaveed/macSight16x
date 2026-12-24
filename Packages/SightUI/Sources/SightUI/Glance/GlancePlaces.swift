@@ -48,8 +48,8 @@ public struct GlancePlaceRow: Sendable, Hashable {
     public let sent: String?
 
     /// Both amounts for VoiceOver, which sees no arrow: "received 38 MB and sent 120 KB". It is read only where an
-    /// amount is drawn.
-    public let spokenAmounts: String
+    /// amount is drawn, and is `nil` where no place has one.
+    public let spokenAmounts: String?
 
     /// Makes a row.
     public init(
@@ -59,7 +59,7 @@ public struct GlancePlaceRow: Sendable, Hashable {
         detailContent: NetworkRow.Content = .words,
         received: String? = nil,
         sent: String? = nil,
-        spokenAmounts: String
+        spokenAmounts: String?
     ) {
         self.title = title
         self.titleContent = titleContent

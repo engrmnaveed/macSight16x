@@ -7,8 +7,8 @@
 /// and the names of the loading state are the views' own (`GlanceText`).
 public enum GlanceActors: Sendable, Hashable {
     /// Nothing has been read yet. The rows are skeletons at their final size and the header's sentence waits with them;
-    /// the vitals are real straight away (F1, Loading).
-    case loading
+    /// the vitals are real straight away (F1, Loading). They stand under the heading that the rows will have.
+    case loading(GlanceActorsHeading)
 
     /// Nothing was ever online, in the words that say so: "Nothing yet. Activity appears here as soon as something on
     /// your Mac goes online." (F1, Empty). They are the caller's, since they are true only where every connection is
@@ -22,6 +22,14 @@ public enum GlanceActors: Sendable, Hashable {
     /// Who is active and what else is online. With neither there is no region at all: Glance is then its header, its
     /// strip and its footer.
     case listed(GlanceActorList)
+
+    /// Whether nothing has been read yet.
+    var isLoading: Bool {
+        if case .loading = self {
+            return true
+        }
+        return false
+    }
 }
 
 /// A part of Glance that opens in place: one agent's or bot's row, or the line for what else is online.
@@ -48,6 +56,9 @@ public struct GlanceActorList: Sendable, Hashable {
         case online
     }
 
+    /// What stands over the rows.
+    public let heading: GlanceActorsHeading
+
     /// The rows, in the caller's order.
     public let rows: [GlanceActorRow]
 
@@ -67,6 +78,7 @@ public struct GlanceActorList: Sendable, Hashable {
     /// Makes the list. A row whose identity an earlier one has is left out, and only the first four are kept: `more`
     /// counts the rest. A part that is not there, or that does not open, is not open.
     public init(
+        heading: GlanceActorsHeading = .activeNow,
         rows: [GlanceActorRow],
         more: String? = nil,
         online: GlanceOnline? = nil,
@@ -75,6 +87,7 @@ public struct GlanceActorList: Sendable, Hashable {
     ) {
         var known: Set<AgentRow.Identity> = []
         let kept = Array(rows.filter { known.insert($0.id).inserted }.prefix(Self.maximumRows))
+        self.heading = heading
         self.rows = kept
         self.more = more
         self.online = online

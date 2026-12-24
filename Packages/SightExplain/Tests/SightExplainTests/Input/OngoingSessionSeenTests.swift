@@ -12,24 +12,38 @@ import Testing
 struct OngoingSessionSeenTests {
     static let notKnown = Figure<Duration>(notKnown: .notReported)
 
-    /// The sampling source counts no byte, so with it no session is ever called idle, one with no connection included.
-    /// One of which something was seen in the last five minutes is working, whatever else went unseen.
-    @Test func `with a source that counts nothing no session is idle, and one seen active lately is working`() throws {
-        let agent = try Subjects.registered("Codex")
-        let opened = try SampleDay.record(
+    /// A session's one connection, which nothing counts, opened at 200 and still open.
+    static func uncounted(_ agent: Subject) throws -> BurstGrouper.Input {
+        try SampleDay.record(
             agent, Places.service("svc-a"), bytes: .unknown(.notCovered), from: Clock.at(200), seen: Clock.at(5000),
             sampled: true
         )
-        for (today, seen) in [(ActorsToday([]), 10.0), (ActorsToday([opened]), 200)] {
-            for (moment, activity) in [
-                (seen + 1, AgentRun.Activity.working), (seen + 300, .working), (seen + 301, .notCovered),
-                (5000, .notCovered),
-            ] {
+    }
+
+    /// The sampling source counts no byte (the lead's rulings N1 and N2 on M2-14). A look sees that a program runs and
+    /// that a connection is open, and no work and no quiet, so no session is ever called working or idle, whatever was
+    /// just seen of it, one with no connection included.
+    @Test func `with a source that counts nothing no session is working and none is idle`() throws {
+        let agent = try Subjects.registered("Codex")
+        for (today, seen) in try [(ActorsToday([]), 10.0), (ActorsToday([Self.uncounted(agent)]), 200)] {
+            for moment in [seen + 1, seen + 300, seen + 301, 5000] {
                 let run = try OngoingSessionTests.session(agent).run(
                     today: today, at: Marks.watermark(at: moment), countedSince: .unknown(.notCovered)
                 )
-                #expect(run.activity == activity, "at \(moment)")
+                #expect(run.activity == .notCovered && run.lastActive == .unknown(.notCovered), "at \(moment)")
             }
+        }
+    }
+
+    /// Where the source counts, one sighting is enough, whatever else went unseen.
+    @Test func `one seen active lately is working, though nothing counts what its connection carries`() throws {
+        let agent = try Subjects.registered("Codex")
+        let today = try ActorsToday([Self.uncounted(agent)])
+        for (moment, activity) in [
+            (201.0, AgentRun.Activity.working), (500, .working), (501, .notCovered), (5000, .notCovered),
+        ] {
+            let run = try OngoingSessionTests.session(agent).run(today: today, at: Marks.watermark(at: moment))
+            #expect(run.activity == activity, "at \(moment)")
         }
     }
 
@@ -43,7 +57,7 @@ struct OngoingSessionSeenTests {
                 agent, place, bytes: .unknown(.notCovered), from: Clock.at(opened), sampled: true
             )
             let run = try OngoingSessionTests.session(agent).run(
-                today: ActorsToday([gap, record]), at: Marks.watermark(at: 1100), countedSince: .unknown(.notCovered)
+                today: ActorsToday([gap, record]), at: Marks.watermark(at: 1100)
             )
             #expect(run.activity == activity, "opened at \(opened)")
         }
@@ -118,12 +132,8 @@ struct OngoingSessionSeenTests {
                         subject: agent, project: .none, start: start, activity: processes,
                         latestGapEnd: own.map(Clock.at)
                     )
-                    for counted in [AgentsReading.countedAllAlong, .unknown(.notCovered)] {
-                        let run = try session.run(
-                            today: ActorsToday(inputs), at: Marks.watermark(at: 1060), countedSince: counted
-                        )
-                        #expect(run.activity == activity, "noted at \(noted), \(inputs.count) gaps in the day")
-                    }
+                    let run = try session.run(today: ActorsToday(inputs), at: Marks.watermark(at: 1060))
+                    #expect(run.activity == activity, "noted at \(noted), \(inputs.count) gaps in the day")
                 }
             }
         }

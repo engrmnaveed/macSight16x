@@ -26,16 +26,20 @@ public struct ActiveRuns: Sendable, Equatable {
 
     /// The rows of a place on a day. `isOffline` is whether this Mac has no network path.
     public init(_ day: ListedDay, isOffline: Bool, in place: StatusSentence.Place, context: SentenceContext) {
-        self.init(day.runs, today: day.today, isOffline: isOffline, now: day.now, in: place, context: context)
+        self.init(
+            day.runs, today: day.today, isOfLooks: day.isOfLooks, isOffline: isOffline, now: day.now, in: place,
+            context: context
+        )
     }
 
     /// The rows of a place.
     ///
-    /// `today` is the day the runs were listed from, which says who each is talking to, and `now` the moment their
-    /// states were read at, as the Agents list has it.
+    /// `today` is the day the runs were listed from, which says who each is talking to, `isOfLooks` whether it is a day
+    /// of looks (`ListedDay.isOfLooks`), and `now` the moment their states were read at, as the Agents list has it.
     init(
         _ listed: [ListedRun],
         today: ActorsToday,
+        isOfLooks: Bool = false,
         isOffline: Bool,
         now: Date,
         in place: StatusSentence.Place,
@@ -53,7 +57,9 @@ public struct ActiveRuns: Sendable, Equatable {
             let isAlone = names[Sentence.agentName(listed.run, context: context)]?.count == 1
             return ActiveRunRow(
                 listed,
-                ActiveRunRow.Moment(of: listed.run.subject, in: today, isOffline: isOffline, now: now),
+                ActiveRunRow.Moment(
+                    of: listed.run.subject, in: today, isOfLooks: isOfLooks, isOffline: isOffline, now: now
+                ),
                 in: place,
                 tellApart: ActiveRunRow.TellApart(saysProject: !isAlone, number: number),
                 context: context

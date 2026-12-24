@@ -46,7 +46,7 @@ struct ActorsTodayTalkingTests {
     }
 
     static func talking(_ app: Subject, _ inputs: [BurstGrouper.Input], at moment: Double = 100) -> Destination? {
-        ActorsToday(inputs + [Marks.watermark(moment)], dayStart: Clock.start, at: Clock.at(moment)).talkingTo(app)
+        ActorsToday(inputs + [Marks.watermark(moment)], dayStart: Clock.start, at: Clock.at(moment)).open(app)?.latest
     }
 
     @Test func `it is where the one open connection goes, and nowhere once that has ended`() throws {
@@ -118,10 +118,12 @@ struct ActorsTodayTalkingTests {
         func today(_ inputs: [BurstGrouper.Input], at moment: Double = 100) -> ActorsToday {
             ActorsToday(inputs + [Marks.watermark(100)], dayStart: Clock.start, at: Clock.at(moment))
         }
-        #expect(today(away + inside + [held]).talkingToThisMac(app) == one)
-        #expect(try today(away + inside + [held]).talkingTo(app) == Places.service("svc-a"))
-        #expect(today(away).talkingToThisMac(app) == nil)
-        #expect(today(inside, at: 221).talkingToThisMac(app) == nil)
+        let all = today(away + inside + [held])
+        #expect(all.openHere(app)?.latest == one)
+        #expect(all.openHere(app)?.sum.connections == 2 && all.open(app)?.sum.connections == 3, "and none is held")
+        #expect(try all.open(app)?.latest == Places.service("svc-a"))
+        #expect(today(away).openHere(app) == nil)
+        #expect(today(inside, at: 221).openHere(app) == nil)
     }
 
     /// Two that were active at one moment: the one whose record the timeline reads last, however the inputs came.
@@ -183,11 +185,11 @@ struct ActorsTodayTalkingTests {
         let open = try Self.open(app, place, from: 10)
         func said(readThrough: Double, at moment: Double) -> Destination? {
             ActorsToday(open + [Marks.watermark(readThrough)], dayStart: Clock.start, at: Clock.at(moment))
-                .talkingTo(app)
+                .open(app)?.latest
         }
         #expect(said(readThrough: 100, at: 220) == place)
         #expect(said(readThrough: 100, at: 221) == nil)
-        #expect(ActorsToday(open, dayStart: Clock.start, at: Clock.at(100)).talkingTo(app) == nil)
+        #expect(ActorsToday(open, dayStart: Clock.start, at: Clock.at(100)).open(app) == nil)
         let today = ActorsToday(open + [Marks.watermark(100)], dayStart: Clock.start, at: Clock.at(221))
         #expect(today.actor(app)?.isOnlineNow == true, "what the Agents list reads is as it was")
     }
@@ -212,7 +214,7 @@ struct ActorsTodayTalkingTests {
             let today = ActorsToday(inputs, dayStart: dayStart, at: dayStart, configuration: stream.configuration)
             for actor in today.actors {
                 let open = lines[BurstKey.Subject(actor.subject)] ?? []
-                let said = today.talkingTo(actor.subject).map { BurstKey.Destination($0.naming) }
+                let said = today.open(actor.subject).map { BurstKey.Destination($0.latest.naming) }
                 let isNamed = said.map(open.map { BurstKey.Destination($0.destination.naming) }.contains) ?? true
                 let isBlocked = open.allSatisfy(Self.isBlocked)
                 let agrees = said == nil ? !open.contains(where: Self.flows) : !isBlocked

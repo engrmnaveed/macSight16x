@@ -26,10 +26,12 @@ struct GlanceStatusSkeleton: View {
 /// The agents before anything has been read (F1, Loading): the heading, four rows at their final size with a block for
 /// each tile, name and line, and one for the line under them. One element for VoiceOver, "Active now, loading".
 struct GlanceActorsSkeleton: View {
+    let heading: GlanceActorsHeading
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                GlanceActiveHeading()
+                GlanceHeadingLine(heading: heading)
                 ForEach(GlanceActorsLayout.nameBlocks.indices, id: \.self) { place in
                     row(place)
                 }
@@ -43,7 +45,7 @@ struct GlanceActorsSkeleton: View {
                 .frameProbe("skeleton.online")
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(GlanceText.loadingActiveNow)
+        .accessibilityLabel(heading.loading)
     }
 
     private func row(_ place: Int) -> some View {

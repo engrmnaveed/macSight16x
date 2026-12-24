@@ -10,9 +10,9 @@ import Testing
 struct GlanceActorsSourceTests {
     /// The files of the agents, of what else is online and of the states in their place.
     static let files = [
-        "GlanceActors.swift", "GlanceActorRow.swift", "GlanceActorRowView.swift", "GlanceActorsLayout.swift",
-        "GlanceActorsRegion.swift", "GlanceOnline.swift", "GlanceOnlineView.swift", "GlancePlaces.swift",
-        "GlancePlacesView.swift", "GlanceSpoken.swift", "GlanceStateViews.swift",
+        "GlanceActors.swift", "GlanceActorRow.swift", "GlanceActorRowView.swift", "GlanceActorsHeading.swift",
+        "GlanceActorsLayout.swift", "GlanceActorsRegion.swift", "GlanceOnline.swift", "GlanceOnlineView.swift",
+        "GlancePlaces.swift", "GlancePlacesView.swift", "GlanceSpoken.swift", "GlanceStateViews.swift",
     ]
 
     /// The previews and their samples: made-up words and sizes for a debug build.

@@ -78,11 +78,12 @@ public struct OngoingSession: Sendable, Equatable {
     /// **Working** is said only when something was seen in the last five minutes (the lead's ruling on the feed's
     /// check): the session beginning, a process of it starting or exiting, or a connection of it opening, closing or
     /// carrying more. What the look that ends a gap finds is not that. It needs the connection stream to be read; once
-    /// it is, one sighting of either kind is enough, whatever else went unseen, so a source that counts nothing can say
-    /// it too. With the stream not read neither is said (ruling Q23).
+    /// it is, one sighting of either kind is enough, whatever else went unseen. With the stream not read neither is
+    /// said (ruling Q23).
     ///
-    /// Neither is said while the connections are read less far than now (`ActorsToday.isBehind`): what was open or
-    /// quiet when they were last read may have changed since.
+    /// Neither is said where the source counts nothing (the lead's rulings N1 and N2 on M2-14): a look sees that a
+    /// program runs and that a connection is open, and no work. Nor while the connections are read less far than now
+    /// (`ActorsToday.isBehind`): what was open or quiet when they were last read may have changed since.
     ///
     /// Otherwise the row says how long it has run and nothing of the two. A moment ahead of how far the streams were
     /// read is taken as at it. `countedSince` is the reading's (`AgentsReading.connectionsCountedSince`).
@@ -112,7 +113,7 @@ public struct OngoingSession: Sendable, Equatable {
         }
         let state: AgentRun.Activity = switch idleness {
         case let .idle(since): .idle(since: since, activeToday: activeToday)
-        case .notIdle, .notCovered: isRead && isSeenLately ? .working : .notCovered
+        case .notIdle, .notCovered: isRead && countedSince.isKnown && isSeenLately ? .working : .notCovered
         }
         return try AgentRun(
             subject: subject,

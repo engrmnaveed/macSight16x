@@ -58,6 +58,19 @@ enum GlanceText {
         bundle: .module,
         comment: "VoiceOver name of the agents in Glance while they have not been read yet (F1, Loading)."
     )
+    /// Proposed, for a day on which connections are only looked at now and then.
+    static let runningNow = String(
+        localized: "Running now",
+        bundle: .module,
+        comment: "Heading over the agents and bots in Glance where Sight sees that they run, and not what they do."
+    )
+
+    /// Proposed, as the heading.
+    static let loadingRunningNow = String(
+        localized: "Running now, loading",
+        bundle: .module,
+        comment: "VoiceOver name of the agents in Glance under \"Running now\" while they have not been read yet."
+    )
     static let loadingStatus = String(
         localized: "Loading status",
         bundle: .module,

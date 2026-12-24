@@ -82,7 +82,7 @@ struct GlanceActorsTests {
         let none = GlanceActorActions()
         #expect(GlanceActorsRegion(.listed(GlanceActorList(rows: [])), actions: none) == nil)
         let shown: [GlanceActors] = [
-            .loading, Self.samples.empty, Self.samples.unavailable, Self.samples.atTenOhTwo,
+            .loading(.activeNow), Self.samples.empty, Self.samples.unavailable, Self.samples.atTenOhTwo,
             .listed(GlanceActorList(rows: [], more: "3 more bots")),
             .listed(GlanceActorList(rows: [], online: GlanceOnline(line: "macOS is online."))),
             .listed(GlanceActorList(rows: [], notice: "Sight has read connections only through 08:00.")),
@@ -145,10 +145,12 @@ struct GlanceActorsTests {
 
     // MARK: The words of the views
 
-    /// The headings and the buttons with no name in them, as the frames have them (A3, F1); the last is a proposal.
+    /// The headings and the buttons with no name in them, as the frames have them (A3, F1). "Running now" and the last
+    /// are proposals.
     @Test func `the views' own words are the frames'`() {
         #expect(GlanceText.activeNow == "Active now")
-        #expect(GlanceText.loadingActiveNow == "Active now, loading")
+        #expect(GlanceActorsHeading.allCases.map(\.words) == ["Active now", "Running now"])
+        #expect(GlanceActorsHeading.allCases.map(\.loading) == ["Active now, loading", "Running now, loading"])
         #expect(GlanceText.loadingStatus == "Loading status")
         #expect(GlanceText.openAgents == "Open Agents to see all of them")
         #expect(GlanceText.showOnline == "Show the apps that are online")

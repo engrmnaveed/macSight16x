@@ -38,6 +38,12 @@ import Foundation
             return GlanceActorRow.Disclosure(show: plain("Show what \(rest)"), hide: plain("Hide what \(rest)"))
         }
 
+        /// The words of that button on a day of looks: "Show what Claude Code was connected to".
+        static func connected(_ name: String) -> GlanceActorRow.Disclosure {
+            let rest = "\(name) was connected to"
+            return GlanceActorRow.Disclosure(show: plain("Show what \(rest)"), hide: plain("Hide what \(rest)"))
+        }
+
         static func row(
             _ id: UInt64,
             _ kind: GlanceActorRow.Kind,
@@ -202,27 +208,37 @@ import Foundation
             ),
         ]))
 
-        /// The day read more than two minutes less far than now.
+        /// A day of looks whose connections were read more than two minutes less far than now. (On a day that has names
+        /// the header then says that it can't tell if all is quiet.)
         static let behind = GlanceActors.listed(GlanceActorList(
+            heading: .runningNow,
             rows: [
                 row(
-                    1, .agent, "Claude Code", project: "acme-api", line: plain("Working for 50 min"),
-                    opens: opens("Claude Code", was: true)
+                    1, .agent, "Claude Code", project: "acme-api", line: plain("Running for 50 min"),
+                    opens: connected("Claude Code")
                 ),
-                row(5, .bot, "OpenClaw", line: plain("Always on · 19 days"), opens: opens("OpenClaw", was: true)),
+                row(
+                    3, .agent, "Codex", project: "infra-scripts", line: plain("Running for 1 h 57 min"),
+                    opens: connected("Codex")
+                ),
             ],
             notice: "Sight has read connections only through 08:00, so any made since then may not be counted."
         ))
 
-        /// A day on which connections are only sampled: addresses with no name, and no amounts. `GlanceSampledTests`
-        /// holds that the words come out so. It has no bot: none is recognized in live mode yet.
+        /// A day on which connections are only looked at now and then: addresses with no name, no amounts, and nothing
+        /// said of talk or work. `GlanceSampledTests` holds that the words come out so. It has no bot: none is
+        /// recognized in live mode yet.
         static let sampled = GlanceActors.listed(GlanceActorList(
+            heading: .runningNow,
             rows: [
                 row(
-                    1, .agent, "Claude Code", project: "acme-api",
-                    line: words("Talking to an address Sight can't name yet (", "198.51.100.10", ")")
+                    1, .agent, "Claude Code", project: "acme-api", line: plain("Connected to 3 addresses"),
+                    opens: connected("Claude Code")
                 ),
-                row(3, .agent, "Codex", project: "infra-scripts", line: plain("Running for 1 h 57 min")),
+                row(
+                    3, .agent, "Codex", project: "infra-scripts", line: plain("Running for 1 h 57 min"),
+                    opens: connected("Codex")
+                ),
             ],
             online: GlanceOnline(
                 line: "At least 3 apps and macOS are also online.",
@@ -236,8 +252,7 @@ import Foundation
                 GlancePlaceRow(
                     title: cell(address, style: .data),
                     titleContent: .address,
-                    detail: plainCell("Not named yet"),
-                    spokenAmounts: "not known"
+                    spokenAmounts: nil
                 )
             },
             more: "At least 2 more addresses in Agents"

@@ -38,6 +38,9 @@ struct GlanceWordsSourceTests {
             "showPastIn": ["Claude Code", "acme-api"], "hide": ["Claude Code"], "hideIn": ["Claude Code", "acme-api"],
             "hidePast": ["Claude Code"], "hidePastIn": ["Claude Code", "acme-api"],
             "numbered": ["Show what Claude Code is talking to in acme-api", "1", "2"],
+            // LookedRunKey
+            "connectedTo": ["3 addresses"], "showConnected": ["Claude Code"], "hideConnected": ["Claude Code"],
+            "showConnectedIn": ["Claude Code", "acme-api"], "hideConnectedIn": ["Claude Code", "acme-api"],
             // AlsoOnlineKey
             "appsAndMacOSToo": ["5"], "appAndMacOSToo": ["1"], "appsToo": ["5"], "appToo": ["1"],
             "appsAndMacOS": ["5"], "appAndMacOS": ["1"], "apps": ["5"], "app": ["1"],
@@ -45,6 +48,7 @@ struct GlanceWordsSourceTests {
 
         static let all: [Key] = [
             ActiveRunKey.allCases.map { Key(key: $0, file: "ActiveRunKey.swift") },
+            LookedRunKey.allCases.map { Key(key: $0, file: "LookedRunKey.swift") },
             AlsoOnlineKey.allCases.map { Key(key: $0, file: "AlsoOnlineKey.swift") },
         ].flatMap(\.self)
     }

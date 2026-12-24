@@ -151,16 +151,16 @@ struct GlanceActorsGeometryTests {
         }
     }
 
-    /// Where connections are only sampled there is an address and no amount.
-    @Test func `an amount that is not known takes no room`() throws {
+    /// On a day of looks a place is its address and nothing else, on one line even at the longest.
+    @Test func `a place with no amount and nothing under its name is one line`() throws {
         let rects = try Self.rects("-sampled")
         for place in 0 ..< 3 {
-            #expect(rects["place.\(place).title"] != nil && rects["place.\(place).detail"] != nil)
+            expectRect(rects, "place.\(place)", left: 52, width: 284, height: 28)
+            #expect(rects["place.\(place).title"] != nil && rects["place.\(place).detail"] == nil)
             #expect(rects["place.\(place).received"] == nil && rects["place.\(place).sent"] == nil)
         }
-        // "Talking to an address Sight can't name yet (198.51.100.10)" takes a second line, and the row grows.
-        expectRect(rects, "row.0.line", height: 28)
-        expectRect(rects, "row.0", height: 18 + 28 + 8)
+        expectRect(rects, "row.0", height: 44)
+        expectRect(rects, "row.0.line", height: 14)
     }
 
     // MARK: The programs
