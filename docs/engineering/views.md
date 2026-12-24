@@ -3787,7 +3787,7 @@ Sight looks at connections from its first start, before anybody has read the thi
 - **D6's gap of 28 is 24** (`space-6`): off the scale. The heights above each screen, 56, 44 and 52, are the frames' and stand in `FirstRunLayout`.
 - **The enlarged meter is 64 pt, not 60**, as the header meter is 32 and not 30 (§6.1). Its cells have corners of `radius-xs`, which the token gives them above 32 pt. The smaller ones stay square.
 - **Increase Contrast** draws the other steps' dots in `line-strong`: `surface-3` on `surface-0` is hard to see.
-- **Demo mode's notice** stands beside the steps on every screen. The frames have none.
+- **Demo mode's notice** stands beside the steps on every screen, on one line. The frames have none. It takes 205 of the 403 pt that the second and third screens have for it, beside "Back" and "Continue"; the first and the last have more. A notice that also says what M6-05 asks for does not fit there: "Demo mode: sample data, not this Mac. It shows parts planned for later versions." takes 424.5 pt and would be cut at its end. It needs fewer words, or a second line.
 
 **Words proposed**, for copy guide §9: all of the third screen; "Sight shows your Mac's vitals, and where your apps and agents connect."; "Sight keeps a record of what it sees on this Mac. You can delete it in Settings, under Privacy and data."; "Your agents"; "Move Sight to Applications first. Then it can open at login and get updates.", and without updates "… Then it can open at login."; and, for VoiceOver, "The meter's rows, from the top".
 
