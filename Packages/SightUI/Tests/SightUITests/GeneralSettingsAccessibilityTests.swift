@@ -146,6 +146,11 @@ struct GeneralSettingsAccessibilityTests {
         #expect(asked.log == ["done", "done"])
     }
 
+    /// The key goes on to the window, which does nothing with it (§17.4).
+    @Test func `the tab itself leaves Escape alone`() {
+        #expect(!tree().takesShortcut("\u{1B}", code: 53))
+    }
+
     @Test func `the notices are read whole, one text after the other`() throws {
         let texts = try AccessibilityTree(NoticesText(notices: #require(SettingsPreviewContent.notices))).elements
         #expect(texts.map(\.words).contains { $0.contains("The text of NOTICE.") })

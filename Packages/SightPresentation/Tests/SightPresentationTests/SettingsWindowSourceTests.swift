@@ -183,6 +183,18 @@ struct SettingsWindowSourceTests {
         #expect(try Self.files(with: " NSWindow(").isEmpty)
     }
 
+    /// AppKit beeps for a key that nobody answers. The main window alone does more with Escape, and Glance's panel is
+    /// no titled window. The notices' sheet closes on it (`GeneralSettingsAccessibilityTests`).
+    @Test func `the Escape key in a titled window does nothing and makes no sound`() throws {
+        #expect(try Self.holds(["override func cancelOperation(_: Any?) {}"], in: "SightWindow.swift"))
+        #expect(try Self.holds([
+            "override func cancelOperation(_: Any?) {", "_ = onEscape?()", "}",
+        ], in: "MainWindowController.swift"))
+        #expect(try Self.files(with: "func cancelOperation(") == [
+            "GlancePanel.swift", "MainWindowController.swift", "SightWindow.swift",
+        ])
+    }
+
     /// Nothing of the Settings window is kept, so nothing of it can come back after an uninstall.
     @Test(arguments: ["UserDefaults", "AutosaveName", "saveFrame", "setFrameUsingName", "AppStorage", "SceneStorage"])
     func `the Settings window saves nothing`(text: String) throws {
