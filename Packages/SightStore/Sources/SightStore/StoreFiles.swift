@@ -99,8 +99,12 @@ public struct StoreFiles: Sendable {
         delete { _ in }
     }
 
-    /// Deletes them, and calls `after` with the name of each once it is gone.
-    func delete(after: (String) -> Void) -> StoreDeletion {
+    /// Deletes them, and calls `after` with the name of each once it is gone. `writingOut` asks the disk to write out a
+    /// folder in which something went.
+    func delete(
+        after: (String) -> Void,
+        writingOut: (borrowing HeldFolder) -> Bool = { $0.writeOut() }
+    ) -> StoreDeletion {
         // Where this one can't be seen, as with the disk that it is on away, no file is seen to be gone.
         guard let outer = HeldFolder(followingLinksTo: outerFolder) else { return .failed }
         switch outer.entry(folder) {
@@ -111,24 +115,41 @@ public struct StoreFiles: Sendable {
         }
         guard let held = HeldFolder(folder, in: outer) else { return .failed }
         guard !hasLink(held) else { return .linked(.file) }
-        guard Self.deleteFile(name, in: held) else { return .failed }
+        guard deleteFiles(in: held, after: after, writingOut: writingOut) else { return .failed }
+        return deleteFolder(in: outer, writingOut: writingOut)
+    }
+
+    /// Deletes every file on the list, the database first and the lock last, and says whether each is seen to be gone.
+    private func deleteFiles(
+        in held: borrowing HeldFolder,
+        after: (String) -> Void,
+        writingOut: (borrowing HeldFolder) -> Bool
+    ) -> Bool {
+        guard Self.deleteFile(name, in: held) else { return false }
         after(name)
         // What can go goes, though another can't.
         for file in record.dropFirst() where Self.deleteFile(file, in: held) {
             after(file)
         }
-        let isCheckGone = deleteCheckCopy(in: held, after: after)
+        let isCheckGone = deleteCheckCopy(in: held, after: after, writingOut: writingOut)
         // Looked at again, so that "deleted" is only said of what is seen to be gone.
-        guard isCheckGone, !Self.isAny(of: record, in: held) else { return .failed }
+        guard isCheckGone, !Self.isAny(of: record, in: held) else { return false }
         // The last of them: until it goes, a copy of Sight that is opened sees that this one is, and makes nothing.
-        guard Self.deleteFile(lock, in: held) else { return .failed }
+        guard Self.deleteFile(lock, in: held) else { return false }
         after(lock)
-        return deleteFolder(in: outer)
+        // Asked before "deleted" is said, for a Mac that loses its power right after it. The disk's answer changes
+        // nothing: the files are gone for everything that looks.
+        _ = writingOut(held)
+        return true
     }
 
     /// Deletes what a check left that never finished. Says whether each of its files is seen to be gone, and their
     /// folder too, unless something else lies in it.
-    private func deleteCheckCopy(in held: borrowing HeldFolder, after: (String) -> Void) -> Bool {
+    private func deleteCheckCopy(
+        in held: borrowing HeldFolder,
+        after: (String) -> Void,
+        writingOut: (borrowing HeldFolder) -> Bool
+    ) -> Bool {
         switch held.entry(checkFolder) {
         case .nothing, .other: return true
         case .unknown: return false
@@ -141,16 +162,23 @@ public struct StoreFiles: Sendable {
             after(file)
         }
         guard !Self.isAny(of: Self.checkFiles, in: copy) else { return false }
-        let error = held.deleteEmptyFolder(checkFolder)
-        return error == nil || error == ENOTEMPTY
+        guard let error = held.deleteEmptyFolder(checkFolder) else { return true }
+        _ = writingOut(copy)
+        return error == ENOTEMPTY
     }
 
     /// Deletes the data folder if nothing is left in it, by its name from the folder that it lies in.
     ///
     /// Where it stays, what stands there now is looked at, since another copy of Sight can have made its files there
     /// meanwhile. One that is empty and stays holds no file of anybody's.
-    private func deleteFolder(in outer: borrowing HeldFolder) -> StoreDeletion {
-        guard outer.deleteEmptyFolder(folder) != nil else { return .deleted }
+    private func deleteFolder(
+        in outer: borrowing HeldFolder,
+        writingOut: (borrowing HeldFolder) -> Bool
+    ) -> StoreDeletion {
+        guard outer.deleteEmptyFolder(folder) != nil else {
+            _ = writingOut(outer)
+            return .deleted
+        }
         guard let left = HeldFolder(folder, in: outer), !Self.isAny(of: record + [lock], in: left), !hasCheckCopy(left)
         else { return .failed }
         return left.isSeenToBeEmpty() ? .deleted : .deletedButNotFolder
