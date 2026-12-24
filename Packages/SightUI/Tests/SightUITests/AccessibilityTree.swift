@@ -88,7 +88,7 @@ final class AccessibilityTree {
     }
 
     /// Lays the view out, and again for a state it set while it was laid out.
-    private func settle() {
+    func settle() {
         for _ in 0 ..< 3 {
             hosting.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: .now)
@@ -159,7 +159,7 @@ final class AccessibilityTree {
 
     // MARK: The system's switch
 
-    /// AppKit's switch that SwiftUI put in the view, where it has one and no more.
+    /// AppKit's switch that SwiftUI put in the view, or the first from the top where it put several.
     private var systemSwitch: NSSwitch? {
         var views: [NSView] = [hosting]
         var found: [NSSwitch] = []
@@ -167,7 +167,7 @@ final class AccessibilityTree {
             found += [view as? NSSwitch].compactMap(\.self)
             views += view.subviews
         }
-        return found.count == 1 ? found[0] : nil
+        return found.max { $0.convert($0.bounds, to: nil).maxY < $1.convert($1.bounds, to: nil).maxY }
     }
 
     /// Whether the switch stands at on, as it is drawn.
