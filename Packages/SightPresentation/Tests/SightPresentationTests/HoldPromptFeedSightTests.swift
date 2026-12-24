@@ -139,6 +139,22 @@ struct HoldPromptFeedSightTests {
         #expect(!bench.isUp)
     }
 
+    /// It waited out of sight for most of its minute. What it is told of with then says how little time is left.
+    @Test(arguments: [(50, "0:10"), (52, "0:08"), (59, "0:01")])
+    func `a hold that comes with ten seconds left or less is told of once`(_ waited: Int64, _ left: String) throws {
+        let bench = FeedBench()
+        bench.feed.visibilityChanged(MeterVisibility(screensAreAwake: false))
+        try bench.hold()
+        bench.pass(seconds: waited)
+        #expect(bench.said.isEmpty)
+        bench.feed.visibilityChanged(MeterVisibility())
+        let words = "Held. Claude Code tried to reach an address Sight doesn't recognize. Stops by itself in \(left)."
+        #expect(bench.said == [words])
+        bench.pass(seconds: 12)
+        #expect(bench.said == [words])
+        #expect(!bench.isUp)
+    }
+
     /// Any program may be able to cover the window, as often as it likes. Were each time told of, it could talk over
     /// whatever else VoiceOver says.
     @Test func `covering and moving the window again and again tells of nothing`() throws {

@@ -60,6 +60,9 @@ struct HoldWindowSourceTests {
         ("worksWhenModal", "true"),
         ("isMovable", "false"),
         ("animationBehavior", ".none"),
+        ("isOpaque", "false"),
+        ("backgroundColor", ".clear"),
+        ("hasShadow", "true"),
         ("title", "HoldWindow.accessibilityLabel"),
     ])
     func `the window's properties are as decided`(property: String, value: String) throws {
@@ -118,8 +121,58 @@ extension HoldWindowSourceTests {
     }
 
     static let wirings = [
-        reports, coming, visibility, delegate, second, drawing, events, clicks, turnEnds, changes, activation, glance,
+        begins, content, voice, reports, coming, visibility, delegate, second, drawing, events, clicks, turnEnds, stops,
+        level, place, changes, activation, glance, under,
     ]
+
+    // MARK: What it shows and says
+
+    private static let begins = Wiring("the app makes it in demo mode alone, and starts it", "AppDelegate.swift", """
+        let holdPrompt = DemoMode.showsHold(in: arguments) ? Self.holdPrompt(day, under: controller) : nil
+
+    private static func holdPrompt(_ day: DemoDay?, under item: StatusItemController) -> HoldPromptController? {
+        guard let feed = day.flatMap(DemoHoldFeed.make) else { return nil }
+        let prompt = HoldPromptController(feed: feed, statusItem: item)
+        Task { [weak prompt] in
+            try? await Task.sleep(for: .seconds(1))
+            prompt?.start()
+        }
+        return prompt
+    }
+    """)
+
+    private static let content = Wiring("it draws what the feed shows, and its controls call the feed", controller, """
+    func start() {
+        feed.start()
+    }
+
+        let hosting = NSHostingController(rootView: HoldPromptRootView(
+            feed: feed,
+            onHeightChange: { [weak self] in Task { self?.fit() } }
+        ))
+        hosting.sizingOptions = []
+        let window = HoldPromptWindow(content: hosting.view)
+
+    var body: some View {
+        GlanceHanger(onHeightChange: { _ in onHeightChange() }, content: {
+            switch feed.shown {
+            case let .hold(prompt, state): HoldPromptView(prompt, state: state, actions: feed.actions)
+            case let .notice(words): HoldNoticeView(words)
+            case nil: EmptyView()
+            }
+        })
+    """)
+
+    private static let voice = Wiring("VoiceOver says what the feed gives it, before what else waits", controller, """
+        feed.onAnnounce = { Self.announce($0) }
+
+    private static func announce(_ words: String) {
+        NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested, userInfo: [
+            .announcement: words,
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
+    }
+    """)
 
     // MARK: What macOS says of the window
 
@@ -257,7 +310,38 @@ extension HoldWindowSourceTests {
     }
     """)
 
-    // MARK: Where clicks land
+    /// An observer that is stopped and not forgotten would never be made again, and no later hold could be answered.
+    private static let stops = Wiring("the turns stop with the window, and start again with the next", turns, """
+    func stop() {
+        observer.map(CFRunLoopObserverInvalidate)
+        observer = nil
+    }
+    """)
+
+    // MARK: Where it stands, and where clicks land
+
+    private static let level = Wiring("its level is set after what would set another", window, """
+        contentView = content
+        isFloatingPanel = true
+        level = Self.promptLevel
+    """)
+
+    private static let place = Wiring("it stands under the item, as high as what it shows is now", controller, """
+    private func place(_ size: CGSize) -> CGRect {
+        HoldPlacement.frame(
+            size: size,
+            item: statusItem.buttonFrameOnScreen,
+            active: NSScreen.main.map(GlanceScreen.init),
+            screens: NSScreen.screens.map(GlanceScreen.init)
+        )
+    }
+
+    private static func contentHeight(in hosting: NSHostingController<HoldPromptRootView>) -> CGFloat {
+        hosting.view.layoutSubtreeIfNeeded()
+        return hosting.sizeThatFits(in: CGSize(width: HoldWindow.width, height: .greatestFiniteMagnitude))
+            .height.rounded(.up)
+    }
+    """)
 
     private static let changes = Wiring("it does as the feed says, and keeps its height where told", controller, """
         feed.onChange = { [weak self] in self?.follow($0) }
@@ -288,6 +372,12 @@ extension HoldWindowSourceTests {
     private static let activation = Wiring("a click in it presses, though it is never the key window", controller, """
         })
         .allowsWindowActivationEvents(true)
+    }
+    """)
+
+    private static let under = Wiring("under it is a level under it", "GlancePanel.swift", """
+    func stands(underPrompt isUnder: Bool) {
+        level = isUnder ? NSWindow.Level(rawValue: HoldPromptWindow.promptLevel.rawValue - 1) : .popUpMenu
     }
     """)
 
