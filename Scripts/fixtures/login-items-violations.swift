@@ -42,9 +42,33 @@ struct Kept {
     let inMemory: MemoryDefaults
     let standard: UserDefaultsLike
 
-    func keep(_ store: UserDefaults = .standard) { // expect: defaults
+    func keep(_ store: UserDefaults) { // expect: defaults
         store.set(1, forKey: names[4])
         CFPreferencesSetAppValue(names[0] as CFString, nil, names[1] as CFString) // expect: defaults
+    }
+}
+
+/// The person's own by `.standard` alone, which other types have too.
+struct Taken {
+    var kept: UserDefaults = .standard // expect: own defaults
+    var perhaps: UserDefaults? = .standard // expect: own defaults
+    var rule: SamplingRule = .standard
+    var defaultsRule: SamplingRule = .standard
+
+    func taken() -> UserDefaults { // expect: own defaults
+        .standard
+    }
+
+    mutating func hand(_ given: Updater?, isDemo: Bool) {
+        start(rule: .standard, defaults: .standard) // expect: own defaults
+        start(rule: .standard, defaults: given?.defaults ?? .standard) // expect: own defaults
+        start(rule: .standard, storage: isDemo ? nil : .standard) // expect: own defaults
+        given?.defaults = .standard // expect: own defaults
+        given?.userDefaults = // expect: own defaults
+            .standard
+        start(defaults: given?.defaults, rule: .standard)
+        start(defaults: SamplingRule.standard)
+        rule = given == nil ? .standard : rule
     }
 }
 
@@ -59,5 +83,6 @@ struct SavedView: View {
 
     var body: some View {
         Text(verbatim: appearance + tab)
+            .defaultAppStorage(kept) // expect: saved by SwiftUI
     }
 }
