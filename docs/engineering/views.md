@@ -168,7 +168,7 @@ For design to look at and object to:
 - **Rates in tiles take the compact form** ("<1 KB/s", "0 KB/s", copy guide §7); F1's offline frame shows "0 KB/s", which the compact form keeps.
 - **The disk tile** (a Mac without a battery) is not in any frame. It is built to the pattern of the other tiles and waits for design's eye: the label "Disk free", the free space with its number in `stat` and its unit in `micro`, and a line of free space as a share of the disk, on a fixed scale, so its trend is the free space's.
 - **The mode control and "Pause agents"** are M3's. The view has their places; M1 shows neither.
-- **A3's actors** are M2's. Until then the calm view has no middle region: header, strip and footer meet, with one line between each, and no empty band. A strip with fewer than four tiles gives them equal columns, with no empty one.
+- **A3's actors** are M2-14's (§16.2). A caller that gives none, as the app does until they are wired, has no middle region: header, strip and footer meet, with one line between each, and no empty band. A strip with fewer than four tiles gives them equal columns, with no empty one.
 - **The glass rim and its radius** are `GlanceChrome`'s, and the shadow is the panel's (M1-10, §6.4). This view is the solid content inside them.
 
 ### 6.2 Metric dropdowns (M1-12, first part: A7a, A7b)
@@ -665,7 +665,7 @@ Glance always opens on the strip, wherever it was closed from. The toggle holds 
 - **The top edge stays** under the menu bar and only the bottom edge moves (`GlancePlacement.resized`). The panel follows a swap at once, and a top user's row that opens or closes a turn later, when `GlanceHanger` reports the new height. In between the content hangs from the top and the panel cuts it at the bottom; a hosting view left to itself centers its content, which would make it jump.
 - **The layout comes before the size.** Measured off-screen on macOS 27.2: right after the feed changes its route, `NSHostingController.sizeThatFits(in:)` still answers for the route left (190 pt for the CPU dropdown). After `layoutSubtreeIfNeeded()` it answers for the new one, so `GlanceController` lays out first.
 
-**The middle is built once** (`ContentHeightLimit`). The scaffold had put the middle in `ViewThatFits` beside a scroll view of the same middle, which built each changed part twice once it overflowed (§6.4). It is now one scroll view in a layout that asks for the content's own height and takes it, up to the limit. The parts are built as often when the middle overflows as when it is drawn whole, and `DropdownOverflowTests` holds that for the four dropdowns with a list; the network's is never that tall. With no limit (images and frame checks) there is no scroll view, as before: an image draws nothing of a scroll view's content. The cost is in §6.4.
+**The middle is built once** (`ContentHeightLimit`). The scaffold had put the middle in `ViewThatFits` beside a scroll view of the same middle, which built each changed part twice once it overflowed (§6.4). It is now one scroll view in a layout that asks for the content's own height and takes it, up to the limit. The parts are built as often when the middle overflows as when it is drawn whole, and `DropdownOverflowTests` holds that for the four dropdowns with a list; the network's is never that tall. The strip's own view does the same with what stands between its header and its footer (`ScrollsPastLimit`, shared by both; §16.2). With no limit (images and frame checks) there is no scroll view, as before: an image draws nothing of a scroll view's content. The cost is in §6.4.
 
 **"Open System"** closes Glance, then opens the main window at the page the metric belongs to: the CPU detail (B17) for CPU, System's overview (B16) for memory, network, disk and battery, which have a panel there and no page of their own (`MetricDropdown.systemEntry`). Both footers pass through one callback, `GlanceController.onOpenWindow`.
 
@@ -673,7 +673,7 @@ Glance always opens on the strip, wherever it was closed from. The toggle holds 
 
 **What no test holds**, and is left to a person (the list below):
 
-- **That a click, a key or the focus reaches a control.** No test of Glance presses anything in a window: `GlanceWindowTests` holds only that a window draws what stands under VoiceOver's focus (§5.1), and an image takes no click. (`AccessibilityTree`, §5.4, can press a control and send a key; Glance has no test with it yet.) What each control does is tested as a function, and `GlanceWiringSourceTests` reads from the sources the code that connects a tile, the back button, Command-[, both footers and the focus to it. It holds each control's lines as one block, so a line taken out, emptied, changed, added between them or moved to another control fails; and in every source of Glance and its dropdowns, the back button alone has a key, and nothing is disabled or made deaf to clicks. It does not show that the code works: not that a button is under the pointer, that nothing covers it, that the system gives it the focus, or that VoiceOver moves.
+- **That a click, a key or the focus reaches a control.** No test of Glance presses anything in a window: `GlanceWindowTests` holds only that a window draws what stands under VoiceOver's focus (§5.1), and an image takes no click. (`AccessibilityTree`, §5.4, can press a control and send a key; only the buttons of the agents under the strip are tested with it, §16.2.) What each control does is tested as a function, and `GlanceWiringSourceTests` reads from the sources the code that connects a tile, the back button, Command-[, both footers and the focus to it. It holds each control's lines as one block, so a line taken out, emptied, changed, added between them or moved to another control fails; and in every source of Glance and its dropdowns, the back button alone has a key, and nothing is disabled or made deaf to clicks. It does not show that the code works: not that a button is under the pointer, that nothing covers it, that the system gives it the focus, or that VoiceOver moves.
 - **A top user's row.** Its chevron's action is in no test, by function or by line.
 - **The app's own part, `GlanceController` and `GlancePanel`**, since the app target has no tests: that the controller passes each event to `GlanceToggle` and does what it answers, that it opens the feed as §6.4 says, the panel's frame at each swap, the room of the display it opens on, the highlight of the item, and that the panel becomes key as it shows. An experiment on the panel made off-screen and never shown, not in the repository, gave the sizes above of the strip, CPU and memory, Command-[ reaching the back button, and one report for each press of Escape, repeats left out. No click sent to that hidden panel had an effect, on the back button either.
 
@@ -799,13 +799,14 @@ EXP-3 asks for the depth dial on every list and detail view, with Command-plus a
 
 ### 7.10 The entry points (M1-13, last part)
 
-Three commands lead into the window from outside it. Each is a `WindowEntry` (`SightUI`), and `WindowEntry.place(from:sections:)` says where it leaves the window, so the rule is a pure function tested without a window (`WindowEntryTests`); `MainWindowState.open(_:)` applies it and `MainWindowController.show(_:)` shows the window.
+Four commands lead into the window from outside it. Each is a `WindowEntry` (`SightUI`), and `WindowEntry.place(from:sections:)` says where it leaves the window, so the rule is a pure function tested without a window (`WindowEntryTests`); `MainWindowState.open(_:)` applies it and `MainWindowController.show(_:)` shows the window.
 
 | Command | Where it is | Window closed (it opens at the section it last showed, on System's overview) | Window open |
 |---|---|---|---|
 | "Open 16x Sight" (`.app`) | Glance's footer; the status item's menu; the status item's VoiceOver action; the app opened again | Opens there | Brought forward, left where it is: its section, and System's page |
 | "Open System" (`.system(.overview)`) | The footer of a dropdown other than CPU's (memory, network, disk, battery) | Opens on System's overview | Moves to System's overview, from any section and from the CPU detail |
 | "Open System" (`.system(.cpu)`) | The footer of the CPU dropdown | Opens on the CPU detail | Moves to System's CPU detail, from any section and from the overview |
+| "11 more services in Agents", and the button of the line for the agents that do not show (`.agents`) | Under Glance's strip (§16.2) | Opens on the Agents list | Moves to the Agents list, from any section and from a session's page; where the window has no Agents section it stays where it is |
 
 - **One window.** `show(_:)` makes the window only when there is none; given while it is open, a command moves it, brings it forward and out of the Dock, and makes Sight active. A command given twice changes nothing more (`WindowEntryTests`).
 - **Before the window is made.** A closed window first has `prepareForOpening()` (System opens on its overview, never inside the CPU detail), then the command, then the window and its feed, so the feed starts with the page that will be seen and not with the overview first.
@@ -3463,7 +3464,7 @@ The six states of a list (screen specification, section F) are not built here: F
 
 ## 16. Glance and Now with actors (M2-14)
 
-A3 whole, with the agents and bots that are active now under the vitals, and B1, the window's Now view, built in pieces, each of which adds here what it built, where it departs from the frame, the words it proposes and what is still to verify. §16.1 is the first piece: the words and the values under them. Nothing draws them yet.
+A3 whole, with the agents and bots that are active now under the vitals, and B1, the window's Now view, built in pieces, each of which adds here what it built, where it departs from the frame, the words it proposes and what is still to verify. §16.1 is the first piece: the words and the values under them. §16.2 is the second: Glance's regions as views. Nothing joins the two yet, so the app shows neither.
 
 ### 16.1 The words and their values
 
@@ -3510,9 +3511,9 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 - **That an agent is talking.** A row says "Talking to" of a connection that was open at the last look, whether or not anything goes over it.
 - **"Idle 22 min"** (A3): the list calls nobody idle where nothing counts what a connection carries (§14.5). An agent whose one connection was opened 50 minutes ago and has carried nothing since reads "Talking to…". One with none open reads "Running for 59 min", or "Working for 59 min" when something of it was seen in the last five minutes. Each stands under "Working now" in the Now view.
 - **The one active last.** Of several open connections the row names the one whose first look came last, since a look sees no activity. Among those that the first look of all found, the record's identifier decides.
-- **A service under "Talking to"**, unless Sight recognizes it by its address. The words for an address are more than twice as long as "Talking to Anthropic", and a row of Glance is one line.
+- **A service under "Talking to"**, unless Sight recognizes it by its address. The words for an address are more than twice as long as "Talking to Anthropic", so the line under the name takes two lines of Glance (§16.2).
 - **A connection shorter than the time between two looks**, 5 seconds: it is never said. One that has closed can be said for about 7 seconds more, the interval and the 2 seconds allowed over it.
-- **The two amounts of a place** (A3) and its one amount (B1): none is drawn, and VoiceOver hears "not known".
+- **The two amounts of a place** (A3) and its one amount (B1): none is drawn, and none is said.
 - **The three places with the most data.** With no amount they are the three with the most connections.
 - **The host under a service's name** (A3): a service known by its address alone has none.
 - **The lines of B1 from an agent to its places**, whose thickness is the data: there is nothing to draw them by.
@@ -3539,6 +3540,61 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 - The button that opens a row, for VoiceOver: “Show what Claude Code was talking to in acme-api”, “Hide what Claude Code is talking to”, “Hide what Claude Code is talking to in acme-api”, “Hide what Claude Code was talking to”, “Hide what Claude Code was talking to in acme-api”; and for one of two sessions of an agent in one project, “Show what Claude Code is talking to in acme-api, 1 of 2”.
 - What else is online: “1 app and macOS are also online.”, “5 apps are also online.”, “1 app is also online.”, “At least 5 apps and macOS are also online.”; and with no agent or bot listed above it, where "also" would point at nothing, “5 apps and macOS are online.”, “1 app and macOS are online.”, “5 apps are online.”, “1 app is online.”, “macOS is online.”
 
-The headings and the buttons with no name and no number in them ("Active now", "Working now") are the views' own, as Activity's are (§13), and come with the views.
+The headings and the buttons with no name and no number in them are the views' own, as Activity's are (§13): Glance's are in §16.2, and Now's come with its view.
 
 **Tests.** `ActorsTodayTalkingTests`: who an actor is talking to, over generated days against the timeline's own lines. `ActiveRunsTests` and `ActiveRunRowTests`: the order, the line for the rest in every form, each state in each place, offline and behind, names that pass for another's. `TopPlacesTests`: which places show, the line for the rest, each kind of place and amount. `AlsoOnlineTests`: every form of the line, and its count against the Apps row's. `GlanceSampledTests`: a day with no names and no amounts. `GlanceWordsSourceTests`: every word is a frame's or the guide's whole string, or a proposal listed here. `DemoGlanceWordsTests` (`SightDemo`): the table above.
+
+### 16.2 Glance's regions as views
+
+What stands under the vitals (A3 §3 and §4, F1's six states) and the place above them for what needs the person now (A4). `GlanceView` takes them as `actors` and `needsYou`, and with neither it is the strip alone, as before. The app gives neither yet: that is the next piece.
+
+**The values** (`SightUI`, no import of the packages that make the words). `GlanceActors` is one of loading, a sentence that nothing was ever online, a sentence that connections cannot be seen, or a list. A list has up to four rows, a line for the rest, the line for what else is online, a notice, and what is open: one row with its places, or the line's programs, never both. The list refuses to open what is not there or does not open. The views hold no state: a press is reported as a `GlanceDisclosure` and the new value comes back. No value here prints an observed word (`GlanceActorsTests`).
+
+**What scrolls.** Glance is as tall as what it shows, up to 640 pt or the room on the display; past it everything between the header and the footer scrolls as one region, the strip and the card included, so the header's sentence and the way to the window are always in reach. The region is the dropdowns' (`ScrollsPastLimit`, §6.11).
+
+| Shown, on the sample day | Height, rim included |
+|---|---|
+| Four rows closed | 399 pt |
+| The same with the line for what else is online, and while loading | 436 pt |
+| Claude Code's row open, with that line | 596 pt |
+| The bot's row open | 617 pt; with that line 640, and it scrolls |
+| Nothing online yet; connections cannot be seen | 275 pt; 241 pt |
+
+**The three forms of a place.** The frame draws a place on one line, its host cut where it does not fit. A host is never cut here (§2), so the frame's line is drawn while every place of the row fits on one. Where one does not, all of them have what goes with the name under it, with the amounts beside the name; and where that does not fit, as when both amounts read "at least", the amounts go under both. One form for the whole row, so that it reads as one list. Claude Code's places on the sample day take the second and the bot's the third.
+
+**Built once a change.** The vitals change each second and the agents seldom do, so the region is built again only when what it shows changes, or when a control comes or goes (`GlanceActorsViewTests`, with the counts of §6.10).
+
+**While loading** the header waits with the rows: a block for its sentence and one for its line (F1). Not while something needs the person: then the sentence is known, and says so.
+
+**Where the views depart from the frames**, for design to look at and object to:
+
+- **No sparkline in a row, no "Pause", no tint under the pointer, and no held row.** The first is not in the ticket, the second and the last are M3-11's, and a row is not a button: its chevron is.
+- **The line under a name wraps** where A3 cuts it, since it can hold a figure or an address. The name and the project share one line, cut at its end, with both whole in the help tag.
+- **The project is at the name's weight**, in `caption` and `ink-3`, as in the Agents list, where A3 has it regular.
+- **A place takes two or three lines** where its host or its amounts do not fit on one, as above.
+- **"11 more services in Agents" is underlined in `ink-2`**, not in the accent, which means an agent, a bot or what is selected.
+- **Unavailable is one sentence with no "Turn on"**: what F1 says after it, and its button, turn on something that is not built.
+- **Offline, the header reads "All quiet." over "This Mac is offline."**, as `GlanceHeaderText` has it.
+- **What tells a program apart is under its name**, "Another account on this Mac". No frame draws the open line.
+- **The skeleton's blocks stand 8 apart**, where F1 has 6, which is no step of the scale.
+
+**What the frames show and a day with no names and no amounts cannot** (the pictures `glance-actors-sampled`; §16.1 has the words). Two lines under the name in place of "Talking to Anthropic"; an address in `data` where a service's name stands, with "Not named yet" where its host does; and no amounts, so the right side of each place is empty. **Which day a reader is looking at:** those pictures are of a day that connections are only sampled on. Demo mode's sample day has names, amounts, holds and stops, and is every other picture here. The vitals are the sample's calm ones in all of them, offline too.
+
+**Accessibility.** After the header VoiceOver reads what needs the person, then the tiles, then "Active now", a region with its heading. A row is one element, "Claude Code, “acme-api”, Talking to Anthropic", and its button the next, "Show what Claude Code is talking to", or "Hide what …" while it is open. An open row's places follow its button, each one element with its amounts in words, "npm, registry.npmjs.org, received 38 MB and sent 120 KB"; an amount that is not drawn is not said. Every button is 28 pt high at the least, none has a key, and none is there without something to do. A tile's glyph is not read: a row's words do not say "agent" or "bot", as in the Agents list.
+
+**Words of the views' own** (`GlanceText`): "Active now", "Active now, loading", "Loading status", "Open Agents to see all of them" and "Show the apps that are online" are the frames'. **Proposed:** "Hide the apps that are online", the same button while the list is open.
+
+**Sizes that are not tokens** are in `GlanceActorsLayout`, each with its frame: the 60 pt column of what was sent, the 14 pt dashed circle, and the skeletons' blocks.
+
+**Tests.** `GlanceActorsTests` (the values), `GlanceActorsGeometryTests` (every part against the frames' numbers, each state's height, each form of a place), `GlanceActorsWrapTests` (the longest names, hosts, addresses, sentences and amounts: nothing cut but a name, nothing out of the content, nothing over what is under it), `GlanceActorsFillTests` (each text's token, the accent on tiles alone, no status color), `GlanceSpokenTests` and `GlanceActorsAccessibilityTests` (word for word; every element in its order; each button pressed, and what it reports), `GlanceActorsViewTests` (Glance whole: its height, the limit, nothing added where nothing is given, what is built again), `GlanceActorsSourceTests` (the Agents list's rules on these sources too, §14, and no status color, no motion, no state of its own, only two names cut), `GlanceActorsReferenceTests` (15 states, light and dark). `WindowEntryTests` and `MainWindowStateTests`: the entry to Agents.
+
+**What no test holds**, and is for a person at a Mac, in demo mode, once the app gives Glance its agents:
+
+- Glance opens without a visible jump as the skeletons give way to rows.
+- Opening and closing a row moves the panel's bottom edge only, and the top edge stays under the menu bar.
+- Past 640 pt, and on a display with less room, what is between the header and the footer scrolls and those two stay. With scroll bars always shown the bar covers no chevron and narrows nothing into a cut.
+- The keyboard alone: Tab goes from the tiles to the rows' chevrons, "11 more services in Agents", the line for what else is online and the footer; a control the focus reaches is scrolled into view; Space opens a row, and the focus stays on its button; Escape closes Glance.
+- The focus ring of a tile and of a chevron is whole. Both now stand in a scroll view, which cuts what is drawn past its edge.
+- VoiceOver by ear: each row, then what its button does, then the places of an open row with both amounts; after a press the new words of the same button.
+- "11 more services in Agents" and the chevron of the line for the rest close Glance and open the window at the Agents list.
+- The accent shows on agents and bots only, in light and dark, with Increase Contrast and with Reduce Transparency.
