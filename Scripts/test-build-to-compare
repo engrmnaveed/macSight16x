@@ -12,9 +12,10 @@ By reading the file: what starts it, and that a pull request does not; that its 
 secret; that each action is pinned by its commit, the one that CI uses; that it builds with CI's Xcode; that no step pastes
 a name from outside, such as a tag's, into a command; which steps there are, and what each offers for download.
 
-By running its two steps of our own, taken out of the file as they stand, in a clone of a made-up repository: with the
+By running its three steps of our own, taken out of the file as they stand, in a clone of a made-up repository: with the
 real Scripts/make-release and the stand-ins of its own test for every tool but git. What is offered must be the list, the
-facts and the compiled catalogs, byte for byte those of the app that was built, and nothing else of that app.
+facts and the compiled catalogs, byte for byte those of the app that was built, and nothing else of that app. Of a failed
+run it must be the log alone.
 
 Then the file is broken in one place at a time, and one of these must notice each.
 
@@ -72,13 +73,16 @@ concurrency:
 jobs:
 """
 CHECKOUT, BUILD = "Check out the commit", "Build the app as a release is built"
-ASIDE, OFFER, LOG = "Put aside what is offered", "Offer it for download", "Keep the log of a failed run"
+ASIDE, OFFER = "Put aside what is offered", "Offer it for download"
+KEEP, LOG = "Put aside the log of a failed run", "Keep the log of a failed run"
 # The steps in their order, each with the keys it has.
-STEPS = {CHECKOUT: ["uses", "with"], BUILD: ["run"], ASIDE: ["run"], OFFER: ["uses", "with"], LOG: ["if", "uses", "with"]}
-# What the two steps that upload are given: nothing here may lead to the app.
+STEPS = {CHECKOUT: ["uses", "with"], BUILD: ["run"], ASIDE: ["run"], OFFER: ["uses", "with"],
+         KEEP: ["if", "run"], LOG: ["if", "uses", "with"]}
+# What the two steps that upload are given: nothing here may lead to the app. Neither folder is a hidden one, such as
+# .build: the action leaves out hidden files.
 UPLOADS = {
     OFFER: "name: to-compare\npath: ${{ runner.temp }}/offered/\nretention-days: 90\nif-no-files-found: error",
-    LOG: "name: log\npath: .build/releases/work-*/log.txt\nretention-days: 7\nif-no-files-found: ignore",
+    LOG: "name: log\npath: ${{ runner.temp }}/failed/\nretention-days: 7\nif-no-files-found: ignore",
 }
 # Words that have no place in it, outside its comments: other ways to start it, a key, a way to write, and signing.
 FORBIDDEN = ("pull_request", "workflow_run", "schedule", "repository_dispatch", "secrets", "token", "write", "environment:",
@@ -122,7 +126,8 @@ def written_problems(text):
     if steps[CHECKOUT].get("with") != "persist-credentials: false":
         found.append("the first step leaves the token behind, or takes another commit")
     found += ["the step {} takes something else".format(name) for name, its in UPLOADS.items() if steps[name]["with"] != its]
-    if steps[LOG].get("if") != "failure()" or len(re.findall(r"(?m)^\s*(?:- )?if:", code)) != 1:
+    if [steps[name].get("if") for name in (KEEP, LOG)] != ["failure()"] * 2 or len(
+            re.findall(r"(?m)^\s*(?:- )?if:", code)) != 2:
         found.append("a step is held back by another condition")
     for name in ("runs-on", "DEVELOPER_DIR"):
         own, other = (re.findall(r"(?m)^ +{}: (.*)$".format(name), each) for each in (code, code_of(READ(CI))))
@@ -134,8 +139,8 @@ def written_problems(text):
 
 
 class Run:
-    """The two steps of our own, run one after the other in a clone of the made-up repository, as GitHub's machine has it:
-    at the commit of the tag or the branch, and without the names of any tag but the one."""
+    """The steps of our own, run one after the other in a clone of the made-up repository, as GitHub's machine has it: at
+    the commit of the tag or the branch. When one fails, the step for a failed run comes next, as on GitHub."""
 
     def __init__(self, text, folder, kind="tag", name="v1.0.0", at=None, annotated=False, plan=None, **sandbox):
         self.sandbox = SANDBOX(os.path.join(folder, "sandbox"), **sandbox)
@@ -157,21 +162,26 @@ class Run:
         if "DEVELOPER_DIR" in os.environ:
             env["DEVELOPER_DIR"] = os.environ["DEVELOPER_DIR"]
         self.said, self.failed = "", None
-        for step in (BUILD, ASIDE):
-            script = os.path.join(folder, "step.sh")
-            RELEASE["write"](script, steps_of(text)[step]["run"] + "\n")
-            # As GitHub runs a step whose shell is bash.
-            result = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-e", "-o", "pipefail", script], cwd=self.clone,
-                                    env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, start_new_session=True,
-                                    timeout=MINUTES * 60)
-            self.said += result.stdout + result.stderr
-            if result.returncode != 0:
-                self.failed = step
+        self.folder, self.env, self.steps = folder, env, steps_of(text)
+        for name in (BUILD, ASIDE):
+            if self.step(name) != 0:
+                self.failed = name
                 break
+        self.kept = self.step(KEEP) if self.failed else None
 
-    def offered(self):
-        """Every file that is offered, by its path, with its bytes."""
-        top, found = os.path.join(self.temp, "offered"), {}
+    def step(self, name):
+        """Run one step as GitHub runs a step whose shell is bash. Its exit status."""
+        script = os.path.join(self.folder, "step.sh")
+        RELEASE["write"](script, self.steps[name]["run"] + "\n")
+        result = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-e", "-o", "pipefail", script], cwd=self.clone,
+                                env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                start_new_session=True, timeout=MINUTES * 60)
+        self.said += result.stdout + result.stderr
+        return result.returncode
+
+    def put_aside(self, what="offered"):
+        """Every file that was put aside to be offered, or of a failed run, by its path, with its bytes."""
+        top, found = os.path.join(self.temp, what), {}
         for place, _, names in os.walk(top):
             for name in names:
                 with open(os.path.join(place, name), "rb") as handle:
@@ -187,7 +197,7 @@ def run_problems(text, says, listed_as="v1.0.0", **how):
             return ["the step {} failed: {}".format(run.failed, run.said[-400:].replace("\n", " | "))]
         found = ["does not say: " + word for word in says if word not in run.said]
         found += RELEASE["environment_problems"](run.sandbox)
-        offered = run.offered()
+        offered = run.put_aside()
         if sorted(offered) != sorted(["facts.txt", "unsigned-files.txt", "catalogs/" + ICON, "catalogs/" + COLORS]):
             return [*found, "it offers {}".format(", ".join(sorted(offered)) or "nothing")]
         facts, listed = offered["facts.txt"].decode(), offered["unsigned-files.txt"].decode()
@@ -206,12 +216,16 @@ def run_problems(text, says, listed_as="v1.0.0", **how):
 
 
 def refused_problems(text, says, **how):
-    """What is wrong with a run whose build must be refused: it fails there, and nothing is offered."""
+    """What is wrong with a run whose build must be refused: it fails there, nothing is offered, and its log is kept."""
     with tempfile.TemporaryDirectory() as folder:
         run = Run(text, os.path.realpath(folder), **how)
         found = [] if run.failed == BUILD else ["the step {} does not fail".format(BUILD)]
         found += [] if says in run.said else ["does not say: {} | {}".format(says, run.said[-400:].replace("\n", " | "))]
-        return found + (["something is offered"] if run.offered() or os.path.exists(run.page) else [])
+        found += ["something is offered"] if run.put_aside() or os.path.exists(run.page) else []
+        logs = [READ(os.path.join(work, "log.txt")).encode("utf-8") for work in run.sandbox.folders("work")]
+        if run.kept != 0 or len(logs) != 1 or not logs[0] or run.put_aside("failed") != {"log.txt": logs[0]}:
+            found.append("the log is not put aside, or not alone")
+        return found
 
 
 # A name that a shell would run if it were pasted into a command. git allows it.
@@ -222,6 +236,8 @@ def evil_problems(text):
     with tempfile.TemporaryDirectory() as folder:
         run = Run(text, os.path.realpath(folder), name=EVIL, tags={"v1.0.0": "version", EVIL: "version"})
         found = [] if run.failed == BUILD else ["a tag that names no version is built"]
+        # The script refuses such a name before it has a log.
+        found += [] if run.kept == 0 and not run.put_aside("failed") else ["a failed run without a log stops at the log"]
         return found + (["the tag's name was run"] if "evil" in os.listdir(run.clone) else [])
 
 
@@ -272,6 +288,14 @@ def broken():
                                    '          offered="$RUNNER_TEMP/offered"\n          mkdir "$offered"\n' + adds_app), tag),
         ("the catalogs left out", ("-name Assets.car", "-name None.car"), tag),
         ("the list not on the page", (' "$offered/unsigned-files.txt"\n', ' /dev/null\n'), tag),
+        ("the log taken out of a hidden folder", ("path: ${{ runner.temp }}/failed/", "path: .build/releases/work-*/log.txt"),
+         written),
+        ("the log put aside of every run", (re.compile(r"(?m)^        if: failure\(\)\n        run:"),
+                                            "        if: always()\n        run:"), written),
+        ("the log left where it is", ('cp "$log" ', ': "$log" '), "a build that fails"),
+        ("all of a failed run's folder put aside", ('cp "$log" ', 'cp -R "${log%/*}/." '), "a build that fails"),
+        ("a failed run that must have a log", ('if [ -f "$log" ]; then', "if true; then"),
+         "a tag whose name a shell would run"),
         ("a failed build that goes on", (re.compile(r'(--unsigned "\$commit")'), r"\1 || true"), None),
     ]
 
