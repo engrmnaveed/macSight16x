@@ -46,10 +46,10 @@ public protocol FlowSink: Sendable {
 
     /// Says that Sight is about to quit, before its last writes. From then on the store rebuilds its files only for
     /// something it cleared, and only if `rebuilding`. Any other rebuild is given up, one that is under way too, and
-    /// stays owed, so that neither the last writes nor the quit wait for it.
+    /// stays owed. But the store may be past the point where it can stop one, and the last writes then wait for it.
     func prepareToQuit(rebuilding: Bool) async
 
-    /// Rebuilds the store's files now if that is owed for something it cleared, as at an orderly quit. Otherwise the
+    /// Rebuilds the store's files now if that is owed for something it cleared, as when Sight is removed. Otherwise the
     /// store does it by itself, some minutes after the revision that made it owed. One that is owed only because old
     /// rows were deleted waits for the next time Sight runs, and the answer is then `.owed`.
     @discardableResult

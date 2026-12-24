@@ -6,6 +6,10 @@ public extension FlowPipeline {
     /// start left, and says whether it came to that. Before it the store follows no correction of the Mac's clock
     /// (docs/engineering/store.md §7), so the app's first pull comes after.
     ///
+    /// Three things of the last start can still be open when it says yes: all of it where the store did not take the
+    /// ends, which are tried again after fifteen seconds; the rows of a provider whose run was refused, which get no
+    /// end in this start; and sessions, which end at the session feed's first marker.
+    ///
     /// The runs are opened after the clearing at a start, which can take minutes, and does not end while the disk is
     /// full. So the wait ends at a limit too. It also ends when the pipeline is stopped, or the caller cancelled.
     func waitUntilOpen(atMost limit: Duration) async -> Bool {
@@ -28,6 +32,9 @@ public extension FlowPipeline {
     /// It waits for what the store is doing for the pipeline already. At a start and after a change of the browsers
     /// that can be a clearing, which can take minutes. So it comes back at a limit too, and says whether the store was
     /// done by then. What is written is then written on.
+    ///
+    /// During a stop or an erase, and before the start, it does nothing and says yes at once. The last batch of a stop
+    /// may still be on its way then.
     @discardableResult
     func writeWhatWaits(atMost limit: Duration) async -> Bool {
         guard let writer = commitNow() else { return true }
