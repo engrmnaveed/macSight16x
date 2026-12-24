@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Darwin
+import Foundation
+@testable import SightStore
+import Testing
+
+/// Which of the copies of Sight that are open over one database may record (store.md §17). Each value here stands for
+/// a copy: the locks belong to the opened file, so two in one process stand in each other's way as two processes do.
+struct OpenCopyTests {
+    private let folder: TemporaryFolder
+    private let database: URL
+
+    init() throws {
+        folder = try TemporaryFolder()
+        database = folder.file("Data/Sight.sqlite")
+    }
+
+    @Test func `a copy that is alone may record, and sees no other`() throws {
+        let copy = try OpenCopy(beside: database)
+        #expect(copy.mayRecord)
+        #expect(!copy.isAnotherOpen)
+        #expect(!copy.isAnotherOpen, "asking takes nothing")
+    }
+
+    @Test func `of two copies the first records, and each sees the other`() throws {
+        let first = try OpenCopy(beside: database)
+        let second = try OpenCopy(beside: database)
+        #expect(first.mayRecord)
+        #expect(!second.mayRecord)
+        #expect(first.isAnotherOpen)
+        #expect(second.isAnotherOpen)
+    }
+
+    /// Asking is no taking: a copy that comes while another asks is not refused for it.
+    @Test func `a copy that asked for others is in nobody's way`() throws {
+        let first = try OpenCopy(beside: database)
+        #expect(!first.isAnotherOpen)
+        let second = try OpenCopy(beside: database)
+        #expect(second.isAnotherOpen)
+        #expect(first.isAnotherOpen)
+    }
+
+    @Test func `when the first copy ends, the next one to start may record`() throws {
+        var first: OpenCopy? = try OpenCopy(beside: database)
+        let second = try OpenCopy(beside: database)
+        #expect(first?.mayRecord == true)
+        first = nil
+        #expect(!second.isAnotherOpen)
+        #expect(!second.mayRecord, "one that is open stays what it is")
+        let third = try OpenCopy(beside: database)
+        #expect(third.mayRecord)
+        #expect(second.isAnotherOpen)
+    }
+
+    @Test func `the first copy sees when the second ends`() throws {
+        let first = try OpenCopy(beside: database)
+        var second: OpenCopy? = try OpenCopy(beside: database)
+        #expect(first.isAnotherOpen)
+        #expect(second?.mayRecord == false)
+        second = nil
+        #expect(!first.isAnotherOpen)
+    }
+
+    @Test func `of many that start at once, one records`() async throws {
+        let copies = try await withThrowingTaskGroup(of: OpenCopy.self) { group in
+            for _ in 0 ..< 40 {
+                group.addTask { [database] in try OpenCopy(beside: database) }
+            }
+            return try await group.reduce(into: []) { $0.append($1) }
+        }
+        #expect(copies.count { $0.mayRecord } == 1)
+        let seeAnother = copies.count { $0.isAnotherOpen }
+        #expect(seeAnother == 40)
+    }
+
+    @Test func `copies over other databases have nothing to do with each other`() throws {
+        let one = try OpenCopy(beside: database)
+        let other = try OpenCopy(beside: folder.file("Other/Sight.sqlite"))
+        #expect(one.mayRecord)
+        #expect(other.mayRecord)
+        #expect(!one.isAnotherOpen)
+        #expect(!other.isAnotherOpen)
+    }
+
+    /// The store opens its file beside it, and neither is in the other's way.
+    @Test func `the database is opened beside it`() async throws {
+        let copy = try OpenCopy(beside: database)
+        let opened = try await SightDatabase.open(at: database)
+        #expect(copy.mayRecord)
+        #expect(!copy.isAnotherOpen)
+        opened.close()
+        #expect(try !OpenCopy(beside: database).mayRecord)
+    }
+
+    // MARK: - The file
+
+    @Test func `the file is empty and its owner's only, as its folder is`() throws {
+        _ = try OpenCopy(beside: database)
+        let file = OpenCopy.file(beside: database)
+        #expect(file.lastPathComponent == "Sight.lock")
+        let attributes = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))
+        #expect(attributes[.size] as? Int == 0)
+        #expect(attributes[.posixPermissions] as? Int == 0o600)
+        let folder = try FileManager.default.attributesOfItem(
+            atPath: file.deletingLastPathComponent().path(percentEncoded: false)
+        )
+        #expect(folder[.posixPermissions] as? Int == 0o700)
+    }
+
+    /// A program that Sight starts would keep the locks after Sight has quit.
+    @Test func `a program that a copy starts does not get the file`() throws {
+        let copy = try OpenCopy(beside: database)
+        #expect(fcntl(copy.descriptor, F_GETFD) & FD_CLOEXEC != 0)
+    }
+
+    @Test func `a link in the file's place is not followed`() throws {
+        let file = OpenCopy.file(beside: database)
+        let elsewhere = folder.file("elsewhere")
+        try Data().write(to: elsewhere)
+        try FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createSymbolicLink(at: file, withDestinationURL: elsewhere)
+        #expect(throws: StoreError.cannotOpen) { try OpenCopy(beside: database) }
+    }
+
+    @Test func `where the folder cannot be made it throws`() throws {
+        try Data().write(to: folder.file("Data"))
+        #expect(throws: StoreError.cannotOpen) { try OpenCopy(beside: database) }
+    }
+}

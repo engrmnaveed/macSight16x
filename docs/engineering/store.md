@@ -1029,3 +1029,14 @@ What it does not do: two processes that write the same file could take away each
 **This store changes what is kept, not what runs.** "Delete everything" in Settings (E5) erases the answers with the vitals and the connections, all or none, which needs one transaction over the three that is not built yet; it marks this clean-up too. After it, `AnsweredSessions` must let go of the answers it uses (`readAgain()` finds none), or the next change would put the erased ones back in use.
 
 **An older Sight** does not know `answers-1`, refuses the whole file as a newer one and leaves it as it was (§11). It then shows no history at all, and recognizes programs by the registry alone. The newer version finds everything again.
+
+## 17. One copy records
+
+Two copies of Sight that both looked would store every connection twice, and everything above goes by one writer. macOS does not keep a person from opening a second copy, as one still on its disk image beside the one in Applications. So each copy says that it is open before it opens the database (`OpenCopy(beside:)`), and only the first may record (`mayRecord`). The app is to open no database in any other, look at nothing for one, and say so. Nothing in the app calls this yet.
+
+- **How.** Two locks on `Sight.lock`, a file beside the database that is always empty. The copy that records has the first byte for itself alone. Every copy that is open has the second byte, together with the others, so each can ask whether there is another (`isAnotherOpen`), as an uninstall does. Asking takes nothing.
+- **A crash leaves nothing behind.** The system gives the locks back when the file is closed, and so when the copy ends in any way. The file itself stays, and says nothing. A program that Sight starts does not get it, or it would keep the locks after a quit.
+- **A copy that came second stays that,** also when the first has ended. It has to be opened again to record.
+- **Where the file cannot be made, opened or locked**, it is not known whether another copy records. That reads as a database that could not be opened (`StoreError.cannotOpen`).
+- **Which locks.** The ones that belong to the opened file and not to the process (`F_OFD_SETLK`, fcntl(2)). A lock of the older kind is lost when anything in the process closes the file. `flock(2)` locks the whole file, so it would take two files.
+- **What it does not do.** It holds only copies that ask: an older version that does not know of it, or another program that opens the database, is not kept from anything. Each account of the Mac has its own database and its own file.
