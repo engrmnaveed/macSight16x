@@ -24,6 +24,10 @@ public struct DayTelling: Sendable {
     /// be read and has changed since is counted twice: a page can say that some are missing, and not how many.
     public let unreadable: Int
 
+    /// What the store has of the day's sessions (`sessionsGoingOn(in:)`, `browserSessions`), or `nil` where nothing was
+    /// read.
+    var stored: StoredSessions?
+
     /// Makes a telling.
     public init(
         inputs: LedgerInputs,

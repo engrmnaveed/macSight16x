@@ -41,12 +41,16 @@ struct MadeDay: Sendable {
 
     // MARK: - Runs
 
-    /// Opens a run that has read nothing yet.
+    /// Opens a run that has read nothing yet, of a stream whose clock may be some seconds behind.
     @discardableResult
-    mutating func open(_ capabilities: ProviderCapabilities = .sampling, at time: Double) throws -> FlowRunID {
+    mutating func open(
+        _ capabilities: ProviderCapabilities = .sampling,
+        at time: Double,
+        streamOffset: Double = 0
+    ) throws -> FlowRunID {
         let id = FlowRunID(rawValue: Int64(runs.count + 1))
         let run = try FlowRun(
-            capabilities: capabilities, started: Clock.at(time), streamOffset: 0, offsetSettled: false
+            capabilities: capabilities, started: Clock.at(time), streamOffset: streamOffset, offsetSettled: false
         )
         runs[id] = try FlowRunRecord(id: id, run: run, readThrough: Clock.at(time), latestLook: nil, ended: nil)
         intervals[id] = capabilities.interval
