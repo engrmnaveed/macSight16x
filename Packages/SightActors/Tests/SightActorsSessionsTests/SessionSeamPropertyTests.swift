@@ -184,6 +184,9 @@ struct SeamRun {
         if goingOn != fastAudit.goingOn {
             problems.append("the fast reader holds other sessions going on than the engine")
         }
+        if seam.snapshot().observedThrough != seam.engine.table.latest {
+            problems.append("the snapshot was observed to another moment than the engine's latest")
+        }
     }
 
     /// One event the fast reader takes: audited, and, at a resync's marker, what the resync left out held to the

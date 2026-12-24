@@ -17,6 +17,9 @@ struct SessionPublisher: Sendable {
     private var lastCompared: [SessionRoot: AgentSession] = [:]
     /// The latest moment published: of a session event, or a gap's end.
     private(set) var latest: Date?
+    /// The latest moment the engine's sessions were compared at, whether or not one had changed, or `nil` before the
+    /// first opening was read. Never before `latest`.
+    private(set) var observedThrough: Date?
     /// How many times what is published changed.
     private(set) var changeCount = 0
     /// How many times the engine let go of a session going on before its end could be published.
@@ -42,6 +45,9 @@ struct SessionPublisher: Sendable {
         after resumed: ObservationGap? = nil
     ) -> [SessionEvent] {
         var before: [SessionEvent] = []
+        if let moment {
+            observe(through: moment)
+        }
         guard let moment, sessions != lastCompared else {
             if let resumed {
                 before = pass(resumed)
@@ -180,5 +186,10 @@ struct SessionPublisher: Sendable {
         if latest.map({ moment > $0 }) ?? true {
             latest = moment
         }
+        observe(through: moment)
+    }
+
+    private mutating func observe(through moment: Date) {
+        observedThrough = max(observedThrough ?? moment, moment)
     }
 }

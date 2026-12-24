@@ -17,6 +17,11 @@ public struct SessionSnapshot: Sendable, Hashable {
     /// out from a "now" the reader chooses, never from this alone.
     public let latest: Date?
 
+    /// The latest moment the sessions were looked for at, on the same clock, whether or not one had changed: the last
+    /// that the process stream told of. `nil` before its first opening was read, and until then no session in here
+    /// means nothing. Never before `latest`, which stands still while no session changes.
+    public let observedThrough: Date?
+
     /// The last moment observed, while observing has stopped: the provider's stream ended and observing has not been
     /// seen to resume. While it is set, show every session as not known since then, never as running now, idle or
     /// ended. `nil` while observing.
@@ -30,12 +35,14 @@ public struct SessionSnapshot: Sendable, Hashable {
         sessions: [AgentSession],
         changeCount: Int,
         latest: Date?,
+        observedThrough: Date?,
         notObservedSince: Date?,
         counts: SessionCounts
     ) {
         self.sessions = sessions
         self.changeCount = changeCount
         self.latest = latest
+        self.observedThrough = observedThrough
         self.notObservedSince = notObservedSince
         self.counts = counts
     }
@@ -45,6 +52,7 @@ public struct SessionSnapshot: Sendable, Hashable {
         sessions: [],
         changeCount: 0,
         latest: nil,
+        observedThrough: nil,
         notObservedSince: nil,
         counts: SessionCounts()
     )
