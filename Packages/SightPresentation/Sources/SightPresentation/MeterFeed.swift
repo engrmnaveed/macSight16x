@@ -120,11 +120,10 @@ public final class MeterFeed<Display: MeterDisplay> {
         return updates
     }
 
-    /// Takes one update from the provider, and works the picture out if it completes a wakeup. When the hour is erased,
-    /// the network row's peak goes with it, and the picture stays until the next wakeup, a second later.
+    /// Takes one update from the provider, and works the picture out if it completes a wakeup.
     func take(_ update: VitalsUpdate) async {
         if case .historyErased = update {
-            presenter.forgetNetworkHour()
+            hourErased()
         }
         guard wakeups.take(update) else { return }
         await present()
@@ -144,5 +143,14 @@ public final class MeterFeed<Display: MeterDisplay> {
         readings.agents = agents.reading(at: readings.now)
         picturesWorkedOut += 1
         presenter.present(readings)
+    }
+}
+
+extension MeterFeed: HourHolder {
+    /// Takes that the hour was erased, from the sampler and from the wiring that made the feed: a meter that fell far
+    /// behind the sampler can lose its message. The network row's peak goes with the hour, and the picture stays until
+    /// the next wakeup, a second later.
+    func hourErased() {
+        presenter.forgetNetworkHour()
     }
 }
