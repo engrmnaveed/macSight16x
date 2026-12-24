@@ -18,8 +18,11 @@ public extension UpdateModel {
         case pressedCheckNow
         /// The person asked for the window: "Update…", "Check for updates…", "Try again".
         case pressedUpdate
-        /// The person pressed "Update and reopen". The app has looked just now whether this account may replace it.
-        case agreed(mayReplace: Bool)
+        /// The offer came before the person: it was drawn in the update window, or that window came to the front.
+        case showedOffer(date: Date)
+        /// The person pressed "Update and reopen", at that moment. The app has looked just now whether this account may
+        /// replace it. A press that comes sooner than anyone can have read the offer is not taken.
+        case agreed(mayReplace: Bool, date: Date)
         /// The person closed the window: "Not now", "Cancel", "Close", its close button or Escape.
         case closedWindow
         /// The person pressed "Open the download page".

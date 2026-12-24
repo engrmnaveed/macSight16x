@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import Observation
 
 /// Joins the model of updates with the updater and the app: it takes what happens, one event after the other, and has
@@ -86,9 +87,11 @@ public final class AppUpdates {
         }
     }
 
-    /// The person pressed "Update and reopen": looks whether this account may replace the app, and goes on or says so.
-    public func agree() {
-        handle(.agreed(mayReplace: service?.mayReplaceApp() ?? false))
+    /// The person pressed "Update and reopen", at this moment: looks whether this account may replace the app, and goes
+    /// on or says so. Sooner than the offer can have been read (`UpdateModel.isArmed(at:)`) nothing happens.
+    public func agree(at now: Date) {
+        guard model.isArmed(at: now) else { return }
+        handle(.agreed(mayReplace: service?.mayReplaceApp() ?? false, date: now))
     }
 
     private func carryOut(_ step: UpdateModel.Step) {

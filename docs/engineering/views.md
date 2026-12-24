@@ -4172,7 +4172,9 @@ Never by a clock. The menus' line and Glance's have no such sentence beside them
 
 **No window opens by itself, and nothing notifies.** A daily check that finds a newer version remembers it and puts it off; the lines of §19.3 say so. The window opens by a press and asks afresh, so it always offers the newest version and never one found weeks ago. "Not now" closes it, the lines stay, and nothing asks again. A window left open with an answer or a fault follows the next daily check, also one that fails: it never says that nothing newer was found where the row in Settings no longer says "Up to date."
 
-**Nothing is fetched before the person agrees**, and nothing at all where the account may not replace the app: the app looks at the moment of the press and says what it found with `agreed(mayReplace:)`.
+**Nothing is fetched before the person agrees**, and nothing at all where the account may not replace the app: the app looks at the moment of the press and says what it found with `agreed(mayReplace:date:)`.
+
+**An offer takes a yes half a second after it came before the person** (`isArmed(at:)`, `armsAfter`). "Try again" and "Update and reopen" are both on Return, so a Return pressed twice would else begin an update that nobody has read about. The window says when: `showedOffer(date:)`, once it draws an offer and each time it comes to the front, since a window behind others has shown it to nobody. Until then the button is not on Return and a press of it does nothing. "Not now", Escape and closing the window never wait. After a clock that was set back the button works: how long the offer was there nobody knows.
 
 **An update that nobody agreed to is never installed.** Closing the window stops a download. Where the updater finished it in that moment, the model gives the ready update up (`abandon`), since one that is only put off would be installed when Sight quits. Once it unpacks, closing only closes the window: it was agreed to and is over in a moment.
 
@@ -4307,6 +4309,7 @@ No frame draws it. It is our own and not the update library's, so that it says o
 - **No mark, no symbol and no status color.** With the app's icon beside a sentence and two buttons it would look like a macOS alert.
 - **The buttons**: the main one last, filled; the closing one beside it; another, such as "Open the download page", at the other side.
 - **Return presses the main button and Escape the closing one.** While neither is there, neither key does anything in the view. Unlike the hold prompt, this window opens only because the person asked for it.
+- **An offer's Return waits half a second** (§19.1). The button looks the same meanwhile, so nothing flashes. What the window itself has to do comes with it: say when the offer came before the person, make the page again half a second later, and press no button with a key that repeats because it is held.
 - **VoiceOver goes to the headline as the window opens and at each new one.** A press of "Update…" ends in "Checking for a newer version…", and the answer takes "Cancel" away: without this nothing would say what came of it. The view of the words is another view for another headline (`.id`). The amount of a download changes under the same headline, so it doesn't call the focus back. The bar is hidden, since the line above it says the same.
 
 ### 19.6 Glance's line
@@ -4317,7 +4320,7 @@ No frame draws it. It is our own and not the update library's, so that it says o
 - **The button says its line too** (its hint for VoiceOver): the Tab key leads to the button alone, and "Update…" doesn't say what.
 - **Where the button could do nothing the line is its words alone**, in demo mode and while Sight is about to be removed. Nothing in Glance is ever disabled (§6.11).
 
-**Tests.** `SightExplain`: `UpdateReleaseTests`, `UpdateMacOSTests` and `UpdateNotesTests` (shapes from a file or the network), `UpdateTextTests` (every line, word for word, and the words no line may have). `SightPresentation`: `UpdateModelTests` and `UpdateOutOfReachTests` (the runs a person meets), `UpdateLinesTests` and `UpdateWindowContentTests` (what each place says and offers, against the guide's rows), and `UpdateModelOrderTests`, which goes through every state the model can come to. It does so twice: joined with a made-up updater that takes only what the table above says and offers a person only what is on the screen (`UpdateWorld`), and with any event at any time. In each state of the first kind it also compares the window with the row in Settings, on that day and once the answer is old. No rule above is held by an example alone. `UpdateStopTests` has the uninstall's table stage by stage, and `AppUpdatesTests` what joins the model with an updater. `UpdatePageTests` holds the pictures' words to those of the model. The library's own tests are in [updates.md](updates.md) §4.6.
+**Tests.** `SightExplain`: `UpdateReleaseTests`, `UpdateMacOSTests` and `UpdateNotesTests` (shapes from a file or the network), `UpdateTextTests` (every line, word for word, and the words no line may have). `SightPresentation`: `UpdateModelTests`, `UpdateOfferTests` and `UpdateOutOfReachTests` (the runs a person meets), `UpdateLinesTests` and `UpdateWindowContentTests` (what each place says and offers, against the guide's rows), and `UpdateModelOrderTests`, which goes through every state the model can come to. It does so twice: joined with a made-up updater that takes only what the table above says and offers a person only what is on the screen (`UpdateWorld`), and with any event at any time. In each state of the first kind it also compares the window with the row in Settings, on that day and once the answer is old. No rule above is held by an example alone. `UpdateStopTests` has the uninstall's table stage by stage, and `AppUpdatesTests` what joins the model with an updater. `UpdatePageTests` holds the pictures' words to those of the model. The library's own tests are in [updates.md](updates.md) §4.6.
 
 `SightUI`: `UpdateWindowGeometryTests` (every number above), `UpdateWindowFillTests` (light, dark, Increase Contrast), `UpdateWindowAccessibilityTests` (what is read, in order; what each button, Return and Escape do; what is left when the headline changes), `GlanceUpdateTests`, `UpdateSourceTests` and `UpdateReferenceTests`: six pictures in light and dark. A picture draws nothing of a card that scrolls, so many notes are held by their numbers alone.
 
@@ -4326,6 +4329,7 @@ No frame draws it. It is our own and not the update library's, so that it says o
 - VoiceOver says the headline as the window opens and at each answer, also when nothing but a button was read before.
 - With forty notes the card scrolls by the trackpad and by the keyboard, and the half line at its foot shows that there is more.
 - With full keyboard access, Tab reaches every button.
+- With a newer version out, Return held on "Try again", or pressed twice, leaves the offer standing. Pressed once the offer was read, it begins the update.
 
 ## 20. Settings: Privacy and data (M6-16)
 

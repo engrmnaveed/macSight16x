@@ -89,7 +89,7 @@ struct UpdateModelTests {
 
     @Test func `the whole way to the new version`() {
         let whole = Fixture.run([
-            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .agreed(mayReplace: true),
+            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .readOffer, .agreed(mayReplace: true),
             .progressed(.downloading(received: 1, expected: 2)), .progressed(.unpacking), .ready,
         ])
         #expect(whole.steps == [.start, .showWindow, .check, .keep(Self.found), .download, .installAndReopen])
@@ -143,7 +143,7 @@ struct UpdateModelTests {
     /// administrator's password.
     @Test func `an account that may not replace Sight fetches nothing`() {
         let refused = Fixture.run([
-            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .agreed(mayReplace: false),
+            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .readOffer, .agreed(mayReplace: false),
         ])
         #expect(refused.steps == [.start, .showWindow, .check, .keep(Self.found), .putOff])
         #expect(refused.model.window == .fault(.accountMayNotReplace, Fixture.next))
@@ -161,14 +161,15 @@ struct UpdateModelTests {
             .launched, .pressedUpdate, .found(Fixture.readyOffer, date: Fixture.now),
         ]
         #expect(Fixture.run(offered + [.closedWindow]).steps.suffix(2) == [.closeWindow, .abandon])
-        #expect(Fixture.run(offered + [.agreed(mayReplace: false)]).steps.last == .abandon)
+        #expect(Fixture.run(offered + [.readOffer, .agreed(mayReplace: false)]).steps.last == .abandon)
         #expect(Fixture.run(offered + [.stopped]).steps.suffix(2) == [.closeWindow, .abandon])
     }
 
     /// It is here already, so nothing is fetched and nothing is unpacked again.
     @Test func `an update that is found ready is installed when the person agrees`() {
         let agreed = Fixture.run([
-            .launched, .pressedUpdate, .found(Fixture.readyOffer, date: Fixture.now), .agreed(mayReplace: true),
+            .launched, .pressedUpdate, .found(Fixture.readyOffer, date: Fixture.now), .readOffer,
+            .agreed(mayReplace: true),
         ])
         #expect(agreed.steps == [.start, .showWindow, .check, .keep(Self.found), .installAndReopen])
         #expect(agreed.model.session == .working(Fixture.next, .installing))
@@ -178,7 +179,7 @@ struct UpdateModelTests {
 
     @Test func `closing the window while it downloads stops the download`() {
         let stopped = Fixture.run([
-            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .agreed(mayReplace: true),
+            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .readOffer, .agreed(mayReplace: true),
             .progressed(.downloading(received: 1, expected: nil)), .closedWindow,
         ])
         #expect(stopped.steps.suffix(2) == [.closeWindow, .cancel])
@@ -188,7 +189,7 @@ struct UpdateModelTests {
     /// would leave it to be installed when Sight quits, so it is abandoned.
     @Test func `an update that is ready after it was stopped is abandoned, not put off`() {
         let stopped = Fixture.run([
-            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .agreed(mayReplace: true),
+            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .readOffer, .agreed(mayReplace: true),
             .closedWindow, .progressed(.unpacking), .ready,
         ])
         #expect(stopped.steps.last == .abandon)
@@ -202,7 +203,7 @@ struct UpdateModelTests {
     /// Past the download there is no way back that is worth a button: it is over in a moment, and it was agreed to.
     @Test func `closing the window while it unpacks only closes the window`() {
         let closed = Fixture.run([
-            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .agreed(mayReplace: true),
+            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .readOffer, .agreed(mayReplace: true),
             .progressed(.unpacking), .closedWindow, .ready,
         ])
         #expect(closed.steps.suffix(2) == [.closeWindow, .installAndReopen])
@@ -211,7 +212,7 @@ struct UpdateModelTests {
     @Test(arguments: [UpdateFault.downloadFailed, .downloadNotSigned, .installFailed])
     func `a fault on the way is said in the window, and trying again asks afresh`(fault: UpdateFault) {
         let failed = Fixture.run([
-            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .agreed(mayReplace: true),
+            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .readOffer, .agreed(mayReplace: true),
             .failed(fault), .ended,
         ])
         #expect(failed.model.window == .fault(fault, Fixture.next))
@@ -223,7 +224,8 @@ struct UpdateModelTests {
         let checked = Fixture.run([.launched, .pressedUpdate, .ended])
         #expect(checked.model.window == .fault(.noAnswer, nil))
         let fetched = Fixture.run([
-            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .agreed(mayReplace: true), .ended,
+            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .readOffer, .agreed(mayReplace: true),
+            .ended,
         ])
         #expect(fetched.model.window == .fault(.installFailed, Fixture.next))
         let offered = Fixture.run([.launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .ended])
@@ -255,7 +257,7 @@ struct UpdateModelTests {
 
     @Test func `a press after the window was closed shows how far the update is`() {
         let closed = Fixture.run([
-            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .agreed(mayReplace: true),
+            .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now), .readOffer, .agreed(mayReplace: true),
             .progressed(.unpacking), .closedWindow,
         ]).model
         let again = Fixture.run([.pressedUpdate], in: closed)

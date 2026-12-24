@@ -78,9 +78,9 @@ struct UpdateModelOrderTests {
 
     private static let everyEvent: [UpdateModel.Event] = [
         .launched, .told(isAutomatic: true), .told(isAutomatic: false), .turned(isAutomatic: true),
-        .turned(isAutomatic: false), .pressedCheckNow, .pressedUpdate, .agreed(mayReplace: true),
-        .agreed(mayReplace: false), .closedWindow, .pressedDownloadPage, .stopped, .resumed, .began,
-        .nothingNewer(date: Fixture.now), .outOfReach(Fixture.next, Fixture.obstacle, date: Fixture.now),
+        .turned(isAutomatic: false), .pressedCheckNow, .pressedUpdate, .sawOffer, .readOffer,
+        .agreed(mayReplace: true), .agreed(mayReplace: false), .closedWindow, .pressedDownloadPage, .stopped, .resumed,
+        .began, .nothingNewer(date: Fixture.now), .outOfReach(Fixture.next, Fixture.obstacle, date: Fixture.now),
         .found(Fixture.offer, date: Fixture.now), .found(Fixture.readyOffer, date: Fixture.now),
         .progressed(.downloading(received: 1, expected: 2)), .progressed(.unpacking), .progressed(.installing), .ready,
         .ended,
@@ -117,7 +117,21 @@ struct UpdateModelOrderTests {
     @Test func `with events in any order nothing starts, downloads or installs without its reason`() {
         struct State: Hashable {
             var model: UpdateModel
+            /// Whether the offer in the window was there long enough to be read.
+            var isRead = false
             var hasAgreed = false
+
+            mutating func take(_ event: UpdateModel.Event) -> [UpdateModel.Step] {
+                let (before, isYes) = (model.session, isRead && event == .agreed(mayReplace: true))
+                let steps = model.handle(event)
+                hasAgreed = isYes || (hasAgreed && !steps.contains(.cancel) && event != .ended)
+                if case .offered = model.session, before == model.session {
+                    isRead = event == .readOffer || (isRead && event != .sawOffer)
+                } else {
+                    isRead = false
+                }
+                return steps
+            }
         }
         var seen = Set(Self.beginnings(Fixture.setup()).map { State(model: $0) })
         var open = Array(seen)
@@ -125,15 +139,13 @@ struct UpdateModelOrderTests {
         while let state = open.popLast(), faults.count < 5 {
             for event in Self.everyEvent {
                 var next = state
-                let steps = next.model.handle(event)
-                next.hasAgreed = event == .agreed(mayReplace: true)
-                    || (state.hasAgreed && !steps.contains(.cancel) && event != .ended)
+                let steps = next.take(event)
                 let isStartWrong = steps.contains(.start) && (state.model.isStarted || !Self.mayStart(
                     state.model,
                     event
                 ))
                 let isEarly = !next.model.isStarted && steps.contains { !Self.comesBeforeStart($0) }
-                let isTaken = steps.contains(.download) && event != .agreed(mayReplace: true)
+                let isTaken = steps.contains(.download) && !(state.isRead && event == .agreed(mayReplace: true))
                 let isForced = steps.contains(.installAndReopen) && !next.hasAgreed
                 let opensItself = steps.contains(.showWindow) && event != .pressedUpdate
                 let isLate = next.model.isStopped && steps.contains(where: Self.beginsSomething)

@@ -36,6 +36,7 @@ private extension UpdatePage where Action == UpdateAction {
             share: share,
             buttons: Buttons(
                 main: goingOn.first,
+                isMainArmed: content.isArmed,
                 others: Array(goingOn.dropFirst()),
                 closing: content.actions.first(where: \.isClosing).map { Button(title: $0.title, action: $0) }
             )

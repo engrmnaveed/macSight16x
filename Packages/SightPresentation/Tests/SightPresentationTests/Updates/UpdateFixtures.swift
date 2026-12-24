@@ -11,6 +11,14 @@ extension UpdateModel.Event {
     static let ready = Self.updater(.ready)
     static let ended = Self.updater(.ended)
 
+    /// The offer came before the person as long ago as it takes to be read, and just now.
+    static let readOffer = Self.showedOffer(date: UpdateFixtures.now.addingTimeInterval(-UpdateModel.armsAfter))
+    static let sawOffer = Self.showedOffer(date: UpdateFixtures.now)
+
+    static func agreed(mayReplace: Bool) -> Self {
+        .agreed(mayReplace: mayReplace, date: UpdateFixtures.now)
+    }
+
     static func nothingNewer(date: Date) -> Self {
         .updater(.nothingNewer(date: date))
     }

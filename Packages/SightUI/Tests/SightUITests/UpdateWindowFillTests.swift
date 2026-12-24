@@ -110,6 +110,21 @@ struct UpdateWindowFillTests {
         }
     }
 
+    /// Nothing flashes half a second after an offer comes.
+    @Test(arguments: schemes)
+    func `a button that waits for its Return looks the same`(scheme: ColorScheme) throws {
+        let (offer, buttons) = (UpdateSamples.offered, UpdateSamples.offered.buttons)
+        let armed = try draw(offer, scheme: scheme)
+        let waiting = try draw(UpdateSamples.Page(
+            headline: offer.headline, detail: offer.detail, notes: offer.notes, explanation: offer.explanation,
+            buttons: UpdateSamples.Page.Buttons(main: buttons.main, isMainArmed: false, closing: buttons.closing)
+        ), scheme: scheme)
+        #expect(armed.rects == waiting.rects)
+        #expect((0 ..< armed.pixels.height).allSatisfy {
+            armed.pixels.hasSameBytes(as: waiting.pixels, inRow: $0)
+        })
+    }
+
     /// One button is filled, the one that goes on.
     @Test(arguments: schemes)
     func `the main button is filled with ink and the others are not`(scheme: ColorScheme) throws {

@@ -91,6 +91,31 @@ struct UpdateWindowAccessibilityTests {
 
     // MARK: The buttons and the keyboard
 
+    /// An offer that came a moment ago: Return waits, since the person may have pressed it for "Try again". Escape
+    /// doesn't. A press of the button itself is told to the app, whose model decides.
+    @Test func `on an offer Return does nothing until it is armed, and Escape leaves it at once`() throws {
+        func offer(isArmed: Bool) -> UpdateSamples.Page {
+            let buttons = UpdateSamples.offered.buttons
+            return UpdateSamples.Page(
+                headline: UpdateSamples.offered.headline, notes: UpdateSamples.offered.notes,
+                buttons: UpdateSamples.Page.Buttons(
+                    main: buttons.main, isMainArmed: isArmed, closing: buttons.closing
+                )
+            )
+        }
+        let tree = AccessibilityTree(view(offer(isArmed: false)))
+        #expect(!tree.takesShortcut("\r", code: 36))
+        #expect(pressed.log.isEmpty)
+        #expect(tree.takesShortcut("\u{1B}", code: 53))
+        #expect(try #require(tree.button("Update and reopen")).press())
+        #expect(pressed.log == ["Not now", "Update and reopen"])
+        let elements = tree.elements.map(\.words)
+        tree.show(view(offer(isArmed: true)))
+        #expect(tree.takesShortcut("\r", code: 36))
+        #expect(pressed.log.last == "Update and reopen" && pressed.log.count == 3)
+        #expect(tree.elements.map(\.words) == elements)
+    }
+
     @Test(arguments: UpdateSamples.all.map(\.name))
     func `each button does its own thing, Return the main one's and Escape the closing one's`(name: String) throws {
         let page = try #require(UpdateSamples.all.first { $0.name == name }?.page)

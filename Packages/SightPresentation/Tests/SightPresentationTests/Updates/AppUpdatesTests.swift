@@ -56,7 +56,7 @@ struct AppUpdatesTests {
             for event in [UpdateModel.Event.launched, .told(isAutomatic: true), .pressedCheckNow, .pressedUpdate] {
                 copy.updates.handle(event)
             }
-            copy.updates.agree()
+            copy.updates.agree(at: Fixture.now)
             #expect(!copy.isMade)
             #expect(copy.mac.calls.isEmpty)
             #expect(await copy.updates.stopUpdates(within: .zero))
@@ -139,7 +139,12 @@ struct AppUpdatesTests {
             copy.mac.report(.found(Fixture.offer, date: Fixture.now))
             #expect(copy.mac.looks == 0)
             copy.mac.mayReplace = mayReplace
-            copy.updates.agree()
+            // Sooner than the offer can have been read, nothing is looked at and nothing begins.
+            copy.updates.handle(.sawOffer)
+            copy.updates.agree(at: Fixture.now)
+            #expect(copy.mac.looks == 0)
+            #expect(copy.updates.model.session == .offered(Fixture.offer))
+            copy.updates.agree(at: Fixture.now.addingTimeInterval(UpdateModel.armsAfter))
             #expect(copy.mac.looks == 1)
             #expect(copy.mac.calls.last == (mayReplace ? .download : .putOff))
         }
@@ -237,7 +242,8 @@ struct AppUpdatesTests {
         copy.updates.handle(.pressedUpdate)
         copy.mac.report(.found(Fixture.offer, date: Fixture.now))
         copy.mac.mayReplace = true
-        copy.updates.agree()
+        copy.updates.handle(.readOffer)
+        copy.updates.agree(at: Fixture.now)
     }
 }
 

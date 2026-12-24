@@ -68,6 +68,10 @@ public struct UpdateModel: Sendable, Hashable {
     /// What the update window shows, or `nil` while it is closed.
     public private(set) var window: Window?
 
+    /// When the offer in the window last came before the person, or `nil` while it has not. Without an offer it says
+    /// nothing.
+    private(set) var offerShownAt: Date?
+
     /// Whether everything about updates has to end because Sight is about to be removed. Presses do nothing then.
     public private(set) var isStopped = false
 
@@ -103,7 +107,7 @@ public struct UpdateModel: Sendable, Hashable {
             return resumed()
         case let .updater(report):
             return handle(report)
-        case .pressedCheckNow, .pressedUpdate, .agreed, .closedWindow, .pressedDownloadPage:
+        case .pressedCheckNow, .pressedUpdate, .showedOffer, .agreed, .closedWindow, .pressedDownloadPage:
             return isStopped ? [] : pressed(event)
         }
     }
@@ -115,8 +119,11 @@ public struct UpdateModel: Sendable, Hashable {
         case .pressedUpdate:
             window = .live
             return start() + [.showWindow] + ask()
-        case let .agreed(mayReplace):
-            return agreed(mayReplace: mayReplace)
+        case let .showedOffer(date):
+            offerShownAt = date
+            return []
+        case let .agreed(mayReplace, date):
+            return agreed(mayReplace: mayReplace, date: date)
         case .closedWindow:
             return closedWindow()
         case .pressedDownloadPage:
@@ -212,6 +219,7 @@ public struct UpdateModel: Sendable, Hashable {
         let found = UpdateAnswer(date: date, newest: offer.release, beyond: beyond)
         guard window == .live else { return end(with: found) + [Self.leaving(offer)] }
         session = .offered(offer)
+        offerShownAt = nil
         answer = found
         fault = nil
         return [.keep(found)]
@@ -247,8 +255,8 @@ public struct UpdateModel: Sendable, Hashable {
 
     // MARK: - The update itself
 
-    private mutating func agreed(mayReplace: Bool) -> [Step] {
-        guard case let .offered(offer) = session, window == .live else { return [] }
+    private mutating func agreed(mayReplace: Bool, date: Date) -> [Step] {
+        guard case let .offered(offer) = session, isArmed(at: date) else { return [] }
         guard mayReplace else {
             failed(.accountMayNotReplace)
             return [Self.leaving(offer)]
@@ -300,12 +308,13 @@ public struct UpdateModel: Sendable, Hashable {
         isWaiting = false
         return ask()
     }
+}
 
-    // MARK: - Ending everything for an uninstall
-
+/// Ending everything for an uninstall, and going on where Sight stays.
+private extension UpdateModel {
     /// Ends what is under way, each stage in its own way, and lets the updater go once nothing is. An update that is
     /// being installed cannot be cancelled: then nothing changes, and `isStopped` stays false.
-    private mutating func stopped() -> [Step] {
+    mutating func stopped() -> [Step] {
         guard !isStopped, uninstallStage != .beingInstalled else { return [] }
         isStopped = true
         isWaiting = false
@@ -326,7 +335,7 @@ public struct UpdateModel: Sendable, Hashable {
         }
     }
 
-    private mutating func letGo() -> [Step] {
+    mutating func letGo() -> [Step] {
         session = .none
         guard isStarted else { return [] }
         isStarted = false
@@ -334,7 +343,7 @@ public struct UpdateModel: Sendable, Hashable {
         return [.stop]
     }
 
-    private mutating func resumed() -> [Step] {
+    mutating func resumed() -> [Step] {
         guard isStopped else { return [] }
         isStopped = false
         guard startsAgain else { return [] }

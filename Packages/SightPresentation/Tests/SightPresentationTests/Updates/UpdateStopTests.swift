@@ -27,7 +27,7 @@ struct UpdateStopTests {
     private static let found: [UpdateModel.Event] = [
         .launched, .pressedUpdate, .found(Fixture.offer, date: Fixture.now),
     ]
-    private static let agreed = found + [.agreed(mayReplace: true)]
+    private static let agreed = found + [.readOffer, .agreed(mayReplace: true)]
 
     static let stages: [Stage] = [
         Stage(name: "never started", events: [], stage: .nothing, steps: [], isAtRest: true),
@@ -97,7 +97,7 @@ struct UpdateStopTests {
     @Test func `while it is stopped no press and no check of its own begins anything`() {
         let stopped = Fixture.run([.launched, .stopped]).model
         for event in [
-            UpdateModel.Event.pressedCheckNow, .pressedUpdate, .began, .launched, .agreed(mayReplace: true),
+            UpdateModel.Event.pressedCheckNow, .pressedUpdate, .began, .launched, .readOffer, .agreed(mayReplace: true),
         ] {
             let pressed = Fixture.run([event], in: stopped)
             #expect(pressed.steps.isEmpty, "\(event)")
