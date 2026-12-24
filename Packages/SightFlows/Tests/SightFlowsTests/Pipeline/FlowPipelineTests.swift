@@ -88,8 +88,8 @@ struct FlowPipelineTests {
 
     @Test func `a pipeline that is not started reads and writes nothing`() async {
         let rig = PipelineRig(Self.app)
+        await rig.pipeline.change(to: BrowserList(bundlePaths: [], signatures: []), agents: .none) {}
         #expect(rig.provider.subscriptions == 0)
-        await rig.pipeline.setBrowsers(BrowserList(bundlePaths: [], signatures: []))
         #expect(await rig.sink.model.steps.isEmpty)
     }
 
@@ -187,9 +187,8 @@ struct FlowPipelineTests {
         rig.provider.send(.appeared(flow.record()), .lookedAt(CoreBench.streamTime(0)))
         try await rig.pass(16, until: "It is stored") { await rig.rows().count == 1 }
         #expect(await rig.rows()[flow.id]?.facts.isFarEndNotKept == false)
-        await rig.pipeline.setBrowsers(BrowserList(
-            bundlePaths: [ObservedString("/Applications/Example.app")], signatures: []
-        ))
+        let longer = BrowserList(bundlePaths: [ObservedString("/Applications/Example.app")], signatures: [])
+        await rig.pipeline.change(to: longer, agents: .none) {}
         try await rig.eventually("It is cleared, with no time passing") {
             await rig.rows()[flow.id]?.facts.isFarEndNotKept == true
         }

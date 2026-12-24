@@ -38,6 +38,12 @@ public struct AgentsAndBrowsers: Sendable {
         (agents.inUse?.file.listedBrowsers ?? []) + elsewhere
     }
 
+    /// What recognizes the agents of the registry in use. Whoever recognizes agents beside a list of browsers takes it
+    /// from here: a choice of registry has one too (`DataFileChoice.matcher`), but of a file that nobody asked about.
+    public var checkedMatcher: AgentMatcher {
+        agents.matcher
+    }
+
     /// Starts from what is bundled with the app, whatever it holds: the registry, and the browsers listed anywhere but
     /// in it. A test keeps the bundled files from naming one program; if they do all the same, both are used, since to
     /// know no agent or no browser would be worse.

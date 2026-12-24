@@ -38,14 +38,34 @@ public struct BrowserList: Sendable, Hashable {
     /// The signatures.
     let signatures: Set<BrowserSignature>
 
+    /// Makes the list to use with a registry: the bundles given, and the signatures of the pair they are used in, which
+    /// was asked whether an agent and a browser are one program (`AgentsAndBrowsers`). No other way gives a list its
+    /// signatures.
+    public init(bundlePaths: some Sequence<ObservedString>, signaturesOf pair: AgentsAndBrowsers) {
+        self.init(bundlePaths: bundlePaths, signatures: pair.browsers)
+    }
+
     /// Makes a list. A path that cannot name a bundle is left out: a relative one, `/` itself, or one that was cut.
-    public init(bundlePaths: some Sequence<ObservedString>, signatures: some Sequence<BrowserSignature>) {
-        bundles = Set(bundlePaths.compactMap(Self.bundle))
-        self.signatures = Set(signatures)
+    ///
+    /// Only for tests and for the initializer above: signatures given here were asked about by nobody.
+    init(bundlePaths: some Sequence<ObservedString>, signatures: some Sequence<BrowserSignature>) {
+        self.init(bundles: Set(bundlePaths.compactMap(Self.bundle)), signatures: Set(signatures))
+    }
+
+    private init(bundles: Set<[UInt8]>, signatures: Set<BrowserSignature>) {
+        self.bundles = bundles
+        self.signatures = signatures
+    }
+
+    /// Everything that either of two lists names. It is in use only while one takes the other's place
+    /// (`FlowPipeline.change(to:agents:recognizing:)`).
+    func union(_ other: BrowserList) -> BrowserList {
+        BrowserList(bundles: bundles.union(other.bundles), signatures: signatures.union(other.signatures))
     }
 
     /// Whether an actor is a listed browser: an app or a program that is one of the bundles or lies inside one. An
-    /// agent, macOS and an actor that is not known never are, whatever program connects for them.
+    /// agent, macOS and an actor that is not known never are, whatever program connects for them. Whether an agent's
+    /// session is a browser's is another question, which its actor cannot answer (`standing(of:)`).
     public func holds(_ actor: ActorKey) -> Bool {
         switch actor.kind {
         case .appBundle, .programPath: holds(actor.payload)

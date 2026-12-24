@@ -3,7 +3,7 @@
 import Foundation
 import GRDB
 import SightCore
-import SightFlows
+@testable import SightFlows
 @testable import SightStore
 import Testing
 
