@@ -35,10 +35,12 @@ struct NetworkDayPageTests {
     }
 
     /// A time of the day in which connections may have been missed.
-    static func gap(from: Date, to: Date) throws -> BurstGrouper.Input {
-        try .gap(StreamGap(
-            stream: .connections, gap: #require(ObservationGap(from: from, to: to, reason: .notRunning))
-        ))
+    static func gap(
+        from: Date,
+        to: Date,
+        _ reason: Observed<GapReason> = .known(.notRunning)
+    ) throws -> BurstGrouper.Input {
+        try .gap(#require(StreamGap(stream: .connections, from: from, to: to, reason: reason)))
     }
 
     // MARK: The sample day
@@ -114,6 +116,16 @@ struct NetworkDayPageTests {
             "You erased the activity at 09:00, so nothing from before then is here.",
             "Sight wasn't running from 09:00 to 14:00, so any connections made then may not be counted.",
         ])
+    }
+
+    /// A gap read back from a store may have no reason. The day is still what Sight saw, and the note claims none.
+    @Test func `a gap whose reason is not known is said without one`() async throws {
+        let gap = try Self.gap(from: NetworkDay.at(3, 25), to: NetworkDay.at(7, 41), .unknown(.notReported))
+        let note = "Sight wasn't looking from 03:25 to 07:41, so any connections made then may not be counted."
+        let page = try await Self.page([gap, NetworkDay.connection(after: 15 * 3600)])
+        #expect(try Self.sentences(page) == ["Sight saw this Mac talk to 1 service today.", note])
+        let empty = NetworkEmpty(title: "Sight has seen nothing go online today.", notes: [note])
+        #expect(try await NetworkDay.empty(Self.page([gap])) == empty)
     }
 
     // MARK: A day with none

@@ -13,7 +13,7 @@ import SightNet
 ///
 /// **What makes them the least there may have been**, each when it lies in that time or a part of it does:
 ///
-/// - A gap in the connection stream in which something may have been missed (`GapReason.mayHaveMissed`).
+/// - A gap in the connection stream in which something may have been missed (`StreamGap.mayHaveMissed`).
 /// - A stretch in which connections were learned of only at looks (`LookedOnly`), and the life of any connection told
 ///   of at looks, which proves such a stretch from its first sighting to its last though none was given.
 /// - The start of a session that Sight first saw already running, when that was in the day: what it did before is not
@@ -56,7 +56,7 @@ public struct CoveredTime: Sendable, Equatable {
     }
 
     /// Whether a gap lies in this time, or a part of it does.
-    func holds(_ gap: ObservationGap) -> Bool {
+    func holds(_ gap: StreamGap) -> Bool {
         gap.to > from && to.map { gap.from < $0 } ?? true
     }
 
@@ -82,12 +82,12 @@ public struct CoveredTime: Sendable, Equatable {
     /// this time or not: the gaps in the connection stream, the stretches seen only at looks, and the sightings of the
     /// connections told of at looks.
     func mayHaveMissed(
-        gaps: some Sequence<ObservationGap>,
+        gaps: some Sequence<StreamGap>,
         looks: some Sequence<LookedOnly>,
         sightings: some Sequence<ClosedRange<Date>>
     ) -> Bool {
         !startWasSeen
-            || gaps.contains { $0.reason.mayHaveMissed && holds($0) }
+            || gaps.contains { $0.mayHaveMissed && holds($0) }
             || looks.contains { holds($0) }
             || sightings.contains { holds($0) }
     }

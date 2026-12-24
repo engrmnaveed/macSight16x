@@ -9,7 +9,7 @@ import SightNet
 /// a limit (`LedgerCoverage`).
 struct UnseenTime: Sendable {
     /// The gaps in the connection stream.
-    let gaps: [ObservationGap]
+    let gaps: [StreamGap]
 
     /// The stretches seen only at looks, each once.
     let looks: [LookedOnly]
@@ -19,13 +19,13 @@ struct UnseenTime: Sendable {
     let sightings: [ClosedRange<Date>]
 
     init(_ inputs: [BurstGrouper.Input]) {
-        var gaps: [ObservationGap] = []
+        var gaps: [StreamGap] = []
         var looks: [Date: LookedOnly] = [:]
         var sightings: [Date: ClosedRange<Date>] = [:]
         for input in inputs {
             switch input {
             case let .gap(gap) where gap.stream == .connections:
-                gaps.append(gap.gap)
+                gaps.append(gap)
             case let .lookedOnly(stretch):
                 looks[stretch.from] = looks[stretch.from]?.joined(with: stretch) ?? stretch
             case let .connection(record):

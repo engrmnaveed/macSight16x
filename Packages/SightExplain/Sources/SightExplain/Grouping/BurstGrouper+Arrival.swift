@@ -32,8 +32,8 @@ extension BurstGrouper {
             case let .gap(gap):
                 connection = nil
                 ends = false
-                gapEnd = gap.gap.to
-                gapReason = gap.gap.reason.rawValue
+                gapEnd = gap.to
+                gapReason = gap.reasonOrder
             case .watermark, .lookedOnly:
                 connection = nil
                 ends = false

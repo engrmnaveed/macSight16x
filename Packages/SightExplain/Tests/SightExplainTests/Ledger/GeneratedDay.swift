@@ -128,8 +128,8 @@ extension GeneratedDay {
                 }
                 if chance(gaps), time >= latest {
                     let end = time + Double(Int.random(in: 0 ... 20, using: &random))
-                    let reason = GapReason.allCases.randomElement(using: &random) ?? .fellBehind
-                    let gap = try Marks.gap(time, end, reason)
+                    let reason = Marks.reasons.randomElement(using: &random) ?? .known(.fellBehind)
+                    let gap = try Marks.gap(time, end, because: reason)
                     // Now and then a gap is given twice, or is the process stream's.
                     call += chance(20) ? [gap, gap] : [gap]
                     try call.append(Marks.gap(time, end, .notRunning, stream: .processes))

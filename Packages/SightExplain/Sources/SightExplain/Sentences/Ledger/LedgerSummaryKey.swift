@@ -57,6 +57,9 @@ enum LedgerSummaryKey: WordsKey {
     /// "Sight wasn't running from 03:25 to 07:41, so any connections made then may not be counted.": one still open
     /// when it ran again is. Proposal.
     case gapNotRunning
+    /// "Sight wasn't looking from 03:25 to 07:41, so any connections made then may not be counted.": why is not known,
+    /// and the line claims no reason. Proposal.
+    case gapNotLooking
     /// "Sight may have missed connections from 03:25 to 07:41." Proposal.
     case gap
     /// "Sight may have missed connections around 03:25." Proposal.
@@ -182,6 +185,11 @@ enum LedgerSummaryKey: WordsKey {
             LocalizedStringResource(
                 "Sight wasn't running from \(first) to \(second), so any connections made then may not be counted.",
                 comment: "Under the day's summary. The arguments are two times, such as 03:25 and 07:41."
+            )
+        case .gapNotLooking:
+            LocalizedStringResource(
+                "Sight wasn't looking from \(first) to \(second), so any connections made then may not be counted.",
+                comment: "Under the day's summary, for a reason not known. Two times, such as 03:25 and 07:41."
             )
         case .gap:
             LocalizedStringResource(

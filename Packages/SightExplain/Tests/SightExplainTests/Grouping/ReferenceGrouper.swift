@@ -71,7 +71,7 @@ struct ReferenceGrouper {
     var home: [ConnectionID: Int] = [:]
     var frontier: Date?
     var reached: Date?
-    var latestGap: ObservationGap?
+    var latestGap: StreamGap?
     /// How many moves were to another subject or destination, and how many late connections were kept out of a
     /// burst's span: for the property test to show that it reaches them.
     var relocations = 0
@@ -102,7 +102,7 @@ struct ReferenceGrouper {
                 receive(record)
             case let .gap(gap):
                 if gap.stream == .connections {
-                    startGap(gap.gap)
+                    startGap(gap)
                 }
             case .watermark:
                 sweep(moment, readThrough: true)
@@ -146,7 +146,7 @@ struct ReferenceGrouper {
             }
             return record.lastSeen
         case let .gap(gap):
-            return gap.stream == .connections ? gap.gap.from : nil
+            return gap.stream == .connections ? gap.from : nil
         case let .watermark(watermark):
             if case let .known(time) = watermark.connections {
                 return time
@@ -168,7 +168,7 @@ struct ReferenceGrouper {
 
     /// A gap seals every open burst but a held line, which keeps that a gap fell inside it and counts its quiet again
     /// from the gap's end.
-    mutating func startGap(_ gap: ObservationGap) {
+    mutating func startGap(_ gap: StreamGap) {
         for (id, record) in latestRecords where record.end == nil {
             acrossGap.insert(id)
         }

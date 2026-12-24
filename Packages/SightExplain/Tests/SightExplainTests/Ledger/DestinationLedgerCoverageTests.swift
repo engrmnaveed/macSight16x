@@ -68,14 +68,30 @@ struct DestinationLedgerCoverageTests {
         }
     }
 
-    @Test(arguments: GapReason.allCases)
+    /// Whether the reason is known or not: nothing may be said of a gap nobody can explain but that it may have hidden
+    /// something.
+    @Test(arguments: Marks.reasons)
     func `a gap for any reason makes the day's totals lower bounds, as something may have been missed in it`(
-        _ reason: GapReason
+        _ reason: Observed<GapReason>
     ) throws {
-        let day = try Ledgers.day(of: [Record(app, service)], and: [Marks.gap(30, 40, reason)])
-        #expect(day.coverage.mayHaveMissed == reason.mayHaveMissed)
-        #expect(day.coverage.countsEveryConnection == !reason.mayHaveMissed)
-        #expect(try Totals(Ledgers.only(day)) == (reason.mayHaveMissed ? Self.least : Self.all))
+        let mayHaveMissed = Marks.mayHaveMissed(reason)
+        let day = try Ledgers.day(of: [Record(app, service)], and: [Marks.gap(30, 40, because: reason)])
+        #expect(day.coverage.gaps.map(\.reason) == [reason])
+        #expect(day.coverage.mayHaveMissed == mayHaveMissed)
+        #expect(day.coverage.countsEveryConnection == !mayHaveMissed)
+        #expect(try Totals(Ledgers.only(day)) == (mayHaveMissed ? Self.least : Self.all))
+    }
+
+    /// Gaps with the same two times, given in both orders, twice and past the most the day lists.
+    @Test func `gaps that differ in their reason alone are each listed, in an order of the ledger's own`() throws {
+        let gaps = try Marks.reasons.map { try Marks.gap(30, 40, because: $0) }
+        let day = try Ledgers.day(of: [], and: gaps)
+        #expect(Set(day.coverage.gaps.map(\.reason)) == Set(Marks.reasons))
+        #expect(day.coverage.gaps.map(\.reason.isKnown) == Marks.reasons.map(\.isKnown), "the known ones first")
+        #expect(try Ledgers.day(of: [], and: gaps.reversed() + gaps).coverage.gaps == day.coverage.gaps)
+        let one = try Ledgers.day(of: [], and: gaps.reversed(), limits: Ledgers.limits(gaps: 1))
+        #expect(one.coverage.gaps == Array(day.coverage.gaps.prefix(1)))
+        #expect(one.coverage.gapsLeftOut == gaps.count - 1)
     }
 
     /// "At least nothing" says nothing, and nothing cannot be said of a day Sight did not watch throughout.
@@ -99,7 +115,7 @@ struct DestinationLedgerCoverageTests {
             Marks.gap(50, 60, .sourceFailed), Marks.gap(20, 25, .switchedOff), Marks.gap(-20, -10, .notRunning),
             Marks.gap(-5, 3, .notRunning), Marks.gap(20, 25, .switchedOff), Marks.gap(-9, 0, .fellBehind),
         ])
-        #expect(day.coverage.gaps.map(\.reason) == [.notRunning, .switchedOff, .sourceFailed])
+        #expect(day.coverage.gaps.map(\.reason) == [.known(.notRunning), .known(.switchedOff), .known(.sourceFailed)])
         #expect(day.coverage.gaps.first?.from == Clock.at(-5))
         #expect(day.coverage.gapsLeftOut == 0)
         #expect(!day.coverage.countsEveryConnection)

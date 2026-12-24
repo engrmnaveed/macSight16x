@@ -25,7 +25,7 @@ import SightNet
 ///
 /// **Exact, or at least.** Its connections and its amounts are totals over the time the ledger covers, so where Sight
 /// may have missed some of that time they are the least there may have been. That is so when a gap in which something
-/// may have been missed lies in it (`GapReason.mayHaveMissed`), wherever the place's own connections fall, since Sight
+/// may have been missed lies in it (`StreamGap.mayHaveMissed`), wherever the place's own connections fall, since Sight
 /// cannot say that the place was not reached while nobody watched; and when a provider that only looks at intervals
 /// told of one of the connections, or of whose it was. It is the rule every total in the product follows.
 public struct LedgerEntry: Sendable, Equatable {

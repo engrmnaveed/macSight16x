@@ -60,7 +60,7 @@ public extension Burst {
         /// A gap in the connection stream started, so nothing is joined across it: the burst was open when it started,
         /// or its connection was first seen before a gap that had started by the time it was reported. Never a held
         /// line, which a gap does not split.
-        case gap(GapReason)
+        case gap(Observed<GapReason>)
         /// Too many bursts were open, and it was the oldest of its subject and class, or of the subject with the most
         /// open bursts (`Configuration.openBurstsPerSubjectAndClass`, `Configuration.openBursts`). Never a held line
         /// with an open connection.

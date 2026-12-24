@@ -113,8 +113,8 @@ public struct ActorsToday: Sendable {
         self.isBehind = isBehind
         self.unseen = unseen
         self.mayHaveMissed = mayHaveMissed
-        processGapEnds = Set(gaps.filter { $0.stream == .processes }.map(\.gap.to))
-        latestGapEnd = gaps.map(\.gap.to).max()
+        processGapEnds = Set(gaps.filter { $0.stream == .processes }.map(\.to))
+        latestGapEnd = gaps.map(\.to).max()
         let (followed, latestGap) = Self.follow(inputs, dayStart: dayStart)
         let today = followed.filter { $0.isInDay(from: dayStart) }
         let none = ConnectionSum(hasNames: connections.canName)
@@ -140,11 +140,11 @@ public struct ActorsToday: Sendable {
     private static func follow(
         _ inputs: [BurstGrouper.Input],
         dayStart: Date
-    ) -> (connections: [FollowedConnection], latestGap: ObservationGap?) {
-        let gaps = inputs.compactMap(\.gap).filter { $0.stream == .connections }.map(\.gap)
+    ) -> (connections: [FollowedConnection], latestGap: StreamGap?) {
+        let gaps = inputs.compactMap(\.gap).filter { $0.stream == .connections }
         var followed: [FollowedConnection] = []
         var places: [ConnectionID: Int] = [:]
-        var latestGap: ObservationGap?
+        var latestGap: StreamGap?
         let order = inputs.indices
             .compactMap { BurstGrouper.Arrival(inputs[$0], at: $0) }
             .sorted { $0.comesBefore($1) }
@@ -159,8 +159,8 @@ public struct ActorsToday: Sendable {
                 }
             case let .gap(gap):
                 // Only a gap of the connection stream has a moment (`Input.moment`), so only one comes here.
-                if latestGap.map({ $0.from <= gap.gap.from }) ?? true {
-                    latestGap = gap.gap
+                if latestGap.map({ $0.from <= gap.from }) ?? true {
+                    latestGap = gap
                 }
             case .watermark, .lookedOnly:
                 break

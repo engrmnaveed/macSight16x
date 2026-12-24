@@ -114,7 +114,7 @@ public struct BurstGrouper: Sendable {
     var frontier: Date?
     /// The latest moment of any input applied, which a watermark behind it does not move back.
     var reached: Date?
-    var latestGap: ObservationGap?
+    var latestGap: StreamGap?
     var nextSerial: UInt64 = 1
     var closed: [Burst] = []
 
@@ -148,7 +148,7 @@ public struct BurstGrouper: Sendable {
                 receive(record)
             case let .gap(gap):
                 // Only a gap of the connection stream has a moment (`Input.moment`), so only one comes here.
-                startGap(gap.gap)
+                startGap(gap)
             case .watermark:
                 sweep(until: arrival.moment, readThrough: true)
             case .lookedOnly:

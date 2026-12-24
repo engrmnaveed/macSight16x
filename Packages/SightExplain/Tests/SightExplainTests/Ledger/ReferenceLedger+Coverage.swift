@@ -21,8 +21,12 @@ extension ReferenceLedger {
     func coverage(of counted: [History]) -> LedgerCoverage {
         let latest = counted.map(\.last)
         let gaps = gapsOfTheDay
+        // Reasons that are known, by name, before those that are not.
+        let places = GapReason.allCases.map(\.rawValue).sorted().compactMap(GapReason.init).map(Observed.known)
+            + UnknownReason.allCases.map(\.rawValue).sorted().compactMap(UnknownReason.init).map(Observed.unknown)
         let listed = Array(Set(gaps).sorted {
-            ($0.from, $0.to, $0.reason.rawValue) < ($1.from, $1.to, $1.reason.rawValue)
+            ($0.from, $0.to, places.firstIndex(of: $0.reason) ?? 0)
+                < ($1.from, $1.to, places.firstIndex(of: $1.reason) ?? 0)
         }.prefix(limits.gaps))
         return LedgerCoverage(
             // The product's own: `CoveredTimeTests` holds it. What lies in that time is worked out here.
@@ -80,7 +84,7 @@ extension ReferenceLedger {
         }
         let gapSince = inputs.contains { input in
             guard case let .gap(gap) = input else { return false }
-            return gap.stream == .connections && gap.gap.from >= history.lastKnownOpen
+            return gap.stream == .connections && gap.from >= history.lastKnownOpen
         }
         guard history.isOpen, watermarks > 0, !gapSince else { return false }
         guard let interval = history.last.interval else { return true }
@@ -98,12 +102,11 @@ extension ReferenceLedger {
     }
 
     /// The gaps in the connection stream during that time.
-    private var gapsOfTheDay: [ObservationGap] {
+    private var gapsOfTheDay: [StreamGap] {
         inputs.compactMap { input in
-            guard case let .gap(gap) = input, gap.stream == .connections, gap.gap.from < span.to,
-                  span.from < gap.gap.to
+            guard case let .gap(gap) = input, gap.stream == .connections, gap.from < span.to, span.from < gap.to
             else { return nil }
-            return gap.gap
+            return gap
         }
     }
 

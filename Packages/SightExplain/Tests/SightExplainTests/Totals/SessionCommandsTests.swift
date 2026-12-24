@@ -55,6 +55,15 @@ struct SessionCommandsTests {
         #expect(try Self.commands([10, 640, 900], and: [connections]).total == Figure(exactly: 3))
     }
 
+    /// A gap whose reason is not known may always have hidden something.
+    @Test(arguments: Marks.reasons) func `a gap leaves its stretch short by its reason, also where none is known`(
+        reason: Observed<GapReason>
+    ) throws {
+        let gap = try Marks.gap(650, 700, because: reason, stream: .processes)
+        let commands = try Self.commands([10, 640, 900], and: [gap])
+        #expect(commands.stretches[2].count == (Marks.mayHaveMissed(reason) ? .unknown(.notReported) : .known(1)))
+    }
+
     @Test func `what was not read up to now is not known`() throws {
         let behind = try Self.commands([10], read: 2650)
         #expect(behind.total == Figure(counting: 1, weakest: .sampled))

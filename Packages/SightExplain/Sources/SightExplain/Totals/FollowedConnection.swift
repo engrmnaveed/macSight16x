@@ -43,13 +43,13 @@ struct FollowedConnection {
     private var carried: ByteCounts?
 
     /// The connection stream's gaps, in which nothing was seen.
-    private let gaps: [ObservationGap]
+    private let gaps: [StreamGap]
 
     /// The latest moment any record knew it to be open.
     private var lastKnownOpen: Date
 
     /// Follows a connection from its first record, in the day that began at `dayStart` and a stream with these gaps.
-    init(_ record: ConnectionActivity, order: Int, dayStart: Date, gaps: [ObservationGap]) {
+    init(_ record: ConnectionActivity, order: Int, dayStart: Date, gaps: [StreamGap]) {
         self.record = record
         self.order = order
         self.gaps = gaps
@@ -148,7 +148,7 @@ struct FollowedConnection {
     }
 
     /// Whether the connection is open now, by the rule the day's ledger has too (`OpenNow`).
-    func isOpenNow(at watermark: Watermark, latestGap: ObservationGap?, allowance: Duration) -> Bool {
+    func isOpenNow(at watermark: Watermark, latestGap: StreamGap?, allowance: Duration) -> Bool {
         let now = OpenNow(
             readThrough: watermark.connections, latestGapStart: latestGap?.from, allowance: allowance
         )

@@ -187,6 +187,15 @@ struct SessionTrafficTests {
         #expect(try Self.notable(records, and: [processes]) == [1: .exact(6)])
     }
 
+    /// A gap whose reason is not known may always have hidden something.
+    @Test(arguments: Marks.reasons) func `a gap leaves its slices short by its reason, also where none is known`(
+        reason: Observed<GapReason>
+    ) throws {
+        let records = try Self.counted([(70, 0), (75, 6)], from: 70)
+        let slices = try Self.notable(records, and: [Marks.gap(100, 200, because: reason)])
+        #expect(slices == (Marks.mayHaveMissed(reason) ? [1: .atLeast(6), 2: .notKnown, 3: .notKnown] : [1: .exact(6)]))
+    }
+
     /// The lead's rule: the lane does not run on to now as an empty line where nothing was read.
     @Test func `what was not read up to now is not known, and never empty`() throws {
         let records = try Self.counted([(70, 0), (75, 6)], from: 70)

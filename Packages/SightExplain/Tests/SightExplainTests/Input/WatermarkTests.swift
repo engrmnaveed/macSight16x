@@ -5,12 +5,8 @@ import SightCore
 @testable import SightExplain
 import Testing
 
-/// How far each stream has been read, and where one lost records.
+/// How far each stream has been read. Where one lost records is in `StreamGapTests`.
 struct WatermarkTests {
-    static func gap(_ reason: GapReason, from: Date, to: Date) throws -> ObservationGap {
-        try #require(ObservationGap(from: from, to: to, reason: reason), "a gap ends no earlier than it starts")
-    }
-
     // MARK: The sample day
 
     @Test func `the sample day's watermark can be made`() {
@@ -61,24 +57,5 @@ struct WatermarkTests {
         #expect(mark.observedThrough(.connections).unknownReason == reason)
         #expect(mark.observedThrough(.connections) != .known(Date(timeIntervalSince1970: 0)))
         #expect(mark.observedThrough(.processes) == .known(SampleTime.now))
-    }
-
-    // MARK: Gaps
-
-    @Test(arguments: GapReason.allCases, StreamKind.allCases)
-    func `a gap of every reason can be made for every stream`(_ reason: GapReason, _ stream: StreamKind) throws {
-        // "Sight wasn't running from 09:50 to 09:55." is the kind of stretch a gap line will be about.
-        let gap = try Self.gap(reason, from: SampleTime.at(9, 50), to: SampleTime.at(9, 55))
-        let made = StreamGap(stream: stream, gap: gap)
-        #expect(made.stream == stream)
-        #expect(made.gap.reason == reason)
-        #expect(made.gap.from == SampleTime.at(9, 50))
-        #expect(made.gap.to == SampleTime.at(9, 55))
-    }
-
-    @Test func `two gaps of different streams are different`() throws {
-        let gap = try Self.gap(.notRunning, from: SampleTime.at(9, 50), to: SampleTime.at(9, 55))
-        #expect(StreamGap(stream: .connections, gap: gap) != StreamGap(stream: .processes, gap: gap))
-        #expect(StreamGap(stream: .connections, gap: gap) == StreamGap(stream: .connections, gap: gap))
     }
 }

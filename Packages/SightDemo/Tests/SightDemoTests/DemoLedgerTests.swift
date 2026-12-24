@@ -201,7 +201,7 @@ struct DemoLedgerTests {
     // MARK: The day
 
     @Test func `the day says what was not observed`() {
-        #expect(day.coverage.gaps.map(\.reason) == [.notRunning])
+        #expect(day.coverage.gaps.map(\.reason) == [.known(.notRunning)])
         #expect(day.coverage.gaps.map(\.from) == [Day.at(3, 25)])
         #expect(day.coverage.gaps.map(\.to) == [Day.at(7, 41)])
         #expect(day.coverage.looks == [LookedOnly(from: Day.at(3, 0), to: Day.at(3, 25), interval: .seconds(5))])

@@ -267,11 +267,14 @@ struct ConnectionAmountTests {
             + "Sight held the connection and you kept it stopped.")
     }
 
-    @Test func `a burst sealed by a gap never says it was quiet or that nothing was new`() throws {
+    @Test(arguments: Marks.reasons)
+    func `a burst sealed by a gap never says it was quiet or that nothing was new`(
+        _ reason: Observed<GapReason>
+    ) throws {
         let burst = try Bursts.make(
             subject: Self.agent(),
             destination: Destinations.github(),
-            seal: Burst.Seal(reason: .gap(.fellBehind), time: Bursts.start.addingTimeInterval(10))
+            seal: Burst.Seal(reason: .gap(reason), time: Bursts.start.addingTimeInterval(10))
         )
         for depth in Depth.allCases {
             let text = try #require(Words.text(burst, depth)).lowercased()

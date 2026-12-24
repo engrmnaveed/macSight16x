@@ -87,8 +87,10 @@ struct ActorsTodayClaimsTests {
     // MARK: Time Sight was not observing
 
     /// The day's rows span the whole day, so a gap in it leaves each of their totals a lower bound.
-    @Test(arguments: GapReason.allCases)
-    func `a gap in the day makes the day's totals lower bounds, for every reason there is`(reason: GapReason) throws {
+    @Test(arguments: Marks.reasons)
+    func `a gap in the day makes the day's totals lower bounds, for every reason there is and for none known`(
+        reason: Observed<GapReason>
+    ) throws {
         let app = try Subjects.observed("app-a")
         let system = try Subjects.system()
         let place = try Places.service("svc-a")
@@ -98,7 +100,7 @@ struct ActorsTodayClaimsTests {
         ]
         let whole = ActorsToday(connections + [Marks.watermark(5020)])
         #expect(try Self.exact(whole.actor(app)) == [true, true, true, true])
-        let broken = try ActorsToday(connections + [Marks.gap(10, 5000, reason), Marks.watermark(5020)])
+        let broken = try ActorsToday(connections + [Marks.gap(10, 5000, because: reason), Marks.watermark(5020)])
         #expect(try Self.exact(broken.actor(app)) == [false, false, false, false])
         #expect(broken.macOS?.services.value == .known(1) && broken.macOS?.services.exact == nil)
         let apps = try #require(broken.appsSummary)

@@ -77,17 +77,17 @@ struct LedgerLooks: LedgerListed {
 struct LedgerGap: LedgerListed {
     /// The order gaps are listed in: by when they started, then by when they ended and why.
     struct Key: Comparable {
-        let gap: ObservationGap
+        let gap: StreamGap
 
         static func < (one: Key, two: Key) -> Bool {
-            (one.gap.from, one.gap.to, one.gap.reason.rawValue) < (two.gap.from, two.gap.to, two.gap.reason.rawValue)
+            (one.gap.from, one.gap.to, one.gap.reasonOrder) < (two.gap.from, two.gap.to, two.gap.reasonOrder)
         }
     }
 
     let key: Key
     private(set) var count = 1
 
-    init(_ gap: ObservationGap) {
+    init(_ gap: StreamGap) {
         key = Key(gap: gap)
     }
 
