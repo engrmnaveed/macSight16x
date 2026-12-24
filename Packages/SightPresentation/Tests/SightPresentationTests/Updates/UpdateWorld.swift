@@ -270,10 +270,30 @@ struct UpdateWorld: Hashable {
                 let isOffered = model.newer != nil || window?.actions.contains(.updateAndReopen) == true
                 return isSaid || isOffered ? "a newer release out of reach, and the row says: \(row)" : nil
             }
+            if let fault = Self.contradiction(aboutFault: window, row: row) {
+                return fault
+            }
             guard window?.headline == UpdateText.noNewerFound,
                   !row.contains(UpdateText.upToDate), !row.contains(UpdateText.checking)
             else { return nil }
             return "after \(Int(later)) s the window says that nothing newer was found, and the row says: \(row)"
         }
+    }
+
+    /// While the window tells of a check that failed, it names the newer version if the row does, and the row says that
+    /// the list was not signed, unless it checks again.
+    private static func contradiction(aboutFault window: UpdateWindowContent?, row: String) -> String? {
+        let known = UpdateText.isAvailable(UpdateFixtures.next, over: UpdateFixtures.running)
+        let faults = [UpdateFault.noAnswer, .listNotSigned].map {
+            UpdateText.fault($0, release: nil, running: UpdateFixtures.running)
+        }
+        guard let window, faults.contains(window.headline) else { return nil }
+        if row.contains(known), window.detail?.contains(known) != true {
+            return "the window doesn't name the version that the row names: \(row)"
+        }
+        if window.headline == faults[1], !row.contains(faults[1]), !row.contains(UpdateText.checking) {
+            return "the window tells of a list that wasn't signed, and the row says: \(row)"
+        }
+        return nil
     }
 }

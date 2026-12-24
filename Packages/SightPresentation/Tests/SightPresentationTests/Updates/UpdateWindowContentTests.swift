@@ -160,6 +160,19 @@ struct UpdateWindowContentTests {
         ))
     }
 
+    /// The row in Settings goes on naming the version that is known, and so does the window.
+    @Test(arguments: [
+        (UpdateFault.noAnswer, "Couldn't check."),
+        (.listNotSigned, "The list of versions didn't carry Sight's signature, so it wasn't used."),
+    ])
+    func `with a newer version known, a check that failed names it`(fault: UpdateFault, headline: String) {
+        let known = Fixture.model(answer: UpdateAnswer(date: Fixture.yesterday, newest: Fixture.next))
+        #expect(content([.launched, .pressedUpdate, .failed(fault)], in: known) == UpdateWindowContent(
+            headline: headline, detail: "Version 1.0.1 is available. Last checked yesterday at 09:02.",
+            actions: [.tryAgain, .close]
+        ))
+    }
+
     @Test func `a window left open tells of the next day's find`() {
         let left = content([
             .launched, .pressedUpdate, .nothingNewer(date: Fixture.yesterday), .ended, .began,

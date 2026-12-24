@@ -97,6 +97,23 @@ struct UpdateLinesTests {
         #expect(row(never).text == "Version 1.0.0. Couldn't check.")
     }
 
+    /// A list that isn't ours is worth knowing of whatever else is known. That a check had no answer is not: the
+    /// version is still out, and "Update…" asks afresh.
+    @Test(arguments: [
+        (
+            UpdateFault.listNotSigned,
+            "Version 1.0.0. Version 1.0.1 is available. "
+                + "The list of versions didn't carry Sight's signature, so it wasn't used."
+        ),
+        (.noAnswer, "Version 1.0.0. Version 1.0.1 is available."),
+    ])
+    func `with a newer version known, a list that wasn't signed is said after it`(fault: UpdateFault, text: String) {
+        let failed = Fixture.run(
+            [.launched, .began, .failed(fault), .ended], in: Fixture.model(answer: answered(hoursAgo: 25, Fixture.next))
+        ).model
+        #expect(row(failed) == UpdateLine(text: text, action: .update, isEnabled: true))
+    }
+
     /// The window can be closed while an update goes on, so what became of it is also said in the row.
     @Test(arguments: [
         (UpdateFault.downloadFailed, "Couldn't download version 1.0.1.", UpdateAction.update),

@@ -100,6 +100,19 @@ struct UpdateModelOrderTests {
         }
     }
 
+    /// A switch that is turned and jumps back is broken to the person who turned it. So it can be used exactly where
+    /// turning it is taken, also while Sight is about to be removed, and it is never usable where it is not shown.
+    @Test func `the switch can be turned exactly where that changes something`() {
+        for start in ([Fixture.setup()] + Self.silent).flatMap(Self.beginnings) {
+            for events in [[], [.launched], [.launched, .stopped]] as [[UpdateModel.Event]] {
+                let model = Fixture.run(events, in: start).model
+                let turned = Fixture.run([.turned(isAutomatic: !model.isAutomatic)], in: model).model
+                #expect(model.isSwitchEnabled == (turned.isAutomatic != model.isAutomatic), "\(model)")
+                #expect(model.hasSwitch || !model.isSwitchEnabled, "\(model)")
+            }
+        }
+    }
+
     /// An updater that says things out of turn still gets nothing the person did not agree to.
     @Test func `with events in any order nothing starts, downloads or installs without its reason`() {
         struct State: Hashable {

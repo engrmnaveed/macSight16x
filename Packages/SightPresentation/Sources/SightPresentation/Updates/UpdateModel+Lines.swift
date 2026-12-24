@@ -44,6 +44,12 @@ public extension UpdateModel {
         setup.launch == .demo || setup.mayAsk
     }
 
+    /// Whether the switch can be turned. In demo mode it only shows how it would stand: turned, it would jump back.
+    /// While Sight is about to be removed it can be: the choice is stored, and holds if Sight stays.
+    var isSwitchEnabled: Bool {
+        setup.mayAsk
+    }
+
     /// The updates row in Settings (E1). It is always there, and says why when this copy cannot be updated.
     func settingsRow(now: Date, formatter: SightFormatter) -> UpdateLine {
         let version = UpdateText.version(setup.running)
@@ -54,9 +60,7 @@ public extension UpdateModel {
             return line(UpdateText.limit(limit), nil)
         }
         if let newer {
-            let text = updateFault.map { UpdateText.fault($0, release: newer, running: setup.running) }
-                ?? UpdateText.isAvailable(newer, over: setup.running)
-            return line(text, updateFault == .accountMayNotReplace ? .openDownloadPage : .update)
+            return line(news(of: newer), updateFault == .accountMayNotReplace ? .openDownloadPage : .update)
         }
         if isChecking {
             return line(UpdateText.checking, .checkNow, isEnabled: false)
@@ -89,6 +93,18 @@ public extension UpdateModel {
 
     private var takesPresses: Bool {
         setup.mayAsk && !isStopped
+    }
+
+    /// What the row says of a newer version that is known: that it is out, or what became of the update to it. A list
+    /// that was not signed is said too, since a person should hear of that whatever else is known. A check that only
+    /// had no answer is not: the version is still out, and "Update…" asks afresh.
+    private func news(of newer: UpdateRelease) -> String {
+        if let updateFault {
+            return UpdateText.fault(updateFault, release: newer, running: setup.running)
+        }
+        let isOut = UpdateText.isAvailable(newer, over: setup.running)
+        guard fault == .listNotSigned else { return isOut }
+        return "\(isOut) \(UpdateText.fault(.listNotSigned, release: nil, running: setup.running))"
     }
 
     /// What went wrong with the update itself, as against with a check for one.
