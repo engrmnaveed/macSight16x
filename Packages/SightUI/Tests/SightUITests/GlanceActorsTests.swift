@@ -75,6 +75,26 @@ struct GlanceActorsTests {
         }
     }
 
+    /// The callbacks themselves are not compared, since they are the panel's, made once. Whether each is there is: with
+    /// it a control comes or goes, and a region held to be the same would keep the one that leads nowhere.
+    @Test @MainActor func `a region is another when a control comes or goes`() throws {
+        func region(toggles: Bool, opens: Bool) throws -> GlanceActorsRegion {
+            var actions = GlanceActorActions()
+            if toggles {
+                actions.toggle = { _ in }
+            }
+            if opens {
+                actions.openAgents = {}
+            }
+            return try #require(GlanceActorsRegion(Self.samples.veryMuch, actions: actions))
+        }
+        let whole = try region(toggles: true, opens: true)
+        #expect(try whole == region(toggles: true, opens: true))
+        #expect(try whole != region(toggles: true, opens: false))
+        #expect(try whole != region(toggles: false, opens: true))
+        #expect(try region(toggles: false, opens: false) == region(toggles: false, opens: false))
+    }
+
     // MARK: Nothing is printed
 
     /// Names, projects, hosts and addresses are observed: a value that ends in a log by mistake shows none of them.
