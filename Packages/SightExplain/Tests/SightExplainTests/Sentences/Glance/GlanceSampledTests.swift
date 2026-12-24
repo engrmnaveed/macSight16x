@@ -29,9 +29,17 @@ struct GlanceSampledTests {
         }.open(at: 100)
     }
 
-    static func today(_ records: [Record], at moment: Double = 100) throws -> ActorsToday {
+    /// The day of these, whose sources only look unless a test says otherwise.
+    static func today(
+        _ records: [Record],
+        at moment: Double = 100,
+        connections: AgentSessionReading.Connections = AgentsReading.knowsLooks
+    ) throws -> ActorsToday {
         try ActorsToday(
-            records.map { try $0.input } + [Marks.watermark(100)], dayStart: Clock.start, at: Clock.at(moment)
+            records.map { try $0.input } + [Marks.watermark(100)],
+            dayStart: Clock.start,
+            connections: connections,
+            at: Clock.at(moment)
         )
     }
 
@@ -76,6 +84,41 @@ struct GlanceSampledTests {
         ] {
             #expect(try Self.row(records, in: .glance).line?.text == words)
             #expect(try Self.row(records, in: .window).line?.text == words + ".")
+        }
+    }
+
+    /// Neither the line nor what Now says of the day counts a port of this Mac: it is no service, and no address.
+    @Test func `a port of this Mac is counted nowhere, and the row never says that there is a service`() throws {
+        let agent = try Sessions.claudeCode()
+        let ports = [5432, 6379].map { Self.looked(agent, to: Places.thisMac($0)) }
+        for (addresses, words) in [
+            ([10, 11], ["Connected to 2 addresses", "At least 2 addresses"]),
+            ([10], ["Connected to 198.51.100.10", "At least 1 address"]),
+        ] as [([UInt8], [String])] {
+            let records = try addresses.map { try Self.looked(agent, $0) } + ports
+            let now = try Self.row(records, in: .window)
+            #expect(try [Self.row(records, in: .glance).line, now.places].map { $0?.text } == words)
+            #expect(now.line?.text == words[0] + ".")
+        }
+        #expect(try Self.row(ports, in: .glance).line?.text == "Connected to a program on this Mac")
+        #expect(try Self.row(ports, in: .window).places == nil)
+    }
+
+    /// What its number says of itself is said open and closed, in the same words (the lead's ruling N9). Elsewhere an
+    /// address stands alone.
+    @Test func `an address of a local network has the same words in the open row and the closed one`() throws {
+        let agent = try Sessions.claudeCode()
+        for (address, words) in [
+            (InternetAddress.ipv4(192, 168, 1, 20), "on a private network"),
+            (.ipv4(169, 254, 7, 12), "on a local network"),
+            (.ipv4(198, 51, 100, 10), nil),
+        ] {
+            let records = try [Self.looked(agent, at: address)]
+            let place = try #require(TopPlacesTests.top(records, knowing: .looks).rows.first)
+            #expect(place.detail?.sentence.text == words)
+            let title = place.title.sentence.text
+            let phrase = words.map { "an address \($0) (\(title))" } ?? title
+            #expect(try Self.row(records, in: .glance).line?.text == "Connected to \(phrase)")
         }
     }
 

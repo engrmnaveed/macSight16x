@@ -13,10 +13,15 @@ struct OpenPlacesTests {
         try Places.address(.ipv4(198, 51, 100, last), .notCovered)
     }
 
-    /// The open places of an actor with a connection open to each of these, seen by looking.
-    static func places(_ destinations: [Destination]) throws -> OpenPlaces? {
+    /// The open places of an actor with a connection open to each of these, seen by looking, on a day another source
+    /// of which can name where one goes, or on one with no such source.
+    static func places(
+        _ destinations: [Destination],
+        by connections: AgentSessionReading.Connections = AgentsReading.knowsAll
+    ) throws -> OpenPlaces? {
         let agent = try Sessions.claudeCode()
-        return try GlanceSampledTests.today(destinations.map { GlanceSampledTests.looked(agent, to: $0) }).open(agent)
+        let records = destinations.map { GlanceSampledTests.looked(agent, to: $0) }
+        return try GlanceSampledTests.today(records, connections: connections).open(agent)
     }
 
     @Test func `one place has its own words, and several are counted, with no at least`() throws {
@@ -41,6 +46,37 @@ struct OpenPlacesTests {
             }
         }
         #expect(try Self.places([]) == nil)
+    }
+
+    /// As every day of 1.0 is. A port of this Mac is no service there, as on the session's page and in the Agents list,
+    /// so the line never says "1 service": only addresses are counted, and a single one is named, whichever of the two
+    /// was active last.
+    @Test func `where no source has names, only addresses decide whether the line counts`() throws {
+        let cases: [([Destination], String)] = try [
+            ([Self.address(10), Places.thisMac(5432)], "198.51.100.10"),
+            ([Self.address(10), Places.thisMac(5432), Places.thisMac(6379)], "198.51.100.10"),
+            ([Self.address(10), Self.address(11), Places.thisMac(5432)], "2 addresses"),
+            ([Places.thisMac(5432), Places.thisMac(6379)], "a program on this Mac"),
+            ([Places.thisMac(5432)], "a program on this Mac"),
+            ([Self.address(10)], "198.51.100.10"),
+            ([Self.address(10), Places.thisMac(5432), .notKept], "at least 1 address"),
+        ]
+        for (destinations, words) in cases {
+            for destinations in [destinations, destinations.reversed()] {
+                let places = try #require(try Self.places(destinations, by: AgentsReading.knowsLooks))
+                #expect(Sentence(body: places.phrase(Sessions.context)).text == words)
+            }
+        }
+    }
+
+    /// Its connection to this Mac was found at a later look. That it is connected to the address is as true as then.
+    @Test func `with no names, the one address is named though a port of this Mac was found later`() throws {
+        let agent = try Sessions.claudeCode()
+        let address = try GlanceSampledTests.looked(agent, at: .ipv4(192, 168, 1, 20))
+        let port = GlanceSampledTests.looked(agent, to: Places.thisMac(5432)).with { $0.firstSeen = 50 }
+        let places = try #require(GlanceSampledTests.today([address, port]).open(agent))
+        #expect(places.latest == Places.thisMac(5432))
+        #expect(places.phrase(Sessions.context) == "an address on a private network (192.168.1.20)")
     }
 
     /// A place that is not kept may be any, one of those that are among them.

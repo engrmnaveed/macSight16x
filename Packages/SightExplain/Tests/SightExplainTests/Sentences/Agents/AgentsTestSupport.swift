@@ -114,6 +114,11 @@ extension AgentsReading {
 
     /// What the sources of its day can know: everything.
     static let knowsAll = AgentSessionReading.Connections.seen(Record.coverage(), areDecided: true)
+
+    /// What they can know where connections are only looked at now and then: no name, no amount and no decision.
+    static let knowsLooks = AgentSessionReading.Connections.seen(
+        ProviderCapabilities.sampling.coverage, areDecided: ProviderCapabilities.sampling.canEnforce
+    )
 }
 
 extension OngoingSession {
