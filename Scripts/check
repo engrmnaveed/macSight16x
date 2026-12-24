@@ -48,7 +48,7 @@
 #                       this script that names the spike outside that branch, or its build script anywhere, and the
 #                       rest (a path in a variable, a glob, a sourced script) rests on review of this script.
 #  11. data file digests swift Scripts/check-digests.swift
-#  12. design tokens    Scripts/gen-tokens --check
+#  12. design tokens    Scripts/gen-tokens --check, and Scripts/gen-icon --check: the app's icon is what the tokens give
 #  13. generate         xcodegen generate
 #  14. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
 #  15. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
@@ -268,6 +268,7 @@ swift Scripts/check-digests.swift || fail "data file digests: a bundled file and
 
 step "Design tokens (Scripts/gen-tokens --check)"
 Scripts/gen-tokens --check || fail "design tokens: run 'Scripts/gen-tokens' to regenerate"
+Scripts/gen-icon --check || fail "design tokens: run 'Scripts/gen-icon' to draw the app's icon again"
 
 step "Generate the Xcode project"
 if xcodegen generate --quiet; then
