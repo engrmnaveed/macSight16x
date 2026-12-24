@@ -189,13 +189,22 @@ public final class Uninstaller {
         guard !Task.isCancelled else { return .cancelled }
         switch isOwed {
         case .known(false): return nil
-        case .unknown: return .stopped(parts.recordLink().map(UninstallEnding.linkedRecordNotOpen) ?? .recordNotOpen)
+        case .unknown: return .stopped(Self.reasonNotOpen(parts))
         case .known(true): break
         }
         state = .preparing(.finishingEarlierDeletion)
         let isFinished = await parts.finishEarlierDeletion()
         guard !Task.isCancelled else { return .cancelled }
         return isFinished ? nil : .stopped(.earlierDeletionUnfinished)
+    }
+
+    /// What is said of a record that did not open. Deleting it instead is offered only where that can work: not through
+    /// a link, and not on a disk that is away.
+    private static func reasonNotOpen(_ parts: any UninstallParts) -> UninstallEnding {
+        if let link = parts.recordLink() {
+            return .linkedRecordNotOpen(link)
+        }
+        return parts.isRecordWithinReach() ? .recordNotOpen : .recordOutOfReach
     }
 
     /// Steps 4 to 8: everything stops, then the record, the caches, the settings and the app go. Gives back how it

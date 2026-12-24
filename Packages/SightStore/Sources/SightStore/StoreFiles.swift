@@ -76,6 +76,14 @@ public struct StoreFiles: Sendable {
         return hasLink(held) ? .file : nil
     }
 
+    /// Whether the folder that the data folder lies in can be opened now. Where it can't, as with its disk away,
+    /// `link()` finds nothing and `delete()` fails.
+    ///
+    /// It changes nothing, and may be asked while the database is open.
+    public func isWithinReach() -> Bool {
+        HeldFolder(followingLinksTo: outerFolder) != nil
+    }
+
     private func hasLink(_ held: borrowing HeldFolder) -> Bool {
         for file in record where held.entry(file) == .link {
             return true
