@@ -12,11 +12,11 @@ import Testing
 /// day says the day.
 extension ActivityStateTests {
     /// A gap from `from` to `to` seconds before now.
-    static func gap(from: TimeInterval, to: TimeInterval, _ reason: GapReason = .fellBehind) throws -> ActivityGapLine {
-        let gap = try #require(ObservationGap(
-            from: now.addingTimeInterval(-from), to: now.addingTimeInterval(-to), reason: reason
-        ))
-        return ActivityGapLine(gap, now: now, formatter: formatter)
+    static func gap(from: TimeInterval, to: TimeInterval, _ reason: GapReason = .fellBehind) -> ActivityGapLine {
+        ActivityGapLine(
+            from: now.addingTimeInterval(-from), to: now.addingTimeInterval(-to), reason: .known(reason),
+            now: now, formatter: formatter
+        )
     }
 
     static func isComplete(_ timeline: ActivityTimeline, _ filter: ActivityFilter) -> Bool {
@@ -25,9 +25,9 @@ extension ActivityStateTests {
 
     /// "That's everything so far today." only when it is true: under All, with no gap, on the whole day's list. The
     /// review's smallest case is one line a minute ago and a gap from 9:57 to 9:59, under All.
-    @Test func `the closing sentence is said only of the whole day, with no gap`() throws {
+    @Test func `the closing sentence is said only of the whole day, with no gap`() {
         let line = Self.line(1, secondsAgo: 60)
-        let beside = try Self.timeline([line], gaps: [Self.gap(from: 300, to: 180)])
+        let beside = Self.timeline([line], gaps: [Self.gap(from: 300, to: 180)])
         #expect(!Self.isComplete(beside, .all))
         let day = Self.timeline([line, Self.line(2, secondsAgo: 120, .held)])
         #expect(Self.isComplete(day, .all))
@@ -79,34 +79,34 @@ extension ActivityStateTests {
     }
 
     /// At one time, a line comes before a gap: the gap is placed at its end, when Sight could see again (M4).
-    @Test func `a line comes before a gap at one time`() throws {
-        let gap = try Self.gap(from: 600, to: 300)
+    @Test func `a line comes before a gap at one time`() {
+        let gap = Self.gap(from: 600, to: 300)
         let line = Self.line(1, secondsAgo: 300)
         let entries = Self.timeline([line], gaps: [gap]).entries(.all)
-        #expect(entries.map(\.id) == [.line(line.id), .gap(gap.gap)])
+        #expect(entries.map(\.id) == [.line(line.id), .gap(gap.id)])
     }
 
     /// A header counts its lines, never a gap, as the chips do; a day is grouped by hour past 200 lines, gaps aside
     /// (M3).
-    @Test func `a header counts lines, never a gap`() throws {
-        let gap = try Self.gap(from: 240, to: 180)
+    @Test func `a header counts lines, never a gap`() {
+        let gap = Self.gap(from: 240, to: 180)
         let entries: [ActivityEntry] = [.line(Self.line(1, secondsAgo: 60)), .gap(gap)]
         let groups = ActivityGroups.make(entries, now: Self.now, calendar: Self.formatter.calendar)
         #expect(groups.map { $0.count(formatter: Self.formatter) } == ["1 event"])
         #expect(ActivitySpoken.header(groups[0], now: Self.now, formatter: Self.formatter).value == "1 event")
         let lines = (0 ..< 200).map { ActivityEntry.line(Self.line(UInt64(200 - $0), secondsAgo: Double($0) * 30)) }
-        let headings = try Self.headings(lines + [.gap(Self.gap(from: 7000, to: 6500))])
+        let headings = Self.headings(lines + [.gap(Self.gap(from: 7000, to: 6500))])
         #expect(headings == ["Just now", "Earlier today"], "200 lines and a gap are not grouped by hour")
     }
 
     /// A gap that starts on an earlier day than it ends says that day, as a chart's note does; the end's day is its
     /// group's (F5).
-    @Test func `a gap from an earlier day says the day`() throws {
-        let overnight = try Self.gap(from: 16 * 3600, to: 3600, .notRunning)
+    @Test func `a gap from an earlier day says the day`() {
+        let overnight = Self.gap(from: 16 * 3600, to: 3600, .notRunning)
         #expect(overnight.text == "Sight wasn't running from yesterday at 6:02\u{202F}PM to 9:02\u{202F}AM.")
-        let days = try Self.gap(from: 3 * 86400, to: 3600, .switchedOff)
+        let days = Self.gap(from: 3 * 86400, to: 3600, .switchedOff)
         #expect(days.text == "Network visibility was off from Nov 29 at 10:02\u{202F}AM to 9:02\u{202F}AM.")
-        let earlier = try Self.gap(from: 26 * 3600, to: 25 * 3600)
+        let earlier = Self.gap(from: 26 * 3600, to: 25 * 3600)
         #expect(earlier.text == "Sight may have missed connections from 8:02\u{202F}AM to 9:02\u{202F}AM.")
     }
 }

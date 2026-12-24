@@ -104,9 +104,9 @@ extension ActivityFeedTests {
         }
         #expect(timeline.gaps.count == 1)
         let gap = try #require(timeline.gaps.first)
-        #expect(gap.gap.reason == .notRunning)
+        #expect(gap.reason == .known(.notRunning))
         #expect(gap.text == "Sight wasn't running from 3:25\u{202F}AM to 7:41\u{202F}AM.")
-        #expect(timeline.lines.allSatisfy { $0.time <= gap.gap.from || $0.time >= gap.gap.to })
+        #expect(timeline.lines.allSatisfy { $0.time <= gap.from || $0.time >= gap.to })
     }
 
     /// The Offline banner follows the network path's state, read with each page; with no reading it claims nothing.

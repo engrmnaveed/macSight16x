@@ -193,10 +193,10 @@ struct ActivityTableGeometryTests {
     /// A gap that ended on another day shows its day beneath its time, as a row does (the lead's ruling F5).
     @Test func `a gap of another day shows its day beneath its time`() throws {
         let now = ActivitySamples.now
-        let gap = try #require(ObservationGap(
-            from: now.addingTimeInterval(-40 * 3600), to: now.addingTimeInterval(-30 * 3600), reason: .fellBehind
-        ))
-        let line = ActivityGapLine(gap, now: now, formatter: FixedRendering.formatter)
+        let line = ActivityGapLine(
+            from: now.addingTimeInterval(-40 * 3600), to: now.addingTimeInterval(-30 * 3600),
+            reason: .known(.fellBehind), now: now, formatter: FixedRendering.formatter
+        )
         let timeline = ActivityTimeline(
             lines: [], rows: Array(ActivityTableSamples.rows.prefix(1)), now: now, depth: .detail, gaps: [line]
         )
