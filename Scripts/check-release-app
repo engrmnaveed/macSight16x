@@ -4,11 +4,12 @@
 
 Usage:
   python3 -I Scripts/check-release-app APP COMMIT PACKAGES [SETTING=VALUE...] [ARCHIVE...]
-  python3 -I Scripts/check-release-app --source
+  python3 -I Scripts/check-release-app --source PACKAGES
 
-The second form asks what can be asked with no app: whether project.yml puts LICENSE and NOTICE into it, and whether
-NOTICE names every third-party package and has the copyright line that the app shows. Scripts/check runs it, so that a
-missing notice is found with the pull request that brings a package, and not with a release.
+The second form asks what can be asked with no app: whether project.yml puts LICENSE and NOTICE into it, whether NOTICE
+names every third-party package and has the copyright line that the app shows, and whether it holds the license of every
+package that is built from its sources. Scripts/check runs it, so that a missing notice is found with the pull request that
+brings a package or moves its pin, and not with a release.
 
 APP is a Release build made without a signature, as Scripts/make-release makes it. COMMIT is all 40 characters of the
 commit it was built from. What the app is held to is read from the clone this script lies in, so that clone must be at
@@ -41,7 +42,9 @@ Every line is a question and its answer, yes or no, and under a no, what is wron
     that macOS can read before the app's Info.plist or in its place (InfoPlist.strings is one: with it an app names another
     version, and another address for its updates, than Info.plist does);
   - LICENSE and NOTICE are in its resources, byte for byte the source's. NOTICE names every third-party package that a
-    manifest names, holds the text of the license in each pinned archive, and has the app's copyright line;
+    manifest names, and has the app's copyright line. It holds the whole license of each: of a package that is built from
+    its sources byte for byte as its checkout has it, and of a library that comes built the one in the pinned archive, where
+    spaces and line ends do not count. No package was fetched that no manifest names;
   - no file of ours in it names a folder of the Mac that built it.
 
 What it does not answer: whether the app was built from the commit (Scripts/make-release sees to that, and
@@ -78,7 +81,7 @@ import zipfile
 # What reading a list of settings can end with when the file is not one.
 UNREADABLE = (plistlib.InvalidFileException, xml.parsers.expat.ExpatError, ValueError, OverflowError, RecursionError,
               IndexError, TypeError, AttributeError, struct.error)
-USAGE = "usage: python3 -I Scripts/check-release-app APP COMMIT PACKAGES [SETTING=VALUE...] [ARCHIVE...] | --source"
+USAGE = "usage: python3 -I Scripts/check-release-app APP COMMIT PACKAGES [SETTING=VALUE...] [ARCHIVE...] | --source PACKAGES"
 COMMIT = re.compile(r"[0-9a-f]{40}")
 PASSED = re.compile(r"([A-Z][A-Z0-9_]*)=(.*)", re.DOTALL)
 # What stands after a setting's name in project.yml: a value in quotes or without, and a comment or none.
@@ -225,10 +228,10 @@ class Source:
         return found.group(1)
 
     def checkouts(self, packages):
-        """The folder of every third-party package that is built from its sources, in the folder where Xcode keeps what it
-        fetched. Each must be at the commit it is pinned at. That its files are that commit's is not asked here:
-        Scripts/check-app-packages holds every one of them to it, right after the build."""
-        found = []
+        """The folder of every third-party package that is built from its sources, by the package's address, in the folder
+        where Xcode keeps what it fetched. Each must be at the commit it is pinned at. That its files are that commit's is
+        not asked here: Scripts/check-app-packages holds every one of them to it, right after the build."""
+        found = {}
         for address, commit in sorted(self.fetched.items()):
             folder = os.path.join(packages, "checkouts", address.split("/")[-1])
             try:
@@ -239,7 +242,7 @@ class Source:
             if not there:
                 raise CouldNotCheck("the package at {} is not there at the commit that its manifest pins. PACKAGES is the "
                                     "folder SourcePackages of a build of this commit".format(address))
-            found.append(folder)
+            found[address] = folder
         return found
 
     def files(self, packages):
@@ -250,7 +253,7 @@ class Source:
         files.update({RESOURCES + name: self.data(path) for name, path in self.resources.items()})
         files.update(dict.fromkeys(self.icon()))
         bundles = {}
-        for folder in [*self.ours, *self.checkouts(packages)]:
+        for folder in [*self.ours, *self.checkouts(packages).values()]:
             for name, held in put_in_by(folder).items():
                 inside = "{}{}.bundle/Contents/".format(RESOURCES, name)
                 bundles[inside + "Info.plist"] = name
@@ -589,17 +592,40 @@ def holds_launchd_keys(data):
     return False
 
 
-def wrong_notices(app, source, licenses):
+def wrong_notices(app, source, packages, licenses):
     wrong = []
     for name, data in (("LICENSE", source.license), ("NOTICE", source.notice)):
         path = "Contents/Resources/" + name
         if path not in app.found or app.found[path][0] == "link" or app.data(path) != data:
             wrong.append("{} is missing, or is not the source's".format(path))
-    # Spaces and line ends do not count in the text of a license.
+    # Spaces and line ends do not count in the text of an archive's license.
     text = " ".join(source.notice.decode("utf-8").split())
-    return wrong + wrong_in_notice(source) + [
+    return wrong + wrong_in_notice(source) + wrong_licenses(source, packages) + [
         "NOTICE does not hold the license of {}".format(name) for name, license_text in licenses
         if not license_text.strip() or " ".join(license_text.split()) not in text]
+
+
+def wrong_licenses(source, packages):
+    """What is wrong with the licenses of the packages that are built from their sources: NOTICE must hold each one's whole
+    text, byte for byte as the pinned checkout has it. A package that another package brings is not named by any manifest
+    of ours, so nobody would have looked for its license."""
+    wrong, known = [], set()
+    for address, folder in source.checkouts(packages).items():
+        known.add(os.path.basename(folder))
+        try:
+            with open(os.path.join(folder, "LICENSE"), "rb") as handle:
+                license_text = handle.read()
+        except FileNotFoundError:
+            license_text = b""
+        if not license_text.strip():
+            wrong.append("the package at {} has no text in a file named LICENSE. Look for its license, and teach this script "
+                         "where it lies".format(address))
+        elif license_text not in source.notice:
+            wrong.append("NOTICE does not hold, byte for byte, the license of the package at " + address)
+    place = os.path.join(packages, "checkouts")
+    fetched = sorted(os.listdir(place)) if os.path.isdir(place) else []
+    return wrong + ["a package was fetched that no manifest under Packages/ names, so NOTICE does not have its license: "
+                    + shown(name) for name in fetched if name not in known]
 
 
 def wrong_in_notice(source):
@@ -632,14 +658,14 @@ def questions(app, source, packages, pinned, licenses):
         ("it loads libraries from macOS and from inside the app alone", wrong_loading(app, source, pinned)),
         ("it holds what the source puts into it, and nothing else",
          wrong_contents(app, source, files, bundles, ours, pinned)),
-        ("the license and the notices are in it", wrong_notices(app, source, licenses)),
+        ("the license and the notices are in it", wrong_notices(app, source, packages, licenses)),
         ("no file of ours names a folder of the Mac that built it", wrong_paths(app, ours)),
     ]
 
 
 def main(arguments):
     root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-    source_alone = arguments == ["--source"]
+    source_alone = len(arguments) == 2 and arguments[0] == "--source"
     settings = [match.groups() for match in map(PASSED.fullmatch, arguments[3:]) if match]
     if not source_alone and (len(arguments) < 3 or any(argument.startswith("-") for argument in arguments)
                              or not COMMIT.fullmatch(arguments[1]) or PASSED.fullmatch(arguments[2])
@@ -650,7 +676,9 @@ def main(arguments):
         if source_alone:
             source = Source(root, "0" * 40)
             answers = [("the license and the notices go into the app", not_put_in(source)),
-                       ("NOTICE names every third-party package, and the copyright", wrong_in_notice(source))]
+                       ("NOTICE names every third-party package, and the copyright", wrong_in_notice(source)),
+                       ("NOTICE holds the license of every package that is built from its sources",
+                        wrong_licenses(source, arguments[1]))]
         else:
             folder, commit, packages, *rest = arguments
             archives = [argument for argument in rest if not PASSED.fullmatch(argument)]

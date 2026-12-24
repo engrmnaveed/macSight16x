@@ -180,13 +180,13 @@ The libraries are held to their archives twice, by two scripts that do not lean 
 
 **The programs of a library that comes built** may be for Intel too, and may name the folders their publisher built them in. This exception is for the bytes of the pinned archive, and not for a name or a place: a program that differs from the archive's by one byte is held to every question, wherever it lies.
 
-**The license and the notices.** The app carries two texts, byte for byte the repository's: `Contents/Resources/LICENSE` and `Contents/Resources/NOTICE`. `NOTICE` holds our copyright line, and the name, the address and the license of everything third-party in the app. The check asks that it names the address of every package and library that a manifest under `Packages/` names, that it holds the whole license text of each pinned archive, and that its copyright line is the one the app shows. It does not compare the license of a package that is built from its sources: only that the package is named.
+**The license and the notices.** The app carries two texts, byte for byte the repository's: `Contents/Resources/LICENSE` and `Contents/Resources/NOTICE`. `NOTICE` holds our copyright line, and the name, the address and the license of everything third-party in the app. The check asks that it names the address of every package and library that a manifest under `Packages/` names, that it holds the whole license of each, and that its copyright line is the one the app shows. The license of a package that is built from its sources is compared byte for byte with the file `LICENSE` in the build's own checkout, at the pinned commit; in the license of a pinned archive, spaces and line ends do not count. A package that another package brings is refused until somebody has looked for its license and named it.
 
 ```bash
-python3 -I Scripts/check-release-app --source
+python3 -I Scripts/check-release-app --source PACKAGES
 ```
 
-This form needs no app, and asks what can be asked of the repository alone. `Scripts/check` runs it, so a package without its notice stops a pull request and not a release.
+This form needs no app, and asks what can be asked before there is a release. `PACKAGES` is the folder `SourcePackages` of a build of the same commit, for its checkouts. `Scripts/check` runs it after it has built the app. So a pull request that brings a package without its notice, shortens a license, or moves a pin to a version with another license fails there, and not at a release. The license of a library that comes built is compared only with its archive, so only in a release.
 
 **What a yes does not say:** that the app was made from the commit (the other steps of `Scripts/make-release` see to that, and §2 lets anybody check it), that the sources are good, or anything about a signature.
 
