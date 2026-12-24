@@ -23,7 +23,8 @@ import SightCore
 ///
 /// **On a day of looks** (`ListedDay.isOfLooks`) a row says what a look saw: "Connected to Anthropic", or "Connected to
 /// 3 addresses" where several are open, since nothing tells which of them it is at work with; and with none open how
-/// long it has run (the lead's rulings N1 and N2 on M2-14).
+/// long it has run (the lead's rulings N1 and N2 on M2-14). Offline it is the same: a look cannot know that an agent
+/// waits, and one at its prompt waits for nothing.
 public struct ActiveRunRow: Sendable, Equatable {
     /// What VoiceOver hears of the button that opens the row and closes it.
     public struct Button: Sendable, Equatable {
@@ -63,7 +64,7 @@ public struct ActiveRunRow: Sendable, Equatable {
         /// Whether connections are only looked at, so that nothing says it talks.
         let isOfLooks: Bool
         /// Whether it waits for the network: the Mac has no network path, and nothing says that a connection of it
-        /// inside the Mac is open, or was when they were last read.
+        /// inside the Mac is open, or was when they were last read. Never on a day of looks.
         let isWaiting: Bool
         /// Whether nothing can be said of whom it talks to now, only of whom it was talking to.
         let isPast: Bool
@@ -73,7 +74,7 @@ public struct ActiveRunRow: Sendable, Equatable {
         init(of subject: Subject, in today: ActorsToday, isOfLooks: Bool, isOffline: Bool, now: Date) {
             open = isOffline ? today.openHere(subject) : today.open(subject)
             self.isOfLooks = isOfLooks
-            isWaiting = isOffline && today.actor(subject)?.openHere == nil
+            isWaiting = isOffline && !isOfLooks && today.actor(subject)?.openHere == nil
             isPast = today.isBehind || isWaiting
             self.now = now
         }
