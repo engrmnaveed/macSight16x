@@ -240,7 +240,7 @@ class Source:
         raise CouldNotCheck("a setting in project.yml names others without an end")
 
     def oldest_macos(self):
-        found = re.findall(r"^  deploymentTarget:\n    macOS: (\"[0-9.]+\")$", self.spec, re.MULTILINE)
+        found = re.findall(r"^  deploymentTarget:\n    macOS: (\"[0-9]+(?:\.[0-9]+){0,2}\")$", self.spec, re.MULTILINE)
         if len(found) != 1:
             raise CouldNotCheck("project.yml does not say once which macOS is the oldest")
         return plain(found[0])
@@ -527,10 +527,10 @@ def wrong_processor(data, oldest):
     if found is None or struct.unpack_from("<I", data, 4)[0] != ARM64 or struct.unpack_from("<I", data, 8)[0] & 0xFFFFFF:
         return ["not a program for Apple silicon alone"]
     wrong = [] if struct.unpack_from("<I", data, 12)[0] == EXECUTE else ["not a program that can be started"]
-    major, minor = (int(part) for part in oldest.split("."))
+    major, minor, patch = [*map(int, oldest.split(".")), 0, 0][:3]
     builds = [struct.unpack_from("<II", command, 8) for number, command in found
               if number == BUILT_FOR and len(command) >= 16]
-    if builds != [(MACOS, major << 16 | minor << 8)]:
+    if builds != [(MACOS, major << 16 | minor << 8 | patch)]:
         wrong.append("not built for macOS {} and later".format(oldest))
     return wrong
 
