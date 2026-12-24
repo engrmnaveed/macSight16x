@@ -13,7 +13,7 @@ import Synchronization
 /// failed: the same batch would be refused again. Reads never wait for a write: each takes its own snapshot. But while
 /// where a browser connected is still to be cleared, one that could tell of it is refused. How it all works is in
 /// docs/engineering/store.md §15.
-public actor FlowStore: FlowSink {
+public actor FlowStore: FlowSink, FlowDayReads {
     static let log = SightLog(.store)
 
     /// The database the store writes to.

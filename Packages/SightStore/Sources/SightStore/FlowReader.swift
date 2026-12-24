@@ -42,9 +42,7 @@ struct FlowReader {
     /// What was observed over a span.
     func observation(over span: Range<Date>) throws -> FlowObservation {
         let range: FlowColumns = ["from": span.lowerBound.stored, "to": span.upperBound.stored]
-        let runs = try runs(FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.runsDuring), range))
-        let gapRows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.gapsDuring), range)
-        let gaps = try safelyReadable(gapRows, "gaps") { try $0.flowGaps() }
+        let (runs, gaps) = try looked(over: span)
         let statement = try connection.cachedStatement(sql: StoreSQL.coverageDuring)
         let minuteRows = try runs.values.flatMap { try FlowRow.fetchAll(statement, range + ["run": $0.id.rawValue]) }
         let minutes = try safelyReadable(minuteRows, "minutes of coverage") {
@@ -57,6 +55,16 @@ struct FlowReader {
             unreadable: runs.unreadable + gaps.unreadable + minutes.unreadable,
             unrecognized: runs.unrecognized + gaps.unrecognized
         )
+    }
+
+    /// The runs that were going on in a span, and the gaps that reach into it.
+    func looked(
+        over span: Range<Date>
+    ) throws -> (runs: Readable<FlowRunRecord>, gaps: Readable<[FlowGapRecord]>) {
+        let range: FlowColumns = ["from": span.lowerBound.stored, "to": span.upperBound.stored]
+        let runs = try runs(FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.runsDuring), range))
+        let gaps = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.gapsDuring), range)
+        return try (runs, safelyReadable(gaps, "gaps") { try $0.flowGaps() })
     }
 
     /// The hours of a span that counted more connections than are still stored, each with how many are missing.

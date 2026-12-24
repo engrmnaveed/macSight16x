@@ -51,6 +51,16 @@ extension StoreSQL {
     ORDER BY first_seen DESC, id DESC LIMIT :limit
     """
 
+    /// The connections of the day that began at `:start`, from one on, in the order they were first seen. No index has
+    /// when a connection ended, so for those first seen before the day this goes through every one that is stored. It
+    /// comes to them first, and does so once for a day however many parts the day is read in.
+    static let flowsOfDay = """
+    SELECT id, first_seen FROM flow INDEXED BY flow_first_seen
+    WHERE first_seen >= :seconds AND (first_seen > :seconds OR id > :id)
+      AND (first_seen >= :start OR end_time IS NULL OR end_time >= :start)
+    ORDER BY first_seen, id LIMIT :limit
+    """
+
     static let flowsOfActor = """
     SELECT id, rev FROM flow WHERE actor = (SELECT actor.id FROM actor WHERE actor.uuid = :uuid)
       AND first_seen >= :from AND first_seen < :to
@@ -88,6 +98,13 @@ extension StoreSQL {
     static let coverageDuring = """
     SELECT * FROM flow_coverage WHERE run = :run AND minute < :to AND minute + 60 > :from ORDER BY minute
     """
+
+    /// The longest time between two looks in the minutes of a run that end after `:start`.
+    static let longestInterval = """
+    SELECT max(interval_ms) AS interval_ms FROM flow_coverage WHERE run = :run AND minute > :start - 60
+    """
+
+    static let earliestRun = "SELECT min(started) AS started FROM flow_run"
 
     static let lastErased = "SELECT erased_at FROM flow_progress WHERE id = 1"
 

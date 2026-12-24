@@ -34,6 +34,21 @@ public extension FlowStore {
         try await readFarEnds { try $0.openConnections() }
     }
 
+    /// A part of the day that began at `start`, from a position on, with what else is stored of the day at the same
+    /// moment (`FlowDayPart`).
+    nonisolated func day(
+        from start: Date,
+        after position: FlowDayPosition?,
+        limit: Int
+    ) async throws(FlowReadError) -> FlowDayPart {
+        try await readFarEnds { try $0.day(from: start, after: position, limit: limit) }
+    }
+
+    /// What is stored of the day that began at `start` but its connections.
+    nonisolated func frame(ofDayFrom start: Date) async throws(FlowReadError) -> FlowDayFrame {
+        try await read { try $0.frame(ofDayFrom: start) }
+    }
+
     /// The runs with no end: the one going on, and any that a stop of the app left unfinished.
     nonisolated func unfinishedRuns() async throws(FlowReadError) -> [FlowRunRecord] {
         try await read { try $0.unfinishedRuns() }

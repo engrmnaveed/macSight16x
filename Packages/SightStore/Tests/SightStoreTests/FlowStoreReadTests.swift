@@ -210,7 +210,8 @@ struct FlowStoreReadTests {
     // MARK: - What a read costs
 
     /// Every read of a screen or a cursor seeks, and so does what a revision or a scrub works out at a place: none
-    /// walks `flow`, which holds a month of connections, nor `flow_coverage`, which holds a year of minutes.
+    /// walks `flow`, which holds a month of connections, nor `flow_coverage`, which holds a year of minutes. The one
+    /// that does is the first part of a day (`FlowStoreDayTests`).
     @Test func `no statement walks a large table whole`() async throws {
         let statements = [
             StoreSQL.flowRecord, StoreSQL.flowsChanged, StoreSQL.flowsFirstSeen, StoreSQL.flowsOfActor,
@@ -219,7 +220,7 @@ struct FlowStoreReadTests {
             StoreSQL.contactForgetLast, StoreSQL.placeReachedBefore, StoreSQL.placeNoLongerFirst,
             StoreSQL.placeFirstForActor, StoreSQL.placeFirstForMac, StoreSQL.scrubCandidates,
             StoreSQL.destinationDeleteUnnamed, StoreSQL.destinationRecount, StoreSQL.flowEndedRow,
-            StoreSQL.placeOtherFirst,
+            StoreSQL.placeOtherFirst, StoreSQL.longestInterval,
         ]
         let fixture = try await FlowsDatabase.make()
         let scanned = try await fixture.pool.read { connection in
