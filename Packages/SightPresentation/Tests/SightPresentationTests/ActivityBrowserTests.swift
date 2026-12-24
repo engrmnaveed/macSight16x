@@ -88,6 +88,26 @@ struct ActivityBrowserTests {
         }
     }
 
+    /// As a day goes: the page has told of the addresses, and nothing has been open there for an hour, when the program
+    /// is found to be a browser.
+    @Test func `lines already told lose their places when their program is found to be a browser`() async throws {
+        let arc = try Programs.subject("Arc")
+        let (start, end) = (NetworkDay.at(8, 0), NetworkDay.at(8, 1))
+        let seen = try [1, 2].map {
+            try Programs.connection(by: arc, to: Programs.address($0), from: start, until: end)
+        }
+        let found = try Programs.connection(by: arc, to: .ofBrowser)
+        let (clock, now) = (Sampled.Base.Clock(NetworkDay.at(9, 0)), NetworkDay.now)
+        let feed = Sampled.feed(ActivitySource { moment in
+            (moment < now ? seen : seen + [found]) + [.watermark(DemoActivity.watermark(at: moment))]
+        }, clock)
+        #expect(try await Sampled.read(feed).lines.map(\.spoken) == ["Arc was connected to 2 addresses."])
+        clock.set(now)
+        let timeline = try await Sampled.read(feed)
+        #expect(timeline.lines.map(\.spoken) == ["Arc was online.", "Arc was online."])
+        #expect(timeline.notes == [Sampled.looks])
+    }
+
     nonisolated static func phrase(_ address: UInt8) -> String {
         let naming = Destination.Naming.address(.ipv4(203, 0, 113, address), nameUnknown: .notCovered)
         let place = Destination(naming: naming, claim: nil, category: nil, ownerKnown: false)
