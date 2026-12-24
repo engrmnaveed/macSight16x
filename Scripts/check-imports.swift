@@ -162,7 +162,9 @@
 //   `hosts`);
 // - a read that takes any address, such as every type's `contentsOf:`, `URL.lines` and `InputStream(url:)` (`reads`);
 // - another program, started or handed an address, such as `Process()`, `popen`, `system(`, `Link(` and `NSWorkspace`'s
-//   `open` (`programs`, `programCalls`, `links`, `started`).
+//   `open` (`programs`, `programCalls`, `links`, `started`);
+// - what finds a function or a class by its name, such as `dlsym` and `NSClassFromString` (`namesInStrings`);
+// - `@_exported`, which hands a module on to files that do not name it.
 // Each list is closed and written out in the rule, and the check fails unless the fixture shows everything on it. What
 // only shares a word passes: a method, a declaration, a case or a type of ours with the name of one of the system's.
 // What may stand is in `NetworkRequestCheck.exceptions`: each thing in one file, word for word as it stands there, with
@@ -171,9 +173,11 @@
 // (Scripts/fixtures/network-request-violations.swift), read as each of those files and as others. It fails if one of
 // them does not exist, unless its ticket is still awaited, or no longer holds what is excused. What it cannot see: a
 // way that is on none of the lists; what the system asks for by itself inside a call; what the update library asks for,
-// which its package's tests hold; a function reached by a name in a string, or taken as a value under its bare name
-// (`let make = socket`); `lines` of an address that is not called a URL, outside `for try await`; a link inside a text;
-// and a source that is not Swift, of which these folders hold none.
+// which its package's tests hold; a listed name written another way, such as `.init(url:)` where only the type says
+// what is made; code after a pattern literal that holds a quote, which `SourceCleaner` takes for a string; a method
+// reached by a selector, or a function taken as a value under its bare name (`let make = socket`); `lines` of an
+// address that is not called a URL, outside `for try await`; a link inside a text; and a source that is not Swift, of
+// which these folders hold none.
 //
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it.
@@ -3234,10 +3238,10 @@ enum LoginItemsCheck {
     }
 }
 
-/// That Sight's own code asks the network for nothing but what is named here, each by its file and its reason
-/// (docs/engineering/security-privacy.md §5, "Requests over the network"). It is read from every Swift file of the app,
-/// the filter, the helper and the packages, but not their tests, on code with its comments and the text of its strings
-/// taken out.
+/// Refuses the ways we know for Sight's own code to ask the network for anything but what is named here, each by its
+/// file and its reason (docs/engineering/security-privacy.md §5, "Requests over the network"). It is a list of ways,
+/// not a proof. It reads every Swift file of the app, the filter, the helper and the packages, but not their tests, as
+/// code with its comments and the text of its strings taken out.
 enum NetworkRequestCheck {
     /// What the rule looks for. The name of each is its mark in the fixture.
     enum Finding: String, CaseIterable {
@@ -3251,12 +3255,17 @@ enum NetworkRequestCheck {
         case anyAddress = "any address"
         /// Another program, started or handed an address.
         case anotherProgram = "another program"
+        /// What to call or to make, found by its name in a string, which is not read here.
+        case byName = "by name"
+        /// An import that hands its module on to files that do not name it.
+        case handedOn = "handed on"
     }
 
     /// What may stand in one file, and nowhere else.
     struct Exception {
         let file: String
-        /// What is excused, written as it stands there. Only where a line breaks may differ.
+        /// What is excused, written as it stands there, the text of its strings too. Only where a line breaks may
+        /// differ, and what a comment says.
         let code: [String]
         /// Why it is no request of Sight's, or one that Sight says it makes.
         let reason: String
@@ -3304,6 +3313,8 @@ enum NetworkRequestCheck {
         case .socket: "a socket made by hand, or a host looked up, reaches the network"
         case .anyAddress: "this read takes a server's address as readily as a file's"
         case .anotherProgram: "another program would ask the network in Sight's place"
+        case .byName: "this finds what to call by a name, which can be that of anything that asks the network"
+        case .handedOn: "this hands a module on to files that do not name it, where nothing shows who asks the network"
         }
         return what + ": Sight asks for nothing but its updates, and what may stand is named by its file and its "
             + "reason in `NetworkRequestCheck.exceptions`, after a decision"
@@ -3311,17 +3322,25 @@ enum NetworkRequestCheck {
 
     /// Everything the rule refuses in a file's text.
     static func refused(in text: String, readAs path: String) -> [(number: Int, finding: Finding)] {
-        let code = SourceCleaner.clean(text, keepingStrings: false)
+        let source = Source(text)
         let excused = exceptions.filter { $0.file == path }.flatMap { exception in
             exception.code.flatMap { written in
-                let places = ranges(of: pattern(asWritten: written), in: code)
+                let places = places(of: written, in: source)
                 return exception.isOnce ? Array(places.prefix(1)) : places
             }
         }
         return Finding.allCases.flatMap { finding in
-            ranges(of: written[finding, default: ""], in: code).filter { place in
+            ranges(of: written[finding, default: ""], in: source.code).filter { place in
                 !excused.contains { $0.lowerBound <= place.lowerBound && place.upperBound <= $0.upperBound }
-            }.map { (DemoCheck.line(of: $0.lowerBound, in: code), finding) }
+            }.map { (DemoCheck.line(of: $0.lowerBound, in: source.code), finding) }
+        }
+    }
+
+    /// Where the code of an exception stands: as code, not in a string or a comment, and with the text of its strings.
+    static func places(of written: String, in source: Source) -> [Range<String.Index>] {
+        let code = pattern(asWritten: SourceCleaner.clean(written, keepingStrings: false))
+        return ranges(of: code, in: source.code).filter { place in
+            !ranges(of: #"\A"# + pattern(asWritten: written), in: source.withStrings(from: place.lowerBound)).isEmpty
         }
     }
 
@@ -3387,6 +3406,15 @@ extension NetworkRequestCheck {
         updating(in: "UpdateFault+Library.swift", isAwaited: true),
         updating(in: "UpdateLibrary.swift"),
         updating(in: "UpdateReport+Library.swift", isAwaited: true),
+        lookingUp(
+            "ReportFunctions", of: "/usr/lib/libIOReport.dylib", in: "ComponentPower/ReportLibrary.swift",
+            reason: "the system's own library that counts how much power the parts of this Mac use"
+        ),
+        lookingUp(
+            "HIDFunctions", of: "/System/Library/Frameworks/IOKit.framework/IOKit",
+            in: "Temperature/HIDEventSystem.swift",
+            reason: "the system's own framework that reads the temperatures inside this Mac"
+        ),
     ]
 
     static let ofTheBundle = "a file of the app's own bundle: the address is what the bundle gave for it"
@@ -3397,6 +3425,21 @@ extension NetworkRequestCheck {
             file: "Packages/SightVitals/Sources/SightVitals/Network/" + file,
             code: ["import Network", type],
             reason: "it hears from the system how the network path is, and opens nothing"
+        )
+    }
+
+    /// A file that finds functions of one library of the system's by their names. Which library is held here, by its
+    /// path. Which functions is not: a library also gives those of the ones it uses itself. SightVitals' tests hold
+    /// that, since they compare each of these two files whole with a copy (`PinnedCodeTests`).
+    static func lookingUp(_ functions: String, of library: String, in file: String, reason: String) -> Exception {
+        Exception(
+            file: "Packages/SightVitals/Sources/SightVitals/" + file,
+            code: [
+                #"guard let library = dlopen("\#(library)", RTLD_NOW) else { return nil } "#
+                    + "return \(functions) { dlsym(library, $0) }",
+            ],
+            reason: reason,
+            isOnce: true
         )
     }
 
@@ -3421,8 +3464,8 @@ extension NetworkRequestCheck {
                     message: "the rule on requests over the network names a file that does not exist"
                 )]
             }
-            let code = SourceCleaner.clean(found, keepingStrings: false)
-            let unused = exception.code.filter { ranges(of: pattern(asWritten: $0), in: code).isEmpty }.map {
+            let source = Source(found)
+            let unused = exception.code.filter { places(of: $0, in: source).isEmpty }.map {
                 Violation(
                     location: exception.file,
                     message: "the rule on requests over the network excuses `\($0)` here (\(exception.reason)), and it "
@@ -3476,16 +3519,17 @@ extension NetworkRequestCheck {
     /// are the same, character for character, so a place in one is the same place in the other.
     struct Source {
         let code: String
-        private let whole: String
+        private let text: String
 
         init(_ text: String) {
+            self.text = text
             code = SourceCleaner.clean(text, keepingStrings: false)
-            whole = SourceCleaner.clean(text, keepingStrings: true)
         }
 
         /// The text with its strings, from a place in `code` on.
         func withStrings(from start: String.Index) -> String {
-            String(whole.unicodeScalars.dropFirst(code.unicodeScalars.distance(from: code.startIndex, to: start)))
+            let whole = SourceCleaner.clean(text, keepingStrings: true).unicodeScalars
+            return String(whole.dropFirst(code.unicodeScalars.distance(from: code.startIndex, to: start)))
         }
     }
 }
@@ -3509,11 +3553,11 @@ extension NetworkRequestCheck {
     static let requests = [
         "AsyncImage", "AVAsset", "AVPlayer", "AVURLAsset", "CFHost", "CFHTTP", "CFNetService", "CFReadStream",
         "CFSocket", "CFStream", "CFWriteStream", "DNSService", "getStreamsTo", "NetService", "NetworkBrowser",
-        "NetworkConnection", "NetworkListener", "NSMutableURLRequest", "NSNetService", "NSUbiquitous",
-        "NSURLConnection", "NSURLDownload", "NSURLProtocol", "NSURLRequest", "NSURLSession", "nw_", "NWBrowser",
-        "NWConnection", "NWEndpoint", "NWEthernetChannel", "NWListener", "NWMulticastGroup", "NWParameters", "NWPath",
-        "NWProtocol", "registerForRemoteNotifications", "SCNetworkConnection", "SCNetworkReachability", "URLProtocol",
-        "URLRequest", "URLSession", "WKWebView",
+        "NetworkConnection", "NetworkListener", "NSMutableURLRequest", "NSNetService", "NSPersistentCloudKitContainer",
+        "NSUbiquitous", "NSURLConnection", "NSURLDownload", "NSURLProtocol", "NSURLRequest", "NSURLSession", "nw_",
+        "NWBrowser", "NWConnection", "NWEndpoint", "NWEthernetChannel", "NWListener", "NWMulticastGroup",
+        "NWParameters", "NWPath", "NWProtocol", "registerForRemoteNotifications", "SCNetworkConnection",
+        "SCNetworkReachability", "SocketPort", "URLProtocol", "URLRequest", "URLSession", "WKWebView",
     ]
 
     /// The system's calls that reach another computer, by hand.
@@ -3521,15 +3565,15 @@ extension NetworkRequestCheck {
 
     /// What looks up a host, by how its name begins.
     static let lookups = [
-        "getaddrinfo", "gethostby", "getnameinfo", "res_nquery", "res_nsearch", "res_nsend", "res_query", "res_search",
-        "res_send",
+        "getaddrinfo", "gethostby", "getipnodeby", "getnameinfo", "res_nquery", "res_nsearch", "res_nsend", "res_query",
+        "res_search", "res_send",
     ]
 
     /// What starts another program or hands it an address, by how its name begins.
     static let programs = [
-        "HelpLink", "LSOpen", "NSAppleScript", "NSSharingService", "NSTask", "NSUserAppleScriptTask",
-        "NSUserAutomatorTask", "NSUserScriptTask", "NSUserUnixTask", "openURL", "OpenURLAction", "OSAScript", "popen",
-        "posix_spawn", "ShareLink",
+        "HelpLink", "LSOpen", "NSAppleEventDescriptor", "NSAppleScript", "NSPerformService", "NSSharingService",
+        "NSTask", "NSUserAppleScriptTask", "NSUserAutomatorTask", "NSUserScriptTask", "NSUserUnixTask", "openURL",
+        "OpenURLAction", "OSAScript", "popen", "posix_spawn", "ShareLink",
     ]
 
     /// The system's calls that start another program.
@@ -3550,6 +3594,8 @@ extension NetworkRequestCheck {
         #"\bCGDataProvider\s*\(\s*url\s*:"#,
         #"\bCGImageSourceCreateWithURL\b"#,
         #"\bPDFDocument\s*\(\s*url\s*:"#,
+        // `CGPDFDocument(_:)`, which takes an address with no label.
+        #"\bCGPDFDocument\s*\("#,
         // Text made of a page, or of data read as a page, which loads the pictures it names.
         #"\bNS(?:Mutable)?AttributedString\s*\(\s*(?:url|html)\s*:"#,
         #"\bdocumentType\s*:\s*[\w.\s]*\.\s*html\b"#,
@@ -3568,25 +3614,46 @@ extension NetworkRequestCheck {
     /// asked of it.
     static let links = [
         #"(?<![.\w])Link\s*(?:\(|\.\s*init\b)"#,
+        #"(?<![.\w])Link\s*<[^(){}\n]*>\s*(?:\(|\.\s*init\b)"#,
         #"\bSwiftUI\s*\.\s*Link\b"#,
-        #"\bNSWorkspace\b(?!\s*\.\s*(?:shared\s*\.\s*(?!open|launch)\w|(?!shared\b)\w))"#,
+        #"\bNSWorkspace\b(?!\s*\.\s*(?:shared\s*\.\s*(?!open|launch|self\b)\w|(?!shared\b|open|launch|self\b)\w))"#,
     ]
 
-    /// Foundation's `Process`. A type of ours with that name is made with arguments.
+    /// Foundation's `Process`. A type of ours with that name is made with arguments, and no function or other name
+    /// gives it: where the type alone is read, it is taken for Foundation's.
     static let started = [
         #"\bProcess\s*\(\s*\)"#,
-        #"\bProcess\s*(?:\.\s*(?:init|launchedProcess|run)\b|=\s*\.\s*init\b)"#,
+        #"\bProcess\s*(?:\.\s*(?:init|launchedProcess|run|self)\b|=\s*\.\s*init\b)"#,
+        #"\bProcess\s*\]\s*=\s*\[\s*\.\s*init\s*\(\s*\)"#,
+        #"->\s*[\[(\s]*Process\b"#,
+        #"\btypealias\s+\w+\s*=\s*Process\b"#,
+        #"\bclass\s+\w+\s*(?:<[^{}]*>\s*)?:\s*Process\b"#,
         #"\bFoundation\s*\.\s*Process\b"#,
     ]
+
+    /// What finds something to call or to make by its name in a string, or gives a function of the system's a name of
+    /// our own.
+    static let namesInStrings = [
+        beginning("dlopen"),
+        beginning("dlsym"),
+        beginning("NSClassFromString"),
+        #"@_silgen_name\b"#,
+        #"@_extern\b"#,
+    ]
+
+    /// The modules that bring in the system's calls, by which such a call can be spelled whole.
+    static let withTheSystemsCalls = DependencyCheck.systemModules.sorted().joined(separator: "|")
 
     /// Every way a finding is written, each on its own, so that the fixture can be held to show each.
     static func patterns(of finding: Finding) -> [String] {
         switch finding {
         case .module: modules.map(importing)
         case .request: requests.map(beginning)
-        case .socket: socketCalls.map(calling) + lookups.map(beginning) + hosts
+        case .socket: socketCalls.flatMap(calling) + lookups.map(beginning) + hosts
         case .anyAddress: reads
-        case .anotherProgram: programs.map(beginning) + programCalls.map(calling) + links + started
+        case .anotherProgram: programs.map(beginning) + programCalls.flatMap(calling) + links + started
+        case .byName: namesInStrings
+        case .handedOn: [#"@_exported\b"#]
         }
     }
 
@@ -3598,12 +3665,18 @@ extension NetworkRequestCheck {
         #"\b"# + name + #"\w*"#
     }
 
-    /// A call of the system's by its bare name, or its name after a module's. A method, a declaration and a case of an
+    /// A call of the system's by its bare name; its name after that of a module of the system's, called or not; and a
+    /// call after any other capitalized name, which can be a module's too. A method, a declaration and a case of an
     /// enumeration with that name are ours, as `connect(_:)`, `socket(of:descriptor:)` and `case socket(SocketRecord)`
-    /// are, and so is a call whose first argument has a label: a function of the system's has none.
-    static func calling(_ name: String) -> String {
-        #"(?<![.\w])(?<!func\s)(?<!case\s)"# + name + #"\s*\((?!\s*\w+\s*:)|\b(?:Darwin|Foundation)\s*\.\s*"# + name
-            + #"\b"#
+    /// are, and so is a call whose first argument has a label: a function of the system's has none. `system` is a word
+    /// of ours after a type's name too (`NameMarker.system(…)`), so it has no pattern for any capitalized name.
+    static func calling(_ name: String) -> [String] {
+        let call = "`?" + name + #"`?\s*\((?!\s*\w+\s*:)"#
+        let ways = [
+            #"(?<![.\w`])(?<!func\s)(?<!case\s)"# + call,
+            #"\b(?:"# + withTheSystemsCalls + #")\s*\.\s*`?"# + name + #"\b"#,
+        ]
+        return name == "system" ? ways : ways + [#"(?<!case\s)(?<!case\slet\s)\b[A-Z]\w*\s*\.\s*"# + call]
     }
 }
 
@@ -3619,6 +3692,7 @@ extension NetworkRequestCheck {
         "Helper/main.swift",
         "Packages/SightVitals/Sources/SightVitals/Network/NetworkSource.swift",
         "Packages/SightVitals/Sources/SightVitals/NetworkPathWatcher.swift",
+        "Packages/SightVitals/Sources/SightVitals/Temperature/ReportLibrary.swift",
         "Packages/SightUI/Sources/SightUI/Settings/Notices+Bundle.swift",
         "Packages/SightUI/Sources/SightUI/Settings/SettingsParts.swift",
         "Packages/SightUpdates/Sources/SightUpdates/UpdateRequest.swift",
