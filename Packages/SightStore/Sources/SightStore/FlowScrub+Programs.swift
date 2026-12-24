@@ -10,12 +10,6 @@ import SightFlows
 /// where its roll-ups count some that are gone, they stop saying where: nothing tells whether those were the browser's.
 /// In doubt less is kept.
 extension FlowScrub {
-    /// An actor at a place.
-    private struct Pair: Hashable {
-        let actor: Int64
-        let destination: Int64
-    }
-
     /// Some minutes or hours of an actor, by their starts in order.
     private struct Fold {
         let tier: RollUpTier
@@ -25,39 +19,6 @@ extension FlowScrub {
         func columns() throws -> FlowColumns {
             try ["actor": actor, "starts": FlowColumns.list(starts)]
         }
-    }
-
-    /// The first connection made at a place, of those about to be cleared.
-    private struct Earliest {
-        let flow: Int64
-        let firstSeen: Double
-
-        /// Whether it says that something had been there before it.
-        let wasNotNew: Bool
-    }
-
-    /// When an actor was at a place first, and when last.
-    private struct Seen: Equatable {
-        let first: Double
-        let last: Double
-
-        init(first: Double, last: Double) {
-            (self.first, self.last) = (first, last)
-        }
-
-        init(_ row: FlowRow) throws {
-            try self.init(first: row.value("first_seen"), last: row.value("last_seen"))
-        }
-
-        func with(_ other: Seen) -> Seen {
-            Seen(first: min(first, other.first), last: max(last, other.last))
-        }
-    }
-
-    /// A contact as an actor's stored connections have it: not at all where none is left.
-    private struct Contact {
-        let destination: Int64
-        let seen: Seen?
     }
 
     /// What there is of the connections about to be cleared. A long history has millions of them, so nothing here is
@@ -144,7 +105,7 @@ extension FlowScrub {
                 found.places[destination] = found.places[destination] ?? false
             }
         }
-        try renewFirsts(found)
+        try renewFirsts(found.pairs, at: found.places)
         var named = Set(found.places.keys)
         for fold in found.folds {
             try named.formUnion(make(fold))
@@ -196,21 +157,6 @@ extension FlowScrub {
         return found
     }
 
-    /// Whether something else reached each place before these actors did: the first connection made there is still
-    /// stored and says that it was not new for this Mac, and no contact of the actors is older than what is stored. An
-    /// older one may be the browser's own.
-    private func othersBefore(at places: [Int64: Earliest], reachedBy actors: Set<Int64>) throws -> [Int64: Bool] {
-        let older = try connection.cachedStatement(sql: StoreSQL.programContactOlder)
-        let actors = try FlowColumns.list(actors.sorted())
-        return try Dictionary(uniqueKeysWithValues: places.map { destination, first in
-            guard first.wasNotNew else { return (destination, false) }
-            let hasOlder = try Bool.fetchOne(older, arguments: [
-                "destination": destination, "first_seen": first.firstSeen, "actors": actors,
-            ])
-            return (destination, hasOlder == false)
-        })
-    }
-
     /// The minutes or the hours of an actor that a cleared connection was first seen in, and those that count more
     /// connections than the actor still has, some at a time. Clearing takes no connection from an actor, so they are
     /// the same after it.
@@ -222,56 +168,6 @@ extension FlowScrub {
         let met = minutes.compactMap { tier.start(of: Double($0)) }
         let starts = try Int64.fetchSet(short, arguments: ["actor": actor]).union(met).sorted()
         return starts.parts(of: rowsAtOnce).map { Fold(tier: tier, actor: actor, starts: Array($0)) }
-    }
-
-    // MARK: - What is made again
-
-    /// Makes an actor's contacts again from the connections it still has, and returns the places where that changed
-    /// one. A contact that none of them backs goes: the browser may have been the one that made it.
-    private func renewContacts(of actor: Int64) throws -> [Int64] {
-        let contacts = try contactsAstray(of: actor)
-        let set = try connection.cachedStatement(sql: StoreSQL.contactSet)
-        let delete = try connection.cachedStatement(sql: StoreSQL.contactDelete)
-        for contact in contacts {
-            let whose: FlowColumns = ["actor": actor, "destination": contact.destination]
-            if let seen = contact.seen {
-                try set.execute(arguments: (whose + ["first_seen": seen.first, "last_seen": seen.last]).arguments)
-            } else {
-                try delete.execute(arguments: whose.arguments)
-            }
-        }
-        return contacts.map(\.destination)
-    }
-
-    /// An actor's contacts that say something else than its stored connections, with what those say. Only one entry for
-    /// each place is held for it.
-    private func contactsAstray(of actor: Int64) throws -> [Contact] {
-        var stored: [Int64: Seen] = [:]
-        let flows = try connection.cachedStatement(sql: StoreSQL.actorPlaces)
-        try FlowRow.forEach(flows, ["actor": actor]) { row in
-            let (destination, seen): (Int64, Seen) = try (row.value("destination"), Seen(row))
-            stored[destination] = stored[destination]?.with(seen) ?? seen
-        }
-        let contacts = try connection.cachedStatement(sql: StoreSQL.actorContacts)
-        return try FlowRow.read(contacts, ["actor": actor]) { row in
-            let destination: Int64 = try row.value("destination")
-            let seen = stored[destination]
-            return try seen == Seen(row) ? nil : Contact(destination: destination, seen: seen)
-        }
-    }
-
-    /// Works out again which connection is an actor's first at a place, and which is this Mac's.
-    private mutating func renewFirsts(_ found: Found) throws {
-        for pair in found.pairs.sorted(by: { ($0.destination, $0.actor) < ($1.destination, $1.actor) }) {
-            let place = FlowPlace(id: pair.destination, connection: connection)
-            next += try place.renewFirst(of: pair.actor, revision: next) ? 1 : 0
-        }
-        // Where something else was there before the browser, others' answers never rested on it.
-        for (destination, othersBefore) in found.places.sorted(by: { $0.key < $1.key }) where !othersBefore {
-            let place = FlowPlace(id: destination, connection: connection)
-            next += try place.renewFirstOfMac(revision: next) ? 1 : 0
-            next += try place.endOtherFirst(revision: next) ? 1 : 0
-        }
     }
 
     /// Folds an actor's rows of some minutes or hours into the place not kept. The job makes those again of which every
