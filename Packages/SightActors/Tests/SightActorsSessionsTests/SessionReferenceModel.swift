@@ -102,8 +102,9 @@ struct SessionReferenceModel {
     init(limits: SessionEngineLimits, startsAreExact: Bool = true) {
         table = ProcessTableState(exitedLimit: limits.exitedLimit, keptAfterExit: limits.keptAfterExit)
         memory = AttributionMemory(
-            capacity: limits.memoryCapacity ?? ProviderStream.openRecordLimit + table.exitedLimit,
-            began: EngineWorld.began
+            capacity: limits.memoryCapacity ?? 2 * (ProviderStream.openRecordLimit + table.exitedLimit),
+            began: EngineWorld.began,
+            reserving: .asNeeded
         )
         doubt = ChangeDoubt(shadow: memory)
         resolver = LineageResolver(recognizer: EngineRegistry.matcher())

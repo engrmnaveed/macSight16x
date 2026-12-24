@@ -29,7 +29,8 @@ import SightCore
 /// The capacity is the owner's choice. A process still running can be dropped, and then read `incomplete`
 /// or lose its session, unless the owner forgets each process once nothing will ask about it again and the
 /// capacity covers every process that can still be asked about: the running ones, and the exited ones whose
-/// records the table still keeps. Otherwise software that starts many processes can push a chosen one out.
+/// records the table still keeps. An owner that remembers what is new before it forgets what is gone needs room for
+/// both, twice as much. Otherwise software that starts many processes can push a chosen one out.
 public struct AttributionMemory: Sendable {
     /// How many processes a memory holds unless told otherwise.
     public static let defaultCapacity = 2048
