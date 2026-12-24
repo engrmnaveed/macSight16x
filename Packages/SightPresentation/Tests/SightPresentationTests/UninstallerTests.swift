@@ -121,15 +121,48 @@ struct UninstallerTests {
         #expect(uninstaller.allowsWindows == !ending.hasStopped)
     }
 
-    @Test func `opening at login is put back only where it was on, and it is said when that fails`() async {
+    /// What can end an uninstall once Sight has begun to stop, with nothing removed.
+    enum Stop: Sendable, CaseIterable {
+        case fails, leavesSomethingOwed, letsAnotherCopyOpen
+
+        func ending(loginItemLeftOff: Bool) -> UninstallEnding {
+            switch self {
+            case .fails: .didNotStop(loginItemLeftOff: loginItemLeftOff)
+            case .leavesSomethingOwed: .deletionStillOwed(loginItemLeftOff: loginItemLeftOff)
+            case .letsAnotherCopyOpen: .anotherCopyOpened(loginItemLeftOff: loginItemLeftOff)
+            }
+        }
+
+        @MainActor
+        func happen(on parts: ScriptedUninstall) {
+            switch self {
+            case .fails: parts.failing.insert(.stopEverything)
+            case .leavesSomethingOwed: parts.change { $0.owesDeletion = .known(true) }
+            case .letsAnotherCopyOpen: parts.hasAnotherCopy = true
+            }
+        }
+    }
+
+    @Test(arguments: Stop.allCases)
+    func `opening at login is put back only where it was on, and it is said when that fails`(stop: Stop) async {
         let wasOff = ScriptedUninstall(Mac(opensAtLogin: false))
-        wasOff.failing = [.stopEverything]
-        #expect(await Self.ending(Self.run(wasOff, .deleteData)) == .didNotStop(loginItemLeftOff: false))
+        wasOff.during = {
+            if $0 == .stopEverything {
+                stop.happen(on: wasOff)
+            }
+        }
+        #expect(await Self.ending(Self.run(wasOff, .keepData)) == stop.ending(loginItemLeftOff: false))
         #expect(!wasOff.steps.contains(.turnOnLoginItem))
 
         let fails = ScriptedUninstall()
-        fails.failing = [.stopEverything, .turnOnLoginItem]
-        #expect(await Self.ending(Self.run(fails, .deleteData)) == .didNotStop(loginItemLeftOff: true))
+        fails.failing = [.turnOnLoginItem]
+        fails.during = {
+            if $0 == .stopEverything {
+                stop.happen(on: fails)
+            }
+        }
+        #expect(await Self.ending(Self.run(fails, .keepData)) == stop.ending(loginItemLeftOff: true))
+        #expect(!fails.mac.isMissingSomething)
     }
 
     @Test(arguments: [true, false])

@@ -15,6 +15,17 @@ final class ScriptedUninstall: UninstallParts {
         case resumeUpdates, turnOnLoginItem
     }
 
+    /// What an uninstall looks at, a case a call.
+    enum Look: Sendable, Hashable, CaseIterable {
+        case updateStage, anotherCopy, app, owedDeletion
+    }
+
+    /// A call of either kind.
+    enum Call: Sendable, Hashable {
+        case look(Look)
+        case step(Step)
+    }
+
     /// How things stand on the made-up Mac.
     struct Mac: Sendable, Equatable {
         var appIsInPlace = true
@@ -37,7 +48,13 @@ final class ScriptedUninstall: UninstallParts {
     private(set) var mac: Mac
     /// The steps in the order they were asked for, each with how things stood after it.
     private(set) var log: [(step: Step, after: Mac)] = []
+    /// Every call in order, the looks too.
+    private(set) var calls: [Call] = []
+    /// The calls that were made in a task that was cancelled by then. The store refuses work in one.
+    private(set) var callsWhileCancelled: [Call] = []
     private(set) var limits: [Step: Duration] = [:]
+    /// What the stop was told of the record, or `nil` before it.
+    private(set) var stopKeptRecord: Bool?
     private(set) var lastWindow: [UninstallNotice] = []
 
     /// Where the app is, as the look finds it.
@@ -48,6 +65,8 @@ final class ScriptedUninstall: UninstallParts {
     var failing: Set<Step> = []
     /// Called as a step begins, before it changes anything.
     var during: (Step) -> Void = { _ in }
+    /// Called as a look begins, before it is answered.
+    var duringLook: (Look) -> Void = { _ in }
 
     init(_ mac: Mac = Mac()) {
         self.mac = mac
@@ -57,9 +76,23 @@ final class ScriptedUninstall: UninstallParts {
         log.map(\.step)
     }
 
+    private func note(_ call: Call) {
+        calls.append(call)
+        if Task.isCancelled {
+            callsWhileCancelled.append(call)
+        }
+    }
+
+    private func look<Answer>(_ look: Look, _ answer: () -> Answer) -> Answer {
+        note(.look(look))
+        duringLook(look)
+        return answer()
+    }
+
     /// Does a step unless it is to fail, and says whether it did.
     @discardableResult
     private func take(_ step: Step, _ change: (inout Mac) -> Void) -> Bool {
+        note(.step(step))
         during(step)
         let works = !failing.contains(step)
         if works {
@@ -72,19 +105,19 @@ final class ScriptedUninstall: UninstallParts {
     // MARK: Looking
 
     func updateStage() -> UninstallUpdateStage {
-        mac.update
+        look(.updateStage) { mac.update }
     }
 
     func isAnotherCopyOpen() -> Bool {
-        hasAnotherCopy
+        look(.anotherCopy) { hasAnotherCopy }
     }
 
     func app() async -> UninstallApp {
-        place
+        look(.app) { place }
     }
 
     func isEarlierDeletionOwed() async -> Observed<Bool> {
-        mac.owesDeletion
+        look(.owedDeletion) { mac.owesDeletion }
     }
 
     /// Something changes on this Mac while the question stands.
@@ -120,9 +153,12 @@ final class ScriptedUninstall: UninstallParts {
         take(.turnOnLoginItem) { $0.opensAtLogin = true }
     }
 
-    func stopEverything(within limit: Duration) async -> Bool {
+    /// It says what is owed whatever becomes of the record, so that leaving it alone is the uninstaller's own doing.
+    func stopEverything(keepsRecord: Bool, within limit: Duration) async -> UninstallStop {
         limits[.stopEverything] = limit
-        return take(.stopEverything) { $0.isRunning = false }
+        stopKeptRecord = keepsRecord
+        guard take(.stopEverything, { $0.isRunning = false }) else { return .notStopped }
+        return mac.owesDeletion == .known(false) ? .stopped : .stoppedStillOwing
     }
 
     // MARK: Removing
@@ -133,6 +169,7 @@ final class ScriptedUninstall: UninstallParts {
     }
 
     func deleteCaches() async -> Set<UninstallLeftover> {
+        note(.step(.deleteCaches))
         during(.deleteCaches)
         // One that fails leaves two of the four, so what is named is not simply all or nothing.
         mac.caches = failing.contains(.deleteCaches) ? [.cookies, .windowState] : []
