@@ -56,15 +56,19 @@ public struct LedgerUser: Sendable, Equatable {
 
 extension Subject {
     /// What tells one user of a place from another, in the order that decides which are listed: the actor, then
-    /// whether a sentence may say that the actor itself did it (its session's root is running, or it has no session),
-    /// Sight cannot see that, or the program outlived its session.
+    /// whether it is the actor's own doing (`standing`).
     var ledgerOrderBytes: [UInt8] {
-        let standing: UInt8 = switch basis.sessionRootRunning {
+        withUnsafeBytes(of: id.rawValue.uuid) { Array($0) } + [standing]
+    }
+
+    /// Whether a sentence may say that the actor itself did it: its session's root is running, or it has no session
+    /// (0); Sight cannot see that (1); or the program outlived its session (2).
+    var standing: UInt8 {
+        switch basis.sessionRootRunning {
         case nil, .known(true): 0
         case .unknown: 1
         case .known(false): 2
         }
-        return withUnsafeBytes(of: id.rawValue.uuid) { Array($0) } + [standing]
     }
 }
 

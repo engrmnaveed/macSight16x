@@ -30,6 +30,16 @@ extension Subject {
         kind == .system && basis.strength != .observed ? .program : kind
     }
 
+    /// Whether a line names the two alike, so that one line may stand for what both did: one name, as much of it the
+    /// actor's own doing, and one mark beside it. What else the attributions rest on parts nothing, since no line says
+    /// how sure Sight is of a process: a server an agent started in the background is on the agent's line. It compares
+    /// facts and makes no words, so a day of many bursts costs none.
+    func isNamed(like other: Subject) -> Bool {
+        guard name == other.name, standing == other.standing else { return false }
+        let kinds = [shownKind, other.shownKind]
+        return kinds[0] == kinds[1] || name != .unnamed && !kinds.contains { $0 == .agent || $0 == .bot }
+    }
+
     /// The subject where a sentence's actor goes, made into words when the sentence is built.
     ///
     /// - macOS reads "macOS" only when the attribution was read from the process table as it stands, with a span of the

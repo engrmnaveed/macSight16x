@@ -75,7 +75,7 @@ extension ConnectionTimeline {
     }
 
     /// One share's bursts in runs, each a line, by the rule the type's comment states for its state. Bursts whose
-    /// subject differs are never in one, since the line's words are one subject's.
+    /// subjects a line would name differently are never in one, since the line's words are one subject's.
     private static func runs(_ bursts: [Burst], of state: Share.State) -> [[Burst]] {
         var runs: [Run] = []
         for burst in bursts.sorted(by: { ($0.firstSighting.time, $0.id) < ($1.firstSighting.time, $1.id) }) {
@@ -102,7 +102,7 @@ extension ConnectionTimeline {
         }
 
         func takes(_ burst: Burst, _ state: Share.State) -> Bool {
-            guard burst.subject == first.subject else { return false }
+            guard burst.subject.isNamed(like: first.subject) else { return false }
             guard state == .over else { return true }
             let start = burst.firstSighting.time
             return start.timeIntervalSince(latest) <= quiet

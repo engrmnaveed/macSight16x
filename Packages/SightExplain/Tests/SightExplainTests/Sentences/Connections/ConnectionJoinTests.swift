@@ -86,6 +86,22 @@ struct ConnectionJoinTests {
         ])
     }
 
+    /// How sure Sight is of each of a program's processes is in no word of the line.
+    @Test func `a joined line is one program's, however sure Sight is of each of its processes`() throws {
+        let agent = try Actors.agent(ActorID(), session: SessionID())
+        let names = [("gmail", "Gmail", "mail.google.com"), ("telegram", "Telegram", "api.telegram.org")]
+        let subjects = [agent, agent.with(strength: .remembered, sessionRootRunning: nil)]
+        let bursts = try zip(names, subjects).enumerated().map { place, burst in
+            let ((key, name, host), subject) = burst
+            return try Bursts.make(
+                id: UInt64(place + 1), subject: subject,
+                destination: ConnectionActivityTests.service(key, name, host: host),
+                bytes: .unknown(.notCovered), first: Bursts.start.addingTimeInterval(Double(place))
+            )
+        }
+        #expect(Self.lines(bursts).map(\.sentence.text) == ["Claude Code talked to Gmail and Telegram."])
+    }
+
     @Test func `bursts that do not overlap, or are of another subject, or say more, keep lines of their own`() throws {
         let bot = try Subjects.bot("OpenClaw")
         let other = try Subjects.bot("OtherBot")
