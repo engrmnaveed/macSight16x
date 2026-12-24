@@ -178,8 +178,26 @@ func render(_ file: TokenFile) throws -> [String: Data] {
 
 // MARK: - Output folder
 
+/// Stops when the icon's folder, or anything in it, is a symbolic link: a layer could be written through it, and so
+/// outside that folder. What is found is left as it is.
+func refuseLinks(in folder: URL) throws {
+    let manager = FileManager.default
+    var paths = [outputPath]
+    if let enumerator = manager.enumerator(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) {
+        for case let url as URL in enumerator {
+            paths.append(url.path)
+        }
+    }
+    // Reading a link's target fails for everything that is not a link, and follows none.
+    if let link = paths.first(where: { (try? manager.destinationOfSymbolicLink(atPath: $0)) != nil }) {
+        let name = link == outputPath ? link : "\(URL(filePath: link).lastPathComponent) in \(outputPath)"
+        throw IconError(message: "\(name) is a link, and the icon is plain files. Remove it, then run Scripts/gen-icon")
+    }
+}
+
 /// Brings `folder` in line with `files`, or only lists the differences when `check` is set.
 func sync(_ files: [String: Data], to folder: URL, check: Bool) throws -> [String] {
+    try refuseLinks(in: folder)
     let manager = FileManager.default
     let root = folder.resolvingSymlinksInPath().path + "/"
     var existing: Set<String> = []
