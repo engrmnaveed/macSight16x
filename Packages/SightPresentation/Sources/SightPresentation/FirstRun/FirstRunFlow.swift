@@ -8,8 +8,9 @@ import SightExplain
 /// screen it comes back at the next start. The app holds one, reports what happens and does what it returns, so the
 /// rules are tested without a window, a preference or an updater.
 ///
-/// **The updater waits for it.** Sparkle asks for updates at once when it is first started, and nothing may leave this
-/// Mac before a person has been told: `mayStartUpdater` says when they have been.
+/// **The updater waits for it.** Sparkle asks for updates at once when it is first started, and Sight sends nothing by
+/// itself before a person has been told: `mayStartUpdater` says when they have been. A person's own press of "Check
+/// now", or of the switch in Settings, starts it before that too, and is not asked about here.
 public struct FirstRunFlow: Sendable, Equatable {
     /// The name under which the app keeps, in its own settings, which first run is done.
     public static let key = "FirstRun.finished"
@@ -52,13 +53,14 @@ public struct FirstRunFlow: Sendable, Equatable {
     /// What to do at the start, in order, besides opening the window where there is a screen.
     public let actionsAtStart: [Action]
 
-    /// Whether the updater may be started: a copy that asks for updates, on this Mac, in a place that lasts, whose
-    /// person has been told what a check sends. What a person asks for in Settings needs no leave from here.
+    /// Whether Sight may start the updater by itself: a copy that asks for updates, on this Mac, in a place that lasts,
+    /// whose person has been told what a check says. What a person asks for in Settings needs no leave from here.
     public var mayStartUpdater: Bool {
         isDone && start.mode == .live && start.isInPlaceThatLasts && start.asksForUpdates
     }
 
-    private let start: FirstRunStart
+    /// What was known at the start.
+    let start: FirstRunStart
 
     /// Whether the person has been through the first run, in this run of the app or before.
     private var isDone: Bool
