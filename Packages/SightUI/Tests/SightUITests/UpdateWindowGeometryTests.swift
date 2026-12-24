@@ -26,6 +26,20 @@ struct UpdateWindowGeometryTests {
         #expect(try #require(rects["headline"]).maxX <= 420.5)
     }
 
+    /// The headline of two lines with the longest line that can stand under it: nothing is cut, and the window is a
+    /// line of 18 higher.
+    @Test func `two lines under the longest fault make the window a line higher`() {
+        let rects = rects(Samples.Page(
+            headline: Samples.listNotSigned.headline,
+            detail: "Version 1.0.1 is available, but Sight can't install it by itself. "
+                + "Last checked yesterday at 09:02.",
+            buttons: Samples.listNotSigned.buttons
+        ))
+        expectRect(rects, "detail", left: 20, top: 64, height: 36, tolerance: 1)
+        expectRect(rects, "footer", left: 0, top: 120, width: 440, height: 52, tolerance: 1)
+        expectRect(rects, "window", width: 440, height: 172, tolerance: 1)
+    }
+
     @Test func `an offer has the version, what changed and what the button does under one another`() {
         let rects = rects(Samples.offered)
         expectRect(rects, "headline", left: 20, top: 20, height: 20, tolerance: 1)

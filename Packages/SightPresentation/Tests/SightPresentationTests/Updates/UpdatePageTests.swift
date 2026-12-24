@@ -24,6 +24,7 @@ struct UpdatePageTests {
         let asked: [UpdateModel.Event] = [.launched, .pressedUpdate]
         let offered = asked + [.found(offer, date: Fixture.now)]
         let agreed = offered + [.agreed(mayReplace: true)]
+        let longAgo = Fixture.now.addingTimeInterval(-48.1 * 3600)
         return [
             "checking": asked,
             "offered": offered,
@@ -31,8 +32,17 @@ struct UpdatePageTests {
             "unpacking": agreed + [.progressed(.unpacking)],
             "installing": agreed + [.progressed(.unpacking), .ready],
             "nothing-newer": asked + [.nothingNewer(date: Fixture.now)],
+            "answered-long-ago": asked + [.nothingNewer(date: longAgo)],
             "out-of-reach": asked + [.outOfReach(Fixture.next, Fixture.obstacle, date: Fixture.now)],
             "list-not-signed": asked + [.failed(.listNotSigned)],
+            "list-not-signed-with-newer": [
+                .launched, .began, .found(offer, date: Fixture.yesterday), .ended, .pressedUpdate,
+                .failed(.listNotSigned),
+            ],
+            "not-checked-out-of-reach": [
+                .launched, .began, .outOfReach(Fixture.next, Fixture.obstacle, date: Fixture.yesterday), .ended,
+                .pressedUpdate, .failed(.noAnswer),
+            ],
             "not-installed": agreed + [.failed(.installFailed)],
             "account-may-not": offered + [.agreed(mayReplace: false)],
         ]
