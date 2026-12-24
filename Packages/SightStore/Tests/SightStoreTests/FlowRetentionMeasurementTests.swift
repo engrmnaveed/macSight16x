@@ -32,6 +32,29 @@ struct FlowRetentionMeasurementTests {
         }
     }
 
+    /// The step that lets go of where the sessions' programs were: all of a year's at once, and then a plain day's.
+    @Test(.timeLimit(.minutes(60)), arguments: [1, 4])
+    func `where the sessions' programs were, a year's and a day's`(times: Int) async throws {
+        let flows = try await FlowsDatabase.make(withGraph: false)
+        try FullHistory(times: times).write(into: flows)
+        for day in 1 ... 3 {
+            try await Self.retention(flows) { try $0.save(reference: FullHistory.end + Double(day) * 86400) }
+            for kind in [FlowRetention.Expiring.connections, .minutes] {
+                try await Self.take(.expire(kind), in: flows)
+            }
+            let before = try await Self.paths(flows)
+            try await Self.take(.expire(.sessionPaths), in: flows)
+            let after = try await Self.paths(flows)
+            StoreMeasurementTests.report("day \(day): \(before - after) sessions of \(before); load \(Spending.load)")
+        }
+    }
+
+    private static func paths(_ flows: FlowsDatabase) async throws -> Int {
+        try await flows.pool.read { connection in
+            try Int.fetchOne(connection, sql: "SELECT count(*) FROM session WHERE root_path IS NOT NULL") ?? 0
+        }
+    }
+
     // MARK: - The day's work
 
     /// Saves the time ages are measured from on a day that is far behind, which looks at the oldest of everything, and
