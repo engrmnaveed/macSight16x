@@ -23,7 +23,9 @@ How Sight replaces itself with a newer release (M6-02). It uses Sparkle 2, a lib
 
 ### 2.1 Why the archive is pinned here
 
-SwiftPM can also take Sparkle as a package at an exact version, as `SightStore` takes GRDB. Then the digest of the archive stands in Sparkle's own manifest, at a tag. A tag can be moved, and the app is built by Xcode, whose record of what a tag pointed at is in the generated project, which is never committed. With the digest in our manifest, only these bytes build: SwiftPM compares it with the file it fetched, and with a copy from its cache too, and stops when they differ. This was tried with one character of the digest changed, on December 24, 2026: `swift package resolve` and Xcode's build of the app both refused the archive, whether or not the right one was already in the build folder.
+SwiftPM can also take Sparkle as a package at an exact version, as `SightStore` takes GRDB. Then the digest of the archive stands in Sparkle's own manifest, at a tag. A tag can be moved, and the app is built by Xcode, whose record of what a tag pointed at is in the generated project, which is never committed. With the digest in our manifest, only these bytes build in a new build folder: SwiftPM compares it with the file it fetched, and with a copy from its cache too, and stops when they differ. This was tried with one character of the digest changed, on December 24, 2026: `swift package resolve` and Xcode's build of the app both refused the archive, whether or not the right one was already in the build folder.
+
+**The digest is compared when the archive is unpacked, and never again.** A file that is changed later, in the unpacked copy inside a build folder, is built into the app with no complaint. So a release is to be built in a new, empty folder with a package cache of its own (M6-01).
 
 **What holds the pin today.** `Scripts/check-imports.swift` holds the same address and digest, and refuses any other built code in any package. If the pin changes in one of the two places alone, the check fails, and with it the build that every pull request must pass. A pull request that changes both places passes, so the rest is the maintainer's own look before merging it. GitHub does not ask for that look: while there is one maintainer, no approving review is required (`../decisions.md` #16). Both files are in `.github/CODEOWNERS`, and so is `project.yml`, for the day reviews are required.
 
@@ -58,6 +60,8 @@ All of it is in `Contents/Frameworks/Sparkle.framework`, about 3 MB. Nothing is 
 | `Autoupdate` | Checks a download once more, unpacks it and replaces the app | Yes |
 | `Updater.app` | Shows progress if that is slow, and opens the app again | Yes |
 | `Installer.xpc` | Starts the installer for a sandboxed app | No |
+With each new Xcode, repeat the trial of §2.1 with one character of the digest changed. Only that trial shows that SwiftPM and Xcode still refuse another archive; no check does.
+
 | `Downloader.xpc` | Downloads for a sandboxed app that has no network right | No |
 
 The archive's programs are signed ad hoc, by no identity. A build made with no request to sign stays unsigned with them inside. `Scripts/check-unsigned-build` looks at every bundle and every program in the app, these five among them, and at both halves of a program built for two kinds of processor.
