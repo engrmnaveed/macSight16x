@@ -175,9 +175,16 @@ struct SessionBook: Sendable {
         return ended
     }
 
-    /// Sessions ended between two moments, neither of them exact.
+    /// Whether a session's root started before another's. No two sessions are alike in all that is compared.
+    private static func startsFirst(_ one: SessionRoot, _ other: SessionRoot) -> Bool {
+        let (first, second) = (one.process, other.process)
+        return (first.startMicroseconds, first.pid, one.rule.rawValue, one.agent.rawValue)
+            < (second.startMicroseconds, second.pid, other.rule.rawValue, other.agent.rawValue)
+    }
+
+    /// Sessions ended between two moments, neither of them exact. The one whose root started first comes first.
     private static func ended(_ sessions: [FlowSession], lastSeen: Date?, foundGone: Date) -> [FlowItem] {
-        sessions.compactMap { session in
+        sessions.sorted { startsFirst($0.root, $1.root) }.compactMap { session in
             let seen = max(lastSeen ?? session.firstSeen, session.firstSeen)
             guard let end = try? FlowSessionEnd(lastSeen: seen, foundGone: max(foundGone, seen), isExact: false) else {
                 return nil

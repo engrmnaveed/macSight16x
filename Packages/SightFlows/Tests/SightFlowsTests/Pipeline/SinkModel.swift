@@ -155,7 +155,8 @@ struct SinkModel {
         }
         return FlowLeftovers(
             runs: records,
-            connections: rows.filter(\.value.isOpen).map { .init(id: $0.key, run: $0.value.run) },
+            connections: rows.filter(\.value.isOpen).map { .init(id: $0.key, run: $0.value.run) }
+                .sorted { $0.id.rawValue < $1.id.rawValue },
             sessions: sessions.values.filter { $0.end == nil }
         )
     }
