@@ -55,6 +55,12 @@
 # What the Xcode project is made from: which target links which package, and what each target compiles
 /project.yml                    @engrmnaveed
 
+# The settings of the update library, and the check that holds them, the address the app asks for updates and the public
+# key it checks them with. The address and the key stand in /project.yml, above; the text that the update key signs is
+# under /Config/, below
+/App/Info.plist                 @engrmnaveed
+/Scripts/check-update-key.swift @engrmnaveed
+
 # The agent registry and the service knowledge base
 /Resources/Registry/            @engrmnaveed
 

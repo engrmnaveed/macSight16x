@@ -37,6 +37,17 @@ settings:
     SIGHT_BUILD_COMMIT: ""
     SIGHT_BUILD_MODIFIED: ""
 
+    # Where the app asks for updates, and the public key it checks them with (M6-02). Only a build made with
+    # SIGHT_UPDATES=YES on the command line holds them, and only the script that makes a release passes that: any other
+    # build has neither, whatever its configuration, and makes no check. Both slots (_YES) are empty until the
+    # maintainer gives the address and the key, together. They reach the app through App/Info.plist.
+    # Scripts/check-update-key.swift holds these five lines as they are written here, and what stands in the slots.
+    SIGHT_UPDATES: ""
+    SIGHT_UPDATE_FEED: $(SIGHT_UPDATE_FEED_$(SIGHT_UPDATES))
+    SIGHT_UPDATE_KEY: $(SIGHT_UPDATE_KEY_$(SIGHT_UPDATES))
+    SIGHT_UPDATE_FEED_YES: ""
+    SIGHT_UPDATE_KEY_YES: ""
+
     ARCHS: arm64
     MACOSX_DEPLOYMENT_TARGET: "26.0"
     SWIFT_VERSION: "6.0"
@@ -119,7 +130,8 @@ targets:
         PRODUCT_NAME: $(SIGHT_PRODUCT_NAME)
         PRODUCT_MODULE_NAME: SightApp
         PRODUCT_BUNDLE_IDENTIFIER: $(SIGHT_BUNDLE_ID_PREFIX)
-        # Xcode merges the generated keys below into App/Info.plist, which holds the two build record keys (M1-27).
+        # Xcode merges the generated keys below into App/Info.plist, which holds the build record's keys (M1-27) and the
+        # settings of the update library (M6-02).
         # Custom keys cannot be set with INFOPLIST_KEY_..., so they live in the file.
         GENERATE_INFOPLIST_FILE: true
         INFOPLIST_FILE: App/Info.plist

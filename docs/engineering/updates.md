@@ -5,7 +5,8 @@ How Sight replaces itself with a newer release (M6-02). It uses Sparkle 2, a lib
 ## 1. What is built so far
 
 - The package `SightUpdates` holds the library, pinned to one release, and the app links it.
-- **Nothing makes or starts an updater yet.** The app makes no request, reads no list of versions and offers no update. The settings that hold the library, the code that starts it and what a person sees of it come with the next parts of M6-02.
+- The settings that hold the library are in the app's `Info.plist`, and a check keeps them as they are (§3). The address of the list of versions and the update key have their places, which are empty.
+- **Nothing makes or starts an updater yet.** The app makes no request, reads no list of versions and offers no update. The code that starts it and what a person sees of it come with the next parts of M6-02.
 
 ## 2. The library
 
@@ -79,3 +80,52 @@ All of it is in `Contents/Frameworks/Sparkle.framework`, about 3 MB. Nothing is 
 The archive's programs are signed ad hoc, by no identity. A build made with no request to sign stays unsigned with them inside. `Scripts/check-unsigned-build` looks at every bundle and every program in the app, these five among them, and at both halves of a program built for two kinds of processor.
 
 **One exception.** `Autoupdate` carries an entitlement of its publisher's, `com.apple.application-identifier`, with the value `org.sparkle-project.Sparkle.Autoupdate`. It names no team. The script allows that one, with that value, in that one program, and its answer says so. Any other entitlement there, or that one anywhere else, fails the check.
+
+## 3. The settings that hold it
+
+### 3.1 Which builds have an address and a key
+
+**Only a release.** Every other build, one from source among them, has neither, so it has nothing to ask and nothing to check an update with. Xcode's *Release* configuration alone does not change that.
+
+Five lines of `project.yml` hold it:
+
+| Setting | What it holds |
+|---|---|
+| `SIGHT_UPDATES` | The switch. Empty in the file. Only the script that makes a release passes `YES`, on the command line |
+| `SIGHT_UPDATE_FEED_YES`, `SIGHT_UPDATE_KEY_YES` | The two places: the address of the list of versions, and the public half of the update key. Both are empty until the maintainer gives them, together |
+| `SIGHT_UPDATE_FEED`, `SIGHT_UPDATE_KEY` | What a build gets: with the switch, what stands in the two places; without it, nothing |
+
+`App/Info.plist` takes the last two as `SUFeedURL` and `SUPublicEDKey`. On December 24, 2026 this was tried with made-up values in both places: a plain build held neither, and a build with the switch held both.
+
+The address stands in `project.yml` and nowhere else. It is written `https://<host name>/<number>/appcast.xml`; the number lets a later release ask for another list while older ones go on asking for theirs.
+
+### 3.2 The library's settings
+
+They are in `App/Info.plist`, the same in every build.
+
+| Key | Value | Why |
+|---|---|---|
+| `SURequireSignedFeed` | yes | A list that the update key did not sign is not believed |
+| `SUVerifyUpdateBeforeExtraction` | yes | A download is checked before it is unpacked. The library needs it for the line above |
+| `SUAllowsAutomaticUpdates` | no | Nothing is downloaded or installed before the person asks for it |
+| `SUEnableAutomaticChecks` | yes | The check is on until the person turns it off, and the library does not ask in a window of its own |
+| `SUScheduledCheckInterval` | 86400 | Once a day |
+
+- **The first three and the public key are read from this file alone.** The last two are what holds until the person chooses otherwise.
+- **The address is not.** The library looks in the app's preferences first, where another program of the same person could write one. The code that starts the updater must answer with the address in this file, and must make no updater where the file has none.
+- **Two settings are owed.** `SURequireFeedBundleIdentifier` and `SUAllowsPackageUpdates` come with 2.11.0 (§2.2). The check refuses them while 2.10.1 is pinned, and asks for them once the pin moves.
+- **One is left out on purpose.** `SUAllowsKeyRotationBeforeExtraction` would close the way back from a lost update key: a new key, brought by an update that is signed with the same Developer ID and notarized.
+
+### 3.3 The check
+
+`swift Scripts/check-update-key.swift` runs in `Scripts/check`. Its first lines say what it holds, rule by rule. It first tries itself on made-up repositories with deliberate mistakes.
+
+| Run as | What it looks at |
+|---|---|
+| with nothing | The repository: the five lines, the two places, `App/Info.plist`, and that no other file sets the switch or names the host |
+| `--built APP` | A built app that is no release: it must have no address and no key. `Scripts/check` asks this of the app it has just built |
+| `--release APP` | A release: it must have the address and the key in `project.yml`, and no other setting of the library than the ones above |
+
+**A key with one wrong letter** is mostly still a sound key, and no look at the key alone finds it. An app released with it could never be updated by the right one. So the maintainer signs `Config/Updates/key-check.txt` once with the update key, and the signature stands beside it as `key-check.signature`. The check refuses a key that did not make that signature.
+
+**What it cannot tell** is whether the address and the key are the maintainer's. A change that fills or replaces both, with a signature that fits, passes. The maintainer has to see such a change before merging it; GitHub does not ask for that look today (§2.1).
