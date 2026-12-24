@@ -69,6 +69,38 @@ struct SettingsWindowSourceTests {
 
     // MARK: The row for opening at login, and the appearance
 
+    /// An item that waits for the person's yes in System Settings is off, and so is what a later macOS may add.
+    @Test func `the login item is on only when macOS says that it is enabled`() throws {
+        #expect(try Self.holds([
+            "switch status {",
+            "case .enabled: .opensAtLogin",
+            "case .requiresApproval: .offInSystemSettings",
+            "case .notRegistered, .notFound: .off",
+            "@unknown default: .off",
+            "}",
+        ], in: "LoginItem.swift"))
+        #expect(try Self.holds(["return values?.volumeIsReadOnly != true"], in: "AppPlace.swift"))
+    }
+
+    @Test func `the switch asks macOS for what it shows`() throws {
+        #expect(try Self.holds([
+            "setLoginItem: { [loginItem] isOn in Task { await loginItem.set(isOn) } },",
+            "openLoginItems: { [loginItem] in loginItem.openSystemSettings() }",
+        ], in: "GeneralSettings.swift"))
+        #expect(try Self.holds([
+            "func turnOn() async {", "do {", "try SMAppService.mainApp.register()", "} catch {",
+        ], in: "LoginItem.swift"))
+        #expect(try Self.holds([
+            "func turnOff() async {", "do {", "try await SMAppService.mainApp.unregister()", "} catch {",
+        ], in: "LoginItem.swift"))
+    }
+
+    /// The model calls it when the person presses the button. A refusal opens nothing by itself.
+    @Test func `one function opens System Settings, and nothing else in the file calls it`() throws {
+        let opening = try HoldWindowSourceTests.code("LoginItem.swift").filter { $0.contains("penSystemSettings") }
+        #expect(opening == ["func openSystemSettings() {", "SMAppService.openSystemSettingsLoginItems()"])
+    }
+
     /// The hold prompt's words are said the same way: a hold has half a minute.
     @Test func `an announcement is said before whatever else waits to be said`() throws {
         #expect(try Self.holds([
@@ -80,6 +112,32 @@ struct SettingsWindowSourceTests {
             "}",
         ], in: "Announcement.swift"))
         #expect(try Self.files(with: "NSAccessibility.post(") == ["Announcement.swift"])
+    }
+
+    /// Without the first the switch could never be used, and without the second a choice made in System Settings would
+    /// not show.
+    @Test func `the row is read as the tab appears and each time Sight becomes active`() throws {
+        #expect(try Self.holds([")", ".reads(loginItem)", "}"], in: "GeneralSettings.swift"))
+        #expect(try Self.holds([
+            "task {",
+            "await loginItem.windowOpened()",
+            "let activations = NotificationCenter.default",
+            ".notifications(named: NSApplication.didBecomeActiveNotification)",
+            ".map { _ in }",
+            "for await _ in activations {",
+            "await loginItem.refresh()",
+        ], in: "GeneralSettings.swift"))
+    }
+
+    @Test func `every choice of an appearance is taken, not the first alone`() throws {
+        #expect(try Self.holds([
+            "let choice = withObservationTracking {",
+            "settings.appearance",
+            "} onChange: { [weak self] in",
+            "Task { @MainActor [weak self] in self?.follow() }",
+            "}",
+            "NSApplication.shared.appearance = Self.appearance(for: choice)",
+        ], in: "AppAppearance.swift"))
     }
 
     // MARK: The ways in
@@ -138,22 +196,12 @@ struct SettingsWindowSourceTests {
     ])
     func `each window is counted`(file: String, count: String, window: String) throws {
         #expect(try Self.holds(["\(count).opened(\(window))"], in: file))
-        #expect(try Self.holds(["\(count).closed(\(window))"], in: file))
-    }
-
-    // MARK: The About panel (M6-18)
-
-    /// The panel is the system's, which takes the line from the app's own `NSHumanReadableCopyright`. With no text of
-    /// ours for it there is one place that says whose Sight is.
-    @Test func `the About panel's copyright line is not written in the code`() throws {
-        let code = try HoldWindowSourceTests.code("AboutPanel.swift")
-        #expect(!code.contains { $0.localizedCaseInsensitiveContains("copyright") || $0.contains("credits") })
-        #expect(code.contains { $0.contains("orderFrontStandardAboutPanel(options:") })
-    }
-}
         #expect(try Self.holds([
             "func windowDidBecomeKey(_: Notification) {", "\(count).cameForward(\(window))", "}",
         ], in: file))
+        #expect(try Self.holds(["\(count).closed(\(window))"], in: file))
+    }
+
     /// The Dock icon with only Settings open brings Settings forward and opens nothing. A window that is added gets a
     /// case here, since the compiler asks for one.
     @Test func `the app opened again brings forward what is open, and else opens the main window`() throws {
@@ -168,3 +216,13 @@ struct SettingsWindowSourceTests {
         ], in: "AppDelegate.swift"))
     }
 
+    // MARK: The About panel (M6-18)
+
+    /// The panel is the system's, which takes the line from the app's own `NSHumanReadableCopyright`. With no text of
+    /// ours for it there is one place that says whose Sight is.
+    @Test func `the About panel's copyright line is not written in the code`() throws {
+        let code = try HoldWindowSourceTests.code("AboutPanel.swift")
+        #expect(!code.contains { $0.localizedCaseInsensitiveContains("copyright") || $0.contains("credits") })
+        #expect(code.contains { $0.contains("orderFrontStandardAboutPanel(options:") })
+    }
+}
