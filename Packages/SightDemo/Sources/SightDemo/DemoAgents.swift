@@ -149,9 +149,9 @@ public struct DemoAgents: Sendable {
     }
 
     /// When the day's connections began to be counted, as it is known at `moment`: at the end of the time Sight was not
-    /// running, and not at all before.
+    /// running, and not at all before, nor by an observer that only looks at them.
     private func countedSince(at moment: Date) -> Observed<Date> {
-        guard let start = DemoActivity.absence(from: dayStart)?.to, moment >= start else {
+        guard activity.observer.countsData, let start = DemoActivity.absence(from: dayStart)?.to, moment >= start else {
             return .unknown(.notCovered)
         }
         return .known(start)
