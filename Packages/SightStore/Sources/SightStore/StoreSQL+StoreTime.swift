@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+
+/// Moving what the flow tables hold to a corrected store time, and asking whether it may move (store.md §7).
+///
+/// A time moves when it lies between `:from` and `:through`: everything written since a moment does, and nothing else.
+/// A row's times keep their order whatever they are, so no CHECK can refuse a move, which would stop the store's clock.
+extension StoreSQL {
+    // MARK: - Whether store time may go back
+
+    /// Whether a run stands where what moves would land, or up to a time after it, but for the runs that move
+    /// themselves; or one among those is settled, and so may not move; or the landing is so far back that the flows'
+    /// retention would delete what is recorded there. A run is kept for a year, so it stands for everything that was
+    /// seen under it, the minutes and the hours too. A run's end is never before what was read of it.
+    static let flowsInTheWay = """
+    SELECT EXISTS (SELECT 1 FROM flow_run WHERE ifnull(ended, read_through) > :landing AND started < :until
+        AND NOT (started BETWEEN :from AND :through))
+      OR EXISTS (SELECT 1 FROM flow_run WHERE started BETWEEN :from AND :through AND offset_settled = 1)
+      OR EXISTS (SELECT 1 FROM flow_progress WHERE retention_reference - :kept > :landing)
+    """
+
+    /// When the earliest run began, of those from before what moves that stand where it would land, or up to a time
+    /// after it, and whose own start never settled.
+    static let unsettledInTheWay = """
+    SELECT min(started) FROM flow_run WHERE offset_settled = 0
+      AND started < :from AND started < :until AND ifnull(ended, read_through) > :from + :seconds
+    """
+
+    /// How far the last run was read, if that is a store time or a little later.
+    static let readJustAfter = """
+    SELECT max(read_through) FROM flow_run WHERE read_through BETWEEN :time AND :time + :within
+    """
+
+    // MARK: - Moving
+
+    /// The minutes of coverage of the runs that move, in two steps, since a minute may move to where the next one
+    /// stands: first below zero, where no minute is, then back.
+    static let moveCoverageAside = """
+    UPDATE flow_coverage SET minute = -(minute + :minutes * 60)
+    WHERE run IN (SELECT id FROM flow_run WHERE started BETWEEN :from AND :through)
+    """
+
+    static let moveCoverageBack = "UPDATE flow_coverage SET minute = -minute WHERE minute < 0"
+
+    /// The gaps that move are taken out and written again, since a gap is found by when it began.
+    static let gapsToMove = """
+    SELECT source, stream, start, finish, reason FROM flow_gap WHERE finish >= :from AND start <= :through
+    """
+
+    static let gapDelete = """
+    DELETE FROM flow_gap WHERE source = :source AND stream = :stream AND start = :start AND reason = :reason
+    """
+
+    /// The connections, each with a revision of its own, in the order they had, so that a reader's cursor and the
+    /// roll-ups meet them again.
+    static let moveFlows = """
+    UPDATE flow SET first_seen = moved.first_time, last_seen = max(moved.last_time, moved.first_time),
+      end_time = max(moved.end_time, moved.last_time, moved.first_time), rev = moved.revision
+    FROM (SELECT id, :next + row_number() OVER (ORDER BY rev) - 1 AS revision,
+        iif(first_seen BETWEEN :from AND :through, first_seen + :seconds, first_seen) AS first_time,
+        iif(last_seen BETWEEN :from AND :through, last_seen + :seconds, last_seen) AS last_time,
+        iif(end_time BETWEEN :from AND :through, end_time + :seconds, end_time) AS end_time
+      FROM flow WHERE ifnull(end_time, last_seen) >= :from AND first_seen <= :through) AS moved
+    WHERE flow.id = moved.id
+    """
+
+    static let moveContacts = """
+    UPDATE contact SET
+      first_seen = iif(first_seen BETWEEN :from AND :through, first_seen + :seconds, first_seen),
+      last_seen = max(iif(last_seen BETWEEN :from AND :through, last_seen + :seconds, last_seen),
+        iif(first_seen BETWEEN :from AND :through, first_seen + :seconds, first_seen))
+    WHERE last_seen >= :from AND first_seen <= :through
+    """
+
+    /// Never destination 1, whose times are 0.
+    static let moveDestinations = """
+    UPDATE destination SET
+      first_seen = iif(first_seen BETWEEN :from AND :through, first_seen + :seconds, first_seen),
+      last_seen = max(iif(last_seen BETWEEN :from AND :through, last_seen + :seconds, last_seen),
+        iif(first_seen BETWEEN :from AND :through, first_seen + :seconds, first_seen))
+    WHERE last_seen >= :from AND first_seen <= :through AND id <> 1
+    """
+
+    static let moveActors = """
+    UPDATE actor SET
+      first_seen = iif(first_seen BETWEEN :from AND :through, first_seen + :seconds, first_seen),
+      last_seen = max(iif(last_seen BETWEEN :from AND :through, last_seen + :seconds, last_seen),
+        iif(first_seen BETWEEN :from AND :through, first_seen + :seconds, first_seen))
+    WHERE last_seen >= :from AND first_seen <= :through
+    """
+
+    /// When a process started is the system's to say, and does not move.
+    static let moveProcesses = """
+    UPDATE process SET
+      first_seen = iif(first_seen BETWEEN :from AND :through, first_seen + :seconds, first_seen),
+      exit_time = max(iif(exit_time BETWEEN :from AND :through, exit_time + :seconds, exit_time),
+        iif(first_seen BETWEEN :from AND :through, first_seen + :seconds, first_seen))
+    WHERE ifnull(exit_time, first_seen) >= :from AND first_seen <= :through
+    """
+
+    static let moveSessions = """
+    UPDATE session SET first_seen = moved.first_time, end_last_seen = max(moved.last_time, moved.first_time),
+      end_found_gone = max(moved.gone_time, moved.last_time, moved.first_time)
+    FROM (SELECT id,
+        iif(first_seen BETWEEN :from AND :through, first_seen + :seconds, first_seen) AS first_time,
+        iif(end_last_seen BETWEEN :from AND :through, end_last_seen + :seconds, end_last_seen) AS last_time,
+        iif(end_found_gone BETWEEN :from AND :through, end_found_gone + :seconds, end_found_gone) AS gone_time
+      FROM session WHERE ifnull(end_found_gone, first_seen) >= :from AND first_seen <= :through) AS moved
+    WHERE session.id = moved.id
+    """
+
+    static let moveMarks = """
+    UPDATE flow_progress SET
+      contacts_since = iif(contacts_since BETWEEN :from AND :through, contacts_since + :seconds, contacts_since),
+      erased_at = iif(erased_at BETWEEN :from AND :through, erased_at + :seconds, erased_at)
+    """
+
+    /// The runs, last: the coverage is found by them. All of a run's times move, and what it adds to its provider's.
+    static let moveRuns = """
+    UPDATE flow_run SET started = started + :seconds, read_through = read_through + :seconds,
+      latest_look = latest_look + :seconds, ended = ended + :seconds, stream_offset = stream_offset + :seconds
+    WHERE started BETWEEN :from AND :through
+    """
+
+    // MARK: - Settling
+
+    /// The time of these runs is corrected no more.
+    static let settleRuns = """
+    UPDATE flow_run SET offset_settled = 1 WHERE offset_settled = 0 AND started BETWEEN :from AND :through
+    """
+}
