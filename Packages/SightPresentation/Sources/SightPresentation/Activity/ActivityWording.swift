@@ -22,6 +22,9 @@ import SightUI
 /// **What the day's sources cover** (`TimelineCoverage`) is added up as the changes come. It gives the verb every line
 /// is worded with, so a part worded with another is worded again, and what the page says once over its lines at 1×.
 ///
+/// **A browser's places** (`TimelineBrowsers`) are taken from its bursts before anything is worded, so no line, row,
+/// strip or note has one, whenever it was seen.
+///
 /// **The minute tick re-words only what reads against the time** (binding 5 of views.md §12.3; decision #72). A burst
 /// with a connection still open, not a first contact, reads "is talking to" or "was last seen … 4 min ago", which the
 /// watermark decides (`readsAgainstTime`); every other line reads the same at any later moment. So each run is worded
@@ -51,6 +54,8 @@ actor ActivityWording {
     private var closed: [BurstID: Burst] = [:]
     /// What the sources of the connections applied cover.
     private var coverage = TimelineCoverage()
+    /// The programs among them that Sight knows to be browsers.
+    private var browsers = TimelineBrowsers()
     private var watermark: Watermark?
     private var cache: [RunKey: WordedRun] = [:]
     private var gapLines: [StreamGap: ActivityGapLine] = [:]
@@ -287,6 +292,7 @@ actor ActivityWording {
             grouper = BurstGrouper()
             closed = [:]
             coverage = TimelineCoverage()
+            browsers = TimelineBrowsers()
             applied = 0
         }
         let fresh = changes.dropFirst(applied)
@@ -295,6 +301,7 @@ actor ActivityWording {
         }
         for case let .connection(connection) in fresh {
             coverage.count(connection)
+            browsers.count(connection)
         }
         applied = changes.count
         // The stretches are given whole each time, so they are counted afresh.
@@ -302,8 +309,9 @@ actor ActivityWording {
         for stretch in looks {
             covered.count(stretch)
         }
+        let bursts = browsers.withoutPlaces(Array(closed.values) + grouper.bursts)
         return Day(
-            bursts: (Array(closed.values) + grouper.bursts).sorted { $0.id < $1.id },
+            bursts: bursts.sorted { $0.id < $1.id },
             gaps: gaps,
             coverage: covered
         )
