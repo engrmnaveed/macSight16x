@@ -44,7 +44,7 @@ It is planned to come out version by version ([decision 169](docs/decisions.md))
 | **1.3** | Inspection: packet recording scoped to one agent session, a packet view, export in the pcapng format Wireshark opens |
 | **1.4** | Access and the permission watch: keys (names and locations only, never values), connected tools, programs reachable from the network, startup items. Permission grants and observed use where macOS gives a signal, which depends on an entitlement from Apple, granted on 15 December 2026 |
 
-**What 1.0 will not see.** It will look at connections every few seconds, so what it shows will be a sample, and short connections can be missed. "Where" will be an address: the names that programs asked for, and how much each connection sent and received, come with 1.1. Who operates an address will be shown only if that is built for 1.0, which is open. System services and other accounts will not be included, and 1.0 will not be able to stop anything.
+**What 1.0 will not see.** It will look at connections every few seconds, so what it shows will be a sample, and short connections can be missed. "Where" will be an address alone, without who operates it: the names that programs asked for, and how much each connection sent and received, come with 1.1. System services and other accounts will not be included, and 1.0 will not be able to stop anything.
 
 No version has a date, and a part of one may move to a later one. The areas of work behind the versions are in the [roadmap](docs/planning/roadmap.md).
 
