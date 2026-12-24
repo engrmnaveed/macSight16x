@@ -45,7 +45,9 @@ jobs:
     # The limit is there to stop a run that hangs, not to time one. With the packages tested side by side (M0-23) a
     # run took about 11 minutes; by December 2026, with more packages and their tests, a green run takes 38 to 41
     # minutes on this image, and a limit of 45 stopped runs that were only on a slower runner. Ninety leaves room
-    # for that and still ends a run that hangs: each test suite has its own ceiling of ten or fifteen minutes.
+    # for that and still ends a run that hangs. A test's own limit is to be at least three times the slowest run of its
+    # package seen on this image. It is there to name a test that hangs, before this limit ends the build without
+    # naming it.
     timeout-minutes: 90
     env:
       # Choose Xcode for every step without changing the system setting.
