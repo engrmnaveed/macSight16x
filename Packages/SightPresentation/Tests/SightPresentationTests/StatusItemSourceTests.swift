@@ -13,6 +13,44 @@ struct StatusItemSourceTests {
 
     /// Each block stands in the file whole, in its order and once.
     @Test(arguments: [
+        // The menu tells when it has closed, so that it is taken off the item again.
+        [
+            "super.init()",
+            "menu.delegate = self",
+        ],
+        // The button's action comes as a mouse button goes down, and for both of them.
+        [
+            "button.target = self",
+            "button.action = #selector(pressed(_:))",
+            "button.sendAction(on: [.leftMouseDown, .rightMouseDown])",
+        ],
+        // Each of VoiceOver's actions does what it is called.
+        [
+            "button.setAccessibilityCustomActions([",
+            "NSAccessibilityCustomAction(",
+            "name: StatusItemText.showMenu,",
+            "target: self,",
+            "selector: #selector(showMenuForAccessibility)",
+            "),",
+            "NSAccessibilityCustomAction(",
+            "name: StatusItemText.openApp,",
+            "target: self,",
+            "selector: #selector(openAppForAccessibility)",
+            "),",
+            "NSAccessibilityCustomAction(",
+            "name: StatusItemText.quit,",
+            "target: self,",
+            "selector: #selector(quitForAccessibility)",
+            "),",
+            "])",
+        ],
+        // A quit asked for from a task would never be answered.
+        [
+            "@objc private func quitForAccessibility() -> Bool {",
+            "StatusItemPresses.afterPress { NSApplication.shared.terminate(nil) }",
+            "return true",
+            "}",
+        ],
         // The button's action says only what pressed it.
         [
             "@objc private func pressed(_: NSStatusBarButton) {",
@@ -56,9 +94,14 @@ struct StatusItemSourceTests {
         #expect(count == 1, "once and whole:\n\(block.joined(separator: "\n"))")
     }
 
-    /// A second way to the menu could open it inside a press.
-    @Test(arguments: [("showMenu()", 2), ("performClick(", 1), (".popUp", 0)])
-    func `one function opens the menu, and one place calls it`(text: String, count: Int) throws {
+    /// A second way to the menu could open it inside a press, as a menu of the button's own would be, and a second way
+    /// to quit could ask from a task. The item is given its menu once and gives it back once; the menu's own Quit is
+    /// the other `terminate`.
+    @Test(arguments: [
+        ("showMenu()", 2), ("performClick(", 1), (".popUp", 0), (".menu = ", 2), (".sendAction(", 1),
+        (".delegate = ", 1), ("terminate(", 2),
+    ])
+    func `one function opens the menu, one place calls it, and one asks to quit`(text: String, count: Int) throws {
         #expect(try HoldWindowSourceTests.code(Self.file).count { $0.contains(text) } == count)
     }
 }
