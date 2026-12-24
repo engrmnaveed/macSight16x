@@ -1,6 +1,6 @@
 # 16x Sight
 
-An open-source, native macOS menu bar app by 16xBrains. It shows what happens after access is granted: system vitals, who is talking to whom (with AI agents and bots as first-class actors), what each actor has been given and how it uses it, per-agent scopes (a quiet firewall), and inspection down to packets. Swift 6, SwiftUI with AppKit, macOS 26 and later, Apple silicon, Developer ID distribution.
+An open-source, native macOS menu bar app, made and maintained by Muhammad Naveed and affiliated with 16xBrains. It shows what happens after access is granted: system vitals, who is talking to whom (with AI agents and bots as first-class actors), what each actor has been given and how it uses it, per-agent scopes (a quiet firewall), and inspection down to packets. Swift 6, SwiftUI with AppKit, macOS 26 and later, Apple silicon, Developer ID distribution.
 
 The product name is 16x Sight ("Sight" for short in interface text). Use the constants for product name and bundle identifiers; never hard-code them.
 
