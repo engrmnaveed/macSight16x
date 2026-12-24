@@ -13,7 +13,8 @@ import Testing
 /// on the strip the fourth tile's source is watched only while Glance is open; a dropdown's source and the process
 /// list only while it shows, with the fourth tile's source kept, released on going back and on closing; nothing is
 /// watched while the displays sleep; and demo mode makes no source and opens no store, whether Glance is opened or
-/// not. Glance claims on the attention board as the app wires it (views.md §11).
+/// not. Glance claims on the attention board as the app wires it (views.md §11). The meter claims its own three here,
+/// so they stay watched throughout; `MeterChoiceTests` has it claim none.
 @MainActor
 struct GlanceAttentionTests {
     static let meter: Set<MetricSourceID> = MeterSources.all

@@ -84,7 +84,7 @@ extension DropdownFeedTests {
         let going = Task { await world.feed.back() }
         await world.provider.waitUntilHeld()
         #expect(!world.board.wanted.processes)
-        #expect(world.board.wanted.vitals == VitalsAttention(watched: [BatteryMetric.source]))
+        #expect(world.board.wanted.vitals == VitalsAttention(watched: GlanceAttentionTests.withBattery))
         await world.provider.release()
         await going.value
     }

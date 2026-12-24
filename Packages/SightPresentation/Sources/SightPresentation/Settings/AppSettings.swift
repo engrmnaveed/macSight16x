@@ -59,13 +59,15 @@ public final class AppSettings {
     @ObservationIgnored private let storage: (any SettingsStorage)?
 
     /// Reads the settings from where they are kept, or starts at the defaults and keeps nothing when that is `nil`,
-    /// as in demo mode.
-    public init(storage: (any SettingsStorage)?) {
+    /// as in demo mode. `meterRows` are the meter's rows this build can light, the only ones a person arranges; the
+    /// app gives `MeterSources.rows`.
+    public init(storage: (any SettingsStorage)?, meterRows: Set<MeterRow> = Set(MeterRow.allCases)) {
         self.storage = storage
         appearance = Self.text(.appearance, in: storage).flatMap(AppearanceChoice.init(rawValue:)) ?? .system
         meter = MeterArrangement(
             order: Self.rows(.meterOrder, in: storage),
-            hidden: Set(Self.rows(.meterHidden, in: storage))
+            hidden: Set(Self.rows(.meterHidden, in: storage)),
+            offering: meterRows
         )
         meterPace = Self.number(.meterInterval, in: storage).flatMap(MeterPace.init(rawValue:)) ?? .everySecond
     }

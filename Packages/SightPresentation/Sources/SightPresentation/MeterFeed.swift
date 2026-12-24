@@ -15,9 +15,19 @@ import SightVitals
 /// board watches nothing. A reading is judged by when the board last set the meter's sources to be watched. How many
 /// agents run comes from elsewhere (`countAgents(by:)`), and no picture waits for it.
 ///
+/// It follows what a person chose for the meter (`follow(_:)`): the rows, and how often it changes. At five seconds it
+/// claims nothing, so the sources are read at their slower interval, which is that, unless something else on screen
+/// has them read faster; then the meter changes with those reads.
+///
 /// "Now" is the provider's own: the Mac's clock live, the demo clock in demo mode (`VitalsWiring.now`).
 @MainActor
 public final class MeterFeed<Display: MeterDisplay> {
+    /// What it follows of the settings, taken together.
+    private struct Choice: Equatable {
+        let rows: [MeterRow]
+        let pace: MeterPace
+    }
+
     private let provider: any VitalsProvider
     private let now: @Sendable () -> Date
     private let presenter: MeterPresenter<Display>
@@ -25,8 +35,13 @@ public final class MeterFeed<Display: MeterDisplay> {
     private var wakeups = MeterWakeups(available: [])
     private var visibility = MeterVisibility()
     private let agents: MeterAgents
+    private var pace = MeterPace.everySecond
+
+    /// Whether the meter's claim stands, from `begin()` on: a change of pace before it claims nothing.
+    private var hasBegun = false
 
     private var task: Task<Void, Never>?
+    private var following: Following<Choice>?
 
     /// How many pictures have been worked out, so tests can count them per wakeup.
     private(set) var picturesWorkedOut = 0
@@ -61,16 +76,51 @@ public final class MeterFeed<Display: MeterDisplay> {
         Task { await self.present() }
     }
 
-    /// Starts feeding the meter, until `stop()`.
+    /// Starts feeding the meter as a person chose it, until `stop()`.
+    public func start(following settings: AppSettings) {
+        guard task == nil else { return }
+        follow(settings)
+        start()
+    }
+
+    /// Starts feeding the meter with every row, every second, until `stop()`.
     public func start() {
         guard task == nil else { return }
         task = Task { await self.run() }
+    }
+
+    /// Takes the rows and the pace a person chose, now and each time they change.
+    func follow(_ settings: AppSettings) {
+        following = Following {
+            Choice(rows: settings.meter.shown, pace: settings.meterPace)
+        } take: { [weak self] choice in
+            self?.presenter.setRows(choice.rows)
+            self?.setPace(choice.pace)
+        }
+    }
+
+    /// Takes how often the meter is to change.
+    func setPace(_ pace: MeterPace) {
+        self.pace = pace
+        if hasBegun {
+            claim()
+        }
+    }
+
+    /// Asks for the meter's sources to be read every second, or, at the slower pace, for nothing.
+    private func claim() {
+        let claim: AttentionBoard.Claim = switch pace {
+        case .everySecond: AttentionBoard.Claim(sources: MeterSources.all)
+        case .everyFiveSeconds: .none
+        }
+        board.claim(claim, for: .meter)
     }
 
     /// Stops feeding the meter. The last picture stays on the item.
     public func stop() {
         task?.cancel()
         task = nil
+        following = nil
     }
 
     /// Takes whether the meter can be seen: the item is left alone while not, and shown at once when it can be again.
@@ -103,7 +153,8 @@ public final class MeterFeed<Display: MeterDisplay> {
     /// network peak from the hour and works the first picture out. Returns the updates, so neither a wakeup nor an
     /// erase of the hour is missed after it was read.
     func begin() async -> AsyncStream<VitalsUpdate> {
-        board.claim(AttentionBoard.Claim(sources: MeterSources.all), for: .meter)
+        hasBegun = true
+        claim()
         await board.settle()
         let updates = await provider.updates()
         let hourAgo = now().addingTimeInterval(-3600)
@@ -149,7 +200,7 @@ public final class MeterFeed<Display: MeterDisplay> {
 extension MeterFeed: HourHolder {
     /// Takes that the hour was erased, from the sampler and from the wiring that made the feed: a meter that fell far
     /// behind the sampler can lose its message. The network row's peak goes with the hour, and the picture stays until
-    /// the next wakeup, a second later.
+    /// the next wakeup: a second later, or up to five where the person chose the slower rate.
     func hourErased() {
         presenter.forgetNetworkHour()
     }
