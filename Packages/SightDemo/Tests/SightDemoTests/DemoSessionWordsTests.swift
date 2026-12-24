@@ -23,7 +23,7 @@ struct DemoSessionWordsTests {
     static func cells(_ entry: LedgerEntry) -> String {
         let row = SessionPlaceRow(entry, context: Activity.context)
         let name = [row.title, row.detail].compactMap { $0?.sentence.text }.joined(separator: " / ")
-        return [row.group.title, name, row.status.text, row.amount.text].joined(separator: " | ")
+        return [row.group.title, name, row.status.text, row.amount?.text ?? "no amount"].joined(separator: " | ")
     }
 
     @Test func `the sentence, the caption and the lanes' totals are the frame's`() throws {

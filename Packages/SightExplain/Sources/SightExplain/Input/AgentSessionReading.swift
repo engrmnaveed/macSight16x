@@ -85,6 +85,18 @@ public struct AgentSessionReading: Sendable {
         ledger.apply(inputs)
         return ledger.day(at: moment)
     }
+
+    /// The commands it ran in the time a day of its ledger covers, or `nil` where commands are not watched.
+    public func commands(in day: LedgerDay) -> SessionCommands? {
+        guard case let .began(began, coverage) = commands else { return nil }
+        return SessionCommands(began: began, coverage: coverage, inputs: inputs, of: day)
+    }
+
+    /// The sensitive files it read in that time, or `nil` where files are not watched.
+    public func reads(in day: LedgerDay) -> SessionReads? {
+        guard case let .read(reads, coverage) = files else { return nil }
+        return SessionReads(reads, coverage: coverage, of: day)
+    }
 }
 
 extension AgentSessionReading: PlaceholderPrinting {

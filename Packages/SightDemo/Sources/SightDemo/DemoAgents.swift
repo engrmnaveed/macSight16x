@@ -112,6 +112,34 @@ public struct DemoAgents: Sendable {
         )
     }
 
+    /// Everything the page of one session going on reads at `moment`, or `nil` for a session that is not going on then.
+    ///
+    /// Its commands are the programs it started: Claude Code's are the 212 the copy guide counts, and the day says of
+    /// no other session that it ran any. The day keeps every place an agent or a bot reached, so why none is kept is
+    /// never asked.
+    public func sessionReading(of id: SessionID, at moment: Date) -> AgentSessionReading? {
+        let inputs = activity.inputs(through: moment)
+        let today = ActorsToday(inputs, dayStart: dayStart, at: moment)
+        guard let session = sessions.first(where: { $0.subject.session == id }),
+              let ongoing = ongoing(session, today: today, at: moment)
+        else { return nil }
+        return AgentSessionReading(
+            inputs: inputs,
+            dayStart: dayStart,
+            connectionsCountedSince: countedSince(at: moment),
+            connections: .exact,
+            session: ongoing,
+            commands: .began(
+                session.processes.dropFirst().map(\.firstSeen).filter { $0 <= moment }, coverage: .exact
+            ),
+            files: .read(
+                activity.sensitiveReads(through: moment).filter { $0.subject.session == id }, coverage: .exact
+            ),
+            unkeptPlaces: .noReasonNow,
+            isRecentInNetwork: false
+        )
+    }
+
     /// When the day's connections began to be counted, as it is known at `moment`: at the end of the time Sight was not
     /// running, and not at all before.
     private func countedSince(at moment: Date) -> Observed<Date> {
