@@ -1,0 +1,63 @@
+# App updates
+
+How Sight replaces itself with a newer release (M6-02). It uses Sparkle 2, a library that many Mac apps update themselves with.
+
+## 1. What is built so far
+
+- The package `SightUpdates` holds the library, pinned to one release, and the app links it.
+- **Nothing makes or starts an updater yet.** The app makes no request, reads no list of versions and offers no update. The settings that hold the library, the code that starts it and what a person sees of it come with the next parts of M6-02.
+
+## 2. The library
+
+| | |
+|---|---|
+| Library | Sparkle, `https://github.com/sparkle-project/Sparkle` |
+| Version | 2.10.1, as a binary target in `Packages/SightUpdates/Package.swift` |
+| Commit | `ab7d71291238df6e0492143b120c9b696a35f603` (tag `2.10.1`) |
+| Released | October 25, 2026 (the GitHub release) |
+| Archive | `Sparkle-for-Swift-Package-Manager.zip` of that release, 10,197,413 bytes |
+| SHA-256 | `4c2e48a3e50ebcc2c88a58a4c7264a1a99c3c31857ce754357afb9cdb323022a`, computed from the file. It is the one in Sparkle's own `Package.swift` at the tag |
+| License | MIT. Its license file also holds the notices of the code inside it: bsdiff (BSD), sais-lite (MIT), an Ed25519 implementation (zlib) and a signature verifier (BSD). All are in `NOTICE` |
+| Its dependencies | None |
+| Who links it | The app alone. `Scripts/check-imports.swift` lets `SightUpdates` import `Sparkle`, and nothing but the app import `SightUpdates`: not the network filter, and not the helper, whose code runs as root |
+
+### 2.1 Why the archive is pinned here
+
+SwiftPM can also take Sparkle as a package at an exact version, as `SightStore` takes GRDB. Then the digest of the archive stands in Sparkle's own manifest, at a tag. A tag can be moved, and the app is built by Xcode, whose record of what a tag pointed at is in the generated project, which is never committed. With the digest in our manifest, only these bytes build: SwiftPM compares it with the file it fetched, and with a copy from its cache too, and stops when they differ. This was tried with one character of the digest changed, on December 24, 2026: `swift package resolve` and Xcode's build of the app both refused the archive, whether or not the right one was already in the build folder.
+
+`Scripts/check-imports.swift` holds the same address and digest, and refuses any other built code in any package. So the pin changes in two places that a maintainer reviews, or not at all.
+
+### 2.2 Which release
+
+**The newest release of Sparkle 2 that has been out for two weeks or more, unless a newer one mends a published security fault that reaches the parts Sight uses.** Two weeks give others the time to find a release that is broken, or that its publisher did not make.
+
+On December 24, 2026 that was 2.10.1. Two newer releases, 2.11.0 (December 13) and 2.11.1 (December 23), mend three published faults that it has. None reaches Sight:
+
+| Fault | What it needs | Why it does not reach Sight |
+|---|---|---|
+| GHSA-gp69-q8j4-86h7, mended in 2.11.1 | A delta update signed with the app's own update key | Sight's releases hold no delta updates, and the key signs none |
+| GHSA-rw5q-p75w-q253, mended in 2.11.0 | A sandboxed app that uses Sparkle's installer service | Sight is not sandboxed and does not use the service |
+| GHSA-gcjm-h3jh-p2vc, mended in 2.11.0 | An installer package that was once signed with the app's update key | Sight is never published as an installer package |
+
+2.11.0 also brings two settings that 2.10.1 does not know: `SURequireFeedBundleIdentifier`, which binds a list of versions to one app, and `SUAllowsPackageUpdates`, which refuses installer packages. A setting the library does not know does nothing, so neither may be counted on while 2.10.1 is pinned.
+
+### 2.3 How the pin is moved
+
+1. Read the release notes of every release in between, and [Sparkle's advisories](https://github.com/sparkle-project/Sparkle/security/advisories). Looking at the advisories is also a step of each release of Sight.
+2. Compute the SHA-256 of the new archive from the file, and compare it with the one in Sparkle's `Package.swift` at the tag.
+3. Change the address and the digest in `Packages/SightUpdates/Package.swift` and in `Scripts/check-imports.swift`, the version in `UpdateLibraryTests`, the version and any changed license text in `NOTICE`, and the table above.
+4. `UpdateLibraryTests` fails if the archive holds another release than the one named, or a program that is not in the table below. Look at what is new before you add it there.
+
+### 2.4 What it adds to the app
+
+All of it is in `Contents/Frameworks/Sparkle.framework`, about 3 MB. Nothing is installed anywhere else.
+
+| Program | What it is for | Used by Sight |
+|---|---|---|
+| `Sparkle` | The library: asks for the list, reads it, downloads. It runs inside the app | Yes |
+| `Autoupdate` | Checks a download once more, unpacks it and replaces the app | Yes |
+| `Updater.app` | Shows progress if that is slow, and opens the app again | Yes |
+| `Installer.xpc` | Starts the installer for a sandboxed app | No |
+| `Downloader.xpc` | Downloads for a sandboxed app that has no network right | No |
+
+The archive's programs are signed ad hoc, by no identity. A build made with no request to sign stays unsigned with them inside, which `Scripts/check-unsigned-build` checks for each of these bundles.

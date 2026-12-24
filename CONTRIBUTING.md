@@ -71,7 +71,7 @@ The network filter, the helper and the Endpoint Security extension will run with
 
 - A change starts as a written proposal in an issue. Code follows once the design is agreed.
 - Two maintainers review it. At first, only maintainers change this code.
-- These paths, along with the policy and inter-process packages, the registry data and the project's workflows, are listed in [`.github/CODEOWNERS`](.github/CODEOWNERS) and need a maintainer's review.
+- These paths, along with the policy, inter-process and update packages, the registry data and the project's workflows, are listed in [`.github/CODEOWNERS`](.github/CODEOWNERS) and need a maintainer's review.
 - Never test a network filter on your main Mac. A faulty filter interrupts every app's network. Use a spare Mac or a virtual machine.
 
 ## Proposing a change
