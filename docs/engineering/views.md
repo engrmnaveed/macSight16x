@@ -3574,7 +3574,6 @@ What stands under the vitals (A3 §3 and §4, F1's six states) and the place abo
 - **A place takes two or three lines** where its host or its amounts do not fit on one, as above.
 - **"11 more services in Agents" is underlined in `ink-2`**, not in the accent, which means an agent, a bot or what is selected.
 - **Unavailable is one sentence with no "Turn on"**: what F1 says after it, and its button, turn on something that is not built.
-- **Offline, the header reads "All quiet." over "This Mac is offline."**, as `GlanceHeaderText` has it.
 - **What tells a program apart is under its name**, "Another account on this Mac". No frame draws the open line.
 - **The skeleton's blocks stand 8 apart**, where F1 has 6, which is no step of the scale.
 
