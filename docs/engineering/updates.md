@@ -25,7 +25,7 @@ How Sight replaces itself with a newer release (M6-02). It uses Sparkle 2, a lib
 
 SwiftPM can also take Sparkle as a package at an exact version, as `SightStore` takes GRDB. Then the digest of the archive stands in Sparkle's own manifest, at a tag. A tag can be moved, and the app is built by Xcode, whose record of what a tag pointed at is in the generated project, which is never committed. With the digest in our manifest, only these bytes build: SwiftPM compares it with the file it fetched, and with a copy from its cache too, and stops when they differ. This was tried with one character of the digest changed, on December 24, 2026: `swift package resolve` and Xcode's build of the app both refused the archive, whether or not the right one was already in the build folder.
 
-`Scripts/check-imports.swift` holds the same address and digest, and refuses any other built code in any package. So the pin changes in two places that a maintainer reviews, or not at all.
+**What holds the pin today.** `Scripts/check-imports.swift` holds the same address and digest, and refuses any other built code in any package. If the pin changes in one of the two places alone, the check fails, and with it the build that every pull request must pass. A pull request that changes both places passes, so the rest is the maintainer's own look before merging it. GitHub does not ask for that look: while there is one maintainer, no approving review is required (`../decisions.md` #16). Both files are in `.github/CODEOWNERS`, and so is `project.yml`, for the day reviews are required.
 
 ### 2.2 Which release
 
