@@ -197,12 +197,12 @@ Design-system §3 says how each row of the meter fills, not where its boundaries
 - **CPU.** The ceiling of the share ÷ 25%: 1–25% is one cell, 26–50% two, 51–75% three, 76–100% four. No cells only at 0.
 - **Memory.** One cell below 50% in use and two from 50%, at normal pressure and until pressure is first reported; three at warning and four at critical, whatever the share.
 - **Network.** Received plus sent, ⌈4 · ln(rate ÷ 1 KB/s) ÷ ln(peak ÷ 1 KB/s)⌉, from 0 to 4, so no cells at or below 1 KB/s. The peak is the highest rate of the last hour, at least 100 KB/s, kept as the highest of each of 60 minutes and filled from the sampler's hour at start.
-- **Agents.** No cells until M2.
+- **Agents.** One cell for each agent or bot that runs now, four meaning four or more: the sessions going on, an idle one counted like the others, since a source that only looks at connections now and then cannot tell idle from busy. No cells where nothing counts them, or while how many run is not known. It is a count, so it is not damped.
 - **Damping** (spike S5 §6.2). A row changes level when its value is past the boundary by 3 points of a share (on the network row, 3% of its log scale), or has been past it for two reads in a row. The first value, and the first after a stretch with none, shows at once.
 
 For design to look at and object to:
 
-- **A row with no current value is unlit** (`../decisions.md` #43): not read yet, unavailable, no reading, a reading too old to stand for now, or one that cannot be right. It looks like a row at zero, so the item's spoken label names no value ("16x Sight, vitals only") and Glance says the row's state in words. Design may want a mark of its own for it.
+- **A row with no current value is unlit** (`../decisions.md` #43): not read yet, unavailable, no reading, a reading too old to stand for now, or one that cannot be right. It looks like a row at zero, so the item's spoken label names no vital, and Glance says the row's state in words. Of the agents the label says both: "no agents running" and "can't tell which agents are running". Design may want a mark of its own for it.
 - **The sample hour at 10:02 shows CPU one cell, memory two, network four**, where A5 draws two network cells. 4.2 MB/s received and 310 KB/s sent is the hour's burst, near its peak of about 5.5 MB/s a minute before: on the scale above that is 3.9, four cells. A5's two cells do not follow from the sample's figures on a scale against the recent peak (`MeterDemoHourTests`, and through the app's own wiring and mapping, `VitalsWiringTests`).
 - **The inset is snapped to the device pixel grid**: 0 at 1× and 0.5 pt at 2× for the menu bar glyph, where `size-bar-glyph` says 0.5 px (S5 §1, finding 1). The 32 pt header meter keeps its 1 pt inset at both.
 
@@ -214,6 +214,25 @@ For design to look at and object to:
 - **Once per wakeup.** The picture is worked out once when the meter starts, after the network peak is filled from the hour the provider holds, then once per sampler wakeup (`MeterWakeups`): the samples of one wakeup are dated within microseconds of each other, and a wakeup is complete when every available meter source has a sample or a failed read in it. A wakeup that never completes, as when a read hangs, is worked out when the next one starts; a source that becomes unavailable, and a read that comes outside an open wakeup, are worked out at once.
 - **Attention.** CPU, memory and network are watched, read every second, while the meter can be seen (and, while Glance is open, the source of its fourth tile, §6.4), and nothing is watched while the displays sleep or the person's session is switched out (`MeterVisibility`, from the workspace's notifications). Since M1-13 the meter claims its three sources on the attention board, which tells the sampler for the meter, Glance and the main window together (§11.1). Meanwhile the picture is still worked out, so damping and the network peak stay current, but the item is not touched; once the meter can be seen, the latest picture is shown, once (spike S5 §6.7). What the app is not told counts as seen: the item hidden behind others in a full menu bar, or turned off in System Settings. **Verify** whether the status item's window reports that through its occlusion state (S5 §6.7); it is not used until then.
 - **The item and its menu** are in `architecture.md` §7. A row with no current value is unlit, as above; a memory share that is not a number is no value, so no cells.
+
+**The agents row (M6-14).** `MeterFeed.countAgents(by:)` takes who counts them, at any time and again, or nobody; until the app gives it one the row is unlit and the label says "vitals only". `RunningAgents` is the count, agents and bots apart, and it comes as `Observed`: whoever counts says that it is not known whenever nothing is being observed, since the meter cannot tell that from a number that stays the same.
+
+- **The vitals never wait for it** (`MeterAgents`). A picture takes the last answer, and then the next one is asked for: once a wakeup, with no timer of its own, and never while a question is out. An answer that is not what the last picture was given is shown as it comes, by one more picture. Once a question has been out for more than ten seconds the last answer no longer stands: the row goes unlit and the label says so, until it is answered or another source is given.
+- **The label** says every one that runs, where the row stops at four, so a fifth agent changes the label and not the picture: one more update of the item, with the image it has. The same count again does not touch the item.
+- Tested by `MeterAgentsTests` and `GlanceStatusTextTests`.
+
+Words proposed for the copy guide (`StatusItemKey`; "1 bot" and "3 bots" are Glance's own):
+
+| When | The item, for VoiceOver |
+|---|---|
+| Agents and bots run | "16x Sight, 2 agents and 1 bot running" |
+| Only agents, or only bots | "16x Sight, 1 agent running", "16x Sight, 3 bots running" |
+| None runs | "16x Sight, no agents running" |
+| How many run is not known | "16x Sight, can't tell which agents are running" |
+| Demo mode | "16x Sight, demo mode, 2 agents and 1 bot running", and so for the others |
+| Nothing counts them | "16x Sight, vitals only" and "16x Sight, demo mode", as before |
+
+"Running", not "working": the count holds idle sessions too.
 
 **Cost against NFR-1.** Measured on 10 December 2026 on one Mac (Apple silicon, release build), in two passes of two runs, each run ten minutes after ten seconds to settle: the live wiring's seven sources, the meter's three watched, and the feed, quantizer and presenter, with a counting display in place of the status item. CPU time and wakeups are the test process's own (`proc_pid_rusage`, `architecture.md` §6.5). The item's own cost is not measured: it is the updates per second times spike S5's 3.5 to 8.9 ms of CPU per update (S5 §5). The second pass also counted which rows changed:
 
@@ -1027,20 +1046,23 @@ What fills §9's and §10's views from the sampler, the history store and the pe
 
 ### 11.1 The attention board
 
-Three things show fresh values, and each claims what it shows while it can be seen (`AttentionBoard.Claim`: a set of sources, and whether a list of processes is shown):
+Four things show fresh values, and each claims what it shows while it can be seen (`AttentionBoard.Claim`: a set of sources, whether a list of processes is shown, and whether connections are):
 
 | Consumer | Claims | While |
 |---|---|---|
 | The menu bar meter | CPU, memory, network | the app runs |
 | Glance | on the strip, its fourth tile's source: the battery, or disk space on a Mac without one; while a dropdown shows, that source, the dropdown's own sources, and processes where it lists top users, which the network's does not (§6.7) | it is open |
 | The main window's System section (`SystemPresence.claim(for:)`) | the overview: CPU, memory, network, disk activity, disk space, the battery, and processes; the CPU detail: CPU and processes | a System page can be seen (§11.2) |
+| The main window's pages of connections (`SystemPresence.connectionsClaim`) | connections: Activity, Agents with a session's page, and Network | one of them can be seen, by the same rule (§11.2) |
 
 - **The rule.** The vitals sampler is told the union of the claims, and the per-process sampler whether any claim asks for processes. While the displays sleep or the person's session is switched out nothing Sight shows can be seen, so nothing is watched whatever is claimed (`MeterVisibility`, from the workspace's notifications, given to the board by the app).
 - **Telling.** A change is told in a task of its own, at once. Changes made before that task runs are told as one, the latest, so a window opened and closed in one turn of the main actor tells nothing. The providers are told one change at a time, and only when what is wanted differs from what they were last told; the per-process sampler, which starts unwatched, only when processes change. `settle()` returns once both have been told, waiting for a change already being told.
 - **How soon it takes effect.** The sampler reads a newly watched source at its next whole second, and a released one at its next slot of the slower rule, five seconds for the standard rule (architecture §6.3, switching rate); a change of attention wakes the per-process sampler, so a list shown is read at once and one hidden falls back to every 30 seconds while the main window or Glance is open; with neither open the per-process sampler does not run (§11.6, `vitals/processes.md` §6).
 - **Since when.** The board keeps when each source was last set to be watched, on the provider's clock. A set of sources is watched while all of them are, since the latest of their times (`watch(of:)`), so a reading taken before then is judged at the slower interval (§6.3). Another consumer claiming a source already watched does not restart its time; a source released and claimed again starts again.
 - **What changed for the meter and Glance: nothing they show.** The meter's three sources are watched while it can be seen, and Glance's fourth tile's while it is open, as before. `MeterFeed` now claims on the board when it begins and judges its readings by the board's times; `MeterFeed.setVisibility(_:)` now only decides whether the item is touched, and `setGlanceSources(_:)` is gone: Glance's feed claims on the board it is given (`VitalsWiring.makeGlanceFeed(board:meter:)` since M1-12's second part), its fourth tile's source while open, and while a dropdown shows that source, the dropdown's own and, where it has one, the process list (§6.7).
-- Tested by `AttentionBoardTests` (every transition: each consumer's claim and its withdrawal, the CPU detail, two consumers sharing a source, the displays asleep and awake, the session switched out, the same claim again, changes before the board settles, a change already being told, the board telling the samplers with nobody settling it, no per-process provider, and the times), `MeterFeedTests` and `GlanceAttentionTests`.
+- **Connections (M6-14).** Where connections are looked at now and then, a page of them that can be seen has them looked at every second instead of every five. `AttentionBoard.tellConnections(to:)` takes who is told, at any time and again, or nobody. A listener is taken to know of nobody looking, so one that comes when a page is already open is told at once. It is told one change at a time, the latest, and by a task apart from the providers' (`ConnectionWatch`), so one that does not answer holds up neither the vitals nor the listener after it. The claim has a key of its own on the board: System takes back its own whenever none of its pages can be seen, which is so on every page of connections. The app does not make this claim or give a listener yet.
+- **Glance and Now do not ask for the faster look**, and neither does the meter (the lead's ruling). Glance's rows are read once when it opens and then each minute, from the store. So while Glance stays open, a row is at most about **71 seconds** older than the read it came from: a minute, the second in which the strip notices that a minute is over, and the ten seconds a read may take. What that read found is itself behind by the look, five seconds and its tolerance, and by the half minute a connection can take to reach the store (`store.md` §15.7). In all a row can say what was so about **1 minute 50 seconds** ago, and about 3 minutes 10 seconds where the store is behind by the two minutes that are allowed before a page says so (`CoveredTime.mostUnread`). The rows' words are in the present ("Running now", "Connected to Anthropic"), and Glance does not say how old they are.
+- Tested by `ConnectionAttentionTests` (which pages, what hides them, no claim of Glance's, the meter's or System's, and the listener: late, replaced, taken away, slow, and one that never answers), and `AttentionBoardTests` (every transition: each consumer's claim and its withdrawal, the CPU detail, two consumers sharing a source, the displays asleep and awake, the session switched out, the same claim again, changes before the board settles, a change already being told, the board telling the samplers with nobody settling it, no per-process provider, and the times), `MeterFeedTests` and `GlanceAttentionTests`.
 
 ### 11.2 When a System page can be seen
 
