@@ -183,16 +183,25 @@ struct SettingsWindowSourceTests {
         #expect(try Self.files(with: " NSWindow(").isEmpty)
     }
 
-    /// AppKit beeps for a key that nobody answers. The main window alone does more with Escape, and Glance's panel is
-    /// no titled window. The notices' sheet closes on it (`GeneralSettingsAccessibilityTests`).
-    @Test func `the Escape key in a titled window does nothing and makes no sound`() throws {
-        #expect(try Self.holds(["override func cancelOperation(_: Any?) {}"], in: "SightWindow.swift"))
+    /// The key comes by both ways, and AppKit's own `keyDown` makes the sound. The main window alone does more with it,
+    /// and Glance's panel is no titled window. The notices' sheet closes on it (`GeneralSettingsAccessibilityTests`).
+    @Test func `the Escape key in a titled window does nothing and is not left to AppKit`() throws {
+        #expect(try Self.holds([
+            "override func cancelOperation(_: Any?) {}",
+            "override func keyDown(with event: NSEvent) {",
+            #"let isEscape = event.charactersIgnoringModifiers == "\u{1B}""#,
+            "if !isEscape || !event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]) {",
+            "super.keyDown(with: event)",
+            "}",
+            "}",
+        ], in: "SightWindow.swift"))
         #expect(try Self.holds([
             "override func cancelOperation(_: Any?) {", "_ = onEscape?()", "}",
         ], in: "MainWindowController.swift"))
         #expect(try Self.files(with: "func cancelOperation(") == [
             "GlancePanel.swift", "MainWindowController.swift", "SightWindow.swift",
         ])
+        #expect(try Self.files(with: "func keyDown(") == ["GlancePanel.swift", "SightWindow.swift"])
     }
 
     /// Nothing of the Settings window is kept, so nothing of it can come back after an uninstall.
