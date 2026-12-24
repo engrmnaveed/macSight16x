@@ -63,6 +63,8 @@ NAMES = (b"Dark", b"HighContrast", b"System")
 SIZES = (16, 32, 64, 128, 256, 512, 1024)
 RUN = "0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9-97531-0123456789ABCDEF"
 RERUN = "F9E8D7C6-B5A4-9382-7160-5F4E3D2C1B0A-301-FEDCBA9876543210"
+# What the script and Apple's compiler are started with: these names of this process's own surroundings, and no other.
+ENVIRONMENT = {name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR", "DEVELOPER_DIR") if name in os.environ}
 
 failures = []
 
@@ -182,7 +184,7 @@ def make_app(folder):
 
 def run(*arguments, isolated=True, script=TOOL):
     command = [sys.executable, *(["-I"] if isolated else []), script, *arguments]
-    result = subprocess.run(command, capture_output=True, text=True, cwd="/")
+    result = subprocess.run(command, env=ENVIRONMENT, capture_output=True, text=True, cwd="/")
     return result.returncode, result.stdout + result.stderr
 
 
@@ -333,7 +335,7 @@ def compiled(change=None, name="AppIcon"):
         result = subprocess.run(
             ["xcrun", "actool", source, "--compile", made, "--platform", "macosx", "--minimum-deployment-target", "26.0",
              "--target-device", "mac", "--app-icon", name, "--output-partial-info-plist", os.path.join(folder, "info.plist"),
-             "--output-format", "xml1"], capture_output=True, text=True, timeout=600)
+             "--output-format", "xml1"], env=ENVIRONMENT, capture_output=True, text=True, timeout=600)
         if result.returncode:
             raise RuntimeError("actool could not compile the icon: " + result.stdout[-300:])
         with open(os.path.join(made, "Assets.car"), "rb") as handle:
@@ -343,7 +345,7 @@ def compiled(change=None, name="AppIcon"):
 def version_of_actool():
     """The version of the Xcode whose compiler would be asked, or None when there is none."""
     try:
-        said = subprocess.run(["xcrun", "actool", "--version"], capture_output=True, timeout=600).stdout
+        said = subprocess.run(["xcrun", "actool", "--version"], env=ENVIRONMENT, capture_output=True, timeout=600).stdout
         return plistlib.loads(said)["com.apple.actool.version"]["short-bundle-version"]
     except (OSError, ValueError, LookupError, plistlib.InvalidFileException, subprocess.TimeoutExpired):
         return None
