@@ -3441,14 +3441,52 @@ extension NetworkRequestCheck {
     }
 
     /// Whether an address of `SightProduct` is a constant whose text can be read there: a string with nothing put into
-    /// it, or the repository's address and such a string.
+    /// it, or the repository's address and such a string, with nothing after it that would change it. The name must be
+    /// declared once in the file, so that no other type and no other branch of an `#if` has another value for it.
     static func isWrittenOut(_ name: String, in text: String) -> Bool {
-        let code = SourceCleaner.clean(text, keepingStrings: true)
-        let declared = #"\bstatic\s+let\s+"# + NSRegularExpression.escapedPattern(for: name) + #"\s*=\s*"#
-        let whole = declared + #""https://[^"\\\n]+"[ \t]*(?:\n|$)"#
-        let after = declared + #"repository\s*\+\s*"/[^"\\\n]*"[ \t]*(?:\n|$)"#
-        guard ranges(of: whole, in: code).isEmpty else { return true }
-        return name != "repository" && !ranges(of: after, in: code).isEmpty && isWrittenOut("repository", in: text)
+        let source = Source(text)
+        let declared = ranges(of: declaring(name), in: source.code)
+        guard declared.count == 1, let place = declared.first else { return false }
+        let declaration = source.withStrings(from: place.lowerBound)
+        let start = #"\Astatic\s+let\s+"# + NSRegularExpression.escapedPattern(for: name) + #"\s*=\s*"#
+        let whole = start + #""https://[^"\\\n]+""# + endOfValue
+        let after = start + #"repository\s*\+\s*"/[^"\\\n]*""# + endOfValue
+        guard ranges(of: whole, in: declaration).isEmpty else { return true }
+        return name != "repository" && !ranges(of: after, in: declaration).isEmpty
+            && isWrittenOut("repository", in: text)
+    }
+
+    /// What follows a value that ends where its string does, over any line breaks: the end of the file or of the type,
+    /// or the first word of something else. An operator, a member and an `#if` with a member in it go on with the
+    /// value, and so does a conversion.
+    static let endOfValue = #"\s*(?:\z|\}|(?!(?:as|is)\b)[@A-Za-z])"#
+
+    /// A name where it is declared: after the word that declares it, inside a pattern (`let (a, name)`), or further on
+    /// in a list (`let a = 1, name = 2`).
+    static func declaring(_ name: String) -> String {
+        let name = "`?" + NSRegularExpression.escapedPattern(for: name) + #"(?!\w)`?"#
+        return [
+            #"(?:\bstatic\s+)?\b(?:actor|case|class|enum|func|let|protocol|struct|typealias|var)\s+"# + name,
+            #"\b(?:let|var)\s*\([^()=]*(?<!\w)"# + name,
+            #",\s*"# + name + #"\s*(?::[^=,\n]*)?=(?!=)"#,
+        ].joined(separator: "|")
+    }
+
+    /// A file's text without its comments: as code alone, and with the text of its strings. But for that text the two
+    /// are the same, character for character, so a place in one is the same place in the other.
+    struct Source {
+        let code: String
+        private let whole: String
+
+        init(_ text: String) {
+            code = SourceCleaner.clean(text, keepingStrings: false)
+            whole = SourceCleaner.clean(text, keepingStrings: true)
+        }
+
+        /// The text with its strings, from a place in `code` on.
+        func withStrings(from start: String.Index) -> String {
+            String(whole.unicodeScalars.dropFirst(code.unicodeScalars.distance(from: code.startIndex, to: start)))
+        }
     }
 }
 
@@ -3631,7 +3669,7 @@ extension NetworkRequestCheck {
             let expected = marks.filter { mark in !excused.contains { $0.number == mark.number } }
             return check(text, readAs: path, expected: expected)
         }
-        problems += selfTestPlaces()
+        problems += selfTestPlaces() + selfTestAddresses()
         if problems.isEmpty {
             print("Refused all \(marks.count) deliberate lines in \(fixture), each but where it may stand.")
         }
@@ -3662,7 +3700,6 @@ extension NetworkRequestCheck {
             )
             return placeViolations([exception]) { $0 == product ? constant : text }.count
         }
-        let page = #"static let page = repository + "/releases/latest""#
         let cases: [(what: String, holds: Bool)] = [
             ("a file that holds what is excused", found("open(page)") == 0),
             ("a file that is missing", found(nil) == 1),
@@ -3670,16 +3707,52 @@ extension NetworkRequestCheck {
             ("a file that no longer holds it", found("open(other)") == 1),
             ("an awaited file that does not hold it", found("open(other)", isAwaited: true) == 1),
             ("an address made at run time", found("open(page)", constant: "static var repository: String { a }") == 1),
-            ("an address with something put into it", !isWrittenOut("page", in: #"static let page = "https://\(a)""#)),
-            ("an address after the repository's", isWrittenOut("page", in: repository + "\n" + page)),
-            ("an address after one that is not written out", !isWrittenOut("page", in: page)),
-            ("an address handed on", !isWrittenOut("page", in: repository + "\nstatic let page = made(repository)")),
             ("a package's test", !reads("Packages/SightUpdates/Tests/SightUpdatesTests/LoopbackServer.swift")),
             ("a source in a folder called Tests", reads("Packages/SightUI/Sources/SightUI/Tests/Made.swift")),
         ]
-        return cases.filter { !$0.holds }.map {
-            Violation(location: fixture, message: "the rule on requests over the network is wrong about \($0.what)")
-        }
+        return cases.filter { !$0.holds }.map { wrong(about: $0.what) }
+    }
+
+    static func wrong(about what: String) -> Violation {
+        Violation(location: fixture, message: "the rule on requests over the network is wrong about \(what)")
+    }
+
+    /// Checks which addresses the rule takes for written out, on declarations made up for it. In each, `repository` and
+    /// `page` are what the rule asks about, and one of them is what makes the declaration right or wrong.
+    static func selfTestAddresses() -> [Violation] {
+        let repository = #"static let repository = "https://git.example/sight""#
+        let page = #"static let page = repository + "/releases/latest""#
+        let both = repository + "\n" + page
+        let made = "static var repository: String { made() }"
+        let right: [(what: String, text: String)] = [
+            ("the two as they stand", "enum Made {\n" + both + "\n}"),
+            ("a whole address of its own", repository + "\n" + #"static let page = "https://git.example/newest""#),
+            ("a line that breaks before the page", repository + "\nstatic let page = repository\n    + \"/releases\""),
+            ("another constant after it", both + "\n\n/// Its name.\npublic static let name = \"Sight\""),
+            ("an attribute after it", both + "\n@MainActor static let name = made()"),
+            ("the name used elsewhere", both + "\nstatic let issues = repository + \"/issues\""),
+        ]
+        let wrong: [(what: String, text: String)] = [
+            ("something put into the address", repository + "\n" + #"static let page = "https://\(made())""#),
+            ("something added on the line", both + #" + "?from=\(made())""#),
+            ("something added on the next line", both + "\n    " + #"+ "?from=\(made())""#),
+            ("something added after a comment", both + "\n\n    // Where it is from.\n    + made()"),
+            ("the repository's address added to", repository + "\n    + made()\n" + page),
+            ("the repository's address changed", repository + "\n    .replacing(\"git\", with: made())\n" + page),
+            ("another operator", both + "\n    ?? made()"),
+            ("a member in an #if", both + "\n#if DEBUG\n    .appending(made())\n#endif"),
+            ("a conversion that makes something of it", both + "\n    as Made"),
+            ("a page after a repository's address that is not there", page),
+            ("a page handed on", repository + "\nstatic let page = made(repository)"),
+            ("a repository's address in another type too", both + "\nenum Other {\n" + repository + "\n}"),
+            ("one in each branch of an #if", "#if A\n\(made)\n#else\n\(repository)\nlet a = 1\n#endif\n" + page),
+            ("a second one in backticks", both + "\nenum Other {\nstatic let `repository` = made()\n}"),
+            ("a second one in a pattern", both + "\nenum Other {\nstatic let (name, repository) = made()\n}"),
+            ("a second one in a list", both + "\nenum Other {\nstatic let name = 1, repository = made()\n}"),
+            ("one that only a string holds", made + "\nlet text = \"\"\"\n\(repository)\n\"\"\"\n" + page),
+        ]
+        return right.filter { !isWrittenOut("page", in: $0.text) }.map { Self.wrong(about: $0.what) }
+            + wrong.filter { isWrittenOut("page", in: $0.text) }.map { Self.wrong(about: $0.what) }
     }
 }
 
