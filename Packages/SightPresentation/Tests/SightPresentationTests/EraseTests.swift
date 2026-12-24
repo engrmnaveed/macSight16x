@@ -101,6 +101,7 @@ struct EraseTests {
         let given = await wiring.erase {
             let held = await Self.hour(wiring)
             #expect(held.contains { $0.time < asked }, "the store goes first")
+            #expect(await wiring.provider.latestSample(of: CPUFacts.source) != nil)
             return answer
         }
         #expect(given == answer)
