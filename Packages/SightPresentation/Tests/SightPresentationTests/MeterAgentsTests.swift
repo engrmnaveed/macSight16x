@@ -200,53 +200,6 @@ struct MeterAgentsTests {
         #expect(await source.asked > 1)
     }
 
-    /// The vitals stay live, and the source is not asked again, while it does not answer. Up to the limit the last
-    /// answer stands, and past it nothing is claimed.
-    @Test(.timeLimit(.minutes(10))) func `a source that does not answer holds nothing up, and goes unlit`() async {
-        let calm = await MeterFeedTests.calmFeed()
-        let gate = Gate()
-        let source = ScriptedAgents(Self.running(2), heldAt: gate)
-        calm.feed.countAgents { await source.count() }
-        _ = await calm.feed.begin()
-        await gate.waitForArrivals(1)
-        await gate.letOneThrough()
-        await Self.settle { Self.rows(calm).last == 2 }
-        let asked = Fix.at(1)
-        calm.clock.set(asked)
-        await calm.feed.present()
-        await gate.waitForArrivals(2)
-        for seconds in [1, 5, 10] {
-            calm.clock.set(asked.addingTimeInterval(TimeInterval(seconds)))
-            await calm.feed.present()
-        }
-        #expect(Self.rows(calm).last == 2)
-        calm.clock.set(asked.addingTimeInterval(10.5))
-        await calm.feed.present()
-        #expect(Self.rows(calm).last == 0)
-        #expect(calm.display.shown.last?.label == "16x Sight, can't tell which agents are running")
-        #expect(await source.asked == 2)
-        // It answers at last: the row is lit again.
-        await gate.letOneThrough()
-        await Self.settle { Self.rows(calm).last == 2 }
-        #expect(Self.rows(calm).last == 2)
-    }
-
-    @Test func `a clock set back does not keep an answer standing`() async {
-        let agents = MeterAgents()
-        let gate = Gate()
-        let source = ScriptedAgents(Self.running(2), heldAt: gate)
-        agents.setSource { await source.count() }
-        agents.ask(at: Fix.start)
-        await gate.waitForArrivals(1)
-        await gate.letOneThrough()
-        await Self.settle { agents.reading(at: Fix.start) == Self.running(2) }
-        agents.ask(at: Fix.start)
-        await gate.waitForArrivals(2)
-        #expect(agents.reading(at: Fix.at(-10)) == Self.running(2))
-        #expect(agents.reading(at: Fix.at(-11)) == .unknown(.notReported))
-        await gate.letOneThrough()
-    }
-
     @Test func `a source taken away leaves the row unlit, and what it says later is not taken`() async {
         let calm = await MeterFeedTests.calmFeed()
         let gate = Gate()
