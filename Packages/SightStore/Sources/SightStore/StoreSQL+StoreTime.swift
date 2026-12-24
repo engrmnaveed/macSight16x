@@ -5,24 +5,46 @@
 /// A time moves when it lies between `:from` and `:through`: everything written since a moment does, and nothing else.
 /// A row's times keep their order whatever they are, so no CHECK can refuse a move, which would stop the store's clock.
 extension StoreSQL {
-    // MARK: - Whether store time may go back
+    // MARK: - Whether store time may be corrected
+
+    /// The last run that is stored.
+    static let lastRun = "SELECT max(id) FROM flow_run"
+
+    /// Whether a run from before this start, so up to `:before`, keeps what moves where it is. What moves is found by
+    /// its time, so a run that lies only partly in that stretch would be torn. And one that lies in it whole may not
+    /// move once its time is known, since it or a run after it settled, or once a roll-up counted a connection of it.
+    ///
+    /// A connection that was left open is changed again after it was counted, so its revision does not tell. The minute
+    /// it was first seen in does: it then counts its actor. Another connection of that actor's may have been what was
+    /// counted there, which costs no more than a correction that is not followed.
+    ///
+    /// A run is kept for a year, so it stands for everything that was seen under it, the minutes and the hours too. A
+    /// run's end is never before what was read of it.
+    static let fixedAmongThem = """
+    SELECT EXISTS (SELECT 1 FROM flow_run WHERE id <= :before
+      AND started <= :through AND ifnull(ended, read_through) > :from
+      AND (started < :from OR ifnull(ended, read_through) > :through
+        OR id <= (SELECT ifnull(max(id), 0) FROM flow_run WHERE offset_settled = 1)
+        OR EXISTS (SELECT 1 FROM flow JOIN flow_minute ON flow_minute.source = flow_run.source
+            AND flow_minute.actor = flow.actor AND minute = CAST(flow.first_seen / 60 AS INTEGER) * 60
+          WHERE flow.run = flow_run.id AND flow.first_seen BETWEEN flow_run.started AND :through)))
+    """
 
     /// Whether a run stands where what moves would land, or up to a time after it, but for the runs that move
-    /// themselves; or one among those is settled, and so may not move; or the landing is so far back that the flows'
-    /// retention would delete what is recorded there. A run is kept for a year, so it stands for everything that was
-    /// seen under it, the minutes and the hours too. A run's end is never before what was read of it.
+    /// themselves; or the landing is so far back that the flows' retention would delete what is recorded there. A run
+    /// that ends at the very moment of the landing is in the way: the two could not be told apart by their times.
     static let flowsInTheWay = """
-    SELECT EXISTS (SELECT 1 FROM flow_run WHERE ifnull(ended, read_through) > :landing AND started < :until
+    SELECT EXISTS (SELECT 1 FROM flow_run WHERE ifnull(ended, read_through) >= :landing AND started < :until
         AND NOT (started BETWEEN :from AND :through))
-      OR EXISTS (SELECT 1 FROM flow_run WHERE started BETWEEN :from AND :through AND offset_settled = 1)
       OR EXISTS (SELECT 1 FROM flow_progress WHERE retention_reference - :kept > :landing)
     """
 
     /// When the earliest run began, of those from before what moves that stand where it would land, or up to a time
-    /// after it, and whose own start never settled.
+    /// after it, where neither they nor any run after them settled. Whether one was counted is asked of all that moves
+    /// (`fixedAmongThem`).
     static let unsettledInTheWay = """
-    SELECT min(started) FROM flow_run WHERE offset_settled = 0
-      AND started < :from AND started < :until AND ifnull(ended, read_through) > :from + :seconds
+    SELECT min(started) FROM flow_run WHERE id > (SELECT ifnull(max(id), 0) FROM flow_run WHERE offset_settled = 1)
+      AND started < :from AND started < :until AND ifnull(ended, read_through) >= :from + :seconds
     """
 
     /// How far the last run was read, if that is a store time or a little later.

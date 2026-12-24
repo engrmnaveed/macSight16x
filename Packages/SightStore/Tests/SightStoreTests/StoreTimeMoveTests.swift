@@ -21,12 +21,10 @@ struct StoreTimeMoveTests {
         return time
     }
 
-    private static func move(from: Double, through: Double, by seconds: Double) throws -> StoreTimeMove {
-        let state = ClockGuard.step(
-            ClockState(lastStoreTime: 0),
-            now: ClockReading(wall: Made.time(from), monotonic: 0)
-        ).state
-        return try StoreTimeMove(#require(StoreLife(state)), at: through - from - 60, by: seconds)
+    private static func move(from: Double, through: Double, by seconds: Double) -> StoreTimeMove {
+        StoreTimeMove(
+            StoreTimeStretch(from: Made.time(from).stored, through: Made.time(through).stored), by: seconds
+        )
     }
 
     /// Wherever what moves begins and ends, though a run, a gap or a connection lies across it, and wherever it lands.
@@ -39,7 +37,7 @@ struct StoreTimeMoveTests {
             let from = Double.random(in: -100 ... 1000, using: &random)
             let through = from + Double.random(in: 0 ... 1000, using: &random)
             let seconds = Double.random(in: -2000 ... 2000, using: &random).rounded()
-            try moves.append(Self.move(from: from, through: through, by: seconds))
+            moves.append(Self.move(from: from, through: through, by: seconds))
         }
         for move in moves {
             await #expect(throws: Undone.self, "\(move)") {
@@ -58,10 +56,8 @@ struct StoreTimeMoveTests {
     func `a move there and back leaves everything as it was`(seed: UInt64, seconds: Double) async throws {
         let time = try await Self.seen(seed)
         let before = try await StoredFlows(time.flows.database)
-        let (there, back) = try (
-            Self.move(from: 0, through: 2000, by: seconds),
-            Self.move(from: seconds, through: 2000 + seconds, by: -seconds)
-        )
+        let there = Self.move(from: 0, through: 2000, by: seconds)
+        let back = StoreTimeMove(there.landed, by: -seconds)
         try await time.flows.pool.write { try there.run($0) }
         let moved = try await StoredFlows(time.flows.database)
         #expect(!moved.differences(from: before).isEmpty)
@@ -75,7 +71,7 @@ struct StoreTimeMoveTests {
         let before = try await time.store.changes(after: 0, limit: 10000)
         let count = before.records.count
         #expect(count > 100)
-        let move = try Self.move(from: 0, through: 2000, by: -3600)
+        let move = Self.move(from: 0, through: 2000, by: -3600)
         try await time.flows.pool.write { try move.run($0) }
         let after = try await time.store.changes(after: before.revision, limit: 10000)
         #expect(after.records.map(\.facts.connection) == before.records.map(\.facts.connection))
@@ -93,7 +89,7 @@ struct StoreTimeMoveTests {
         var bench = await time.bench(1)
         try await time.pass(&bench, minutes: 3)
         let before = try await StoredFlows(time.flows.database)
-        for move in try [
+        for move in [
             Self.move(from: 200, through: 500, by: -3600), Self.move(from: -500, through: -1, by: 3600),
         ] {
             try await time.flows.pool.write { try move.run($0) }
@@ -117,7 +113,7 @@ struct StoreTimeMoveTests {
         let minutes = try await time.times("minute", of: "flow_coverage")
         #expect(minutes.count == 6)
         for (seconds, first) in [(60.0, 60.0), (-120, -60)] {
-            let move = try Self.move(from: first - seconds, through: 1000, by: seconds)
+            let move = Self.move(from: first - seconds, through: 1000, by: seconds)
             try await time.flows.pool.write { try move.run($0) }
             #expect(try await time.times("start, finish", of: "flow_gap") == [
                 [100 + first, 110 + first], [160 + first, 170 + first], [220 + first, 230 + first],

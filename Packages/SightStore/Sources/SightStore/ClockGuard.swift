@@ -35,7 +35,8 @@ struct ClockState: Sendable, Equatable {
 ///   takes it only where the caller found no stored history just after it (`wallIsClear`); otherwise store time
 ///   carries on from its last value.
 /// - For fifteen minutes after a start, a change of the wall clock of any size is followed as a correction, under the
-///   same rule when it moves store time back, and the store writes nothing.
+///   same rule when it moves store time back, and the store writes no reading. What it has written of the connections
+///   moves with store time, so a correction is not followed where an earlier start's would move too (`isHeld`).
 /// - For the rest of the run, store time advances with the monotonic clock. It absorbs the wall clock's drift within
 ///   a minute, never below its last value and at most a minute for each hour of the run; a larger jump is not followed.
 enum ClockGuard {
@@ -76,8 +77,14 @@ enum ClockGuard {
     }
 
     /// Takes the clocks at a pull. `wallIsClear` says whether the store holds no history just after the wall-clock
-    /// time, for a step that would move store time back to it (`backwardCandidate`).
-    static func step(_ state: ClockState, now: ClockReading, wallIsClear: Bool = false) -> Step {
+    /// time, for a step that would move store time back to it (`backwardCandidate`). `isHeld` says whether an earlier
+    /// run holds back what a correction forward would move.
+    static func step(
+        _ state: ClockState,
+        now: ClockReading,
+        wallIsClear: Bool = false,
+        isHeld: Bool = false
+    ) -> Step {
         var state = state
         let wall = now.wall.timeIntervalSince1970
         let monotonic = now.monotonic
@@ -86,7 +93,8 @@ enum ClockGuard {
         var skewChanged = false
         if let anchor = state.anchor {
             let kept = monotonic + anchor
-            time = continued(&state, kept: kept, wall: wall, monotonic: monotonic, wallIsClear: wallIsClear)
+            let mayFollow = wall >= kept ? !isHeld : wallIsClear
+            time = continued(&state, kept: kept, wall: wall, monotonic: monotonic, mayFollow: mayFollow)
             skewChanged = abs((wall - time) - state.skew) > jumpThreshold
             jumped = abs(time - kept) > jumpThreshold || skewChanged
         } else {
@@ -105,18 +113,18 @@ enum ClockGuard {
     }
 
     /// Store time within a run: in the first quarter hour, the wall clock, unless that would move store time back onto
-    /// history; after it, the monotonic clock, absorbing drift within its limits.
+    /// history, or history with it; after it, the monotonic clock, absorbing drift within its limits.
     private static func continued(
         _ state: inout ClockState,
         kept: Double,
         wall: Double,
         monotonic: Double,
-        wallIsClear: Bool
+        mayFollow: Bool
     ) -> Double {
         let elapsed = max(0, monotonic - (state.lastMonotonic ?? monotonic))
         state.absorbable = min(tolerance, state.absorbable + elapsed * tolerance / 3600)
         if let started = state.startedAt, monotonic - started <= followWindow {
-            return wall >= kept || wallIsClear ? wall : kept
+            return mayFollow ? wall : kept
         }
         let last = state.lastStoreTime ?? kept
         let difference = wall - kept
