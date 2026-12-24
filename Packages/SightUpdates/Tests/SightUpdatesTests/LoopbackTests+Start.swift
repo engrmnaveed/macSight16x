@@ -83,6 +83,24 @@ extension LoopbackTests {
             }
         }
 
+        /// The key that was built in is none, so the library refuses to start. The first start says so in the row, and
+        /// nobody who asks is left with "Checking…".
+        @Test func `an updater that can't start is a check that failed`() async throws {
+            let server = try await LoopbackServer { _ in .never }
+            defer { server.stop() }
+            let app = try MadeUpApp(asking: server.address("updates.xml"), key: "not a key", isAutomatic: true)
+            defer { app.remove() }
+            let updates = try Self.updates(of: app, isTold: true)
+            updates.handle(.launched)
+            #expect(updates.model.session == .none)
+            #expect(updates.model.fault == .noAnswer)
+            updates.handle(.pressedCheckNow)
+            #expect(updates.model.session == .none)
+            #expect(updates.model.fault == .noAnswer)
+            #expect(updates.model.answer == nil)
+            #expect(await updates.stopUpdates(within: .seconds(240)))
+        }
+
         /// An uninstall that comes while a new version is fetched. Nothing of it is left, and the person's setting is.
         @Test func `an uninstall ends a download, and updates go on if Sight stays`() async throws {
             try await withMadeUpApp(.halfOfNewer, isAutomatic: true) { app, server in

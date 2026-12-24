@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import OSLog
+import SightCore
 import SightExplain
 import SightPresentation
 @testable import SightUpdates
@@ -76,16 +78,32 @@ extension LoopbackTests {
 
         // MARK: - An updater that can't start
 
+        /// The last thing this process wrote about updates since then, as the unified log shows it. What is private
+        /// there would read `<private>`.
+        private static func logged(since start: Date) throws -> String? {
+            let store = try OSLogStore(scope: .currentProcessIdentifier)
+            let category = LogCategory.updates.rawValue
+            let ours = NSPredicate(format: "subsystem == %@ AND category == %@", SightLog.subsystem, category)
+            return try store.getEntries(at: store.position(date: start), matching: ours).map(\.composedMessage).last
+        }
+
         /// The library refuses to start with a key that is none. `Scripts/check-update-key.swift` stops a release that
         /// has none, and should it happen all the same nobody waits for an answer.
-        @Test func `an updater that can't start says that it couldn't check when it is asked`() async throws {
+        @Test func `an updater that can't start says that it couldn't check, also when it is asked`() async throws {
             let server = try await LoopbackServer { _ in .never }
             defer { server.stop() }
             let app = try MadeUpApp(asking: server.address("updates.xml"), key: "not a key", isAutomatic: true)
             defer { app.remove() }
+            let start = Date.now
             app.updater.start()
+            #expect(app.takeReports() == [.began, .failed(.noAnswer), .ended])
+            #expect(try Self.logged(since: start)
+                == "The updater could not start. No check for updates is made until the next start.")
             app.updater.check()
             #expect(app.takeReports() == [.failed(.noAnswer), .ended])
+            // It is not tried again before Sight is opened the next time.
+            app.updater.start()
+            #expect(app.takeReports().isEmpty)
             try await Task.sleep(for: LoopbackTests.quiet)
             #expect(app.takeReports().isEmpty)
             #expect(server.requests.isEmpty)

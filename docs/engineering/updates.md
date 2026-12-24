@@ -177,6 +177,8 @@ It matters because **starting the library's updater for the first time checks at
 - in demo mode, in a test, in a copy built from source and on the disk image no updater is made at all;
 - with the library itself: no request reaches the server before the first run is left, and one does after (`LoopbackTests`).
 
+**A start can fail**, for example when the key built into the app is none. The library then does nothing at all. Sight writes one line to its log and says it as a check that failed, so the row reads "Couldn't check." and not "Not checked yet." It is not tried again before Sight is opened the next time: nothing about it changes while Sight runs. `Scripts/check-update-key.swift` is there so that no release comes to this.
+
 ### 4.2 What it takes from the preferences
 
 The library reads its settings from the app's preferences before the app's own file, and any program of the same person can write there. Sight has one setting of its own among them, `SUEnableAutomaticChecks`. The app hands its preferences to `SparkleUpdater`, and no package takes the person's own.

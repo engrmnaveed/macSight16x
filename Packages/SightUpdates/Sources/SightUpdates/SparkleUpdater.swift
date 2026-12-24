@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightCore
 import SightExplain
 import SightPresentation
 import Sparkle
@@ -56,7 +57,7 @@ public final class SparkleUpdater: UpdaterService {
 
     /// Stores whether the updater checks by itself. A started one follows.
     public func setAutomatic(_ isAutomatic: Bool) {
-        if let updater {
+        if isStarted, let updater {
             updater.automaticallyChecksForUpdates = isAutomatic
         } else {
             storage.keep(.number(isAutomatic ? 1 : 0), forKey: UpdatePreferences.isAutomatic)
@@ -89,10 +90,26 @@ public final class SparkleUpdater: UpdaterService {
         updater.httpHeaders = UpdateRequest.headers
         self.updater = updater
         self.conversation = conversation
-        isStarted = (try? updater.start()) != nil
+        do {
+            try updater.start()
+            isStarted = true
+        } catch {
+            couldNotStart()
+            return
+        }
         readiness = updater.observe(\.canCheckForUpdates) { [weak self] _, _ in
             // The library says that it can a moment before it does, so the question goes out in the next turn.
             Task { @MainActor in self?.askIfPossible() }
+        }
+    }
+
+    /// The library refuses to work, for example with a key that is none. It would say nothing, so this counts as a
+    /// check that failed. The updater stays, so that no second start is tried in this run: what is built into the app
+    /// does not change. The library's own words stay out of the log, since they can name files of this Mac.
+    private func couldNotStart() {
+        SightLog(.updates).error("The updater could not start. No check for updates is made until the next start.")
+        for word in [UpdateModel.Report.began, .failed(.noAnswer), .ended] {
+            report(word)
         }
     }
 
