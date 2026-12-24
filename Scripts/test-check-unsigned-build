@@ -7,11 +7,13 @@ Usage:
 
 Each app is made in a temporary folder from a copy of a system program, and signed ad hoc, which needs no identity and
 no keychain, or not signed at all. The test checks that an unsigned build passes, and that an app with an entitlement
-that Apple grants, with a profile, with no signature, or with such a thing in a bundle inside it, fails.
+that Apple grants, with a profile, with no signature, or with such a thing in a bundle inside it, fails. The apps carry
+the project's own icon, compiled once by Xcode's `actool`; one that names no icon, or does not carry the one it names,
+fails too.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
-Uses only the Python 3 standard library, and the system's `codesign` tool.
+Uses only the Python 3 standard library, the system's `codesign` tool, and Xcode's `actool`.
 """
 
 import os
@@ -24,10 +26,14 @@ import tempfile
 HERE = os.path.dirname(os.path.realpath(__file__))
 TOOL = os.path.join(HERE, "check-unsigned-build")
 PROGRAM = "/usr/bin/true"
+ICON_NAME = "AppIcon"
+ICON = os.path.join(os.path.dirname(HERE), "App", ICON_NAME + ".icon")
 GET_TASK_ALLOW = "com.apple.security.get-task-allow"
 SYSTEM_EXTENSION = "com.apple.developer.system-extension.install"
 
 failures = []
+# What every made-up app has unless its case says otherwise: the icon's name and the compiled catalog that holds it.
+own_icon = {"icon": ICON_NAME, "catalog": None}
 
 
 def expect(name, ok, detail=""):
@@ -36,12 +42,33 @@ def expect(name, ok, detail=""):
         failures.append(name)
 
 
-def make_bundle(path, identifier, entitlements=None, profile=False, sign=True, inside=()):
-    """A bundle with one program, made from a copy of a system program, signed ad hoc with the entitlements given."""
+def make_catalog(folder):
+    """The asset catalog that Xcode makes of the project's own icon, as a path."""
+    result = subprocess.run(["xcrun", "actool", ICON, "--compile", folder, "--platform", "macosx",
+                             "--minimum-deployment-target", "26.0", "--app-icon", ICON_NAME,
+                             "--output-partial-info-plist", os.path.join(folder, "partial.plist")],
+                            capture_output=True)
+    catalog = os.path.join(folder, "Assets.car")
+    if result.returncode != 0 or not os.path.isfile(catalog):
+        raise RuntimeError("actool could not compile the icon: "
+                           + (result.stdout + result.stderr).decode(errors="replace"))
+    return catalog
+
+
+def make_bundle(path, identifier, entitlements=None, profile=False, sign=True, inside=(), icon=None, catalog=None):
+    """A bundle with one program, made from a copy of a system program, signed ad hoc with the entitlements given.
+
+    `icon` is the name its Info.plist gives its icon, and `catalog` the asset catalog it carries; None for neither.
+    """
     os.makedirs(os.path.join(path, "Contents", "MacOS"))
+    info = {"CFBundleExecutable": "program", "CFBundleIdentifier": identifier, "CFBundlePackageType": "APPL"}
+    if icon is not None:
+        info["CFBundleIconName"] = icon
     with open(os.path.join(path, "Contents", "Info.plist"), "wb") as handle:
-        plistlib.dump({"CFBundleExecutable": "program", "CFBundleIdentifier": identifier,
-                       "CFBundlePackageType": "APPL"}, handle)
+        plistlib.dump(info, handle)
+    if catalog is not None:
+        os.makedirs(os.path.join(path, "Contents", "Resources"))
+        shutil.copyfile(catalog, os.path.join(path, "Contents", "Resources", "Assets.car"))
     executable = os.path.join(path, "Contents", "MacOS", "program")
     shutil.copyfile(PROGRAM, executable)
     os.chmod(executable, 0o755)
@@ -74,7 +101,7 @@ def case(name, wanted_status, includes=(), **options):
         nested = options.pop("nested", None)
         if nested is not None:
             options["inside"] = [lambda path: make_bundle(path, "com.example.nested", **nested)]
-        make_bundle(app, "com.example.made-up", **options)
+        make_bundle(app, "com.example.made-up", **{**own_icon, **options})
         status, output = run(app)
     problems = []
     if status != wanted_status:
@@ -87,6 +114,21 @@ def main():
     if not os.path.isfile(PROGRAM) or shutil.which("codesign") is None:
         print("skip: there is no codesign or no {} here".format(PROGRAM))
         return 0
+    with tempfile.TemporaryDirectory() as folder:
+        own_icon["catalog"] = make_catalog(folder)
+        damaged = os.path.join(folder, "damaged.car")
+        with open(damaged, "wb") as handle:
+            handle.write(b"made up, and not a catalog")
+        cases(damaged)
+    print()
+    if failures:
+        print("{} case(s) failed.".format(len(failures)))
+        return 1
+    print("All cases passed.")
+    return 0
+
+
+def cases(damaged):
     case("an ad hoc app with no entitlements passes", 0, ["The build is unsigned"])
     case("an ad hoc app with only get-task-allow passes", 0, ["The build is unsigned"], entitlements=[GET_TASK_ALLOW])
     case("an app with an entitlement that Apple grants fails", 1,
@@ -101,16 +143,17 @@ def main():
          nested={"entitlements": [SYSTEM_EXTENSION]})
     case("a bundle inside the app with a profile fails", 1,
          ["Contents/Library/Nested.app: no provisioning profile embedded: no"], nested={"profile": True})
-    case("a clean bundle inside the app passes", 0, ["2 bundle(s)"], nested={})
+    case("a clean bundle inside the app passes, with no icon of its own", 0, ["2 bundle(s)"], nested={})
+
+    lacks_icon = ["the app: names an icon and carries it: no", "1 answer(s) are no"]
+    case("an app that names no icon fails, though it carries one", 1, lacks_icon, icon=None)
+    case("an app that names an icon and has no asset catalog fails", 1, lacks_icon, catalog=None)
+    case("an app that names an icon its catalog does not hold fails", 1, lacks_icon, icon="AnotherIcon")
+    case("an app whose icon's name is a layer's in the catalog fails", 1, lacks_icon, icon=ICON_NAME + "_Assets/lit")
+    case("an app whose asset catalog cannot be read fails", 1, lacks_icon, catalog=damaged)
 
     code, output = run(os.path.join(tempfile.gettempdir(), "there-is-no-app-here.app"))
     expect("a missing app exits 2", code == 2, output[:200])
-    print()
-    if failures:
-        print("{} case(s) failed.".format(len(failures)))
-        return 1
-    print("All cases passed.")
-    return 0
 
 
 if __name__ == "__main__":

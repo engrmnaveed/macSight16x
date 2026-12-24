@@ -52,8 +52,8 @@
 #  13. generate         xcodegen generate
 #  14. build            the Sight app, Debug, with no warnings, with the commit recorded in it (Scripts/build-settings)
 #  15. unsigned build   Scripts/check-unsigned-build on the built app: signed ad hoc, no team, no entitlement of ours,
-#                       no profile, as a fresh clone builds it; and the tests of that check and of the --signed option
-#                       of Scripts/build-app
+#                       no profile, as a fresh clone builds it, and that it names an icon and carries it; and the tests
+#                       of that check and of the --signed option of Scripts/build-app
 #  16. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
 #                       in the probe tool (Scripts/probe) and in spike S3's tools (Scripts/spikes/s3-capture; neither
 #                       tool is run and nothing is captured), a few packages side by side (Scripts/check-packages, and
@@ -319,7 +319,7 @@ if [ -n "$built_products" ]; then
     if [ "${#built_apps[@]}" -ne 1 ]; then
         fail "unsigned build: expected one app in $built_products, found ${#built_apps[@]}"
     else
-        Scripts/check-unsigned-build "${built_apps[0]}" || fail "unsigned build: the built app is signed with more than a fresh clone's build (see above)"
+        Scripts/check-unsigned-build "${built_apps[0]}" || fail "unsigned build: the built app is signed with more than a fresh clone's build, or lacks its icon (see above)"
     fi
 else
     echo "Skipped: there is no built app to look at."
