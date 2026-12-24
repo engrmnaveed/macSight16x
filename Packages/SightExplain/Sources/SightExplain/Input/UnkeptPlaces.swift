@@ -20,6 +20,7 @@ public enum UnkeptPlaces: Sendable, Hashable {
     /// These are the standings `mayBeABrowser` and `rootNotKnown` of the list of browsers.
     case notToldInTime
 
-    /// Nothing says why any more, as when the program was on the list of browsers then and is not now.
+    /// Nothing says why any more, as when the program was on the list of browsers then and is not now, or when Sight no
+    /// longer keeps where the program is. These are the standings `notABrowser` and `pathGoneByAge`.
     case noReasonNow
 }

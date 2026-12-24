@@ -55,9 +55,9 @@ public extension FlowStore {
 
     /// How many connections of agents' and bots' sessions were stored without where they went, or had it cleared again,
     /// since the store was made, because the session's row does not have the program that their answer named: the row's
-    /// first program is another copy, from before Sight was last off, or its place was let go of by its age. The
-    /// connections themselves and their counts are stored. Such a session need not be a browser's, so a screen that
-    /// says why a place is missing cannot tell it from the session alone.
+    /// first program is another copy, from before Sight was last off, or its place was let go of by its age, or this
+    /// version cannot read the row. The connections themselves and their counts are stored. Such a session need not be
+    /// a browser's, so a screen that says why a place is missing cannot tell it from the session alone.
     nonisolated var farEndsLeftOut: Int {
         memory.withLock(\.farEndsLeftOut)
     }
