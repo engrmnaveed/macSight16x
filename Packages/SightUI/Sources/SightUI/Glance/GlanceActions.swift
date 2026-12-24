@@ -7,6 +7,7 @@ public struct GlanceActions {
     let onBack: @MainActor () -> Void
     private let onToggle: (@MainActor (GlanceDisclosure) -> Void)?
     private let onOpenWindow: (@MainActor (WindowEntry) -> Void)?
+    let onOpenUpdate: (@MainActor () -> Void)?
 
     /// Makes the actions.
     ///
@@ -18,18 +19,21 @@ public struct GlanceActions {
     ///     in place, or closes if it is open (`GlanceActorList.open`). Without it none has such a button.
     ///   - onOpenWindow: "Open 16x Sight", "Open System" or a line for the rest was pressed, with where it leads.
     ///     Without it there is no footer, on the strip or in a dropdown, and those lines are no buttons.
+    ///   - onOpenUpdate: The button of the line for a newer version was pressed. Without it there is no such line.
     public init(
         tiles: Set<GlanceVitalsTile.Kind>,
         onSelectTile: @escaping @MainActor (GlanceVitalsTile.Kind) -> Void,
         onBack: @escaping @MainActor () -> Void,
         onToggle: (@MainActor (GlanceDisclosure) -> Void)? = nil,
-        onOpenWindow: (@MainActor (WindowEntry) -> Void)?
+        onOpenWindow: (@MainActor (WindowEntry) -> Void)?,
+        onOpenUpdate: (@MainActor () -> Void)? = nil
     ) {
         self.tiles = tiles
         self.onSelectTile = onSelectTile
         self.onBack = onBack
         self.onToggle = onToggle
         self.onOpenWindow = onOpenWindow
+        self.onOpenUpdate = onOpenUpdate
     }
 
     /// What the controls under the strip do.

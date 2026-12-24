@@ -16,14 +16,16 @@ extension EnvironmentValues {
 /// left out with its line, so no empty band is drawn. `GlanceChrome` draws the glass rim and the corners around it,
 /// and the window draws the shadow. Nothing here animates, so Reduce Motion has nothing to turn off.
 ///
-/// Past the height limit the middle region scrolls and everything else stays (A4). Where scroll bars are always shown
-/// the bar takes 17 of what scrolls: the middle region has the room for it, and a tile does not (`TileFitTests`).
+/// Past the height limit the middle region scrolls and everything else stays (A4), the line for a newer version of
+/// Sight too, which stands on the footer (views.md §19.6). Where scroll bars are always shown the bar takes 17 of what
+/// scrolls: the middle region has the room for it, and a tile does not (`TileFitTests`).
 public struct GlanceVitalsView<Accessory: View, NeedsYou: View, Middle: View>: View {
     private let model: GlanceVitalsModel
     private let waitsForStatus: Bool
     private let accessory: Accessory
     private let needsYou: NeedsYou?
     private let middle: Middle?
+    private let update: GlanceUpdateRow?
     private let tileActions: GlanceTileActions?
     private let onPauseAgents: (@MainActor () -> Void)?
     private let onOpenApp: (@MainActor () -> Void)?
@@ -41,6 +43,7 @@ public struct GlanceVitalsView<Accessory: View, NeedsYou: View, Middle: View>: V
     ///   - accessory: The control at the right of the header (the mode pill, M3).
     ///   - needsYou: What needs the person now, under the header (A4), or `nil` for nothing, which leaves no trace.
     ///   - middle: What sits between the strip and the footer, or `nil` for nothing.
+    ///   - update: The line for a newer version of Sight, over the footer, or `nil` for none.
     init(
         model: GlanceVitalsModel,
         waitsForStatus: Bool = false,
@@ -49,13 +52,15 @@ public struct GlanceVitalsView<Accessory: View, NeedsYou: View, Middle: View>: V
         onOpenApp: (@MainActor () -> Void)? = nil,
         accessory: Accessory,
         needsYou: NeedsYou?,
-        middle: Middle?
+        middle: Middle?,
+        update: GlanceUpdateRow? = nil
     ) {
         self.model = model
         self.waitsForStatus = waitsForStatus
         self.accessory = accessory
         self.needsYou = needsYou
         self.middle = middle
+        self.update = update
         self.tileActions = tileActions
         self.onPauseAgents = onPauseAgents
         self.onOpenApp = onOpenApp
@@ -95,6 +100,11 @@ public struct GlanceVitalsView<Accessory: View, NeedsYou: View, Middle: View>: V
                         .frameProbe("middle")
                 }
                 .frameProbe("middle.region")
+            }
+            if let update {
+                HairlineDivider()
+                update
+                    .frameProbe("update")
             }
             if GlanceFooter.hasControl(onPauseAgents: onPauseAgents, onOpenApp: onOpenApp) {
                 HairlineDivider()

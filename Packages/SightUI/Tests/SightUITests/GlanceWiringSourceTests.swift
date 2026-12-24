@@ -49,11 +49,28 @@ struct GlanceWiringSourceTests {
                     onOpenApp: actions.openApp,
                     accessory: EmptyView(),
                     needsYou: needsYou,
-                    middle: actors.flatMap { GlanceActorsRegion($0, actions: actions.actors) }?.equatable()
+                    middle: actors.flatMap { GlanceActorsRegion($0, actions: actions.actors) }?.equatable(),
+                    update: updateRow
                 )
                 .environment(\.glanceHeightLimit, heightLimit - 2 * GlanceWindow.rim)
             case let .dropdown(dropdown):
             """#,
+        ]),
+        Wiring(what: "the line for a newer version is there only with what its button does", file: glance, blocks: [
+            """
+            guard let update, let open = actions.onOpenUpdate else { return nil }
+            return GlanceUpdateRow(update: update, open: open)
+            """,
+        ]),
+        Wiring(what: "that line's button does it", file: "Glance/GlanceUpdate.swift", blocks: [
+            """
+            if let button = update.button {
+                Button(button, action: open)
+                    .buttonStyle(.sightQuiet)
+                    .accessibilityHint(update.text)
+                    .frameProbe("update.button")
+            }
+            """,
         ]),
         Wiring(what: "a dropdown is given its way back and its footer's", file: glance, blocks: [
             #"""
