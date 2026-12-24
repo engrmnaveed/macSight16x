@@ -10,7 +10,7 @@ import Testing
 
 /// Sight starts with a wrong clock, writes what the pipeline sees at once, and the clock is put right within the first
 /// quarter of an hour: what is stored then is what it would be, had the clock been right all along (store.md §7).
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct StoreTimeCorrectionTests {
     /// How far the wall clock is ahead from a second on, in seconds. From second 0 there is one.
     typealias Errors = [(from: Double, ahead: Double)]

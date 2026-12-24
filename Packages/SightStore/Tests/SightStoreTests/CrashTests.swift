@@ -30,7 +30,7 @@ struct CrashTests {
         throw CancellationError()
     }
 
-    @Test(.timeLimit(.minutes(10)))
+    @Test(.timeLimit(.minutes(25)))
     func `a writer killed at random moments keeps everything it committed and nothing half-written`(
     ) async throws {
         let seed = ProcessInfo.processInfo.environment["SIGHT_CRASH_SEED"].flatMap(UInt64.init) ?? UInt64

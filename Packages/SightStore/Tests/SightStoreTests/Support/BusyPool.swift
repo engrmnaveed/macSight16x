@@ -11,8 +11,9 @@ import Testing
 /// They have the priority of what a person waits for. Tasks of a lower one keep nothing of that priority waiting.
 final class BusyPool: Sendable {
     /// When the pool is left free, though the work is not over. It is a ceiling for a fault, not a time that the work
-    /// is held to.
-    private static let ceiling = Duration.seconds(120)
+    /// is held to. The work has a higher priority than the other tests, so it does not wait behind them as they do
+    /// behind each other, and needs less than they are given (`Waits`).
+    private static let ceiling = Duration.seconds(600)
 
     /// How many threads such tasks hold at this moment, whichever test they are of. One that gives way holds none.
     private static let atWork = Atomic<Int>(0)

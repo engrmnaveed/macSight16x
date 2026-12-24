@@ -11,8 +11,8 @@ import Testing
 /// though its program was first taken for another (store.md §15.9).
 /// The limit is a ceiling for a test that hangs, not a time the tests are held to: on a three-core machine a test
 /// here can wait longer than a minute for a thread while the package's long tests run. The stage's waits give up a
-/// little before it, and say why.
-@Suite(.timeLimit(.minutes(10)))
+/// little before it, and say why (`Waits`).
+@Suite(.timeLimit(.minutes(25)))
 struct FlowPipelineOverStoreTests {
     /// Where the connection is when the signature shows whose it is.
     enum Place: CaseIterable {

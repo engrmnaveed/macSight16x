@@ -8,7 +8,7 @@ import Testing
 
 /// Moving what the flow tables hold to a corrected store time (store.md §7). It is part of the write that saves the
 /// clock, so whatever the rows are, it must never be refused: the store's clock would stand still.
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(25)))
 struct StoreTimeMoveTests {
     /// The error that ends a transaction whose work is only looked at.
     private struct Undone: Error {}

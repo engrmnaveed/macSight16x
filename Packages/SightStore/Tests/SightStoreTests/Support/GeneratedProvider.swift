@@ -17,6 +17,8 @@ struct GeneratedProvider: VitalsProvider {
     /// clock has been set since.
     let startedMonotonic: TimeInterval
     let value: @Sendable (Int, TimeInterval) -> Observed<Double>
+    /// Where a test holds it, before a metric is read.
+    var held: HeldReading?
 
     init(
         clock: ManualStoreClock,
@@ -79,6 +81,7 @@ struct GeneratedProvider: VitalsProvider {
 
     func points(of metric: MetricID, since date: Date) async -> [MetricPoint] {
         guard let index = metrics.firstIndex(of: metric) else { return [] }
+        await held?.pass()
         return times(since: date).map { MetricPoint(time: Date(timeIntervalSince1970: $0), value: value(index, $0)) }
     }
 

@@ -8,7 +8,7 @@ import Testing
 
 /// When the database's files are rebuilt, and what is said when they could not be (store.md §15.8).
 /// The limit is a ceiling for a test that hangs, not a time the tests are held to.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.timeLimit(.minutes(25)))
 struct FlowStoreCompactionTests {
     private static let browser = Made.appKey("/Applications/Browser.app")
     private static let interval = FlowStore.compactionInterval
