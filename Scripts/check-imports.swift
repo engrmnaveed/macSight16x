@@ -28,13 +28,18 @@
 //   Scripts/fixtures/window-test-imports-violations.swift).
 //   `import SwiftUI` gives AppKit's types too, which this check cannot see: in SightUI's tests `ImageSourceTests`
 //   refuses their names in a file that does not say `import AppKit`.
-// The network filter's folder gets its own rule once it exists, and it may import no third-party module.
 // The app may import every Sight module but SightFlows, the flow pipeline's, and that one not yet: nothing live may
 // store where a connection went before docs/decisions.md #164 (c) is met (`ImportRules.notYetInTheApp`). The rule is
 // proved on a fixture of its own (`AppImportCheck`, Scripts/fixtures/app-imports-violations.swift). It keeps a pipeline
 // from being started by an oversight. Values of SightFlows still reach the app through SightStore, and there the
 // compiler goes on: project.yml has the app built so that a file may use a member only of a module it imports itself,
 // so without the import nothing can make a batch of connections for the store, nor read one it gives.
+// Outside Packages/ it checks that:
+// - App/ imports no third-party module, and every file of code that runs as root (Extensions/ and Helper/, once they
+//   hold any) imports only Sight modules that link no third-party code, and system modules. That is proved on a fixture
+//   (`RootCodeCheck`, Scripts/fixtures/root-imports-violations.swift);
+// - project.yml names no package but the folders under Packages/, and no target but the app links one that holds
+//   third-party code. That is proved on made-up projects (`ProjectCheck`, in this script; it asks `xcodegen`).
 // Demo mode reads nothing of the Mac, its settings or its clock (architecture §15.1): SightDemo's own code, with its
 // comments taken out, imports no system module but Foundation and Synchronization, and not SightSampling; names no type
 // that SightVitals declares as a source or a sampler; and uses nothing `import Foundation` brings in that reads the Mac
@@ -270,20 +275,35 @@ enum ImportRules {
         modulesWithOutsideCode.reduce(into: []) { $0.formUnion(outsideModules(of: $1)) }
     }
 
-    /// Folders outside Packages/ with their own rule, checked once they exist. None may import a third-party module:
-    /// GRDB stays inside SightStore and Sparkle inside SightUpdates. Root code is our code only (hard rule 9), so the
-    /// helper may import neither of those two.
-    static let folderRules: [(path: String, allowed: ImportCheck.Allowed)] = [
-        ("Extensions/NetworkFilter", .init(sight: filterImports, interface: [], outside: [])),
-        ("App", .init(
+    /// What the code in a folder outside Packages/ may import. No such folder may import a third-party module: GRDB
+    /// stays inside SightStore and Sparkle inside SightUpdates.
+    struct FolderRule {
+        let path: String
+        let sight: Set<String>
+        let interface: Set<String>
+        /// Whether its code runs as root, which is our code only (hard rule 9): `RootCodeCheck` reads it more closely.
+        let runsAsRoot: Bool
+        /// Of the Sight modules that are not allowed, those that will be, each with what has to come first.
+        var notYet: [String: String] = [:]
+
+        var allowed: ImportCheck.Allowed {
+            .init(sight: sight, interface: interface, outside: [], notYet: notYet)
+        }
+    }
+
+    /// The folders with a rule, checked once they exist. A file is under the rule with the longest path that holds it:
+    /// the rule for Extensions is for every extension that has none of its own, Endpoint Security's among them.
+    static let folderRules = [
+        FolderRule(
+            path: "App",
             sight: Set(sightImports.keys).subtracting(notYetInTheApp.keys),
             interface: appFrameworks,
-            outside: [],
+            runsAsRoot: false,
             notYet: notYetInTheApp
-        )),
-        ("Helper", .init(
-            sight: Set(sightImports.keys).subtracting(modulesWithOutsideCode), interface: appFrameworks, outside: []
-        )),
+        ),
+        FolderRule(path: "Extensions", sight: ownCode, interface: [], runsAsRoot: true),
+        FolderRule(path: "Extensions/NetworkFilter", sight: filterImports, interface: [], runsAsRoot: true),
+        FolderRule(path: "Helper", sight: ownCode, interface: appFrameworks, runsAsRoot: true),
     ]
 
     /// The Sight modules the app may not import yet, each with what has to come first. Without SightFlows it cannot
@@ -295,6 +315,13 @@ enum ImportRules {
 
     /// The Sight modules the network filter may link (architecture §3).
     static let filterImports: Set<String> = ["SightCore", "SightIPC", "SightActorsCore", "SightNet", "SightPolicy"]
+    /// The Sight modules that link no third-party code.
+    static let ownCode = Set(sightImports.keys).subtracting(modulesWithOutsideCode)
+
+    /// The rule a file or folder is under, by its path from the repository's root.
+    static func folderRule(for path: String) -> FolderRule? {
+        folderRules.filter { path == $0.path || path.hasPrefix($0.path + "/") }.max { $0.path.count < $1.path.count }
+    }
 }
 
 /// What the check needs from a package manifest.
@@ -355,11 +382,13 @@ struct Violation: Comparable {
 }
 
 enum ImportCheck {
-    /// Matches an import declaration and captures the top-level module name. Handles attributes
-    /// (`@testable`, `@preconcurrency`), access levels (`public import`) and kinds (`import struct`).
+    /// Matches an import declaration, at the start of a line or after a semicolon, and captures the top-level module
+    /// name. Handles attributes (`@testable`, `@preconcurrency`), access levels (`public import`), kinds
+    /// (`import struct`), a name in backticks and one on the next line.
     static let importPattern: NSRegularExpression? = try? NSRegularExpression(
-        pattern: #"^[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+)*(?:(?:public|package|internal|fileprivate|private)[ \t]+)?"#
-            + #"import[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)"#,
+        pattern: #"(?:^|;)[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+)*"#
+            + #"(?:(?:public|package|internal|fileprivate|private)[ \t]+)?"#
+            + #"import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?`?([A-Za-z_][A-Za-z0-9_]*)"#,
         options: [.anchorsMatchLines]
     )
 
@@ -407,10 +436,8 @@ enum ImportCheck {
             ))
         }
 
-        for rule in ImportRules.folderRules {
-            let folder = root.appending(path: rule.path)
-            guard FileManager.default.fileExists(atPath: folder.path) else { continue }
-            for file in swiftFiles(in: folder) {
+        for rule in ImportRules.folderRules where !rule.runsAsRoot {
+            for file in swiftFiles(in: root.appending(path: rule.path)) {
                 violations += checkImports(in: file, root: root, owner: rule.path, allowed: rule.allowed)
             }
         }
@@ -666,8 +693,7 @@ enum InterfaceImportCheck {
             problems += check(text, readAs: path, allowed: allowed, refused: marked.subtracting(passing))
         }
         for rule in ImportRules.folderRules {
-            let isFilter = rule.path == "Extensions/NetworkFilter"
-            let passing = isFilter ? [] : FileImportCheck.lines(of: text, marked: passesInTheApp)
+            let passing = rule.interface.isEmpty ? [] : FileImportCheck.lines(of: text, marked: passesInTheApp)
             let path = "\(rule.path)/Fixture.swift"
             problems += check(text, readAs: path, allowed: rule.allowed, refused: marked.subtracting(passing))
         }
@@ -1017,6 +1043,304 @@ enum OutsideImportCheck {
                 location: "\(fixture):\(line)", message: "read as \(path), the import rule \(what) this line"
             )
         }
+    }
+}
+
+/// Code that runs as root, or will: the system extensions and the helper (`ImportRules.folderRules`). It is our code
+/// only (CLAUDE.md hard rules 3 and 9), so its files import the Sight modules their folder's rule allows, the interface
+/// frameworks it allows and the system modules `DependencyCheck` lists, and no other module, known here or not. The
+/// imports are read in the code with its comments and strings taken out, and an `import` the check cannot read is
+/// refused. So is a file in another language, or built code: what those bring in is not read here.
+/// First the rule runs on a fixture that is never built, read as a file of each such folder, and fails unless it
+/// refuses exactly the lines marked there; and on names of files that it must refuse or let through.
+/// The spikes' root code is not read here: Scripts/check-watch-only and Scripts/check-notify-only pin each file of it.
+enum RootCodeCheck {
+    static let fixture = "Scripts/fixtures/root-imports-violations.swift"
+    /// Endings of files that hold code, or bring it in, in a form this script does not read.
+    static let unreadEndings: Set<String> = [
+        "a", "c", "cc", "cpp", "cxx", "dylib", "framework", "h", "hpp", "m", "mm", "modulemap", "o", "s", "swiftmodule",
+        "tbd", "xcframework",
+    ]
+    static var rules: [ImportRules.FolderRule] {
+        ImportRules.folderRules.filter(\.runsAsRoot)
+    }
+
+    static func run(root: URL) -> [Violation] {
+        var violations = selfTest(root: root)
+        // A folder inside another one's is read once, under its own rule.
+        for folder in Set(rules.compactMap { $0.path.split(separator: "/").first.map(String.init) }).sorted() {
+            let folderURL = root.appending(path: folder)
+            let files = FileManager.default.enumerator(at: folderURL, includingPropertiesForKeys: nil)
+            for file in files?.compactMap({ $0 as? URL }) ?? [] {
+                let path = ImportCheck.relativePath(of: file, root: root)
+                guard let rule = ImportRules.folderRule(for: path) else { continue }
+                if isUnread(path) {
+                    violations.append(unread(path))
+                } else if file.pathExtension == "swift" {
+                    let text = try? String(contentsOf: file, encoding: .utf8)
+                    violations += text.map { refused(in: $0, readAs: path, rule: rule) }
+                        ?? [Violation(location: path, message: "could not read the file")]
+                }
+            }
+        }
+        return violations
+    }
+
+    static func isUnread(_ path: String) -> Bool {
+        unreadEndings.contains(URL(filePath: path).pathExtension.lowercased())
+    }
+
+    static func unread(_ path: String) -> Violation {
+        Violation(
+            location: path,
+            message: "code that runs as root is ours, and what this file brings in is not read here. If it is meant, "
+                + "give it a rule of its own"
+        )
+    }
+
+    /// The imports a file of a root folder may not make, and those this script cannot read.
+    static func refused(in text: String, readAs path: String, rule: ImportRules.FolderRule) -> [Violation] {
+        let code = SourceCleaner.clean(text, keepingStrings: false)
+        let system = DependencyCheck.systemModules.subtracting(ImportRules.uiFrameworks)
+        let allowed = rule.sight.union(rule.interface).union(system)
+        guard let pattern = ImportCheck.importPattern,
+              let word = try? NSRegularExpression(pattern: #"\bimport\b"#)
+        else {
+            return [Violation(location: path, message: "could not read the imports")]
+        }
+        let everything = NSRange(code.startIndex..., in: code)
+        let readable = pattern.matches(in: code, range: everything).map(\.range)
+        let unreadable = word.matches(in: code, range: everything).map(\.range).filter { found in
+            !readable.contains { NSIntersectionRange($0, found).length > 0 }
+        }
+        return SamplingCheck.refusedImports(in: code, allowed: allowed).map { line in
+            Violation(
+                location: "\(path):\(line.number)",
+                message: "\(rule.path) may not import \(line.module): its code runs as root, and is our code only"
+            )
+        } + unreadable.compactMap { found in
+            Range(found, in: code).map { range in
+                Violation(
+                    location: "\(path):\(DemoCheck.line(of: range.lowerBound, in: code))",
+                    message: "an import this check cannot read, in code that runs as root"
+                )
+            }
+        }
+    }
+
+    static func selfTest(root: URL) -> [Violation] {
+        guard let text = try? String(contentsOf: root.appending(path: fixture), encoding: .utf8) else {
+            return [Violation(location: fixture, message: "could not read the fixture")]
+        }
+        let marked = FileImportCheck.lines(of: text, marked: SamplingCheck.mark)
+        var problems: [Violation] = []
+        for outside in ImportRules.outsideModules.union(ImportRules.modulesWithOutsideCode).sorted()
+            where !text.contains("\nimport \(outside) \(SamplingCheck.mark)")
+        {
+            problems.append(Violation(location: fixture, message: "the fixture has no line for \(outside)"))
+        }
+        for rule in rules {
+            let path = "\(rule.path)/Fixture.swift"
+            let found = Set(refused(in: text, readAs: path, rule: rule).compactMap {
+                $0.location.split(separator: ":").last.flatMap { Int($0) }
+            })
+            problems += marked.symmetricDifference(found).sorted().map { line in
+                let what = found.contains(line) ? "refused" : "missed"
+                return Violation(location: "\(fixture):\(line)", message: "read as \(path), the root rule \(what) it")
+            }
+        }
+        let folders = [
+            "Extensions/EndpointSecurity/Made.swift": "Extensions", "Extensions/Made.swift": "Extensions",
+            "Extensions/NetworkFilter/Made.swift": "Extensions/NetworkFilter", "Helper/Deep/Made.swift": "Helper",
+            "Extensions/NetworkFilterMore/Made.swift": "Extensions",
+        ]
+        for (path, folder) in folders where ImportRules.folderRule(for: path)?.path != folder {
+            problems.append(Violation(location: path, message: "is not read under the rule for \(folder)"))
+        }
+        for name in ["Made.m", "Made.C", "Made.h", "Made.xcframework", "module.modulemap"] where !isUnread(name) {
+            problems.append(Violation(location: name, message: "the root rule lets this file through"))
+        }
+        for name in ["Made.swift", "README.md", "Info.plist", "Made.entitlements"] where isUnread(name) {
+            problems.append(Violation(location: name, message: "the root rule refuses this file"))
+        }
+        if problems.isEmpty, !marked.isEmpty {
+            print("Refused all \(marked.count) deliberate lines in \(fixture), read as each folder of root code.")
+        }
+        return problems
+    }
+}
+
+/// The app's project file, as XcodeGen reads it with its templates and included files worked in. Third-party code comes
+/// into the project through two packages under Packages/ (`ImportRules.modulesWithOutsideCode`), which the app alone
+/// links. So
+/// - every package it names is a folder under Packages/, where the rules above read its manifest;
+/// - every target links such packages, targets of this project and frameworks of the system, and nothing else;
+/// - only the app links one of those two;
+/// - every target compiles the files of folders that have an import rule: the app those of App, any other target those
+///   of a folder of root code.
+/// First the rule runs on made-up projects, each with one deliberate mistake, and fails unless it refuses each of them
+/// and lets the right one through. What it does not see: a library named in a build setting, and what a build script
+/// does. A target of tests is refused until it gets a rule here.
+enum ProjectCheck {
+    static let file = "project.yml"
+    static let app = "Sight"
+
+    static func run(root: URL) -> [Violation] {
+        guard let project = dumpProject(root.appending(path: file)) else {
+            return [Violation(location: file, message: "could not read the project file with xcodegen")]
+        }
+        return selfTest() + check(project).map { Violation(location: file, message: $0) }
+    }
+
+    static func dumpProject(_ file: URL) -> [String: Any]? {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/env")
+        process.arguments = ["xcodegen", "dump", "--type", "parsed-json", "--no-env", "--spec", file.path]
+        let output = Pipe()
+        process.standardOutput = output
+        guard (try? process.run()) != nil else { return nil }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
+    static func check(_ project: [String: Any]) -> [String] {
+        let packages = project["packages"] as? [String: [String: Any]] ?? [:]
+        let targets = project["targets"] as? [String: [String: Any]] ?? [:]
+        var messages: [String] = []
+        if packages.isEmpty || targets[app]?["type"] as? String != "application" {
+            messages.append("it has no packages, or no application named \(app), as this check reads it")
+        }
+        if let others = project["projectReferences"] as? [String: Any], !others.isEmpty {
+            messages.append("names another project: \(others.keys.sorted().joined(separator: ", "))")
+        }
+        for (name, package) in packages.sorted(by: { $0.key < $1.key })
+            where package["path"] as? String != "Packages/\(name)" || package["github"] != nil || package["url"] != nil
+        {
+            messages.append("the package \(name) is not the folder Packages/\(name): a package from elsewhere needs a "
+                + "rule in this script, and a package under Packages/ that holds it")
+        }
+        for (name, target) in targets.sorted(by: { $0.key < $1.key }) {
+            messages += check(target, named: name, packages: Set(packages.keys), targets: Set(targets.keys))
+        }
+        return messages
+    }
+
+    static func check(
+        _ target: [String: Any], named name: String, packages: Set<String>, targets: Set<String>
+    ) -> [String] {
+        guard let dependencies = target["dependencies"] as? [[String: Any]],
+              let sources = target["sources"] as? [[String: Any]]
+        else {
+            return ["the target \(name) has no list of dependencies or sources, as this check reads it"]
+        }
+        var messages: [String] = []
+        for dependency in dependencies {
+            if let package = dependency["package"] as? String, packages.contains(package) {
+                if name != app, ImportRules.modulesWithOutsideCode.contains(package) {
+                    messages.append("the target \(name) links \(package), and through it third-party code: only the "
+                        + "app may")
+                }
+                continue
+            }
+            let other = dependency["target"] as? String
+            let system = dependency["root"] is String ? nil : dependency["sdk"] as? String
+            if !targets.contains(other ?? ""), system?.contains("/") ?? true {
+                let what = dependency.filter { $0.value is String }.map { "\($0.key) \($0.value)" }.sorted()
+                messages.append("the target \(name) links something that is no package under Packages/, no target here "
+                    + "and no framework of the system: \(what.joined(separator: ", "))")
+            }
+        }
+        for source in sources where !["resources", "none"].contains(source["buildPhase"] as? String) {
+            let path = source["path"] as? String ?? ""
+            let rule = path.split(separator: "/").contains("..") ? nil : ImportRules.folderRule(for: path)
+            if rule == nil || (rule?.path == "App") != (name == app) {
+                messages.append("the target \(name) compiles \(path), which has no import rule for it: the app "
+                    + "compiles App, and any other target a folder of root code")
+            }
+        }
+        return messages
+    }
+
+    /// A made-up project in the shape XcodeGen gives, with nothing wrong: the app, and a helper.
+    static func madeUp() -> [String: Any] {
+        let phase: [String: Any] = ["path": "Resources/made-up.json", "buildPhase": "resources"]
+        let linked: [[String: Any]] = ["SightCore", "SightStore", "SightUpdates"].map {
+            ["package": $0, "embed": NSNull()]
+        }
+        return [
+            "projectReferences": [String: Any](),
+            "packages": Dictionary(uniqueKeysWithValues: ["SightCore", "SightStore", "SightUpdates"].map { name in
+                (name, ["path": "Packages/\(name)", "excludeFromProject": false] as [String: Any])
+            }),
+            "targets": [
+                app: [
+                    "type": "application", "sources": [["path": "App"], phase],
+                    "dependencies": linked + [["target": "MadeHelper"]],
+                ],
+                "MadeHelper": [
+                    "type": "tool", "sources": [["path": "Helper"]],
+                    "dependencies": [["package": "SightCore"], ["sdk": "Security.framework", "root": NSNull()]],
+                ],
+            ],
+        ]
+    }
+
+    /// The deliberate mistakes: what each is, and how it changes the made-up project.
+    static func mistakes() -> [(what: String, project: [String: Any])] {
+        func package(_ name: String, _ value: [String: Any]) -> [String: Any] {
+            var project = madeUp()
+            var packages = project["packages"] as? [String: Any] ?? [:]
+            packages[name] = value
+            project["packages"] = packages
+            return project
+        }
+        func target(_ name: String, _ key: String, _ value: [String: Any]) -> [String: Any] {
+            var project = madeUp()
+            var targets = project["targets"] as? [String: [String: Any]] ?? [:]
+            let values = targets[name]?[key] as? [[String: Any]] ?? []
+            targets[name]?[key] = values + [value]
+            project["targets"] = targets
+            return project
+        }
+        var elsewhere = madeUp()
+        elsewhere["projectReferences"] = ["Other": ["path": "Vendor/Other.xcodeproj"]]
+        return [
+            ("another project", elsewhere),
+            ("a package from an address", package("Other", ["github": "made-up/other.git", "majorVersion": "7.0.0"])),
+            ("a package of ours from an address", package("SightCore", ["url": "https://example.com/SightCore.git"])),
+            ("a package from another folder", package("Other", ["path": "Vendor/Other"])),
+            ("a package under another's name", package("SightCore", ["path": "Packages/SightStore"])),
+        ] + ImportRules.modulesWithOutsideCode.sorted().map { module in
+            ("a helper that links \(module)", target("MadeHelper", "dependencies", ["package": module]))
+        } + [
+            ("a helper that links a package not named", target("MadeHelper", "dependencies", ["package": "Other"])),
+            ("a target of another project", target("MadeHelper", "dependencies", ["target": "Other/Made"])),
+            ("a framework from the disk", target(app, "dependencies", ["framework": "Vendor/Other.framework"])),
+            ("a Carthage framework", target(app, "dependencies", ["carthage": "Other", "linkType": "dynamic"])),
+            ("a system framework by a path", target(app, "dependencies", ["sdk": "../Other.framework"])),
+            ("a helper compiled from a folder with no rule", target("MadeHelper", "sources", ["path": "Vendor/Root"])),
+            ("a helper compiled from the app's folder", target("MadeHelper", "sources", ["path": "App/Made.swift"])),
+            ("a helper compiled from outside", target("MadeHelper", "sources", ["path": "Helper/../Vendor"])),
+            ("an app compiled from another folder", target(app, "sources", ["path": "Vendor/Other"])),
+        ]
+    }
+
+    static func selfTest() -> [Violation] {
+        let location = "Scripts/check-imports.swift"
+        let mistakes = mistakes()
+        var problems = check(madeUp()).map { "the project rule refused a made-up project with nothing wrong: \($0)" }
+        for mistake in mistakes {
+            let found = check(mistake.project).count
+            if found != 1 {
+                problems.append("the project rule refused \(mistake.what) \(found) time(s), not once")
+            }
+        }
+        if problems.isEmpty {
+            print("Refused all \(mistakes.count) deliberate projects.")
+        }
+        return problems.map { Violation(location: location, message: $0) }
     }
 }
 
@@ -2676,6 +3000,7 @@ let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPath
 let violations = (
     ImportCheck.run(root: root) + InterfaceImportCheck.run(root: root) + FileImportCheck.run(root: root)
         + BinaryArchiveCheck.selfTest() + OutsideImportCheck.run(root: root)
+        + RootCodeCheck.run(root: root) + ProjectCheck.run(root: root)
         + AppImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
         + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root) + RegistryCheck.run(root: root)
         + AnswerCheck.run(root: root)
