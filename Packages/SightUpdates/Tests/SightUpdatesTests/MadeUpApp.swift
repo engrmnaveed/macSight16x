@@ -122,6 +122,14 @@ final class MadeUpApp {
         return reports
     }
 
+    /// Waits until the library is at work, looking each time the main actor is free, since that can be over soon.
+    func getsBusy() async throws {
+        while !updater.isBusy {
+            try Task.checkCancellation()
+            await Task.yield()
+        }
+    }
+
     /// Waits until the library is done with a check or an update.
     @discardableResult
     func end() async throws -> [UpdateModel.Report] {

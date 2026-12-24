@@ -47,12 +47,8 @@ struct AppUpdatesStopTests {
             copy.beginDownload()
             copy.mac.report(.progressed(.unpacking))
             copy.mac.answersToAbandon = [.ended]
-            let stopping = Task { await copy.updates.stopUpdates(within: .seconds(3600)) }
-            while !copy.updates.model.isStopped {
-                await Task.yield()
-            }
-            copy.mac.report(.ready)
-            #expect(await stopping.value)
+            let hasEnded = try await Self.answer(of: copy) { _ in copy.mac.report(.ready) }
+            #expect(hasEnded)
             #expect(copy.mac.calls.suffix(3) == [.closeWindow, .abandon, .stop])
         }
     }
@@ -78,12 +74,32 @@ struct AppUpdatesStopTests {
         try await UpdateCopy.with { copy in
             copy.beginDownload()
             copy.mac.report(.progressed(.unpacking))
-            let stopping = Task { await copy.updates.stopUpdates(within: .seconds(3600)) }
-            while !copy.updates.model.isStopped {
-                await Task.yield()
-            }
-            stopping.cancel()
-            #expect(await !stopping.value)
+            let hasEnded = try await Self.answer(of: copy) { $0.cancel() }
+            #expect(!hasEnded)
         }
+    }
+
+    /// What a stop answers when this is done to it while it waits, which it may do for an hour.
+    ///
+    /// It waits in a task of its own, and the test's limit does not reach that one. So its answer comes through a
+    /// stream, and the limit ends the wait for it whatever the stop does.
+    private static func answer(
+        of copy: UpdateCopy, meanwhile: (Task<Void, Never>) -> Void
+    ) async throws -> Bool {
+        let (answers, continuation) = AsyncStream.makeStream(of: Bool.self)
+        let stopping = Task {
+            let answer = await copy.updates.stopUpdates(within: .seconds(3600))
+            continuation.yield(answer)
+        }
+        defer { stopping.cancel() }
+        while !copy.updates.model.isStopped {
+            try Task.checkCancellation()
+            await Task.yield()
+        }
+        meanwhile(stopping)
+        for await answer in answers {
+            return answer
+        }
+        throw CancellationError()
     }
 }
