@@ -549,6 +549,13 @@ func run(_ program: String, _ arguments: [String]) -> String {
     return String(decoding: data, as: UTF8.self)
 }
 
+/// Writes what a form read to a file of the form's own, outside the repository.
+func noted(_ form: String, _ text: String) throws -> String {
+    let folder = try #require(ProcessInfo.processInfo.environment["FORMS_READ"])
+    try Data(text.utf8).write(to: URL(filePath: folder).appending(path: form))
+    return text
+}
+
 """
 # Each with the text it reads.
 FORMS = {
@@ -584,7 +591,6 @@ FORMS = {
 NEVER = {"gitShow"}
 # These get through in a folder below the checkout, which only a contributor's Mac uses (architecture, section 12).
 BELOW = {"bundleFirstBuild", "climbToDocs", "climbToFile"}
-RESULT = re.compile(r"Test ([A-Za-z]+)\(\).* (passed|failed) after ")
 FORM_TEST = "Packages/Reads/Tests/ReadsTests/FormTests.swift"
 
 
@@ -592,8 +598,9 @@ def form_cases(folder):
     repository = os.path.join(folder, "repository")
     for path, text in FORM_FILES.items():
         write(repository, path, text, program=path == "Scripts/gen-a")
-    forms = FORMS_START + "\n".join('@Test func {}() {{ #expect({} == "secret\\n") }}'.format(name, value)
-                                    for name, value in FORMS.items()) + "\n"
+    forms = FORMS_START + "\n".join(
+        '@Test func {}() throws {{ #expect(try noted("{}", {}) == "secret\\n") }}'.format(name, name, value)
+        for name, value in FORMS.items()) + "\n"
     write(repository, FORM_TEST, forms)
     write(repository, CASES_TEST, CASES)
     copy_scripts(repository, "package-files", "spikes-unchanged", "check-packages")
@@ -605,23 +612,28 @@ def form_cases(folder):
         subprocess.run(["git", *arguments], cwd=repository, env=for_git, check=True, capture_output=True, timeout=LIMIT)
 
     def run(scratch, *packages):
-        """The names of the forms that passed, or None if they did not all run, and what was printed."""
+        """The names of the forms that found the file, or None if they did not all run, and what was printed.
+
+        The forms are judged by the files they write: `swift test` can lose lines of what the tests print, once that is
+        more than 4,096 bytes (docs/engineering/architecture.md, section 12). Cases prints less than 1,000, and its
+        cases are about what is printed."""
         listed = os.path.join(folder, "list.json")
-        # A folder of its own: a run that never came to its tests must not be judged by the log of the one before.
-        logs = tempfile.mkdtemp(prefix="logs-", dir=folder)
+        # Folders of its own: a run that never came to its tests must not be judged by what the one before it left.
+        logs, read = tempfile.mkdtemp(prefix="logs-", dir=folder), tempfile.mkdtemp(prefix="read-", dir=folder)
         written = subprocess.run([sys.executable, "-I", "Scripts/package-files", listed, *packages], cwd=repository,
                                  env=for_git, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT)
         # With no GITHUB_ACTIONS here: on GitHub, check-packages refuses a folder below the checkout.
         result = subprocess.run([sys.executable, "Scripts/check-packages", "--files", listed, "--jobs", "1",
                                  "--log-dir", logs, "--scratch-dir", scratch, *packages], cwd=repository,
-                                env=for_swift, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT)
+                                env=dict(for_swift, FORMS_READ=read), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                timeout=LIMIT)
         output = (written.stdout + result.stdout).decode("utf-8", errors="replace")
-        results = {}
-        if os.path.exists(os.path.join(logs, "test-Reads.log")):
-            with open(os.path.join(logs, "test-Reads.log"), "r", encoding="utf-8", errors="replace") as handle:
-                results = dict(RESULT.findall(handle.read()))
-        return (None if set(results) != set(FORMS) else
-                {name for name, ended in results.items() if ended == "passed"}), output
+        found = {}
+        for name in os.listdir(read):
+            with open(os.path.join(read, name), "r", encoding="utf-8") as handle:
+                found[name] = handle.read()
+        return (None if set(found) != set(FORMS) else
+                {name for name, text in found.items() if text == "secret\n"}), output
 
     outside, below = os.path.join(folder, "lanes"), os.path.join(repository, ".build", "check-packages")
     passed, output = run(outside, "Packages/Reads", "Packages/Under", "Packages/Cases")
