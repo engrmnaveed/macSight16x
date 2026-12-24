@@ -111,6 +111,9 @@ with open(os.path.join(TOP, "App/Info.plist"), encoding="utf-8") as own_file:
 <key>SUEnableAutomaticChecks</key><false/>
 </dict></plist>
 """
+# The one text here that is not made up, since the script knows it.
+with open(os.path.join(TOP, "LICENSE"), encoding="utf-8") as own_file:
+    LICENSE = own_file.read()
 SWITCH = "MADE_UP_SWITCH=YES"
 ICON = "        ASSETCATALOG_COMPILER_APPICON_NAME: MadeUpIcon\n"
 TERMS = "Copyright (c) A Publisher\n\nAll may use it.  \nNobody is promised anything.\n"
@@ -266,7 +269,7 @@ def app_files(library=True):
     return {
         "Contents/Info.plist": info(), "Contents/PkgInfo": "APPL????",
         OWN: program(libraries=(*libraries, *(["@rpath/Sparkle.framework/Versions/B/Sparkle"] if library else []))),
-        RESOURCES + "LICENSE": "the license\n", RESOURCES + "NOTICE": NOTICE, RESOURCES + "agents.json": "{}\n",
+        RESOURCES + "LICENSE": LICENSE, RESOURCES + "NOTICE": NOTICE, RESOURCES + "agents.json": "{}\n",
         RESOURCES + "MadeUpIcon.icns": "made up", RESOURCES + "Assets.car": "made up",
         OURS + "Info.plist": bundle_info("Made_Up"), OURS + "Resources/Assets.car": "made up",
         OUTSIDES + "Info.plist": bundle_info("Outside_Outside"), OUTSIDES + "Resources/Privacy.xcprivacy": "privacy\n",
@@ -282,7 +285,7 @@ def bundle_info(name, **changes):
 
 def source_files(archive):
     return {
-        "project.yml": SPEC, "App/Info.plist": INFO, "LICENSE": "the license\n", "NOTICE": NOTICE,
+        "project.yml": SPEC, "App/Info.plist": INFO, "LICENSE": LICENSE, "NOTICE": NOTICE,
         "Resources/agents.json": "{}\n", "Packages/Store/Package.swift": STORE,
         "Packages/Updates/Package.swift": MANIFEST.format(hashlib.sha256(archive).hexdigest()),
         "Packages/Look/Package.swift": LOOK, "Packages/Look/Sources/Up/Colors.xcassets/Contents.json": "{}\n",
@@ -635,9 +638,13 @@ def notice_cases():
 
     not_byte_for_byte = "NOTICE does not hold, byte for byte, the license of the package at https://example.com/one/Outside"
     no_license = "the package at https://example.com/one/Outside has no text in a file named LICENSE"
+    license_changed = "    LICENSE is not the text that this project was published under"
     return [
         Case("no license", ["notices"], "LICENSE is missing", app={RESOURCES + "LICENSE": None}),
-        Case("another license", ["notices"], "LICENSE is missing, or", app={RESOURCES + "LICENSE": "the license"}),
+        Case("another license", ["notices"], "LICENSE is missing, or", app={RESOURCES + "LICENSE": LICENSE + "\n"}),
+        Case("a license that was changed in the source and in the app", ["notices"], license_changed, app={
+            RESOURCES + "LICENSE": LICENSE.replace("perpetual", "yearly")}, source={
+            "LICENSE": LICENSE.replace("perpetual", "yearly")}),
         Case("no notices", ["notices"], "NOTICE is missing", app={RESOURCES + "NOTICE": None}),
         Case("the notices of an earlier version", ["notices"], "NOTICE is missing, or", app={
             RESOURCES + "NOTICE": NOTICE.partition("Sparkle")[0]}),
@@ -780,6 +787,8 @@ def other_cases():
                      ("in a second list", False, 'packages: {More: {url: "https://example.com/three/More"}}\n'),
                      ("in a second list with quotes", False, '"packages":\n  More:\n    url: https://example.com/three/More\n'),
                      ("in another file", False, "include:\n  - more.yml\n"))],
+        source("the source alone, with one letter of the license changed", 1, "LICENSE is not the text that this project was",
+               LICENSE=LICENSE.replace("perpetual", "Perpetual", 1)),
         source("the source alone, with the notices left out of the app", 1, "does not put NOTICE into the app",
                **{"project.yml": without}),
         source("the source alone, with the notices in another target", 1, "does not put NOTICE into the app", **{
@@ -882,6 +891,10 @@ def broken():
         ("the rights of the app's own folder not asked", ('{".": stat.S_IMODE(os.lstat(folder).st_mode)}', "{}"),
          "an app that everybody may change"),
         ("the license not compared", (" or app.data(path) != data:", ":"), "another license"),
+        ("the app's license changed with the source's", (" + changed_license(source) + wrong_licenses(", " + wrong_licenses("),
+         "a license that was changed in the source and in the app"),
+        ("the source's license not asked for", ("not_put_in(source) + changed_license(source)", "not_put_in(source)"),
+         "the source alone, with one letter of the license changed"),
         ("the notices not asked for each package", ('if "({})".format(address) not in text]', "if False]"),
          "a package that the notices do not name"),
         ("a fetched package's license not asked for", ("elif license_text not in source.notice:", "elif False:"),

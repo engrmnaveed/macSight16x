@@ -70,8 +70,8 @@
 #                       stand-ins for every tool but git: nothing is fetched, built or signed), of
 #                       Scripts/compare-builds (Scripts/test-compare-builds, which compiles the app's icon a few times)
 #                       and of Scripts/check-release-app (Scripts/test-check-release-app); and what that last one asks
-#                       without an app: that the license and the notices go into the app, and that NOTICE names every
-#                       third-party package and holds the license that is in step 15's checkout of it
+#                       without an app: that the license is unchanged and goes into the app with the notices, and that
+#                       NOTICE names every third-party package and holds the license in step 15's checkout of it
 #  18. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
 #                       in the probe tool (Scripts/probe) and in spike S3's tools (Scripts/spikes/s3-capture; neither
 #                       tool is run and nothing is captured), a few packages side by side (Scripts/check-packages, and
