@@ -19,6 +19,9 @@ public final class LoginItemModel {
     /// What the row shows.
     public private(set) var row: LoginItemRow
 
+    /// Told what VoiceOver is to say: the row's line, when macOS did not follow the switch and it goes back by itself.
+    @ObservationIgnored public var onAnnounce: ((String) -> Void)?
+
     @ObservationIgnored private let service: (any LoginItemService)?
 
     /// What the last change asked for, while macOS says otherwise.
@@ -69,6 +72,9 @@ public final class LoginItemModel {
         asked = isOn
         isChanging = false
         show(reading)
+        if row.isOn != isOn {
+            onAnnounce?(row.words)
+        }
     }
 
     /// Opens System Settings at the login items.

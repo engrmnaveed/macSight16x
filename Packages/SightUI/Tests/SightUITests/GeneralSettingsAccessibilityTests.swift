@@ -77,6 +77,14 @@ struct GeneralSettingsAccessibilityTests {
         #expect(words[row.offersLoginItems ? 3 : 2] == "AXCheckBox | Open 16x Sight at login")
     }
 
+    /// The Tab key leads to the switch alone, past the row's words, so the switch says the line as well.
+    @Test(arguments: LoginItemRow.Line.allCases)
+    func `the switch says the row's line after its name`(line: LoginItemRow.Line) throws {
+        let elements = tree(SettingsPreviewContent.loginItem(line)).elements
+        let control = try #require(elements.first { $0.role == "AXCheckBox" })
+        #expect(control.help == SettingsText.loginItem(line))
+    }
+
     // MARK: What is pressed
 
     @Test func `the switch asks for the other state and keeps showing what it was told`() throws {
@@ -88,14 +96,6 @@ struct GeneralSettingsAccessibilityTests {
             #expect(tree.elements.first { $0.role == "AXCheckBox" }?.isOn == isOn)
         }
         #expect(asked.log == ["login true", "login false"])
-    }
-
-    @Test func `a switch that cannot be used does nothing`() throws {
-        let tree = tree(SettingsPreviewContent.loginItem(.demoMode))
-        let control = try #require(tree.elements.first { $0.role == "AXCheckBox" })
-        #expect(!control.isEnabled)
-        control.press()
-        #expect(asked.log.isEmpty)
     }
 
     /// The rows of one change, as the model gives them (§17.2). A second press while macOS works asks again, which the
@@ -112,6 +112,14 @@ struct GeneralSettingsAccessibilityTests {
         tree.show(tab(SettingsPreviewContent.loginItem(.notAdded)))
         #expect(tree.switchHasFocus && tree.switchIsOn == false)
         #expect(asked.log == ["login true", "login false"])
+    }
+
+    @Test func `a switch that cannot be used does nothing`() throws {
+        let tree = tree(SettingsPreviewContent.loginItem(.demoMode))
+        let control = try #require(tree.elements.first { $0.role == "AXCheckBox" })
+        #expect(!control.isEnabled)
+        control.press()
+        #expect(asked.log.isEmpty)
     }
 
     @Test func `the button opens System Settings`() {

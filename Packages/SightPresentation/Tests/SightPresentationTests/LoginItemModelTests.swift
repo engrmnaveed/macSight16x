@@ -180,6 +180,44 @@ struct LoginItemModelTests {
         #expect(model.row.line == .caption)
     }
 
+    // MARK: What VoiceOver says by itself
+
+    /// The switch goes back by itself, with no press of the person's on it, so the row's line is said. A change that
+    /// took is heard from the switch, and a look says nothing, whatever it finds.
+    @Test func `a change that did not take is said, once, in the row's words`() async {
+        var said: [String] = []
+        let service = ScriptedLoginItem(.off)
+        let model = await Self.opened(service)
+        model.onAnnounce = { said.append($0) }
+        await model.set(true)
+        await model.set(false)
+        #expect(said.isEmpty)
+
+        service.afterTurningOn = nil
+        await model.set(true)
+        #expect(said == ["macOS didn't add Sight to the login items."])
+        await model.refresh()
+        await model.windowOpened()
+        #expect(said.count == 1)
+        await model.set(true)
+        #expect(said.count == 2)
+    }
+
+    @Test(arguments: [
+        (LoginItemStatus.opensAtLogin, "macOS didn't take Sight off the login items. Turn it off in System Settings."),
+        (.offInSystemSettings, "Off in System Settings, so Sight doesn't open at login."),
+    ])
+    func `it says how it stands with macOS`(status: LoginItemStatus, words: String) async {
+        var said: [String] = []
+        let service = ScriptedLoginItem(status)
+        service.afterTurningOn = nil
+        service.afterTurningOff = nil
+        let model = await Self.opened(service)
+        model.onAnnounce = { said.append($0) }
+        await model.set(!model.row.isOn)
+        #expect(said == [words])
+    }
+
     // MARK: Answers that come late
 
     /// The switch is not disabled meanwhile: it would lose the keyboard's focus for good.

@@ -12,15 +12,17 @@ struct LoginItemSettingRow: View {
     let openLoginItems: @MainActor () -> Void
 
     var body: some View {
-        SettingsRow(title: SettingsText.loginItem, caption: SettingsText.loginItem(row.line), probe: "login") {
+        SettingsRow(title: SettingsText.loginItem, caption: row.words, probe: "login") {
             if row.offersLoginItems {
                 Button(SettingsText.openLoginItems, action: openLoginItems)
                     .buttonStyle(.sightPlain)
                     .fixedSize()
                     .frameProbe("login.open")
             }
+            // The Tab key leads to the switch alone, so it says the line too, such as why it cannot be used.
             SettingsSwitch(label: SettingsText.loginItem, isOn: row.isOn, set: set)
                 .disabled(!row.canChange)
+                .accessibilityHint(row.words)
                 .frameProbe("login.switch")
         }
     }
