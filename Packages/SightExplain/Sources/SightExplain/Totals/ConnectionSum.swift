@@ -82,9 +82,24 @@ struct ConnectionSum: Equatable {
         }
         return sum
     }
+
+    /// The same connections as of the one look that found them open. Over a time a look can miss some, so what it
+    /// finds is the least there were; of its own moment it misses none.
+    var ofOneLook: ConnectionSum {
+        var sum = self
+        if existence == .sampled {
+            sum.existence = .exact
+        }
+        return sum
+    }
 }
 
 extension ConnectionSum {
+    /// How many places they went to, of those that are kept: services, and addresses with no name.
+    var places: Int {
+        named.count + addresses.count
+    }
+
     /// How many connections there were.
     var connectionCount: Figure<Int> {
         Figure(counting: connections, weakest: existence)

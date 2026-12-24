@@ -19,7 +19,11 @@ import SightCore
 /// open inside this Mac, such as to a model that runs on it, is still talking to it: only such a connection is said.
 ///
 /// **While the connections are read less far than now** nobody is said to be talking to anyone
-/// (`ActorsToday.talkingTo(_:)`), and a row says its state.
+/// (`ActorsToday.open(_:)`), and a row says its state.
+///
+/// **On a day of looks** (`ListedDay.isOfLooks`) a row says what a look saw: "Connected to Anthropic", or "Connected to
+/// 3 addresses" where several are open, since nothing tells which of them it is at work with; and with none open how
+/// long it has run (the lead's rulings N1 and N2 on M2-14).
 public struct ActiveRunRow: Sendable, Equatable {
     /// What VoiceOver hears of the button that opens the row and closes it.
     public struct Button: Sendable, Equatable {
@@ -54,8 +58,10 @@ public struct ActiveRunRow: Sendable, Equatable {
 
     /// What is known of the moment a row speaks of.
     struct Moment {
-        /// Where its open connection goes, while that can be said. Offline it is one that stays on this Mac.
-        let talkingTo: Destination?
+        /// Where its open connections go, while that can be said. Offline they are those that stay on this Mac.
+        let open: OpenPlaces?
+        /// Whether connections are only looked at, so that nothing says it talks.
+        let isOfLooks: Bool
         /// Whether it waits for the network: the Mac has no network path, and nothing says that a connection of it
         /// inside the Mac is open, or was when they were last read.
         let isWaiting: Bool
@@ -64,9 +70,10 @@ public struct ActiveRunRow: Sendable, Equatable {
         let now: Date
 
         /// What a day knows of an actor at `now`. `isOffline` is whether this Mac has no network path.
-        init(of subject: Subject, in today: ActorsToday, isOffline: Bool, now: Date) {
-            talkingTo = isOffline ? today.talkingToThisMac(subject) : today.talkingTo(subject)
-            isWaiting = isOffline && today.actor(subject)?.talkingToThisMac == nil
+        init(of subject: Subject, in today: ActorsToday, isOfLooks: Bool, isOffline: Bool, now: Date) {
+            open = isOffline ? today.openHere(subject) : today.open(subject)
+            self.isOfLooks = isOfLooks
+            isWaiting = isOffline && today.actor(subject)?.openHere == nil
             isPast = today.isBehind || isWaiting
             self.now = now
         }
@@ -103,7 +110,7 @@ public struct ActiveRunRow: Sendable, Equatable {
         opens = place == .glance && listed.totals != nil
             ? Button(
                 run,
-                isPast: moment.isPast,
+                moment,
                 project: tellApart.saysProject ? Self.projectPhrase(run, context) : nil,
                 number: tellApart.number,
                 context: context
@@ -139,8 +146,10 @@ public struct ActiveRunRow: Sendable, Equatable {
             ActiveRunKey.waiting.text()
         } else if isBot, place == .glance {
             state()
-        } else if let destination = moment.talkingTo {
-            SentenceKey.talkingToRow.text(destination.sentencePhrase(context))
+        } else if let open = moment.open, moment.isOfLooks {
+            LookedRunKey.connectedTo.text(open.phrase(context))
+        } else if let open = moment.open {
+            SentenceKey.talkingToRow.text(open.latest.sentencePhrase(context))
         } else if place == .window {
             // Its length is beside the project (`about`), and is said once.
             isBot ? nil : AgentGroup(run).word.text()
@@ -172,22 +181,29 @@ public struct ActiveRunRow: Sendable, Equatable {
 }
 
 private extension ActiveRunRow.Button {
-    /// The words for a run, in the past while nothing can be said of now.
+    /// The words for a run, in the past while nothing can be said of now. Those of a day of looks are always so, since
+    /// what the row opens to is everything it was connected to in the day.
     init(
         _ run: AgentRun,
-        isPast: Bool,
+        _ moment: ActiveRunRow.Moment,
         project: String?,
         number: ActiveRunRow.Number?,
         context: SentenceContext
     ) {
         let agent = run.subject.agentPhrase(atStart: false, context: context)
-        let keys: (show: ActiveRunKey, hide: ActiveRunKey) = switch (isPast, project) {
-        case (false, nil): (.show, .hide)
-        case (false, _?): (.showIn, .hideIn)
-        case (true, nil): (.showPast, .hidePast)
-        case (true, _?): (.showPastIn, .hidePastIn)
+        let keys: (show: any WordsKey, hide: any WordsKey) = if moment.isOfLooks {
+            project == nil
+                ? (LookedRunKey.showConnected, LookedRunKey.hideConnected)
+                : (LookedRunKey.showConnectedIn, LookedRunKey.hideConnectedIn)
+        } else {
+            switch (moment.isPast, project) {
+            case (false, nil): (ActiveRunKey.show, ActiveRunKey.hide)
+            case (false, _?): (ActiveRunKey.showIn, ActiveRunKey.hideIn)
+            case (true, nil): (ActiveRunKey.showPast, ActiveRunKey.hidePast)
+            case (true, _?): (ActiveRunKey.showPastIn, ActiveRunKey.hidePastIn)
+            }
         }
-        func words(_ key: ActiveRunKey) -> Sentence {
+        func words(_ key: any WordsKey) -> Sentence {
             let words = key.text(agent, project ?? "")
             guard let number else { return Sentence(body: words) }
             let count = context.formatter.count

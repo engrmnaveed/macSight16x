@@ -31,7 +31,9 @@ struct GlanceSpokenTests {
             "GitHub, github.com and 2 more, received 14 MB and sent 2.1 MB",
             "Anthropic, api.anthropic.com, received 6.2 MB and sent 940 KB",
         ])
-        #expect(GlanceSpoken.place(Self.samples.sampledPlaces.rows[0]).label == "198.51.100.10, Not named yet")
+        #expect(GlanceSpoken.place(Self.samples.sampledPlaces.rows[0]).label == "198.51.100.10")
+        let unknown = GlancePlaceRow(title: GlanceActorsSamples.cell("npm"), spokenAmounts: "not known")
+        #expect(GlanceSpoken.place(unknown).label == "npm")
         let oneWay = GlancePlaceRow(
             title: ActivityCellText(text: "npm", names: [], spoken: "npm"), sent: "1 KB", spokenAmounts: "sent 1 KB"
         )
@@ -167,14 +169,33 @@ struct GlanceActorsAccessibilityTests {
     }
 
     @Test func `the states are read as one thing each`() throws {
-        #expect(try heard(.loading) == ["Active now, loading"])
+        #expect(try heard(.loading(.activeNow)) == ["Active now, loading"])
+        #expect(try heard(.loading(.runningNow)) == ["Running now, loading"])
         #expect(try heard(GlanceActorsSamples.unavailable) == ["Connections aren't visible yet."])
         #expect(try heard(GlanceActorsSamples.empty) == [
             "Nothing yet. Activity appears here as soon as something on your Mac goes online.",
         ])
         let behind = try heard(GlanceActorsSamples.behind)
         #expect(try #require(behind.last).hasPrefix("Sight has read connections only through 08:00, so any made"))
-        #expect(behind.contains("Show what Claude Code was talking to"))
+        #expect(behind.contains("Show what Claude Code was connected to"))
+    }
+
+    /// Where connections are only looked at now and then, nothing that is heard says that anyone talks, works, is idle
+    /// or is active: a look sees none of it (the lead's rulings N1 and N2 on M2-14).
+    @Test func `on a day of looks nothing is heard of talk or of work`() throws {
+        let words = try heard(GlanceActorsSamples.sampled)
+        #expect(words == [
+            "Running now", "Running now", "Claude Code, “acme-api”, Connected to 3 addresses",
+            "Hide what Claude Code was connected to", "198.51.100.10", "2001:db8:85a3:12f4:9c1e:8a2e:370:7334",
+            "198.51.100.12", "At least 2 more addresses in Agents",
+            "Codex, “infra-scripts”, Running for 1 h 57 min", "Show what Codex was connected to",
+            "At least 3 apps and macOS are also online.", "Show the apps that are online",
+        ])
+        for word in try heard(GlanceActorsSamples.sampled) + Self.heard(glance("glance-actors-sampled")) {
+            for claim in ["talking", "Talking", "orking", "dle", "ctive", "quiet"] {
+                #expect(!word.contains(claim), "\(word)")
+            }
+        }
     }
 
     /// The whole of Glance: what needs the person comes after the header and before the vitals, and nothing under the

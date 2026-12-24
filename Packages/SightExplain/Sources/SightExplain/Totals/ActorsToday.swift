@@ -174,17 +174,17 @@ public struct ActorsToday: Sendable {
         places[BurstKey.Subject(subject)].map { actors[$0] }
     }
 
-    /// Where an actor's open connection goes now (`ActorToday.talkingTo`), or `nil` when none is open, or none that is
-    /// let through. It is `nil` too while the connections are read less far than now (`isBehind`): what was open when
-    /// they were last read may have closed since, so nobody is then said to be talking to anyone.
-    public func talkingTo(_ subject: Subject) -> Destination? {
-        isBehind ? nil : actor(subject)?.talkingTo
+    /// Where an actor's open connections go now (`ActorToday.open`), or `nil` when none is open, or none that is let
+    /// through. It is `nil` too while the connections are read less far than now (`isBehind`): what was open when they
+    /// were last read may have closed since, so nobody is then said to be talking to anyone, or connected to anything.
+    func open(_ subject: Subject) -> OpenPlaces? {
+        isBehind ? nil : actor(subject)?.open
     }
 
-    /// Where an actor's open connection inside this Mac goes, by the same rules: who it is talking to while the Mac has
-    /// no network path.
-    func talkingToThisMac(_ subject: Subject) -> Destination? {
-        isBehind ? nil : actor(subject)?.talkingToThisMac
+    /// Where an actor's open connections inside this Mac go, by the same rules: what it is connected to while the Mac
+    /// has no network path.
+    func openHere(_ subject: Subject) -> OpenPlaces? {
+        isBehind ? nil : actor(subject)?.openHere
     }
 
     /// What a session's connections add up to over the part of the day it has run for, or `nil` when it made none. They
@@ -215,10 +215,10 @@ public struct ActorsToday: Sendable {
         var order: Int
         var sum: ConnectionSum
         var isOnlineNow = false
-        /// Of the connections open now that the policy lets through, the one that was active last.
-        var talking: FollowedConnection?
+        /// Where the connections open now that the policy lets through go.
+        var open: OpenPlaces.Tally
         /// The same of those that stay on this Mac.
-        var talkingHere: FollowedConnection?
+        var openHere: OpenPlaces.Tally
         var latestActivity: Date
         var latestSeen: Date?
         var movesUncounted = false
@@ -227,12 +227,9 @@ public struct ActorsToday: Sendable {
         mutating func noteOpen(_ connection: FollowedConnection) {
             isOnlineNow = true
             guard connection.isLetThrough else { return }
-            func last(_ one: FollowedConnection?) -> FollowedConnection {
-                one.flatMap { connection.wasActive(after: $0) ? nil : $0 } ?? connection
-            }
-            talking = last(talking)
+            open.add(connection)
             if connection.record.destination.isThisMac {
-                talkingHere = last(talkingHere)
+                openHere.add(connection)
             }
         }
     }
@@ -256,6 +253,8 @@ public struct ActorsToday: Sendable {
                     subject: subject,
                     order: connection.order,
                     sum: none,
+                    open: OpenPlaces.Tally(from: none),
+                    openHere: OpenPlaces.Tally(from: none),
                     latestActivity: connection.latestActivity
                 ))
             }
@@ -277,8 +276,8 @@ public struct ActorsToday: Sendable {
                 sum: $0.sum,
                 missed: missed,
                 isOnlineNow: $0.isOnlineNow,
-                talkingTo: $0.talking?.record.destination,
-                talkingToThisMac: $0.talkingHere?.record.destination,
+                open: $0.open.places,
+                openHere: $0.openHere.places,
                 latestActivity: $0.latestActivity,
                 latestSeen: $0.latestSeen,
                 movesUncounted: $0.movesUncounted

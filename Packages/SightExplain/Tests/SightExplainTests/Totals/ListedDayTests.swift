@@ -112,6 +112,21 @@ struct ListedDayTests {
         #expect(day.now == Clock.at(Self.read))
     }
 
+    /// It is the source's answer, and never the rows': a day with no connection yet is one all the same.
+    @Test func `a day of looks is one whose source counts nothing, and there nobody is working or idle`() throws {
+        for reason in [UnknownReason.notCovered, .notReported] {
+            for rows in [Self.rows, []] {
+                let day = try Self.day(rows, countedSince: .unknown(reason))
+                #expect(day.isOfLooks && !day.isBehind)
+                #expect(day.runs.allSatisfy { $0.group == .running || $0.group == .bots })
+            }
+        }
+        let unknown = [Row(name: "unknown", sent: .unknown(.notReported))]
+        #expect(try !Self.day(unknown).isOfLooks)
+        #expect(try !Self.day(Self.rows, countedSince: .known(Clock.at(900))).isOfLooks)
+        #expect(try Self.day(Self.rows, countedSince: .unknown(.notCovered), at: 1121).isBehind)
+    }
+
     @Test func `nothing of it is printed`() throws {
         let day = try Self.day([Row(name: "do-not-print")])
         var dumped = ""

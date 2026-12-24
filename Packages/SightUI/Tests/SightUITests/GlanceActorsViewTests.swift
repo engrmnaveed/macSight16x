@@ -42,7 +42,8 @@ struct GlanceActorsViewTests {
     /// Glance is its content's height and the rim's 12, with the same content in a region that can scroll.
     @Test func `while it fits, Glance is as tall as what it shows`() {
         for (actors, height) in [
-            (Self.samples.atTenOhTwo, 387), (Self.samples.withApps, 424), (.loading, 424), (Self.samples.empty, 263),
+            (Self.samples.atTenOhTwo, 387), (Self.samples.withApps, 424), (.loading(.activeNow), 424),
+            (Self.samples.empty, 263),
             (Self.samples.veryLittle, 292), (Self.samples.veryMuch, 460),
         ] as [(GlanceActors, CGFloat)] {
             #expect(Self.height(Self.glance(actors)) == height + 12)
@@ -105,8 +106,10 @@ struct GlanceActorsViewTests {
             )
             return GlanceChromeTests.rects(of: glance, scheme: .light)["header.sentence"] != nil
         }
-        #expect(!shows(.loading, nil))
-        #expect(shows(.loading, Text(verbatim: "Card")))
+        for heading in GlanceActorsHeading.allCases {
+            #expect(!shows(.loading(heading), nil))
+            #expect(shows(.loading(heading), Text(verbatim: "Card")))
+        }
         for actors in [nil, Self.samples.empty, Self.samples.unavailable, Self.samples.behind] {
             #expect(shows(actors, nil))
         }

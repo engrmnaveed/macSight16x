@@ -23,7 +23,7 @@ import SwiftUI
             "glance-actors-open-short": Shot(actors: GlanceActorsSamples.shortOpen),
             "glance-actors-open-bot": Shot(actors: GlanceActorsSamples.openClawOpen),
             "glance-actors-open-online": Shot(actors: GlanceActorsSamples.onlineOpen),
-            "glance-actors-loading": Shot(actors: .loading),
+            "glance-actors-loading": Shot(actors: .loading(.activeNow)),
             "glance-actors-empty": Shot(status: live, actors: GlanceActorsSamples.empty),
             "glance-actors-unavailable": Shot(status: live, actors: GlanceActorsSamples.unavailable),
             "glance-actors-little": Shot(status: quiet("1 agent working."), actors: GlanceActorsSamples.veryLittle),
@@ -33,7 +33,7 @@ import SwiftUI
             ),
             "glance-actors-behind": Shot(status: live, actors: GlanceActorsSamples.behind),
             "glance-actors-sampled": Shot(
-                status: GlanceStatus(sentence: "Vitals are live.", detail: "1 agent working."),
+                status: GlanceStatus(sentence: "Vitals are live.", detail: "2 agents running."),
                 actors: GlanceActorsSamples.sampled
             ),
             "glance-actors-needs-you": Shot(
@@ -56,7 +56,7 @@ import SwiftUI
         static func content(_ shot: Shot) -> some View {
             GlanceVitalsView(
                 model: model(shot.status),
-                waitsForStatus: shot.actors == .loading,
+                waitsForStatus: shot.actors?.isLoading == true,
                 onOpenApp: {},
                 accessory: EmptyView(),
                 needsYou: shot.needsYou ? NeedsYouStandIn() : nil,

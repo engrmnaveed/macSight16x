@@ -14,7 +14,7 @@ struct GlanceActorsWrapTests {
     static let host = SessionWrapTests.host
     static let address = SessionWrapTests.address
     static let name = SessionWrapTests.name
-    static let line = "Talking to an address Sight can't name yet (\(address))"
+    static let line = "Connected to an address on a private network (\(address))"
     static let sentence = Array(repeating: SessionSamples.readLessFar, count: 3).joined(separator: " ")
     /// The widest amount the formatter gives: two of them fit on one line.
     static let amount = "at least 999 bytes"
@@ -35,7 +35,7 @@ struct GlanceActorsWrapTests {
             ),
             GlancePlaceRow(
                 title: GlanceActorsSamples.cell(address, style: .data), titleContent: .address,
-                spokenAmounts: "not known"
+                spokenAmounts: nil
             ),
             GlanceActorsSamples.service(name, "\(host) and 12 more", amount, amount),
         ],

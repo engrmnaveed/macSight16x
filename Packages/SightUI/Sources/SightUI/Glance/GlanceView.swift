@@ -48,7 +48,7 @@ public struct GlanceView<NeedsYou: View>: View {
                 GlanceVitalsView(
                     model: model,
                     // The header never contradicts what needs the person: with something there, its sentence is known.
-                    waitsForStatus: actors == .loading && needsYou == nil,
+                    waitsForStatus: actors?.isLoading == true && needsYou == nil,
                     tileActions: actions.tileActions(returnsTo: lastTile, remember: { lastTile = $0 }),
                     onOpenApp: actions.openApp,
                     accessory: EmptyView(),

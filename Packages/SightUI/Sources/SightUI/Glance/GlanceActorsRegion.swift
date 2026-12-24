@@ -33,7 +33,7 @@ struct GlanceActorsRegion: View, Equatable {
         builds?.count(.actors)
         return Group {
             switch actors {
-            case .loading: GlanceActorsSkeleton()
+            case let .loading(heading): GlanceActorsSkeleton(heading: heading)
             case let .empty(sentence): GlanceEmptyView(sentence: sentence)
             case let .unavailable(sentence): GlanceUnavailableView(sentence: sentence)
             case let .listed(list): GlanceActorListView(list: list, actions: actions)
@@ -76,7 +76,7 @@ struct GlanceActorListView: View {
     /// The heading, up to four rows, and the line for the rest.
     private var active: some View {
         VStack(alignment: .leading, spacing: 0) {
-            GlanceActiveHeading()
+            GlanceHeadingLine(heading: list.heading)
             ForEach(Array(list.rows.enumerated()), id: \.element.id) { place, row in
                 GlanceActorRowView(row: row, place: place, places: list.places(of: row), actions: actions)
             }
@@ -87,15 +87,17 @@ struct GlanceActorListView: View {
         .padding(.horizontal, GlanceActorsLayout.sectionInset)
         .padding(.bottom, GlanceActorsLayout.sectionInset)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(GlanceText.activeNow)
+        .accessibilityLabel(list.heading.words)
         .frameProbe("active")
     }
 }
 
 /// "Active now", over the rows (A3: `h3.lbl`): `caption` at weight 600 in `ink-3`, its line 4 above the first row.
-struct GlanceActiveHeading: View {
+struct GlanceHeadingLine: View {
+    let heading: GlanceActorsHeading
+
     var body: some View {
-        Text(verbatim: GlanceText.activeNow)
+        Text(verbatim: heading.words)
             .networkType(.caption, weight: NetworkStyle.label)
             .foregroundStyle(SightColor.ink3)
             .frameProbe("active.heading")

@@ -53,6 +53,7 @@ struct WordsKeyTests {
             SessionSeenKey.allCases.map { Key(key: $0) },
             UnkeptPlacesKey.allCases.map { Key(key: $0) },
             ActiveRunKey.allCases.map { Key(key: $0) },
+            LookedRunKey.allCases.map { Key(key: $0) },
             AlsoOnlineKey.allCases.map { Key(key: $0) },
             ReasonKey.allCases.map { Key(key: $0) },
             SignalKey.allCases.map { Key(key: $0) },

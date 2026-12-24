@@ -9,7 +9,7 @@ import Testing
 /// Glance's rows and the Now view's where connections are seen only by looking at intervals, as with no system
 /// extension: a far end has an address and no name, a connection has no amount, and a short one can be missed
 /// (`ProviderCapabilities.sampling`). Every row still has its words, and none claims a name, an amount or a whole
-/// count.
+/// count, nor that anyone talks, works, is idle or is active (the lead's rulings N1 and N2 on M2-14).
 struct GlanceSampledTests {
     /// A record as the sampling provider gives it, to an address, still open.
     static func looked(_ subject: Subject, _ last: UInt8) throws -> Record {
@@ -17,7 +17,11 @@ struct GlanceSampledTests {
     }
 
     static func looked(_ subject: Subject, at address: InternetAddress) throws -> Record {
-        try Record(subject, Places.address(address, .notCovered)).with {
+        try looked(subject, to: Places.address(address, .notCovered))
+    }
+
+    static func looked(_ subject: Subject, to place: Destination) -> Record {
+        Record(subject, place).with {
             $0.bytes = .unknown(.notCovered)
             $0.coverage = ProviderCapabilities.sampling.coverage
             $0.interval = ProviderCapabilities.sampling.interval
@@ -25,27 +29,79 @@ struct GlanceSampledTests {
         }.open(at: 100)
     }
 
-    static func today(_ records: [Record]) throws -> ActorsToday {
-        try ActorsToday(records.map { try $0.input } + [Marks.watermark(100)], dayStart: Clock.start, at: Clock.at(100))
-    }
-
-    /// The one row of an agent whose connections were seen so.
-    static func row(_ records: [Record], in place: StatusSentence.Place) throws -> ActiveRunRow {
-        let subject = try #require(records.first).subject
-        let today = try today(records)
-        let run = try Agents.run(subject)
-        let listed = ListedRun(run: run, totals: today.actor(subject)?.totals, tellApart: nil)
-        let runs = ActiveRuns(
-            [listed], today: today, isOffline: false, now: SampleTime.now, in: place, context: AgentsWords.context
+    static func today(_ records: [Record], at moment: Double = 100) throws -> ActorsToday {
+        try ActorsToday(
+            records.map { try $0.input } + [Marks.watermark(100)], dayStart: Clock.start, at: Clock.at(moment)
         )
-        return try #require(runs.rows.first)
     }
 
-    @Test func `an agent is talking to an address, which stands alone`() throws {
+    /// The rows of these runs on a day whose connections were seen so.
+    static func rows(
+        _ runs: [AgentRun],
+        _ records: [Record],
+        in place: StatusSentence.Place,
+        isOffline: Bool = false,
+        at moment: Double = 100
+    ) throws -> [ActiveRunRow] {
+        let today = try today(records, at: moment)
+        let listed = runs.map { ListedRun(run: $0, totals: today.actor($0.subject)?.totals, tellApart: nil) }
+        return ActiveRuns(
+            listed, today: today, isOfLooks: true, isOffline: isOffline, now: SampleTime.now, in: place,
+            context: AgentsWords.context
+        ).rows
+    }
+
+    /// The one row of an agent whose connections were seen so. No reading of such a day calls it working or idle
+    /// (`OngoingSessionSeenTests`).
+    static func row(
+        _ records: [Record],
+        in place: StatusSentence.Place,
+        isOffline: Bool = false,
+        at moment: Double = 100
+    ) throws -> ActiveRunRow {
+        let run = try Agents.run(#require(records.first).subject, activity: .notCovered)
+        return try #require(rows([run], records, in: place, isOffline: isOffline, at: moment).first)
+    }
+
+    @Test func `an agent with a connection open is connected to its place, and several are counted`() throws {
         let agent = try Sessions.claudeCode()
-        let words = "Talking to 198.51.100.10"
-        #expect(try Self.row([Self.looked(agent, 10)], in: .glance).line?.text == words)
-        #expect(try Self.row([Self.looked(agent, 10)], in: .window).line?.text == words + ".")
+        for (records, words) in try [
+            ([Self.looked(agent, 10)], "Connected to 198.51.100.10"),
+            ([Self.looked(agent, 10), Self.looked(agent, 11), Self.looked(agent, 12)], "Connected to 3 addresses"),
+            ([Self.looked(agent, to: Agents.anthropic())], "Connected to Anthropic"),
+            (
+                [Self.looked(agent, at: .ipv4(192, 168, 1, 20))],
+                "Connected to an address on a private network (192.168.1.20)"
+            ),
+        ] {
+            #expect(try Self.row(records, in: .glance).line?.text == words)
+            #expect(try Self.row(records, in: .window).line?.text == words + ".")
+        }
+    }
+
+    /// The bot says its state in Glance and beside its name in Now, as on any day.
+    @Test func `a bot is always on, and in Now connected to its place`() throws {
+        let run = try AgentsGoldenTests.openClaw()
+        let records = try [Self.looked(run.subject, 10)]
+        #expect(try Self.rows([run], records, in: .glance).first?.line?.text == "Always on · 19 days")
+        #expect(try Self.rows([run], records, in: .window).first?.line?.text == "Connected to 198.51.100.10.")
+    }
+
+    @Test func `offline it waits, unless it is connected to a program on this Mac`() throws {
+        let agent = try Sessions.claudeCode()
+        let away = try Self.looked(agent, 10)
+        #expect(try Self.row([away], in: .glance, isOffline: true).line?.text == "Waiting for a connection")
+        let here = Self.looked(agent, to: Places.thisMac(5432))
+        #expect(try Self.row([away, here], in: .glance, isOffline: true).line?.text
+            == "Connected to a program on this Mac")
+    }
+
+    /// Read less far than now, what was open may have closed. The button's words speak of the day and stay.
+    @Test func `behind, it says how long it has run`() throws {
+        let agent = try Sessions.claudeCode()
+        let row = try Self.row([Self.looked(agent, 10)], in: .glance, at: 221)
+        #expect(row.line?.text == "Running for 50 min")
+        #expect(row.opens?.show.text == "Show what Claude Code was connected to")
     }
 
     /// What it reached is counted in addresses, and at least: a look can miss a short connection.
@@ -53,7 +109,26 @@ struct GlanceSampledTests {
         let agent = try Sessions.claudeCode()
         let five = try (10 ..< 15).map { try Self.looked(agent, $0) }
         #expect(try Self.row(five, in: .window).places?.text == "At least 5 addresses")
-        #expect(try Self.row(five, in: .glance).opens?.show.text == "Show what Claude Code is talking to")
+        let button = try #require(try Self.row(five, in: .glance).opens)
+        #expect(button.show.text == "Show what Claude Code was connected to")
+        #expect(button.hide.text == "Hide what Claude Code was connected to")
+    }
+
+    /// As on any day: a project where two have one name, and a number where that is one too.
+    @Test func `no two buttons have the same words`() throws {
+        let runs = try ["acme-api", "acme-api", "storefront-web"].map { project in
+            try Agents.run(
+                Agents.observed("agent-a"), project: .named(ObservedString(project), parent: nil),
+                activity: .notCovered
+            )
+        }
+        let rows = try Self.rows(runs, runs.map { try Self.looked($0.subject, 10) }, in: .glance)
+        #expect(Set(rows.compactMap(\.opens?.show.text)) == [
+            "Show what agent-a was connected to in acme-api, 1 of 2",
+            "Show what agent-a was connected to in acme-api, 2 of 2",
+            "Show what agent-a was connected to in storefront-web",
+        ])
+        #expect(Set(rows.compactMap(\.opens?.hide.text)).count == 3)
     }
 
     /// No place has an amount, so none is said, and none is 0. The three that show had the most connections.
@@ -69,8 +144,8 @@ struct GlanceSampledTests {
         #expect(top.more?.text == "At least 2 more addresses in Agents")
     }
 
-    /// The picture of such a day (`glance-actors-sampled`) is of a state that the words give: two agents, one with a
-    /// connection open and one with none, and three places with a line for the rest.
+    /// The picture of such a day (`glance-actors-sampled`) is of a state that the words give: two agents, one with
+    /// connections open and one with none, and three places with a line for the rest.
     @Test func `the picture of such a day has these words`() throws {
         let agent = try Sessions.claudeCode()
         let long = InternetAddress.ipv6(high: 0x2001_0DB8_85A3_12F4, low: 0x9C1E_8A2E_0370_7334)
@@ -82,14 +157,14 @@ struct GlanceSampledTests {
             "198.51.100.10", "2001:db8:85a3:12f4:9c1e:8a2e:370:7334", "198.51.100.12",
         ])
         #expect(top.more?.text == "At least 2 more addresses in Agents")
+        let claudeCode = try Agents.run(agent, activity: .notCovered)
         let codex = try Agents.run(
             Agents.observed("Codex"), start: .began(SampleTime.at(8, 5)), activity: .notCovered
         )
-        let runs = try ActiveRuns(
-            [ListedRun(run: codex, totals: nil, tellApart: nil)], today: Self.today([Self.looked(agent, 10)]),
-            isOffline: false, now: SampleTime.now, in: .glance, context: AgentsWords.context
-        )
-        #expect(runs.rows.first?.line?.text == "Running for 1 h 57 min")
+        let open = try [10, 12, 13].map { try Self.looked(agent, $0) }
+        #expect(try Self.rows([claudeCode, codex], open, in: .glance).map { $0.line?.text } == [
+            "Connected to 3 addresses", "Running for 1 h 57 min",
+        ])
     }
 
     @Test func `what else is online is at least what the looks saw`() throws {

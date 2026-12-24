@@ -12,6 +12,10 @@ import SightCore
 /// **While the connections are read less far than now** (`ActorsToday.isBehind`) no agent is said to be working or
 /// idle: what was open or quiet when they were last read may have changed since. A row then says how long its agent has
 /// run and no more. That rests on the processes alone, so the length ends where those were read through.
+///
+/// **On a day of looks** (`isOfLooks`), which every day is with no system extension, nothing counts what a connection
+/// carries. Sight then sees that a program runs and that a connection of it was open at the last look. It sees no
+/// talk, no work and no idleness, so none of the three places says any of them (the lead's rulings N1 and N2 on M2-14).
 public struct ListedDay: Sendable {
     /// What every actor's connections add up to today.
     public let today: ActorsToday
@@ -24,6 +28,18 @@ public struct ListedDay: Sendable {
 
     /// The moment a length of time ends at: nothing past it was read, so none that reaches further is said.
     public let now: Date
+
+    /// Whether connections are only looked at now and then, and nothing counts what each carries.
+    ///
+    /// It is asked of what the source can know and never of the rows: a row with no amount may be of a connection that
+    /// has only just opened. This is the one place that decides it.
+    public let isOfLooks: Bool
+
+    /// Whether the connections were read less far than the moment the day is asked for (`ActorsToday.isBehind`), so
+    /// that nothing is said of now.
+    public var isBehind: Bool {
+        today.isBehind
+    }
 
     /// The day of a reading, asked for at `moment` by the reader's own clock.
     public init(_ reading: AgentsReading, at moment: Date) {
@@ -46,6 +62,7 @@ public struct ListedDay: Sendable {
         case let (true, .known(read)): min(read, moment)
         case (true, .unknown), (false, _): watermark.readThrough
         }
+        isOfLooks = !reading.connectionsCountedSince.isKnown
         self.today = today
     }
 }
