@@ -138,13 +138,14 @@ extension FlowCore {
         let decision = decision(for: attribution)
         write(flow, attribution, decision, at: moment)
         guard !decision.isSettled else { return }
-        // Of these the wait is not what was too short, but what the answers know.
-        guard decision != .rootNotKnown else { return counts.farEndsNotKept.rootNotKnown += 1 }
-        switch reason {
-        case nil: counts.farEndsNotKept.noProcess += 1
-        case .timeLimit: counts.farEndsNotKept.timeLimit += 1
-        case .roomLimit: counts.farEndsNotKept.roomLimit += 1
-        case .quitting: counts.farEndsNotKept.quitting += 1
+        switch (decision, reason) {
+        // Of these two the wait is not what was too short, but what the answers know.
+        case (.rootNotKnown, _): counts.farEndsNotKept.rootNotKnown += 1
+        case (.sessionMayBeLost, _): counts.farEndsNotKept.sessionMayBeLost += 1
+        case (_, nil): counts.farEndsNotKept.noProcess += 1
+        case (_, .timeLimit): counts.farEndsNotKept.timeLimit += 1
+        case (_, .roomLimit): counts.farEndsNotKept.roomLimit += 1
+        case (_, .quitting): counts.farEndsNotKept.quitting += 1
         }
     }
 
@@ -209,7 +210,7 @@ extension FlowCore {
         case .kept(.signature): counts.farEndsKept.bySignature += 1
         case .kept(.path): counts.farEndsKept.byPath += 1
         case .browser: counts.farEndsNotKept.browser += 1
-        case .mayBeBrowser, .actorNotKnown, .rootNotKnown: break
+        case .mayBeBrowser, .actorNotKnown, .rootNotKnown, .sessionMayBeLost: break
         }
     }
 

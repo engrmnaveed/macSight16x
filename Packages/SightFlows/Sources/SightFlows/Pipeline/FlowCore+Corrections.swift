@@ -64,8 +64,13 @@ extension FlowCore {
         }
         let decision = decision(for: sample)
         // What had its final answer is not of this session. Only that the session is a browser's counts for it, and not
-        // that nothing says so.
-        let clearsSettled = sample.session == nil ? !decision.isKept : decision == .browser
+        // that nothing says so. Outside a session what the program is or may be counts, and not that this answer may
+        // have lost a session.
+        let clearsSettled = switch decision {
+        case .kept, .rootNotKnown, .sessionMayBeLost: false
+        case .browser: true
+        case .mayBeBrowser, .actorNotKnown: sample.session == nil
+        }
         guard answer.isFinal || decision == .browser, isAwaited || clearsSettled else { return nil }
         return FlowCorrection(
             process: process,

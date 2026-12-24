@@ -27,6 +27,10 @@ enum BrowserDecision: Sendable, Hashable {
     /// It is of an agent's or a bot's session, and nothing is known of the program the session was recognized by. That
     /// is said of one answer and not of the session: another may know it. So it takes nothing back.
     case rootNotKnown
+    /// Nothing about its program says that it is a browser's, but the answer names no session and says that it may have
+    /// lost one, which may have been a browser's. That too is said of one answer, and takes nothing back that had its
+    /// final one.
+    case sessionMayBeLost
 
     /// Whether the far end is stored.
     var isKept: Bool {
@@ -55,12 +59,16 @@ struct BrowserEvidence: Sendable, Hashable {
     /// Who signed that program.
     let signing: FlowFact<SigningIdentity>
 
+    /// Whether the answer names no session and may have lost one.
+    let mayHaveLostSession: Bool
+
     /// What an attribution says. A connection whose process is not known has a program that is not known.
     init(_ attribution: FlowAttribution) {
         actor = attribution.actor.key
         rootProgram = attribution.rootProgram
         path = attribution.process?.path ?? .unknown(.notReported)
         signing = attribution.process?.signing ?? .unknown(.notReported)
+        mayHaveLostSession = attribution.joinFlags.contains(.mayHaveLostSession)
     }
 }
 
@@ -86,13 +94,16 @@ enum BrowserRule {
     ///   matches the file, since it could still be one. It is not one when the check showed that the signature does not
     ///   lead to Apple, or it is ad hoc: anyone can write any name in those.
     /// - The program's path or signature missing, where knowing it could give one of the two above: not settled.
+    /// - None of these, but the answer may have lost a session: not settled, since that may be a browser's. This is
+    ///   asked last. What is a browser's by its own program is so whatever was lost, and is not waited for.
     static func decision(for evidence: BrowserEvidence, in list: BrowserList) -> BrowserDecision {
         if let program = evidence.rootProgram {
             return decision(forSessionOf: list.standing(of: program))
         }
         guard evidence.actor.kind != .notKnown else { return .actorNotKnown }
         guard !list.holds(evidence.actor) else { return .browser }
-        return decision(forProgramAt: evidence.path, signing: evidence.signing, in: list)
+        let byProgram = decision(forProgramAt: evidence.path, signing: evidence.signing, in: list)
+        return byProgram.isKept && evidence.mayHaveLostSession ? .sessionMayBeLost : byProgram
     }
 
     /// Decides for every connection of a session, by what the list says of it.

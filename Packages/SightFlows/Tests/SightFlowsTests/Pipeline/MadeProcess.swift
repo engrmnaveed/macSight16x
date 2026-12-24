@@ -29,6 +29,8 @@ struct MadeProcess {
     var rootSignedAt: Double? = 0
     /// From when on the seam says nothing of that program any more, whatever it said before.
     var rootForgottenAt: Double?
+    /// Whether the seam says that it may have let go of a session the process is in.
+    var mayHaveLostSession = false
 
     var key: ProcessKey {
         ProcessKey(pid: pid, startMicroseconds: 1_799_990_000_000_000 + Int64(pid))
@@ -112,7 +114,7 @@ struct MadeProcess {
     func answer(at elapsed: Double) -> FlowAnswer {
         guard let knownAt, knownAt <= elapsed else { return .notYet }
         let answered = SessionAttribution.answered(ProcessAnswer(
-            attribution: attribution, mayHaveLostSession: false,
+            attribution: attribution, mayHaveLostSession: mayHaveLostSession,
             rootProgram: session == nil ? nil : rootProgram(at: elapsed)
         ))
         return FlowAnswer(answered, [record(at: elapsed)], answered, of: key)
