@@ -11,7 +11,8 @@ public enum LedgerRefusal: Error, Sendable, Hashable, CaseIterable {
     /// A count below zero, or a part listed with no connection of its own.
     case countNotPositive
     /// Parts that do not add up to the entry's connections: its users, its hosts, a host's addresses or its decisions;
-    /// or more open connections, first contacts or connections of unknown direction than connections.
+    /// more open connections, first contacts or connections of unknown direction than connections; or more users that
+    /// have one open now than open connections.
     case countsDisagree
     /// A name, an address, a user or a hold's outcome listed twice.
     case listedTwice
@@ -34,6 +35,6 @@ public enum LedgerRefusal: Error, Sendable, Hashable, CaseIterable {
     /// was a first.
     case firstContactsDisagree
     /// A time that is not a number, a last activity before the first sighting, or a user, a host or a first contact
-    /// outside the two.
+    /// outside the two, or a user last seen before it was first seen.
     case timesDisagree
 }

@@ -131,7 +131,8 @@ struct NetworkRowMappingTests {
             id: ActorID(rawValue: UUID()), session: nil, kind: .app, name: .observed(ObservedString("Zed and Bob")),
             basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: nil)
         )
-        let user = LedgerUser(subject: app, connections: 1, firstSeen: ActivityDemoTests.scenario.now)
+        let now = ActivityDemoTests.scenario.now
+        let user = LedgerUser(subject: app, connections: 1, firstSeen: now, lastSeen: now, isOpenNow: true)
         let words = DestinationUsers(
             LedgerUsers(named: [user], leftOut: 0), context: ActivityDemoTests.context
         )

@@ -14,6 +14,8 @@ extension LedgerEntry {
         for part in [openConnections, notKnownOutbound] {
             try Self.checkPart(part, of: connections.number)
         }
+        // Each user that is there now has an open connection of its own.
+        try Self.checkPart(users.named.count(where: \.isOpenNow), of: openConnections)
         try Self.checkDecisions(decisions, connections: connections.number, openConnections: openConnections)
         if let kept {
             try checkHosts(kept.hosts)
@@ -111,6 +113,9 @@ extension LedgerEntry {
         }
         for time in times {
             guard time >= firstSeen, time <= lastActivity else { throw .timesDisagree }
+        }
+        for user in users.named {
+            guard user.lastSeen >= user.firstSeen, user.lastSeen <= lastActivity else { throw .timesDisagree }
         }
     }
 

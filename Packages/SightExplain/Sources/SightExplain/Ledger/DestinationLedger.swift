@@ -52,6 +52,9 @@ public struct DestinationLedger: Sendable {
 
     private var gaps: LedgerNames<LedgerGap>
 
+    /// When the latest gap began, in the time covered or not and listed or not: nobody saw what was open then again.
+    private var latestGapStart: Date?
+
     /// The stretches seen only at looks, in the time covered or not: one still going on when it was given may have
     /// been over before that time, as a later account of it says.
     private var looks: LedgerNames<LedgerLooks>
@@ -91,8 +94,8 @@ public struct DestinationLedger: Sendable {
         for arrival in arrivals {
             switch inputs[arrival.offset] {
             case let .connection(record): receive(record)
-            case let .gap(gap) where time.holds(gap.gap): gaps.add(LedgerGap(gap.gap))
-            case .gap, .watermark, .lookedOnly: break
+            case let .gap(gap): receive(gap.gap)
+            case .watermark, .lookedOnly: break
             }
         }
     }
@@ -102,8 +105,14 @@ public struct DestinationLedger: Sendable {
     public func day(at moment: Date) -> LedgerDay {
         var places = ended
         var tally = coverage
+        let openNow = openNow
         for connection in followed.values where scope.holds(connection.user) {
-            places.count(connection, carried: connection.carried.bytes, start: start)
+            places.count(
+                connection,
+                carried: connection.carried.bytes,
+                start: start,
+                isOpenNow: openNow?.holds(lastSeen: connection.lastKnownOpen, interval: connection.interval) ?? false
+            )
             tally.count(connection)
         }
         let coverage = coverage(tally, at: moment)
@@ -120,6 +129,17 @@ public struct DestinationLedger: Sendable {
                 .map(\.entry),
             rest: places.rest(allLeast: allLeast),
             coverage: coverage
+        )
+    }
+
+    /// The Agents list's rule for what is open now, read of the latest moment the connections were read through. `nil`
+    /// where no watermark was given: then nothing says what "now" is, and no connection is open at it.
+    private var openNow: OpenNow? {
+        guard reading.isGiven else { return nil }
+        return OpenNow(
+            readThrough: reading.value,
+            latestGapStart: latestGapStart,
+            allowance: BurstGrouper.Configuration.standard.talkingAllowance
         )
     }
 
@@ -142,7 +162,14 @@ public struct DestinationLedger: Sendable {
         )
     }
 
-    // MARK: One connection
+    // MARK: One gap, one connection
+
+    private mutating func receive(_ gap: ObservationGap) {
+        latestGapStart = max(latestGapStart ?? gap.from, gap.from)
+        if time.holds(gap) {
+            gaps.add(LedgerGap(gap))
+        }
+    }
 
     /// Follows a connection while it is open, and counts it for good once it has ended.
     private mutating func receive(_ record: ConnectionActivity) {

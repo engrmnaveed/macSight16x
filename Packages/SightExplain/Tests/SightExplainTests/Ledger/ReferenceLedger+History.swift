@@ -51,6 +51,13 @@ extension ReferenceLedger {
             }
         }
 
+        /// The latest moment any record says it was open: a sighting, or an end that was seen.
+        var lastKnownOpen: Date {
+            records.flatMap { record in
+                [record.lastSeen] + (record.end.map { $0.isExact ? [$0.time] : [] } ?? [])
+            }.max() ?? last.lastSeen
+        }
+
         /// When it was first seen, and which it is: the order of connections.
         var sighting: Sighting {
             Sighting(time: first.firstSeen, id: first.id.rawValue.uuidString)

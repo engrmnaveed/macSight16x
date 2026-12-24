@@ -67,6 +67,27 @@ extension ReferenceLedger {
         return known.max().map { .known($0) } ?? .unknown(unknown)
     }
 
+    /// Whether a connection is open now: nobody said it ended, no gap in the connection stream began since it was last
+    /// seen, and its provider would have looked again no more than two seconds before the last moment read. One whose
+    /// provider looks at no interval is open until its end is told. Nothing is open where nothing says what now is.
+    func isOpenNow(_ history: History) -> Bool {
+        let watermarks = inputs.count { input in
+            if case .watermark = input {
+                true
+            } else {
+                false
+            }
+        }
+        let gapSince = inputs.contains { input in
+            guard case let .gap(gap) = input else { return false }
+            return gap.stream == .connections && gap.gap.from >= history.lastKnownOpen
+        }
+        guard history.isOpen, watermarks > 0, !gapSince else { return false }
+        guard let interval = history.last.interval else { return true }
+        guard case let .known(through) = readThrough else { return false }
+        return through.timeIntervalSince(history.lastKnownOpen) <= interval / .seconds(1) + 2
+    }
+
     /// The time the totals speak of: from the day's start on, and for a session no longer than it ran.
     private var span: (from: Date, to: Date) {
         guard case let .session(_, _, _, life) = scope else { return (start, .distantFuture) }

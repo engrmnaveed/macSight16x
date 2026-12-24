@@ -147,17 +147,12 @@ struct FollowedConnection {
         (latestActivity, order) > (other.latestActivity, other.order)
     }
 
-    /// Whether the connection is open now, by the reading the timeline's "is talking to" has (`Burst.isTalking(at:)`):
-    /// seen since the latest gap in the connection stream, and within its provider's interval and the allowance of how
-    /// far that stream was read. One from a provider that tells of every change is open until it says otherwise.
+    /// Whether the connection is open now, by the rule the day's ledger has too (`OpenNow`).
     func isOpenNow(at watermark: Watermark, latestGap: ObservationGap?, allowance: Duration) -> Bool {
-        guard record.end == nil else { return false }
-        if let latestGap, record.lastSeen <= latestGap.from {
-            return false
-        }
-        guard let interval = record.interval else { return true }
-        guard case let .known(through) = watermark.connections else { return false }
-        return through <= record.lastSeen.adding(interval).adding(allowance)
+        let now = OpenNow(
+            readThrough: watermark.connections, latestGapStart: latestGap?.from, allowance: allowance
+        )
+        return record.end == nil && now.holds(lastSeen: record.lastSeen, interval: record.interval)
     }
 }
 

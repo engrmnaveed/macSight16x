@@ -18,16 +18,18 @@ struct LedgerPlaces: Sendable {
         lists.values.flatMap { list in list.tallies.map { (place: $0.key, tally: $0.value) } }
     }
 
-    /// Counts a connection that carried `bytes` in a day that began at `start`.
-    mutating func count(_ connection: LedgerConnection, carried bytes: LedgerBytes, start: Date) {
+    /// Counts a connection that carried `bytes` in a day that began at `start`. One that has ended is not open now.
+    mutating func count(
+        _ connection: LedgerConnection, carried bytes: LedgerBytes, start: Date, isOpenNow: Bool = false
+    ) {
         let place = connection.place
         let kind = LedgerPlaceKind(place)
         // In place: a tally taken out and put back is copied with its lists.
-        if lists[kind]?.count(connection, carried: bytes, start: start) == true {
+        if lists[kind]?.count(connection, carried: bytes, start: start, isOpenNow: isOpenNow) == true {
             return
         }
         var tally = LedgerTally(place, limits: limits)
-        tally.count(connection, carried: bytes, start: start)
+        tally.count(connection, carried: bytes, start: start, isOpenNow: isOpenNow)
         if let out = lists[kind, default: LedgerPlaceList(limit: kind.limit(limits))].add(tally, of: place) {
             rest[out.place.account, default: LedgerRestTally(limit: limits.countedPlaces)].add(out.tally, of: out.place)
         }
@@ -93,9 +95,11 @@ private struct LedgerPlaceList: Sendable {
     }
 
     /// Counts a connection of a place that is listed. `false` when the place is not.
-    mutating func count(_ connection: LedgerConnection, carried bytes: LedgerBytes, start: Date) -> Bool {
+    mutating func count(
+        _ connection: LedgerConnection, carried bytes: LedgerBytes, start: Date, isOpenNow: Bool
+    ) -> Bool {
         guard let index = tallies.index(forKey: connection.place) else { return false }
-        tallies.values[index].count(connection, carried: bytes, start: start)
+        tallies.values[index].count(connection, carried: bytes, start: start, isOpenNow: isOpenNow)
         return true
     }
 

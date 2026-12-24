@@ -184,7 +184,9 @@ struct ReferenceLedger {
             return LedgerUser(
                 subject: subject(mine),
                 connections: mine.count,
-                firstSeen: mine.map { $0.seen(since: start) }.min() ?? start
+                firstSeen: mine.map { $0.seen(since: start) }.min() ?? start,
+                lastSeen: mine.map { max($0.lastKnownOpen, start) }.max() ?? start,
+                isOpenNow: mine.contains(where: isOpenNow)
             )
         }
         return LedgerUsers(

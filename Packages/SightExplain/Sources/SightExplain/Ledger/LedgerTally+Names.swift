@@ -23,25 +23,31 @@ struct LedgerUserTally: LedgerSeen {
     let key: LedgerOrder
     private(set) var count = 1
     private(set) var firstSeen: Date
+    private var lastSeen: Date
+    private var isOpenNow: Bool
     /// The subject of the connection that names the user: the first of those with the weakest rule.
     private var named: Subject
     private var sighting: LedgerSighting
     private var strength: AttributionStrength
     private var root: Observed<Bool>?
 
-    /// One connection's user, seen from `seen` on.
-    init(_ connection: LedgerConnection, seen: Date) {
+    /// One connection's user, seen from `seen` on, and whether that connection is open now.
+    init(_ connection: LedgerConnection, seen: Date, isOpenNow: Bool) {
         named = connection.subject.value
         sighting = connection.sighting
         strength = named.basis.strength
         root = named.basis.sessionRootRunning
         firstSeen = seen
+        lastSeen = max(connection.lastKnownOpen, seen)
+        self.isOpenNow = isOpenNow
         key = LedgerOrder(bytes: named.ledgerOrderBytes)
     }
 
     mutating func merge(_ other: LedgerUserTally) {
         count += other.count
         firstSeen = min(firstSeen, other.firstSeen)
+        lastSeen = max(lastSeen, other.lastSeen)
+        isOpenNow = isOpenNow || other.isOpenNow
         let mine = BurstSubject.rank(named.basis.rule)
         let theirs = BurstSubject.rank(other.named.basis.rule)
         if (theirs, other.sighting) < (mine, sighting) {
@@ -58,7 +64,9 @@ struct LedgerUserTally: LedgerSeen {
         LedgerUser(
             subject: named.with(strength: strength, sessionRootRunning: root),
             connections: count,
-            firstSeen: firstSeen
+            firstSeen: firstSeen,
+            lastSeen: lastSeen,
+            isOpenNow: isOpenNow
         )
     }
 }
