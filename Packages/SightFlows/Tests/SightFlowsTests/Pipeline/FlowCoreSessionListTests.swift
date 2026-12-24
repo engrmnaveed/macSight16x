@@ -145,6 +145,37 @@ struct FlowCoreSessionListTests {
         #expect(bench.sink.refusals.isEmpty)
     }
 
+    /// It waits to be written under the session that a first answer gave it, and the final one gives it to another,
+    /// which is no browser's. A new list that names the first session takes nothing from it, nor from a later record of
+    /// it that waits beside it.
+    @Test(arguments: [false, true])
+    func `what waits goes with the session its final answer gave it, and not with the first`(hasLaterRecord: Bool) {
+        var bench = CoreBench(browsers: Self.nothing)
+        bench.add(RootKind.toldOpener.process(10, signedAt: 110))
+        bench.tick()
+        bench.subscribe()
+        bench.subscribeToSessions()
+        bench.pass(106)
+        let flow = MadeFlow(1, MadeProcess(pid: 10), at: 106)
+        bench.look(.appeared(flow.record()))
+        bench.pass(1)
+        if hasLaterRecord {
+            bench.look(.updated(flow.record(lastSeen: 107, sighted: false)))
+        }
+        #expect(bench.core.queue.items.count { $0.connection == flow.id } == (hasLaterRecord ? 2 : 1))
+        bench.add(RootKind.agent.process(10, signedAt: 110))
+        bench.pass(CoreBench.settled - bench.now)
+        #expect(bench.row(flow) == nil, "it still waits")
+        bench.core.use(MadeProcess.browsers)
+        bench.tick()
+        bench.commit()
+        #expect(bench.row(flow)?.attribution.session == RootKind.agent.root)
+        #expect(bench.isFarEndKept(flow) == true)
+        #expect(Self.farEnds(bench, after: 0) == (hasLaterRecord ? 2 : 1), "each record says it")
+        #expect(bench.core.counts.farEndsTakenBack == FlowCounts.FarEndsTakenBack())
+        #expect(bench.sink.refusals.isEmpty)
+    }
+
     /// The other way round nothing comes back, and the session's next connection is kept.
     @Test func `a session that leaves the list is stored with where it goes from its next connection on`() {
         let kind = RootKind.listed
