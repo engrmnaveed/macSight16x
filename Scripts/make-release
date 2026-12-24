@@ -1,4 +1,4 @@
-#!/usr/bin/env -S python3 -I
+#!/usr/bin/python3 -I
 # SPDX-License-Identifier: Apache-2.0
 """Build 16x Sight the way a release is built (M6-01).
 
@@ -22,22 +22,34 @@ The steps:
   1. the source clones the project's public repository into a new folder, over HTTPS and with none of the caller's git
                 settings, so that it builds what everybody can fetch and not what lies on this Mac. Refuses a tag that is
                 not there or is at another commit than the one given; a commit that is not on main; a tag that does not
-                name the version in that commit's project.yml; a build number that is not above that of every earlier
-                version's tag; a change log with no text for the version; and an app with no address or no key for its
-                updates. For a commit without a tag, the questions about a tag, the change log and the updates are not
-                asked. It also refuses to go on when it is not, byte for byte, that commit's own copy of this script;
+                name the version in that commit's project.yml; a build number that is not above that of every other tag
+                that begins with a v; a version in which more than project.yml's two numbers and the change log have
+                changed since its last candidate; a change log with no text for the version; and an app with no address
+                or no key for its updates. For a commit without a tag, the questions about a tag, the change log and the
+                updates are not asked. It also refuses to go on when it is not, byte for byte, that commit's own copy of
+                this script;
   2. the tools  refuses another Xcode than the one CI builds with. Fetches XcodeGen from the address CI fetches it from,
                 refuses it unless it has the same SHA-256, and runs that copy. Fetches each library that comes built, by
                 the address and the SHA-256 in the manifest that names it, and unpacks it to compare with;
   3. the build  generates the project and archives the app for any Mac: Release, arm64, signing off, the commit recorded
-                in it. Every folder it builds in is new, so nothing that was fetched, unpacked or built earlier is used.
-                Refuses a failure or a warning, a third-party package at another commit than the pinned one
-                (Scripts/check-app-packages), a library that comes built of which Xcode's unpacked copy is not, file for
-                file, the pinned archive's, and a checkout that is not exactly that commit, which it looks at before the
-                build and after it;
+                in it, and for a version's tag with its updates switched on. Refuses a failure or a warning, a third-party
+                package at another commit than the pinned one (Scripts/check-app-packages), a library that comes built of
+                which Xcode's unpacked copy is not, file for file, the pinned archive's, and a checkout that is not
+                exactly that commit. Before the build and after it, it digests every file in the checkout itself and
+                holds each to the digest that the commit has of it. git is not asked what changed: its answer goes
+                through settings and filters that can be set to say that nothing did;
   4. the app    takes the app out of the archive, takes the update library's two services out of it, which Sight does
-                not use, refuses a library in it that is not, file for file, the pinned archive's, and writes
+                not use, refuses a library in it that is not, file for file, the pinned archive's, and an app that does
+                not name the address and the key that step 1 read (or, without a tag, that names one), and writes
                 unsigned-files.txt, the list of every file with its SHA-256.
+
+One exception, for building an old version again without a signature: a later version's tag, on a later commit of main,
+may have a higher build number. For a release there is none.
+
+Every folder it builds in is new. One thing that Xcode keeps lies in none of them: what it has read out of the packages'
+manifests, in a cache in the home folder of the account. Xcode goes by an entry there only for a manifest at the very
+path it was read from, and the names of the folders made here end with a random part, so no entry from before the run
+fits.
 
 Nothing that looks finished is left behind by a refusal, an interrupt, a crash or a power cut. While it works there are
 two folders in .build/releases/ (git ignores .build), one named work-… and one named unfinished-…. Giving the second its
@@ -48,17 +60,22 @@ What it prints. Fixed lines of its own, each a yes, and on a refusal one sentenc
 expected and what to do. It never prints a word that a tool said, or a path outside the repository. What the tools said
 is in the work folder's log.txt, which only its owner can open, and which names folders of this Mac.
 
-What a tool is given. An environment made here from a fixed list of names (tool_environment), and nothing else of the
-caller's: xcodebuild, for one, reads build settings from it (XCODE_XCCONFIG_FILE names a file whose settings win over all
-others). No standard input. A session of its own, which the script ends whole when it is interrupted or when the tool
-takes longer than its limit.
+What a tool is given. An environment made here (tool_environment), with nothing of the caller's but four names that say
+who and where they are: xcodebuild, for one, reads build settings from it (XCODE_XCCONFIG_FILE names a file whose settings
+win over all others). The home folder in it is a new and empty one, since git finds a person's own rules for files there,
+also when it is told to read no settings. Apple's tools are run by their full paths, so that no folder on the caller's
+PATH can put another in their place. No standard input. A session of its own, which the script ends whole when it is
+interrupted or when the tool takes longer than its limit.
+
+What it takes on trust: macOS, Python, and the Xcode at DEVELOPER_DIR, of which it asks only the version.
 
 It never opens the app. Needs Xcode, of the version CI uses, and the internet. If Xcode is not the selected developer
 directory, point DEVELOPER_DIR at it for this command only.
 
 Exit status: 0 when the folder is finished, 1 when anything is refused or fails, 2 for a usage error.
 
-Uses only the Python 3 standard library, and the system's tools by name: git, curl, unzip, xcodebuild and sw_vers.
+Uses only the Python 3 standard library, and what comes with macOS and Xcode: git, curl, unzip, xcodebuild, swift and
+sw_vers.
 """
 
 import sys
@@ -75,11 +92,14 @@ import binascii
 import contextlib
 import fcntl
 import hashlib
+import math
 import os
 import plistlib
 import re
+import secrets
 import shutil
 import signal
+import stat
 import subprocess
 import time
 import traceback
@@ -90,6 +110,7 @@ USAGE = "usage: Scripts/make-release TAG COMMIT | --unsigned TAG [COMMIT] | --un
 OWN_PLACE = "Scripts/make-release"
 PACKAGES_PLACE = "Scripts/check-app-packages"
 COMPARE_PLACE = "Scripts/compare-builds"
+UPDATES_PLACE = "Scripts/check-update-key.swift"
 OUTPUT_PLACE = ".build/releases"
 # The project's public address, and main as a clone of it has it.
 REPOSITORY = "https://github.com/engrmnaveed/macSight16x.git"
@@ -101,8 +122,17 @@ XCODE_BUILD = "27C47"
 XCODEGEN_VERSION = "2.49.0"
 XCODEGEN_SHA256 = "ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53"
 XCODEGEN_ADDRESS = "https://github.com/yonaskolb/XcodeGen/releases/download/" + XCODEGEN_VERSION + "/xcodegen.zip"
-# The project XcodeGen writes into the checkout: the one thing there that git ignores and the script allows.
+# Where the tools of macOS lie, and what they find by name themselves.
+SYSTEM = "/usr/bin/"
+GIT, CURL, UNZIP, XCODEBUILD, SWIFT, SW_VERS = (
+    SYSTEM + name for name in ("git", "curl", "unzip", "xcodebuild", "swift", "sw_vers"))
+SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+# The project XcodeGen writes into the checkout: the one thing there that is not the commit's and that the script allows.
 PROJECT = "Sight.xcodeproj"
+# What the app of a version's tag is built with, and no other: the switch in project.yml that gives App/Info.plist the
+# address of the app's updates and the key they must be signed with.
+UPDATES_ON = {"SIGHT_UPDATES": "YES"}
+UPDATE_KEYS = ("SUFeedURL", "SUPublicEDKey")
 # Sparkle's two services, for apps in the sandbox. Sight is not in it, and leaves them out of what it ships.
 LIBRARY = "Contents/Frameworks/Sparkle.framework"
 SERVICES = ("Downloader.xpc", "Installer.xpc")
@@ -112,7 +142,7 @@ LEFT_OUT = ("Headers", "Modules", "PrivateHeaders", "XPCServices")
 
 NUMBER = r"(?:0|[1-9][0-9]{0,3})"
 VERSION = re.compile(NUMBER + r"\." + NUMBER + r"\." + NUMBER)
-TAG = re.compile(r"v(" + VERSION.pattern + r")(?:-rc\.[1-9][0-9]{0,3})?")
+TAG = re.compile(r"v(" + VERSION.pattern + r")(?:-rc\.([1-9][0-9]{0,3}))?")
 BUILD_NUMBER = re.compile(r"[1-9][0-9]{0,8}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 PRODUCT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ]{0,39}")
@@ -120,12 +150,13 @@ PRODUCT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ]{0,39}")
 BUILT_CODE = re.compile(r'\.binaryTarget\(\s*name: "([A-Za-z0-9]+)",\s*url: "(https://[^"\s\\]+)",\s*'
                         r'checksum: "([0-9a-f]{64})",?\s*\)')
 WARNING = re.compile(r"(^|: )warning: ", re.MULTILINE)
-TOTAL = re.compile(r"# To compare: ([0-9a-f]{64})\n\Z")
+TOTAL = re.compile(r"# To compare: ([0-9a-f]{64}(?: with assetutil [0-9.]{1,20})?)\n\Z")
 
 # The variables of the caller's environment that a tool is given, when they are set, and the ones it always gets: a fixed
-# language, no color, and none of the caller's git settings, neither for this script's calls nor for SwiftPM's.
-PASSED_ON = ("PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "DEVELOPER_DIR")
+# PATH and language, no color, and none of the caller's git settings, neither for this script's calls nor for SwiftPM's.
+PASSED_ON = ("USER", "LOGNAME", "TMPDIR", "DEVELOPER_DIR")
 ALWAYS_SET = {
+    "PATH": SYSTEM_PATH,
     "LANG": "en_US.UTF-8",
     "NO_COLOR": "1",
     "GIT_CONFIG_GLOBAL": os.devnull,
@@ -142,9 +173,14 @@ class Failed(Exception):
     """A step refused or failed. The message is fixed text of this script and holds nothing a tool said."""
 
 
-def say(text):
-    """Prints a line of this script's own. Never pass it text that a tool made."""
-    print(text, flush=True)
+def say(text, to=None):
+    """Prints a line of this script's own. Never pass it text that a tool made. When whoever read the lines has gone, as
+    `head` has after a few, the run goes on without them: Python's own error would name folders of this Mac."""
+    to = to or sys.stdout
+    try:
+        print(text, file=to, flush=True)
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), to.fileno())
 
 
 # MARK: What was asked for
@@ -179,10 +215,10 @@ def parse_arguments(arguments):
 # MARK: Tools
 
 
-def tool_environment(given):
-    """The environment every tool gets, made here from a fixed list of names: nothing else of `given`, the caller's,
-    reaches a tool."""
-    return {**{name: given[name] for name in PASSED_ON if given.get(name)}, **ALWAYS_SET}
+def tool_environment(given, home):
+    """The environment every tool gets, made here from a fixed list of names, with a home folder of the run's own: nothing
+    else of `given`, the caller's, reaches a tool."""
+    return {**{name: given[name] for name in PASSED_ON if given.get(name)}, **ALWAYS_SET, "HOME": home}
 
 
 @contextlib.contextmanager
@@ -272,17 +308,19 @@ class Tools:
 class Checkout:
     """A fresh clone of the public repository, and git's answers about it."""
 
-    def __init__(self, folder, scratch, tools):
-        self.folder, self.scratch, self.tools = folder, scratch, tools
+    def __init__(self, folder, tools):
+        self.folder, self.tools = folder, tools
+        # What the commit that is checked out holds, as files_of gives it.
+        self.files = None
 
-    def git(self, *arguments, env=None, minutes=SHORT):
-        command = ["git", "-C", self.folder, "-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false"]
-        return self.tools.run([*command, *arguments], env=env, minutes=minutes)
+    def git(self, *arguments):
+        command = [GIT, "-C", self.folder, "-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false"]
+        return self.tools.run([*command, *arguments])
 
     def clone(self):
         # An empty template: git would otherwise copy the hooks a Mac's own template folder holds.
-        status, _, _ = self.tools.run(["git", "clone", "--quiet", "--no-checkout", "--template=", REPOSITORY,
-                                       self.folder], minutes=CLONE)
+        status, _, _ = self.tools.run([GIT, "clone", "--quiet", "--no-checkout", "--template=", REPOSITORY, self.folder],
+                                      minutes=CLONE)
         if status != 0:
             raise Failed("the project's public repository could not be fetched. Look at the internet connection and try "
                          "again")
@@ -311,23 +349,27 @@ class Checkout:
         status, out, _ = self.git("show", "{}:{}".format(commit, path))
         return out if status == 0 else None
 
+    def files_of(self, commit):
+        """What a commit holds, by path: what git calls the kind of each entry, and git's digest of its bytes."""
+        status, out, _ = self.git("ls-tree", "-r", "-z", "--full-tree", commit)
+        rows = [row.split("\t", 1) for row in out.split("\0") if row]
+        if status != 0 or not rows:
+            raise Failed("git could not list the files of a commit. Try again from a new run")
+        return {path: tuple(head.split(" ")[0:3:2]) for head, path in rows}
+
     def check_out(self, commit):
+        """Writes the commit's files. What they must be is asked here, once, before anything that the commit holds has
+        run: later, git's own files could have been changed too."""
         status, _, _ = self.git("checkout", "--quiet", "--detach", commit)
         if status != 0:
             raise Failed("the files of the commit could not be written. Look at the free space and try again")
+        self.files = self.files_of(commit)
 
-    def is_exactly(self, commit):
-        """Whether the folder holds the commit's files and nothing else, but for the generated project. The index is made
-        here, from the commit: the clone's own could say that a changed file need not be looked at."""
-        index = os.path.join(self.scratch, "index")
-        with contextlib.suppress(FileNotFoundError):
-            os.remove(index)
-        env = {"GIT_INDEX_FILE": index}
-        read, _, _ = self.git("read-tree", commit, env=env)
-        status, out, _ = self.git("status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching", env=env)
-        if read != 0 or status != 0:
-            raise Failed("git could not compare the files with the commit. Try again from a new run")
-        return set(out.split("\0")) <= {"", "!! " + PROJECT + "/"}
+    def is_exact(self):
+        """Whether the folder holds the commit's files, byte for byte, and nothing else but git's own folder and the
+        generated project. The bytes are digested here. git is not asked: a setting, a filter, an index or a second
+        folder named .git can each make it say that nothing has changed."""
+        return contents(self.folder, digest=git_digest, left_out=(".git", PROJECT)) == self.files
 
     def read(self, path):
         """The text of a file in the folder, or None when there is none."""
@@ -359,30 +401,63 @@ def changes_text(log, version):
     return texts[0].strip() if len(texts) == 1 else None
 
 
-def update_slots_filled(info, spec):
-    """Whether the app is told where to look for its updates, over HTTPS, and with which key they must be signed: 32
-    bytes in base64. App/Info.plist holds each value, or the name of the build setting in project.yml that does."""
+def filled_in(value, spec, passed):
+    """A value of App/Info.plist as Xcode fills it in: each $(NAME) in it becomes what the command line passes for the
+    name, or else what project.yml sets, from the inside out, so that $(FEED_$(SWITCH)) is read too. None when a name has
+    no value, or when there is no end to it."""
+    for _ in range(20):
+        name = re.search(r"\$\(([A-Za-z_][A-Za-z0-9_]*)\)", value)
+        if not name:
+            return value
+        its = passed.get(name.group(1), setting(spec, name.group(1)))
+        if its is None:
+            return None
+        value = value[:name.start()] + its + value[name.end():]
+    return None
+
+
+def update_settings(info, spec, passed):
+    """Where the app will look for its updates, over HTTPS, and the key they must be signed with, 32 bytes in base64: both
+    by their names in App/Info.plist. A value that is not there yet and one that this script cannot read are two faults,
+    mended by two people, and each has a sentence of its own."""
     try:
         # The format is named, since the file begins with a comment, and plistlib knows one by its first word.
         document = plistlib.loads((info or "").encode("utf-8"), fmt=plistlib.FMT_XML)
-        values = []
-        for key in ("SUFeedURL", "SUPublicEDKey"):
-            value = document.get(key, "")
-            name = re.fullmatch(r"\$\(([A-Za-z_][A-Za-z0-9_]*)\)", value)
-            values.append((setting(spec, name.group(1)) or "") if name else value)
-        address, key = values
-        return re.fullmatch(r"https://[a-z0-9.-]+/[A-Za-z0-9._/-]*", address) is not None \
-            and len(base64.b64decode(key, validate=True)) == 32
-    except (plistlib.InvalidFileException, xml.parsers.expat.ExpatError, ValueError, TypeError, AttributeError,
-            binascii.Error):
-        return False
+        address, key = values = [filled_in(document[name], spec, passed) for name in UPDATE_KEYS]
+    except (plistlib.InvalidFileException, xml.parsers.expat.ExpatError, ValueError, TypeError, KeyError):
+        address = key = values = None
+    if values is None or None in values:
+        raise Failed("this script could not read where the app's updates come from, and that does not say that the address "
+                     "or the key is missing: App/Info.plist and project.yml name them in a way it does not know. Mend the "
+                     "script or the two files")
+    if not (address and key):
+        raise Failed("the app has no address or no key for its updates yet: a place for them in project.yml is empty. "
+                     "Whoever installed this version would never be offered another, so fill in both first")
+    try:
+        sound = len(base64.b64decode(key, validate=True)) == 32
+    except (ValueError, binascii.Error):
+        sound = False
+    if not (sound and re.fullmatch(r"https://[a-z0-9.-]+/[A-Za-z0-9._/-]*", address)):
+        raise Failed("the address or the key for the app's updates is there, and is not written as it must be: an address "
+                     "that begins with https://, and 32 bytes in base64. Look for a slip in project.yml")
+    return dict(zip(UPDATE_KEYS, values))
+
+
+def place_of(tag):
+    """A tag's place among the versions: its three numbers, and then the candidate's, or no end for the version itself,
+    which comes after all its candidates. None for a tag that is no version's."""
+    found = TAG.fullmatch(tag)
+    if not found:
+        return None
+    return tuple(int(part) for part in found.group(1).split(".")), int(found.group(2) or 0) or math.inf
 
 
 class Source:
-    """What is built: the commit, and what its own files say of the version."""
+    """What is built: the commit, what its own files say of the version, and the settings of the app's updates, which only
+    a version's app has."""
 
-    def __init__(self, commit, version, number, product):
-        self.commit, self.version, self.number, self.product = commit, version, number, product
+    def __init__(self, commit, version, number, product, updates):
+        self.commit, self.version, self.number, self.product, self.updates = commit, version, number, product, updates
 
 
 def find_commit(request, checkout):
@@ -407,8 +482,8 @@ def find_commit(request, checkout):
 
 
 def refuse_another_script(root, checkout):
-    """Refuses to go on unless this script and the two it runs are, byte for byte, the ones of the commit it builds. The
-    two are run from the checkout; this one is the caller's copy."""
+    """Refuses to go on unless this script is, byte for byte, the one of the commit it builds: it is the caller's copy. The
+    other scripts it runs are the checkout's own."""
     try:
         with open(os.path.join(root, OWN_PLACE), "rb") as own, open(os.path.join(checkout.folder, OWN_PLACE), "rb") as its:
             same = own.read() == its.read()
@@ -421,24 +496,61 @@ def refuse_another_script(root, checkout):
 
 
 def refuse_reused_number(request, commit, number, checkout):
-    """Refuses a build number that is not above the one of every earlier version. A tag on main after this commit is a
-    later version, and does not count when this one is built again. Every other tag that begins with a v does, also one
-    beside main."""
+    """Refuses a build number that is not above the one of every other tag that begins with a v, wherever its commit
+    stands: updates go by this number alone, so whoever has an app with a higher one is never offered this one. When an
+    old version is built again without a signature, a later version is left out, and only if its commit is a later one of
+    main too: a candidate on a later commit than its own version's is not."""
+    left_out = False
     for tag in checkout.tags():
         if tag == request.tag or not tag.startswith("v"):
             continue
         other = checkout.commit_of("refs/tags/" + tag)
-        if other not in (None, commit) and checkout.is_ancestor(commit, other) and checkout.is_ancestor(other, MAIN):
+        place = place_of(tag)
+        if request.unsigned and place and place > place_of(request.tag) and other not in (None, commit) \
+                and checkout.is_ancestor(commit, other) and checkout.is_ancestor(other, MAIN):
+            left_out = True
             continue
         spec = checkout.file_at(other, "project.yml") if other else None
-        earlier = shaped(setting(spec, "CURRENT_PROJECT_VERSION"), BUILD_NUMBER)
-        if earlier is None:
-            raise Failed("the build number of an earlier version's tag could not be read. Only versions may have a tag that "
+        its = shaped(setting(spec, "CURRENT_PROJECT_VERSION"), BUILD_NUMBER)
+        if its is None:
+            raise Failed("the build number of another version's tag could not be read. Only versions may have a tag that "
                          "begins with a v")
-        if int(earlier) >= int(number):
-            raise Failed("the build number is not above that of every earlier version. Raise CURRENT_PROJECT_VERSION in "
+        if int(its) >= int(number):
+            raise Failed("the build number is not above that of every other version's tag. Raise CURRENT_PROJECT_VERSION in "
                          "project.yml and make a new tag: updates go by this number")
-    say("The build number is above every earlier one: yes")
+    say("The build number is above that of every {}: yes".format(
+        "other version but the later ones" if left_out else "other version"))
+
+
+def refuse_untried_changes(request, commit, checkout):
+    """Refuses a version that is not its last candidate but for the two numbers in project.yml and the change log: what
+    people tried would not be what goes out. A candidate is not asked, and a version without one is said to have none."""
+    numbers, candidate = place_of(request.tag)
+    if candidate != math.inf:
+        return
+    places = [(place_of(tag), tag) for tag in checkout.tags() if place_of(tag)]
+    tried = [(place, tag) for place, tag in places if place[0] == numbers and place[1] != math.inf]
+    if not tried:
+        say("No candidate of this version was tagged before it.")
+        return
+    last = checkout.commit_of("refs/tags/" + max(tried)[1])
+    if not (last and checkout.is_ancestor(last, commit) and same_but_for_numbers(last, commit, checkout)):
+        raise Failed("more than project.yml's two numbers and the change log has changed since the version's last "
+                     "candidate, or that candidate is not on the way to this commit. What people tried would not be what "
+                     "goes out: tag another candidate first")
+    say("Since the last candidate only the two numbers and the change log have changed: yes")
+
+
+def same_but_for_numbers(one, other, checkout):
+    """Whether two commits hold the same files, but for the version and the build number in project.yml, and the change
+    log."""
+    def without_numbers(commit):
+        return re.sub(r"^([ \t]+(?:MARKETING_VERSION|CURRENT_PROJECT_VERSION):).*$", r"\1",
+                      checkout.file_at(commit, "project.yml") or "", flags=re.MULTILINE)
+
+    first, second = checkout.files_of(one), checkout.files_of(other)
+    differ = {path for path in {*first, *second} if first.get(path) != second.get(path)}
+    return differ <= {"project.yml", "CHANGELOG.md"} and without_numbers(one) == without_numbers(other)
 
 
 def the_source(request, root, checkout):
@@ -454,21 +566,24 @@ def the_source(request, root, checkout):
     if not (version and number and product):
         raise Failed("project.yml does not give the version as three numbers, the build number as a whole number and the "
                      "product's name, each once")
+    updates = {}
     if request.tag:
         if TAG.fullmatch(request.tag).group(1) != version:
             raise Failed("the tag does not name the version in project.yml. One of the two is wrong: mend it with a new "
                          "pull request and a new tag")
         say("The tag names the version in project.yml: yes")
         refuse_reused_number(request, commit, number, checkout)
+        refuse_untried_changes(request, commit, checkout)
         if not changes_text(checkout.read("CHANGELOG.md"), version):
             raise Failed("CHANGELOG.md has no text for this version. Write what a person will notice under a heading with "
                          "its number")
-        if not update_slots_filled(checkout.read("App/Info.plist"), spec):
-            raise Failed("the app has no address or no key for its updates, so whoever installs it would never be offered "
-                         "another version. Fill both in first")
+        updates = update_settings(checkout.read("App/Info.plist"), spec, UPDATES_ON)
+        if checkout.read(UPDATES_PLACE) is None:
+            raise Failed("the commit has no Scripts/check-update-key.swift, so nothing can say whether the address and the "
+                         "key for the app's updates are sound")
         say("The change log, and where updates come from, are filled in: yes")
     say("Building version {}, build {}, commit {}".format(version, number, commit))
-    return Source(commit, version, number, product)
+    return Source(commit, version, number, product, updates)
 
 
 # MARK: Step 2, the tools
@@ -476,8 +591,8 @@ def the_source(request, root, checkout):
 
 def the_tools(work, tools):
     """Step 2. Gives the path of the XcodeGen it fetched."""
-    said = tools.expect(["xcodebuild", "-version"], "xcodebuild cannot find Xcode. Run the script with DEVELOPER_DIR set "
-                        "to Xcode's Contents/Developer folder")
+    said = tools.expect([XCODEBUILD, "-version"], "xcodebuild cannot find Xcode. Run the script with DEVELOPER_DIR set to "
+                        "Xcode's Contents/Developer folder")
     if said.splitlines() != ["Xcode " + XCODE_VERSION, "Build version " + XCODE_BUILD]:
         raise Failed("the Xcode in use is not {} ({}), the one CI builds with. Two versions of Xcode make two different "
                      "apps. Point DEVELOPER_DIR at that one".format(XCODE_VERSION, XCODE_BUILD))
@@ -490,13 +605,13 @@ def the_tools(work, tools):
 def fetch(what, address, sha256, archive, folder, tools):
     """Fetches an archive, and unpacks it only when it has the SHA-256 it is pinned by."""
     # -q first, so that curl does not read the caller's own settings.
-    tools.expect(["curl", "-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir",
+    tools.expect([CURL, "-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir",
                   "=https", "--retry", "3", "--output", archive, address],
                  what + " could not be fetched. Look at the internet connection and try again", minutes=DOWNLOAD)
     if digest_of(archive) != sha256:
         raise Failed(what + " is not the one that is pinned: the SHA-256 of what was fetched is another. Do not use it, "
                      "and say so in an issue")
-    tools.expect(["unzip", "-q", archive, "-d", folder], what + " could not be unpacked. Look at the free space and try "
+    tools.expect([UNZIP, "-q", archive, "-d", folder], what + " could not be unpacked. Look at the free space and try "
                  "again")
 
 
@@ -508,21 +623,37 @@ def digest_of(path):
     return digest.hexdigest()
 
 
-def contents(folder):
-    """Every file and every link in a folder, by its path there: the SHA-256 of the file and whether it can be run, or
-    where the link points. A folder that is not there holds nothing; one that cannot be listed is an error."""
+def git_digest(data):
+    """What git calls a file with these bytes. The commit's own name rests on the same digest, of all its files."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def contents(folder, digest=lambda data: hashlib.sha256(data).hexdigest(), left_out=()):
+    """Everything in a folder that is no folder, by its path there: its kind, in git's numbers for a file, one that can be
+    run and a link, and the digest of its bytes, of a link those of the path it points at. The folders at its top that
+    `left_out` names are not looked at; a file or a link of such a name is. A folder that is not there holds nothing; one
+    that cannot be listed is an error."""
     def unlisted(error):
         if not isinstance(error, FileNotFoundError):
             raise error
 
     found = {}
     for place, folders, names in os.walk(folder, onerror=unlisted):
-        for path in [os.path.join(place, name) for name in names + folders]:
-            shown = os.path.relpath(path, folder)
-            if os.path.islink(path):
-                found[shown] = ("link", os.readlink(path))
-            elif not os.path.isdir(path):
-                found[shown] = (digest_of(path), bool(os.stat(path).st_mode & 0o111))
+        links = [name for name in folders if os.path.islink(os.path.join(place, name))]
+        if place == folder:
+            folders[:] = [name for name in folders if name not in left_out]
+        for name in names + links:
+            path = os.path.join(place, name)
+            mode = os.lstat(path).st_mode
+            if stat.S_ISLNK(mode):
+                what = ("120000", digest(os.fsencode(os.readlink(path))))
+            elif stat.S_ISREG(mode):
+                with open(path, "rb") as handle:
+                    what = ("100755" if mode & 0o100 else "100644", digest(handle.read()))
+            else:
+                # A pipe or a device. It is not opened: reading one may never end.
+                what = ("neither a file nor a link", "")
+            found[os.path.relpath(path, folder)] = what
     return found
 
 
@@ -569,25 +700,32 @@ def the_build(source, checkout, xcodegen, libraries, work, tools):
     """Step 3. Gives the path of the archive."""
     changed = ("the checkout is not exactly the commit any more {}: a file was changed, added or removed. Nothing but this "
                "script may touch its folders while it runs. Start again")
-    check_packages = [sys.executable, "-I", os.path.join(checkout.folder, PACKAGES_PLACE)]
-    pins = os.path.join(work, "pins.json")
-    tools.expect([*check_packages, "--before", pins], "what the packages pin could not be read")
     tools.expect([xcodegen, "generate", "--quiet"], "XcodeGen could not make the project", cwd=checkout.folder)
-    if not checkout.is_exactly(source.commit):
+    if not checkout.is_exact():
         raise Failed(changed.format("before the build"))
     say("The files are exactly the commit's: yes")
     project = contents(os.path.join(checkout.folder, PROJECT))
+    # The scripts of the checkout are run only once its files have been looked at.
+    if source.updates:
+        tools.expect([SWIFT, os.path.join(checkout.folder, UPDATES_PLACE)],
+                     "the address or the key for the app's updates breaks one of the rules of "
+                     "Scripts/check-update-key.swift. The log says which")
+    check_packages = [sys.executable, "-I", os.path.join(checkout.folder, PACKAGES_PLACE)]
+    pins = os.path.join(work, "pins.json")
+    tools.expect([*check_packages, "--before", pins], "what the packages pin could not be read")
 
     derived, archive = os.path.join(work, "derived"), os.path.join(work, "Sight.xcarchive")
     started = time.monotonic()
     # Both folders for the packages are new and this run's own, so that no copy that lay on this Mac is built, fetched or
     # unpacked earlier. The commit is the one that was found in step 1, not what a tool finds: seven characters, as the
-    # About panel shows it.
+    # About panel shows it. The updates are switched on only for a version's app: any other must never ask for one.
+    switches = ["=".join(switch) for switch in UPDATES_ON.items()] if source.updates else []
     status, _, said = tools.run(
-        ["xcodebuild", "-project", PROJECT, "-scheme", "Sight", "-configuration", "Release",
+        [XCODEBUILD, "-project", PROJECT, "-scheme", "Sight", "-configuration", "Release",
          "-destination", "generic/platform=macOS", "-derivedDataPath", derived,
          "-packageCachePath", os.path.join(work, "package-cache"), "-archivePath", archive, "archive",
-         "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "SIGHT_BUILD_COMMIT=" + source.commit[:7], "SIGHT_BUILD_MODIFIED="],
+         "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "SIGHT_BUILD_COMMIT=" + source.commit[:7], "SIGHT_BUILD_MODIFIED=",
+         *switches],
         minutes=BUILD, cwd=checkout.folder)
     if status != 0:
         raise Failed("the build failed. The log's last lines say why")
@@ -596,7 +734,7 @@ def the_build(source, checkout, xcodegen, libraries, work, tools):
     say("Built, with no warnings. This took {:.0f} minutes.".format((time.monotonic() - started) / 60))
 
     after = contents(os.path.join(checkout.folder, PROJECT))
-    if not checkout.is_exactly(source.commit) or any(after.get(path) != what for path, what in project.items()):
+    if not checkout.is_exact() or any(after.get(path) != what for path, what in project.items()):
         raise Failed(changed.format("after the build"))
     say("The files are still exactly the commit's: yes")
     packages = os.path.join(derived, "SourcePackages")
@@ -651,6 +789,27 @@ def refuse_other_libraries(app, libraries):
     say("The libraries in the app are the ones in the pinned archives: yes")
 
 
+def refuse_other_updates(app, source, checkout, tools):
+    """Refuses an app that does not name, for its updates, exactly the address and the key that step 1 read; and one of a
+    commit without a tag that names any. What the sources say is not enough: the settings pass through Xcode, and only
+    the app itself shows what came out. Of a version's app, the commit's own check of the updates is asked too: it knows
+    every setting of the update library, and this script only the two."""
+    try:
+        with open(os.path.join(app, "Contents", "Info.plist"), "rb") as handle:
+            document = plistlib.load(handle)
+        its = {name: document.get(name) or "" for name in UPDATE_KEYS}
+    except (OSError, plistlib.InvalidFileException, xml.parsers.expat.ExpatError, ValueError, AttributeError):
+        raise Failed("the app's Info.plist could not be read") from None
+    if its != {name: source.updates.get(name, "") for name in UPDATE_KEYS}:
+        raise Failed("the app does not hold the address and the key for its updates that the sources give a version, or "
+                     "holds one that only a version's app may have. Do not use what was built")
+    if source.updates:
+        tools.expect([SWIFT, os.path.join(checkout.folder, UPDATES_PLACE), "--release", app],
+                     "the app's settings for its updates break one of the rules of Scripts/check-update-key.swift. The log "
+                     "says which. Do not use what was built")
+        say("The app names the address and the key for its updates: yes")
+
+
 def the_app(source, archive, checkout, libraries, unfinished, tools):
     """Step 4. Gives the one SHA-256 that says what was built."""
     products = os.path.join(archive, "Products")
@@ -666,6 +825,7 @@ def the_app(source, archive, checkout, libraries, unfinished, tools):
     shutil.copytree(os.path.join(products, "Applications", name), app, symlinks=True)
     without_services(app)
     refuse_other_libraries(app, libraries)
+    refuse_other_updates(app, source, checkout, tools)
     text = tools.expect([sys.executable, "-I", os.path.join(checkout.folder, COMPARE_PLACE), "--list", app],
                         "the app's files could not be listed")
     total = TOTAL.search(text)
@@ -677,7 +837,7 @@ def the_app(source, archive, checkout, libraries, unfinished, tools):
 
 def facts(request, source, tools):
     """What somebody who wants to build the same has to know."""
-    said = tools.expect(["sw_vers"], "macOS did not say its version")
+    said = tools.expect([SW_VERS], "macOS did not say its version")
     found = dict(line.split(":", 1) for line in said.splitlines() if ":" in line)
     macos, build = (found.get(key, "").strip() for key in ("ProductVersion", "BuildVersion"))
     if not (re.fullmatch(r"[0-9.]{1,12}", macos) and re.fullmatch(r"[0-9A-Za-z]{1,12}", build)):
@@ -746,18 +906,20 @@ def make(request, root):
         # What is built must be readable by everybody on the Mac it is installed on, whatever the caller's own rule is.
         # The two folders it lies in are for their owner alone.
         os.umask(0o022)
-        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+        # The random part: Xcode's cache of read manifests goes by their paths, so that none may be known beforehand.
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime()) + "-" + secrets.token_hex(8)
         work, unfinished = (os.path.join(outputs, "{}-{}-{}".format(kind, request.name, stamp))
                             for kind in ("work", "unfinished"))
         os.makedirs(outputs, exist_ok=True)
-        for folder in (work, unfinished):
+        home = os.path.join(work, "home")
+        for folder in (work, unfinished, home):
             os.mkdir(folder, 0o700)
         log = os.path.join(work, "log.txt")
         os.close(os.open(log, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
-        tools = Tools(tool_environment(os.environ), log)
+        tools = Tools(tool_environment(os.environ, home), log)
 
         step = "1, the source"
-        checkout = Checkout(os.path.join(work, "checkout"), work, tools)
+        checkout = Checkout(os.path.join(work, "checkout"), tools)
         source = the_source(request, root, checkout)
         step = "2, the tools"
         xcodegen = the_tools(work, tools)
@@ -767,26 +929,28 @@ def make(request, root):
         step = "4, the app"
         total = the_app(source, archive, checkout, libraries, unfinished, tools)
         write(os.path.join(unfinished, "facts.txt"), facts(request, source, tools))
-        for folder in ("derived", "package-cache", "pinned", "xcodegen", "checkout"):
+        for folder in ("derived", "package-cache", "pinned", "xcodegen", "checkout", "home"):
             shutil.rmtree(os.path.join(work, folder), ignore_errors=True)
         on_the_disk(unfinished)
         if os.path.lexists(finished):
             raise Failed("a finished folder of this name appeared while this one was built, and this script writes over "
                          "nothing")
-        # The last act.
+        # The last act. An interrupt comes too late from here on: it would say that nothing was finished.
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(number, signal.SIG_IGN)
         os.rename(unfinished, finished)
     except (Failed, OSError, shutil.Error) as failure:
         if not isinstance(failure, Failed):
             keep_traceback(log)
             failure = "a file could not be read or written. Look at the free space and try again"
-        print("REFUSED at step {}: {}.".format(step, failure), file=sys.stderr)
+        say("REFUSED at step {}: {}.".format(step, failure), sys.stderr)
         if log:
-            print("What the tools said: {}/{}/log.txt. It names folders of this Mac, so do not post it whole.".format(
-                OUTPUT_PLACE, os.path.basename(work)), file=sys.stderr)
+            say("What the tools said: {}/{}/log.txt. It names folders of this Mac, so do not post it whole.".format(
+                OUTPUT_PLACE, os.path.basename(work)), sys.stderr)
         return 1
     except Exception:
         keep_traceback(log)
-        print("REFUSED at step {}: the script stopped on an error of its own.".format(step), file=sys.stderr)
+        say("REFUSED at step {}: the script stopped on an error of its own.".format(step), sys.stderr)
         return 1
     say("To compare with another machine's build: " + total)
     say("This is not a release: nothing is signed. The app and the list of its files: {}/{}".format(
@@ -811,7 +975,7 @@ def main(arguments):
         return make(request, root)
     except KeyboardInterrupt:
         # The person's interrupt, a closed window or a terminate signal. The tools that were running have been ended.
-        print("REFUSED: interrupted. Nothing was finished.", file=sys.stderr)
+        say("REFUSED: interrupted. Nothing was finished.", sys.stderr)
         return 1
 
 
