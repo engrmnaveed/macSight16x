@@ -10,7 +10,7 @@ import Foundation
 /// `moved` changes, so the two always agree.
 struct StoreLife: Sendable, Equatable {
     /// How long after a start the clock has had time to be put right. From then on what it says is believed over a run
-    /// of an earlier start that never settled (`StoreTimeMove.correcting`).
+    /// of an earlier start that never settled (`StoreTimeCorrection`).
     static let clockStands: Double = 10 * 60
 
     /// When it began, in the pipeline's time.
@@ -28,6 +28,13 @@ struct StoreLife: Sendable, Equatable {
     /// By how many seconds what the pipeline gives is moved: a whole number, so that every sum is exact, and two times
     /// that were equal still are. It follows `corrected` once that is more than two seconds away.
     private(set) var moved: Double = 0
+
+    /// The last provider run that was stored before this start. The runs of this start come after it, and nothing holds
+    /// them while their time may still be corrected.
+    var runsBefore: Int64 = 0
+
+    /// What gave way to this start and does not stand where it was written, the earliest first (`StoreTimeCorrection`).
+    var gaveWay: [StoreTimeStretch] = []
 
     /// Whether a step of the clocks said that store time follows no more corrections.
     private(set) var isSettled: Bool
@@ -56,6 +63,11 @@ struct StoreLife: Sendable, Equatable {
     /// When it began, in the time what is stored has now.
     var storedStart: Double {
         began + moved
+    }
+
+    /// What was written since it began, as it is stored, until some seconds after a moment of the monotonic clock.
+    func written(until monotonic: Double, and margin: Double = 0) -> StoreTimeStretch {
+        StoreTimeStretch(from: storedStart, through: pipelineTime(at: monotonic) + moved + margin, moved: moved)
     }
 
     /// Store time at a moment of the monotonic clock.

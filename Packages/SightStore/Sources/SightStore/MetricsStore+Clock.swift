@@ -35,7 +35,8 @@ extension MetricsStore {
     func stepClock(_ stored: StoreProgress, now: ClockReading) async throws(StoreError) -> ClockGuard.Step {
         let state = try await clockAfterFlows(stored.clock)
         let clear = try await wallIsClear(ClockGuard.backwardCandidate(state, now: now), stored, now: now)
-        let step = ClockGuard.step(state, now: now, wallIsClear: clear)
+        let held = try await isHeld(stored, now: now)
+        let step = ClockGuard.step(state, now: now, wallIsClear: clear, isHeld: held)
         // In the first minutes after a start the skew does not change: store time goes back with the wall clock.
         if step.skewChanged || now.wall < continuityFrom ?? .distantPast {
             continuityFrom = now.wall
@@ -60,6 +61,15 @@ extension MetricsStore {
         return state
     }
 
+    /// Whether an earlier run holds back what a correction forward would move. One back asks it with the rest
+    /// (`wallIsClear`).
+    private func isHeld(_ stored: StoreProgress, now: ClockReading) async throws(StoreError) -> Bool {
+        guard stored.clock.anchor != nil, let life = database.time.life, !life.isSettled else { return false }
+        let seconds = life.seconds(to: now.wall.timeIntervalSince1970, at: now.monotonic)
+        guard seconds > 0 else { return false }
+        return try await read { try StoreTimeCorrection(life, at: now.monotonic, by: seconds).isHeld($0) }
+    }
+
     /// Whether store time may move back to a wall-clock time. The store holds no reading in the 48 hours after it, and
     /// it is not so far back that the fifteen-minute tier's retention would delete what is recorded there. And what
     /// this run of the app has written of the connections would land on no earlier run of theirs. `nil` asks nothing.
@@ -75,17 +85,17 @@ extension MetricsStore {
         }
         let life = stored.clock.anchor == nil ? nil : database.time.life
         return try await read { connection in
-            let end = start + Int64(StoreTimeMove.clearFor)
+            let end = start + Int64(StoreTimeCorrection.clearFor)
             guard try Bool.fetchOne(connection, sql: StoreSQL.anyRowBetween, arguments: [start, end]) == false else {
                 return false
             }
             guard let life else {
-                return try StoreTimeMove.isClear(from: candidate, until: candidate, connection)
+                return try StoreTimeCorrection.isClear(from: candidate, until: candidate, connection)
             }
             let seconds = life.seconds(to: candidate, at: now.monotonic)
             guard seconds != 0 else { return true }
-            let move = try StoreTimeMove.correcting(life, at: now.monotonic, by: seconds, to: candidate, connection)
-            return try move.isClear(until: candidate, connection)
+            return try StoreTimeCorrection(life, at: now.monotonic, by: seconds, to: candidate, connection)
+                .isClear(until: candidate, connection)
         }
     }
 

@@ -76,10 +76,14 @@ final class StoreTimeKeeper: Sendable {
             next?.life = try Self.step(life, to: progress.clock, in: connection)
         } else {
             next = StoreLife(progress.clock).map { Kept(life: $0, stepper: stepper, clock: clock) }
+            // The pipeline has no time before this, so no run of this start is stored yet.
+            next?.life.runsBefore = try Int64.fetchOne(connection, sql: StoreSQL.lastRun) ?? 0
         }
         guard let next else { return }
         connection.afterNextTransaction { [self] _ in
             kept.withLock { kept in
+                // The pipeline may have been given a later time since `next` was copied, and must not be given an
+                // earlier one after it.
                 let given = kept?.stepper == stepper ? kept?.given : nil
                 kept = next
                 kept?.given = given ?? next.given
@@ -96,11 +100,20 @@ final class StoreTimeKeeper: Sendable {
         var next = life
         let seconds = next.follow(state)
         if seconds != 0 {
-            try StoreTimeMove.correcting(life, at: monotonic, by: seconds, to: time, connection).run(connection)
+            next.gaveWay = try StoreTimeCorrection(life, at: monotonic, by: seconds, to: time, connection)
+                .run(connection)
         }
         if next.isSettled, !life.isSettled {
-            try StoreTimeMove(next, at: monotonic, by: 0).settle(connection)
+            try settle(next.written(until: monotonic, and: 60), connection)
         }
         return next
+    }
+
+    /// Marks the runs that a start wrote as settled: nothing of theirs moves any more. What gave way to it is not
+    /// marked, since nobody knows that its time is right. It moves no more either, as nothing from before a settled
+    /// run does.
+    private static func settle(_ written: StoreTimeStretch, _ connection: Database) throws {
+        try connection.cachedStatement(sql: StoreSQL.settleRuns)
+            .execute(arguments: ["from": written.from, "through": written.through])
     }
 }
