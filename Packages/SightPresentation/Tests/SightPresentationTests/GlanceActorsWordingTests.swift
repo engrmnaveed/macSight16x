@@ -154,6 +154,20 @@ struct GlanceActorsWordingTests {
         #expect(await GlanceDay.read(looked).actors == .listed(GlanceActorList(heading: .runningNow, rows: [])))
     }
 
+    /// An agent may have quit since the connections were last read, so what stands over the rows says "now" only where
+    /// the line under them doesn't say that they were read less far than that (the lead's ruling).
+    @Test(arguments: [false, true])
+    func `the heading says "now" exactly where the line under the rows says nothing`(looked: Bool) async throws {
+        let day = try looked ? GlanceDay.looked() : GlanceDay.reading()
+        for (seconds, isBehind) in [(0.0, false), (-120, false), (-121, true), (-3600, true), (-86400, true)] {
+            let through = Observed<Date>.known(AgentsDay.now.addingTimeInterval(seconds))
+            let read = await GlanceDay.read(GlanceDay.reading(day, connectionsThrough: through))
+            let list = try GlanceDay.list(read.actors)
+            #expect((list.notice != nil) == isBehind, "\(seconds)")
+            #expect(list.heading == (isBehind ? (looked ? .running : .active) : (looked ? .runningNow : .activeNow)))
+        }
+    }
+
     /// The line under the rows says how far the connections were read, and no row says anything of now.
     @Test func `behind, the rows say how long each has run, with the line that says why`() async throws {
         for reading in try [GlanceDay.reading(), GlanceDay.looked()] {

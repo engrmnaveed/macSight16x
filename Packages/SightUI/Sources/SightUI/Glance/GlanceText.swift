@@ -65,6 +65,19 @@ enum GlanceText {
         comment: "Heading over the agents and bots in Glance where Sight sees that they run, and not what they do."
     )
 
+    /// Proposed, for rows that are not of now.
+    static let active = String(
+        localized: "Active",
+        bundle: .module,
+        comment: "Heading in Glance in place of \"Active now\", when the agents and bots listed are not of now."
+    )
+    /// Proposed, as the one above.
+    static let running = String(
+        localized: "Running",
+        bundle: .module,
+        comment: "Heading in Glance in place of \"Running now\", when the agents and bots listed are not of now."
+    )
+
     /// Proposed, as the heading.
     static let loadingRunningNow = String(
         localized: "Running now, loading",

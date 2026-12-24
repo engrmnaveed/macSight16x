@@ -87,7 +87,7 @@ struct GlanceActorsWording: Sendable {
         }
         let online = AlsoOnline(day.today, followsRows: !rows.isEmpty, isOffline: isOffline, context: context)
         let list = GlanceActorList(
-            heading: day.isOfLooks ? .runningNow : .activeNow,
+            heading: Self.heading(of: day),
             rows: rows,
             more: runs.more?.text,
             online: online.map(GlanceOnline.init),
@@ -98,6 +98,17 @@ struct GlanceActorsWording: Sendable {
             return .empty(GlanceNotice.nothingYet.text.text)
         }
         return .listed(list)
+    }
+
+    /// What stands over the rows. It says "now" only where the line under them does not say that the connections were
+    /// read less far than that: an agent that is listed there may have quit since.
+    private static func heading(of day: ListedDay) -> GlanceActorsHeading {
+        switch (day.isOfLooks, day.isBehind) {
+        case (true, false): .runningNow
+        case (true, true): .running
+        case (false, false): .activeNow
+        case (false, true): .active
+        }
     }
 
     /// Why nothing can be listed, or `nil` where something can: the connections were never read. Then no agent is

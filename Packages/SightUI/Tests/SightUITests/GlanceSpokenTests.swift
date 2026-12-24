@@ -178,6 +178,8 @@ struct GlanceActorsAccessibilityTests {
         let behind = try heard(GlanceActorsSamples.behind)
         #expect(try #require(behind.last).hasPrefix("Sight has read connections only through 08:00, so any made"))
         #expect(behind.contains("Show what Claude Code was connected to"))
+        // The region's name and its heading: neither says "now" over what was so at 08:00.
+        #expect(behind.prefix(2) == ["Running", "Running"])
     }
 
     /// Where connections are only looked at now and then, nothing that is heard says that anyone talks, works, is idle
