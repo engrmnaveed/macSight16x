@@ -25,9 +25,15 @@ struct UpdateReferenceTests {
                 UpdateSamples.installing,
             ])
         case "update-answers":
-            sheet([UpdateSamples.nothingNewer, UpdateSamples.outOfReach])
+            sheet([UpdateSamples.nothingNewer, UpdateSamples.answeredLongAgo, UpdateSamples.outOfReach])
         case "update-faults":
-            sheet([UpdateSamples.listNotSigned, UpdateSamples.notInstalled, UpdateSamples.accountMayNot])
+            sheet([
+                UpdateSamples.listNotSigned,
+                UpdateSamples.listNotSignedWithNewer,
+                UpdateSamples.notCheckedOutOfReach,
+                UpdateSamples.notInstalled,
+                UpdateSamples.accountMayNot,
+            ])
         case "glance-update":
             AnyView(UpdatePreviewContent.glance(UpdateSamples.glance))
         default:

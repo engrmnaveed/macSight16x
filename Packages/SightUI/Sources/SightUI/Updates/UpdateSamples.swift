@@ -55,6 +55,13 @@
             buttons: Page.Buttons(closing: button("Close"))
         )
 
+        /// The same, left open until the answer is more than two days old.
+        static let answeredLongAgo = Page(
+            headline: "Last checked Mar 10 at 09:56.",
+            detail: "Version 1.0.0.",
+            buttons: Page.Buttons(closing: button("Close"))
+        )
+
         static let outOfReach = Page(
             headline: "Version 1.0.1 needs macOS 27 or later.",
             detail: "Version 1.0.0. Last checked today at 10:02.",
@@ -64,6 +71,20 @@
         static let listNotSigned = Page(
             headline: "The list of versions didn't carry Sight's signature, so it wasn't used.",
             buttons: Page.Buttons(main: button("Try again"), closing: button("Close"))
+        )
+
+        /// The same with a newer version known from the check before.
+        static let listNotSignedWithNewer = Page(
+            headline: listNotSigned.headline,
+            detail: "Version 1.0.1 is available. Last checked yesterday at 09:02.",
+            buttons: listNotSigned.buttons
+        )
+
+        /// No answer, with a version known that this Mac can't take.
+        static let notCheckedOutOfReach = Page(
+            headline: "Couldn't check.",
+            detail: "Version 1.0.1 needs macOS 27 or later. Last checked yesterday at 09:02.",
+            buttons: listNotSigned.buttons
         )
 
         static let notInstalled = Page(
@@ -84,8 +105,10 @@
         /// Each by a name for the tests.
         static let all: [(name: String, page: Page)] = [
             ("checking", checking), ("offered", offered), ("downloading", downloading), ("unpacking", unpacking),
-            ("installing", installing), ("nothing-newer", nothingNewer), ("out-of-reach", outOfReach),
-            ("list-not-signed", listNotSigned), ("not-installed", notInstalled), ("account-may-not", accountMayNot),
+            ("installing", installing), ("nothing-newer", nothingNewer), ("answered-long-ago", answeredLongAgo),
+            ("out-of-reach", outOfReach), ("list-not-signed", listNotSigned),
+            ("list-not-signed-with-newer", listNotSignedWithNewer), ("not-checked-out-of-reach", notCheckedOutOfReach),
+            ("not-installed", notInstalled), ("account-may-not", accountMayNot),
         ]
 
         private static func button(_ title: String) -> Page.Button {
