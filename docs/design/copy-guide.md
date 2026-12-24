@@ -464,7 +464,7 @@ The words on D1 to D8. One title and one action per screen.
 
 ## 10. Settings
 
-The captions on E1 to E6. Values in brackets are as drawn on the artboards. They are sample values: the defaults are set in the build, and the quiet-hours default still needs confirming. The update host and version numbers are placeholders until M6 (decision #6e). The caption of Delete everything (E5) says what the finished act does: nothing builds it as one act yet (M2-32), and the frame has an older sentence.
+The captions on E1 to E6. Values in brackets are as drawn on the artboards. They are sample values: the defaults are set in the build, and the quiet-hours default still needs confirming. The update address and version numbers are placeholders until M6 (decision #6e); the host that the frames draw is not the address (decision #180). The caption of Delete everything (E5) says what the finished act does: nothing builds it as one act yet (M2-32), and the frame has an older sentence.
 
 | Tab | Setting or heading | Caption |
 |---|---|---|
@@ -493,7 +493,7 @@ The captions on E1 to E6. Values in brackets are as drawn on the artboards. They
 | E5 Privacy and data | Keep activity for (30 days) · Keep recordings for (7 days) | — |
 | E5 Privacy and data | Export | As open formats: JSON and pcapng. · Export… |
 | E5 Privacy and data | Delete everything | Removes activity, recordings, scopes, your answers about programs and what Sight has learned from this Mac. Sight may ask about those programs again. This can't be undone. · Delete everything… |
-| E5 Privacy and data | What leaves this Mac | App update checks: The app's version number, to 16xbrains.com. · Registry updates: A download of the public list of agents and services. Nothing about you is sent. · Nothing else. |
+| E5 Privacy and data | What leaves this Mac | App update checks: The app's version number, to the project's update address. · Registry updates: A download of the public list of agents and services. Nothing about you is sent. · Nothing else. |
 | E5 Privacy and data | What never leaves | Your activity · Recordings · The names of your files · Your keys. Sight notes where a key lives, never its value. · No accounts, no telemetry, no advertising. |
 | E6 Advanced | Recording limits | Stop a recording at (100 MB) or after (10 min) |
 | E6 Advanced | Update from the public repository | The open list Sight uses to name agents and services. Anyone can read it and propose changes. · Registry version 2026-12-01 · Update now |

@@ -147,11 +147,12 @@ Be direct about Apple's requirements. They are the main surprise for contributor
 
 ## 10. Release integrity
 
-There is no release yet. For 1.0 this is decided (`../decisions.md` #171, #172), and not built:
+There is no release yet. For 1.0 this is decided (`../decisions.md` #171, #172, #179 to #182), and not on `main` yet:
 
 - An official build is made from a tagged commit, by a script on the owner's Mac, signed and notarized by Muhammad Naveed, and published with its checksums, so a download can be traced to the source that produced it. The owner's credentials stay in that Mac's keychain.
-- CI builds the same tag unsigned, and the checksums of the two builds are compared where they can be: a signature changes the files it signs. What was compared, and what was not, is published with the build.
-- The list of updates is signed with a key that the owner keeps outside the repository. The data files of 1.0 are built into the app. When they are published between releases as well, from 1.1 on, they are signed with a key kept the same way.
+- GitHub's machine builds the same tag unsigned, and the files of the two builds are compared as they were before the signature, since a signature changes the files it signs. No version is published while a file that differs has no written reason. What was compared, and what was not, is published with the build.
+- A tag is used once, and a published release is not changed: a mistake is mended by a new version.
+- The disk image is downloaded from GitHub Releases. The list of updates is published under the owner's own domain, and signed with a key that the owner keeps outside the repository. The data files of 1.0 are built into the app. When they are published between releases as well, from 1.1 on, they are signed with a key kept the same way.
 - Pull requests from forks never run with access to secrets.
 - Signing in CI, with a maintainer's approval for each release, is a later choice.
 - The README says where official builds come from, and that anything else is not 16x Sight.

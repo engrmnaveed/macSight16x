@@ -547,9 +547,9 @@ Each decoder is written from the RFCs in the table below, and no other implement
 
 ## 11. Updates and data files
 
-- App updates: Sparkle 2 with EdDSA-signed appcast, in 1.0 (`../decisions.md` #171; M6-02). Not built yet.
+- App updates: Sparkle 2 with EdDSA-signed appcast, in 1.0 (`../decisions.md` #171; M6-02). The list of versions is served by GitHub Pages under the owner's own domain, and the disk image by GitHub Releases (#180). Not built yet.
 - In 1.0 the data files below are the ones the app was built with, so a new entry comes with an app update. Refreshing them between releases is planned for 1.1 (`../decisions.md` #170).
-- `agents.json` and `destinations.json`: bundled, and optionally refreshed from a 16xBrains host. A refreshed file is signed with a key whose public half is compiled into the app; the bundled copy is checked against a digest compiled into the app. An update that fails verification is ignored and the bundled copy stays.
+- `agents.json` and `destinations.json`: bundled, and optionally refreshed from the project's own host. A refreshed file is signed with a key whose public half is compiled into the app; the bundled copy is checked against a digest compiled into the app. An update that fails verification is ignored and the bundled copy stays.
 - Both checks can be turned off and both appear in the app's own activity.
 - The public suffix list (M2-09) is bundled only: never refreshed and never signed. Its digest is compiled into the app, and a newer list arrives with a newer release ([destinations.md](destinations.md) §1.4).
 - `destinations.json` is read by `DestinationKnowledgeBase` in `SightNet` (schema 1, [destinations.md](destinations.md) §6): the same strict reader and shared rules as the agent registry, with its own limits (1 MiB), and each domain checked against the public suffix list the app hands it. Like the registry's reader, it reads bytes the caller has vouched for and checks no digest or signature itself. The repository holds no such file yet, so nothing is bundled or listed in `CompiledDigests`; the chooser of §11.1 takes the kind `destinations` in a later pull request of M2-09, and so does the bundled file with its compiled digest.
@@ -564,7 +564,7 @@ The signature check and the choice of copy are in `SightActorsSessions`, which o
 
 **The bundled registry.** `Resources/Registry/agents.json` is a schema 1 file of sequence 2 that lists only the first entries read from real installs (M2-03, actors-and-agents §3), so a live build recognizes those and no other agent. Its bytes are what the digest is taken over, so it is written one way: UTF-8 with no byte order mark; one field a line, in the schema's order (`schema`, `kind`, `sequence`, `updated`, `agents`, and in an entry and a rule the order of actors-and-agents §3); each object and each item of a list on lines of its own, entries in the order of their keys; two spaces of indent for each level; a space after each colon; an empty list written `[]`; line feeds only, and one after the closing brace. `.gitattributes` keeps every tool from changing its line endings. `project.yml` copies it into the app's resources, where a build puts it at `Contents/Resources/agents.json`, byte for byte. The app reads it at launch from M2-06 on.
 
-**A refreshed copy** comes with a detached Ed25519 signature of 64 bytes, made only by the release job (§15). The signed message is these bytes, in this order, with nothing added:
+**A refreshed copy** comes with a detached Ed25519 signature of 64 bytes, made only in the release process (§15). The signed message is these bytes, in this order, with nothing added:
 
 ```text
 data-file-signature-v1   the label, 22 bytes of ASCII
@@ -679,7 +679,7 @@ Requirements OSS-1 to OSS-6. The plan is `../product/open-source.md`.
 
 - **Demo mode.** `SightDemo` implements the same protocols as the live data sources: the provider seam in §16. It is the seam's first implementation (M0-13). A launch argument selects it. Screens are developed and screenshotted against it. It is also the only mode available to a contributor without an Apple developer account. As built, below.
 - **What builds where.** Every package builds and tests with SwiftPM alone. The app target builds unsigned for demo mode. The filter, helper and Endpoint Security targets need the maintainers' signing setup and are excluded from the default scheme.
-- **Releases.** Decided for 1.0 (`../decisions.md` #172; M6-01), and not built yet: a script builds the app from a tagged commit on the owner's Mac, signs it and has it notarized, with the credentials in that Mac's keychain, and it is published with its checksums. CI builds the same tag unsigned, and the checksums of the two builds are compared where they can be. Signing in CI, in a protected environment that needs a maintainer's approval, is a later choice.
+- **Releases.** Decided for 1.0 (`../decisions.md` #172, #181, #182; M6-01), and not on `main` yet: `Scripts/make-release` builds the app from a tagged commit on the owner's Mac with signing off, signs each listed program by its own calls to `codesign`, and has the app and then the disk image notarized. The credentials are in a keychain file of their own on that Mac. GitHub's machine builds the same tag unsigned, and the files of the two builds are compared as they were before the signature: nothing is published while one that differs has no written reason. The release goes out with its checksums and with what was compared. Signing in CI, in a protected environment that needs a maintainer's approval, is a later choice.
 - **Pull requests from forks** run build, tests and lint with no access to secrets.
 - **Data files** are checked against their schemas in CI (planned with M2-19). In 1.0 they are built into the app, with their digests. A file that is published between releases, from 1.1 on, is signed only in the release process.
 
