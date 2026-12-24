@@ -38,8 +38,15 @@ struct MadeDay: Sendable {
     var unreadableRows = 0
     var unreadableFrame = 0
     private(set) var revision: Int64 = 0
+    /// How many runs there were when Sight last started. Theirs are the first numbers.
+    private(set) var runsBefore = 0
 
     // MARK: - Runs
+
+    /// Sight starts again. What the last start left open has no end until this start opens its own, or later still.
+    mutating func startAgain() {
+        runsBefore = runs.count
+    }
 
     /// Opens a run that has read nothing yet, of a stream whose clock may be some seconds behind.
     @discardableResult
@@ -205,6 +212,38 @@ struct MadeDay: Sendable {
 
     /// Something a test asked for by number that is not there.
     struct Missing: Error {}
+}
+
+extension MadeDay {
+    /// The store's row of an agent's session.
+    static func row(
+        of root: SessionRoot,
+        id: SessionID,
+        firstSeen: Double = 0,
+        isStart: Bool = false,
+        signing: FlowFact<SigningIdentity> = .unknown(.notReported),
+        ended: Double? = nil
+    ) throws -> FlowSessionRecord {
+        let path = FlowFact.known(ObservedString("/opt/example/bin/example-agent"))
+        return try FlowSessionRecord(
+            id: id,
+            actorID: ActorID(rawValue: uuid(of: [1])),
+            outerID: nil,
+            session: FlowSession(
+                rootProgram: FlowRootProgram(session: root, path: path, signing: signing),
+                actor: FlowActor(
+                    of: .session(root), sessionKind: .agent, registryName: ObservedString("Stored Agent")
+                ),
+                outer: nil,
+                isChainComplete: true,
+                project: .absent,
+                hostName: .absent,
+                firstSeen: Clock.at(firstSeen),
+                firstSeenIsStart: isStart,
+                end: ended.map { try FlowSessionEnd(lastSeen: Clock.at($0), foundGone: Clock.at($0), isExact: true) }
+            )
+        )
+    }
 }
 
 /// The facts of a made connection that a test may choose.
