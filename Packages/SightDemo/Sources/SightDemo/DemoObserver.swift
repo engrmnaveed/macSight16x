@@ -24,4 +24,10 @@ public enum DemoObserver: Sendable, Hashable, CaseIterable {
         case .sampler: .sampling
         }
     }
+
+    /// Whether it tells of every connection and counts what each carries. Without that nothing tells who is idle
+    /// (`AgentsReading.connectionsCountedSince`).
+    public var countsData: Bool {
+        capabilities.coverage.bytes != .unavailable
+    }
 }

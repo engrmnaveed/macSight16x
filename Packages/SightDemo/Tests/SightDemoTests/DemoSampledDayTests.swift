@@ -108,6 +108,25 @@ struct DemoSampledDayTests {
         #expect(try DemoNetworkTests.day(parts) == DemoNetworkTests.day([whole]))
     }
 
+    // MARK: As the source of the agents
+
+    /// Nothing counts what a connection carries, so the day never tells that an agent works or is idle, as Codex is on
+    /// the guide's day. With no amounts either the list has the one that began first at its top.
+    @Test func `its agents run, and none is said to work or to be idle`() throws {
+        let agents = try DemoAgents(scenario: Day.scenario, activity: activity)
+        for moment in [Day.at(3, 0), Day.at(7, 41), Day.at(9, 40), Day.now] {
+            let reading = agents.reading(at: moment)
+            #expect(reading.connectionsCountedSince == .unknown(.notCovered))
+            #expect(ListedDay(reading, at: moment).isOfLooks)
+        }
+        let day = ListedDay(agents.reading(at: Day.now), at: Day.now)
+        #expect(day.runs.map { Sentence.agentState($0.run, now: day.now, context: Activity.context).text } == [
+            "Running for 1 h 57 min", "Running for 1 h 15 min", "Running for 50 min", "Always on · 19 days",
+        ])
+        #expect(day.runs.map { DemoAgentsTests.name($0.run.subject) } == ["Codex", "Cursor", "Claude Code", "OpenClaw"])
+        #expect(try !ListedDay(DemoAgentsTests.reading(), at: Day.now).isOfLooks)
+    }
+
     // MARK: In words
 
     /// Every address the person's own programs were found at, counted as the scenario has them. Safari's are not kept,

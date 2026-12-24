@@ -2,6 +2,7 @@
 
 import Foundation
 import SightCore
+import SightDemo
 import SightExplain
 @testable import SightPresentation
 import SightUI
@@ -90,6 +91,27 @@ struct GlanceActorsWordingTests {
         #expect(GlanceDay.titles(places).allSatisfy { $0.hasPrefix("198.51.100.") })
         for place in places.rows {
             #expect(place.titleContent == .address && place.received == nil && place.sent == nil)
+        }
+    }
+
+    /// Demo mode's own day of looks (`--demo-sampled`), which also misses what came and went between two of them.
+    @Test func `the day the sampler alone sees is never quiet, and nobody on it works or is idle`() async throws {
+        let agents = try DemoAgents(
+            scenario: ActivityDemoTests.scenario, activity: ActivityDemoTests.activity(seenBy: .sampler)
+        )
+        for minute in stride(from: 0, through: 10 * 60 + 2, by: 15) {
+            let moment = AgentsDay.at(minute / 60, minute % 60)
+            let read = await GlanceDay.read(agents.reading(at: moment), at: moment)
+            let status = GlanceStatus(
+                read.header, connectivity: .connected, holds: nil, now: moment, context: ActivityDemoTests.context
+            )
+            #expect(status.sentence == "Vitals are live.", "\(minute)")
+            let list = try GlanceDay.list(read.actors)
+            #expect(list.heading == .runningNow)
+            for line in GlanceDay.lines(list) {
+                let line = try #require(line)
+                #expect(["Connected to ", "Running for ", "Always on"].contains { line.hasPrefix($0) }, "\(line)")
+            }
         }
     }
 
