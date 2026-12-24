@@ -15,7 +15,8 @@ public struct LoginItemReading: Sendable, Hashable {
     /// What macOS says.
     public let status: LoginItemStatus
 
-    /// Whether Sight runs from a place that will be there at the next login. A disk image is not one.
+    /// Whether Sight runs from a place that will be there at the next login. A disk image is not one, and nor is a
+    /// place that macOS runs a downloaded app from for a while.
     public let isInPlaceThatLasts: Bool
 
     /// Makes a reading.
