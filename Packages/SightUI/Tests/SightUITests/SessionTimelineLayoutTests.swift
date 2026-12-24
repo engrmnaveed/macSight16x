@@ -137,6 +137,9 @@ struct SessionTimelineLayoutTests {
         #expect(lane.hasUnknown)
         let unknown = try Self.network([Samples.bar(20, .notKnown)])
         #expect(unknown.bars.isEmpty && unknown.tallest == nil && unknown.hasUnknown)
+        // A negative amount cannot be right. It is one nobody knows, never a slice in which nothing moved.
+        #expect(try Self.network([Samples.bar(20, .exact(-5))]) == unknown)
+        #expect(try Self.network([Samples.bar(20, .atLeast(-5))]) == unknown)
     }
 
     /// The span's minutes from 9:12, at 680 for 50: 13.6 each.
