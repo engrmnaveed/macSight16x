@@ -1,16 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
+import SightCore
 import SightDemo
 import SightExplain
 @testable import SightPresentation
 @testable import SightUI
 import Testing
 
-/// The samples a session's page is drawn and read from, against what the app makes of the same sample day, so that a
-/// picture or a pinned reading cannot show what the app does not say (views.md §14.8). Only the header has a maker so
-/// far, the Agents list's; the rest of the page is compared once its own exists.
+/// The samples a session's page is drawn and read from, against the pages the app makes of the same sample day, so
+/// that a picture or a pinned reading cannot show what the app does not say (views.md §14.8, §14.11).
 @MainActor
 struct SessionSamplesTests {
+    typealias Day = SessionPageDay
+
+    /// The page the app makes of Claude Code's session at 10:02, in the samples' formats.
+    static func made(
+        _ change: (AgentSessionReading) throws -> AgentSessionReading = { $0 }
+    ) throws -> AgentSessionPageMaker {
+        try Day.maker(change(Day.reading()), context: Day.samplesContext)
+    }
+
+    /// A row's words but for its place in the list.
+    static func words(_ rows: [AgentSessionRow]) -> [String] {
+        rows.map { "\(Day.row($0)) | \($0.content) | \($0.status) | \($0.group.kind)" }
+    }
+
+    // MARK: The header
+
     @Test func `the header's name, project and state are the ones the list gives, drawn and read`() async throws {
         let row = try #require(try await AgentsDay.list(AgentsDay.page()).agents.first)
         let header = SessionSamples.header
@@ -22,26 +39,128 @@ struct SessionSamplesTests {
         #expect(SessionSpoken.header(header).label == words.joined(separator: ", "))
     }
 
-    @Test func `the line of the page read less far than now is what the app says of such a day`() {
-        let context = SentenceContext(
-            reserved: ActivityDemoTests.context.reserved,
-            suffixes: ActivityDemoTests.suffixes,
-            formatter: FixedRendering.formatter
-        )
-        let read = Watermark(
-            connections: .known(SessionSamples.time(9, 59)), processes: .known(SessionSamples.now),
-            now: SessionSamples.now
-        )
-        let today = ActorsToday([.watermark(read)], dayStart: SessionSamples.time(0, 0), at: SessionSamples.now)
-        #expect(SessionSamples.behind.notice != nil)
-        #expect(SessionSamples.behind.notice == Sentence.connectionsBehind(today, context: context)?.text)
-    }
-
     @Test func `the Agents list's samples give each agent's name, state and project as the list does`() async throws {
         let made = try await AgentsDay.list(AgentsDay.page()).agents
         let samples = [AgentsSamples.claudeCode, AgentsSamples.cursor, AgentsSamples.codex]
         #expect(samples.map(\.name) == made.map(\.name))
         #expect(samples.map(\.state) == made.map(\.state))
         #expect(samples.map(\.project) == made.map(\.project))
+    }
+
+    // MARK: B7
+
+    @Test func `the sample of B7 says what the app says of the day, but for the frame's own services`() throws {
+        let made = try Self.made().page()
+        let sample = SessionSamples.pageWatched
+        #expect(sample.header == made.header && sample.summary == made.summary)
+        #expect(sample.notice == made.notice && sample.notReadAgain == made.notReadAgain)
+        let timeline = try #require(sample.timeline)
+        let app = try #require(made.timeline)
+        #expect(timeline.span == app.span && timeline.endsNow == app.endsNow && timeline.caption == app.caption)
+        #expect(timeline.files == app.files)
+        guard case let .seen(_, measure, marks, total) = timeline.network,
+              case let .seen(_, appMeasure, appMarks, appTotal) = app.network,
+              case let .seen(bands, commands) = timeline.commands,
+              case let .seen(appBands, appCommands) = app.commands
+        else {
+            Issue.record("a lane is not watched")
+            return
+        }
+        #expect(measure == appMeasure && total == appTotal && commands == appCommands)
+        #expect(marks.map(\.notice) == appMarks.map(\.notice) && marks.map(\.spoken) == appMarks.map(\.spoken))
+        // The sample's times are the frame's minutes.
+        for (mark, appMark) in zip(marks, appMarks) {
+            #expect(abs(mark.time.timeIntervalSince(appMark.time)) < 60, "\(mark.spoken)")
+        }
+        #expect(Self.sum(bands) == Self.sum(appBands))
+
+        // The services the frame names and the knowledge base does not are hosts in the app (§14.9).
+        let ledger = try #require(sample.ledger)
+        let appLedger = try #require(made.ledger)
+        #expect(ledger.caption == appLedger.caption && ledger.fold?.words == appLedger.fold?.words)
+        #expect(ledger.fold?.rows.count == appLedger.fold?.rows.count && ledger.notes == appLedger.notes)
+        let named = Self.words(ledger.rows)
+        let appNamed = Self.words(appLedger.rows)
+        #expect(ledger.rows.count == appLedger.rows.count)
+        #expect(appNamed.filter { !named.contains($0) }.allSatisfy { $0.hasPrefix("Unrecognized | ") })
+        #expect(appNamed.filter(named.contains).count == 7, "\(appNamed.filter(named.contains))")
+    }
+
+    private static func sum(_ bands: [AgentSessionTimeline.Band]) -> Int {
+        bands.reduce(0) { sum, band in
+            guard case let .known(count) = band.count else { return sum }
+            return sum + count
+        }
+    }
+
+    // MARK: What the frame does not draw
+
+    @Test func `the page that could not be read again says what the app says a minute later`() throws {
+        let made = try Self.made().page(standingAt: Day.now.addingTimeInterval(60))
+        let sample = SessionSamples.notReadAgain
+        #expect(sample.header == made.header && sample.notReadAgain == made.notReadAgain)
+        #expect(sample.summary == made.summary && sample.notice == made.notice)
+        #expect(sample.timeline?.caption == made.timeline?.caption)
+        #expect(sample.timeline?.endsNow == made.timeline?.endsNow && sample.timeline?.span == made.timeline?.span)
+    }
+
+    /// The first release's page, whole: its rows, its bars and its stretches of commands too.
+    @Test func `the page with no system extension is the one the app makes`() throws {
+        let made = try Self.made { try $0.sampled() }.page()
+        let sample = SessionSamples.sampled
+        #expect(Day.lines(sample) == Day.lines(made))
+        #expect(sample.header == made.header && sample.summary == made.summary && sample.notice == made.notice)
+        #expect(sample.timeline == made.timeline)
+        let ledger = try #require(sample.ledger)
+        let appLedger = try #require(made.ledger)
+        #expect(Self.words(ledger.rows) == Self.words(appLedger.rows))
+        #expect(ledger.fold?.rows.count == appLedger.fold?.rows.count && ledger.notes == appLedger.notes)
+    }
+
+    @Test func `the line of the page read less far than now is what the app says of such a day`() {
+        let read = Watermark(
+            connections: .known(SessionSamples.time(9, 59)), processes: .known(SessionSamples.now),
+            now: SessionSamples.now
+        )
+        let today = ActorsToday([.watermark(read)], dayStart: SessionSamples.time(0, 0), at: SessionSamples.now)
+        #expect(SessionSamples.behind.notice != nil)
+        #expect(SessionSamples.behind.notice == Sentence.connectionsBehind(today, context: Day.samplesContext)?.text)
+    }
+
+    /// Two samples have figures no day of the sample data has. Their words are the app's for such figures.
+    @Test func `the samples with figures of their own word them as the app does`() throws {
+        func least<Value: Sendable & Equatable>(_ value: Value) throws -> Figure<Value> {
+            try Figure(.known(value), coverage: .sampled)
+        }
+        let behind = try SessionSummary(
+            subject: AgentsDay.session(named: "Claude Code").subject,
+            services: least(3), newServices: least(0), sent: least(UInt64(1_100_000)),
+            received: least(UInt64(22_300_000)), commands: Figure(exactly: 212)
+        )
+        try expect(SessionSamples.behind, says: behind)
+        let bot = try SessionSummary(
+            subject: AgentsDay.session(named: "OpenClaw").subject,
+            services: least(2), newServices: least(0), addresses: least(1), sent: least(UInt64(0)),
+            received: least(UInt64(4_800_000)), commands: Figure(notKnown: .notCovered), period: .today
+        )
+        try expect(SessionSamples.bot, says: bot)
+        #expect(SessionSamples.bot.timeline?.caption == Sentence.timelineSpan(
+            from: SessionSamples.time(0, 0), to: nil, now: Day.now, context: Day.samplesContext
+        )?.text)
+        #expect(SessionSamples.bot.timeline?.commands == .notWatched(Sentence.commandsNotWatched.text))
+        #expect(SessionSamples.filesOff == Sentence.filesNotWatched.text)
+    }
+
+    private func expect(_ page: AgentSessionPage, says summary: SessionSummary) throws {
+        let context = Day.samplesContext
+        let sentence = Sentence.sessionSummary(summary, depth: .glance, context: context)
+        #expect(page.summary?.spoken == sentence?.reading(.plain).text)
+        #expect(page.summary == sentence.map(AgentSessionSummary.init))
+        #expect(page.ledger?.caption == Sentence.sessionCaption(summary, context: context)?.text)
+        guard case let .seen(_, _, _, total) = page.timeline?.network else {
+            Issue.record("the lane is not watched")
+            return
+        }
+        #expect(total == Sentence.sessionNetwork(summary, context: context)?.text)
     }
 }

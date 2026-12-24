@@ -29,7 +29,7 @@ extension NetworkRow {
 
     /// A line that says where a place is, with no name in it set apart: B9 sets a service, a host and an address in the
     /// line's own type and weight. A sentence needs its names set apart from Sight's words, and here a line is all the
-    /// one or all the other.
+    /// one or all the other. A session's page draws the same places, so its rows are made with it too.
     static func cell(_ line: DestinationRow.Line, style: ActivityCellText.Style) -> ActivityCellText {
         ActivityCellText(
             text: line.sentence.reading(.styled).text,
