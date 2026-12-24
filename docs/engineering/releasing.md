@@ -79,14 +79,16 @@ Each of the two is a built app or an `unsigned-files.txt`. Every file gets one o
 
 The last line of a list, `# To compare:`, is one SHA-256 over everything that is compared. When two builds have one and the same such line, no file is different, so two people can compare by that line alone. When the lines differ, the lists say which file it is. The line also names the version of the tool that judged `Assets.car`. Two lines with two versions differ for that alone and say nothing: compare the lists.
 
-**GitHub's build, to compare with.** When a tag that begins with a v is pushed, the workflow "Build to compare with" (`.github/workflows/build-to-compare.yml`) has one of GitHub's machines build the app by the same command, `Scripts/make-release --unsigned`. It does so too when `main` gets a change to `Scripts/make-release`, to one of three scripts that it runs (`check-app-packages`, `check-release-app`, `compare-builds`), to `project.yml`, or to the workflow itself. And a maintainer can start it by hand. The page of such a run shows the facts of the build and the list. For download there is `to-compare`, kept for 90 days:
+**GitHub's build, to compare with.** When a tag that begins with a v is pushed, the workflow "Build to compare with" (`.github/workflows/build-to-compare.yml`) has one of GitHub's machines build the app by the same command, `Scripts/make-release --unsigned`. It does so too when `main` gets a change to `Scripts/make-release`, to one of four scripts that it runs (`check-app-packages`, `check-release-app`, `check-update-key.swift`, `compare-builds`), to `project.yml`, or to the workflow itself. And a maintainer can start it by hand. The page of such a run shows the facts of the build and the list. For download there is `to-compare`, kept for 90 days:
 
 - `unsigned-files.txt`, the list, and `facts.txt`, with the tag, the commit and the versions of the tools;
 - `catalogs/`, with each `Assets.car` at the path it has in the app, for the case below that only one Mac can decide.
 
 There is no app in it, on purpose: people would take it for a release.
 
-**Whether you must be signed in to GitHub to get it, we do not know yet.** GitHub's page on downloading what a run offers asks for read access to the repository, which everybody has to a public one, and does not say whether that is enough without an account. The list is also on the run's page. Whether that page is shown to somebody who is not signed in is not verified by us either. A release's own page is to carry the list too.
+**We have not tried to get it without signing in to GitHub.** GitHub's page on such downloads says: "Read access to the repository is required to perform these steps." The list is also on the run's page. Whether that page is shown without a sign-in is not verified by us either. A release's own page is to carry the list too.
+
+**When the build does not go through,** the run offers the script's `log.txt` for 7 days, and nothing else. A build may take 75 minutes. Whether GitHub counts one that it stops then as failed or as cancelled, its pages do not say. So the step that puts the log aside runs in either case.
 
 To hold your own build to it:
 
@@ -98,7 +100,7 @@ GitHub runs the workflow as the tag's commit has it, so that file is a part of w
 
 **Before a version's tag is pushed,** whoever releases does this:
 
-1. Start the workflow by hand on `main`, while the version's commit is the newest there, and wait until that run has gone through. Changes that start no run by themselves can make a build fail too: one to `App/Info.plist`, to a package's pin, or to `Scripts/check-update-key.swift`, which the script runs for a tag (it comes with the updates, M6-02). This run builds the commit alone. What the script asks of a tag only (§1) is tried first by the version's candidate, if it has one.
+1. Start the workflow by hand on `main`, while the version's commit is the newest there, and wait until that run has gone through. Changes that start no run by themselves can make a build fail too: one to `App/Info.plist`, or to a package's pin. This run builds the commit alone. What the script asks of a tag only (§1), such as `Scripts/check-update-key.swift`, is tried first by the version's candidate, if it has one.
 2. Push the tag alone. GitHub's page on what starts a workflow says that no event is created when more than three tags are created at once, so GitHub would build none of them.
 
 **The named parts.** Two builds of one commit are never equal in every file. Four parts are left out of the second SHA-256 that the list gives each file, and no other. The first three come out otherwise each time, even on one Mac, and the fourth when the two Macs have different builds of macOS:

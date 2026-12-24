@@ -22,8 +22,8 @@ in the environment of the steps may be shown.
 Then the file is broken in one place at a time, and one of these must notice each.
 
 What it cannot show: that GitHub starts the workflow when it should, that its machine has what the script needs, and that
-the two actions do what they are asked. The first run on main shows that. That a build which GitHub ends at its limit counts
-as a step that failed, only such a run would show.
+the two actions do what they are asked. The first run on main shows that. Nor whether GitHub counts a build that it stops at
+its limit as failed or as cancelled: the two steps for the log run in either case.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
@@ -64,6 +64,7 @@ on:
       - project.yml
       - Scripts/check-app-packages
       - Scripts/check-release-app
+      - Scripts/check-update-key.swift
       - Scripts/compare-builds
       - Scripts/make-release
   workflow_dispatch:
@@ -155,7 +156,8 @@ def written_problems(text):
     if steps[CHECKOUT].get("with") != "persist-credentials: false":
         found.append("the first step leaves the token behind, or takes another commit")
     found += ["the step {} takes something else".format(name) for name, its in UPLOADS.items() if steps[name]["with"] != its]
-    if [steps[name].get("if") for name in (KEEP, LOG)] != ["failure()"] * 2 or len(
+    # Not failure(): GitHub may count a build that it stops at its limit as cancelled.
+    if [steps[name].get("if") for name in (KEEP, LOG)] != ["always()"] * 2 or len(
             re.findall(r"(?m)^\s*(?:- )?if:", code)) != 2:
         found.append("a step is held back by another condition")
     for name in ("runs-on", "DEVELOPER_DIR"):
@@ -167,7 +169,7 @@ def written_problems(text):
 
 class Run:
     """The steps of our own, run one after the other in a clone of the made-up repository, as GitHub's machine has it: at
-    the commit of the tag or the branch. When one fails, the step for a failed run comes next, as on GitHub."""
+    the commit of the tag or the branch. When one fails, the next is left out. The step for the log comes in either case."""
 
     def __init__(self, text, folder, kind="tag", name="v1.0.0", at=None, annotated=False, plan=None, **sandbox):
         self.sandbox = SANDBOX(os.path.join(folder, "sandbox"), **sandbox)
@@ -194,7 +196,7 @@ class Run:
             if self.step(name) != 0:
                 self.failed = name
                 break
-        self.kept = self.step(KEEP) if self.failed else None
+        self.kept = self.step(KEEP)
 
     def step(self, name):
         """Run one step as GitHub runs a step whose shell is bash. Its exit status."""
@@ -233,6 +235,8 @@ def run_problems(text, says, listed_as="v1.0.0", **how):
             return ["the step {} failed: {}".format(run.failed, run.said[-400:].replace("\n", " | "))]
         found = ["does not say: " + word for word in says if word not in run.said]
         found += RELEASE["environment_problems"](run.sandbox) + run.shown_problems()
+        if run.kept != 0 or run.put_aside("failed"):
+            found.append("the log of a build that went through is put aside, or the step for it fails")
         offered = run.put_aside()
         if sorted(offered) != sorted(["facts.txt", "unsigned-files.txt", "catalogs/" + ICON, "catalogs/" + COLORS]):
             return [*found, "it offers {}".format(", ".join(sorted(offered)) or "nothing")]
@@ -356,8 +360,11 @@ def broken():
          "an app that is refused"),
         ("the log taken out of a hidden folder", ("path: ${{ runner.temp }}/failed/", "path: .build/releases/work-*/log.txt"),
          written),
-        ("the log put aside of every run", (re.compile(r"(?m)^        if: failure\(\)\n        run:"),
-                                            "        if: always()\n        run:"), written),
+        ("the log put aside of a failed run alone", (re.compile(r"(?m)^        if: always\(\)\n        run:"),
+                                                     "        if: failure()\n        run:"), written),
+        ("the log kept of a failed run alone", (re.compile(r"(?m)^        if: always\(\)\n        uses:"),
+                                                "        if: failure()\n        uses:"), written),
+        ("the log put aside of every run", ("if ls -d .build/releases/unsigned-*/ >/dev/null 2>&1; then", "if false; then"), tag),
         ("the log left where it is", ('cp "$log" ', ': "$log" '), "a build that fails"),
         ("all of a failed run's folder put aside", ('cp "$log" ', 'cp -R "${log%/*}/." '), "a build that fails"),
         ("a failed run that must have a log", ('if [ -f "$log" ]; then', "if true; then"),

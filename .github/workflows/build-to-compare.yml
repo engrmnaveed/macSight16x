@@ -32,6 +32,7 @@ on:
       - project.yml
       - Scripts/check-app-packages
       - Scripts/check-release-app
+      - Scripts/check-update-key.swift
       - Scripts/compare-builds
       - Scripts/make-release
   workflow_dispatch:
@@ -63,7 +64,7 @@ jobs:
 
       # What is checked out only starts the script. The script clones the public repository anew, and refuses to go on
       # when it is not that commit's own copy, or when the tag is not at the commit it is given here. The limit is below
-      # the job's, so that a build that takes too long is a step that failed, and time is left to put its log aside.
+      # the job's, so that time is left to put the log aside of a build that takes too long.
       - name: Build the app as a release is built
         timeout-minutes: 75
         run: |
@@ -102,12 +103,17 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
-      # The next step's action leaves out hidden files, and .build is a hidden folder. A run that is refused at its start
-      # has no log.
+      # This step and the next run however the build ended, and not only after a failure: GitHub's pages do not say whether
+      # a build that is stopped at its limit counts as failed or as cancelled. After a build that went through there is
+      # nothing to put aside. The next step's action leaves out hidden files, and .build is a hidden folder. A run that is
+      # refused at its start has no log.
       - name: Put aside the log of a failed run
-        if: failure()
+        if: always()
         run: |
           mkdir "$RUNNER_TEMP/failed"
+          if ls -d .build/releases/unsigned-*/ >/dev/null 2>&1; then
+            exit 0
+          fi
           for log in .build/releases/work-*/log.txt; do
             if [ -f "$log" ]; then
               cp "$log" "$RUNNER_TEMP/failed/"
@@ -115,7 +121,7 @@ jobs:
           done
 
       - name: Keep the log of a failed run
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: log
