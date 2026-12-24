@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import SightCore
+import SightNet
 
 /// One place a session talked to, in words (B7's "Talked to"): its category, what it is called, what the policy did
 /// and one amount.
@@ -12,7 +13,7 @@ import SightCore
 /// - **A recognized service** is its name alone: its owner is the card's.
 /// - **A host or an address with no service** is itself alone. Its group says "Unrecognized", or "Not named yet" where
 ///   its own source gives no names (`SessionGroup`); on a day no source has names the page has no groups and says so
-///   once.
+///   once. Beside an address of a local network stands what the address alone says: "on a private network".
 /// - **This Mac** is followed by what the card has: the name of what listens there, or "this Mac only".
 /// - **A place not kept** reads "Not kept" and says how many connections went where Sight does not know: "Sight
 ///   couldn't keep where 3 connections went." It is a row like any other, and no service (`SessionSummary`).
@@ -46,12 +47,21 @@ public struct SessionPlaceRow: Sendable, Equatable {
         group = SessionGroup(entry)
         title = card.title
         detail = switch entry.destination.naming {
-        case .service, .host, .address: nil
+        case .service, .host: nil
+        case let .address(address, _): address.localNetwork.map { DestinationRow.Line(Self.on($0)) }
         case .thisMac: card.detail
         case .notKept: DestinationRow.Line(Self.notKept(entry.connections, context.formatter))
         }
         status = card.status
         amount = SessionAmount(entry, status: card.status, formatter: context.formatter)
+    }
+
+    /// "on a private network": what a sentence says of such an address (`Destination.sentencePhrase`), beside it.
+    private static func on(_ network: LocalNetwork) -> String {
+        switch network {
+        case .linkLocal: SessionKey.onLocalNetwork.text()
+        case .privateUse: SessionKey.onPrivateNetwork.text()
+        }
     }
 
     /// "Sight couldn't keep where at least 3 connections went."

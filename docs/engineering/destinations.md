@@ -151,7 +151,7 @@ A `HostName` is still untrusted text. It is reached only through `untrusted` and
 - An IPv4-mapped address is read as the IPv4 address it carries, as above. A translated one (`64:ff9b::/96`) is not.
 - The answer is about the address and never says that a device is safe, known or near.
 - **What the address alone cannot tell.** The Mac holds link-local addresses itself, one on its loopback interface among them (`fe80::1`), and so can a virtual machine on it. Which interface an address was seen on is not kept, so nothing tells these from a printer's. That is why the words say "an address" and never "a device" or "your network".
-- Only a sentence at 1× and 16× says this (`Destination.sentencePhrase`). A row's Destination column, the Network page's list, the inspector's Host field and a hold's prompt keep their own words for an address with no name.
+- A sentence at 1× and 16× says this (`Destination.sentencePhrase`), and so does a row of a session's page, beside the address (`SessionPlaceRow`, [views.md](views.md) §14.9). The Destination column of a row in Activity, the Network page's list, the inspector's Host field and a hold's prompt keep their own words for an address with no name.
 
 ## 5. Cost
 
