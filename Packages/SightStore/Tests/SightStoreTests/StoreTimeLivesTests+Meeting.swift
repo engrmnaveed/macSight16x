@@ -35,6 +35,15 @@ extension StoreTimeLivesTests {
           AND (SELECT sum(connections) FROM flow_minute)
             <> (SELECT count(*) FROM flow WHERE first_seen >= (SELECT min(minute) FROM flow_minute))
         """,
+        "first sightings that come after a connection": """
+        SELECT count(*) FROM flow JOIN actor ON actor.id = flow.actor JOIN process ON process.id = flow.process
+          JOIN contact ON contact.actor = flow.actor AND contact.destination = flow.destination
+          JOIN destination ON destination.id = flow.destination
+        WHERE flow.first_seen < max(actor.first_seen, process.first_seen, contact.first_seen, destination.first_seen)
+        """,
+        "a first sighting that nothing shows": """
+        SELECT count(*) FROM contact WHERE first_seen NOT IN (SELECT first_seen FROM flow)
+        """,
     ]
 
     /// The times of what is settled, by its row: of each run when it began, and of each connection of one that is over
