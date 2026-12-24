@@ -13,8 +13,16 @@ that names a keychain, so what they do with one hangs on macOS: this finds out b
 throws both away.
 
 It changes which keychain is the default one and which ones are searched, so it runs only on a machine that is thrown
-away after the run: it refuses to start unless GitHub says that this is one of its own machines, in three ways. The
-workflow .github/workflows/try-update-keychain.yml, which a maintainer starts by hand, is what runs it.
+away after the run: it refuses to start unless two variables of GitHub's say that this is one of its own machines, and
+the account's home, as the system knows it and not as a variable says it, is the one there. The workflow
+.github/workflows/try-update-keychain.yml, which a maintainer starts by hand, is what runs it.
+
+What it would change on a person's Mac, if it did start there: it makes a keychain file in a temporary folder, adds it
+to the keychains that the account searches, and makes it the account's default one while a key is being made. It puts
+both back as they were at the end, after an error too, and says so when it cannot. It puts nothing back when it is
+killed or the Mac goes off in between: then the account may be left with the made-up file as its default keychain, and a
+person has to choose their own again in Keychain Access. And if Sparkle's tool does not keep to the file, which is one
+of the questions, a key that is good for nothing stays in the account's own keychain.
 
 It prints questions, each with a yes or a no, and nothing else: never a key, a signature, a path or a line of a tool.
 Sparkle's tools print the key they were given when they cannot read it, so what they print is never passed on. Each
@@ -32,6 +40,7 @@ Uses only the Python 3 standard library, macOS's `security` and `codesign`, `swi
 
 import base64
 import os
+import pwd
 import re
 import secrets
 import shutil
@@ -82,6 +91,11 @@ def must(arguments):
         raise CouldNotRun("a step that prepares a question failed: " + os.path.basename(arguments[0]) + " "
                           + (arguments[1] if arguments[0] == SECURITY else ""))
     return output
+
+
+def account_home():
+    """The home of the account that runs this. $HOME is not asked: anybody can set it."""
+    return pwd.getpwuid(os.getuid()).pw_dir
 
 
 def is_githubs_machine(environment, home):
@@ -241,19 +255,21 @@ class Trial:
         return found
 
     def put_back(self):
-        """The default keychain and the search list as they were, and the made-up files gone."""
-        run([SECURITY, "default-keychain", "-d", "user", "-s", self.default[0]])
-        run([SECURITY, "list-keychains", "-d", "user", "-s", *self.searched])
-        for keychain in (self.file, self.copy):
-            if os.path.exists(keychain):
-                run([SECURITY, "delete-keychain", keychain])
+        """The default keychain and the search list as they were, and the made-up files gone. Each is tried, whatever
+        became of the one before."""
+        steps = [["default-keychain", "-d", "user", "-s", self.default[0]],
+                 ["list-keychains", "-d", "user", "-s", *self.searched]]
+        steps += [["delete-keychain", keychain] for keychain in (self.file, self.copy) if os.path.exists(keychain)]
+        if any([run([SECURITY, *step])[0] != 0 for step in steps]):
+            raise CouldNotRun("could not put everything back: look at the account's default keychain, and at the ones "
+                              "it searches, in Keychain Access")
 
 
-def main(argv, environment, home):
+def main(argv, environment):
     if len(argv) != 1 or argv[0].startswith("-"):
         print("usage: Scripts/try-update-keychain TOOLS", file=sys.stderr)
         return 2
-    if not is_githubs_machine(environment, home):
+    if not is_githubs_machine(environment, account_home()):
         print("try-update-keychain: this is not one of GitHub's own machines. It changes the account's keychains, so "
               "it runs nowhere else.", file=sys.stderr)
         return 2
@@ -277,4 +293,4 @@ def main(argv, environment, home):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:], os.environ, os.path.expanduser("~")))
+    sys.exit(main(sys.argv[1:], os.environ))
