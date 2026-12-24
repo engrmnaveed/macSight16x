@@ -62,7 +62,9 @@ extension NameRulePropertyTests {
                 )
             }
             return try EventNameRuleTests.sentences(actor: Subjects.observed(name))
-                + [Sentence.sessionStart(start, depth: .glance, context: context)]
+                + ConnectionVerb.allCases.map { verb in
+                    Sentence.sessionStart(start, verb: verb, depth: .glance, context: context)
+                }
                 + summaries.compactMap { Sentence.sessionSummary($0, depth: .glance, context: context) }
         case .agent:
             let left = try Subjects.agent(name, rootRunning: .known(false))

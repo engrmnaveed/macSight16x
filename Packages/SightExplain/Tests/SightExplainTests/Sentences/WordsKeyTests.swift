@@ -13,6 +13,7 @@ struct WordsKeyTests {
 
         static let all: [Key] = [
             SentenceKey.allCases.map { Key(key: $0) },
+            SessionStartKey.allCases.map { Key(key: $0) },
             PhraseKey.allCases.map { Key(key: $0) },
             ActorPhraseKey.allCases.map { Key(key: $0) },
             ConnectionPhrase.allCases.map { Key(key: $0) },
@@ -139,56 +140,9 @@ struct WordsKeyTests {
     }
 
     @Test func `every kind shares one place to look words up`() {
-        #expect(SentenceKey.lookupBundle.bundleURL == PhraseKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == ActorPhraseKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == ConnectionPhrase.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == JoinPhrase.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == ClaimKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == FlowingKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == ConnectedKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == FlowingRowKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == HeldKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == HeldRowKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == InspectKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == AnswerKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == NeutralKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == NeutralRowKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == NotKeptKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == NotKeptHeldKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == CountPhrase.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == WhenPhrase.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == LedgerKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == LedgerGroupKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == LedgerSummaryKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == LedgerFoldKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == LedgerRestKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == SensitivePhrase.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == ExposureKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == PermissionKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == PermissionPhrase.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == SummaryKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == StatusKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == AgentStatusKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == AgentRowKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == PossibleAgentKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == AgentsNoticeKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == AgentsListKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == SessionKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == ReasonKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == SignalKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == NounKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == StrengthKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == DecisionKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == InspectorLabelKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == InspectorKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == SignerKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == CategoryWord.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == InspectorHelpKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == HoldPromptKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == HoldPhrase.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == HoldAnswerKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == HoldLimitKey.lookupBundle.bundleURL)
-        #expect(SentenceKey.lookupBundle.bundleURL == HoldNoticeKey.lookupBundle.bundleURL)
+        for key in Key.all {
+            #expect(type(of: key.key).lookupBundle.bundleURL == SentenceKey.lookupBundle.bundleURL, "\(key)")
+        }
     }
 
     @Test(arguments: Key.all)

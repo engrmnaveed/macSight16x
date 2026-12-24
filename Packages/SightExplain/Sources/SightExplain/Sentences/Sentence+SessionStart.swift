@@ -16,41 +16,61 @@ public extension Sentence {
     /// punctuation ("Claude Code started working in “acme. Held: Codex”."), and in the plain reading also when it is of
     /// more than one word (the lead's rulings G2 and G4 on M2-10).
     static func sessionStart(agent: SentenceName, project: Observed<SentenceName>, depth: Depth) -> Sentence {
-        sessionStart(agentPhrase: agent.actorPhrase(atStart: true, slot: .actor), project: project, depth: depth)
+        sessionStart(
+            agentPhrase: agent.actorPhrase(atStart: true, slot: .actor),
+            project: project,
+            verb: .talking,
+            depth: depth
+        )
     }
 
     /// A session start from its input (`SessionStart`), in the words of `sessionStart(agent:project:depth:)`, with its
-    /// names made now with `context`.
+    /// names made now with `context`, by the verb its day takes (`TimelineCoverage.verb`). On a day no source of which
+    /// counts what a connection carries, no line says that anything was at work: "Claude Code started in acme-api."
+    /// and "Claude Code started.", and at 4× "Started in acme-api" and "Started". Proposals.
     ///
     /// The session's root is the agent itself, so its start names the agent whether or not the root still runs: what
     /// a program left over from a session does is another sentence's (`Subject.actorPhrase`).
-    static func sessionStart(_ start: SessionStart, depth: Depth, context: SentenceContext) -> Sentence {
+    static func sessionStart(
+        _ start: SessionStart,
+        verb: ConnectionVerb,
+        depth: Depth,
+        context: SentenceContext
+    ) -> Sentence {
         let project: Observed<SentenceName> = start.project.map { text in
             SentenceName(observed: text, reserved: context.reserved)
         }
         return sessionStart(
             agentPhrase: start.subject.agentPhrase(atStart: true, context: context),
             project: project,
+            verb: verb,
             depth: depth
         )
     }
 
     /// The one function that words a session start, from its agent as the sentence names it.
-    private static func sessionStart(agentPhrase: String, project: Observed<SentenceName>, depth: Depth) -> Sentence {
+    private static func sessionStart(
+        agentPhrase: String,
+        project: Observed<SentenceName>,
+        verb: ConnectionVerb,
+        depth: Depth
+    ) -> Sentence {
         var projectName: String?
         if case let .known(name) = project {
             projectName = name.placed(.project, bracketed: false)
         }
-        switch (depth, projectName) {
+        let isGuides = verb == .talking
+        let body = switch (depth, projectName) {
         case let (.glance, project?):
-            return Sentence(body: SentenceKey.startedWorkingIn.text(agentPhrase, project))
+            (isGuides ? SessionStartKey.startedWorkingIn : .startedIn).text(agentPhrase, project)
         case (.glance, nil):
-            return Sentence(body: SentenceKey.startedWorking.text(agentPhrase))
+            (isGuides ? SessionStartKey.startedWorking : .started).text(agentPhrase)
         case let (.detail, project?), let (.inspect, project?):
-            return Sentence(body: SentenceKey.startedWorkingInRow.text(project))
+            (isGuides ? SessionStartKey.startedWorkingInRow : .startedInRow).text(project)
         case (.detail, nil), (.inspect, nil):
-            return Sentence(body: SentenceKey.startedWorkingRow.text())
+            (isGuides ? SessionStartKey.startedWorkingRow : .startedRow).text()
         }
+        return Sentence(body: body)
     }
 }
 

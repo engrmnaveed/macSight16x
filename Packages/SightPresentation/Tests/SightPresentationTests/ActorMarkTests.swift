@@ -85,8 +85,10 @@ struct ActorMarkTests {
             let id = ActivityLine.Identity(1)
             let ofRead = ActivityTableRow(EventRow(read, context: context), id: id, time: read.time)
             #expect(ofRead.who.spoken == given.name && ofRead.actor == given.mark)
-            let ofStart = ActivityTableRow(EventRow(start, context: context), id: id, time: start.start)
-            #expect(ofStart.who.spoken == "helper" && ofStart.actor == .agent)
+            for verb in ConnectionVerb.allCases {
+                let ofStart = ActivityTableRow(EventRow(start, verb: verb, context: context), id: id, time: start.start)
+                #expect(ofStart.who.spoken == "helper" && ofStart.actor == .agent)
+            }
         }
     }
 
