@@ -253,134 +253,52 @@ final class RigSessions: SessionSource, FlowProcessSource {
     }
 }
 
-/// The store as the pipeline calls it: the plain model, and gates the test opens by hand.
-actor RigSink: FlowSink {
-    private(set) var model = SinkModel()
-    private(set) var compactions = 0
-    /// How many calls are inside it now, and the most there ever were.
-    private(set) var inside = 0
-    private(set) var mostInside = 0
-    /// Whether it was told that Sight is about to quit.
-    private(set) var isToldOfQuit = false
-    private var isHeld = false
-    private var isHeldUntilQuit = false
-    private var isHeldFromRun = false
-    private var waiting: [CheckedContinuation<Void, Never>] = []
-
-    /// Whether a call is held now.
-    var isHolding: Bool {
-        !waiting.isEmpty
-    }
-
-    /// While held, a call does not come back, or not before a quit is announced.
-    func hold(untilQuit: Bool = false) {
-        isHeld = true
-        isHeldUntilQuit = untilQuit
-    }
-
-    /// A run is not opened until `release()`.
-    func holdOpeningRuns() {
-        isHeldFromRun = true
-    }
-
-    func release() {
-        isHeld = false
-        isHeldFromRun = false
-        let waiting = waiting
-        self.waiting = []
-        waiting.forEach { $0.resume() }
-    }
-
-    /// Answers the next steps with these; `nil` lets one through.
-    func fail(_ failures: [FlowSinkError?]) {
-        model.failures = failures
-    }
-
-    func erase() {
-        model.erase()
-    }
-
-    private func take(_ step: FlowStep) async throws(FlowSinkError) -> FlowStepResult {
-        try await answer { $0.take(step) }
-    }
-
-    @discardableResult
-    private func answer(_ work: (inout SinkModel) -> FlowStepResult) async throws(FlowSinkError) -> FlowStepResult {
-        inside += 1
-        mostInside = max(mostInside, inside)
-        defer { inside -= 1 }
-        if isHeld {
-            await withCheckedContinuation { waiting.append($0) }
-        }
-        // As the database does: a write whose task is cancelled stores nothing.
-        guard !Task.isCancelled else { throw .writeFailed }
-        let result = work(&model)
-        if case let .failed(error) = result {
-            throw error
-        }
-        return result
-    }
-
-    func leftOpen() async throws(FlowSinkError) -> FlowLeftovers {
-        guard case let .leftovers(found) = try await take(.readLeftovers) else { return .none }
-        return found
-    }
-
-    func openRun(_ run: FlowRun) async throws(FlowSinkError) -> FlowRunID {
-        isHeld = isHeld || isHeldFromRun
-        guard case let .opened(id) = try await take(.openRun(run.source, run)) else { throw .writeFailed }
-        return id
-    }
-
-    func write(_ batch: FlowBatch) async throws(FlowSinkError) {
-        _ = try await take(.write(batch))
-    }
-
-    func scrubFarEnds(of browsers: BrowserList) async throws(FlowSinkError) -> FlowScrubResult {
-        try await answer { $0.scrub(browsers) }
-        return FlowScrubResult(connections: 0, compaction: .notOwed)
-    }
-
-    var compaction: FlowCompaction {
-        .notOwed
-    }
-
-    /// What a write under way waits for ends, as a store gives up what may wait for another day.
-    func prepareToQuit() {
-        isToldOfQuit = true
-        if isHeldUntilQuit {
-            release()
-        }
-    }
-
-    func compactIfOwed() async -> FlowCompaction {
-        compactions += 1
-        return .notOwed
-    }
-}
-
 /// A pipeline with everything around it made up.
 struct PipelineRig {
-    let clock = RigClock()
+    let clock: RigClock
     let provider: RigProvider
+    /// The made-up seam, which nothing asks when the rig was made over a real service.
     let sessions: RigSessions
+    /// Whether the pipeline took every event of the session feed.
+    let isFeedRead: @Sendable () async -> Bool
     let sink = RigSink()
     let pipeline: FlowPipeline
 
     init(limits: FlowLimits = FlowLimits(), _ processes: MadeProcess...) {
-        provider = RigProvider(.sampling, clock)
-        sessions = RigSessions(clock)
+        let clock = RigClock()
+        let sessions = RigSessions(clock)
         for process in processes {
             sessions.add(process)
         }
-        let clock = clock
+        self.init(clock, limits, sessions, over: sessions) { sessions.isRead }
+    }
+
+    /// The same over a real session service, whose one reader is the pipeline.
+    init(over service: SessionService<ToldRecognizer>) {
+        let clock = RigClock()
+        self.init(clock, FlowLimits(), RigSessions(clock), over: service) {
+            await service.waitingTasks(of: 0) == 1
+        }
+    }
+
+    private init(
+        _ clock: RigClock,
+        _ limits: FlowLimits,
+        _ sessions: RigSessions,
+        over seam: some SessionSource & FlowProcessSource,
+        isFeedRead: @escaping @Sendable () async -> Bool
+    ) {
+        self.clock = clock
+        self.sessions = sessions
+        self.isFeedRead = isFeedRead
+        provider = RigProvider(.sampling, clock)
         let streamTime = { @Sendable in CoreBench.streamTime(clock.seconds) }
         pipeline = FlowPipeline(
             sources: [FlowSource(id: .sampling, provider: provider, streamTime: streamTime) {
                 FlowSourceStatus(state: .looking, processesOverLimit: .known(0))
             }],
             sessions: FlowSessionFeed(
-                id: .sampling, sessions: sessions, processes: sessions, streamTime: streamTime
+                id: .sampling, sessions: seam, processes: seam, streamTime: streamTime
             ),
             sink: sink,
             clock: clock.flowClock,

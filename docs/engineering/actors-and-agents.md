@@ -327,6 +327,7 @@ The app reads sessions through `SessionSource`, whose contract, what a reader ma
 - **When observing stops**: when the provider's stream ends, the service calls `beginOpening(after: .sourceFailed)` at once, and readers are told, once, that nothing is known since the last moment observed (`SessionEvent.notObserving`, `SessionSnapshot.notObservedSince`); it waits a second on its clock and subscribes again. Once the engine says the new opening is worked out, readers are given the gap from that moment, then what changed. Meanwhile a screen shows every session as not known since that moment, never as running now, idle or ended.
 - **Attention**: the provider is asked to watch the agent processes of the sessions going on, each running process whose answer names a session going on and that is its root or runs its agent, with whether a screen is watching. A session that ends leaves it.
 - **`attribution(of:)`** is the resolver's answer, with the program its session was recognized by (`ProcessAnswer`), once it is worked out for what the stream last said of the process; until then, as while news of it waits for its moment, after a change of registry file, or while a run or a second opening is under way, it is not yet resolved; with no record, not yet seen. Never a guess, never an answer that may no longer hold.
+- **`records(along:)`**, on the service alone, is the latest record of a process and of each one above it, by the resolver's own rule for each link and with its limit. Records say nothing of who is behind the process: that is the answer's.
 
 ### Verify
 

@@ -170,6 +170,16 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
         seam.attribution(of: process)
     }
 
+    /// The latest records of a process and of those above it, itself first and then each one's parent, as far as the
+    /// process table holds them; empty when it does not hold the process. They are read from memory as they stand: it
+    /// asks the provider nothing, and waits for no reader.
+    ///
+    /// They say nothing of who is behind the process. A caller that wants both asks for the answer, the records and the
+    /// answer again (`attribution(of:)`), and takes them together only if the two answers are the same.
+    public func records(along process: ProcessKey) -> [ObservedProcess] {
+        seam.records(along: process)
+    }
+
     /// A new reader's stream. One task iterates it: tasks that share one stream share one reader, and each event goes
     /// to one of them.
     public nonisolated func events() -> AsyncStream<SessionEvent> {

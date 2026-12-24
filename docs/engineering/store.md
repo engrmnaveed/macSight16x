@@ -661,6 +661,8 @@ The pipeline is what calls `FlowStore` (M2-07's fourth piece). It reads the conn
 
 **A connection waits until it is known whether it is a browser's.** The whole connection is held in memory, not only its far end, and nothing of it is in the store or in the queue to it meanwhile. Its process is asked about 0.4 seconds after it was reported, and then every second.
 
+Each asking is three questions to the one session service, all answered from memory: who is behind the process, the latest records of it and of those above it (architecture §16.10), and who is behind it again. Where the two answers differ, news came in between, and the records may not be what the answer rests on: it counts as no answer, and the process is asked about again. On 24 December 2026, on one busy Mac (Apple silicon, release build), sixty processes due at one moment, of 1,500 held, had their answers after 2.0 ms at the median of 50 rounds, and 12.6 ms at the longest; the records alone of the longest line that is followed, 33 of them, took 11 µs (`FlowPipelineAnswerCostTests`).
+
 | What is known of the connection | What happens |
 |---|---|
 | It is in an agent's or a bot's session, and the program that session was recognized by is no listed browser's | Written with its far end, whatever program made it |
