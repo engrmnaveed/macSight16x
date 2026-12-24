@@ -97,6 +97,29 @@ struct ListedDayTests {
         #expect(try Self.day(Self.rows, processes: .known(Clock.at(930)), at: 1010).now == Clock.at(930))
     }
 
+    /// That an agent runs is told by the processes, and that it works by the connections, so who does so now can be
+    /// counted only while both were read as far as now, but for the two minutes allowed.
+    @Test func `the day is current while both streams were read that far`() throws {
+        let short = Observed.known(Clock.at(879))
+        for countedSince in [AgentsReading.countedAllAlong, .unknown(.notCovered)] {
+            func isCurrent(
+                connections: Observed<Date> = .known(Clock.at(Self.read)),
+                processes: Observed<Date> = .known(Clock.at(Self.read)),
+                at moment: Double = Self.read
+            ) throws -> Bool {
+                try Self.day(
+                    Self.rows, connections: connections, processes: processes, countedSince: countedSince, at: moment
+                ).isCurrent
+            }
+            #expect(try isCurrent() && isCurrent(at: 1120))
+            #expect(try !isCurrent(at: 1121))
+            #expect(try !isCurrent(connections: short) && !isCurrent(processes: short))
+            for reason in UnknownReason.allCases {
+                #expect(try !isCurrent(connections: .unknown(reason)) && !isCurrent(processes: .unknown(reason)))
+            }
+        }
+    }
+
     /// With no watermark nothing says how far the streams were read.
     @Test func `with no watermark no connection is evidence, and the time is the reader's`() throws {
         let made = try Self.rows.map(ListedRunTests.session)
@@ -109,7 +132,7 @@ struct ListedDayTests {
             at: Clock.at(Self.read)
         )
         #expect(day.runs.map(\.group) == [.running, .running, .bots])
-        #expect(day.now == Clock.at(Self.read))
+        #expect(day.now == Clock.at(Self.read) && !day.isCurrent)
     }
 
     /// It is the source's answer, and never the rows': a day with no connection yet is one all the same.

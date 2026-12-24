@@ -41,10 +41,12 @@ enum GlanceDay {
         )
     }
 
-    /// Fields read as far as they are but for the connections, which were read through `connections`.
+    /// Fields read as far as they are but for the connections, which were read through `connections`, and the processes
+    /// where a test gives how far.
     static func reading(
         _ reading: AgentsReading,
         connectionsThrough connections: Observed<Date>,
+        processesThrough processes: Observed<Date>? = nil,
         now: Date = AgentsDay.now
     ) -> AgentsReading {
         let inputs = reading.inputs.filter { input in
@@ -56,7 +58,7 @@ enum GlanceDay {
         }
         return reading.with(
             inputs: inputs + [
-                .watermark(Watermark(connections: connections, processes: .known(now), now: now)),
+                .watermark(Watermark(connections: connections, processes: processes ?? .known(now), now: now)),
             ],
             countedSince: reading.connectionsCountedSince,
             connections: reading.connections
