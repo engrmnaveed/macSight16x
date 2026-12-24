@@ -96,7 +96,7 @@ struct AgentsFeedTests {
             AgentsReading(
                 inputs: reading.inputs + [.watermark(read)], dayStart: reading.dayStart,
                 connectionsCountedSince: reading.connectionsCountedSince, connections: reading.connections,
-                sessions: reading.sessions, possibleAgents: reading.possibleAgents,
+                sessions: reading.sessions, treatedAsBrowsers: [], possibleAgents: reading.possibleAgents,
                 recognizesBots: reading.recognizesBots
             )
         }

@@ -15,6 +15,10 @@ import SightCore
 ///   has. Of such an address it is "on a private network" where it is one of a local network, and otherwise nothing:
 ///   the address is all that is known of it, and nothing says that a name is still to come.
 ///
+/// Where Sight treats the session's agent as a browser it keeps none of its places, and could: the page says so in
+/// place of its rows, and here the one row there is says it, in the words the Agents list has for it
+/// (`Sentence.treatedAsBrowser(_:context:)`).
+///
 /// Where no source of the day counts data it has no amount, and is not said to have none.
 public struct TopPlaceRow: Sendable, Equatable {
     /// Which place it is. It holds a host or an address, so it is never drawn, spoken or logged.
@@ -41,8 +45,14 @@ public struct TopPlaceRow: Sendable, Equatable {
     /// the day counts data, and never because this one place's is not known (the lead's ruling N7 on M2-14).
     public let amount: SessionAmount?
 
-    /// The row of a place in a session's ledger, on a day whose sources can know so much of its connections.
-    init(_ entry: LedgerEntry, knowing knowledge: DayKnowledge, context: SentenceContext) {
+    /// The row of a place in a session's ledger, on a day whose sources can know so much of its connections. `browser`
+    /// is the session's agent where Sight treats it as a browser, and otherwise `nil`.
+    init(
+        _ entry: LedgerEntry,
+        knowing knowledge: DayKnowledge,
+        treatedAsBrowser browser: Subject?,
+        context: SentenceContext
+    ) {
         let page = SessionPlaceRow(entry, context: context)
         let formatter = context.formatter
         place = entry.place
@@ -52,7 +62,8 @@ public struct TopPlaceRow: Sendable, Equatable {
         case .address where !knowledge.names: page.detail
         case .host, .address(_, .notReported): DestinationRow.Line(RowKey.notRecognized.text())
         case .address(_, .notCovered): DestinationRow.Line(RowKey.notNamedYet.text())
-        case .thisMac, .notKept: page.detail
+        case .notKept: browser.map { DestinationRow.Line(.treatedAsBrowser($0, context: context)) } ?? page.detail
+        case .thisMac: page.detail
         }
         guard knowledge.amounts else {
             (received, sent, spoken, amount) = (nil, nil, nil, nil)

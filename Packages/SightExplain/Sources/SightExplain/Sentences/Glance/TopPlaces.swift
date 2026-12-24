@@ -44,12 +44,21 @@ public struct TopPlaces: Sendable, Equatable {
     public let period: Sentence?
 
     /// The top places of a session's ledger, on a day whose sources can know so much of its connections.
-    public init(_ day: LedgerDay, knowing knowledge: DayKnowledge, context: SentenceContext) {
+    ///
+    /// `browser` is the session's agent where Sight treats it as a browser (`AgentsReading.isTreatedAsBrowser(_:)`),
+    /// and otherwise `nil`. No place of the session is kept then, and its one row says why. It has no default: with it
+    /// left out the row would say that Sight couldn't keep what it doesn't.
+    public init(
+        _ day: LedgerDay,
+        knowing knowledge: DayKnowledge,
+        treatedAsBrowser browser: Subject?,
+        context: SentenceContext
+    ) {
         let ranked = day.entries.map(Ranked.init).sorted(by: Ranked.comesFirst).map(\.entry)
         let ordered = knowledge.isOfAddressesAlone ? Self.withThisMacLast(ranked) : ranked
         let first = Set(ordered.map(\.place).filter { !$0.isNotKept }.prefix(Self.most))
         let shown = ordered.filter { $0.place.isNotKept || first.contains($0.place) }
-        rows = shown.map { TopPlaceRow($0, knowing: knowledge, context: context) }
+        rows = shown.map { TopPlaceRow($0, knowing: knowledge, treatedAsBrowser: browser, context: context) }
         let hidden = ordered.count - shown.count
         let places = SessionPlaces(day, haveNames: knowledge.names)
         more = hidden > 0 || !day.rest.isEmpty

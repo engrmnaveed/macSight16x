@@ -31,6 +31,7 @@ struct ListedDayTests {
                 connectionsCountedSince: countedSince,
                 connections: AgentsReading.knowsAll,
                 sessions: made.map(\.0),
+                treatedAsBrowsers: [],
                 recognizesBots: true
             ),
             at: Clock.at(moment)
@@ -62,6 +63,7 @@ struct ListedDayTests {
             connectionsCountedSince: AgentsReading.countedAllAlong,
             connections: AgentsReading.knowsAll,
             sessions: made.map(\.0) + [refused],
+            treatedAsBrowsers: [],
             recognizesBots: true
         )
         let day = ListedDay(reading, at: Clock.at(Self.read))
@@ -127,7 +129,7 @@ struct ListedDayTests {
             AgentsReading(
                 inputs: made.flatMap(\.1), dayStart: Clock.start,
                 connectionsCountedSince: AgentsReading.countedAllAlong, connections: AgentsReading.knowsAll,
-                sessions: made.map(\.0), recognizesBots: true
+                sessions: made.map(\.0), treatedAsBrowsers: [], recognizesBots: true
             ),
             at: Clock.at(Self.read)
         )

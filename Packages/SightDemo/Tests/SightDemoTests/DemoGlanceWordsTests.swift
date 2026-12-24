@@ -28,6 +28,7 @@ struct DemoGlanceWordsTests {
         return TopPlaces(
             DemoLedgerTests.day(of: inputs, scope: scope),
             knowing: DemoSessionWordsTests.everything,
+            treatedAsBrowser: nil,
             context: Activity.context
         )
     }

@@ -105,6 +105,8 @@ public struct DemoAgents: Sendable {
             connectionsCountedSince: countedSince(at: moment),
             connections: connections,
             sessions: sessions.compactMap { ongoing($0, today: today, at: moment) },
+            // The day keeps every place an agent or a bot reached: none of them is a browser.
+            treatedAsBrowsers: [],
             possibleAgents: programs.compactMap { program in
                 (try? Self.evidence(of: program, among: inputs, at: moment)).flatMap(\.self)
             },

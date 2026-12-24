@@ -42,6 +42,7 @@ struct AgentsReadThroughTests {
             connectionsCountedSince: reading.connectionsCountedSince,
             connections: reading.connections,
             sessions: reading.sessions,
+            treatedAsBrowsers: [],
             recognizesBots: reading.recognizesBots
         )
     }

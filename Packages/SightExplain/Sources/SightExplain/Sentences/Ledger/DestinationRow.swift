@@ -40,6 +40,12 @@ public struct DestinationRow: Sendable, Equatable {
             sentence = Sentence(body: body)
             self.content = content
         }
+
+        /// A line that is a whole sentence of its own, whose names stay told apart from its words.
+        init(_ sentence: Sentence) {
+            self.sentence = sentence
+            content = .words
+        }
     }
 
     /// Which place it is. It holds a host or an address, so it is never drawn, spoken or logged.

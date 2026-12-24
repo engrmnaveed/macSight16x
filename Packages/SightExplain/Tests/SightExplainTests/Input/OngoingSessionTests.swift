@@ -246,7 +246,7 @@ struct OngoingSessionTests {
         let session = try Self.session(Subjects.bot("do-not-print"))
         let reading = AgentsReading(
             inputs: [], dayStart: Clock.start, connectionsCountedSince: .unknown(.notCovered),
-            connections: .notWatched, sessions: [session], recognizesBots: true
+            connections: .notWatched, sessions: [session], treatedAsBrowsers: [session.subject], recognizesBots: true
         )
         var dumped = ""
         dump(session, to: &dumped)
