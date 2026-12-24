@@ -17,11 +17,15 @@ import SwiftUI
 /// It lives as long as the app, so its observers are never removed.
 @MainActor
 final class GlanceController {
-    private let feed: GlanceFeed
-    private let statusItem: StatusItemController
+    /// What Glance shows. The tests of the app read it.
+    let feed: GlanceFeed
+    private let statusItem: any MenuBarItem
     private var toggle = GlanceToggle()
-    /// The panel and what hosts Glance in it, made at the first opening and kept.
-    private var shown: (panel: GlancePanel, hosting: NSHostingController<GlanceRootView>)?
+    /// The panel and what hosts Glance in it, made at the first opening and kept. The tests of the app press what is
+    /// in it.
+    private(set) var shown: (panel: GlancePanel, hosting: NSHostingController<GlanceRootView>)?
+    /// The last opening or change of route asked for. The tests of the app wait for it.
+    private(set) var latest: Task<Void, Never>?
     private var observers: [any NSObjectProtocol] = []
     /// Where the hold prompt stands while one is up.
     private var holdPrompt: CGRect?
@@ -36,7 +40,7 @@ final class GlanceController {
     var updates: AppUpdates?
 
     /// Hooks Glance to the item's plain click and its menu, and to the system's changes of Space and of displays.
-    init(feed: GlanceFeed, statusItem: StatusItemController) {
+    init(feed: GlanceFeed, statusItem: any MenuBarItem) {
         self.feed = feed
         self.statusItem = statusItem
         statusItem.onPrimaryClick = { [weak self] in self?.handle(.itemClicked) }
@@ -50,9 +54,9 @@ final class GlanceController {
     /// strip; a dropdown's source and the process list), and keeps the per-process sampler running while open.
     convenience init(
         wiring: VitalsWiring,
-        presenter: MeterPresenter<StatusItemController>,
+        presenter: MeterPresenter<some MeterDisplay>,
         board: AttentionBoard,
-        statusItem: StatusItemController
+        statusItem: any MenuBarItem
     ) {
         let feed = wiring.makeGlanceFeed(
             board: board, meter: { [weak presenter] in presenter?.picture }, agents: .unavailable()
@@ -93,7 +97,7 @@ final class GlanceController {
     /// Changes the feed's route, then gives the panel the height of what Glance now shows. The changes reach the feed
     /// in the order they were asked for, and each returns with the route it leads to shown, or left for a later one.
     private func swap(_ change: @escaping @MainActor (GlanceFeed) async -> Void) {
-        Task {
+        latest = Task {
             await change(feed)
             fit()
         }
@@ -104,7 +108,7 @@ final class GlanceController {
     private func open() {
         // Read now, while the click that opened Glance is the current event.
         let click = Self.clickLocation(of: NSApplication.shared.currentEvent)
-        Task {
+        latest = Task {
             guard await feed.open(while: { toggle.isOpen }) else { return }
             show(click: click)
         }
@@ -223,7 +227,7 @@ final class GlanceController {
 /// edge; nothing while there is nothing to show. The first-run block has nothing to do yet, so the strip has none
 /// (views.md §6.4). Which control takes the focus is the strip's and the dropdown's to say, with the hosting view first
 /// responder (a **Verify** item, views.md §6.11).
-private struct GlanceRootView: View {
+struct GlanceRootView: View {
     let feed: GlanceFeed
     let updates: AppUpdates?
     let actions: GlanceActions
