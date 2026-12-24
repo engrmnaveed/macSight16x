@@ -87,8 +87,8 @@ private enum Words {
     )
     static let month = String(
         localized: """
-        Each connection Sight saw: which program, what it was connected to, and when. The folders agents worked in. \
-        When Sight first and last saw that a program was connected to a place, counted from the last time.
+        Each connection Sight saw: which program, what it was connected to, and when. The folder each agent's session \
+        ran in. When Sight first and last saw that a program was connected to a place, counted from the last time.
         """,
         comment: "Settings, Privacy and data: what is kept for 30 days."
     )

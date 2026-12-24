@@ -11,8 +11,9 @@ struct KeepingRowTests {
     @Test func `the rows, word for word`() {
         #expect(Self.rows.map(\.title) == ["30 days", "31 days", "1 year", "Never stored"])
         #expect(Self.rows.map(\.text) == [
-            "Each connection Sight saw: which program, what it was connected to, and when. The folders agents worked in. "
-                + "When Sight first and last saw that a program was connected to a place, counted from the last time.",
+            "Each connection Sight saw: which program, what it was connected to, and when. The folder each agent's "
+                + "session ran in. When Sight first and last saw that a program was connected to a place, counted from "
+                + "the last time.",
             "How many of each program's connections Sight saw, minute by minute, and what the program was connected to.",
             "How many of each program's connections Sight saw, hour by hour, and never an address. Agents' sessions. "
                 + "This Mac's vitals, by the hour after 31 days. When Sight was looking.",

@@ -4162,7 +4162,7 @@ E5 as release 1.0 has it, from the lead's rulings on M6-16's plan (24 December 2
 
 The words are in `SightExplain/PrivacyAndData`, and all but the footer, "Delete everything" and "What leaves this Mac" are proposals for the copy guide. `PrivacyAndDataRuleTests` reads every one of them at once.
 
-- **No sentence says that a program connected to a place, made a connection or reached a place.** Sight looks at which connections there are, and does not see who opened one. A program *was connected* to a place.
+- **No sentence says that a program connected to a place, made a connection or reached a place.** Sight looks at which connections there are, and does not see who opened one. A program *was connected* to a place. An agent's session *ran in* a folder: whether the agent worked there is not seen either.
 - **No sentence says that the connections Sight kept are all there were.** 1.0 looks at intervals, and a connection that is over before the next look is never seen. So the rows speak of the connections *Sight saw*.
 - **"Deleted" is said once the rows are gone,** and as long as copies may be left in the files the line says that too. No sentence says that everything is gone: a backup, or the disk itself, may hold a copy that no program can reach.
 - **Nothing is said of what 1.0 does not have:** no control, recordings, export or answers about programs. They are not promised for later either.
@@ -4174,7 +4174,7 @@ Four rows by time and not by kind (`KeepingRow`), since a row for each kind woul
 
 | Row | Says |
 |---|---|
-| 30 days | “Each connection Sight saw: which program, what it was connected to, and when. The folders agents worked in. When Sight first and last saw that a program was connected to a place, counted from the last time.” |
+| 30 days | “Each connection Sight saw: which program, what it was connected to, and when. The folder each agent's session ran in. When Sight first and last saw that a program was connected to a place, counted from the last time.” |
 | 31 days | “How many of each program's connections Sight saw, minute by minute, and what the program was connected to.” |
 | 1 year | “How many of each program's connections Sight saw, hour by hour, and never an address. Agents' sessions. This Mac's vitals, by the hour after 31 days. When Sight was looking.” |
 | Never stored | “What browsers are connected to, unless an agent opened them. Sight holds it in memory for up to 10 min after a connection ends.” |
