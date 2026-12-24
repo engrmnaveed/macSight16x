@@ -24,12 +24,13 @@ The steps:
                 not there or is at another commit than the one given; a commit that is not on main; a tag that does not
                 name the version in that commit's project.yml; a version or a build number that is not above those of
                 every other tag that begins with a v, and such a tag that names no version; a version in which more than
-                project.yml's two numbers and the change log have changed since its last candidate; a change log with no
-                text for the version; and an app with no address or no key for its updates. A tag that main lists in
-                Config/tags-that-do-not-count.txt is left out of all this, and each time that is said; one that is listed
-                there is not built, and one with a published release must not be listed. For a commit without a tag, the
-                questions about a tag, the change log and the updates are not asked. It also refuses to go on when it is
-                not, byte for byte, that commit's own copy of this script;
+                project.yml's two numbers, the change log and the list named below has changed since its last candidate;
+                a change log with no text for the version; and an app with no address or no key for its updates. A tag
+                that main lists in Config/tags-that-do-not-count.txt has no version here, and each time that is said; its
+                build number counts as every other does. One that is listed there is not built, and one with a published
+                release must not be listed. For a commit without a tag, the questions about a tag, the change log and the
+                updates are not asked. It also refuses to go on when it is not, byte for byte, that commit's own copy of
+                this script;
   2. the tools  refuses another Xcode than the one CI builds with. Fetches XcodeGen from the address CI fetches it from,
                 refuses it unless it has the same SHA-256, and runs that copy. Fetches each library that comes built, by
                 the address and the SHA-256 in the manifest that names it, and unpacks it to compare with;
@@ -52,8 +53,9 @@ The steps:
 What the pinned archives hold is digested as they are unpacked, before anything of the commit has run, and kept in memory:
 code that runs in the build could change a copy on the disk.
 
-One exception, for building an old version again without a signature: a later version's tag, on a later commit of main, is
-left out of that comparison. For a release there is none.
+One exception, for building an old version again without a signature: a later version's tag on a later commit of main is
+left out of that comparison, and so is the build number of a listed tag on this commit or a later one. The script says so.
+For a release there is none.
 
 Every folder it builds in is new. One thing that Xcode keeps lies in none of them: what it has read out of the packages'
 manifests, in a cache in the home folder of the account. Xcode goes by an entry there only for a manifest at the very
@@ -143,6 +145,8 @@ NOT_COUNTED = re.compile(r"(v[^ ~^:?*\[\\]*) +([0-9]{4}-[0-9]{2}-[0-9]{2}) +([^ 
 RELEASES = "https://api.github.com/repos/engrmnaveed/macSight16x/releases?per_page=100&page="
 RELEASE_PAGES = 10
 MISTAKEN = "If that tag was pushed by mistake, docs/engineering/releasing.md says what to do"
+# The tags that an unsigned build of an old version is not held to.
+ON_A_LATER_COMMIT = "those on this commit or a later one, where a release is refused"
 # The tools a release is built with: the ones CI uses, set in .github/workflows/ci.yml. Scripts/test-make-release holds
 # the two files to each other. The build of Xcode is the one GitHub names for its image.
 XCODE_VERSION = "27.3"
@@ -580,8 +584,9 @@ def published_tags(tools):
 
 
 def tags_that_count(request, checkout):
-    """Every tag but the ones that main lists as not counting. Each of those that is there is said, with its day and its
-    reason. None of them is built, and none is left out that has a published release: people may have that version."""
+    """Every tag but the ones that main lists as not counting, and those. Each of them that is there is said, with its day
+    and its reason. None of them is built, and none is left out that has a published release: people may have that
+    version."""
     listed = tags_that_do_not_count(checkout)
     if request.tag in listed:
         raise Failed("this tag is on the list of those that do not count, {} on main, so nothing is built from it. Give "
@@ -593,19 +598,37 @@ def tags_that_count(request, checkout):
                      "so its tag counts. Take it off the list, {} on main, and give the next version a number above "
                      "it".format(NOT_COUNTED_PLACE))
     for tag in left_out:
-        # These words are not the script's own but main's, reviewed there. In plain characters, whatever they hold.
-        its = "{} ({}: {})".format(tag, *listed[tag]).encode("ascii", "backslashreplace").decode("ascii")
-        say("Left out, since main lists it as a tag that does not count: " + its)
-    return [tag for tag in tags if tag not in listed]
+        # These words are not the script's own but main's, reviewed there.
+        say("Left out, since main lists it as a tag that does not count: "
+            + in_plain_characters("{} ({}: {})".format(tag, *listed[tag])))
+    return [tag for tag in tags if tag not in listed], left_out
 
 
-def refuse_out_of_order(request, commit, number, tags, checkout):
-    """Refuses a version, or a build number, that is not above those of every other tag that begins with a v, wherever its
-    commit stands. `tags` are the ones that count. Updates go by the build number alone. So whoever has an app with a
-    higher one is never offered this one, and whoever has a later version with a lower one would be offered this older one.
+def in_plain_characters(text):
+    return text.encode("ascii", "backslashreplace").decode("ascii")
+
+
+def build_number_at(commit, checkout):
+    """The build number in a commit's project.yml, or None when there is none that this script can read."""
+    spec = checkout.file_at(commit, "project.yml") if commit else None
+    return shaped(setting(spec, "CURRENT_PROJECT_VERSION"), BUILD_NUMBER)
+
+
+def refuse_out_of_order(request, commit, number, tags, left_out, checkout):
+    """Refuses a version that is not above every other tag that begins with a v, wherever its commit stands, and a build
+    number that is not above that of every such tag. `tags` are the ones that count, and `left_out` the ones that do not.
+    Updates go by the build number alone. So whoever has an app with a higher one is never offered this one, and whoever
+    has a later version with a lower one would be offered this older one.
+
+    A tag that does not count has no version, and has a build number all the same: whether an app was made from it cannot be
+    known here, since a release that was deleted is not seen, and another number costs nothing. One whose number cannot be
+    read stops nothing, for its tag stays where it is, and no later version could be built.
+
     When an old version is built again without a signature, a later version is left out, and only if its commit is a later
-    one of main too: a candidate on a later commit than its own version's is not."""
-    left_out = False
+    one of main too: a candidate on a later commit than its own version's is not. So is the number of a tag that does not
+    count, on this commit or on any that comes after it. Otherwise one mistake would keep everybody from building again
+    what is out already."""
+    but_for = set()
     for tag in tags:
         if tag == request.tag or not tag.startswith("v"):
             continue
@@ -617,27 +640,39 @@ def refuse_out_of_order(request, commit, number, tags, checkout):
         if place > place_of(request.tag):
             if request.unsigned and other not in (None, commit) and checkout.is_ancestor(commit, other) \
                     and checkout.is_ancestor(other, MAIN):
-                left_out = True
+                but_for.add(ON_A_LATER_COMMIT)
                 continue
             raise Failed("a later version than this one has a tag already. Updates go by the build number, so whoever has "
                          "the later version would be offered this older one. Give this one a version above every other. "
                          + MISTAKEN)
-        spec = checkout.file_at(other, "project.yml") if other else None
-        its = shaped(setting(spec, "CURRENT_PROJECT_VERSION"), BUILD_NUMBER)
+        its = build_number_at(other, checkout)
         if its is None:
             raise Failed("the build number of another version's tag could not be read. Look at where that tag points. "
                          + MISTAKEN)
         if int(its) >= int(number):
             raise Failed("the build number is not above that of every other version's tag. Raise CURRENT_PROJECT_VERSION in "
                          "project.yml and make a new tag: updates go by this number")
-    say("The version and the build number are above those of every other version that counts{}: yes".format(
-        ", but for the later ones" if left_out else ""))
+    for tag in left_out:
+        other = checkout.commit_of("refs/tags/" + tag)
+        its = build_number_at(other, checkout)
+        say("Its build number counts all the same: {} has {}.".format(in_plain_characters(tag), its or "none that this "
+                                                                      "script can read"))
+        if its is None:
+            but_for.add("those whose number cannot be read")
+        elif int(its) >= int(number):
+            if not (request.unsigned and checkout.is_ancestor(commit, other)):
+                raise Failed("the build number is not above that of a tag that does not count. The list frees the version of "
+                             "such a tag and never its build number: whoever has an app with a higher one is never offered "
+                             "this one. Raise CURRENT_PROJECT_VERSION in project.yml above it, and make a new tag")
+            but_for.add(ON_A_LATER_COMMIT)
+    say("The version is above every other that counts, and the build number above that of every other tag{}: yes".format(
+        ", but for " + " and ".join(sorted(but_for)) if but_for else ""))
 
 
 def refuse_untried_changes(request, commit, tags, checkout):
-    """Refuses a version that is not its last candidate but for the two numbers in project.yml and the change log: what
-    people tried would not be what goes out. `tags` are the ones that count. A candidate is not asked, and a version without
-    one is said to have none."""
+    """Refuses a version that is not its last candidate but for the two numbers in project.yml, the change log and the list
+    of tags that do not count: what people tried would not be what goes out. `tags` are the ones that count. A candidate is
+    not asked, and a version without one is said to have none."""
     numbers, candidate = place_of(request.tag)
     if candidate != math.inf:
         return
@@ -648,22 +683,24 @@ def refuse_untried_changes(request, commit, tags, checkout):
         return
     last = checkout.commit_of("refs/tags/" + max(tried)[1])
     if not (last and checkout.is_ancestor(last, commit) and same_but_for_numbers(last, commit, checkout)):
-        raise Failed("more than project.yml's two numbers and the change log has changed since the version's last "
-                     "candidate, or that candidate is not on the way to this commit. What people tried would not be what "
-                     "goes out: tag another candidate first")
-    say("Since the last candidate only the two numbers and the change log have changed: yes")
+        raise Failed("more than project.yml's two numbers, the change log and the list of tags that do not count has changed "
+                     "since the version's last candidate, or that candidate is not on the way to this commit. What people "
+                     "tried would not be what goes out: tag another candidate first")
+    say("Since the last candidate only the two numbers, the change log and the list of tags that do not count have changed: "
+        "yes")
 
 
 def same_but_for_numbers(one, other, checkout):
-    """Whether two commits hold the same files, but for the version and the build number in project.yml, and the change
-    log."""
+    """Whether two commits hold the same files, but for the version and the build number in project.yml, the change log, and
+    the list of tags that do not count. Nothing of that list goes into the app, and a tag that is pushed by mistake after
+    a candidate needs a line on it and a higher build number."""
     def without_numbers(commit):
         return re.sub(r"^([ \t]+(?:MARKETING_VERSION|CURRENT_PROJECT_VERSION):).*$", r"\1",
                       checkout.file_at(commit, "project.yml") or "", flags=re.MULTILINE)
 
     first, second = checkout.files_of(one), checkout.files_of(other)
     differ = {path for path in {*first, *second} if first.get(path) != second.get(path)}
-    return differ <= {"project.yml", "CHANGELOG.md"} and without_numbers(one) == without_numbers(other)
+    return differ <= {"project.yml", "CHANGELOG.md", NOT_COUNTED_PLACE} and without_numbers(one) == without_numbers(other)
 
 
 def the_source(request, root, checkout):
@@ -685,8 +722,8 @@ def the_source(request, root, checkout):
             raise Failed("the tag does not name the version in project.yml. One of the two is wrong: mend it with a new "
                          "pull request and a new tag")
         say("The tag names the version in project.yml: yes")
-        tags = tags_that_count(request, checkout)
-        refuse_out_of_order(request, commit, number, tags, checkout)
+        tags, left_out = tags_that_count(request, checkout)
+        refuse_out_of_order(request, commit, number, tags, left_out, checkout)
         refuse_untried_changes(request, commit, tags, checkout)
         if not changes_text(checkout.read("CHANGELOG.md"), version):
             raise Failed("CHANGELOG.md has no text for this version. Write what a person will notice under a heading with "
