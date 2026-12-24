@@ -13,7 +13,8 @@ public extension Sentence {
     /// least", each figure for itself, as the Agents list says it (`Figure.said`): "talked to at least 13 services (2
     /// new)". One that is not known or was worked out from other facts, and a lower bound of zero, is left out, never
     /// shown as zero or as a guess, and the rest are still listed ("… talked to 14 services (2 new) and sent 3.4 MB.").
-    /// "(0 new)" is left out, and so are more new services than services: both exact, they are refused as input
+    /// "(0 new)" and "ran 0 commands" are left out, the second being the lane's to say (`sessionCommands`), and so are
+    /// more new services than services: both exact, they are refused as input
     /// (`InputRefusal.moreNewServicesThanServices`). Addresses with no name are counted beside the services: "talked
     /// to 3 services (1 new) and 2 addresses". A size above `Int64.max` bytes, which the formatter cannot take, is too
     /// large to word and is left out as one not known. "Received 0 bytes" is said only beside what was sent: alone it
@@ -29,7 +30,7 @@ public extension Sentence {
     static func sessionSummary(_ summary: SessionSummary, depth _: Depth, context: SentenceContext) -> Sentence? {
         let formatter = context.formatter
         var parts = [talkedTo(summary, formatter)].compactMap(\.self) + carried(summary, formatter)
-        if let commands = summary.commands.said {
+        if let commands = summary.commands.said, commands.number > 0 {
             parts.append(Plural.key(for: commands.number, one: SummaryKey.command, other: .commands)
                 .text(part(formatter.count(commands.number), isWhole: commands.isWhole, leading: false)))
         }

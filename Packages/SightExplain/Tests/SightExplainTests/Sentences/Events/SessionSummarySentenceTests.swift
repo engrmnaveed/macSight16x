@@ -61,6 +61,17 @@ struct SessionSummarySentenceTests {
         #expect(Self.text(unknown) == Self.text(none))
     }
 
+    /// The page's lane says "0 commands", beside the time none ran in. In a sentence of what the agent did it is noise.
+    @Test func `no command leaves out the count of commands, never "ran 0 commands"`() throws {
+        let none = try Self.figure(0)
+        #expect(try Self.text(Self.summary(commands: none))
+            == "In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, and received 61 MB.")
+        #expect(try Self.text(Self.summary(
+            services: Self.notKnown(Int.self), sent: Self.notKnown(UInt64.self), received: Self.notKnown(UInt64.self),
+            commands: none
+        )) == nil)
+    }
+
     @Test func `a figure that is not known is left out, and the rest still read as a list`() throws {
         #expect(try Self.text(Self.summary(sent: Self.notKnown(UInt64.self)))
             == "In this session Claude Code talked to 14 services (2 new), received 61 MB, and ran 212 commands.")
