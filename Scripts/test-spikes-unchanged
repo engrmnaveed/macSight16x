@@ -14,8 +14,9 @@ Four parts:
      the text of its step and the depth of its checkout, run with the variables GitHub sets. So a change to the
      workflow, to Scripts/check or to Scripts/spikes-unchanged that left a spike step out of a build of main, or of a
      pull request that changes a file the step reads, fails here. So does one that stopped telling Scripts/package-files
-     what a pull request is compared with, or told it so on main. This test runs in every build, whatever that build
-     leaves out;
+     what a pull request is compared with, or told it so on main, and one that took a package off the list of those
+     that are tested: every package of this repository is on it or in SET_APART. This test runs in every build,
+     whatever that build leaves out;
   4. what the two steps read: no file they run or read names a folder that the rule lets change.
 
 What it cannot tell: that a step opens a file whose path is put together from parts, and that an edit to this test
@@ -97,6 +98,16 @@ RULE_CASES = [
 TESTS = ["Scripts/test-spikes-unchanged", "Scripts/test-package-files", "Scripts/test-check-packages"]
 # How Scripts/check asks which files each package may read, and what it tells it that the build is compared with.
 LISTING = re.compile(r"python3 -I Scripts/package-files (?:--changed-since (\S+) )?(<top>/\S+) (.*)")
+# The packages of this repository that Scripts/check does not give to Scripts/check-packages. It must give it every
+# other one, or that one would be tested nowhere, on main neither.
+SET_APART = {
+    # Each is tested by a step of its own: see SPIKE_CALLS.
+    "Scripts/spikes/s1-filter", "Scripts/spikes/s6-es",
+    # Probes of spikes that are over. They have no tests, and nothing builds them any more.
+    "Scripts/spikes/s2-probe", "Scripts/spikes/s5-meter", "Scripts/spikes/s7-probe",
+    # Made-up packages that the checks of the two spikes read.
+    "Scripts/fixtures/notify-only/clean", "Scripts/fixtures/watch-only/clean",
+}
 
 # Stand-ins. Each writes down how it was called, from the repository's top, and succeeds, unless it was called as
 # STUB_FAILS says.
@@ -225,6 +236,12 @@ class Sandbox:
                      "Config/Signing.xcconfig", "Scripts/spikes/s1-filter/Filter/Made.swift",
                      "Scripts/spikes/s6-es/Client/Core/Made.swift", "Scripts/fixtures/watch-only/Made.swift"]:
             write(self.origin, path, "made up: {}\n".format(path))
+        # A manifest, made up, in every folder that has one in this repository.
+        found = self.git(ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "Package.swift",
+                         "*/Package.swift").split("\0")
+        self.packages = {os.path.dirname(path) for path in found if path and os.path.exists(os.path.join(ROOT, path))}
+        for package in self.packages:
+            write(self.origin, package + "/Package.swift", "made up\n")
         self.git(self.origin, "init", "--quiet")
         self.commit(self.origin, "the first commit")
 
@@ -432,6 +449,11 @@ def whole_cases(sandbox, step, depth):
            len(listing) == 1 and len(packages) == 1 and listing[0] and listing[0][1] is None and
            " --files {} ".format(listing[0][2]) in packages[0] and packages[0].endswith(" " + listing[0][3]),
            str(packages + [call for call in everything if "Scripts/package-files" in call]))
+    given = {folder.rstrip("/") for folder in listing[0][3].split()} if listing and listing[0] else set()
+    expect("every package of this repository is on that list, but for those set apart", len(given) > 10 and
+           given | SET_APART == sandbox.packages and not given & SET_APART, "not on it: {}; on it, or set apart, and "
+           "no package or both: {}".format(sorted(sandbox.packages - given - SET_APART),
+                                           sorted((given | SET_APART) - sandbox.packages | given & SET_APART)))
     rest = list(everything)
     for call in SPIKE_CALLS:
         if call in rest:
