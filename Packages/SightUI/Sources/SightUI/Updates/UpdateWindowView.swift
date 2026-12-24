@@ -54,7 +54,7 @@ public struct UpdateWindowView<Action: Sendable & Hashable>: View {
                     .padding(.top, UpdateLayout.barSpacing)
             }
             if let notes = page.notes {
-                UpdateNotesCard(heading: notes.heading, lines: notes.lines)
+                UpdateNotesCard(heading: notes.heading, spokenName: notes.spokenName, lines: notes.lines)
                     .padding(.top, UpdateLayout.partSpacing)
             }
             if let explanation = page.explanation {

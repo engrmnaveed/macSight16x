@@ -85,9 +85,7 @@ struct UpdateWindowFillTests {
         func offer(_ marks: Int) -> UpdateSamples.Page {
             UpdateSamples.Page(
                 headline: UpdateSamples.offered.headline, detail: UpdateSamples.offered.detail,
-                notes: UpdateSamples.Page.Notes(
-                    heading: "What changed", lines: ["a" + String(repeating: mark, count: marks)]
-                ),
+                notes: UpdateSamples.notes(["a" + String(repeating: mark, count: marks)]),
                 explanation: UpdateSamples.offered.explanation, buttons: UpdateSamples.offered.buttons
             )
         }

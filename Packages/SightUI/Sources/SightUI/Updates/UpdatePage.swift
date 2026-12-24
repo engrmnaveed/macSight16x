@@ -6,11 +6,14 @@ public struct UpdatePage<Action: Sendable & Hashable>: Sendable, Hashable {
     /// What changed in the version that is offered.
     public struct Notes: Sendable, Hashable {
         let heading: String
+        let spokenName: String
         let lines: [String]
 
-        /// Makes the notes from their heading and their lines, each of them plain text.
-        public init(heading: String, lines: [String]) {
+        /// Makes the notes from their heading, the name VoiceOver reads all of them under, and their lines, each of
+        /// them plain text.
+        public init(heading: String, spokenName: String, lines: [String]) {
             self.heading = heading
+            self.spokenName = spokenName
             self.lines = lines
         }
     }

@@ -127,7 +127,9 @@ private extension UpdatePage where Action == UpdateAction {
         return UpdateSamples.Page(
             headline: headline,
             detail: detail,
-            notes: notes.map { UpdateSamples.Page.Notes(heading: $0.heading, lines: $0.lines) },
+            notes: notes.map {
+                UpdateSamples.Page.Notes(heading: $0.heading, spokenName: $0.spokenName, lines: $0.lines)
+            },
             explanation: explanation,
             share: share,
             buttons: UpdateSamples.Page.Buttons(

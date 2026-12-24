@@ -4252,6 +4252,7 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 | The window's title | Update 16x Sight | proposal |
 | The window, asking | Checking for a newer version… · Cancel | proposal |
 | The window, with a newer version | Version 1.0.1 is available. · You have version 1.0.0. · What changed · Sight downloads it, then closes and opens again. · Update and reopen · Not now | proposal |
+| VoiceOver's name for the list under "What changed" | Release notes | proposal |
 | The window, updating | Downloading version 1.0.1. · 3.0 MB of 12 MB · Cancel | proposal |
 | | Unpacking version 1.0.1. | proposal |
 | | Installing version 1.0.1. Sight closes and opens again. | proposal |
@@ -4311,6 +4312,7 @@ No frame draws it. It is our own and not the update library's, so that it says o
 - **Return presses the main button and Escape the closing one.** While neither is there, neither key does anything in the view. Unlike the hold prompt, this window opens only because the person asked for it.
 - **An offer's Return waits half a second** (§19.1). The button looks the same meanwhile, so nothing flashes. What the window itself has to do comes with it: say when the offer came before the person, make the page again half a second later, and press no button with a key that repeats because it is held.
 - **VoiceOver goes to the headline as the window opens and at each new one.** A press of "Update…" ends in "Checking for a newer version…", and the answer takes "Cancel" away: without this nothing would say what came of it. The view of the words is another view for another headline (`.id`). The amount of a download changes under the same headline, so it doesn't call the focus back. The bar is hidden, since the line above it says the same.
+- **VoiceOver reads the notes as one element**, "Release notes", with all of them as its value. They came over the network: read line by line after a heading, a note that asks for a password would sound like the sentence of Sight's that follows it. On the screen the card's edge sets them apart.
 
 ### 19.6 Glance's line
 
@@ -4327,6 +4329,7 @@ No frame draws it. It is our own and not the update library's, so that it says o
 **Verify**, with a person at a Mac, once the app shows them:
 
 - VoiceOver says the headline as the window opens and at each answer, also when nothing but a button was read before.
+- It reads all of forty notes under "Release notes", and a person can stop it and go on to the sentence after them.
 - With forty notes the card scrolls by the trackpad and by the keyboard, and the half line at its foot shows that there is more.
 - With full keyboard access, Tab reaches every button.
 - With a newer version out, Return held on "Try again", or pressed twice, leaves the offer standing. Pressed once the offer was read, it begins the update.

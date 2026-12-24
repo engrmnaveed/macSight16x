@@ -43,9 +43,11 @@ struct UpdateBar: View {
 }
 
 /// What changed in the version that is offered: a heading, and a card with the lines. The text came over the network.
-/// So nothing in it is read as markup, nothing of it is drawn outside the card, and past a height it scrolls.
+/// So nothing in it is read as markup, nothing of it is drawn outside the card, and past a height it scrolls. VoiceOver
+/// has all of it as the value of one element with a name of the app's, never as sentences beside the app's own.
 struct UpdateNotesCard: View {
     let heading: String
+    let spokenName: String
     let lines: [String]
 
     var body: some View {
@@ -65,6 +67,11 @@ struct UpdateNotesCard: View {
             // Marks stacked on one letter are drawn far outside its line, and would stand over Sight's own words.
             .clipShape(RoundedRectangle(cornerRadius: SightRadius.radiusLg, style: .continuous))
             .systemCard(fill: SightColor.surface0)
+            .accessibilityElement(children: .ignore)
+            // Without a kind of its own the element would have its value only as a description of one (`HoldElement`).
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityLabel(Text(verbatim: spokenName))
+            .accessibilityValue(Text(verbatim: lines.joined(separator: "\n")))
             .frameProbe("notes.card")
         }
     }

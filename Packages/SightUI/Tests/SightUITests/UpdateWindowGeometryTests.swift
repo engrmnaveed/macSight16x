@@ -115,8 +115,7 @@ struct UpdateWindowGeometryTests {
     @Test func `a long note and a long headline wrap inside the window`() throws {
         let long = String(repeating: "words that go on ", count: 20)
         let rects = rects(Samples.Page(
-            headline: long, detail: long, notes: Samples.Page.Notes(heading: "What changed", lines: [long]),
-            buttons: Samples.offered.buttons
+            headline: long, detail: long, notes: Samples.notes([long]), buttons: Samples.offered.buttons
         ))
         for name in ["headline", "detail", "note.0"] {
             let part = try #require(rects[name])
