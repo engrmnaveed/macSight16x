@@ -70,7 +70,7 @@ public struct DetailFields: Sendable, Hashable {
     }
 
     private static func who(_ burst: Burst, session: SessionStart?, context: SentenceContext) -> String {
-        let actor = ConnectionWording(burst: burst, context: context).actorAlone(atStart: true)
+        let actor = ConnectionWording(burst: burst, context: context, verb: .talking).actorAlone(atStart: true)
         guard let session, let id = session.subject.session, id == burst.subject.session,
               session.subject.id == burst.subject.id,
               case let .known(project) = session.project,

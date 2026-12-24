@@ -23,6 +23,9 @@ public extension Sentence {
     /// complete, never "Waiting for you." for a line that has closed, and never a name only the program gave as where
     /// a connection went. Names enter only as `SentenceName`s made now with `context`; sizes and times only through its
     /// formatter. Words that are not yet in the guide are proposals, marked on their keys.
+    ///
+    /// The verb is the guide's "talking to", so this is for a day whose sources count what a connection carries. A
+    /// day's lines come from `ConnectionTimeline.lines(of:at:depth:context:verb:)`, which is told the verb.
     static func connection(
         _ burst: Burst,
         at watermark: Watermark,
@@ -30,7 +33,7 @@ public extension Sentence {
         context: SentenceContext
     ) -> Sentence? {
         guard let form = ConnectionForm(burst, at: watermark, formatter: context.formatter) else { return nil }
-        return ConnectionWording(burst: burst, context: context).sentence(form, depth: depth)
+        return ConnectionWording(burst: burst, context: context, verb: .talking).sentence(form, depth: depth)
     }
 
     /// The actor of a burst's line in the package's own words, for the 4× row's Actor column (B4), which stands beside
@@ -42,6 +45,6 @@ public extension Sentence {
     /// where it says "sync-helper, in another account on this Mac,", the column gives "sync-helper", since the cell
     /// beside it says whose it is.
     static func connectionActor(_ burst: Burst, context: SentenceContext) -> Sentence {
-        Sentence(body: ConnectionWording(burst: burst, context: context).actorAlone(atStart: true))
+        Sentence(body: ConnectionWording(burst: burst, context: context, verb: .talking).actorAlone(atStart: true))
     }
 }
