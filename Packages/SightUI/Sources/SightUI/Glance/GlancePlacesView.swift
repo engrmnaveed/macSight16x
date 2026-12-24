@@ -151,7 +151,6 @@ struct GlancePlaceRowView: View {
         Text(verbatim: Self.drawn(direction, words))
             .sightType(.dataSmall)
             .foregroundStyle(SightColor.ink2)
-            .fixedSize()
     }
 
     /// An amount as it is drawn: its arrow and its words, held together.
