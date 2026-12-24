@@ -78,7 +78,8 @@ extension KeptRecord {
 }
 
 /// The rows' words. None says that a program made a connection or reached a place: Sight sees that the two are
-/// connected, and not which of them began it.
+/// connected, and not which of them began it. Nor does one say that these are all there were: this version looks at
+/// intervals, and a connection that is over before the next look is never seen.
 private enum Words {
     static let neverStored = String(
         localized: "Never stored",
@@ -86,21 +87,23 @@ private enum Words {
     )
     static let month = String(
         localized: """
-        Each connection: which program, what it was connected to, and when. The folders agents worked in. When a \
-        program was first and last connected to a place, counted from the last time.
+        Each connection Sight saw: which program, what it was connected to, and when. The folders agents worked in. \
+        When Sight first and last saw that a program was connected to a place, counted from the last time.
         """,
         comment: "Settings, Privacy and data: what is kept for 30 days."
     )
     static let monthAndDay = String(
-        localized: "How many connections each program had, minute by minute, and what it was connected to.",
+        localized: """
+        How many of each program's connections Sight saw, minute by minute, and what the program was connected to.
+        """,
         comment: "Settings, Privacy and data: what is kept for 31 days."
     )
 
     static func year(vitals time: String) -> String {
         String(
             localized: """
-            How many connections each program had, hour by hour, with the service's name where Sight knows it and \
-            never an address. Agents' sessions. This Mac's vitals, by the hour after \(time). When Sight was looking.
+            How many of each program's connections Sight saw, hour by hour, and never an address. Agents' sessions. \
+            This Mac's vitals, by the hour after \(time). When Sight was looking.
             """,
             comment: "Settings, Privacy and data: what is kept for a year. The argument is a time, as in “31 days”."
         )
