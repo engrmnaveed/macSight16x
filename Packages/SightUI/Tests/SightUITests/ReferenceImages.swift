@@ -179,7 +179,8 @@ enum ReferenceImages {
         /// The release that drew the references in a folder, as its `recorded.json` says.
         static func release(in folder: URL) throws -> String {
             let url = folder.appending(path: "recorded.json")
-            guard let recorded = try? JSONDecoder().decode(Recorded.self, from: Data(contentsOf: url)),
+            guard let data = try? Data(contentsOf: url), // may be missing: the error thrown below says so
+                  let recorded = try? JSONDecoder().decode(Recorded.self, from: data),
                   recorded.macOS.wholeMatch(of: /[0-9]+\.[0-9]+/) != nil
             else { throw NoRecordedRelease() }
             return recorded.macOS
