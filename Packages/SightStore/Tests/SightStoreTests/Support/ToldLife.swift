@@ -31,6 +31,8 @@ struct ToldLife {
         /// Where its program is, and whose it is.
         let path: String
         var signature = ToldLife.signature
+        /// Whether the provider can read a signature at all. No provider says today that it cannot.
+        var isSignatureCovered = true
     }
 
     /// Sight starts while the process runs the program at a path.
@@ -52,8 +54,16 @@ struct ToldLife {
         ))
         let launchd = ProcessKey(pid: 1, startMicroseconds: 1_795_000_000_000_000)
         for agent in agents {
-            seam.apply(.appeared(record(agent.root, of: launchd, at: agent.path, agent.signature, now)))
-            seam.apply(.appeared(record(agent.tool, of: agent.root, at: "/usr/bin/curl", nil, now)))
+            var records = [
+                record(agent.root, of: launchd, at: agent.path, agent.signature, now),
+                record(agent.tool, of: agent.root, at: "/usr/bin/curl", nil, now),
+            ]
+            if !agent.isSignatureCovered {
+                for index in records.indices {
+                    records[index].signing = .unknown(.notCovered)
+                }
+            }
+            records.forEach { seam.apply(.appeared($0)) }
         }
         seam.apply(.resynchronized)
         seam.settle()
