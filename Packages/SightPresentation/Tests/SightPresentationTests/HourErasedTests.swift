@@ -117,7 +117,42 @@ struct HourErasedTests {
         #expect(SystemFeedStoreTests.usage(world)?.history.points.map(\.time) == since)
     }
 
-    /// The page is in sight again and draws what it kept, as its first new model is still to come: the sampler's table
+    /// A wakeup's round has read the lines and waits for the sampler's table when the hour is erased. It publishes
+    /// nothing: the only model after the erase is the one the erase asks for.
+    @Test(arguments: [SystemRoute.overview, .cpu])
+    func `a round of System that had read the hour when it was erased publishes nothing`(page: SystemRoute) async {
+        let world = await SystemWorld.make()
+        await world.record(from: -3599)
+        await world.show(page)
+        let built = SystemFeedStoreTests.built(world)
+        await world.provider.hold()
+        for update in await world.provider.record(world.samples(at: 1)) {
+            world.feed.take(update)
+        }
+        await world.provider.waitUntilHeld()
+        await world.feed.take(world.provider.eraseHistory())
+        await world.provider.release()
+        await world.feed.settle()
+        #expect(SystemFeedStoreTests.built(world) == built + 1)
+        #expect(SystemFeedStoreTests.usage(world)?.history.points.isEmpty == true)
+    }
+
+    /// The page goes out of sight while a round reads the hour, and the hour is erased before that read answers.
+    @Test func `a round of System that ends after the erase leaves nothing it read with a page out of sight`() async {
+        let world = await SystemWorld.make()
+        await world.record(from: -3599)
+        await world.show()
+        await world.provider.hold(.points)
+        world.feed.refresh()
+        await world.provider.waitUntilHeld()
+        world.feed.setPage(nil)
+        world.feed.hourErased()
+        await world.provider.release()
+        await world.feed.settle()
+        #expect(world.feed.tails.points.isEmpty)
+    }
+
+    /// The page is in sight again and draws what it kept,as its first new model is still to come: the sampler's table
     /// is held, which the feed asks for before that.
     @Test func `a page of System that is coming into sight at the erase draws nothing that it kept`() async {
         let world = await SystemWorld.make()

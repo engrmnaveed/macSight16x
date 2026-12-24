@@ -142,6 +142,8 @@ actor ScriptedProvider: VitalsProvider {
         case capabilities
         /// The metrics of a source, which only building a CPU detail asks for (its cores).
         case metrics
+        /// The points of a metric since a time: the hour a chart's line begins from, and what is new of it.
+        case points
     }
 
     /// Makes each later call of one kind, the capabilities unless told otherwise, wait until `release()`, so a test can
@@ -202,9 +204,12 @@ actor ScriptedProvider: VitalsProvider {
         recording.points[metric]?.last
     }
 
-    func points(of metric: MetricID, since date: Date) -> [MetricPoint] {
+    /// Held, it answers with what there was when it was asked.
+    func points(of metric: MetricID, since date: Date) async -> [MetricPoint] {
         pointReads.append((metric, date))
-        return recording.points[metric, default: []].filter { $0.time >= date }
+        let points = recording.points[metric, default: []].filter { $0.time >= date }
+        await waitIfHeld(.points)
+        return points
     }
 
     func points(of metric: MetricID, last limit: Int) -> [MetricPoint] {

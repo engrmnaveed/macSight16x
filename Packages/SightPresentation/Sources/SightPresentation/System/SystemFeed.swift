@@ -55,11 +55,13 @@ public final class SystemFeed {
     /// The page last seen, kept while none can be: the one whose model the feed holds.
     @ObservationIgnored private var lastSeen: SystemRoute?
     @ObservationIgnored private var session = 0
+    /// Counts what ends the round under way: the page hidden or left, and the hour erased. Such a round is dropped.
+    @ObservationIgnored var epoch = 0
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
 
     @ObservationIgnored private var sourceList: Set<MetricSourceID> = []
     @ObservationIgnored var wakeups = MeterWakeups(sources: SystemRoute.overview.wakeupSources, available: [])
-    @ObservationIgnored private var tails = SystemTails()
+    @ObservationIgnored private(set) var tails = SystemTails()
     @ObservationIgnored let charts = SystemChartKeeper()
     @ObservationIgnored private var snapshot: ProcessSnapshot?
     /// Whether the newest pass is in no round's lists yet.
@@ -180,6 +182,7 @@ public final class SystemFeed {
 
     private func stop() {
         session += 1
+        epoch += 1
         for task in tasks {
             task.cancel()
         }
@@ -280,7 +283,7 @@ public final class SystemFeed {
         while !pending.isEmpty, page != nil {
             let work = pending
             pending = []
-            await perform(work, session: session)
+            await perform(work, epoch: epoch)
         }
         pending = page == nil ? [] : pending
         isWorking = false
@@ -299,7 +302,9 @@ public final class SystemFeed {
 // MARK: - One round
 
 extension SystemFeed {
-    private func perform(_ work: Work, session current: Int) async {
+    /// Does one round. What it read is kept only if nothing has ended the round meanwhile (`epoch`): read before the
+    /// hour was erased, it is not to be shown, and the erase has asked for a round of its own.
+    private func perform(_ work: Work, epoch begun: Int) async {
         // An answer of the store that an earlier round drew already needs no round of its own.
         guard let page, work != .history || charts.hasAnswer else { return }
         let time = now()
@@ -309,18 +314,26 @@ extension SystemFeed {
         passIsWaiting = false
         let range = ChartRange(range)
         var chartsDue = work.contains(.charts) || charts.areDue(range: range, now: time, history: history)
+        let read: SystemTails
         if !chartsDue, let updated = await tails.updated(from: provider, now: time) {
-            tails = updated
+            read = updated
         } else {
             // The sampler dropped points it held (the Mac's clock was set back): the hour, and the charts, again.
             chartsDue = true
-            tails = await SystemTails.hour(of: page.lines, from: provider, now: time)
+            read = await SystemTails.hour(of: page.lines, from: provider, now: time)
         }
         let capabilities = await provider.capabilities()
+        var made = lists
         if takesPass {
-            lists = processes == nil ? nil : await SystemProcessLists.made(from: snapshot, provider: provider)
+            made = processes == nil ? nil : await SystemProcessLists.made(from: snapshot, provider: provider)
         }
-        guard current == session else { return }
+        guard begun == epoch else {
+            // Its pass is in no lists yet.
+            passIsWaiting = passIsWaiting || takesPass
+            return
+        }
+        tails = read
+        lists = made
         let readings = SystemReadings(
             provider: provider,
             now: time,
@@ -337,25 +350,25 @@ extension SystemFeed {
             isDue: chartsDue,
             mustPublish: work.mustPublish
         )
-        guard publishes, current == session else { return }
-        await publish(page, from: readings, session: current)
+        guard publishes, begun == epoch else { return }
+        await publish(page, from: readings, epoch: begun)
     }
 
     /// Builds the page's model from a round's readings and the charts, and publishes it unless it is equal to the one
     /// shown, or no longer the one to show.
-    private func publish(_ page: SystemRoute, from readings: SystemReadings, session current: Int) async {
+    private func publish(_ page: SystemRoute, from readings: SystemReadings, epoch begun: Int) async {
         let lines = charts.lines(readings, tails: tails)
         switch page {
         case .overview:
             let next = await readings.overview(lines: lines)
-            guard shows(session: current, range: readings.range) else { return }
+            guard shows(epoch: begun, range: readings.range) else { return }
             overviewsBuilt += 1
             guard next != overview else { return }
             overview = next
             overviewsPublished += 1
         case .cpu:
             let next = await readings.cpuDetail(lines: lines)
-            guard shows(session: current, range: readings.range) else { return }
+            guard shows(epoch: begun, range: readings.range) else { return }
             detailsBuilt += 1
             guard next != cpuDetail else { return }
             cpuDetail = next
@@ -363,9 +376,9 @@ extension SystemFeed {
         }
     }
 
-    /// Whether a round's model is still the one to show: the session it began in, which ends when the page is hidden,
-    /// closed or left for the other page, and the same range.
-    private func shows(session current: Int, range: ChartRange) -> Bool {
-        current == session && ChartRange(self.range) == range
+    /// Whether a round's model is still the one to show: nothing has ended the round since it began, and the range is
+    /// the same.
+    private func shows(epoch begun: Int, range: ChartRange) -> Bool {
+        begun == epoch && ChartRange(self.range) == range
     }
 }
