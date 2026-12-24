@@ -25,10 +25,17 @@ struct FlowWorldTests {
     @Test func `between them the worlds have everything happen, many times`() {
         var happened: [FlowWorld.Event: Int] = [:]
         var counts = FlowCounts()
+        var stored: [WorldProcess.Kind: Int] = [:]
+        var kept: [WorldProcess.Kind: Int] = [:]
         for seed in Self.seeds.prefix(60) {
             var world = FlowWorld(seed: seed)
             world.run()
             happened.merge(world.happened, uniquingKeysWith: +)
+            for facts in world.bench.sink.rows.values.map(\.facts) {
+                guard let kind = facts.process.value.flatMap({ world.processes[$0]?.kind }) else { continue }
+                stored[kind, default: 0] += 1
+                kept[kind, default: 0] += facts.isFarEndNotKept ? 0 : 1
+            }
             counts.farEndsKept.inSession += world.bench.core.counts.farEndsKept.inSession
             counts.farEndsKept.bySignature += world.bench.core.counts.farEndsKept.bySignature
             counts.farEndsKept.byPath += world.bench.core.counts.farEndsKept.byPath
@@ -36,6 +43,7 @@ struct FlowWorldTests {
             counts.farEndsNotKept.timeLimit += world.bench.core.counts.farEndsNotKept.timeLimit
             counts.farEndsNotKept.roomLimit += world.bench.core.counts.farEndsNotKept.roomLimit
             counts.farEndsNotKept.noProcess += world.bench.core.counts.farEndsNotKept.noProcess
+            counts.farEndsNotKept.rootNotKnown += world.bench.core.counts.farEndsNotKept.rootNotKnown
             counts.revisions += world.bench.core.counts.revisions
             counts.farEndsTakenBack.beforeStored += world.bench.core.counts.farEndsTakenBack.beforeStored
             counts.farEndsTakenBack.afterStored += world.bench.core.counts.farEndsTakenBack.afterStored
@@ -49,7 +57,13 @@ struct FlowWorldTests {
             counts.farEndsNotKept.browser, counts.farEndsNotKept.timeLimit, counts.farEndsNotKept.roomLimit,
             counts.farEndsNotKept.noProcess, counts.revisions, counts.farEndsChanged, counts.writesFailed,
             counts.farEndsTakenBack.beforeStored, counts.farEndsTakenBack.afterStored, counts.farEndsUnsettled.unsigned,
+            counts.farEndsNotKept.rootNotKnown,
         ]
         #expect(numbers.allSatisfy { $0 > 5 }, "\(counts)")
+        for kind in WorldProcess.Kind.allCases {
+            let mayKeep = !WorldProcess(kind, 1).isBrowser && kind != .unknownAgents
+            #expect(stored[kind, default: 0] > 20, "\(kind)")
+            #expect(mayKeep ? kept[kind, default: 0] > 5 : kept[kind] == 0, "\(kind)")
+        }
     }
 }
