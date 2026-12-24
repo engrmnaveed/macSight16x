@@ -36,6 +36,11 @@ public struct LoginItemRow: Sendable, Hashable {
         self.line = line
     }
 
+    /// The line's words, which VoiceOver also says by itself when macOS did not follow the switch.
+    public var words: String {
+        SettingsText.loginItem(line)
+    }
+
     /// Whether the button that opens System Settings at the login items stands beside the line.
     public var offersLoginItems: Bool {
         switch line {

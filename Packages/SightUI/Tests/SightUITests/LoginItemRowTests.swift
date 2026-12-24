@@ -22,7 +22,7 @@ struct LoginItemRowTests {
         ]
         #expect(Set(words.keys) == Set(LoginItemRow.Line.allCases))
         for (line, text) in words {
-            #expect(SettingsText.loginItem(line) == text)
+            #expect(LoginItemRow(isOn: false, canChange: true, line: line).words == text)
         }
         #expect(SettingsText.openLoginItems == "Open Login Items")
     }
