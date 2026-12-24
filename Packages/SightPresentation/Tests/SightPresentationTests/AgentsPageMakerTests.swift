@@ -84,6 +84,29 @@ struct AgentsPageMakerTests {
         #expect(places == [0, 1, 2, 3])
     }
 
+    /// Where Sight read nothing as macOS's own, no group is called macOS, as on every day that is only looked at: what
+    /// looks like part of it is one entry of the Apps row, and the row is there for that alone.
+    @Test func `what only looks like macOS is an entry of the Apps row, and no group is macOS`() async throws {
+        func list(_ keeps: (Subject) -> Bool) async throws -> AgentsList {
+            let inputs = try AgentsDay.connections(where: keeps).map { input -> BurstGrouper.Input in
+                guard case let .connection(record) = input, record.subject.kind == .system else { return input }
+                return try .connection(record.attributedByLooks())
+            }
+            return try await AgentsDay.list(AgentsDay.page(AgentsDay.reading(inputs: inputs)))
+        }
+        let name = "Programs that look like part of macOS"
+        let alone = try await list { $0.kind == .system }
+        #expect(alone.others.map(\.kind) == [.apps] && alone.status == "No agents found.")
+        #expect(alone.others.first?.title == "Apps (at least 1)")
+        #expect(alone.others.first?.entries.map { AgentsDay.drawn($0.name) } == [name])
+        let together = try await list { $0.kind == .system || $0.kind == .app }
+        let apps = try #require(together.others.first)
+        #expect(together.others.count == 1 && apps.title == "Apps (at least \(apps.entries.count))")
+        #expect(apps.entries.count { AgentsDay.drawn($0.name) == name } == 1)
+        #expect(Set(apps.entries.map(\.id)).count == apps.entries.count)
+        #expect(!apps.entries.contains { AgentsDay.drawn($0.name) == "macOS" })
+    }
+
     /// F3's Unavailable card stands only where there is nothing to list at all: with apps, its words stand over them.
     @Test(arguments: [
         (AgentsNotice.notVisibleYet, "Agents aren't visible yet."),
