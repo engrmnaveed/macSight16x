@@ -104,6 +104,17 @@ struct ActiveRunRowTests {
         #expect(try Self.line(Agents.run(Agents.observed("agent-a"), start: .began(SampleTime.now))) == "Working")
     }
 
+    /// The list says that it is idle, and a connection that is open and quiet is no talk. Only the list's own reading
+    /// (`AgentGroup`) says who is idle: one it calls working is talking over the same connection.
+    @Test func `an idle agent is idle, whatever connection it keeps open`() throws {
+        let idle = try AgentsGoldenTests.codex()
+        #expect(try Self.line(idle, talkingTo: Agents.anthropic()) == "Idle 22 min")
+        #expect(try Self.line(idle, talkingTo: Places.thisMac(5432)) == "Idle 22 min")
+        let working = try Agents.run(idle.subject, start: idle.start)
+        #expect(AgentGroup(idle) == .idle && AgentGroup(working) == .working)
+        #expect(try Self.line(working, talkingTo: Agents.anthropic()) == "Talking to Anthropic")
+    }
+
     /// "Always on" stands beside a bot's name in the Now view, so its sentence there is who it is talking to, or none.
     @Test func `a bot is always on, and in the Now view says who it is talking to`() throws {
         let bot = try AgentsGoldenTests.openClaw()
