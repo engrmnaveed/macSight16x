@@ -19,7 +19,7 @@ How Sight replaces itself with a newer release (M6-02). It uses Sparkle 2, a lib
 | SHA-256 | `4c2e48a3e50ebcc2c88a58a4c7264a1a99c3c31857ce754357afb9cdb323022a`, computed from the file. It is the one in Sparkle's own `Package.swift` at the tag |
 | License | MIT. Its license file also holds the notices of the code inside it: bsdiff (BSD), sais-lite (MIT), an Ed25519 implementation (zlib) and a signature verifier (BSD). All are in `NOTICE` |
 | Its dependencies | None |
-| Who links it | The app alone. `Scripts/check-imports.swift` lets `SightUpdates` import `Sparkle`, and nothing but the app import `SightUpdates`: not the network filter, and not the helper, whose code runs as root |
+| Who links it | The app alone. `Scripts/check-imports.swift` lets only `SightUpdates` import `Sparkle`, only the app import `SightUpdates`, and only the app's target in `project.yml` link it. Code that runs as root (the network filter, any other system extension, the helper) may do neither |
 
 ### 2.1 Why the archive is pinned here
 
