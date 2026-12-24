@@ -8,6 +8,7 @@ included:
   - App
   - Packages
   - Scripts
+  - Tests
 excluded:
   - "**/.build"
   # Spikes S2, S5 and S7 are throwaway probes. Spike S1 (Scripts/spikes/s1-filter) is linted: it holds a network
