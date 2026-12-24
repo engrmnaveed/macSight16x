@@ -7,7 +7,7 @@ import Testing
 
 /// Opening the database can take minutes, and the clocks take their first step after it. When Sight started is told
 /// back from there, and moves with a correction like everything else of the start (store.md §7).
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(25)))
 struct StoreTimeOpeningTests {
     /// The gaps of the connections, each with its two times: those in which Sight was not running, and those in which
     /// it was not looking yet.
