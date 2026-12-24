@@ -1112,7 +1112,7 @@ For an uninstall that deletes what Sight recorded (M6-03). `StoreFiles` holds th
 - `StoreFilesTests` fills the three stores, erases them and rebuilds the file, and looks at the folder as each statement of the writer begins, during a rebuild and during a check. Every file it finds is on the list.
 - Nothing else in the store deletes a file, but for the check, which takes its own copy away. A test reads the sources for it.
 
-**Deleting** (`StoreFiles.delete()`), once the database is closed or where it never opened:
+**Deleting** (`StoreFiles.delete()`), once the database is closed or where it never opened. One that is still being opened is neither, and makes files as it goes: the caller waits for the opening to end and then closes it.
 
 1. A link is looked for (below). Where there is one, nothing is deleted.
 2. `Sight.sqlite` goes. Where it can't, nothing else is tried, and the record is whole.

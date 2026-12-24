@@ -88,6 +88,9 @@ public struct StoreFiles: Sendable {
     /// Deletes the files, away from the caller's actor and to its end though the caller is cancelled. The database must
     /// be closed (`SightDatabase.close()`), or never have opened.
     ///
+    /// **One that is still being opened is neither.** It makes files as it goes, so whoever calls this first waits for
+    /// the opening to end, and then closes it.
+    ///
     /// A link among them is looked for before the first is deleted. The database goes first: before that the record is
     /// whole, and after it a start finds no database, makes a new one, and SQLite throws the old log away. The lock
     /// goes last, and only once the rest is seen to be gone.
