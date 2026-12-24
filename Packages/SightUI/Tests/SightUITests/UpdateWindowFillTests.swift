@@ -28,10 +28,12 @@ struct UpdateWindowFillTests {
         }
     }
 
-    private func draw(_ page: UpdateSamples.Page, scheme: ColorScheme, contrast: Bool = false) throws -> Drawn {
+    private func draw(
+        _ page: UpdateSamples.Page, scheme: ColorScheme, contrast: Bool = false, drawing: ReferenceImages.Drawing = .gpu
+    ) throws -> Drawn {
         let view = UpdatePreviewContent.window(page)
         return try Drawn(
-            pixels: WindowCheck.pixels(of: view, scheme: scheme, increasedContrast: contrast),
+            pixels: WindowCheck.pixels(of: view, scheme: scheme, increasedContrast: contrast, drawing: drawing),
             rects: WindowCheck.rects(of: view, scheme: scheme, increasedContrast: contrast),
             scheme: scheme
         )
@@ -80,6 +82,8 @@ struct UpdateWindowFillTests {
 
     /// A mark that is put on one letter again and again is drawn far above the line or under it, and the line is no
     /// higher for it. The notes came over the network, so nothing of them may reach the words that are Sight's own.
+    ///
+    /// Core Graphics draws both (`ReferenceImages.Drawing.coreGraphics`), since they are compared byte for byte.
     @Test(arguments: ["\u{0310}", "\u{0316}"], schemes)
     func `nothing of a note is drawn outside its card`(mark: String, scheme: ColorScheme) throws {
         func offer(_ marks: Int) -> UpdateSamples.Page {
@@ -89,8 +93,8 @@ struct UpdateWindowFillTests {
                 explanation: UpdateSamples.offered.explanation, buttons: UpdateSamples.offered.buttons
             )
         }
-        let plain = try draw(offer(0), scheme: scheme)
-        let marked = try draw(offer(60), scheme: scheme)
+        let plain = try draw(offer(0), scheme: scheme, drawing: .coreGraphics)
+        let marked = try draw(offer(60), scheme: scheme, drawing: .coreGraphics)
         let card = try #require(marked.rects["notes.card"])
         #expect(plain.rects["notes.card"] == card)
         #expect(marked.pixels.width == plain.pixels.width && marked.pixels.height == plain.pixels.height)
@@ -108,15 +112,15 @@ struct UpdateWindowFillTests {
         }
     }
 
-    /// Nothing flashes half a second after an offer comes.
+    /// Nothing flashes half a second after an offer comes. Core Graphics draws these two as well.
     @Test(arguments: schemes)
     func `a button that waits for its Return looks the same`(scheme: ColorScheme) throws {
         let (offer, buttons) = (UpdateSamples.offered, UpdateSamples.offered.buttons)
-        let armed = try draw(offer, scheme: scheme)
+        let armed = try draw(offer, scheme: scheme, drawing: .coreGraphics)
         let waiting = try draw(UpdateSamples.Page(
             headline: offer.headline, detail: offer.detail, notes: offer.notes, explanation: offer.explanation,
             buttons: UpdateSamples.Page.Buttons(main: buttons.main, isMainArmed: false, closing: buttons.closing)
-        ), scheme: scheme)
+        ), scheme: scheme, drawing: .coreGraphics)
         #expect(armed.rects == waiting.rects)
         #expect((0 ..< armed.pixels.height).allSatisfy {
             armed.pixels.hasSameBytes(as: waiting.pixels, inRow: $0)
