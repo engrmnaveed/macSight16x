@@ -4169,7 +4169,7 @@ The words are in `SightExplain/PrivacyAndData`, and all but the footer, "Delete 
 
 ### 20.2 How long Sight keeps things
 
-Four rows by time and not by kind (`KeepingRow`), since nine kinds would be nine rows in Sight's own words. Each time is read from `KeptRecord` (`SightCore`), where the store reads it ([store.md](store.md) §15.11).
+Four rows by time and not by kind (`KeepingRow`), since a row for each kind would be a long list in Sight's own words. Each time is read from `KeptRecord` (`SightCore`), where the store reads it ([store.md](store.md) §15.11).
 
 | Row | Says |
 |---|---|

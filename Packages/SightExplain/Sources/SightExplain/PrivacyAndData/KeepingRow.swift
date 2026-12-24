@@ -5,8 +5,8 @@ import SightCore
 
 /// One row of "How long Sight keeps things" in Settings, Privacy and data (M6-16): a time, and all that is kept for it.
 ///
-/// The rows go by time and not by kind, since nine kinds would be nine rows in Sight's own words. Each time is read
-/// from `KeptRecord`, where the store reads it too.
+/// The rows go by time and not by kind, since a row for each kind would be a long list in Sight's own words. Each time
+/// is read from `KeptRecord`, where the store reads it too.
 public struct KeepingRow: Sendable, Hashable, Identifiable {
     /// Which row it is, in the order drawn.
     public enum Span: Sendable, Hashable, CaseIterable {
