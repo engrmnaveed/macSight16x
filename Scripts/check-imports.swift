@@ -8,7 +8,13 @@
 // - every target depends only on Sight modules it may import, and on nothing outside Packages/ except the
 //   third-party packages listed in `outsidePackages`, each pinned to one exact release that its committed
 //   Package.resolved records from the expected address;
-// - every Swift file imports only Sight modules its target may import, and third-party modules only where allowed;
+// - no package holds built code (a binary target) except the archives listed in `binaryArchives`, each at its own
+//   address and pinned by its SHA-256, which SwiftPM compares with the bytes it fetched. That is proved on manifests of
+//   deliberate mistakes (`BinaryArchiveCheck`, in this script; in the probe tool's package and every spike's too);
+// - every Swift file imports only Sight modules its target may import, and third-party modules only where allowed. That
+//   is proved on a fixture read as a source of each module and of the app, the filter and the helper, of which the last
+//   two may not import a Sight module that links third-party code either (`OutsideImportCheck`,
+//   Scripts/fixtures/outside-imports-violations.swift);
 // - every Swift file of every target (sources, tests and executables) imports only its target's own module, modules
 //   its target declares as dependencies in the manifest, directly, and the system modules `DependencyCheck` lists:
 //   Scripts/check-packages builds packages into shared build folders, where an undeclared module another package
@@ -176,6 +182,8 @@ enum ImportRules {
         // import its live target; the live readers may import the pure target (architecture §16.9).
         "SightSampling": ["SightCore", "SightNet", "SightActorsCore"],
         "SightSamplingLive": ["SightCore", "SightNet", "SightActorsCore", "SightSampling"],
+        // How the app updates itself (M6-02): the one module that links Sparkle. Only the app imports it.
+        "SightUpdates": ["SightCore"],
     ]
 
     /// Sight modules a test target may import beyond its own module's rule. SightPresentation's tests check the meter
@@ -226,13 +234,45 @@ enum ImportRules {
         ],
     ]
 
+    /// An archive of built code a Sight package may hold as a binary target. Its module has the target's name.
+    struct BinaryArchive {
+        let target: String
+        let url: String
+        let checksum: String
+    }
+
+    /// The archives of built code each Sight package may hold (architecture §3: Sparkle, app side only), each at one
+    /// address and with one SHA-256. Their modules may be imported only by that package's library module and its tests.
+    /// The digest is that of the file its publisher released, computed from the file (docs/engineering/updates.md §2).
+    static let binaryArchives: [String: [BinaryArchive]] = [
+        "SightUpdates": [
+            BinaryArchive(
+                target: "Sparkle",
+                url: "https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/"
+                    + "Sparkle-for-Swift-Package-Manager.zip",
+                checksum: "4c2e48a3e50ebcc2c88a58a4c7264a1a99c3c31857ce754357afb9cdb323022a"
+            ),
+        ],
+    ]
+
+    /// The third-party modules a Sight module may import: those of the packages and archives listed for it.
+    static func outsideModules(of module: String) -> Set<String> {
+        Set((outsidePackages[module] ?? []).flatMap(\.modules)).union((binaryArchives[module] ?? []).map(\.target))
+    }
+
+    /// The Sight modules that link third-party code.
+    static var modulesWithOutsideCode: Set<String> {
+        Set(outsidePackages.keys).union(binaryArchives.keys)
+    }
+
     /// Every third-party module some package may import.
     static var outsideModules: Set<String> {
-        Set(outsidePackages.values.flatMap { $0.flatMap(\.modules) })
+        modulesWithOutsideCode.reduce(into: []) { $0.formUnion(outsideModules(of: $1)) }
     }
 
     /// Folders outside Packages/ with their own rule, checked once they exist. None may import a third-party module:
-    /// GRDB stays inside SightStore, and root code is our code only (hard rule 9).
+    /// GRDB stays inside SightStore and Sparkle inside SightUpdates. Root code is our code only (hard rule 9), so the
+    /// helper may import neither of those two.
     static let folderRules: [(path: String, allowed: ImportCheck.Allowed)] = [
         ("Extensions/NetworkFilter", .init(sight: filterImports, interface: [], outside: [])),
         ("App", .init(
@@ -241,7 +281,9 @@ enum ImportRules {
             outside: [],
             notYet: notYetInTheApp
         )),
-        ("Helper", .init(sight: Set(sightImports.keys), interface: appFrameworks, outside: [])),
+        ("Helper", .init(
+            sight: Set(sightImports.keys).subtracting(modulesWithOutsideCode), interface: appFrameworks, outside: []
+        )),
     ]
 
     /// The Sight modules the app may not import yet, each with what has to come first. Without SightFlows it cannot
@@ -278,6 +320,14 @@ struct ManifestTarget {
     var sources: [String]?
     /// The files and folders in the target's folder that it does not compile.
     var exclude: [String] = []
+    /// Where a binary target's archive comes from, and its SHA-256. Both are missing for a file on the disk.
+    var url: String?
+    var checksum: String?
+
+    /// Whether the target is built code and not sources.
+    var isBinary: Bool {
+        type == "binary"
+    }
 }
 
 /// A dependency as a target declares it: `.product(name:package:)`, a bare name, or `.target(name:)`.
@@ -335,7 +385,7 @@ enum ImportCheck {
             for target in manifest.targets where target.type == "regular" || target.type == "executable" {
                 seenModules.insert(target.name)
             }
-            for target in manifest.targets {
+            for target in manifest.targets where !target.isBinary {
                 violations += checkTarget(target, in: manifest, packageURL: packageURL, packageName: packageName)
             }
         }
@@ -383,6 +433,7 @@ enum ImportCheck {
             ))
         }
         violations += OutsideDependencyCheck.check(manifest, packageName: packageName, packageURL: packageURL)
+        violations += BinaryArchiveCheck.check(manifest, packageName: packageName, location: location)
         let packagesPath = packageURL.deletingLastPathComponent().standardizedFileURL.path
         for path in manifest.localDependencyPaths {
             let parent = URL(filePath: path).deletingLastPathComponent().standardizedFileURL.path
@@ -413,7 +464,7 @@ enum ImportCheck {
         let executables = Set(manifest.targets.filter { $0.type == "executable" }.map(\.name))
         let dependencyAllowed = isTest ? sightAllowed.union(executables) : sightAllowed
         let uiAllowed = ImportRules.uiImports[module] ?? []
-        let outsideAllowed = Set((ImportRules.outsidePackages[module] ?? []).flatMap(\.modules))
+        let outsideAllowed = ImportRules.outsideModules(of: module)
 
         var violations: [Violation] = []
         for dependency in target.dependencies
@@ -581,7 +632,9 @@ enum ImportCheck {
             dependencies: declared.map(\.name),
             declared: declared,
             sources: json["sources"] as? [String],
-            exclude: json["exclude"] as? [String] ?? []
+            exclude: json["exclude"] as? [String] ?? [],
+            url: json["url"] as? String,
+            checksum: json["checksum"] as? String
         )
     }
 }
@@ -796,6 +849,177 @@ enum OutsideDependencyCheck {
     }
 }
 
+/// Built code: a package holds the archives `ImportRules.binaryArchives` lists for it, all of them and no other, each
+/// at the address and with the SHA-256 listed. SwiftPM refuses an archive whose bytes have another digest, so a file
+/// that is changed at that address stops the build, and a change of the digest shows in two reviewed files.
+/// First the rule runs on made-up manifests, each with one deliberate mistake, and fails unless it refuses each of them
+/// and lets the right one through. What it does not see: what the archive holds, which the package's own tests list.
+enum BinaryArchiveCheck {
+    static func check(_ manifest: PackageManifest, packageName: String, location: String) -> [Violation] {
+        let rules = ImportRules.binaryArchives[packageName] ?? []
+        let archives = manifest.targets.filter(\.isBinary)
+        var messages: [String] = []
+        for archive in archives {
+            guard let rule = rules.first(where: { $0.target == archive.name }) else {
+                messages.append("holds the built code \(archive.name); add it with its ticket and a rule")
+                continue
+            }
+            guard let url = archive.url, let checksum = archive.checksum else {
+                messages.append("holds \(archive.name) from the disk, not from \(rule.url)")
+                continue
+            }
+            if url != rule.url {
+                messages.append("fetches \(archive.name) from somewhere other than \(rule.url)")
+            }
+            if checksum != rule.checksum {
+                messages.append("pins \(archive.name) to a SHA-256 other than \(rule.checksum)")
+            }
+        }
+        for rule in rules where !archives.contains(where: { $0.name == rule.target }) {
+            messages.append("does not hold \(rule.target) as a binary target, which there is a rule for")
+        }
+        return messages.map { Violation(location: location, message: $0) }
+    }
+
+    /// A made-up manifest: which package it is read as, its binary targets as `swift package dump-package` gives them,
+    /// and how many times the rule must refuse it.
+    struct Case {
+        let name: String
+        let package: String
+        let archives: [[String: Any]]
+        let refusals: Int
+    }
+
+    static func cases(_ rule: ImportRules.BinaryArchive, in package: String) -> [Case] {
+        func archive(_ changes: [String: Any?] = [:]) -> [String: Any] {
+            var target: [String: Any?] = ["name": rule.target, "url": rule.url, "checksum": rule.checksum]
+            target.merge(changes) { $1 }
+            return target.compactMapValues(\.self)
+        }
+        let oneOff = rule.checksum.dropLast() + (rule.checksum.hasSuffix("0") ? "1" : "0")
+        return [
+            Case(name: "the archive as it is pinned", package: package, archives: [archive()], refusals: 0),
+            Case(name: "another digest by one character", package: package, archives: [
+                archive(["checksum": String(oneOff)]),
+            ], refusals: 1),
+            Case(name: "another address", package: package, archives: [
+                archive(["url": rule.url.replacingOccurrences(of: "/github.com/", with: "/example.com/")]),
+            ], refusals: 1),
+            Case(name: "the pinned address with a query", package: package, archives: [
+                archive(["url": rule.url + "?mirror=1"]),
+            ], refusals: 1),
+            Case(name: "a file on the disk", package: package, archives: [
+                archive(["url": nil as Any?, "checksum": nil as Any?, "path": "Sparkle.xcframework"]),
+            ], refusals: 1),
+            Case(name: "a second archive beside it", package: package, archives: [
+                archive(), archive(["name": "FixtureKit"]),
+            ], refusals: 1),
+            Case(name: "no archive where there is a rule", package: package, archives: [], refusals: 1),
+            Case(name: "the pinned archive in another package", package: "SightCore", archives: [
+                archive(),
+            ], refusals: 1),
+            Case(name: "the pinned archive in the probe tool", package: "Scripts/probe", archives: [
+                archive(),
+            ], refusals: 1),
+        ]
+    }
+
+    static func selfTest() -> [Violation] {
+        let location = "Scripts/check-imports.swift"
+        var problems: [Violation] = []
+        var refused = 0
+        for (package, rules) in ImportRules.binaryArchives.sorted(by: { $0.key < $1.key }) {
+            for test in rules.flatMap({ cases($0, in: package) }) {
+                let json: [String: Any] = [
+                    "name": test.package,
+                    "dependencies": [[String: Any]](),
+                    "targets": test.archives.map { $0.merging(["type": "binary"]) { $1 } },
+                ]
+                guard let manifest = ImportCheck.manifest(from: json) else {
+                    problems.append(Violation(location: location, message: "could not read the case \(test.name)"))
+                    continue
+                }
+                let found = check(manifest, packageName: test.package, location: location).count
+                refused += test.refusals
+                if found != test.refusals {
+                    problems.append(Violation(
+                        location: location,
+                        message: "the rule for built code refused \(test.name) \(found) time(s), not \(test.refusals)"
+                    ))
+                }
+            }
+        }
+        if refused == 0 {
+            problems.append(Violation(location: location, message: "the rule for built code has no case to refuse"))
+        } else if problems.isEmpty {
+            print("Refused all \(refused) deliberate manifests with built code.")
+        }
+        return problems
+    }
+}
+
+/// That third-party modules, and the Sight modules that link third-party code, are imported only where `ImportRules`
+/// lets them be. A fixture of deliberate mistakes that is never built has a line for each, marked with the places it
+/// passes in, and is read as a source of every module and of every folder with a rule of its own.
+enum OutsideImportCheck {
+    static let fixture = "Scripts/fixtures/outside-imports-violations.swift"
+    static let mark = "// expect: passes in"
+
+    static func run(root: URL) -> [Violation] {
+        guard let text = try? String(contentsOf: root.appending(path: fixture), encoding: .utf8) else {
+            return [Violation(location: fixture, message: "could not read the fixture")]
+        }
+        let marked = FileImportCheck.lines(of: text, marked: mark)
+        let named = Set(text.components(separatedBy: "\n").filter { $0.contains(mark) }.compactMap { line in
+            line.split(separator: " ").drop { $0 != "import" }.dropFirst().first.map(String.init)
+        })
+        var problems: [Violation] = []
+        if named != ImportRules.outsideModules.union(ImportRules.modulesWithOutsideCode) {
+            problems.append(Violation(
+                location: fixture,
+                message: "the fixture needs a line for each third-party module and each module that links one, no other"
+            ))
+        }
+        for (module, sight) in ImportRules.sightImports {
+            let allowed = ImportCheck.Allowed(
+                sight: sight.union([module, "SightCore"]),
+                interface: ImportRules.uiImports[module] ?? [],
+                outside: ImportRules.outsideModules(of: module)
+            )
+            let path = "Packages/\(module)/Sources/\(module)/Fixture.swift"
+            problems += check(text, readAs: path, allowed: allowed, passing: module, marked: marked)
+        }
+        for rule in ImportRules.folderRules {
+            problems += check(
+                text, readAs: "\(rule.path)/Fixture.swift", allowed: rule.allowed, passing: rule.path, marked: marked
+            )
+        }
+        if problems.isEmpty {
+            print("Refused the \(marked.count) deliberate lines in \(fixture) wherever they may not stand.")
+        }
+        return problems
+    }
+
+    /// Checks that the rule refuses exactly the marked lines whose mark does not name the place the text is read as.
+    private static func check(
+        _ text: String, readAs path: String, allowed: ImportCheck.Allowed, passing place: String, marked: Set<Int>
+    ) -> [Violation] {
+        let lines = text.components(separatedBy: "\n")
+        let refused = marked.filter { number in
+            let places = lines[number - 1].components(separatedBy: mark).last ?? ""
+            return !places.split(whereSeparator: { " ,".contains($0) }).contains(Substring(place))
+        }
+        let violations = ImportCheck.checkImports(in: text, readAs: path, owner: path, allowed: allowed)
+        let found = Set(violations.compactMap { $0.location.split(separator: ":").last.flatMap { Int($0) } })
+        return refused.symmetricDifference(found).sorted().map { line in
+            let what = found.contains(line) ? "refused" : "missed"
+            return Violation(
+                location: "\(fixture):\(line)", message: "read as \(path), the import rule \(what) this line"
+            )
+        }
+    }
+}
+
 /// Every module a target imports is one its manifest declares. `Scripts/check-packages` builds several packages, one
 /// after another, into each shared build folder, and every module built there can be found by every later compile in
 /// that folder. So a package could import a module its `Package.swift` never names, and still build, only because an
@@ -856,6 +1080,7 @@ enum DependencyCheck {
                 ))
                 continue
             }
+            violations += BinaryArchiveCheck.check(manifest, packageName: folder, location: "\(folder)/Package.swift")
             violations += check(manifest, packageURL: packageURL, root: root, packages: packages)
         }
         return violations
@@ -2450,6 +2675,7 @@ enum AnswerCheck {
 let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let violations = (
     ImportCheck.run(root: root) + InterfaceImportCheck.run(root: root) + FileImportCheck.run(root: root)
+        + BinaryArchiveCheck.selfTest() + OutsideImportCheck.run(root: root)
         + AppImportCheck.run(root: root) + DemoCheck.run(root: root) + SamplingCheck.run(root: root)
         + PureModelCheck.flows.run(root: root) + PureModelCheck.policy.run(root: root) + RegistryCheck.run(root: root)
         + AnswerCheck.run(root: root)

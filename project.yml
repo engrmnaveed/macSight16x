@@ -80,6 +80,10 @@ packages:
     path: Packages/SightDemo
   SightPresentation:
     path: Packages/SightPresentation
+  # Holds Sparkle, the update library, as built code. The app alone links it: never the network filter or the helper
+  # (docs/engineering/updates.md).
+  SightUpdates:
+    path: Packages/SightUpdates
 
 targets:
   Sight:
@@ -109,6 +113,7 @@ targets:
       - package: SightUI
       - package: SightDemo
       - package: SightPresentation
+      - package: SightUpdates
     settings:
       base:
         PRODUCT_NAME: $(SIGHT_PRODUCT_NAME)
