@@ -36,6 +36,8 @@ OWN = "Contents/MacOS/" + PRODUCT
 RESOURCES = "Contents/Resources/"
 LIBRARY = "Contents/Frameworks/Sparkle.framework/"
 SEARCHED = "@executable_path/../Frameworks"
+# What the script is started with: these names of this process's own surroundings, and no other.
+ENVIRONMENT = {name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR", "DEVELOPER_DIR") if name in os.environ}
 
 # The questions, by a word each. In the order of the answers.
 QUESTIONS = {
@@ -354,7 +356,8 @@ class Case:
                 app, self.commit, fetched, *self.passed,
                 *[os.path.join(folder, name) for name in ("one.zip", "two.zip")[:self.given]]]
             result = subprocess.run([sys.executable, "-I", os.path.join(folder, "source/Scripts/check-release-app"),
-                                     *arguments], cwd="/", stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                                     *arguments], cwd="/", env=ENVIRONMENT, stdin=subprocess.DEVNULL, capture_output=True,
+                                    text=True)
         return self.wrong(result.returncode, result.stdout + result.stderr, folder)
 
     def wrong(self, code, said, folder):
@@ -943,7 +946,7 @@ def main():
     work += [("broken: " + what, notices(edit, name)) for what, edit, name in broken()]
 
     def not_isolated():
-        said = subprocess.run([sys.executable, TOOL, "--source"], capture_output=True, text=True)
+        said = subprocess.run([sys.executable, TOOL, "--source"], env=ENVIRONMENT, capture_output=True, text=True)
         return [] if said.returncode == 2 and "python3 -I" in said.stderr else ["it ran"]
     work.append(("outside Python's isolated mode", not_isolated))
 
