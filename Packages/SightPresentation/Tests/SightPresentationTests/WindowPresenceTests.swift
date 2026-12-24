@@ -37,9 +37,19 @@ struct WindowPresenceTests {
         #expect(Self.changes([.closed(.main)]) == [nil])
     }
 
+    /// Either window alone keeps Sight a regular app, whichever closes first.
+    @Test(arguments: [WindowPresence.Window.main, .settings])
+    func `with two windows open Sight stays a regular app until both are closed`(first: WindowPresence.Window) {
+        let second: WindowPresence.Window = first == .main ? .settings : .main
+        #expect(Self.changes([.opened(.main), .opened(.settings), .closed(first), .closed(second)]) == [
+            .regular, nil, nil, .accessory,
+        ])
+    }
+
     /// Over every run of up to six events, the policy is regular exactly while some window is open, and an event
-    /// reports a policy only when it changes it.
-    @Test func `over every run of events the policy follows the open windows`() {
+    /// reports a policy only when it changes it. The last event of each run is looked at: every run before it is one of
+    /// the runs too.
+    @Test func `over every run of events the policy follows the open windows`() throws {
         var runs: [[Event]] = [[]]
         for _ in 0 ..< 6 {
             runs = runs.flatMap { run in Self.events.map { run + [$0] } }
@@ -47,19 +57,26 @@ struct WindowPresenceTests {
                 var presence = WindowPresence()
                 var open = Set<WindowPresence.Window>()
                 var policy = WindowPresence.Policy.accessory
-                for event in run {
-                    switch event {
-                    case let .opened(window): open.insert(window)
-                    case let .closed(window): open.remove(window)
-                    }
-                    let expected: WindowPresence.Policy = open.isEmpty ? .accessory : .regular
-                    let change = presence.handle(event)
-                    #expect(presence.openWindows == open, "\(run)")
-                    #expect(presence.policy == expected, "\(run)")
-                    #expect(change == (expected == policy ? nil : expected), "\(run)")
-                    policy = expected
+                for event in run.dropLast() {
+                    Self.follow(event, in: &open)
+                    policy = open.isEmpty ? .accessory : .regular
+                    _ = presence.handle(event)
                 }
+                let last = try #require(run.last)
+                Self.follow(last, in: &open)
+                let expected: WindowPresence.Policy = open.isEmpty ? .accessory : .regular
+                let change = presence.handle(last)
+                #expect(presence.openWindows == open, "\(run)")
+                #expect(presence.policy == expected, "\(run)")
+                #expect(change == (expected == policy ? nil : expected), "\(run)")
             }
+        }
+    }
+
+    private static func follow(_ event: Event, in open: inout Set<WindowPresence.Window>) {
+        switch event {
+        case let .opened(window): open.insert(window)
+        case let .closed(window): open.remove(window)
         }
     }
 }
