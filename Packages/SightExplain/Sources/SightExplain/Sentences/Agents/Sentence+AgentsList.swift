@@ -8,9 +8,7 @@ public extension Sentence {
     /// only looks like part of macOS is one entry, "Software that looks like part of macOS", since nothing says how
     /// many programs it is.
     static func appName(_ actor: ActorToday, context: SentenceContext) -> Sentence {
-        Sentence(body: actor.onlyLooksLikeMacOS
-            ? AgentsListKey.softwareLikeMacOS.text()
-            : actor.subject.actorPhrase(atStart: true, tool: nil, context: context))
+        Sentence(body: actor.subject.actorPhrase(atStart: true, tool: nil, context: context))
     }
 
     /// What an app did today, beside its name: "2 services · sent 1.5 MB", each figure said as

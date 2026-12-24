@@ -76,7 +76,7 @@ struct SensitiveReadSentenceTests {
     @Test func `macOS on weak ground and a program nothing is known of are said so`() throws {
         #expect(try Self.text(Self.read(by: Subjects.system())) == "macOS read your AWS credentials file.")
         #expect(try Self.text(Self.read(by: Subjects.system(strength: .remembered)))
-            == "A program that looks like part of macOS read your AWS credentials file.")
+            == "Software that looks like part of macOS read your AWS credentials file.")
         #expect(try Self.text(Self.read(by: Subjects.notKnown()))
             == "A program Sight couldn't identify read your AWS credentials file.")
     }

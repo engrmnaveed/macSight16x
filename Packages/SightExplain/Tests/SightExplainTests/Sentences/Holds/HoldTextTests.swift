@@ -124,7 +124,7 @@ struct HoldTextTests {
             // Nothing can pause what the policy cannot name.
             Named(.app(signed: false), "Zoom", .app),
             Named(.system(), "macOS", .system, pause: "Pause macOS"),
-            Named(.system(.remembered), "A program that looks like part of macOS", .program),
+            Named(.system(.remembered), "Software that looks like part of macOS", .program),
             Named(.program(), "curl", .program),
             Named(.notKnown(), "A program Sight couldn't identify", .notKnown),
         ]

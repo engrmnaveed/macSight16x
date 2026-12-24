@@ -145,7 +145,7 @@ struct ConnectionNameTests {
         let texts = subjects.map { Words.text(Bursts.make(subject: $0, destination: github)) }
         #expect(texts == [
             "macOS sent 2.1 MB to GitHub.",
-            "A program that looks like part of macOS sent 2.1 MB to GitHub.",
+            "Software that looks like part of macOS sent 2.1 MB to GitHub.",
             "A program Sight couldn't identify sent 2.1 MB to GitHub.",
             "A program named macOS sent 2.1 MB to GitHub.",
             "node sent 2.1 MB to GitHub.",

@@ -45,7 +45,7 @@ struct InspectorActorTests {
             // The words only say that it looks like part of macOS, so nothing beside them says that it is.
             Named(
                 subject: Subjects.system(strength: .remembered), kind: .program,
-                actor: "A program that looks like part of macOS", whose: "this program"
+                actor: "Software that looks like part of macOS", whose: "this program"
             ),
             // The words say a program did it, not the agent; what was seen before is still the agent's, by its name.
             Named(
