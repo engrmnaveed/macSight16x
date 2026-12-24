@@ -35,6 +35,10 @@ import tempfile
 HERE = os.path.dirname(os.path.realpath(__file__))
 # The most seconds one program may take. It ends a hang, and times nothing.
 LIMIT = 1800
+# What a machine may have set that the scripts read, GitHub's first of all, or git. This test sets it for itself as it
+# starts: a case that starts one without an environment of its own then fails wherever it runs, and not on GitHub alone.
+SURROUNDINGS = {"CI": "true", "GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "push", "SIGHT_CHECK_JOBS": "made up",
+                "GIT_DIR": "/nonexistent"}
 
 GIT_SETTINGS = """[user]
     name = Test
@@ -169,6 +173,13 @@ def copy_scripts(folder, *names):
         shutil.copy(os.path.join(HERE, name), os.path.join(folder, "Scripts", name))
 
 
+def own_environment(home, more=None):
+    """The variables a program is started with: none of the ones that this test was started with but the path of its
+    tools and where Xcode is, since it runs in GitHub Actions too."""
+    kept = {name: os.environ[name] for name in ("DEVELOPER_DIR", "TMPDIR", "PATH") if name in os.environ}
+    return dict(kept, HOME=home, **(more or {}))
+
+
 class Sandbox:
     """A made-up repository, `origin`, that holds FILES and the two scripts that decide, and clones of it."""
 
@@ -184,10 +195,7 @@ class Sandbox:
         self.commit(self.origin, "the first commit")
 
     def environment(self, more=None):
-        """None of the variables this test was started with but the path of its tools and where Xcode is: it runs in
-        GitHub Actions too."""
-        kept = {name: os.environ[name] for name in ("DEVELOPER_DIR", "TMPDIR", "PATH") if name in os.environ}
-        return dict(kept, HOME=os.path.join(self.folder, "home"), **(more or {}))
+        return own_environment(os.path.join(self.folder, "home"), more)
 
     def git(self, folder, *arguments):
         result = subprocess.run(["git", *arguments], cwd=folder, env=self.environment(), capture_output=True,
@@ -431,6 +439,9 @@ def change_cases(sandbox):
                                               variables=dict(build, GITHUB_EVENT_NAME=event))
         expect("on GitHub, a build for {}: {} tested".format(event, wanted), status == 0 and
                tested(written) == wanted, "status {}: {}".format(status, output))
+    status, output, written = sandbox.ask(origin, "--changed-since", "HEAD^1", variables={"GITHUB_EVENT_NAME": "push"})
+    expect("anywhere else no event is asked for: A tested", status == 0 and tested(written) == "A",
+           "status {}: {}".format(status, output))
 
 
 # --- 3. What a test can still reach ---
@@ -586,25 +597,29 @@ def form_cases(folder):
     write(repository, FORM_TEST, forms)
     write(repository, CASES_TEST, CASES)
     copy_scripts(repository, "package-files", "spikes-unchanged", "check-packages")
-    settings = ("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false")
-    # Git's variables could name another repository, and on GitHub check-packages refuses a folder below the checkout.
-    environment = {name: value for name, value in os.environ.items()
-                   if not name.startswith("GIT_") and name not in ("GITHUB_ACTIONS", "SIGHT_CHECK_JOBS")}
+    write(folder, "home/.gitconfig", GIT_SETTINGS)
+    for_git = own_environment(os.path.join(folder, "home"))
+    # The real swift keeps its caches in the real home. No color, as in Scripts/check.
+    for_swift = own_environment(os.path.expanduser("~"), {"NO_COLOR": "1"})
     for arguments in (["init", "--quiet"], ["add", "--all"], ["commit", "--quiet", "--message", "made up"]):
-        subprocess.run(["git", *settings, *arguments], cwd=repository, env=environment, check=True,
-                       capture_output=True, timeout=LIMIT)
+        subprocess.run(["git", *arguments], cwd=repository, env=for_git, check=True, capture_output=True, timeout=LIMIT)
 
     def run(scratch, *packages):
         """The names of the forms that passed, or None if they did not all run, and what was printed."""
-        listed, logs = os.path.join(folder, "list.json"), os.path.join(folder, "logs")
+        listed = os.path.join(folder, "list.json")
+        # A folder of its own: a run that never came to its tests must not be judged by the log of the one before.
+        logs = tempfile.mkdtemp(prefix="logs-", dir=folder)
         written = subprocess.run([sys.executable, "-I", "Scripts/package-files", listed, *packages], cwd=repository,
-                                 env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT)
+                                 env=for_git, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT)
+        # With no GITHUB_ACTIONS here: on GitHub, check-packages refuses a folder below the checkout.
         result = subprocess.run([sys.executable, "Scripts/check-packages", "--files", listed, "--jobs", "1",
                                  "--log-dir", logs, "--scratch-dir", scratch, *packages], cwd=repository,
-                                env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT)
+                                env=for_swift, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMIT)
         output = (written.stdout + result.stdout).decode("utf-8", errors="replace")
-        with open(os.path.join(logs, "test-Reads.log"), "r", encoding="utf-8", errors="replace") as handle:
-            results = dict(RESULT.findall(handle.read()))
+        results = {}
+        if os.path.exists(os.path.join(logs, "test-Reads.log")):
+            with open(os.path.join(logs, "test-Reads.log"), "r", encoding="utf-8", errors="replace") as handle:
+                results = dict(RESULT.findall(handle.read()))
         return (None if set(results) != set(FORMS) else
                 {name for name, ended in results.items() if ended == "passed"}), output
 
@@ -636,6 +651,7 @@ def main(arguments):
     if arguments:
         print("usage: Scripts/test-package-files", file=sys.stderr)
         return 1
+    os.environ.update(SURROUNDINGS)
     with tempfile.TemporaryDirectory(prefix="test-package-files-") as folder:
         folder = os.path.realpath(folder)
         sandbox = Sandbox(os.path.join(folder, "lists"))

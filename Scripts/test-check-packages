@@ -145,6 +145,10 @@ echo "$name test process $tests" >>"$STUB_PROCESSES"
 wait "$tests"
 """
 
+# What a machine may have set that the script reads, GitHub's first of all. This test sets it for itself as it starts:
+# a case that starts the script without an environment of its own then fails wherever it runs, and not on GitHub alone.
+SURROUNDINGS = {"CI": "true", "GITHUB_ACTIONS": "true", "SIGHT_CHECK_JOBS": "made up"}
+
 failures = []
 
 
@@ -931,6 +935,10 @@ def case_on_github():
                 (code == 0 or b"must lie outside the repository" in result.stderr), "exit {}: {}{}".format(
                     result.returncode, result.stdout, result.stderr))
         expect("they are where they were asked for", os.path.isdir(os.path.join(outside, "lane-1", "Packages/A")), "")
+        code, out, err = box.run([package])
+        expect("anywhere else they may lie in the repository", code == 0 and
+               os.path.isdir(os.path.join(box.folder, "lanes", "lane-1", "Packages/A")),
+               "exit {}: {}{}".format(code, out, err))
 
 
 def case_no_swift():
@@ -1289,7 +1297,10 @@ def case_real_package():
             json.dump({"repository": files, "files": {"Hangs": files}, "left_out": []}, handle)
         command = given_up([sys.executable, SCRIPT, "--files", listed, "--log-dir", "logs", "--scratch-dir", "lanes",
                             "Hangs"], {"Hangs": [mark, ["process", "child", "end"]]})
-        result = subprocess.run(command, cwd=folder, capture_output=True, timeout=1200)
+        # Where the real swift finds its tools and its caches, and no other variable that this test was started with.
+        # No color, as in Scripts/check.
+        env = {name: os.environ[name] for name in ("DEVELOPER_DIR", "HOME", "PATH", "TMPDIR") if name in os.environ}
+        result = subprocess.run(command, cwd=folder, env=dict(env, NO_COLOR="1"), capture_output=True, timeout=1200)
         out = result.stdout.decode(errors="replace")
         written = []
         if os.path.exists(mark):
@@ -1451,6 +1462,7 @@ def case_usage():
 
 
 def main():
+    os.environ.update(SURROUNDINGS)
     case_order_and_success()
     case_failing_tests()
     case_failing_build()

@@ -43,6 +43,10 @@ ROOT = os.path.dirname(HERE)
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "ci.yml")
 # The most seconds one program may take. It ends a hang, and times nothing.
 LIMIT = 900
+# What a machine may have set that the scripts read, GitHub's first of all, or git. This test sets it for itself as it
+# starts: a case that starts one without an environment of its own then fails wherever it runs, and not on GitHub alone.
+SURROUNDINGS = {"CI": "true", "GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "push", "RUNNER_TEMP": "/surroundings",
+                "GIT_DIR": "/nonexistent"}
 
 # Every command of the two spike steps. A full run calls each; a run that leaves the steps out calls none.
 SPIKE_CALLS = [
@@ -423,6 +427,7 @@ def changes_on_github(sandbox, depth):
     answer("one into another branch", False, target="release")
     answer("one into a branch whose name only starts with main's", False, target="main-old")
     answer("a push to main", False, event="push")
+    answer("the same anywhere else, where no event is asked for", True, event="push", without=("GITHUB_ACTIONS",))
     answer("a build of another event", False, variables={"GITHUB_EVENT_NAME": "merge_group"})
     answer("a build whose event has no name", False, without=("GITHUB_EVENT_NAME",))
     answer("a build whose event has no file", False, without=("GITHUB_EVENT_PATH",))
@@ -449,6 +454,8 @@ def whole_cases(sandbox, step, depth):
            len(listing) == 1 and len(packages) == 1 and listing[0] and listing[0][1] is None and
            " --files {} ".format(listing[0][2]) in packages[0] and packages[0].endswith(" " + listing[0][3]),
            str(packages + [call for call in everything if "Scripts/package-files" in call]))
+    expect("by hand they are tested in .build", [" --scratch-dir <top>/.build/check-packages " in call
+                                                 for call in packages] == [True], str(packages))
     given = {folder.rstrip("/") for folder in listing[0][3].split()} if listing and listing[0] else set()
     expect("every package of this repository is on that list, but for those set apart", len(given) > 10 and
            given | SET_APART == sandbox.packages and not given & SET_APART, "not on it: {}; on it, or set apart, and "
@@ -568,6 +575,7 @@ def main(arguments):
     if arguments:
         print("usage: Scripts/test-spikes-unchanged", file=sys.stderr)
         return 1
+    os.environ.update(SURROUNDINGS)
     decider = load(os.path.join(HERE, "spikes-unchanged"))
     rule_cases(decider)
     reading_cases([os.fsdecode(folder).rstrip("/") for folder in decider.UNREAD])
