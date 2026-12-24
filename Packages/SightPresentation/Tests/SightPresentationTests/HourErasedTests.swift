@@ -152,7 +152,44 @@ struct HourErasedTests {
         #expect(world.feed.tails.points.isEmpty)
     }
 
-    /// The page is in sight again and draws what it kept,as its first new model is still to come: the sampler's table
+    /// The page in sight keeps its model until the next, and goes out of sight, or gives way to the other page, before
+    /// that has come.
+    @Test(arguments: [SystemRoute.overview, .cpu], [SystemRange.hour, .day, .month])
+    func `a page of System hidden before its next model after the erase lets go of the old one`(
+        page: SystemRoute,
+        range: SystemRange
+    ) async {
+        let (world, store) = await SystemFeedStoreTests.world(range: range)
+        for next in [nil, page == .cpu ? SystemRoute.overview : .cpu] {
+            await world.show(page)
+            #expect(SystemFeedStoreTests.usage(world)?.history.points.isEmpty == false)
+            await store.erase()
+            _ = await world.provider.eraseHistory()
+            world.feed.hourErased()
+            #expect(SystemFeedStoreTests.usage(world)?.history.points.isEmpty == false, "it stays while it is shown")
+            world.feed.setPage(next)
+            #expect(world.overview == nil && world.detail == nil)
+            #expect(world.feed.tails.points.isEmpty)
+            await world.feed.settle()
+            world.feed.setPage(nil)
+            await world.record(from: -3599)
+        }
+    }
+
+    /// Once the next model has come the page keeps that one, as it always does.
+    @Test(arguments: [SystemRoute.overview, .cpu])
+    func `a page of System hidden after its next model after the erase keeps that one`(page: SystemRoute) async {
+        let world = await SystemWorld.make()
+        await world.record(from: -3599)
+        await world.show(page)
+        await world.feed.take(world.provider.eraseHistory())
+        await world.feed.settle()
+        world.feed.setPage(nil)
+        #expect(world.overview != nil || world.detail != nil)
+        #expect(SystemFeedStoreTests.usage(world)?.history.points.isEmpty == true)
+    }
+
+    /// The page is in sight again and draws what it kept, as its first new model is still to come: the sampler's table
     /// is held, which the feed asks for before that.
     @Test func `a page of System that is coming into sight at the erase draws nothing that it kept`() async {
         let world = await SystemWorld.make()
