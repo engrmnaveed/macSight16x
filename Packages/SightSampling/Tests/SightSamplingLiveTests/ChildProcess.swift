@@ -27,6 +27,10 @@ final class ChildProcess {
     private var output: Int32 = -1
     /// What the child wrote that the test has not yet read as a whole line.
     private var written: [UInt8] = []
+    /// How many whole lines the test has taken.
+    private var linesTaken = 0
+    /// Whether the child has closed its output.
+    private var isOutputOver = false
     private var reaped = false
 
     /// Starts `program` with `arguments` (fixed text, never anything read). With `standardInput`, a descriptor the test
@@ -100,43 +104,67 @@ final class ChildProcess {
         }
     }
 
-    /// Waits until the child writes `line` as a whole line on its standard output, and gives whether it did: not once
-    /// it has closed its output, nor once the test's time limit has cancelled the test, which must have one. The lines
-    /// before it are passed over. Only for a child started with `keepingOutput`.
-    func waitForLine(_ line: String) async -> Bool {
+    /// Waits until the child writes `line` as a whole line on its standard output, which says `what`. The lines before
+    /// it are passed over. The wait is given up, too, once the child has closed its output. Only for a child started
+    /// with `keepingOutput`.
+    func waitForLine(_ line: String, _ what: String) async throws {
         let wanted = Array(line.utf8)
+        var hasFound = false
+        try await eventually(what, standing: standing) {
+            readOutput()
+            hasFound = takeLines(through: wanted)
+            return hasFound || isOutputOver
+        }
+        guard hasFound else {
+            throw LiveWait.GaveUp(what, "not so when the child closed its output", standing)
+        }
+    }
+
+    /// Reads what the child has written until now.
+    private func readOutput() {
         var chunk = [UInt8](repeating: 0, count: 256)
-        while !Task.isCancelled {
-            while let end = written.firstIndex(of: UInt8(ascii: "\n")) {
-                let found = Array(written[..<end])
-                written.removeSubrange(...end)
-                if found == wanted {
-                    return true
-                }
+        var ready = pollfd(fd: output, events: Int16(POLLIN), revents: 0)
+        while output >= 0, !isOutputOver, poll(&ready, 1, 0) == 1 {
+            let count = chunk.withUnsafeMutableBytes { read(output, $0.baseAddress, $0.count) }
+            isOutputOver = count <= 0
+            written += chunk[..<max(0, count)]
+        }
+    }
+
+    /// Takes the whole lines read, as far as the one wanted, and gives whether it was there.
+    private func takeLines(through wanted: [UInt8]) -> Bool {
+        while let end = written.firstIndex(of: UInt8(ascii: "\n")) {
+            let found = Array(written[..<end])
+            written.removeSubrange(...end)
+            linesTaken += 1
+            if found == wanted {
+                return true
             }
-            var ready = pollfd(fd: output, events: Int16(POLLIN), revents: 0)
-            if output >= 0, poll(&ready, 1, 0) == 1 {
-                let count = chunk.withUnsafeMutableBytes { read(output, $0.baseAddress, $0.count) }
-                guard count > 0 else { return false }
-                written += chunk[..<count]
-                continue
-            }
-            try? await Task.sleep(for: .milliseconds(10))
         }
         return false
     }
 
-    /// Waits until the child has exited, and leaves it a zombie: not reaped. Gives whether it has: not once the test's
-    /// time limit has cancelled the test, which must have one.
-    func waitUntilExitedNotReaped() async -> Bool {
-        while !Task.isCancelled {
-            var info = siginfo_t()
-            if waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT | WNOHANG) == 0, info.si_pid == pid {
-                return true
-            }
-            try? await Task.sleep(for: .milliseconds(10))
+    /// Waits until the child has exited, and leaves it a zombie: not reaped.
+    func waitUntilExitedNotReaped(_ what: String = "the child exited, and was not reaped") async throws {
+        try await eventually(what, standing: standing) { hasExited }
+    }
+
+    /// Whether the child has exited and was not reaped.
+    private var hasExited: Bool {
+        var info = siginfo_t()
+        return waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT | WNOHANG) == 0 && info.si_pid == pid
+    }
+
+    /// How far the child is, for the text of a test that fails.
+    var standing: String {
+        let state = if reaped {
+            "is reaped"
+        } else if hasExited {
+            "has exited"
+        } else {
+            "has not exited"
         }
-        return false
+        return "The child \(state); lines taken from it: \(linesTaken)."
     }
 
     /// Kills the child if it still runs, and reaps it.
@@ -172,16 +200,4 @@ final class ChildProcess {
         waitpid(pid, &status, 0)
         reaped = true
     }
-}
-
-/// Waits until `condition` holds, however long a busy Mac takes, and gives whether it does: not once the test's time
-/// limit has cancelled the test, which must have one.
-func eventually(_ condition: () async -> Bool) async -> Bool {
-    while !Task.isCancelled {
-        if await condition() {
-            return true
-        }
-        try? await Task.sleep(for: .milliseconds(5))
-    }
-    return false
 }

@@ -191,7 +191,9 @@ struct SamplingCostTests {
     func `the check of a program of macOS, with and without the system's answers to its two questions`() async throws {
         let child = try ChildProcess("/bin/sleep", ["60"])
         defer { child.stop() }
-        try #require(await eventually { (try? AppleAnchorCheck.check(pid: child.pid).get())?.isPlatformBinary == true })
+        try await eventually("the child runs its program", standing: child.standing) {
+            (try? AppleAnchorCheck.check(pid: child.pid).get())?.isPlatformBinary == true
+        }
         let times = 1000
         for round in 1 ... 3 {
             let rest = Measure.cpu(times: times) {

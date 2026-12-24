@@ -113,14 +113,14 @@ struct LiveSamplingProviderTests {
             focus: Set([Self.key(child.pid)].compactMap(\.self))
         ))
         await provider.switchOn()
-        let signed = await eventually {
-            let running = await provider.state.runningProcesses
-            guard case let .known(identity)? = running.first(where: { $0.key.pid == child.pid })?.signing else {
+        let pid = child.pid
+        try await eventually("the child's program reads as part of macOS, anchored to Apple", of: provider) {
+            let running = $0.state.runningProcesses
+            guard case let .known(identity)? = running.first(where: { $0.key.pid == pid })?.signing else {
                 return false
             }
             return identity.validity == .anchoredToApple && identity.isPlatformBinary
         }
-        expectQuietly(signed, "the child's program reads as part of macOS, anchored to Apple")
         let looks = await provider.latestLook
         expectQuietly(looks?.processesListed == 2, "the list held the test process and its child")
         await provider.switchOff()

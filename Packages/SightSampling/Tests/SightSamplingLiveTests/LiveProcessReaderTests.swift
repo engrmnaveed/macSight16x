@@ -17,7 +17,7 @@ func expectQuietly(_ holds: Bool, _ what: Comment, sourceLocation: SourceLocatio
 
 /// The live process reader on this Mac. It looks only at the test process, its parent chain and processes the test
 /// starts, and asserts shapes and relations; a failure names what was checked, never what was read. Each test that
-/// starts a process stops it. The time limit only ends a wait for what never comes.
+/// starts a process stops it. A wait for what never comes ends at the ceiling the live tests share (`LiveWait`).
 @Suite(.tags(.live), .timeLimit(.minutes(10)))
 struct LiveProcessReaderTests {
     static let person = LiveProcessReader.currentUserID
@@ -85,8 +85,7 @@ struct LiveProcessReaderTests {
         let tested = try #require(Self.facts(getpid()))
         let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
         defer { child.stop() }
-        let started = await eventually { Self.facts(child.pid)?.executablePath == Self.path("/bin/sleep") }
-        expectQuietly(started, "the child runs its program")
+        try await child.waitUntilRead("the child runs its program") { $0.executablePath == Self.path("/bin/sleep") }
         guard let facts = Self.facts(child.pid) else {
             Issue.record("The child could not be read")
             return
@@ -106,9 +105,9 @@ struct LiveProcessReaderTests {
     @Test func `a zombie reads gone at every read, though one call still finds its record`() async throws {
         let child = try ChildProcess("/bin/sh", ["-c", "read line"])
         defer { child.stop() }
-        let key = try #require(await Self.readable(child.pid))
+        let key = try await Self.readable(child)
         child.send("go")
-        await expectQuietly(child.waitUntilExitedNotReaped(), "the child exited and was not reaped")
+        try await child.waitUntilExitedNotReaped()
         // The calls disagree: sysctl still finds the record, which says it exited; the others find no process.
         let record = LiveProcessCalls().kernelRecord(of: child.pid)
         expectQuietly((try? record.get())?.hasExited == true, "the sysctl record of a zombie says it exited")
@@ -130,10 +129,11 @@ struct LiveProcessReaderTests {
         let script = "read line; exec /bin/sleep \(ChildProcess.outlastingTheTest)"
         let child = try ChildProcess("/bin/sh", ["-c", script])
         defer { child.stop() }
-        let key = try #require(await Self.readable(child.pid))
+        let key = try await Self.readable(child)
         child.send("go")
-        let replaced = await eventually { Self.facts(child.pid)?.executablePath == Self.path("/bin/sleep") }
-        expectQuietly(replaced, "the child replaced its program")
+        try await child.waitUntilRead("the child replaced its program") {
+            $0.executablePath == Self.path("/bin/sleep")
+        }
         // **Verify** (actors-and-agents §2): exec keeps the start time, so the process keeps its key.
         expectQuietly(Self.facts(child.pid)?.key == key, "the key is the same after exec")
         expectQuietly(Self.facts(child.pid)?.name == Self.path("sleep"), "the new short name is read")
@@ -143,9 +143,9 @@ struct LiveProcessReaderTests {
         let script = "/bin/sleep \(ChildProcess.outlastingTheTest) & read line"
         let shell = try ChildProcess("/bin/sh", ["-c", script])
         defer { shell.stop() }
-        let shellKey = try #require(await Self.readable(shell.pid))
+        let shellKey = try await Self.readable(shell)
         var grandchild: Int32?
-        _ = await eventually {
+        try await eventually("the shell has a child that runs its program", standing: shell.standing) {
             grandchild = (try? Self.reader.readChildren(of: shellKey).get())?.first {
                 Self.facts($0)?.executablePath == Self.path("/bin/sleep")
             }
@@ -160,7 +160,7 @@ struct LiveProcessReaderTests {
         }
         expectQuietly(before.parent == .known(shellKey), "the grandchild's parent is the shell")
         shell.send("go")
-        await expectQuietly(shell.waitUntilExitedNotReaped(), "the shell exited and was not reaped")
+        try await shell.waitUntilExitedNotReaped()
         // **Verify** (actors-and-agents §2): the orphan's parent is pid 1 at once, while its old parent is a zombie.
         let record = try? LiveProcessCalls().record(of: pid).get()
         expectQuietly(record?.parentPID == 1, "the orphan's parent is pid 1")
@@ -185,13 +185,13 @@ struct LiveProcessReaderTests {
         expectQuietly(LiveProcessCalls().workingDirectory(of: 1) == .failure(.refused), "EPERM reads as refused")
     }
 
-    /// The key of a process the test started, once it can be read, or `nil` if it never can.
-    static func readable(_ pid: Int32) async -> ProcessKey? {
+    /// The key of a process the test started, once it can be read.
+    static func readable(_ child: ChildProcess) async throws -> ProcessKey {
         var key: ProcessKey?
-        _ = await eventually {
-            key = facts(pid)?.key
-            return key != nil
+        try await child.waitUntilRead("the process can be read") { facts in
+            key = facts.key
+            return true
         }
-        return key
+        return try #require(key)
     }
 }

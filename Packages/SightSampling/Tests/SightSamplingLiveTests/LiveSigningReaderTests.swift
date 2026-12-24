@@ -10,8 +10,8 @@ import SightSampling
 import Testing
 
 /// The live signing reader on this Mac: pid 1, the test process and processes the test starts, nothing else. A failure
-/// names what was checked, never a signature, a path or an identifier. The time limit only ends a wait for what never
-/// comes.
+/// names what was checked, never a signature, a path or an identifier. A wait for what never comes ends at the ceiling
+/// the live tests share (`LiveWait`).
 @Suite(.tags(.live), .timeLimit(.minutes(10)))
 struct LiveSigningReaderTests {
     static let reader = LiveSigningReader()
@@ -38,8 +38,7 @@ struct LiveSigningReaderTests {
         let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
         defer { child.stop() }
         let sleep = Observed<ObservedString>.known(ObservedString("/bin/sleep"))
-        let running = await eventually { Self.facts(child.pid)?.executablePath == sleep }
-        expectQuietly(running, "the child runs its program")
+        try await child.waitUntilRead("the child runs its program") { $0.executablePath == sleep }
         guard let facts = Self.facts(child.pid), case let .success(reading) = Self.reader.readSigning(of: facts.key)
         else {
             Issue.record("The child's signature could not be read")
@@ -57,8 +56,7 @@ struct LiveSigningReaderTests {
         let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
         defer { child.stop() }
         let sleep = Observed<ObservedString>.known(ObservedString("/bin/sleep"))
-        let running = await eventually { Self.facts(child.pid)?.executablePath == sleep }
-        expectQuietly(running, "the child runs its program")
+        try await child.waitUntilRead("the child runs its program") { $0.executablePath == sleep }
         let own = try AppleAnchorCheck.check(pid: child.pid).get()
         expectQuietly(own.validity == .anchoredToApple, "it is anchored to Apple")
         expectQuietly(own.isPlatformBinary, "it carries the flag and is Apple's own")
@@ -128,8 +126,7 @@ struct LiveSigningReaderTests {
             child.stop()
             copy.remove()
         }
-        let running = await eventually { Self.facts(child.pid)?.name == .known(ObservedString("sleep")) }
-        expectQuietly(running, "the child runs the copy")
+        try await child.waitUntilRead("the child runs the copy") { $0.name == .known(ObservedString("sleep")) }
         guard let facts = Self.facts(child.pid), case let .success(reading) = Self.reader.readSigning(of: facts.key)
         else {
             Issue.record("The copy's signature could not be read")
@@ -153,8 +150,7 @@ struct LiveSigningReaderTests {
             child.stop()
             copy.remove()
         }
-        let running = await eventually { Self.facts(child.pid)?.name == .known(ObservedString("sleep")) }
-        expectQuietly(running, "the child runs the copy")
+        try await child.waitUntilRead("the child runs the copy") { $0.name == .known(ObservedString("sleep")) }
         let facts = try #require(Self.facts(child.pid))
         expectQuietly((try? Self.reader.readSigning(of: facts.key).get()) != nil, "the copy's signature is read")
         // As when an app is updated in place while it runs: the file at its path no longer matches the running code.
@@ -169,11 +165,9 @@ struct LiveSigningReaderTests {
         let earlier = ProcessKey(pid: tested.key.pid, startMicroseconds: tested.key.startMicroseconds - 1)
         expectQuietly(Self.reader.readSigning(of: earlier) == .failure(.gone), "another key on the pid is gone")
         let child = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
-        let key = await LiveProcessReaderTests.readable(child.pid)
+        let key = try await LiveProcessReaderTests.readable(child)
         child.stop()
-        if let key {
-            expectQuietly(Self.reader.readSigning(of: key) == .failure(.gone), "a process reaped is gone")
-        }
+        expectQuietly(Self.reader.readSigning(of: key) == .failure(.gone), "a process reaped is gone")
     }
 }
 
