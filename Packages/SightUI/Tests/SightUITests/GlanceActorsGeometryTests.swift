@@ -224,4 +224,16 @@ struct GlanceActorsGeometryTests {
         expectRect(rects, "strip", top: 57 + height + 1, height: 76)
         expectRect(rects, "row.0", top: Self.top + height + 1 + 28)
     }
+
+    /// The card alone, with no agent to list: the strip and the footer meet at one line, as they do with no card.
+    @Test func `what needs the person adds its own line and no other`() throws {
+        for actors in [nil, GlanceActors.listed(GlanceActorList(rows: []))] {
+            let shot = GlanceActorsPreviewContent.Shot(actors: actors, needsYou: true)
+            let rects = FrameCheck.rects(of: GlanceActorsPreviewContent.content(shot))
+            let height = try #require(rects["needsYou"]).height
+            #expect(rects["middle"] == nil)
+            expectRect(rects, "strip", top: 57 + height + 1, height: 76)
+            expectRect(rects, "footer", top: Self.top + height + 1, height: 44)
+        }
+    }
 }
