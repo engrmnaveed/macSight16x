@@ -3,8 +3,9 @@
 import Foundation
 import SightCore
 
-/// The fixed words of the Settings window, in US English, the base localization (E1; copy guide §10). The words the
-/// guide does not have yet are proposals, listed in docs/engineering/views.md §17.2 and §17.5.
+/// The fixed words of the Settings window, in US English, the base localization (E1, E2; copy guide §10). The words
+/// the guide does not have yet are proposals, listed in docs/engineering/views.md §17.2, §17.5 and §17.7. The Menu bar
+/// tab's are in `SettingsText+MenuBar.swift`.
 enum SettingsText {
     // MARK: The tabs
 

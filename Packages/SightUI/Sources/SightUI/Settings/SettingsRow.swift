@@ -2,10 +2,40 @@
 
 import SwiftUI
 
-/// A titled card of rows in a tab of Settings (E1: `section`, `.lbl` and `.card`). The title is a heading for
-/// VoiceOver.
+/// A tab's page: its sections one under another, at the window's width and as high as they are (E1, E2: `.setbody`).
+struct SettingsPage<Sections: View>: View {
+    @ViewBuilder let sections: Sections
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) { sections }
+            .padding(SettingsLayout.contentInsets)
+            .frame(width: SettingsLayout.width)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(SightColor.surface0)
+    }
+}
+
+/// A line of small words under a card of Settings, in from its edge as a section's title is (E2).
+struct SettingsNote: View {
+    let text: String
+    /// What the frame checks call the line.
+    let probe: String
+
+    var body: some View {
+        Text(verbatim: text)
+            .sightType(.caption)
+            .foregroundStyle(SightColor.ink2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frameProbe(probe)
+            .padding(.horizontal, SettingsLayout.titleInset)
+    }
+}
+
+/// A titled card of rows in a tab of Settings (E1: `section`, `.lbl` and `.card`), with a line under it if it has one.
+/// The title is a heading for VoiceOver.
 struct SettingsSection<Rows: View>: View {
     let title: String
+    var note: String?
     /// What the frame checks call the section.
     let probe: String
     @ViewBuilder let rows: Rows
@@ -22,6 +52,9 @@ struct SettingsSection<Rows: View>: View {
             VStack(spacing: 0) { rows }
                 .systemCard()
                 .frameProbe(probe + ".card")
+            if let note {
+                SettingsNote(text: note, probe: probe + ".note")
+            }
         }
     }
 }

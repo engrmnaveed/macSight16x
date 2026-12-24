@@ -6,15 +6,18 @@ import SwiftUI
 import Testing
 
 /// The Settings window's tabs against reference images, in light and dark (docs/engineering/views.md §17.5): the
-/// General tab (E1), also with Increase Contrast; every line the row for opening at login can have; and the notices'
-/// text. This guards against change only: the lead compares each reference with its frame when it is recorded. An
-/// outline stands where the system's switch is in a window.
+/// General tab (E1), also with Increase Contrast; every line the row for opening at login can have; the notices' text;
+/// and the Menu bar tab (E2), as it is at first, with Increase Contrast, and with other choices. This guards against
+/// change only: the lead compares each reference with its frame when it is recorded. An outline stands where the
+/// system's switch is in a window.
 @MainActor
 struct SettingsReferenceTests {
     static func view(_ name: String) -> AnyView {
         switch name {
         case "settings-login-lines": AnyView(SettingsPreviewContent.loginItems())
         case "settings-notices": AnyView(NoticesPreview())
+        case "settings-menu-bar", "settings-menu-bar-contrast": AnyView(SettingsPreviewContent.menuBar())
+        case "settings-menu-bar-arranged": AnyView(SettingsPreviewContent.menuBarArranged())
         default: AnyView(SettingsPreviewContent.general())
         }
     }
@@ -31,6 +34,7 @@ struct SettingsReferenceTests {
 
     nonisolated static let names = [
         "settings-general", "settings-general-contrast", "settings-login-lines", "settings-notices",
+        "settings-menu-bar", "settings-menu-bar-contrast", "settings-menu-bar-arranged",
     ]
 
     @Test(

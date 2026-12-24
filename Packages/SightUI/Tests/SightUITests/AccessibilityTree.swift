@@ -37,6 +37,24 @@ final class AccessibilityTree {
         func press() -> Bool {
             object.accessibilityPerformPress?() ?? false
         }
+
+        /// The names of the actions it offers beside pressing it.
+        @MainActor var actions: [String] {
+            (object.accessibilityCustomActions?() ?? []).map(\.name)
+        }
+
+        /// Does the action of a name, as VoiceOver does when it is chosen. Gives whether there was one that worked.
+        @MainActor @discardableResult
+        func perform(_ name: String) -> Bool {
+            guard let action = (object.accessibilityCustomActions?() ?? []).first(where: { $0.name == name }) else {
+                return false
+            }
+            if let handler = action.handler {
+                return handler()
+            }
+            guard let target = action.target, let selector = action.selector else { return false }
+            return target.perform(selector, with: action) != nil
+        }
     }
 
     private let hosting: NSHostingView<AnyView>
