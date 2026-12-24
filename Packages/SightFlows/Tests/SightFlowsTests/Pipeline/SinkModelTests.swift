@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @testable import SightActorsSessions
+import SightCore
 @testable import SightFlows
 import SightNet
 import Testing
@@ -8,6 +9,13 @@ import Testing
 /// What the model of the store refuses though the pipeline should never hand it over. A rule that no test ever saw
 /// refuse anything would say nothing by its silence in the made-up worlds.
 struct SinkModelTests {
+    /// What becomes of a connection that is handed over with its far end.
+    enum Outcome: String {
+        case taken, refused
+        /// The connection is taken without its far end.
+        case leftOut = "left out"
+    }
+
     /// A connection of a session that is handed over with its far end.
     struct Handed: CustomTestStringConvertible {
         let kind: RootKind
@@ -15,34 +23,65 @@ struct SinkModelTests {
         let answered: SessionRootProgram
         /// What the session's own row was stored with before, if it was.
         var stored: SessionRootProgram?
-        let isTaken: Bool
+        let outcome: Outcome
 
         var testDescription: String {
-            "\(kind.testDescription), \(isTaken ? "taken" : "refused")"
+            "\(kind.testDescription), \(outcome.rawValue)"
         }
     }
 
     private static let handed = RootKind.allCases.flatMap { kind in
-        [
-            Handed(kind: kind, answered: kind.program, isTaken: !kind.isBrowsers),
-            Handed(kind: kind, answered: kind.unsigned, isTaken: false),
-            Handed(kind: kind, answered: .notKnown, isTaken: false),
+        let known: Outcome = kind.isBrowsers ? .refused : .taken
+        return [
+            Handed(kind: kind, answered: kind.program, outcome: known),
+            Handed(kind: kind, answered: kind.unsigned, outcome: .refused),
+            Handed(kind: kind, answered: .notKnown, outcome: .refused),
             // The row says it, and the answer that knows less takes nothing from it.
-            Handed(kind: kind, answered: .notKnown, stored: kind.program, isTaken: !kind.isBrowsers),
+            Handed(kind: kind, answered: .notKnown, stored: kind.program, outcome: known),
         ]
     }
 
-    @Test(arguments: handed)
+    /// The program of the example agent as another copy of it, and one that is only known to be there.
+    private static let otherCopy = SessionRootProgram(
+        path: .known(ObservedString("/opt/other/bin/example-agent")), signing: MadeSession.agentProgram.signing
+    )
+    private static let unsignedCopy = SessionRootProgram(path: otherCopy.path, signing: .unknown(.notReported))
+
+    /// The row has one program and the answer names another: after Sight was off, the process may run another copy.
+    /// The connection is taken and its far end is not, whichever of the two is a browser's.
+    private static let ofTwoPrograms = [
+        // Neither is one.
+        Handed(kind: .toldOpener, answered: otherCopy, stored: MadeSession.agentProgram, outcome: .leftOut),
+        // The answer names a browser, and the row does not.
+        Handed(kind: .toldOpener, answered: MadeSession.openerProgram, stored: otherCopy, outcome: .leftOut),
+        Handed(kind: .agent, answered: MadeSession.listedProgram, stored: otherCopy, outcome: .leftOut),
+        // The row says a browser, and the answer names an honest program.
+        Handed(kind: .toldOpener, answered: otherCopy, stored: MadeSession.openerProgram, outcome: .leftOut),
+        Handed(kind: .agent, answered: otherCopy, stored: MadeSession.listedProgram, outcome: .leftOut),
+        // The signature of one never lands beside the path of the other.
+        Handed(kind: .toldOpener, answered: otherCopy, stored: RootKind.agent.unsigned, outcome: .leftOut),
+        Handed(kind: .agent, answered: MadeSession.agentProgram, stored: unsignedCopy, outcome: .leftOut),
+        // Of an agent of the registry only the signature is asked about, and that is the same.
+        Handed(kind: .agent, answered: otherCopy, stored: MadeSession.agentProgram, outcome: .taken),
+    ]
+
+    @Test(arguments: handed + ofTwoPrograms)
     func `a far end is taken in a session only when it is known to be no browser's`(handed: Handed) throws {
         let sink = try Self.sink(handed.kind, stored: handed.stored)
         let facts = try Fixture.facts()
         let attribution = try Self.attribution(FlowRootProgram(handed.answered, of: handed.kind.root))
         // Without its far end it is taken whatever the session is.
-        for (facts, isTaken) in [(facts, handed.isTaken), (facts.farEndNotKept(), true)] {
+        for (facts, outcome) in [(facts, handed.outcome), (facts.farEndNotKept(), .taken)] {
             var sink = sink
             _ = try sink.take(Self.opened(facts, attribution))
-            #expect(sink.refusals == (isTaken ? [] : [.sessionFarEnd]))
-            #expect(sink.rows.count == (isTaken ? 1 : 0))
+            #expect(sink.refusals == (outcome == .refused ? [.sessionFarEnd] : []))
+            #expect(sink.farEndsLeftOut == (outcome == .leftOut ? 1 : 0))
+            let stored = switch outcome {
+            case .taken: facts
+            case .leftOut: facts.farEndNotKept()
+            case .refused: FlowFacts?.none
+            }
+            #expect(sink.rows[facts.connection]?.facts == stored)
         }
     }
 
