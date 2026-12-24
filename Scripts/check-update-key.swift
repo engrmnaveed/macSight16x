@@ -112,9 +112,11 @@ let publicKeyKey = "SUPublicEDKey"
 let settingStem = "SIGHT_UPDATE"
 
 /// The files that may name the switch or the slots, beside documents (`isForPeople`). project.yml is judged as it is
-/// generated, every part of it. The script that makes a release is added here when there is one: it alone passes
+/// generated, every part of it. The script that makes a release is here, with its tests: it alone passes
 /// SIGHT_UPDATES=YES.
-let mayNameTheSwitch: Set<String> = [projectPath, plistPath, scriptPath]
+let mayNameTheSwitch: Set<String> = [
+    projectPath, plistPath, scriptPath, "Scripts/make-release", "Scripts/test-make-release",
+]
 
 /// The settings that hold one value and no other. The two that end in an underscore are what a build without the switch
 /// reads. If nothing set them, the environment or a person's own settings file could.

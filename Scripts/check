@@ -14,7 +14,7 @@
 #                       Scripts/test-inspect-profile)
 #   8. left-out steps   the tests of --changed-since (below): Scripts/test-spikes-unchanged, that nothing but a pull
 #                       request that changes no file steps 9 and 10 read leaves those two steps out; and
-#                       Scripts/test-package-files, that a package is left out of step 17 only when no file it may read
+#                       Scripts/test-package-files, that a package is left out of step 18 only when no file it may read
 #                       changed, and that a test which reads any other file of the repository fails
 #   9. watch-only       Scripts/check-watch-only (spike S1's content filter: every file it compiles, the spike's
 #                       Package.swift, project.yml and build script, and the Config/ signing settings and entitlements
@@ -66,13 +66,16 @@
 #                       no profile, as a fresh clone builds it, and that it names an icon and carries it; the tests of
 #                       that check and of the --signed option of Scripts/build-app; and that the built app has no
 #                       address to ask for updates and no key (Scripts/check-update-key.swift --built)
-#  17. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
+#  17. release script   the tests of Scripts/make-release (Scripts/test-make-release, on made-up repositories and with
+#                       stand-ins for every tool but git: nothing is fetched, built or signed) and of
+#                       Scripts/compare-builds (Scripts/test-compare-builds)
+#  18. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
 #                       in the probe tool (Scripts/probe) and in spike S3's tools (Scripts/spikes/s3-capture; neither
 #                       tool is run and nothing is captured), a few packages side by side (Scripts/check-packages, and
 #                       its own tests: Scripts/test-check-packages). Each runs in a folder that holds only the files it
 #                       may read, which Scripts/package-files lists: under .build/check-packages, and on GitHub in the
 #                       runner's temporary folder, outside this checkout. They start before step 1 and run beside steps
-#                       1 to 16; what they print waits for this step, each package's lines whole and in this order. A
+#                       1 to 17; what they print waits for this step, each package's lines whole and in this order. A
 #                       package that fails has its log's lines with errors and its last lines printed, marked with its
 #                       name. SIGHT_CHECK_JOBS sets how many run at once.
 #
@@ -82,7 +85,7 @@
 #   Scripts/check                          every step; run this before a pull request
 #   Scripts/check --changed-since COMMIT   the same, but without steps 9 and 10 when nothing they read has changed since
 #                                          this checkout left COMMIT, which Scripts/spikes-unchanged decides, and in
-#                                          step 17 without each package that may read none of the changed files, which
+#                                          step 18 without each package that may read none of the changed files, which
 #                                          Scripts/package-files decides: they run unless it is certain. CI passes it on
 #                                          a pull request, and never on main; `Scripts/check --changed-since
 #                                          origin/main` is how to see here what CI does.
@@ -173,7 +176,7 @@ python3 -I Scripts/package-files "${since[@]}" "$package_files" "${package_folde
     || fail "package tests: the files each package may read could not be listed (see above), so no package is tested"
 
 # The package tests take longest, so they start now and run beside the steps below; nothing of theirs is printed until
-# their own step (17). Stopping this script stops them too. Without the list, Scripts/check-packages runs none and fails.
+# their own step (18). Stopping this script stops them too. Without the list, Scripts/check-packages runs none and fails.
 Scripts/check-packages --files "$package_files" --log-dir "$log_dir" --failures "$package_failures" \
     --scratch-dir "${RUNNER_TEMP:-$build_dir}/check-packages" "${package_folders[@]}" >"$package_output" 2>&1 &
 packages_pid=$!
@@ -383,6 +386,18 @@ if [ -n "$built_products" ]; then
 else
     echo "Skipped: there is no built app to look at."
 fi
+
+step "Release script (its tests, with stand-ins: nothing is fetched, built or signed)"
+compare_log="$log_dir/test-compare-builds.log"
+Scripts/test-compare-builds >"$compare_log" 2>&1 && tail -n 1 "$compare_log" || {
+    grep -E '^FAIL' "$compare_log" || tail -n 20 "$compare_log"
+    fail "release script: the tests of Scripts/compare-builds (full log: $compare_log)"
+}
+release_log="$log_dir/test-make-release.log"
+Scripts/test-make-release >"$release_log" 2>&1 && tail -n 1 "$release_log" || {
+    grep -E '^FAIL' "$release_log" || tail -n 20 "$release_log"
+    fail "release script: the tests of Scripts/make-release (full log: $release_log)"
+}
 
 step "Package tests (Packages/, the probe tool and spike S3's tools, side by side)"
 check_packages_log="$log_dir/test-check-packages.log"
