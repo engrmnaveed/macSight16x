@@ -21,6 +21,8 @@ final class AccessibilityTree {
         let value: String
         let help: String
         let isEnabled: Bool
+        /// Whether a switch is on; `nil` for what is no switch.
+        let isOn: Bool?
         /// Where it stands, from the top of the view.
         let frame: CGRect
         fileprivate let object: AnyObject
@@ -112,6 +114,7 @@ final class AccessibilityTree {
             value: value as? String ?? described ?? "",
             help: object.accessibilityHelp?() ?? "",
             isEnabled: object.isAccessibilityEnabled?() ?? false,
+            isOn: (value as? NSNumber)?.boolValue,
             frame: CGRect(
                 x: frame.minX, y: size.height - frame.maxY, width: frame.width, height: frame.height
             ),
