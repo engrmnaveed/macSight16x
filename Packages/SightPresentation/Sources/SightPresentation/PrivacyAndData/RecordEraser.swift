@@ -16,7 +16,7 @@ public protocol RecordEraser: AnyObject, Observable {
     /// Looks again how the record stands.
     func refresh() async
 
-    /// Deletes everything Sight recorded for this account, and gives whether it did. After `false` all of it is there
-    /// still. `standing` says how it stands after the act before this returns.
-    func erase() async -> Bool
+    /// Deletes everything Sight recorded for this account, or gives why nothing was: then all of it is there still.
+    /// `standing` says how it stands after the act before this returns.
+    func erase() async -> EraseFailure?
 }

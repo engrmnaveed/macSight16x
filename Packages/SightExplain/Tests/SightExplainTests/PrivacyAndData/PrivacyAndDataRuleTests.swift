@@ -28,9 +28,9 @@ struct PrivacyAndDataRuleTests {
         standings += RecordStanding.Leftovers.allCases.map { .open(deleted: SampleTime.now, leftovers: $0) }
         return try [
             DeleteEverythingText.rowTitle, DeleteEverythingText.rowCaption, DeleteEverythingText.rowButton,
-            DeleteEverythingText.deleting, DeleteEverythingText.nothingDeleted, DeleteEverythingText.demoMode,
-            question.title, question.confirm, question.cancel,
-        ] + question.lines + standings.map { try #require(DeleteEverythingTextTests.line($0)) }
+            DeleteEverythingText.deleting, DeleteEverythingText.demoMode, question.title, question.confirm,
+            question.cancel,
+        ] + question.lines + EraseFailure.allCases.map(\.text) + standings.map { try #require(DeleteEverythingTextTests.line($0)) }
     }
 
     private static func browsers(_ context: SentenceContext) throws -> [String] {

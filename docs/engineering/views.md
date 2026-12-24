@@ -4195,7 +4195,8 @@ Under them: “Sight clears out what is past its time once a day, while it runs.
 |---|---|---|
 | Never deleted, nothing to clear | None | On |
 | Being deleted | “Deleting. This can take a few minutes.” | Off |
-| The last try deleted nothing | “Nothing was deleted: Sight couldn't change its record. Quit Sight, open it again, then try once more.” | On |
+| The last try deleted nothing, for lack of room | “Nothing was deleted: the disk needs more free space for that. Free some space, then try once more.” | On |
+| The last try deleted nothing, for another reason | “Nothing was deleted: Sight couldn't change its record. Quit Sight, open it again, then try once more.” | On |
 | Deleted, however long ago | “Last deleted {day} at {time}.” | On |
 | Copies being cleared, or about to be | “Copies of things Sight deleted are still to be cleared from its files.” | On |
 | Copies, and too little room to clear them | “Copies of things Sight deleted may still be in its files: the disk needs more free space to clear them. Sight tries again while it's open.” | On |
