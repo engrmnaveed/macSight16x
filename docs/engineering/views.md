@@ -4148,7 +4148,7 @@ Every copy of Sight carries two files in `Contents/Resources`, the repository's 
 - **Both or none.** A build that lacks either file shows no row, never one that opens on half (`Notices.init(reading:)`).
 - **The About panel** is the system's, opened from the app menu. The line that says whose Sight is comes from the app's own `NSHumanReadableCopyright`. No text of it is in the code, and a build without the key shows no such line.
 
-**Not there yet:** the build puts neither file into the app, nor the key into its Info.plist. They come with the release script (M6-01), and until then the row and the line do not show.
+**The build puts them in** (M6-01): `project.yml` copies both files into the app's resources as they are, and gives the key its text.
 
 ### 17.7 The Menu bar tab
 
@@ -4199,12 +4199,12 @@ Every copy of Sight carries two files in `Contents/Resources`, the repository's 
 - With VoiceOver on, a change that macOS refuses is said, and Tab to the switch says its line.
 - The Dock icon with only Settings open brings Settings forward and opens nothing; with both windows open, the one that was in front stays there.
 - With Increase Contrast on, Light and then Dark are chosen and the windows follow.
-- With the notices' sheet open, Quit and a logout go through, once a build carries the files. Tests hold that SwiftUI's sheet comes through the place where Sight lets a quit through, and that the app says so there (§17.4); what macOS then does, they can't.
+- With the notices' sheet open, Quit and a logout go through. Tests hold that SwiftUI's sheet comes through the place where Sight lets a quit through, and that the app says so there (§17.4); what macOS then does, they can't.
 - The switches are `accent` in the light appearance too. A test's window is never the active one, where the system draws them gray.
 - Each appearance changes Glance and the hold prompt at once too, and leaves the meter to the menu bar.
 - VoiceOver says the window's name and the tab's, and reads the rows in their order.
 - Escape in the Settings window makes no sound, wherever the keyboard's focus is.
-- The notices' sheet opens and closes, with Escape too, and its text can be copied, once a build carries the files.
+- The notices' sheet opens and closes, with Escape too, and its text can be copied.
 - The symbols of the two tabs read as what they are.
 - The meter in the menu bar changes as a dragged row is let go.
 - Whether Up on the first row and Down on the last make a sound: the key is left unanswered there.
