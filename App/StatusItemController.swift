@@ -11,7 +11,7 @@ import SightUI
 /// draws: one template image per picture, drawn by `MeterGlyph`, with no title (spike S5 §6, docs/decisions.md #43).
 /// A plain click, or a press from VoiceOver or the keyboard, opens and closes Glance through `onPrimaryClick`.
 @MainActor
-final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
+final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate, NSMenuItemValidation {
     private let statusItem: NSStatusItem
     private let menu: NSMenu
 
@@ -27,15 +27,19 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
     /// What the menu's "Settings…" does: the Settings window hooks in here (`SettingsWindowController`).
     var onOpenSettings: (() -> Void)?
 
+    /// The updates of this run, whose line the menu shows (M6-02).
+    var updates: AppUpdates?
+
     /// Makes the menu bar item. In demo mode the menu says that what the app shows is sample data.
     init(showsDemoData: Bool) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         menu = Self.makeMenu(showsDemoData: showsDemoData)
         super.init()
         menu.delegate = self
-        // The items that open a window, targeted here so they reach `onOpenApp` and `onOpenSettings`.
+        // The items that open a window, targeted here so they reach `onOpenApp`, `onOpenSettings` and `updates`.
         menu.item(withTag: Self.openAppTag)?.target = self
         menu.item(withTag: Self.openSettingsTag)?.target = self
+        menu.item(withTag: Self.updateTag)?.target = self
         guard let button = statusItem.button else { return }
         button.imagePosition = .imageOnly
         button.target = self
@@ -142,6 +146,19 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
         statusItem.menu = nil
     }
 
+    /// The line about updates says what is known as the menu opens. Without one it is not there.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let line = updates?.model.menuLine
+        let item = menu.item(withTag: Self.updateTag)
+        item?.title = line?.text ?? ""
+        item?.isHidden = line == nil
+    }
+
+    /// AppKit asks as the menu opens. In demo mode, and while Sight is about to be removed, that line does nothing.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.tag != Self.updateTag || updates?.model.menuLine?.isEnabled == true
+    }
+
     @objc private func showMenuForAccessibility() -> Bool {
         // It opens after the action has returned, so VoiceOver is not left waiting while the menu is open.
         presses.askForMenu()
@@ -168,13 +185,20 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
         onOpenSettings?()
     }
 
+    @objc private func openUpdate(_: NSMenuItem) {
+        updates?.press(.update)
+    }
+
     /// The tag of the menu's "Open 16x Sight" item.
     private static let openAppTag = 1
 
     /// The tag of the menu's "Settings…" item.
     private static let openSettingsTag = 2
 
-    /// The menu: the demo mode line in demo mode, "Open 16x Sight", "Settings…", then Quit.
+    /// The tag of the menu's line about updates.
+    private static let updateTag = 3
+
+    /// The menu: the demo mode line in demo mode, "Open 16x Sight", "Settings…", the line about updates, then Quit.
     private static func makeMenu(showsDemoData: Bool) -> NSMenu {
         let menu = NSMenu()
         if showsDemoData {
@@ -193,6 +217,11 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate {
         )
         settings.tag = openSettingsTag
         menu.addItem(settings)
+        // Its words come as the menu opens (`menuNeedsUpdate`).
+        let update = NSMenuItem(title: "", action: #selector(openUpdate(_:)), keyEquivalent: "")
+        update.tag = updateTag
+        update.isHidden = true
+        menu.addItem(update)
         menu.addItem(.separator())
         let quit = NSMenuItem(
             title: StatusItemText.quit,

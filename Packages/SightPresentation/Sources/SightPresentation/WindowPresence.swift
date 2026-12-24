@@ -15,6 +15,8 @@ public struct WindowPresence: Sendable, Equatable {
         case main
         /// The Settings window (M1-15).
         case settings
+        /// The update window (M6-02).
+        case update
     }
 
     /// Something that happened to a window.

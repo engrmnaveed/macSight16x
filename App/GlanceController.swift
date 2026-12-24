@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import SightExplain
 import SightPresentation
 import SightUI
 import SwiftUI
@@ -29,6 +30,10 @@ final class GlanceController {
     /// in here (`MainWindowController`), and is told where to open. The footers and their buttons are shown only with
     /// it (views.md §6.4).
     var onOpenWindow: ((WindowEntry) -> Void)?
+
+    /// The updates of this run, whose line stands at Glance's foot while a newer version is known (M6-02). Set before
+    /// Glance first opens.
+    var updates: AppUpdates?
 
     /// Hooks Glance to the item's plain click and its menu, and to the system's changes of Space and of displays.
     init(feed: GlanceFeed, statusItem: StatusItemController) {
@@ -158,6 +163,12 @@ final class GlanceController {
         onOpenWindow?(entry)
     }
 
+    /// "Update…" was pressed: Glance closes and the update window opens, making the app active.
+    private func openUpdate() {
+        handle(.openingApp)
+        updates?.press(.update)
+    }
+
     private func makePanel() -> (panel: GlancePanel, hosting: NSHostingController<GlanceRootView>) {
         var openWindow: (@MainActor (WindowEntry) -> Void)?
         if onOpenWindow != nil {
@@ -167,10 +178,12 @@ final class GlanceController {
             tiles: DropdownKind.tiles,
             onSelectTile: { [weak self] in self?.handle(.tilePressed($0)) },
             onBack: { [weak self] in self?.handle(.backPressed) },
-            onOpenWindow: openWindow
+            onOpenWindow: openWindow,
+            onOpenUpdate: { [weak self] in self?.openUpdate() }
         )
         let hosting = NSHostingController(rootView: GlanceRootView(
             feed: feed,
+            updates: updates,
             actions: actions,
             // Reported while SwiftUI lays out: the panel changes in the turn after, not inside the layout.
             onHeightChange: { [weak self] in Task { self?.fit() } }
@@ -212,6 +225,7 @@ final class GlanceController {
 /// responder (a **Verify** item, views.md §6.11).
 private struct GlanceRootView: View {
     let feed: GlanceFeed
+    let updates: AppUpdates?
     let actions: GlanceActions
     let onHeightChange: @MainActor () -> Void
     /// The tallest Glance may be on the display it opened on.
@@ -222,8 +236,10 @@ private struct GlanceRootView: View {
     var body: some View {
         GlanceHanger(onHeightChange: { _ in onHeightChange() }, content: {
             if let content = feed.content {
-                GlanceView(content, heightLimit: heightLimit, actions: actions)
-                    .id(opening)
+                GlanceView(
+                    content, update: updates?.model.glanceUpdate, heightLimit: heightLimit, actions: actions
+                )
+                .id(opening)
             }
         })
     }

@@ -21,14 +21,36 @@ import SwiftUI
         static func general(
             _ line: LoginItemRow.Line = .caption,
             appearance: AppearanceChoice = .system,
+            updates: UpdateSettings? = UpdateSamples.settings,
             notices: Notices? = notices
         ) -> GeneralSettingsView {
             GeneralSettingsView(
                 loginItem: loginItem(line),
                 appearance: .constant(appearance),
+                updates: updates,
                 notices: notices,
-                actions: GeneralSettingsActions(setLoginItem: { _ in }, openLoginItems: {})
+                actions: GeneralSettingsActions(
+                    setLoginItem: { _ in }, openLoginItems: {}, setAutomaticUpdates: { _ in }, pressUpdates: {}
+                )
             )
+        }
+
+        /// The card for updates in each of its shapes, one under another.
+        static func updateCards() -> some View {
+            VStack(spacing: SightSpacing.space2) {
+                ForEach([
+                    UpdateSamples.settings, UpdateSamples.settingsWithNewer, UpdateSamples.settingsNotSigned,
+                    UpdateSamples.settingsInDemoMode, UpdateSamples.settingsFromSource,
+                ], id: \.self) { updates in
+                    VStack(spacing: 0) {
+                        UpdateSettingsRows(updates: updates, setAutomatic: { _ in }, press: {})
+                    }
+                    .systemCard()
+                }
+            }
+            .padding(SettingsLayout.contentInsets)
+            .frame(width: SettingsLayout.width)
+            .background(SightColor.surface0)
         }
 
         /// Every line the row for opening at login can have, one card under another.

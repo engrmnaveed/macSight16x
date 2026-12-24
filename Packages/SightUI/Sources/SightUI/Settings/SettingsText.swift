@@ -49,6 +49,14 @@ enum SettingsText {
         }
     }
 
+    // MARK: Updates (E1)
+
+    static let updates = String(
+        localized: "Updates",
+        bundle: .module,
+        comment: "Settings: title of the section with the switch for update checks and the version that runs."
+    )
+
     // MARK: About (E1)
 
     static let about = String(

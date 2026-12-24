@@ -19,12 +19,12 @@ struct SettingsWindowSourceTests {
     }
 
     /// The files of the app in which a line of code has a text.
-    private static func files(with text: String) throws -> [String] {
+    static func files(with text: String) throws -> [String] {
         try sources().filter { source in source.code.contains { $0.contains(text) } }.map(\.file)
     }
 
     /// Whether lines stand in a file whole, in their order and once.
-    private static func holds(_ lines: [String], in file: String) throws -> Bool {
+    static func holds(_ lines: [String], in file: String) throws -> Bool {
         let code = try HoldWindowSourceTests.code(file)
         return code.indices.count { code[$0...].starts(with: lines) } == 1
     }
@@ -87,7 +87,7 @@ struct SettingsWindowSourceTests {
     @Test func `the switch asks macOS for what it shows`() throws {
         #expect(try Self.holds([
             "setLoginItem: { [loginItem] isOn in Task { await loginItem.set(isOn) } },",
-            "openLoginItems: { [loginItem] in loginItem.openSystemSettings() }",
+            "openLoginItems: { [loginItem] in loginItem.openSystemSettings() },",
         ], in: "GeneralSettings.swift"))
         #expect(try Self.holds([
             "func turnOn() async {", "do {", "try SMAppService.mainApp.register()", "} catch {",
@@ -119,7 +119,7 @@ struct SettingsWindowSourceTests {
     /// Without the first the switch could never be used, and without the second a choice made in System Settings would
     /// not show.
     @Test func `the row is read as the tab appears and each time Sight becomes active`() throws {
-        #expect(try Self.holds([")", ".reads(loginItem)", "}"], in: "GeneralSettings.swift"))
+        #expect(try Self.holds([")", "}", ".reads(loginItem)", "}"], in: "GeneralSettings.swift"))
         #expect(try Self.holds([
             "task {",
             "await loginItem.windowOpened()",
@@ -173,12 +173,12 @@ struct SettingsWindowSourceTests {
             "menu.item(withTag: Self.openSettingsTag)?.target = self",
         ], in: "StatusItemController.swift"))
         #expect(try Self.holds([
-            "let settingsWindow = SettingsWindowController(shared)",
+            "let settingsWindow = SettingsWindowController(shared, updates: updates, now: wiring.now)",
             "item.onOpenSettings = { [weak settingsWindow] in settingsWindow?.show() }",
             "return settingsWindow",
         ], in: "AppDelegate.swift"))
         #expect(try Self.holds([
-            "settingsWindow = Self.settingsWindow(shared, from: controller)",
+            "settingsWindow = Self.settingsWindow(shared, updates, wiring, from: controller)",
         ], in: "AppDelegate.swift"))
     }
 
@@ -232,11 +232,21 @@ struct SettingsWindowSourceTests {
         #expect(try Self.files(with: "func keyDown(") == ["GlancePanel.swift", "SightWindow.swift"])
     }
 
-    /// Nothing of the Settings window is kept, so nothing of it can come back after an uninstall.
+    /// A sheet that is up would keep Sight from quitting, and a logout and an update that is being installed with it.
+    @Test func `no sheet keeps the app from quitting`() throws {
+        #expect(try Self.holds([
+            "sheetWindow.preventsApplicationTerminationWhenModal = false",
+            "super.beginSheet(sheetWindow, completionHandler: handler)",
+        ], in: "SightWindow.swift"))
+        #expect(try Self.files(with: "func beginSheet(") == ["SightWindow.swift"])
+    }
+
+    /// Nothing of the two windows is kept, so nothing of them can come back after an uninstall.
     @Test(arguments: ["UserDefaults", "AutosaveName", "saveFrame", "setFrameUsingName", "AppStorage", "SceneStorage"])
-    func `the Settings window saves nothing`(text: String) throws {
+    func `the Settings window and the update window save nothing`(text: String) throws {
         for file in [
             "SettingsWindowController.swift", "GeneralSettings.swift", "MenuBarSettings.swift", "SightWindow.swift",
+            "UpdateWindowController.swift",
         ] {
             #expect(try !HoldWindowSourceTests.code(file).contains { $0.contains(text) }, "\(file)")
         }
@@ -246,11 +256,12 @@ struct SettingsWindowSourceTests {
     @Test(arguments: [
         ("MainWindowController.swift", "windows", ".main"),
         ("SettingsWindowController.swift", "shared.windows", ".settings"),
+        ("UpdateWindowController.swift", "windows", ".update"),
     ])
     func `each window is counted`(file: String, count: String, window: String) throws {
         #expect(try Self.holds(["\(count).opened(\(window))"], in: file))
         #expect(try Self.holds([
-            "func windowDidBecomeKey(_: Notification) {", "\(count).cameForward(\(window))", "}",
+            "func windowDidBecomeKey(_: Notification) {", "\(count).cameForward(\(window))",
         ], in: file))
         #expect(try Self.holds(["\(count).closed(\(window))"], in: file))
     }
@@ -262,6 +273,7 @@ struct SettingsWindowSourceTests {
             "func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {",
             "switch mainWindow?.windows.front {",
             "case .settings: settingsWindow?.show()",
+            "case .update: updateWindow?.show()",
             "case .main, nil: mainWindow?.show()",
             "}",
             "return false",

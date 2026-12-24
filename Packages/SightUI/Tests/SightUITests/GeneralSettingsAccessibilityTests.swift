@@ -19,15 +19,19 @@ struct GeneralSettingsAccessibilityTests {
 
     private func tab(
         _ row: LoginItemRow = SettingsPreviewContent.loginItem(.caption),
+        updates: UpdateSettings? = UpdateSamples.settings,
         notices: Notices? = SettingsPreviewContent.notices
     ) -> some View {
         GeneralSettingsView(
             loginItem: row,
             appearance: Binding(get: { asked.appearance }, set: { asked.appearance = $0 }),
+            updates: updates,
             notices: notices,
             actions: GeneralSettingsActions(
                 setLoginItem: { [asked] in asked.log.append("login \($0)") },
-                openLoginItems: { [asked] in asked.log.append("open") }
+                openLoginItems: { [asked] in asked.log.append("open") },
+                setAutomaticUpdates: { [asked] in asked.log.append("updates \($0)") },
+                pressUpdates: { [asked] in asked.log.append("press") }
             )
         )
         .environment(\.drawsSystemControls, true)
@@ -36,11 +40,21 @@ struct GeneralSettingsAccessibilityTests {
     private func tree(
         _ row: LoginItemRow = SettingsPreviewContent.loginItem(.caption),
         appearance: AppearanceChoice = .system,
+        updates: UpdateSettings? = UpdateSamples.settings,
         notices: Notices? = SettingsPreviewContent.notices
     ) -> AccessibilityTree {
         asked.appearance = appearance
-        return AccessibilityTree(tab(row, notices: notices), size: CGSize(width: SettingsLayout.width, height: 600))
+        return AccessibilityTree(
+            tab(row, updates: updates, notices: notices), size: CGSize(width: SettingsLayout.width, height: 600)
+        )
     }
+
+    /// The switch of a row, by its name.
+    private func control(_ label: String, in tree: AccessibilityTree) throws -> AccessibilityTree.Element {
+        try #require(tree.elements.first { $0.role == "AXCheckBox" && $0.label == label })
+    }
+
+    private static let automatic = "Check for updates automatically"
 
     // MARK: What is read
 
@@ -54,6 +68,12 @@ struct GeneralSettingsAccessibilityTests {
             "AXButton | Match system",
             "AXButton | Light",
             "AXButton | Dark",
+            "AXHeading | Updates",
+            "AXStaticText | Check for updates automatically | Once a day. A check says which version of Sight you have,"
+                + " and nothing else about this Mac. The server also sees your internet address, as any server does.",
+            "AXCheckBox | Check for updates automatically",
+            "AXStaticText | Version 1.0.0 | Up to date. Last checked today at 09:02.",
+            "AXButton | Check now",
             "AXHeading | About",
             "AXStaticText | 16x Sight is free and open source (Apache-2.0). | No account, no telemetry, no paid tier.",
             "AXLink | View source",
@@ -132,6 +152,52 @@ struct GeneralSettingsAccessibilityTests {
         let other: AppearanceChoice = choice == .system ? .dark : .system
         #expect(tree(appearance: other).button(SettingsText.appearance(choice))?.press() == true)
         #expect(asked.appearance == choice)
+    }
+
+    // MARK: Updates (docs/engineering/views.md §19.7)
+
+    /// The Tab key passes the words by, so the switch says what a check sends and the button says what is known.
+    @Test func `the switch and the button for updates say their line after their name`() throws {
+        let tree = tree(updates: UpdateSamples.settingsWithNewer)
+        #expect(try control(Self.automatic, in: tree).help.hasPrefix("Once a day. A check says which version"))
+        #expect(tree.button("Update…")?.help == "Version 1.0.1 is available.")
+    }
+
+    @Test func `the switch for automatic checks asks for the other state and keeps showing what it was told`() throws {
+        let tree = tree()
+        let automatic = try control(Self.automatic, in: tree)
+        #expect(automatic.isEnabled && automatic.isOn == true)
+        automatic.press()
+        #expect(try control(Self.automatic, in: tree).isOn == true)
+        #expect(asked.log == ["updates false"])
+    }
+
+    @Test func `the row's button is pressed`() {
+        #expect(tree().button("Check now")?.press() == true)
+        #expect(tree(updates: UpdateSamples.settingsWithNewer).button("Update…")?.press() == true)
+        #expect(asked.log == ["press", "press"])
+    }
+
+    @Test func `in demo mode nothing of the card can be used`() throws {
+        let tree = tree(updates: UpdateSamples.settingsInDemoMode)
+        for element in try [control(Self.automatic, in: tree), #require(tree.button("Check now"))] {
+            #expect(!element.isEnabled, "\(element.label)")
+            element.press()
+        }
+        #expect(asked.log.isEmpty)
+    }
+
+    @Test func `a copy whose version can't be read has no card for updates`() {
+        #expect(!tree(updates: nil).elements.map(\.words).contains("AXHeading | Updates"))
+    }
+
+    @Test func `a copy that cannot be updated from inside says so, with no switch and no button`() throws {
+        let words = tree(updates: UpdateSamples.settingsFromSource).elements.map(\.words)
+        let heading = try #require(words.firstIndex(of: "AXHeading | Updates"))
+        #expect(words[(heading + 1)...].prefix(2) == [
+            "AXStaticText | Version 1.0.0 | This copy was built from source. It doesn't check for updates.",
+            "AXHeading | About",
+        ])
     }
 
     // MARK: The notices

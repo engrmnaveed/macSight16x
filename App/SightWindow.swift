@@ -30,6 +30,15 @@ class SightWindow: NSWindow {
         return super.performKeyEquivalent(with: event)
     }
 
+    /// A sheet of Sight's never keeps the app from quitting: none holds anything that could be lost, and an update that
+    /// is being installed waits for Sight to quit.
+    override func beginSheet(
+        _ sheetWindow: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil
+    ) {
+        sheetWindow.preventsApplicationTerminationWhenModal = false
+        super.beginSheet(sheetWindow, completionHandler: handler)
+    }
+
     /// Escape that nothing in the window took does nothing here. It comes by two ways, this one and `keyDown`. A sheet
     /// over the window is a window of its own and gets the key itself.
     override func cancelOperation(_: Any?) {}

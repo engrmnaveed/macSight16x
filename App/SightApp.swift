@@ -4,7 +4,7 @@ import SightExplain
 import SwiftUI
 
 /// The app's entry point: a menu bar app with no Dock icon until one of its windows opens. `AppDelegate` owns the menu
-/// bar item, the main window and the Settings window.
+/// bar item, the main window, the Settings window and the update window.
 @main
 struct SightApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -30,6 +30,8 @@ struct SightApp: App {
                     AboutPanel.show()
                 }
             }
+            // "Check for updates…", or the newer version by its number (M6-02).
+            UpdateCommands(handle: appDelegate.updatesHandle)
             // View > Show More Detail and Show Less Detail, Command-plus and Command-minus, while the window is open.
             DepthCommands(handle: appDelegate.windowHandle)
         }

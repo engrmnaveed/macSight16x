@@ -15,11 +15,16 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let shared: WindowsShare
+    private let updates: AppUpdates?
+    private let now: @Sendable () -> Date
     private var window: SightWindow?
 
-    /// Makes the controller over the choices, the row for opening at login, and the count of Sight's windows.
-    init(_ shared: WindowsShare) {
+    /// Makes the controller over the choices, the row for opening at login and the count of Sight's windows, and over
+    /// the updates with the time that their words depend on.
+    init(_ shared: WindowsShare, updates: AppUpdates?, now: @escaping @Sendable () -> Date) {
         self.shared = shared
+        self.updates = updates
+        self.now = now
         super.init()
     }
 
@@ -31,6 +36,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         shared.windows.opened(.settings)
         NSApplication.shared.activate()
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Has VoiceOver say what the row about updates now says, while the window is open: the person pressed "Check now"
+    /// there, and only the words beside the button have changed.
+    func sayUpdates() {
+        guard window != nil, let updates else { return }
+        let formatter = EnvironmentValues().sightFormatter
+        Announcement.post(updates.model.settingsRow(now: now(), formatter: formatter).text)
     }
 
     // MARK: NSWindowDelegate
@@ -76,7 +89,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let item = switch tab {
         case .general:
             Self.item(showing: GeneralSettings(
-                settings: shared.settings, loginItem: shared.loginItem, notices: Notices.ofTheApp
+                settings: shared.settings, loginItem: shared.loginItem, updates: updates, now: now,
+                notices: Notices.ofTheApp
             ))
         case .menuBar:
             Self.item(showing: MenuBarSettings(settings: shared.settings))

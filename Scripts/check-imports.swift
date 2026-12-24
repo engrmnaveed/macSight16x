@@ -3919,8 +3919,7 @@ extension NetworkRequestCheck {
             code: ["if let page = URL(string: SightProduct.downloadPage) { NSWorkspace.shared.open(page)"],
             reason: "the person's own browser goes to the download page, on their press; Sight makes no request",
             isOnce: true,
-            address: "downloadPage",
-            isAwaited: true
+            address: "downloadPage"
         ),
         updating(in: "SparkleUpdater.swift"),
         updating(in: "UpdateConversation.swift"),
