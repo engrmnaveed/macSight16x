@@ -127,6 +127,27 @@ struct FlowStoreBrowserSessionTests {
         #expect(try await fixture.rows("SELECT class, connections FROM flow_hour") == [["3", "1"]])
     }
 
+    /// The last row that names its place: a contact, where the day's work was cut off before it came to those, and a
+    /// minute, where its hour says no service any more and the connection and the contact went by their age. The place
+    /// has a host's name, and would keep it until the day's work.
+    @Test(arguments: [
+        (last: "contact", gone: "DELETE FROM flow; DELETE FROM flow_minute"),
+        (last: "minute", gone: """
+        DELETE FROM flow; DELETE FROM contact; UPDATE flow_hour SET class = 3, service_key = NULL
+        """),
+    ])
+    func `the last row that names its place goes with the place`(last: String, gone: String) async throws {
+        let fixture = try await FlowStoreFixture.make()
+        try await fixture.open([MadeFlow.seen(1, at: 5, to: 1, MadeRoot.added.tool(5001)).ended(at: 9)])
+        try await fixture.rollOnly()
+        try await fixture.flows.pool.write { try $0.execute(sql: gone) }
+        let naming = "SELECT (SELECT count(*) FROM contact) + (SELECT count(*) FROM flow_minute WHERE destination <> 1)"
+        #expect(try await fixture.number(naming) == 1)
+        try await fixture.store.scrubFarEnds(of: MadeRoot.browsers)
+        #expect(try await fixture.number(naming) == 0, "\(last)")
+        #expect(try await fixture.rows(RolledRows.destinations) == [["1"]], "\(last)")
+    }
+
     // MARK: - What is not touched
 
     /// An honest agent may run a browser, and a browser's session may be inside another. Who is around a session, or
