@@ -25,8 +25,10 @@ let package = Package(
         // imports neither, and neither of them ever depends on SightStore (Scripts/check-imports.swift).
         .package(path: "../SightExplain"),
         .package(path: "../SightDemo"),
-        // App only (architecture §3). Pinned to one release; docs/engineering/store.md records why and its license.
-        .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1"),
+        // App only (architecture §3). This is the commit of release 7.12.1, not its version number: a version is a
+        // tag, which can be moved, and Xcode, which builds the app, holds a tag to no record in this repository.
+        // docs/engineering/store.md §13 records why this release, its license and how the pin is moved.
+        .package(url: "https://github.com/groue/GRDB.swift.git", revision: "ba709ef3c4976c5bde0eea7e997d6a7e31ac1c8d"),
     ],
     targets: [
         .target(

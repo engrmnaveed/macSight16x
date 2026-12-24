@@ -323,14 +323,23 @@ Every read is one key range per series, so the times depend on the rows of that 
 | | |
 |---|---|
 | Package | GRDB.swift, `https://github.com/groue/GRDB.swift.git` |
-| Version | 7.12.1, exactly (`exact:` in `Package.swift`; `Package.resolved` committed and checked by `Scripts/check-imports.swift`) |
-| Commit | `ba709ef3c4976c5bde0eea7e997d6a7e31ac1c8d` (tag `v7.12.1`) |
+| Version | 7.12.1 |
+| Commit | `ba709ef3c4976c5bde0eea7e997d6a7e31ac1c8d` (tag `v7.12.1`), pinned as below |
 | Released | November 30, 2026 (its changelog and the GitHub release) |
 | License | MIT, copyright Gwendal Roué; its notice is in `NOTICE` |
 | SQLite | The system's. GRDB's `GRDBSQLite` target is a system library (`link "sqlite3"`, `#include <sqlite3.h>`); the SQLite shipped with macOS 27.2 is 3.54.0, and with macOS 26.6.2 it is 3.51.0 |
 | Its dependencies | None. Its manifest adds `swift-docc-plugin` only when the environment sets `SPI_BUILDER=1`, for the Swift Package Index's documentation builds; our builds never set it, and `Package.resolved` pins GRDB alone |
 
 GRDB is used only for connections, the WAL pool, transactions, prepared statements and the migrator. No query builder, no records, no SQL interpolation (§12).
+
+**The pin is the commit, not the version.** A version is a tag, and a tag can be moved. SwiftPM, building a package by itself, holds a tag to the commit recorded in that package's `Package.resolved`. Xcode, building the app, does not: with `exact: "7.12.1"` in the manifest and another commit in the committed record, it checked out what the tag pointed at and wrote that over the record (tried on December 24, 2026, with Xcode 27.3). So `Packages/SightStore/Package.swift` names the commit (`revision:`), which holds for both, and both then write the same record. XcodeGen can also pin the commit in `project.yml`, but then Xcode rewrites `Package.resolved` on every build of the app.
+
+Two checks hold it, both run by `Scripts/check`:
+
+- `Scripts/check-imports.swift` refuses a manifest or a committed `Package.resolved` that names anything but the commit above.
+- `Scripts/check-app-packages` looks at what the app was built from: the packages Xcode resolved are the ones the committed records pin, all of them and no other, and the sources it compiled are at those commits, unchanged.
+
+To move to another release: read what changed since, put the new commit in `Packages/SightStore/Package.swift` and in `Scripts/check-imports.swift`, run `swift package --package-path Packages/SightStore resolve`, and commit the new `Package.resolved` with this table and the version in `NOTICE`.
 
 ## 14. Limits and assumptions
 
