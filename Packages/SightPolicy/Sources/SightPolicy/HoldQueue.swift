@@ -288,7 +288,7 @@ public extension HoldQueue {
     /// it goes through where only its address was kept stopped, since the grant may be for the host.
     func keptStop(letThrough flow: HeldFlow, by decision: Decision) -> KeptStop? {
         guard !keptStops.isEmpty, !flow.isOtherAccount, !decision.outweighsKeepStopped,
-              let hold = keptStops.hold(for: flow, at: flow.paused.steady, isGranted: decision.reason == .grant)
+              let hold = keptStops.hold(for: flow, at: flow.paused.steady, isGranted: decision.isByGrant)
         else { return nil }
         return KeptStop(hold: hold, flow: flow.flow, stopped: flow.paused)
     }

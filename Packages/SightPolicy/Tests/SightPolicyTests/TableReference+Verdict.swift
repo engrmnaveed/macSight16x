@@ -96,7 +96,7 @@ extension TableReference {
         let isCommand = own.finding.verdict == .stop && commands.contains(own.finding.reason)
         guard let outer, outer.verdict.rank >= own.finding.verdict.rank, outer.verdict != .pass,
               outer.verdict != own.finding.verdict || !isCommand
-        else { return Decision(own.finding, isPersonsWord: isPersonsWord(members, given: own, asked)) }
+        else { return decision(members, given: own, asked) }
         return outer
     }
 
@@ -230,7 +230,7 @@ extension TableReference {
         return turns + (grant.map { [$0] } ?? [])
     }
 
-    private func turn(_ index: Int, _ rule: TableRule, _ member: Member, _ destination: FlowDestination) -> Turn? {
+    func turn(_ index: Int, _ rule: TableRule, _ member: Member, _ destination: FlowDestination) -> Turn? {
         var isCertain = true
         var isSessionsOwn = false
         switch rule.subject {
@@ -277,7 +277,7 @@ extension TableReference {
 
     // MARK: Grants
 
-    private func grantTurn(_ member: Member, _ asked: Asked) -> Turn? {
+    func grantTurn(_ member: Member, _ asked: Asked) -> Turn? {
         guard !member.isDoubtful else { return nil }
         let held = table.grants.map { grant in
             let subject: Grant.Subject = switch grant.subject {
