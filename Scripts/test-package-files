@@ -13,7 +13,8 @@ Three parts, all in made-up repositories in a temporary folder:
   3. what a test can still reach: FORMS are 17 ways to read a file of the repository that no list can foresee, most of
      them found in reviews of an earlier script that looked for such reads in the text. They run as one small package
      through the real Scripts/check-packages with the real swift. Each must fail while the file is not declared, and
-     must pass once it is, but for the one that asks git.
+     must pass once it is, but for the one that asks git. A second package takes its tests' cases from the file. Swift
+     passes it when there are none, and Scripts/check-packages must not.
 
 What it cannot tell: that nobody finds an eighteenth way, such as a full path to the checkout written into a test, and
 that an edit to this test itself is right. Those rest on review.
@@ -472,7 +473,34 @@ public func textOfLibrary() -> String { text(from: #filePath, ["do" + "cs", "sec
                  'dependencies: [.product(name: "Kit", package: "Kit")])]'),
     "Packages/Under/Tests/UnderTests/UnderTests.swift":
         "import Kit\nimport Testing\n\n@Test func usesIt() { #expect(kit == 1) }\n",
+    # Tests that take their cases from a file, through a helper that records an issue when it is not there. Swift
+    # Testing asks for the cases before the test starts, where an issue is lost, and passes a test that has none.
+    "Packages/Cases/Package.swift": SWIFT.format("Cases", 'targets: [.testTarget(name: "CasesTests")]'),
 }
+CASES_TEST = "Packages/Cases/Tests/CasesTests/CasesTests.swift"
+CASES = """import Foundation
+import Testing
+
+func lines() -> [String] {
+    var url = URL(filePath: #filePath)
+    for _ in 1...5 { url.deleteLastPathComponent() }
+    do {
+        return try String(contentsOf: url.appending(components: "do" + "cs", "secret.txt"), encoding: .utf8)
+            .split(separator: "\\n").map(String.init)
+    } catch {
+        Issue.record(error, "the file could not be read")
+        return []
+    }
+}
+
+enum Kept { static let lines = CasesTests.lines() }
+
+@Test(arguments: lines()) func asked(line: String) { #expect(line == "secret") }
+@Test("a name of its own", arguments: Kept.lines, [1, 2]) func kept(line: String, number: Int) {
+    #expect(line == "secret")
+}
+@Test func another() {}
+"""
 FORMS_START = """import Foundation
 import Lib
 import Testing
@@ -556,6 +584,7 @@ def form_cases(folder):
     forms = FORMS_START + "\n".join('@Test func {}() {{ #expect({} == "secret\\n") }}'.format(name, value)
                                     for name, value in FORMS.items()) + "\n"
     write(repository, FORM_TEST, forms)
+    write(repository, CASES_TEST, CASES)
     copy_scripts(repository, "package-files", "spikes-unchanged", "check-packages")
     settings = ("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false")
     # Git's variables could name another repository, and on GitHub check-packages refuses a folder below the checkout.
@@ -580,7 +609,10 @@ def form_cases(folder):
                 {name for name, ended in results.items() if ended == "passed"}), output
 
     outside, below = os.path.join(folder, "lanes"), os.path.join(repository, ".build", "check-packages")
-    passed, output = run(outside, "Packages/Reads", "Packages/Under")
+    passed, output = run(outside, "Packages/Reads", "Packages/Under", "Packages/Cases")
+    expect("tests that find no case, since their file is not declared, fail their package though the run passes",
+           "Cases: ✔ Test run with 3 tests" in output and "Cases: FAILED: a test ran with no case" in output and
+           output.count("\nCases | ➜ Test ") == 2, output)
     for name in FORMS:
         expect("a file that is not declared is not found: " + name, passed is not None and name not in passed,
                output if passed is None else "it passed")
@@ -590,7 +622,10 @@ def form_cases(folder):
     expect("below the checkout no more than {} are found".format(" and ".join(sorted(BELOW))),
            passed is not None and passed <= BELOW, "{}: {}".format(passed, output))
     write(repository, FORM_TEST, "// Reads: docs/secret.txt\n" + forms)
-    passed, output = run(outside, "Packages/Reads")
+    write(repository, CASES_TEST, "// Reads: docs/secret.txt\n" + CASES)
+    passed, output = run(outside, "Packages/Reads", "Packages/Cases")
+    expect("and pass once it is declared", "Cases: ✔ Test run with 3 tests" in output and "Cases: FAILED" not in output,
+           output)
     for name in FORMS:
         expect("a file that is declared is {}found: {}".format("not " if name in NEVER else "", name),
                passed is not None and (name in passed) is (name not in NEVER), output if passed is None else

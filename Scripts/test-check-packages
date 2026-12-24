@@ -7,17 +7,17 @@ Usage:
 
 Each case lays out made-up package folders in a temporary folder and runs Scripts/check-packages there, with a stand-in
 swift in front of the real one on the path. The stand-in builds and tests nothing: it does what each package's
-`behaviour` file tells it (pass, fail, be killed by a signal, print a warning, print noise, take a while, never end) and
-records when it started and ended, in which build folder, and how many stand-ins were running then. Its tests run in a
-process of their own that leads a process group of its own, as those of the real one do. So this covers what the
-script itself does: the order of what it prints, that a package's lines are printed whole and marked with its name, the
-exit status (of a swift killed by a signal too) and the list of failures, how many packages are under way at once, that
-no two share a build folder, the order they start in, whose list of the longest packages must name packages of this
-repository, that a package that is over its limit is given up on and the others go on, that a run that is stopped or
-given up on leaves none of a stand-in's processes behind, that swift is given no variable that holds the repository's
-path, and that the script asks about no process but its own and starts nothing but swift and sysctl. One case uses the
-real swift, on a package of one test that never ends; otherwise building and testing for real are covered by
-Scripts/check, which runs the script on every package.
+`behaviour` file tells it (pass, fail, be killed by a signal, print a warning, say that a test had no case, print noise,
+take a while, never end) and records when it started and ended, in which build folder, and how many stand-ins were
+running then. Its tests run in a process of their own that leads a process group of its own, as those of the real one
+do. So this covers what the script itself does: the order of what it prints, that a package's lines are printed whole
+and marked with its name, the exit status (of a swift killed by a signal too) and the list of failures, how many
+packages are under way at once, that no two share a build folder, the order they start in, whose list of the longest
+packages must name packages of this repository, that a package that is over its limit is given up on and the others go
+on, that a run that is stopped or given up on leaves none of a stand-in's processes behind, that swift is given no
+variable that holds the repository's path, and that the script asks about no process but its own and starts nothing but
+swift and sysctl. One case uses the real swift, on a package of one test that never ends; otherwise building and testing
+for real are covered by Scripts/check, which runs the script on every package.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
@@ -107,6 +107,17 @@ case "$test" in
     pass) echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."; exit 0 ;;
     skip) echo "➜ Test \"a check\" skipped: \"not on this Mac\""
           echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."; exit 0 ;;
+    # As Swift Testing says it of a test whose arguments are empty: it is left out, and the run passes.
+    empty) echo "➜ Test line(of:) skipped: \"No test cases found.\""
+           echo "✔ Test run with 2 tests in 1 suite passed after 0.001 seconds."; exit 0 ;;
+    empty-warn) echo "$folder/Sources/File.swift:1:1: warning: a made-up warning"
+           echo "➜ Test \"a name of its own\" skipped: \"No test cases found.\""
+           echo "✔ Test run with 2 tests in 1 suite passed after 0.001 seconds."; exit 0 ;;
+    # Tests that say those words, and ran.
+    words) echo "◇ Test \"skipped: \"No test cases found.\"\" started."
+           echo "✔ Test \"skipped: \"No test cases found.\"\" passed after 0.001 seconds."
+           echo "➜ Test \"a check\" skipped: \"No test cases found. on this Mac\""
+           echo "✔ Test run with 2 tests in 1 suite passed after 0.001 seconds."; exit 0 ;;
     # Reads a file by its path in the folder it runs in. The first tells of one that is not there as Foundation does.
     read) if [ -f "$file" ]; then echo "✔ Test run with 1 test in 1 suite passed after 0.001 seconds."; exit 0; fi
           echo "✘ Test \"a check\" recorded an issue at File.swift:1:1: Caught error: UserInfo={NSFilePath=$PWD/$file}"
@@ -361,6 +372,28 @@ def case_warnings():
                "A | Packages/A/Sources/File.swift:1:1: warning: a made-up warning" in out.splitlines(), out)
         expect("the list of failures says it has warnings",
                box.failure_lines() == ["tests: A has warnings (full log: logs/test-A.log)"], str(box.failure_lines()))
+
+
+def case_no_cases():
+    with tempfile.TemporaryDirectory() as folder:
+        box = Sandbox(folder)
+        folders = [box.package("A", test="empty"), box.package("B", test="skip"), box.package("C", test="empty-warn"),
+                   box.package("D", test="words")]
+        code, out, err = box.run(folders, ["--jobs", "1"])
+        lines = out.splitlines()
+        said = "A: FAILED: a test ran with no case, so it tested nothing (full log: logs/test-A.log):"
+        expect("a test that ran with no case fails a package that passed", code == 1 and said in lines,
+               "exit {}: {}".format(code, out))
+        expect("the test is printed, marked with the package's name",
+               'A | ➜ Test line(of:) skipped: "No test cases found."' in lines, out)
+        expect("it says where the package ran, and what to do", any(
+            line.startswith("A: it ran in ") for line in lines) and any(
+            line.startswith("A: ") and "// Reads: PATH" in line for line in lines), out)
+        expect("a test skipped for a reason, and tests that only say those words, fail nothing", not any(
+            line.startswith(("B: FAILED", "D: FAILED")) for line in lines), out)
+        expect("the list of failures says it, beside the warnings of one that has both", box.failure_lines() == [
+            "tests: A has a test with no case (full log: logs/test-A.log)",
+            "tests: C has warnings and a test with no case (full log: logs/test-C.log)"], str(box.failure_lines()))
 
 
 def lanes_problems(events):
@@ -1412,6 +1445,7 @@ def main():
     case_failing_build()
     case_killed_by_signal()
     case_warnings()
+    case_no_cases()
     case_jobs_and_lanes()
     case_jobs_variable()
     case_start_order()
