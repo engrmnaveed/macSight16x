@@ -29,27 +29,32 @@ struct UpdateTellingSourceTests {
     ]
 
     /// The names by which the updates can be told something, from their own sources, so that a new one counts at once:
-    /// every event of the model, and what `AppUpdates` takes. `handle` is not among them: Glance has a function of that
-    /// name too, and no event gets there without its own.
+    /// every event of the model, and what `AppUpdates` takes, in whichever file of its package that is written.
+    /// `handle` is not among them: Glance has a function of that name too, and no event gets there without its own.
     private static func names() throws -> Set<String> {
-        let folder = "Packages/SightPresentation/Sources/SightPresentation/Updates/"
-        let events = try code(folder + "UpdateModel+Events.swift")
+        let sources = "Packages/SightPresentation/Sources"
+        let events = try code(ProductSources.file(sources + "/SightPresentation/Updates/UpdateModel+Events.swift"))
             .drop { !$0.hasPrefix("enum Event") }.prefix { !$0.hasPrefix("enum Report") }
             .compactMap { $0.firstMatch(of: /^case (\w+)/)?.output.1 }
-        let ways = try code(folder + "AppUpdates.swift")
-            .compactMap { $0.firstMatch(of: /^public func (\w+)/)?.output.1 }
+        let ways = try ProductSources.files(in: sources)
+            .filter { $0.text.contains(/\b(?:class|extension) (?:\w+\.)?AppUpdates\b/) }
+            .flatMap(code)
+            .filter { !$0.hasPrefix("//") && !$0.contains("private ") }
+            .compactMap { $0.firstMatch(of: /\bfunc (\w+)/)?.output.1 }
         try #require(events.contains("told") && ways.contains("press"))
         return Set((events + ways).map(String.init)).subtracting(["handle"])
     }
 
-    private static func code(_ path: String) throws -> [String] {
-        try ProductSources.file(path).text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+    private static func code(_ file: ProductSources.File) -> [String] {
+        file.text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
     @Test func `the app tells the updates this, and nothing else`() throws {
         let names = try Self.names()
         let found = try App.lines { line in
-            line.matches(of: /\.(\w+)/).contains { names.contains(String($0.output.1)) }
+            // The menu bar item has a `press` of its own, which reads what pressed it and tells the updates nothing.
+            line.replacing("Self.press(of:", with: "").matches(of: /\.(\w+)/)
+                .contains { names.contains(String($0.output.1)) }
         }
         #expect(found == Self.telling)
     }

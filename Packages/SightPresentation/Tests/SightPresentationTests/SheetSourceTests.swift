@@ -12,7 +12,7 @@ struct SheetSourceTests {
     private static let ways = [
         ".sheet(", ".alert(", ".confirmationDialog(", ".fileExporter(", ".fileImporter(", ".fileMover(",
         "NSAlert", "NSOpenPanel", "NSSavePanel", "beginSheet(", "beginCriticalSheet(", "runModal", "presentAsSheet(",
-        "presentAsModalWindow(",
+        "presentAsModalWindow(", "presentError(", "beginModalSession(",
     ]
 
     /// The notices, and the place where `SightWindow` lets a quit through. `UpdatePreviewContent.sheet` is a picture's.

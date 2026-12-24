@@ -76,9 +76,7 @@ extension LoopbackTests {
             let recent = ["SULastCheckTime": Date.now.addingTimeInterval(-3600)]
             try await withMadeUpApp(.same, isAutomatic: true, preferences: recent) { app, server in
                 app.updater.start()
-                while !app.updater.isBusy {
-                    await Task.yield()
-                }
+                try await app.getsBusy()
                 #expect(server.requests.isEmpty)
                 let said = try await app.check()
                 #expect(!said.contains(.began))
@@ -109,9 +107,7 @@ extension LoopbackTests {
         @Test func `a held question goes with the check that the library makes itself`() async throws {
             try await withMadeUpApp(.same, isAutomatic: true) { app, server in
                 app.updater.start()
-                while !app.updater.isBusy {
-                    await Task.yield()
-                }
+                try await app.getsBusy()
                 let said = try await app.check()
                 #expect(said.filter { $0 == .ended }.count == 1)
                 try await Task.sleep(for: LoopbackTests.quiet)
@@ -206,8 +202,8 @@ extension LoopbackTests {
         func `an updater that is stopped before it asked never asks`(isAtOnce: Bool) async throws {
             try await withMadeUpApp(.same, isAutomatic: true) { app, server in
                 app.updater.start()
-                while !isAtOnce, !app.updater.isBusy {
-                    await Task.yield()
+                if !isAtOnce {
+                    try await app.getsBusy()
                 }
                 app.updater.stop()
                 try await Task.sleep(for: LoopbackTests.quiet)
