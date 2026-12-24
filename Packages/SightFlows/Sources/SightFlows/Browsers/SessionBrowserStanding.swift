@@ -32,6 +32,12 @@ public enum SessionBrowserStanding: Sendable, Hashable, CaseIterable {
     public var keepsFarEnds: Bool {
         self == .notABrowser
     }
+
+    /// Whether what is stored of where the session connected is to be cleared: wherever it may not be kept, but where
+    /// the store itself let go of what would have said so. An honest agent's sessions all come to that with time.
+    public var clearsFarEnds: Bool {
+        !keepsFarEnds && self != .pathGoneByAge
+    }
 }
 
 public extension BrowserList {
