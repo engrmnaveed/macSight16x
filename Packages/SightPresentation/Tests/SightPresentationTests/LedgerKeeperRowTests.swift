@@ -99,11 +99,7 @@ struct LedgerKeeperRowTests {
     @Test func `a place that left the list is forgotten`() async throws {
         let (gitHub, npm) = try (NetworkDay.connection(after: 60), NetworkDay.connection(after: 90, to: .npm))
         let source = ScriptedLedger([[gitHub, npm], [gitHub], [gitHub, npm]].enumerated().map { edition, inputs in
-            { _ in
-                LedgerInputs(
-                    book: NetworkDay.book(edition: UInt64(edition)), mark: 1, inputs: inputs, coverage: .exact
-                )
-            }
+            { _ in .onward(nil, in: NetworkDay.book(edition: UInt64(edition)), mark: 1, inputs) }
         })
         let keeper = NetworkDay.keeper(source.inputs)
         var ids: [[String: NetworkRow.Identity]] = []

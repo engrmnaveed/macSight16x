@@ -23,7 +23,7 @@ struct NetworkDayPageTests {
         isOpen: Bool = false,
         isOffline: Bool = false
     ) async throws -> NetworkPage {
-        let given = LedgerInputs(book: book, mark: 1, inputs: inputs, coverage: coverage)
+        let given = LedgerInputs.onward(nil, in: book, mark: 1, inputs, coverage: coverage)
         let keeper = NetworkDay.keeper { given.read(through: $1) }
         return try #require(await keeper.read(at: NetworkDay.now, isOpen: isOpen, isOffline: isOffline)).page
     }

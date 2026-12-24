@@ -139,7 +139,7 @@ struct LedgerKeeperTests {
         let after = try NetworkDay.connection(after: since + 60)
         let source = ScriptedLedger([
             { .onward($0, mark: 2, before) },
-            { _ in LedgerInputs(book: book, mark: 1, inputs: [after], coverage: .exact) },
+            { _ in .onward(nil, in: book, mark: 1, [after]) },
             { .onward($0, mark: 1, []) },
         ])
         let keeper = NetworkDay.keeper(source.inputs)
@@ -158,10 +158,10 @@ struct LedgerKeeperTests {
 
     @Test func `inputs that go on from elsewhere are never applied, and the day is asked for once more`() async throws {
         let (first, other) = try (NetworkDay.connection(after: 60), NetworkDay.connection(after: 120, to: .npm))
-        let elsewhere = LedgerInputs(book: NetworkDay.book(edition: 9), mark: 7, inputs: [], coverage: nil).position
+        let elsewhere = LedgerInputs.onward(nil, in: NetworkDay.book(edition: 9), mark: 7, []).position
         let source = ScriptedLedger([
             { .onward($0, mark: 1, [first]) },
-            { _ in LedgerInputs(after: elsewhere, mark: 8, inputs: [other], coverage: .exact) },
+            { _ in .onward(elsewhere, mark: 8, [other]) },
             { .onward($0, mark: 1, [first]) },
         ])
         let keeper = NetworkDay.keeper(source.inputs)
@@ -172,10 +172,8 @@ struct LedgerKeeperTests {
     }
 
     @Test func `a source that never begins a book is given up at once`() async {
-        let elsewhere = LedgerInputs(book: NetworkDay.book(), mark: 7, inputs: [], coverage: nil).position
-        let source = ScriptedLedger([{ _ in
-            LedgerInputs(after: elsewhere, mark: 8, inputs: [], coverage: .exact)
-        }])
+        let elsewhere = LedgerInputs.onward(nil, mark: 7, []).position
+        let source = ScriptedLedger([{ _ in .onward(elsewhere, mark: 8, []) }])
         #expect(await NetworkDay.keeper(source.inputs).read(at: NetworkDay.now) == nil)
         #expect(source.marks == [nil])
     }

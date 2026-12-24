@@ -15,7 +15,7 @@ import Testing
 struct NetworkLoadingTests {
     /// The feed of a source that covers this much of the names, over a day of these connections.
     static func feed(names: Coverage?, _ inputs: [BurstGrouper.Input] = []) -> NetworkFeed {
-        let given = LedgerInputs(book: NetworkDay.book(), mark: 1, inputs: inputs, coverage: .sampled)
+        let given = LedgerInputs.onward(nil, mark: 1, inputs, coverage: .sampled)
         return NetworkDay.feed(names: names) { given.read(through: $1) }
     }
 

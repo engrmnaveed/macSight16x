@@ -83,9 +83,7 @@ struct NetworkSamplesTests {
 
     /// The samples of the rows the sample day has none of are the card of a made-up day that has them.
     @Test func `the samples of every kind of row are the card the app makes of a day that has them`() async throws {
-        let given = try LedgerInputs(
-            book: NetworkDay.book(), mark: 1, inputs: NetworkCrowdedDay.inputs(), coverage: .sampled
-        )
+        let given = try LedgerInputs.onward(nil, mark: 1, NetworkCrowdedDay.inputs(), coverage: .sampled)
         let made = try await NetworkDay.list(Self.page { given.read(through: $1) })
         #expect(made.fold == NetworkSamples.crowdedFold && made.notListed == NetworkSamples.crowdedNotListed)
         let programs = try NetworkDay.programs(.list(made))

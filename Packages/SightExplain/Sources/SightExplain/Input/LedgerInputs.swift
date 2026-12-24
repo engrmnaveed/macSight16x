@@ -50,7 +50,8 @@ public struct LedgerInputs: Sendable {
     public let hasMore: Bool
 
     /// Whether the source sees the connections of the person's own processes and of no others, which none of them can
-    /// say. The page that lists them says so.
+    /// say. The page that lists them says so. It has no default: a source that left it out would have the page say
+    /// nothing of whose connections are missing.
     public let isOwnProcessesOnly: Bool
 
     /// A book from its start, told up to `mark`.
@@ -60,7 +61,7 @@ public struct LedgerInputs: Sendable {
         inputs: [BurstGrouper.Input],
         coverage: Coverage?,
         hasMore: Bool = false,
-        isOwnProcessesOnly: Bool = false
+        isOwnProcessesOnly: Bool
     ) {
         follows = nil
         position = LedgerPosition(book: book, mark: mark)
@@ -77,7 +78,7 @@ public struct LedgerInputs: Sendable {
         inputs: [BurstGrouper.Input],
         coverage: Coverage?,
         hasMore: Bool = false,
-        isOwnProcessesOnly: Bool = false
+        isOwnProcessesOnly: Bool
     ) {
         follows = position
         self.position = LedgerPosition(book: position.book, mark: mark)

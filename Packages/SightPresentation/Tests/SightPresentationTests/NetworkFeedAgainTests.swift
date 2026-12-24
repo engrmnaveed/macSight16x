@@ -27,7 +27,7 @@ struct NetworkFeedAgainTests {
         )
         return ScriptedLedger(holding: held, [
             { .onward($0, mark: 1, before) },
-            { _ in LedgerInputs(book: book, mark: 1, inputs: [after], coverage: .exact) },
+            { _ in .onward(nil, in: book, mark: 1, [after]) },
         ])
     }
 
