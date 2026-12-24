@@ -45,7 +45,7 @@ jobs:
     name: The app of a tag or a commit, unsigned
     # The image and the Xcode of ci.yml. The script refuses any other Xcode.
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     defaults:
@@ -58,8 +58,10 @@ jobs:
           persist-credentials: false
 
       # What is checked out only starts the script. The script clones the public repository anew, and refuses to go on
-      # when it is not that commit's own copy, or when the tag is not at the commit it is given here.
+      # when it is not that commit's own copy, or when the tag is not at the commit it is given here. The limit is below
+      # the job's, so that a build that takes too long is a step that failed, and time is left to put its log aside.
       - name: Build the app as a release is built
+        timeout-minutes: 75
         run: |
           commit=$(git rev-parse --verify 'HEAD^{commit}')
           if [ "$GITHUB_REF_TYPE" = tag ]; then
