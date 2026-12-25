@@ -8,6 +8,9 @@ import SightFlows
 
 /// The sessions of agents and bots that go on now: as the session engine has them, under the identifiers that the
 /// store gave them, which are those of their connections.
+///
+/// It is as new as the older of the two it is made of. So each time a page has read its day it takes the engine's
+/// snapshot, after that and not before (`DayTelling.sessionsGoingOn(in:personUserID:)`).
 public struct SessionsGoingOn: Sendable {
     /// The sessions, or why they are not known. Neither reason says that there is none:
     ///
@@ -57,6 +60,9 @@ extension SessionsGoingOn: PlaceholderPrinting {
 
 public extension DayTelling {
     /// The sessions going on by the session engine's latest snapshot, or by none where the app has no session service.
+    ///
+    /// Take the snapshot after this telling came, anew for each one. An older one can lack a session that began since,
+    /// and `isNone` would then be `true` while this day has a session that started in it.
     ///
     /// Who a session is, when it was first seen and what it is told by come from the store, as its connections do. That
     /// it goes on, where it works and what was noted of it come from the engine. All times are the Mac's clock's, as
