@@ -27,7 +27,7 @@ struct LiveWiringStartTests {
         let parts = ScriptedParts()
         let wiring = LiveWiring(parts: parts)
         await wiring.start()
-        #expect(parts.asked == Self.order)
+        #expect(parts.askedBeforeMinutes == Self.order)
         #expect(parts.madeFrom == [.readLists, .openStore, .startFlowTime, .startSampler, .startSessions])
         #expect(await wiring.standing == .recording)
     }
@@ -48,7 +48,7 @@ struct LiveWiringStartTests {
         #expect(await wiring.standing == (step == .waitUntilOpen ? .opening : .starting))
         parts.letGo(step)
         await start.value
-        #expect(parts.asked == Self.order)
+        #expect(parts.askedBeforeMinutes == Self.order)
         #expect(await wiring.standing == .recording)
     }
 
@@ -63,14 +63,14 @@ struct LiveWiringStartTests {
         parts.letGo(.openStore)
         await start.value
         await wiring.start()
-        #expect(parts.asked == Self.order)
+        #expect(parts.askedBeforeMinutes == Self.order)
     }
 
     /// The minutes in which the database opens are minutes in which Sight ran and did not look. The store can say so
     /// only if it is told the moment before them.
     @Test func `the app's start is the moment before the first step, however long the database takes`() async {
         let parts = ScriptedParts()
-        parts.pass(.seconds(3))
+        parts.clock.pass(.seconds(3))
         for step in [ScriptedParts.Step.takePlace, .openStore] {
             parts.hold(step)
         }
@@ -78,7 +78,7 @@ struct LiveWiringStartTests {
         let start = Task { await wiring.start() }
         for step in [ScriptedParts.Step.takePlace, .openStore] {
             await parts.reached(step)
-            parts.pass(.seconds(240))
+            parts.clock.pass(.seconds(240))
             parts.letGo(step)
         }
         await start.value
@@ -102,11 +102,11 @@ struct LiveWiringStartTests {
         let wiring = LiveWiring(parts: parts)
         await wiring.start()
         let index = try #require(Self.order.firstIndex(of: step))
-        #expect(parts.asked == Array(Self.order[...index]))
+        #expect(parts.askedBeforeMinutes == Array(Self.order[...index]))
         #expect(await wiring.standing == ends)
         // It is not tried again by itself, nor when it is asked for again.
         await wiring.start()
-        #expect(parts.asked == Array(Self.order[...index]))
+        #expect(parts.askedBeforeMinutes == Array(Self.order[...index]))
     }
 
     /// Nobody could tell a browser then, and where one connects is never stored. The vitals need no list.
@@ -115,7 +115,7 @@ struct LiveWiringStartTests {
         parts.refuse(.readLists, with: .none)
         let wiring = LiveWiring(parts: parts)
         await wiring.start()
-        #expect(parts.asked == [.takePlace, .readLists, .openStore])
+        #expect(parts.askedBeforeMinutes == [.takePlace, .readLists, .openStore])
         #expect(await wiring.standing == .noLists)
         #expect(await wiring.started.store?.step == .openStore)
     }
@@ -126,7 +126,7 @@ struct LiveWiringStartTests {
         parts.refuse(.waitUntilOpen, with: .none)
         let wiring = LiveWiring(parts: parts)
         await wiring.start()
-        #expect(parts.asked == Self.order)
+        #expect(parts.askedBeforeMinutes == Self.order)
         #expect(parts.openingLimit == .seconds(600))
         #expect(await wiring.standing == .pipelineNotOpen)
         #expect(await wiring.started.pipeline != nil)

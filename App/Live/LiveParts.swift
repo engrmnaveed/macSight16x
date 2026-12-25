@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
+
 /// The parts of a live start, each behind one call (docs/engineering/architecture.md §17).
 ///
 /// `LiveWiring` asks for them in its order and decides everything else. What a step gives is what the steps after it
@@ -60,6 +62,26 @@ protocol LiveParts: Sendable {
     /// pipeline is stopped.
     func waitUntilOpen(_ pipeline: Pipeline, atMost limit: Duration) async -> Bool
 
+    // MARK: The minute
+
+    /// Takes the vitals' closed minutes from their sampler and stores them, once a minute until the task is cancelled.
+    ///
+    /// `work` is called when each pull is over, also one that failed, and the next pull waits for it for some seconds
+    /// and no longer. So `work` begins beside no pull, and can be called again while an earlier call goes on. Once the
+    /// task is cancelled it is not called any more; a call that is under way is cancelled with it, and waited for.
+    func pullEachMinute(into store: Store, then work: @escaping @Sendable () async -> Void) async
+
+    /// Has the pipeline write what waits, and says whether the store was done with it within the limit. While the
+    /// store clears what a browser left, this waits for that.
+    func writeWhatWaits(_ pipeline: Pipeline, atMost limit: Duration) async -> Bool
+
+    /// The time everything in the store is dated by, or `nil` while it is not known: before the first pull, and in the
+    /// minutes after it in which a correction of the clock can still move it.
+    func storeTime(of store: Store) -> Date?
+
+    /// Does the work on the stored connections that is due: what is too old goes, and days are added up.
+    func runJobs(in store: Store, at time: Date) async
+
     // MARK: The steps of a stop, in their order
 
     /// Ends the pipeline: it hands over what it holds, and the store takes what waits. With `rebuilding` it then tries
@@ -83,6 +105,13 @@ struct PipelineParts<Parts: LiveParts>: Sendable {
     let time: Parts.FlowTime
     let sampler: Parts.Sampler
     let sessions: Parts.Sessions
+}
+
+/// What the pages are told of what is stored, on the main actor. They read by themselves, and only what can be seen.
+struct LivePages: Sendable {
+    /// The day may have new data. It is said whether or not there is any, so a page that reads for it is never older
+    /// than its last minute.
+    let dayHasNewData: @MainActor @Sendable () -> Void
 }
 
 /// How a live start stands. Each that ends a start early has something of its own to say to the person.

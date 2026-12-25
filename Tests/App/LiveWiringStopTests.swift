@@ -78,7 +78,7 @@ struct LiveWiringStopTests {
         let stop = Task { await wiring.stop(.quit) }
         // The stop itself ends the wait for the opening, and can be over by now. Every other step holds it.
         if step != .waitUntilOpen {
-            await parts.somethingSleeps()
+            await parts.clock.somethingSleeps()
             await letOthersRun()
             #expect(parts.asked == before, "the step under way is waited for: what it gives has to be ended too")
             parts.letGo(step)
@@ -132,8 +132,8 @@ struct LiveWiringStopTests {
             parts.hold(step)
             let stop = Task { await wiring.stop(why) }
             await parts.reached(step)
-            await parts.somethingSleeps()
-            parts.pass(limit)
+            await parts.clock.somethingSleeps()
+            parts.clock.pass(limit)
             #expect(await stop.value == LiveStopped(isInTime: false, isRebuildOwed: nil), "\(step)")
             // It goes on for as long as the process does, and is not begun again.
             parts.letGo(step)
@@ -150,8 +150,8 @@ struct LiveWiringStopTests {
         parts.hold(.closeStore)
         let stop = Task { await wiring.stop(why) }
         await parts.reached(.closeStore)
-        await parts.somethingSleeps()
-        parts.pass(limit - .milliseconds(1))
+        await parts.clock.somethingSleeps()
+        parts.clock.pass(limit - .milliseconds(1))
         // Whoever gave up too early would have said so by now.
         await letOthersRun()
         parts.letGo(.closeStore)
@@ -166,8 +166,8 @@ struct LiveWiringStopTests {
         let start = Task { await wiring.start() }
         await parts.reached(.openStore)
         let stop = Task { await wiring.stop(.quit) }
-        await parts.somethingSleeps()
-        parts.pass(.seconds(2))
+        await parts.clock.somethingSleeps()
+        parts.clock.pass(.seconds(2))
         #expect(await stop.value.isInTime == false)
         parts.letGo(.openStore)
         await start.value
@@ -181,13 +181,13 @@ struct LiveWiringStopTests {
         parts.hold(.stopPipeline)
         let removal = Task { await wiring.stop(.uninstallKeepingRecord) }
         await parts.reached(.stopPipeline)
-        await parts.somethingSleeps()
-        parts.pass(.seconds(1))
+        await parts.clock.somethingSleeps()
+        parts.clock.pass(.seconds(1))
         let quit = Task { await wiring.stop(.quit) }
-        while parts.sleeping < 2 {
+        while parts.clock.sleeping < 2 {
             await Task.yield()
         }
-        parts.pass(.seconds(2))
+        parts.clock.pass(.seconds(2))
         #expect(await quit.value.isInTime == false)
         parts.letGo(.stopPipeline)
         #expect(await removal.value == LiveStopped(isInTime: true, isRebuildOwed: false))

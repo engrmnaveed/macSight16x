@@ -12,7 +12,14 @@ actor LiveWiring<Parts: LiveParts> {
         .seconds(600)
     }
 
+    /// How long the pages wait each minute for what the pipeline still has to write. The store can be busy for minutes,
+    /// and they are told all the same.
+    static var writingLimit: Duration {
+        .seconds(5)
+    }
+
     private let parts: Parts
+    private let pages: LivePages
 
     /// How the start stands.
     private(set) var standing = LiveStanding.notStarted
@@ -23,6 +30,13 @@ actor LiveWiring<Parts: LiveParts> {
 
     /// The steps of the start, while they are taken.
     private var steps: Task<LiveStanding, Never>?
+
+    /// The loop of the minutes, once it was begun.
+    private var minutes: Task<Void, Never>?
+    /// Whether the pipeline is being asked to write what waits, and whether the jobs are under way: neither is begun a
+    /// second time meanwhile, or calls that do not come back would add up, one more each minute.
+    private var isWriting = false
+    private var isAtJobs = false
 
     /// The one taking down, which says whether a rebuild is owed still, if there is somebody to ask.
     private var ending: Task<Bool?, Never>?
@@ -36,9 +50,10 @@ actor LiveWiring<Parts: LiveParts> {
         var pipeline: Parts.Pipeline?
     }
 
-    /// Makes the wiring. It asks the parts for nothing until `start()`.
-    init(parts: Parts) {
+    /// Makes the wiring. It asks the parts for nothing until `start()`, and tells the pages nothing.
+    init(parts: Parts, pages: LivePages) {
         self.parts = parts
+        self.pages = pages
     }
 
     // MARK: - The start
@@ -54,9 +69,11 @@ actor LiveWiring<Parts: LiveParts> {
         let steps = Task { await takeSteps(appStarted: appStarted) }
         self.steps = steps
         await stand(steps.value)
-        guard standing == .opening, let pipeline = started.pipeline else { return }
-        let isOpen = await parts.waitUntilOpen(pipeline, atMost: Self.openingLimit)
-        stand(isOpen ? .recording : .pipelineNotOpen)
+        if standing == .opening, let pipeline = started.pipeline {
+            let isOpen = await parts.waitUntilOpen(pipeline, atMost: Self.openingLimit)
+            stand(isOpen ? .recording : .pipelineNotOpen)
+        }
+        beginMinutes()
     }
 
     /// Notes how the start stands, unless it was stopped meanwhile.
@@ -105,6 +122,57 @@ actor LiveWiring<Parts: LiveParts> {
         return .opening
     }
 
+    // MARK: - The minute
+
+    /// Begins the loop of the minutes, where there is a database to store the vitals in. Not before the pipeline has
+    /// opened its runs, or had its time for it: a pull can move the store's time by a correction of the clock, and an
+    /// earlier start's runs that are still open would then get too late an end.
+    private func beginMinutes() {
+        guard standing != .over, minutes == nil, let store = started.store else { return }
+        minutes = Task(priority: .utility) { [weak self, parts] in
+            await parts.pullEachMinute(into: store) { [weak self] in await self?.pullEnded() }
+        }
+    }
+
+    /// What is done each minute once the pull is over, whatever came of it: what waits is written, so that the pages
+    /// read it; they are told; and the jobs run, which nobody waits for.
+    private func pullEnded() async {
+        if !isWriting {
+            isWriting = true
+            await noticeLateOpening()
+            await writeWhatWaits(atMost: Self.writingLimit)
+            isWriting = false
+        }
+        guard standing != .over else { return }
+        await pages.dayHasNewData()
+        await doJobs()
+    }
+
+    /// A pipeline that was not open in time goes on trying, and may be by now.
+    private func noticeLateOpening() async {
+        guard standing == .pipelineNotOpen, let pipeline = started.pipeline else { return }
+        if await parts.waitUntilOpen(pipeline, atMost: Self.writingLimit) {
+            stand(.recording)
+        }
+    }
+
+    /// Has the pipeline write what waits, if there is one.
+    private func writeWhatWaits(atMost limit: Duration) async {
+        guard standing != .over, let pipeline = started.pipeline else { return }
+        _ = await parts.writeWhatWaits(pipeline, atMost: limit)
+    }
+
+    /// Does the jobs that are due, unless they are under way already. While the store's time is not known none is
+    /// begun: what is stored may still move, and must not have been deleted by its age before.
+    private func doJobs() async {
+        guard standing != .over, !isAtJobs,
+              let store = started.store, let time = parts.storeTime(of: store)
+        else { return }
+        isAtJobs = true
+        await parts.runJobs(in: store, at: time)
+        isAtJobs = false
+    }
+
     // MARK: - The stop
 
     /// Stops everything that was started, for good, and comes back when it has ended or when the limit of `why` is
@@ -135,6 +203,9 @@ actor LiveWiring<Parts: LiveParts> {
 
     /// Ends what was started, the last first, and says whether a rebuild of the store's files is owed still.
     private func takeDown(_ why: LiveStop) async -> Bool? {
+        // First of all: no pull and no job begins any more, and one that is under way gives up the step it is in, which
+        // the pipeline's last writes would wait for. It is waited for only before the database is closed under it.
+        minutes?.cancel()
         // What the step under way gives has to be taken down too.
         _ = await steps?.value
         var isRebuildOwed: Bool?
@@ -149,6 +220,7 @@ actor LiveWiring<Parts: LiveParts> {
         if let sampler = started.sampler {
             await parts.stopSampler(sampler)
         }
+        await minutes?.value
         if let store = started.store {
             await parts.closeStore(store)
         }
