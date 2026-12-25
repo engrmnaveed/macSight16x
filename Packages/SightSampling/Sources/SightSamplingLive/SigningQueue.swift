@@ -11,9 +11,11 @@ import Synchronization
 /// - A look hands it the processes it wants checked, with the look's budget (`plan(_:budget:)`). That replaces
 ///   whatever was planned before and not yet begun, so at most one look's plan waits, ordered by `SigningPriority` and
 ///   cut to the budget.
-/// - The pass never waits for it: each look takes the signatures read so far (`signatures()`), and one read between
+/// - The pass never waits for it: each look takes what was found so far (`results()`), and a signature read between
 ///   two looks is reported at the next. So a check that never returns stops later checks and costs one thread, and
 ///   nothing else waits behind it; that is why it needs no deadline of its own, as the vitals reader's does.
+/// - It does hold the first pass open for good (`FirstPass`), so it is noted in the log once `stuckAfter` looks have
+///   planned while it ran, with the program's path private.
 /// - Its owner forgets the processes the provider's table lets go of (`forget(_:)`).
 public final class SigningQueue: SigningPlanner {
     /// Counts since the queue was made, for the provider's own measurements.
@@ -28,18 +30,37 @@ public final class SigningQueue: SigningPlanner {
         public var unreadable = 0
         /// Wanted checks that a plan's budget left for a later look, summed over plans.
         public var deferred = 0
+        /// Checks that had not come back `stuckAfter` plans after they began, whether or not they did later.
+        public var stuck = 0
     }
+
+    /// How many plans may be made while one check is under way before it is noted as one that does not come back:
+    /// twelve, a minute at five seconds and twelve seconds at one, where a check takes about a millisecond.
+    public static let stuckAfter = 12
 
     private struct State {
         var book = SigningBook()
         var pending: [SigningRequest] = []
         var next = 0
         var running: SigningRequest?
+        /// How many plans were made while the check under way ran.
+        var plansWhileRunning = 0
         /// Whether the process of the check under way was forgotten while it ran: its result is then dropped.
         var runningForgotten = false
         var isDraining = false
         var counts = Counts()
+
+        /// Notes that a plan was made, and returns the check under way if it has not come back by now, once.
+        mutating func stuckNow() -> SigningRequest? {
+            guard let running else { return nil }
+            plansWhileRunning += 1
+            guard plansWhileRunning == SigningQueue.stuckAfter else { return nil }
+            counts.stuck += 1
+            return running
+        }
     }
+
+    private static let log = SightLog(.sampling)
 
     private let reader: any SigningReader
     private let queue: DispatchQueue
@@ -55,6 +76,7 @@ public final class SigningQueue: SigningPlanner {
     /// `budget` checks, and returns the plan. A check already under way is not planned again.
     @discardableResult
     public func plan(_ requests: [SigningRequest], budget: SigningBudget) -> SigningPlan {
+        noteStuckCheck()
         let (plan, start) = state.withLock { state -> (SigningPlan, Bool) in
             var plan = state.book.plan(requests, budget: budget)
             if let running = state.running {
@@ -75,9 +97,9 @@ public final class SigningQueue: SigningPlanner {
         return plan
     }
 
-    /// Every signature read so far, by process, each with the path it was read for.
-    public func signatures() -> [ProcessKey: SignatureReading] {
-        state.withLock { $0.book.signatures }
+    /// Every signature read so far and every program whose signature could not be read, as of one moment.
+    public func results() -> SigningResults {
+        state.withLock { SigningResults($0.book) }
     }
 
     /// Forgets processes nothing will ask about again, and drops any check still planned for them.
@@ -105,11 +127,20 @@ public final class SigningQueue: SigningPlanner {
         }
     }
 
+    /// Notes in the log, once, that the check under way has not come back while `stuckAfter` plans were made.
+    private func noteStuckCheck() {
+        guard let stuck = state.withLock({ $0.stuckNow() }) else { return }
+        Self.log.error("""
+        A signature check has not come back in \(Self.stuckAfter, privacy: .public) looks, and no other signature is \
+        read until it does. It reads the program at \(stuck.path)
+        """)
+    }
+
     /// Runs on the queue: reads each planned check in turn, outside the lock, until none is left.
     private func drain() {
         while let request = takeNext() {
             let result = reader.readSigning(of: request.key)
-            state.withLock { state in
+            let plans = state.withLock { state in
                 state.running = nil
                 if state.runningForgotten {
                     state.runningForgotten = false
@@ -122,6 +153,10 @@ public final class SigningQueue: SigningPlanner {
                 case .failure(.gone): state.counts.gone += 1
                 case .failure: state.counts.unreadable += 1
                 }
+                return state.plansWhileRunning
+            }
+            if plans >= Self.stuckAfter {
+                Self.log.notice("The signature check came back after \(plans, privacy: .public) looks")
             }
         }
     }
@@ -138,6 +173,7 @@ public final class SigningQueue: SigningPlanner {
             let request = state.pending[state.next]
             state.next += 1
             state.running = request
+            state.plansWhileRunning = 0
             return request
         }
     }

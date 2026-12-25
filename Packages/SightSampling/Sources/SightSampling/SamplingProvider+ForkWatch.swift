@@ -47,7 +47,7 @@ extension SamplingProvider {
             let completion = core.completeWatchRound(
                 plan,
                 read: read,
-                signatures: signing.signatures(),
+                signatures: signing.results().signatures,
                 endedAt: elapsed()
             )
             roundInFlight = false

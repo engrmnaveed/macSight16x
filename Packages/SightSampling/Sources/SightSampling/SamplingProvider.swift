@@ -15,9 +15,9 @@ import SightNet
 ///   for `timerLeeway`, under the schedule's tolerance; it reads `nextDue()` again after every change of attention,
 ///   being turned on, and the end of a look; and it passes `beginLook` the time just read from the clock, never the due
 ///   time. A begin the schedule refuses (`nil`) changes nothing: the timer is set again.
-/// - **Signatures.** Each look passes every signature read so far into the pass, has the signing queue forget what the
-///   table let go of, and plans the checks the look wants (`SigningOrder`) within the budget for its interval
-///   (`SigningBudget.proposed(for:)`). The look never waits for a check.
+/// - **Signatures.** Each look passes what the checks found so far into the pass, has the signing queue forget what
+///   the table let go of, and plans the checks the look wants (`SigningOrder`) within the budget the core gives: the
+///   first pass's until that is over (`FirstPass`), then the ordinary one. The look never waits for a check.
 /// - **Subscribers.** Each call to `events()` is a new subscriber with a buffer of its own (`SubscriberBuffer`), made
 ///   when it first asks: its opening is the latest completed look, at once. A subscriber that stops asking falls
 ///   behind, bounded, and is told what it lost when it asks again. A stream ends when its task is cancelled; the
@@ -260,7 +260,7 @@ extension SamplingProvider {
         let read = await queue.perform { [processes, sockets] in
             LookReading.read(plan, processes: processes, sockets: sockets)
         }
-        let completion = core.completeLook(plan, read: read, signatures: signing.signatures())
+        let completion = core.completeLook(plan, read: read, signing: signing.results())
         signing.forget(completion.released)
         if !completion.signingRequests.isEmpty {
             signing.plan(completion.signingRequests, budget: completion.signingBudget)

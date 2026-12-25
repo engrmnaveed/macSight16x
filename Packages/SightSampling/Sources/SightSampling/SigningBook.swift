@@ -69,6 +69,16 @@ public struct SigningBudget: Sendable, Hashable {
         let seconds = max(1, Int(interval.components.seconds))
         return SigningBudget(rest: seconds, holders: 2 * seconds, ancestors: seconds, total: 4 * seconds)
     }
+
+    /// The budget until the first pass is over (`FirstPass`), for a look at `interval`: thirty checks for each second
+    /// of it, all of which the rest may have, with half kept for the holders of sockets and their ancestors and half
+    /// of that for the ancestors alone, as in the ordinary budget. Nobody can say that no agent runs until every
+    /// program that ran at the start has been asked for, so more of a core is spent until then: worked out and not
+    /// measured, about 2% of one for half a minute with 870 processes (architecture §16.9).
+    public static func firstPass(for interval: Duration) -> SigningBudget {
+        let total = 30 * max(1, Int(interval.components.seconds))
+        return SigningBudget(rest: total, holders: total / 2, ancestors: total / 4, total: total)
+    }
 }
 
 /// What one look's plan asks the signing queue to check, and how many wanted checks it left for a later look.

@@ -12,8 +12,8 @@ import SightNet
 /// here. So every rule is tested here on scripted values, with no clock, thread or system call:
 /// - `beginLook(at:)` asks the schedule (`LookScheduler`) and plans the reads (`WholeScanRule`); `nil` when no look may
 ///   begin, which changes nothing;
-/// - `completeLook(_:read:signatures:)` runs the pass on what was read and the signatures known, gives every
-///   subscriber the look's events, and says which signatures to ask for, with what budget, and what to forget;
+/// - `completeLook(_:read:signing:)` runs the pass on what was read and the signatures known, gives every subscriber
+///   the look's events, and says which signatures to ask for, with what budget (`FirstPass`), and what to forget;
 /// - each subscriber has a bounded buffer (`SubscriberBuffer`), and asks for its next event when it is ready.
 public struct SamplingCore: Sendable {
     /// The most socket records of every family one look reads: a look that reaches it is capped, and the span after it
@@ -40,6 +40,9 @@ public struct SamplingCore: Sendable {
 
     /// What the latest completed look did, in counts.
     public private(set) var latestLook: LookReport?
+
+    /// Whether every process of the first look has been asked who signed its program.
+    public private(set) var firstPass = FirstPass()
 
     /// What the fork watch watches and polls, and what it has done.
     public internal(set) var forkWatch: ForkWatchState
@@ -172,20 +175,18 @@ public extension SamplingCore {
 // MARK: - A look
 
 public extension SamplingCore {
-    /// Runs the pass on what the look read and the signatures known, gives every subscriber the look's events, and
-    /// says which signatures to ask for. A look whose list failed sends nothing and asks for nothing.
-    mutating func completeLook(
-        _ plan: LookPlan,
-        read: LookRead,
-        signatures: [ProcessKey: SignatureReading]
-    ) -> LookCompletion {
+    /// Runs the pass on what the look read and what the signature checks found, gives every subscriber the look's
+    /// events, and says which signatures to ask for. A look whose list failed sends nothing and asks for nothing.
+    mutating func completeLook(_ plan: LookPlan, read: LookRead, signing: SigningResults) -> LookCompletion {
         if case let .success(scan) = read.processes {
             baseline = scan.baseline
             if plan.isWholeScan {
                 wholeScans.noteWholeScan(at: plan.start.slot)
             }
         }
-        let found = LookFindings(processes: read.processes.map(\.list), signing: signatures, sockets: read.sockets)
+        let found = LookFindings(
+            processes: read.processes.map(\.list), signing: signing.signatures, sockets: read.sockets
+        )
         let moment = time.moment(afterElapsed: plan.start.elapsed)
         // The exits each process subscriber has still to be given keep their records in the table, with the chain of
         // parents above them, so its resync can put them in ancestor order (§16.2).
@@ -199,6 +200,7 @@ public extension SamplingCore {
         )
         var requests: [SigningRequest] = []
         if outcome.isCompleted {
+            _ = firstPass.endsWithLook(state, unreadable: signing.unreadable)
             // Each subscriber is given the look's events, then `lookedAt`, in the call that moved the latest look: the
             // provider answers `capabilities()` before or after it, never between.
             var told = outcome
@@ -225,10 +227,11 @@ public extension SamplingCore {
                 counts: outcome.counts
             )
         }
+        let interval = plan.start.interval
         return LookCompletion(
             outcome: outcome,
             signingRequests: requests,
-            signingBudget: .proposed(for: plan.start.interval),
+            signingBudget: firstPass.isOver ? .proposed(for: interval) : .firstPass(for: interval),
             watchStops: refocus(after: plan, outcome)
         )
     }

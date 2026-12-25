@@ -39,19 +39,36 @@ struct CoreDriver {
         signatures: [ProcessKey: SignatureReading] = [:],
         sourceLocation: SourceLocation = #_sourceLocation
     ) -> LookCompletion? {
+        look(
+            at: seconds, Fixture.list(facts), of: facts, sockets: sockets,
+            signing: SigningResults(signatures: signatures), sourceLocation: sourceLocation
+        )
+    }
+
+    /// The same, with all that the signature checks found, and with the list as the look read it: these processes, and
+    /// what it could not tell.
+    @discardableResult
+    mutating func look(
+        at seconds: Double,
+        _ list: Result<ProcessList, ReadFailure>,
+        of facts: [ProcessFacts],
+        sockets: [ProcessKey: SocketsReading] = [:],
+        signing: SigningResults,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) -> LookCompletion? {
         guard let plan = core.beginLook(at: Self.elapsed(seconds)) else {
             Issue.record("The look at \(seconds) s was refused", sourceLocation: sourceLocation)
             return nil
         }
         let found = Fixture.findings(facts, sockets: sockets)
         let read = LookRead(
-            processes: found.processes.map { list in
+            processes: list.map { list in
                 ProcessScan(list: list, baseline: ProcessBaseline(), readWhole: list.processes.count, unchanged: 0)
             },
             sockets: found.sockets,
             socketsRead: 0
         )
-        let completion = core.completeLook(plan, read: read, signatures: signatures)
+        let completion = core.completeLook(plan, read: read, signing: signing)
         core.endLook(at: Self.elapsed(seconds) + .milliseconds(10))
         return completion
     }
@@ -94,6 +111,17 @@ struct CoreDriver {
             signatures: [:],
             endedAt: Self.elapsed(endedAt ?? seconds + 0.001)
         )
+    }
+}
+
+extension SamplingCore {
+    /// Completes a look whose signature checks found these signatures, and no program that could not be read.
+    mutating func completeLook(
+        _ plan: LookPlan,
+        read: LookRead,
+        signatures: [ProcessKey: SignatureReading]
+    ) -> LookCompletion {
+        completeLook(plan, read: read, signing: SigningResults(signatures: signatures))
     }
 }
 

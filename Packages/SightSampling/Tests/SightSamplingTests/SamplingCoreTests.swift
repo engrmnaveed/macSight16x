@@ -166,11 +166,11 @@ struct SamplingCoreTests {
         #expect(priorities[Self.helper] == .holdsSocket)
         #expect(priorities[Self.browser] == .ancestorOfHolder)
         #expect(priorities[Self.shell] == .rest)
-        #expect(completion.signingBudget == SigningBudget.proposed(for: .seconds(1)))
+        #expect(completion.signingBudget == SigningBudget.firstPass(for: .seconds(1)))
         // In the background the budget is the five-second one, and no process is in focus.
         var background = CoreDriver()
         let later = background.look(at: 0, Self.processes)
-        #expect(later?.signingBudget == SigningBudget.proposed(for: .seconds(5)))
+        #expect(later?.signingBudget == SigningBudget.firstPass(for: .seconds(5)))
         #expect(later?.signingRequests.allSatisfy { $0.priority == .rest } == true)
     }
 

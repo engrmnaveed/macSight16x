@@ -146,7 +146,7 @@ struct SamplingCostTests {
         let queueWall = queueStart.duration(to: .now).seconds
         let queueCPU = Usage.now().cpu - queueBefore.cpu
         let counts = queue.counts
-        let kinds = SignatureKinds(queue.signatures().values.map(\.identity))
+        let kinds = SignatureKinds(queue.results().signatures.values.map(\.identity))
         // Each check again, warm: the identity alone, then the whole check. A program that carries the platform flag
         // and loses it in the whole check is not Apple's own.
         var (identityAlone, withValidity): ([Double], [Double]) = ([], [])

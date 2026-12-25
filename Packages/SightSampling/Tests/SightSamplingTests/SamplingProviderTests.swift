@@ -35,8 +35,8 @@ final class NotedSigning: SigningPlanner {
         return SigningPlan(checks: [], deferred: requests.count)
     }
 
-    func signatures() -> [ProcessKey: SignatureReading] {
-        known
+    func results() -> SigningResults {
+        SigningResults(signatures: known)
     }
 
     func forget(_ keys: [ProcessKey]) {
@@ -240,14 +240,22 @@ struct SamplingProviderTests {
         #expect(gap.to == Fixture.at(60))
     }
 
-    @Test func `each look drives the signing queue with the interval's budget`() async {
-        let setup = Setup()
+    /// While a program of the first look is still to be asked for, the budget is the first pass's; with every one
+    /// known at the first look, it is the ordinary one from there on.
+    @Test(arguments: [false, true])
+    func `each look drives the signing queue with the interval's budget`(isKnown: Bool) async {
+        let reading = SignatureReading(
+            identity: Fixture.signing("tool"),
+            path: ObservedString("/opt/example/bin/example-tool")
+        )
+        let setup = Setup(signing: NotedSigning(known: isKnown ? [Self.tool: reading] : [:]))
         let events: AsyncStream<ConnectionEvent> = setup.provider.events()
         var iterator = events.makeAsyncIterator()
         await setup.provider.switchOn()
         _ = await iterator.next()
         _ = await iterator.next()
-        #expect(setup.signing.budgets == [SigningBudget.proposed(for: .seconds(5))])
+        let budget = isKnown ? SigningBudget.proposed(for: .seconds(5)) : .firstPass(for: .seconds(5))
+        #expect(setup.signing.budgets == [budget])
     }
 
     @Test func `the signatures known reach the look's records, and the queue forgets what the table let go`() async {

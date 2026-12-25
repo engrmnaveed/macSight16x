@@ -125,7 +125,7 @@ struct ProviderCostTests {
         var look = 0
         let once = {
             guard let plan = core.beginLook(at: .seconds(5 * look)) else { return }
-            _ = core.completeLook(plan, read: read, signatures: [:])
+            _ = core.completeLook(plan, read: read, signing: SigningResults())
             core.endLook(at: .seconds(5 * look) + .milliseconds(1))
             look += 1
         }
