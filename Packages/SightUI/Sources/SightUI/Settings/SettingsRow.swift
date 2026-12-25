@@ -3,15 +3,29 @@
 import SwiftUI
 
 /// A tab's page: its sections one under another, at the window's width and as high as they are (E1, E2: `.setbody`).
+/// A tab that can be higher than a display has a limit, and past it the page scrolls as a pane of System Settings does.
 struct SettingsPage<Sections: View>: View {
+    /// The most height the page takes. Infinity, as for an image, is all of its own, with nothing that scrolls.
+    var heightLimit = CGFloat.infinity
     @ViewBuilder let sections: Sections
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) { sections }
-            .padding(SettingsLayout.contentInsets)
-            .frame(width: SettingsLayout.width)
-            .fixedSize(horizontal: false, vertical: true)
-            .background(SightColor.surface0)
+        ScrollsPastLimit(limit: heightLimit.isFinite ? .points(heightLimit) : .whole) {
+            VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) { sections }
+                .padding(SettingsLayout.contentInsets)
+                .frame(width: SettingsLayout.width)
+                .fixedSize(horizontal: false, vertical: true)
+                .frameProbe("page")
+                // A scroll bar that always shows takes its width from what scrolls. It stands in the page's margin, so
+                // the page keeps its width and its lines break where they did.
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .frameProbe("room")
+        }
+        // A page that goes on past the window's edge says so as it opens, where macOS hides scroll bars.
+        .scrollIndicatorsFlash(onAppear: true)
+        .frame(width: SettingsLayout.width)
+        .background(SightColor.surface0)
+        .frameProbe("window")
     }
 }
 
@@ -63,10 +77,12 @@ struct SettingsSection<Rows: View>: View {
 /// at the end.
 ///
 /// The name and the line are read as one element, before the controls. A row with no line leaves its name to its
-/// control, which carries it, so it is not read twice.
+/// control, which carries it, so it is not read twice. What the row is for can have a second line under it, which says
+/// how that stands now.
 struct SettingsRow<Mark: View, Controls: View>: View {
     let title: String
     var caption: String?
+    var status: String?
     /// What the frame checks call the row.
     let probe: String
     @ViewBuilder let mark: Mark
@@ -93,11 +109,19 @@ struct SettingsRow<Mark: View, Controls: View>: View {
                     .foregroundStyle(SightColor.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frameProbe(probe + ".caption")
+                if let status {
+                    Text(verbatim: status)
+                        .sightType(.caption)
+                        .foregroundStyle(SightColor.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frameProbe(probe + ".status")
+                        .padding(.top, SettingsLayout.titleSpacing)
+                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isStaticText)
             .accessibilityLabel(title)
-            .accessibilityValue(caption)
+            .accessibilityValue([caption, status].compactMap(\.self).joined(separator: " "))
         } else {
             name.accessibilityHidden(true)
         }
@@ -114,7 +138,15 @@ struct SettingsRow<Mark: View, Controls: View>: View {
 
 extension SettingsRow where Mark == EmptyView {
     /// Makes a row with no mark.
-    init(title: String, caption: String? = nil, probe: String, @ViewBuilder controls: () -> Controls) {
-        self.init(title: title, caption: caption, probe: probe, mark: { EmptyView() }, controls: controls)
+    init(
+        title: String,
+        caption: String? = nil,
+        status: String? = nil,
+        probe: String,
+        @ViewBuilder controls: () -> Controls
+    ) {
+        self.init(
+            title: title, caption: caption, status: status, probe: probe, mark: { EmptyView() }, controls: controls
+        )
     }
 }
