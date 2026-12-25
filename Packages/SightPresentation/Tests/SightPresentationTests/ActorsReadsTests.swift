@@ -71,7 +71,7 @@ struct ActorsReadsTests {
 
     /// The page says so in the turn the limit passes, before the read that follows. What the source gives after that
     /// is of no read that counts.
-    @Test func `a read that is given up is told, and what came meanwhile is read`() async {
+    @Test func `a read that is given up is told, and what came meanwhile is read`() async throws {
         let (page, clock, gate, limit) = (NotingPage(), Clock(AgentsDay.now), Gate(), Gate())
         page.gate = gate
         let reads = Self.reads(page, clock: clock, limit: limit)
@@ -79,10 +79,13 @@ struct ActorsReadsTests {
         await gate.waitForArrivals(1)
         reads.dayHasNewData()
         clock.set(AgentsDay.now.addingTimeInterval(10))
+        let first = reads.limit
         await limit.waitForArrivals(1)
         await limit.letOneThrough()
+        await first?.value
+        #expect(page.told == ["gave up"])
+        try #require(reads.started == 2)
         await gate.waitForArrivals(2)
-        #expect(page.told == ["gave up"] && reads.started == 2)
         await gate.letOneThrough()
         await gate.letOneThrough()
         await reads.reading?.value

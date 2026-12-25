@@ -24,6 +24,10 @@ enum SampleDay {
     /// The guide's "now", 10:02.
     static let now = at(10, 2)
 
+    /// When the sample person last looked at the Now page: 09:43, a minute before the oldest of the five lines that
+    /// the frame has since then (B1, 18 min ago), and after the hold of 09:40 was answered.
+    static let lastLook = at(9, 43)
+
     /// A clock time on the sample day, as seconds from midnight.
     static func at(_ hour: Int, _ minute: Int, _ second: Int = 0) -> Int {
         hour * 3600 + minute * 60 + second

@@ -75,6 +75,12 @@ public struct DemoScenario: Sendable, Equatable {
         )
     }
 
+    /// When the sample person last looked at the Now page, 09:43, which its "Since you last looked" goes by. Made up,
+    /// like the rest of the day: demo mode tells nothing of when anybody looks at it.
+    public var lastLook: Date {
+        dayStart.addingTimeInterval(TimeInterval(SampleDay.lastLook))
+    }
+
     /// The guide's "now" on the sample day, Wednesday 2 December 2026 at 10:02, in the given time zone, so
     /// clock times read as the guide writes them.
     public static func sampleNow(in timeZone: TimeZone) -> Date {
