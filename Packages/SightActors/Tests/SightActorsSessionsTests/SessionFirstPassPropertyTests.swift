@@ -43,8 +43,21 @@ private struct FirstPassRun {
         "told at a moment's end", "told right after the opening", "told right after a resync",
         "told again after a resync", "told right after a second opening", "the source failed before it was settled",
         "a quiet stream settled it", "the next moment settled it", "a gap settled it", "an agent was known with it",
+        "a change of file took it back", "a change inside a resync took it back",
+        "a change waited for the end of the next moment", "a change that settled showed an agent",
     ]
     private static let reader: UInt64 = 0
+
+    /// What a change of file that has not settled waits for.
+    private enum Wait {
+        /// The marker that ends the run it came in.
+        case theRun
+        /// What settles the moment it came in.
+        case thisMoment
+        /// What settles the moment after the one it came at the end of, which was settled by then; or, if they come
+        /// first, a gap or a quiet stream.
+        case theNextMoment
+    }
 
     let history: SessionStreamHistory
     private let secondOpenings: Set<Int>
@@ -57,9 +70,16 @@ private struct FirstPassRun {
     private var latest: Date?
     /// The moment this stream first told it at.
     private var toldAt: Date?
-    /// What the snapshot must say: that moment is settled.
+    /// Whether that moment is settled.
     private var isOver = false
-    /// The sessions going on that settling the moment gives.
+    /// The change of file that has not settled, if there is one.
+    private var change: Wait?
+    private var changesInRuns = 0
+    /// The moment under way, outside a run, and whether it is settled already.
+    private var underWay: (moment: Date?, isSettled: Bool) = (nil, false)
+    /// What the snapshot said last, and how often that changed.
+    private var said = (isOver: false, changes: 0)
+    /// The sessions going on that settling the moment gives. None inside a run, which a settle does not end.
     private var due: Set<SessionRoot> = []
     private(set) var problem: String?
     private(set) var cases: Set<String> = []
@@ -77,12 +97,21 @@ private struct FirstPassRun {
         for index in history.events.indices {
             take(history.events[index])
             if let moment = momentToTell(after: index) {
+                let wasInRun = told.isInRun
                 told.apply(.firstPassEnded(moment))
+                follow(.firstPassEnded(moment), wasInRun: wasInRun)
                 toldAt = toldAt ?? moment
                 check(settledBy: nil)
             }
             for step in history.ownerSteps(after: index) {
                 take(step)
+            }
+            // The engine's streams have no change of file inside a resync.
+            if told.isInRun, isOver, random.chance(5) {
+                changesInRuns += 1
+                take(.change(EngineRegistry.matcher(
+                    sequence: 100 + changesInRuns, other: changesInRuns.isMultiple(of: 2)
+                )))
             }
             if let problem {
                 self.problem = "\(problem), at event \(index)"
@@ -94,16 +123,42 @@ private struct FirstPassRun {
     private mutating func take(_ event: ProcessEvent) {
         let moment = SessionStreamHistory.moment(of: event)
         // Outside a run, a gap and an event of another moment settle the one under way.
-        let settles = !told.isInRun && moment != toldAt
+        let wasInRun = told.isInRun
+        let settles = !wasInRun && moment != toldAt
         told.apply(event)
         untold?.apply(event)
         if case let .gap(gap) = event {
             latest = max(latest ?? gap.to, gap.to)
+            follow(event, wasInRun: wasInRun)
             check(settledBy: settles ? "a gap settled it" : nil)
         } else {
             latest = [latest, moment].compactMap(\.self).max()
+            follow(event, wasInRun: wasInRun)
             check(settledBy: settles ? "the next moment settled it" : nil)
         }
+    }
+
+    /// Follows the moment under way, and with it what a change of file waits for. A gap settles both and begins no
+    /// moment, also where it is what ends the run of a second opening.
+    private mutating func follow(_ event: ProcessEvent, wasInRun: Bool) {
+        guard !wasInRun || !told.isInRun else { return }
+        if case .gap = event {
+            change = nil
+            underWay.isSettled = true
+            return
+        }
+        if wasInRun {
+            change = nil
+            underWay = (latest, false)
+        }
+        guard let moment = SessionStreamHistory.moment(of: event), moment != underWay.moment else { return }
+        if change == .theNextMoment {
+            change = .thisMoment
+            cases.insert("a change waited for the end of the next moment")
+        } else {
+            change = nil
+        }
+        underWay = (moment, false)
     }
 
     private mutating func take(_ step: SessionStreamHistory.OwnerStep) {
@@ -112,8 +167,18 @@ private struct FirstPassRun {
             let settles = !told.isInRun
             told.settle()
             untold?.settle()
+            if settles {
+                change = nil
+                underWay.isSettled = true
+            }
             check(settledBy: settles ? "a quiet stream settled it" : nil)
         case let .change(recognizer):
+            if recognizer.fullIdentity != told.engine.recognizer.fullIdentity {
+                change = told.isInRun ? .theRun : underWay.isSettled ? .theNextMoment : .thisMoment
+                if isOver {
+                    cases.insert("a change \(told.isInRun ? "inside a resync" : "of file") took it back")
+                }
+            }
             told.replaceRecognizer(recognizer)
             untold?.replaceRecognizer(recognizer)
             check(settledBy: nil)
@@ -156,25 +221,31 @@ private struct FirstPassRun {
         return latest
     }
 
-    /// Holds what the told seam says to what the other says, and to when the moment it was told at was settled.
+    /// Holds what the told seam says to what the other says, and to when the moment it was told at, and every change of
+    /// file since, was settled.
     private mutating func check(settledBy settling: String?) {
         let snapshot = told.snapshot()
         if let settling, toldAt != nil, !isOver {
             isOver = true
             cases.insert(settling)
-            if !due.isSubset(of: snapshot.sessions.map(\.root)) {
+        }
+        let mustSay = isOver && change == nil
+        if snapshot.firstPassEnded != mustSay {
+            problem = "the snapshot says \(snapshot.firstPassEnded)"
+        }
+        if mustSay != said.isOver {
+            said = (mustSay, said.changes + 1)
+            if mustSay, !due.isSubset(of: snapshot.sessions.map(\.root)) {
                 problem = "it is over, and an agent known by then is not in the snapshot"
             }
         }
-        if snapshot.firstPassEnded != isOver {
-            problem = "the snapshot says \(snapshot.firstPassEnded)"
-        }
-        if toldAt != nil, !isOver {
+        due = []
+        if toldAt != nil, !mustSay, !told.isInRun {
             var settled = told
             settled.settle()
             due = Set(settled.snapshot().sessions.filter { !$0.life.isEnded }.map(\.root))
             if !due.isSubset(of: snapshot.sessions.map(\.root)) {
-                cases.insert("an agent was known with it")
+                cases.insert(isOver ? "a change that settled showed an agent" : "an agent was known with it")
             }
         }
         compare(snapshot)
@@ -186,11 +257,11 @@ private struct FirstPassRun {
         untold = nil
         let otherSnapshot = other.snapshot()
         var says = SeamSays(otherSnapshot, attention: other.attention)
-        says.firstPassEnded = isOver
+        says.firstPassEnded = said.isOver
         if SeamSays(snapshot, attention: told.attention) != says {
             problem = "it says another thing than one that was not told"
         }
-        if snapshot.changeCount != otherSnapshot.changeCount + (isOver ? 1 : 0) {
+        if snapshot.changeCount != otherSnapshot.changeCount + said.changes {
             problem = "its changes are counted another way"
         }
         while let event = other.next(for: Self.reader) {

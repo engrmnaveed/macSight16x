@@ -36,11 +36,10 @@ public struct SessionSnapshot: Sendable, Hashable {
     /// A process that starts later is asked who signed it in its turn, so an agent that just started can still be
     /// missing for some looks while this is `true`.
     ///
-    /// It stays `true` when a new registry file or an answer of the person's changes what is known as an agent, though
-    /// one known only by that change is in here no sooner than the moment under way is settled: at the latest once the
-    /// stream has been quiet for `SessionServiceTiming.quietAfter`, a quarter of a second. Nothing in here tells of
-    /// that wait. So a page that would say that no agent runs waits that long after such a change; an agent it finds
-    /// comes as `SessionEvent.opened`.
+    /// It is `false` too after a new registry file or an answer of the person's that changes what is known as an agent,
+    /// until that change has settled and an agent known only by it is in here: a quarter of a second on a quiet stream
+    /// (`SessionServiceTiming.quietAfter`). So a page that would say that no agent runs asks this, and times nothing by
+    /// itself. That it is `true` again is a change of the snapshot (`changeCount`) and no event, as the first time.
     public let firstPassEnded: Bool
 
     /// What the engine and the seam let go of, and what broke their contracts.

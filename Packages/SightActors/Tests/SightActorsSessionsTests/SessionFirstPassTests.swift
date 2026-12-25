@@ -181,33 +181,12 @@ struct SessionFirstPassTests {
         #expect(!driver.isOver)
     }
 
-    /// What `SessionSnapshot.firstPassEnded` warns a page of.
-    @Test func `it stays said after a change of file, and an agent only the new file knows comes once that settles`() {
-        var driver = SeamDriver()
-        driver.seam.replaceRecognizer(EngineRegistry.matcher(agent: false))
-        driver.subscribe(1)
-        let process = driver.world.start(700, .agent)
-        driver.run()
-        driver.send(.firstPassEnded(driver.world.time))
-        driver.seam.settle()
-        _ = driver.read(1)
-        #expect(driver.isOver && driver.seam.snapshot().sessions.isEmpty)
-        let before = driver.seam.snapshot()
-
-        driver.seam.replaceRecognizer(EngineRegistry.matcher(sequence: 2))
-        #expect(driver.seam.snapshot() == before)
-        #expect(driver.seam.attribution(of: process) == .notYetResolved)
-        driver.seam.settle()
-        #expect(driver.isOver && driver.seam.snapshot().sessions.map(\.root.process) == [process])
-        #expect(SeamDriver.shape(driver.read(1)) == ["opened 700"])
-    }
-
     @Test func `a snapshot of nothing does not say it`() {
         #expect(!SessionSnapshot.empty.firstPassEnded)
     }
 }
 
-private extension SeamDriver {
+extension SeamDriver {
     /// Whether the seam's snapshot says that the first pass is over.
     var isOver: Bool {
         seam.snapshot().firstPassEnded
