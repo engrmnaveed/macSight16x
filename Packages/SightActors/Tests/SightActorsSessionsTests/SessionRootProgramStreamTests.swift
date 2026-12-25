@@ -96,7 +96,7 @@ struct ToldApart {
         case .gap:
             gaps += 1
             return event
-        case .resynchronized: return event
+        case .resynchronized, .firstPassEnded: return event
         }
     }
 

@@ -19,7 +19,7 @@ public struct ProcessStreamAudit: Sendable {
         public let index: Int
         /// The rule it breaks.
         public let rule: Rule
-        /// The process the event reports, or `nil` for a gap or a marker.
+        /// The process the event reports, or `nil` for a gap, a marker or the end of the first pass.
         public let process: ProcessKey?
     }
 
@@ -67,6 +67,8 @@ public struct ProcessStreamAudit: Sendable {
     /// whether it was a gap's end.
     private var latest: Date?
     private var latestIsGapEnd = false
+    /// What the stream has said of the first pass over the signatures.
+    private var firstPass = FirstPass()
     private var index = 0
 
     /// Makes an audit of a stream from the provider these capabilities describe. A process counts as the person's
@@ -114,6 +116,9 @@ public struct ProcessStreamAudit: Sendable {
 
     /// Checks the stream's next event, and adds what it breaks to `violations`.
     public mutating func check(_ event: ProcessEvent) {
+        if firstPass.isMissed(by: event) {
+            report(.firstPassEnded(.notToldAgain), nil)
+        }
         if resync == nil {
             checkInStream(event)
         } else {
@@ -131,6 +136,9 @@ private extension ProcessStreamAudit {
         case let .exited(process): exited(process)
         case let .gap(gap): checkGap(gap)
         case .resynchronized: report(.brokenResync(.markerWithoutResync), nil)
+        case let .firstPassEnded(moment):
+            guard !firstPass.tell(at: moment) else { return report(.firstPassEnded(.toldTwice), nil) }
+            observe(moment, nil)
         }
     }
 
@@ -143,6 +151,7 @@ private extension ProcessStreamAudit {
         case .resynchronized: finishResync()
         case let .changed(process): report(.brokenResync(.changeInResync), process.key)
         case .gap: report(.brokenResync(.otherGapInResync), nil)
+        case .firstPassEnded: report(.firstPassEnded(.insideRun), nil)
         }
     }
 
@@ -241,13 +250,16 @@ private extension ProcessStreamAudit {
     }
 
     /// Notes a moment the stream reports outside a run, which must not be before one it reported already. For a
-    /// provider with an interval, the moment also places the event in its look.
-    mutating func observe(_ time: Date, _ process: ObservedProcess) {
+    /// provider with an interval, it also places a process's event in its look, never one the first pass ended with.
+    mutating func observe(_ time: Date, _ process: ObservedProcess?) {
         if let latest, time < latest {
-            report(.timeWentBack(latestIsGapEnd ? .eventBeforeGapEnd : .eventBeforeEarlierEvent), process.key)
+            report(.timeWentBack(latestIsGapEnd ? .eventBeforeGapEnd : .eventBeforeEarlierEvent), process?.key)
         }
         advance(to: time, isGapEnd: false)
-        if capabilities.interval != nil {
+        if capabilities.interval != nil, let process {
+            if firstPass.toldAt == time {
+                report(.firstPassEnded(.eventOfItsLookAfterIt), process.key)
+            }
             if look.time != time {
                 look = Look(time: time)
             }
@@ -378,6 +390,7 @@ private extension ProcessStreamAudit {
         }
         resync = nil
         look = Look()
+        firstPass.noteRunEnded()
     }
 
     mutating func report(_ rule: Rule, _ process: ProcessKey?) {

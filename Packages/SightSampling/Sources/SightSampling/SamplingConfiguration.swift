@@ -22,8 +22,8 @@ public struct SamplingConfiguration: Sendable, Equatable {
     public var openRecordLimit: Int
 
     /// The most open records the sampler reports on each stream: one fewer than `ProviderStream.openRecordLimit`, so
-    /// that a connection resync, its gap, every open record, the latest look and its marker, fits one subscriber's
-    /// buffer of `ProviderStream.bufferLimit` events.
+    /// that a resync fits one subscriber's buffer of `ProviderStream.bufferLimit` events: its gap, every open record,
+    /// its marker, and the latest look for connections, or that the first pass is over for processes.
     public static let mostOpenRecords = ProviderStream.openRecordLimit - 1
 
     /// Where connection identifiers start: a random value when a provider starts, a fixed one in tests.

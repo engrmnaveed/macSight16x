@@ -35,7 +35,7 @@ struct SessionFocus: Sendable {
         switch event {
         case let .appeared(record), let .changed(record), let .exited(record):
             process = record
-        case .gap, .resynchronized:
+        case .gap, .resynchronized, .firstPassEnded:
             return
         }
         let time = process.exit?.time ?? process.lastSeen

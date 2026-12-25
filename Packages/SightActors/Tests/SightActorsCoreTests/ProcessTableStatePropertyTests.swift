@@ -70,7 +70,8 @@ struct ProcessTableStatePropertyTests {
         let cases = [
             "pid reused", "parent exits before its children", "names an exited parent", "voided resync",
             "left out of a resync", "let go of a parent with its child", "over the limit", "parents held outside",
-            "a program left", "a program left before an exit",
+            "a program left", "a program left before an exit", "first pass told again",
+            "first pass told by a look of its own",
         ]
         for name in cases {
             #expect(reached[name, default: 0] >= 10, "\(name): \(reached[name, default: 0]) of 300")
@@ -248,7 +249,7 @@ private struct MomentStream {
                 case let .appeared(process): .appeared(running(process))
                 case let .changed(process): .changed(running(process))
                 case let .exited(process): .exited(running(process))
-                case .gap, .resynchronized: event
+                case .gap, .resynchronized, .firstPassEnded: event
                 }
             }
         }

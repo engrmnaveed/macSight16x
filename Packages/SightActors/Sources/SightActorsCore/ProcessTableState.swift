@@ -137,6 +137,7 @@ public extension ProcessTableState {
     ///   A process it held as running that the resync neither reported again nor ended exited inside the gap: the
     ///   table gives it an exit at the gap's end, not exact, the moment the stream told it so.
     /// - Nothing reported for a process after its exit brings it back while the table keeps its final record.
+    /// - The end of the first pass moves the table's time, and changes no record.
     @discardableResult
     mutating func apply(_ event: ProcessEvent) -> [ProcessKey] {
         if resync != nil {
@@ -155,6 +156,8 @@ public extension ProcessTableState {
             if gap.reason.startsResync {
                 resync = Resync(moment: gap.to)
             }
+        case let .firstPassEnded(moment):
+            advance(to: moment)
         case .resynchronized:
             return released
         }
@@ -232,8 +235,8 @@ private extension ProcessTableState {
             return released
         case .resynchronized:
             return finishResync()
-        case .changed, .gap:
-            // Not part of a resync (the contract allows neither); the table waits for the marker.
+        case .changed, .gap, .firstPassEnded:
+            // Not part of a resync (the contract allows none of them); the table waits for the marker.
             break
         }
         return []

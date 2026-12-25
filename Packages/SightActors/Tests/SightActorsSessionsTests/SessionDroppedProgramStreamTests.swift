@@ -104,7 +104,7 @@ struct OneProgramJudge {
         switch event {
         case let .appeared(record), let .changed(record), let .exited(record):
             records[record.key, default: []].append(record)
-        case .gap, .resynchronized:
+        case .gap, .resynchronized, .firstPassEnded:
             break
         }
     }

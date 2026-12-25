@@ -22,7 +22,7 @@ extension SessionReferenceModel {
         let touched: [ObservedProcess] = switch event {
         case let .appeared(process), let .changed(process), let .exited(process):
             table.process(process.key).map { [$0] } ?? []
-        case .gap: []
+        case .gap, .firstPassEnded: []
         case .resynchronized: table.processes
         }
         for record in touched {

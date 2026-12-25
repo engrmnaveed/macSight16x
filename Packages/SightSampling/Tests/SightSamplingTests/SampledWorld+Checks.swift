@@ -158,8 +158,9 @@ extension SampledWorld {
                 mismatches.append("\(place): a gap that does not end at its look")
             }
             cases.insert("gap: \(gap.reason)")
-        case .resynchronized:
-            mismatches.append("\(place): a marker from the provider's own pass")
+        case .resynchronized, .firstPassEnded:
+            // The pass sends neither: the core gives each subscriber the end of the first pass after its look's events.
+            mismatches.append("\(place): a marker or the end of the first pass from the provider's own pass")
         case let .appeared(process), let .changed(process), let .exited(process):
             let time = process.exit?.time ?? process.lastSeen
             if time != moment {
@@ -194,7 +195,7 @@ extension SampledWorld {
                 cases.insert("parent exits before its children")
             }
             reportedPaths[process.key] = nil
-        case .gap, .resynchronized:
+        case .gap, .resynchronized, .firstPassEnded:
             break
         }
     }

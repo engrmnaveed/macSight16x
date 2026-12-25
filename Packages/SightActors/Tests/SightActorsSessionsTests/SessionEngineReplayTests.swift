@@ -117,7 +117,7 @@ struct ChangeReplay {
         switch event {
         case let .appeared(record), let .changed(record), let .exited(record):
             records[record.key, default: []].append(record)
-        case .gap, .resynchronized:
+        case .gap, .resynchronized, .firstPassEnded:
             break
         }
         engine.apply(event)
@@ -185,7 +185,7 @@ struct ChangeReplay {
             case let .appeared(record): .appeared(withSignature(record))
             case let .changed(record): .changed(withSignature(record))
             case let .exited(record): .exited(withSignature(record))
-            case .gap, .resynchronized: item.event
+            case .gap, .resynchronized, .firstPassEnded: item.event
             }
         }
         return replayed(events.reversed(), with: engine.recognizer)

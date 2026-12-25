@@ -172,7 +172,7 @@ extension ProcessEvent {
     var processKey: ProcessKey? {
         switch self {
         case let .appeared(process), let .changed(process), let .exited(process): process.key
-        case .gap, .resynchronized: nil
+        case .gap, .resynchronized, .firstPassEnded: nil
         }
     }
 

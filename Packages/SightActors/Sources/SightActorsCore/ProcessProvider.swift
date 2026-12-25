@@ -78,12 +78,26 @@ import SightCore
 ///    within `ProviderStream.openRecordLimit` records in all. Then it sends all of it in ancestor order, exits and
 ///    reports together, for every provider: a parent's exit before its child's report. A restated record carries
 ///    what is known, so the moments the resync reports may come before the gap's end, never after it.
-/// 3. `resynchronized`, the marker that ends the resync.
+/// 3. `resynchronized`, the marker that ends the resync, and right after it that the first pass is over, if it is.
 ///
 /// A process the subscriber held as running before that gap that the resync neither reported again nor ended exited
 /// inside the gap: its exit time is not known more exactly than the gap. A subscriber that falls behind again during
 /// a resync voids it: a new gap, from the end of the one before, and a new resync from the beginning. Only a resync
 /// that reaches its marker counts.
+///
+/// **The first pass over the signatures.** An agent is known by its signature, which a provider may read only after it
+/// has reported the process. `firstPassEnded` says that nothing more is to come of that kind for any process the
+/// provider found running when it began to observe: each is gone, has no path to ask by, has a signature the stream has
+/// reported, or runs a program whose signature could not be read.
+/// - It is told once in a stream, never inside an opening or a resync, with the moment of the look that reports the
+///   last of them and after every other event of that look.
+/// - A stream that starts once it is over tells it right after the opening's marker, and so does one of a provider that
+///   has every signature from the start.
+/// - A stream that told it tells it again right after the marker of each resync that follows, and one that lost it by
+///   falling behind is told there. Nothing comes between but the gap of another resync. A provider that restates it
+///   keeps one place of a subscriber's buffer for it, and so holds one open record fewer than
+///   `ProviderStream.openRecordLimit`.
+/// - A provider that cannot tell never sends it, and a check that never returns holds it back for good.
 ///
 /// Nothing orders this stream against the connection stream: a consumer joins the two on `ProcessKey`.
 public protocol ProcessProvider: Sendable {

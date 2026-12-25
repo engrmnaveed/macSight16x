@@ -202,6 +202,7 @@ extension ProcessEvent {
         case let .exited(process): "exited \(process.key.pid)"
         case let .gap(gap): "gap \(gap.reason)"
         case .resynchronized: "resynchronized"
+        case .firstPassEnded: "first pass over"
         }
     }
 }

@@ -194,7 +194,8 @@ struct SubscriberBufferTests {
         driver.look(at: 0, [Fixture.facts(shell)])
         subscriber.take(from: &driver)
         // The shell starts a tool, the tool a child; then both exit, the child naming the tool as its parent as first
-        // reported, and the child runs two programs in turn. The subscriber reads none of it until the end.
+        // reported, and the child runs two programs in turn. The shell was all that ran at first, so with its exit the
+        // first pass over the signatures is over. The subscriber reads none of it until the end.
         driver.look(at: 5, [Fixture.facts(shell), Fixture.facts(tool, parent: shell)])
         driver.look(
             at: 10,
@@ -202,14 +203,13 @@ struct SubscriberBufferTests {
         )
         driver.look(at: 15, [Fixture.facts(child, parent: tool)])
         driver.look(at: 20, [Fixture.facts(child, parent: tool, program: "example-other")])
-        driver.look(at: 25, [Fixture.facts(child, parent: tool)])
-        // A buffer of six: the look of 30 s does not fit.
+        // A buffer of six: the look of 25 s does not fit.
         #expect(driver.core.timesFellBehind(1) == 0)
-        driver.look(at: 30, [Fixture.facts(child, parent: tool, program: "example-third")])
+        driver.look(at: 25, [Fixture.facts(child, parent: tool, program: "example-third")])
         #expect(driver.core.timesFellBehind(1) == 1)
         let told = subscriber.take(from: &driver)
         #expect(told.first.map(\.summary) == "gap subscriberFellBehind")
-        #expect(told.last == .resynchronized)
+        #expect(told.suffix(2) == [.resynchronized, .firstPassEnded(Fixture.at(25))])
         // The shell, which it held, exited; the child is reported; the tool, never given to it, is not mentioned.
         #expect(told.map(\.summary).contains("exited 10"))
         #expect(told.map(\.summary).contains("appeared 12"))
