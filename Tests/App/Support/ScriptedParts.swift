@@ -83,6 +83,8 @@ final class ScriptedParts: Sendable {
 
     /// The clock that the parts go by.
     let clock = ScriptedClock()
+    /// What holds the pages while they are told.
+    let pageHold = ThreadHold()
 
     /// What was asked, and what the test says. For the parts themselves: a test reads what is below.
     let state = Mutex(State())
@@ -194,9 +196,13 @@ final class ScriptedParts: Sendable {
         state.withLock { $0.daysReadBy }
     }
 
-    /// The pages: that they are told is written down with what the parts are asked.
+    /// The pages: that they are told is written down with what the parts are asked. While they are held they keep the
+    /// main actor, as pages that hang do.
     var pages: LivePages {
-        LivePages(dayHasNewData: { [self] in note(.tellPages) })
+        LivePages(dayHasNewData: { [self] in
+            note(.tellPages)
+            pageHold.pass()
+        })
     }
 
     /// When the app started, as the store's time was told.

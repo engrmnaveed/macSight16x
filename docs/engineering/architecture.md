@@ -1216,7 +1216,7 @@ After each pull:
 3. The jobs run on what is stored, by the store's time. While that time is not known none is begun.
 4. A start that waits for the lists reads them again, and goes on once they are there. The loop does not wait for that.
 
-None of these is begun a second time while it is still under way, so calls that do not come back never add up.
+None of these is begun a second time while it is still under way, so calls that do not come back never add up, and one that hangs holds up only the minute it is in: the next ones do the rest.
 
 ### 17.3 What the pages are told
 
@@ -1225,6 +1225,10 @@ One thing, through `LivePages`: the day may have new data. They read by themselv
 - once the start is over, or has gone on with the lists that it waited for;
 - as Glance opens, after what waits was written, for one second at the most. Where nothing waits they are told at once. This has its own second, also beside a minute that is writing;
 - when the lists of agents and browsers have changed: at once, and again when the store has cleared where a new browser connected.
+
+**One telling at a time.** Whoever asks while the pages are being told does not wait: they are told once more after that, however many have asked. So pages that hang have one call and not one more each minute, and what was written meanwhile is not missed. Only a start waits for them before its minutes begin: pages that hang there hang the main actor, and with it all of Sight's interface.
+
+**Nothing is told after a stop.** The pages are told on the main actor, which can be busy as the stop comes, and can even be waiting for it as the app quits. So whether all is over is asked there, right before they are called (`LiveTelling`). A telling that has not begun by then never begins, and nobody waits for it. One that has begun is let finish before the database is closed. The pages read by themselves after they were told, so a read can still find the database closed. It fails then, and what a page shows for it is settled with the change that joins the pages.
 
 **A change of the lists** goes to the pipeline first. Only when that has taken them are the stored days read by them: a browser that only the pipeline knew would be shown with where it connects. Lists that make no pair, or that the pipeline does not take, change nothing. Changes are made one at a time, each with the lists as they are when its turn comes, so the last one asked for is the one that stays.
 
@@ -1237,7 +1241,7 @@ No pull and no job begins from then on. One that is under way is told to end bef
 1. The pipeline, while the sampler still looks. A run that was last read more than a few seconds before its end would be stored with a gap at its end.
 2. The sessions.
 3. The sampler.
-4. A pull or a job that has not ended by now is waited for, so that the database is not closed under it.
+4. A pull or a job that has not ended by now is waited for, and pages that are being told, so that the database is not closed under them.
 5. The database. It says whether every connection to it was closed.
 6. The place of the copy that records is given back, at a quit. A removal keeps it until the process ends, so that no other copy begins to record meanwhile, and so does a quit whose database did not close.
 

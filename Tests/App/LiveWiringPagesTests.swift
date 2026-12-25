@@ -68,7 +68,9 @@ struct LiveWiringPagesTests {
         parts.letGo(.writeWhatWaits)
         await opening.value
         await minute.value
-        #expect(parts.askedInMinutes.count { $0 == .tellPages } == 2)
+        // Once or twice: where both have written before the pages are told, one telling is for both.
+        let last = parts.askedInMinutes.last { $0 == .writeWhatWaits || $0 == .tellPages }
+        #expect(last == .tellPages)
     }
 
     /// Before there is a pipeline, and in a copy that has none, nothing can wait.

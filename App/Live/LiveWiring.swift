@@ -31,7 +31,7 @@ actor LiveWiring<Parts: LiveParts> {
     }
 
     private let parts: Parts
-    private let pages: LivePages
+    private let pages: LiveTelling
 
     /// How the start stands.
     private(set) var standing = LiveStanding.notStarted
@@ -56,6 +56,9 @@ actor LiveWiring<Parts: LiveParts> {
     private var isOpeningRuns = false
     private var isWriting = false
     private var isAtJobs = false
+    /// The pages are being told, and whether they are to be told once more after that.
+    private var telling: Task<Void, Never>?
+    private var isTellingOwed = false
 
     /// The latest change of the lists: the next one waits for it.
     private var latestChange: Task<Bool, Never>?
@@ -75,7 +78,7 @@ actor LiveWiring<Parts: LiveParts> {
     /// Makes the wiring. It asks the parts for nothing until `start()`, and tells the pages nothing.
     init(parts: Parts, pages: LivePages) {
         self.parts = parts
-        self.pages = pages
+        self.pages = LiveTelling(pages)
     }
 
     // MARK: - The start
@@ -254,6 +257,7 @@ extension LiveWiring {
     /// its own reason allows: a quit while Sight is being removed is not held longer than another quit.
     func stop(_ why: LiveStop) async -> LiveStopped {
         standing = .over
+        pages.close()
         let ending = ending ?? Task { await takeDown(why) }
         self.ending = ending
         // What takes down cannot be cancelled, and is not waited for after the limit.
@@ -281,6 +285,8 @@ extension LiveWiring {
             await parts.stopSampler(sampler)
         }
         await minutes?.value
+        // Only pages that were being called as the stop came: nothing else is told any more.
+        await telling?.value
         var isClosed = true
         if let store = started.store {
             isClosed = await parts.closeStore(store)
@@ -355,9 +361,21 @@ extension LiveWiring {
         _ = await parts.writeWhatWaits(pipeline, atMost: limit)
     }
 
-    /// Tells the pages that the day may have new data, unless everything is being taken down.
+    /// Tells the pages that the day may have new data, unless everything is being taken down. Whoever asks while they
+    /// are being told waits for nothing: they are told once more after that, however many have asked, so pages that do
+    /// not come back have one call and not one more each minute.
     private func tellPages() async {
         guard standing != .over else { return }
-        await pages.dayHasNewData()
+        isTellingOwed = true
+        guard telling == nil else { return }
+        let telling = Task {
+            while isTellingOwed, standing != .over {
+                isTellingOwed = false
+                await pages.tell()
+            }
+            self.telling = nil
+        }
+        self.telling = telling
+        await telling.value
     }
 }

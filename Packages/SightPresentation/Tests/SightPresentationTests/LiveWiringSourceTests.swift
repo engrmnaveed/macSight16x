@@ -15,7 +15,7 @@ struct LiveWiringSourceTests {
     private static let naming: [String] = []
 
     /// What a file in `App/Live` imports. A provider, the store and the pipeline come with the change that joins them.
-    private static let imports = ["import Foundation"]
+    private static let imports = ["import Foundation", "import Synchronization"]
 
     private static func files(live isLive: Bool) throws -> [ProductSources.File] {
         let files = try ProductSources.files(in: "App").filter { $0.path.hasPrefix("App/Live/") == isLive }
