@@ -7,13 +7,19 @@ import SightExplain
 import SightNet
 import Testing
 
-/// The sample day as a source of the destinations list tells it: each change once, going on from where it was told to,
-/// and what `LedgerInputs` asks of every source.
-struct DemoNetworkTests {
-    let network: DemoNetwork
+/// The sample day as the pages' source tells it: each change once, going on from where it was told to, and what
+/// `LedgerInputs` asks of every source.
+struct DemoDayTellingTests {
+    let activity: DemoActivity
+    let telling: DemoDayTelling
 
     init() throws {
-        network = try DemoNetwork(scenario: Day.scenario, activity: Activity.make())
+        activity = try Activity.make()
+        telling = DemoDayTelling(scenario: Day.scenario, activity: activity)
+    }
+
+    func inputs(after position: LedgerPosition?, at moment: Date) -> LedgerInputs {
+        telling.tell(from: position, at: moment).inputs
     }
 
     /// The day of what was told, each part applied as it came, read at a moment.
@@ -28,7 +34,7 @@ struct DemoNetworkTests {
     /// The day told at several moments, each going on from the one before.
     func parts(at moments: [Date]) -> [LedgerInputs] {
         moments.reduce(into: []) { parts, moment in
-            parts.append(network.inputs(after: parts.last?.position, at: moment))
+            parts.append(inputs(after: parts.last?.position, at: moment))
         }
     }
 
@@ -38,7 +44,7 @@ struct DemoNetworkTests {
         let moments = [Day.at(0, 0), Day.at(3, 10), Day.at(3, 30), Day.at(8, 40), Day.at(9, 40, 20), Day.now]
         let parts = parts(at: moments)
         #expect(parts.map { $0.follows == nil } == [true, false, false, false, false, false])
-        let whole = network.inputs(after: nil, at: Day.now)
+        let whole = inputs(after: nil, at: Day.now)
         #expect(whole.follows == nil && whole.position == parts.last?.position)
         #expect(try Self.day(parts) == Self.day([whole]))
         #expect(try Self.day([whole]).entries.count == 28)
@@ -49,36 +55,63 @@ struct DemoNetworkTests {
     }
 
     @Test func `asked again at one moment, there is nothing new but the watermark`() {
-        let first = network.inputs(after: nil, at: Day.now)
-        let again = network.inputs(after: first.position, at: Day.now)
+        let first = inputs(after: nil, at: Day.now)
+        let again = inputs(after: first.position, at: Day.now)
         #expect(again.follows == first.position && again.position == first.position)
         #expect(again.inputs.count == 1 && Activity.watermarks(again.inputs).count == 1)
     }
 
     /// With the clock set back, some of what was told has not happened yet, so the day is told from its start.
     @Test func `with the clock set back the day begins again`() throws {
-        let later = network.inputs(after: nil, at: Day.now)
+        let later = inputs(after: nil, at: Day.now)
         let half = Day.at(8, 30)
-        let earlier = network.inputs(after: later.position, at: half)
+        let earlier = inputs(after: later.position, at: half)
         #expect(earlier.follows == nil && earlier.position.mark < later.position.mark)
-        #expect(try Self.day([earlier], at: half) == Self.day([network.inputs(after: nil, at: half)], at: half))
+        #expect(try Self.day([earlier], at: half) == Self.day([inputs(after: nil, at: half)], at: half))
     }
 
     @Test func `another book's position is never gone on from`() {
-        let mark = network.inputs(after: nil, at: Day.now).position.mark
+        let mark = inputs(after: nil, at: Day.now).position.mark
         for book in [
             LedgerBook(midnight: Day.scenario.dayStart, erased: nil, edition: 2),
             LedgerBook(midnight: Day.scenario.dayStart.addingTimeInterval(-86400), erased: nil, edition: 1),
         ] {
             let other = LedgerInputs(book: book, mark: mark, inputs: [], coverage: nil, isOwnProcessesOnly: false)
-            #expect(network.inputs(after: other.position, at: Day.now).follows == nil)
+            #expect(inputs(after: other.position, at: Day.now).follows == nil)
         }
+    }
+
+    // MARK: What a page is told besides
+
+    /// The sessions are all of them each time, whatever was told before, and only those that had started.
+    @Test func `each answer has every session that had started by then`() {
+        let first = telling.tell(from: nil, at: Day.at(0, 0))
+        #expect(first.begun.isEmpty)
+        let now = telling.tell(from: first.inputs.position, at: Day.now)
+        #expect(now.begun == activity.sessionStarts(through: Day.now) && !now.begun.isEmpty)
+        #expect(telling.tell(from: now.inputs.position, at: Day.now).begun == now.begun)
+        #expect(now.closed == nil && now.unreadable == 0)
+    }
+
+    /// As a page asks it, and what it lays itself out by before it does.
+    @Test(arguments: DemoObserver.allCases)
+    func `the source gives the same day, and says what its observer can know`(_ observer: DemoObserver) async throws {
+        let telling = try DemoDayTelling(scenario: Day.scenario, activity: Activity.make(observer: observer))
+        let source = telling.source
+        #expect(source.coverage == DayCoverage([observer.capabilities]))
+        #expect(source.coverage.canKnowNames == (observer == .everything))
+        let half = try await source.tell(from: nil, at: Day.at(8, 30))
+        let rest = try await source.tell(from: half.inputs.position, at: Day.now)
+        #expect(rest.inputs.follows == half.inputs.position && rest.coverage == source.coverage)
+        let whole = telling.tell(from: nil, at: Day.now).inputs
+        #expect(try Self.day([half.inputs, rest.inputs]) == Self.day([whole]))
+        #expect(await source.state().activity == .observing)
     }
 
     // MARK: What every source keeps to
 
     @Test func `the day begins at midnight, and its time not watched is among its inputs`() {
-        let whole = network.inputs(after: nil, at: Day.now)
+        let whole = inputs(after: nil, at: Day.now)
         #expect(whole.position.book.start == Day.scenario.dayStart && !whole.position.book.beganAtErase)
         #expect(whole.coverage == .exact && !whole.hasMore)
         #expect(Activity.gaps(whole.inputs).map(\.reason) == [.known(.notRunning)])
@@ -102,7 +135,7 @@ struct DemoNetworkTests {
     /// Every end of the sample day that was not seen is a looked-at connection's, OpenClaw's of the night, and its last
     /// sighting is of the night too. The same check sees a connection that breaks the rule, where one is put in.
     @Test func `where an end was not seen, the last sighting says until when the connection was open`() throws {
-        let inputs = network.inputs(after: nil, at: Day.now).inputs
+        let inputs = inputs(after: nil, at: Day.now).inputs
         #expect(Self.endedWithNoWordOfWhen(inputs).isEmpty)
         let unseen = Activity.everyRecord(inputs).filter { $0.end?.isExact == false }
         #expect(!unseen.isEmpty && unseen.allSatisfy { $0.interval != nil })
@@ -119,7 +152,7 @@ struct DemoNetworkTests {
     /// One first seen inside the gap it ended in was open later than the gap's start, and a record that gave the gap's
     /// start all the same would be refused, and the connection lost with it.
     @Test func `a connection first seen inside the gap was last seen at its own last record`() throws {
-        let inputs = network.inputs(after: nil, at: Day.now).inputs
+        let inputs = inputs(after: nil, at: Day.now).inputs
         let night = try #require(Activity.gaps(inputs).first)
         let quiet = try #require(Activity.everyRecord(inputs).first { $0.interval == nil })
         let first = night.from.addingTimeInterval(60)
@@ -139,7 +172,7 @@ struct DemoNetworkTests {
             let actor: ActorID
             let place: LedgerPlace
         }
-        let records = Activity.everyRecord(network.inputs(after: nil, at: Day.now).inputs)
+        let records = Activity.everyRecord(inputs(after: nil, at: Day.now).inputs)
         let byContact = Dictionary(grouping: records) { record in
             Contact(actor: record.subject.id, place: LedgerPlace(record.destination, account: record.subject.account))
         }

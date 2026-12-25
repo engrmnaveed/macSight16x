@@ -69,11 +69,13 @@ struct NetworkFeedLimitTests {
         #expect(source.marks == [nil, 1, 1])
     }
 
-    /// The first read is given up between two parts. The next goes on from the part that came, so the day gets
-    /// further with each read however heavy it is.
+    /// The source has as long for each part as it had for the first, so a day in many parts is never given up for how
+    /// many there are: the first part's limit, called off as the part came, changes nothing when it passes. The second
+    /// part does not come. The next read goes on from the one that did, so the day gets further with each read however
+    /// heavy it is.
     @Test func `a day too heavy for one read is there after the next`() async throws {
         let inputs = try [60, 120, 180].map { try NetworkDay.connection(after: $0) }
-        let source = ScriptedLedger(holding: [2], [
+        let source = ScriptedLedger(holding: [1, 2], [
             { .onward($0, mark: 1, [inputs[0]], hasMore: true) },
             { .onward($0, mark: 2, [inputs[1]], hasMore: true) },
             { .onward($0, mark: 2, [inputs[1]], hasMore: true) },
@@ -82,13 +84,43 @@ struct NetworkFeedLimitTests {
         let limit = Gate()
         let feed = NetworkDay.feed(limit: limit, source.inputs)
         feed.setShown(true)
+        let first = try #require(feed.limit)
+        await limit.waitForArrivals(1)
         await source.gate.waitForArrivals(1)
-        await Self.pass(limit, 1, of: feed)
+        await source.gate.letOneThrough()
+        await source.gate.waitForArrivals(2)
+        await limit.waitForArrivals(2)
+        #expect(first.isCancelled && feed.limit?.isCancelled == false)
+        await limit.letOneThrough()
+        await first.value
+        #expect(feed.page == nil && source.stopped.value == 0)
+        await Self.pass(limit, 2, of: feed)
         #expect(feed.page == Self.notRead, "a day read in part is never shown as the day")
         feed.refresh()
         await feed.settle()
         #expect(try NetworkDay.amount("GitHub", in: feed.page) == "3.0 KB")
         #expect(source.marks == [nil, 1, 1, 2])
+    }
+
+    /// Another book in the midst of a read has not brought the day further, however often one begins: the source has
+    /// the time of the part it began at, and no more.
+    @Test func `a source that begins one book after another is given up`() async throws {
+        let source = ScriptedLedger(holding: [2, 5], (1 ... 5).map { edition in
+            { _ in .onward(nil, in: NetworkDay.book(edition: edition), mark: 1, [], hasMore: true) }
+        })
+        let limit = Gate()
+        let feed = NetworkDay.feed(limit: limit, source.inputs)
+        feed.setShown(true)
+        await source.gate.waitForArrivals(1)
+        let second = try #require(feed.limit)
+        await source.gate.letOneThrough()
+        await source.gate.waitForArrivals(2)
+        #expect(feed.limit == second && !second.isCancelled)
+        await limit.waitForArrivals(2)
+        await limit.letOneThrough()
+        await limit.letOneThrough()
+        await feed.settleLimit()
+        #expect(feed.page == Self.notRead && source.stopped.value == 1)
     }
 
     @Test func `a source that gives what it was not asked for is said not to be read, at once`() async throws {
@@ -157,9 +189,8 @@ struct NetworkFeedLimitTests {
         }
     }
 
-    /// The next read comes a minute after the last: a read that takes longer than its limit is given up before that,
-    /// and one that takes less is never cut off by it.
+    /// The next read comes a minute after the last: a read that takes longer over a part than its limit is given up
+    /// before that, and one that comes in one part and takes less is never cut off by it.
     @Test func `the limit is under the minute between two reads`() {
-        #expect(NetworkFeed.readLimit > .zero && NetworkFeed.readLimit < .seconds(60))
-    }
+        #expect(NetworkFeed.partLimit > .zero && NetworkFeed.partLimit < .seconds(60))    }
 }

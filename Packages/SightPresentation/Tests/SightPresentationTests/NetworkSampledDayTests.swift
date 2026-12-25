@@ -17,8 +17,8 @@ struct NetworkSampledDayTests {
     /// The page of the sample day as one observer saw it, at a moment.
     static func page(seenBy observer: DemoObserver, at moment: Date = NetworkDay.now) async throws -> NetworkPage {
         let activity = try ActivityDemoTests.activity(seenBy: observer)
-        let network = DemoNetwork(scenario: ActivityDemoTests.scenario, activity: activity)
-        let keeper = NetworkDay.keeper { network.inputs(after: $0, at: $1) }
+        let network = DemoDayTelling(scenario: ActivityDemoTests.scenario, activity: activity)
+        let keeper = LedgerKeeper(source: network.source, context: ActivityDemoTests.context)
         return try #require(await keeper.read(at: moment)).page
     }
 

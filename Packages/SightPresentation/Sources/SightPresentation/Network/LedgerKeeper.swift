@@ -5,14 +5,8 @@ import SightCore
 import SightExplain
 import SightUI
 
-/// Keeps the day's ledger for the destinations list and words its rows, off the main actor (views.md §15.4).
-///
-/// **One ledger, each input once.** A day has far more connections than a minute, and a ledger counts a connection
-/// given twice as two. So the ledger is kept from read to read, the source is asked only for what came since, and the
-/// ledger and the position it was told up to change together, with nothing in between that waits. Inputs are applied
-/// only when they go on from exactly what is held then, or begin a book, which begins a ledger. So a read that was
-/// dropped, or passed by another while it waited, leaves nothing half done: whatever it applied before it was dropped
-/// stays, and the next read goes on from there.
+/// Keeps the day's ledger for the destinations list and words its rows, off the main actor (views.md §15.4). How the
+/// ledger is told each input once, and lets go of a day, is `DayKeeping`'s.
 ///
 /// **Each day is read at the moment it was asked for** (`DestinationLedger.day(at:)`), so that a source that is behind,
 /// or has nothing more to say, never leaves a day that reads as a whole one.
@@ -24,30 +18,19 @@ import SightUI
 /// which may be while a read is out. Each has a number, larger than that of every page made before it, and the rows'
 /// numbers are given here, one page after another, so no two pages give one number to two places.
 ///
-/// **The day can begin again** (`begin(_:)`): at an erase and at midnight the feed goes over to another day, and all
-/// that was kept of the one before is let go of. Its days are numbered, so that a read or a page asked for before then,
-/// whenever its turn comes, neither gives nor leaves anything of the day before.
-actor LedgerKeeper {
-    private let source: LedgerSource
+/// **A day that came without its past connections** (`DayTelling.closed`) has no list, whatever the ledger holds: the
+/// page says why, and the ledger goes on once the source gives them again.
+actor LedgerKeeper: DayKeeping {
+    let source: DaySource
     private let context: SentenceContext
-    private var held: Held?
     private var words = NetworkCardWords()
     private var isOffline = false
     private var pages: UInt64 = 0
-    /// Which of the feed's days all of this is of.
-    private var day = 0
 
-    /// The ledger of a book, as far as it was told.
-    private struct Held {
-        let ledger: DestinationLedger
-        let position: LedgerPosition
-        /// The moment of the read that told it last: a page made again later still speaks of that moment.
-        let moment: Date
-        let coverage: Coverage?
-        let isOwnProcessesOnly: Bool
-        /// Whether the source had told all it had, or has more of the day to give.
-        let isWhole: Bool
-    }
+    // The day, as `DayKeeping` has it told.
+    var day = 0
+    var standing: DayStanding?
+    private var ledger: DestinationLedger?
 
     /// One page of the day, and what the feed goes by when it publishes it.
     struct Read: Sendable {
@@ -60,106 +43,79 @@ actor LedgerKeeper {
         let worded: Int
     }
 
-    init(source: LedgerSource, context: SentenceContext) {
+    init(source: DaySource, context: SentenceContext) {
         self.source = source
         self.context = context
     }
 
     /// The page at a moment, or `nil` when there is none to give: the read was told to stop, its source gave what it
     /// was not asked for, or its day is over. `isOpen` says that "Show all" was chosen, `isOffline` that the Mac was
-    /// offline then, and `day` which of the feed's days it is asked for.
-    func read(at moment: Date, isOpen: Bool = false, isOffline: Bool = false, of day: Int = 0) async -> Read? {
-        guard begin(day), let held = await catchUp(at: moment) else { return nil }
+    /// offline then, `day` which of the feed's days it is asked for, and `moved` is told of each part that came with
+    /// more after it.
+    func read(
+        at moment: Date,
+        isOpen: Bool = false,
+        isOffline: Bool = false,
+        of day: Int = 0,
+        moved: @Sendable () async -> Void = {}
+    ) async -> Read? {
+        guard begin(day), let standing = await catchUp(at: moment, moved: moved) else { return nil }
         self.isOffline = isOffline
-        return read(of: held, isOpen: isOpen)
+        return read(of: standing, isOpen: isOpen)
     }
 
     /// The page made again from the ledger held, asking the source for nothing, or `nil` while none is held, while the
     /// day has been told only in part (the read that is out, or the next one, then gives the page), or once it is over.
     func page(isOpen: Bool, of day: Int = 0) -> Read? {
-        guard begin(day), let held, held.isWhole else { return nil }
-        return read(of: held, isOpen: isOpen)
-    }
-
-    /// Goes over to one of the feed's days, letting go of the ledger, the rows and their places when it is a later one,
-    /// and says whether it is the day kept now: one that is over is not gone back to. The rows' numbers go on, so none
-    /// is given twice.
-    @discardableResult
-    func begin(_ day: Int) -> Bool {
-        if day > self.day {
-            self.day = day
-            held = nil
-            words.forget()
-        }
-        return day == self.day
+        guard begin(day), let standing, standing.isWhole else { return nil }
+        return read(of: standing, isOpen: isOpen)
     }
 
     /// Whether nothing of any day is kept: no ledger, no row and no place. For tests.
     var keepsNothing: Bool {
-        held == nil && words.isEmpty
+        standing == nil && ledger == nil && words.isEmpty
     }
 
     // MARK: - The ledger
 
-    /// Asks the source until it has told the day as it stands, and gives the ledger of it, or `nil` when the read was
-    /// told to stop, its day ended meanwhile, or the source gave what cannot be gone on from.
-    private func catchUp(at moment: Date) async -> Held? {
-        let day = day
-        while !Task.isCancelled {
-            let asked = held?.position
-            let given = await source.inputs(asked, moment)
-            // While it waited, the read may have been dropped, the day may have begun again, and another read may have
-            // gone on from the same position.
-            guard !Task.isCancelled, day == self.day, held?.position == asked else { return nil }
-            guard given.follows == nil || given.follows == asked else {
-                // Nothing can be made of inputs that go on from somewhere else. The day is asked for from its start,
-                // once: with nothing held, an answer that goes on from anywhere is refused for good.
-                guard asked != nil else { return nil }
-                held = nil
-                continue
-            }
-            let now = apply(given, at: moment)
-            guard given.hasMore else { return now }
-            // A part with more after it that moves nothing on would be asked for for ever.
-            guard given.position != asked else { return nil }
-        }
-        return nil
+    func open(_ book: LedgerBook) {
+        ledger = DestinationLedger(start: book.start)
     }
 
-    /// Applies what the source gave at a moment to the ledger held, or to a new one where it begins a book.
-    private func apply(_ given: LedgerInputs, at moment: Date) -> Held {
-        var ledger = (given.follows == nil ? nil : held?.ledger)
-            ?? DestinationLedger(start: given.position.book.start)
-        // Let go of the one held first, so that the ledger is changed in place and not copied.
-        held = nil
-        ledger.apply(given.inputs)
-        let now = Held(
-            ledger: ledger, position: given.position, moment: moment, coverage: given.coverage,
-            isOwnProcessesOnly: given.isOwnProcessesOnly, isWhole: !given.hasMore
-        )
-        held = now
-        return now
+    func apply(_ told: DayTelling) {
+        ledger?.hasUnreadable = told.unreadable > 0
+        ledger?.apply(told.inputs.inputs)
+    }
+
+    /// Lets go of the ledger, the rows and their places. The rows' numbers go on, so none is given twice.
+    func letGo() {
+        ledger = nil
+        words.forget()
     }
 
     // MARK: - The page
 
-    private func read(of held: Held, isOpen: Bool) -> Read {
-        let day = held.ledger.day(at: held.moment)
-        let made = words.card(of: day, isOpen: isOpen, context: context)
+    private func read(of standing: DayStanding, isOpen: Bool) -> Read? {
         pages += 1
+        if let closed = standing.closed {
+            let notice = LedgerNotice(closed, formatter: context.formatter)
+            return Read(page: .unavailable(NetworkUnavailable(notice)), isOpen: isOpen, number: pages, worded: 0)
+        }
+        guard let day = ledger?.day(at: standing.moment) else { return nil }
+        let made = words.card(of: day, isOpen: isOpen, context: context)
         return Read(
             page: NetworkPage(
                 day: LedgerSummary(
                     day,
-                    source: held.coverage,
-                    beganAtErase: held.position.book.beganAtErase,
+                    source: standing.existence,
+                    beganAtErase: standing.position.book.beganAtErase,
                     context: context
                 ),
                 card: made.card,
                 fold: made.fold,
                 notListed: made.notListed,
                 isOffline: isOffline,
-                covers: held.isOwnProcessesOnly ? .yourProcesses : nil
+                covers: standing.isOwnProcessesOnly ? .yourProcesses : nil
             ),
             isOpen: isOpen,
             number: pages,

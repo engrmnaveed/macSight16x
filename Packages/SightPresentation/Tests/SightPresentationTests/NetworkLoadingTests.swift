@@ -16,7 +16,7 @@ struct NetworkLoadingTests {
     /// The feed of a source that covers this much of the names, over a day of these connections.
     static func feed(names: Coverage?, _ inputs: [BurstGrouper.Input] = []) -> NetworkFeed {
         let given = LedgerInputs.onward(nil, mark: 1, inputs, coverage: .sampled)
-        return NetworkDay.feed(names: names) { given.read(through: $1) }
+        return NetworkDay.feed(coverage: .names(names)) { given.read(through: $1) }
     }
 
     @Test func `a source with no names has a day by program, and one that has not said has neither`() {
@@ -32,11 +32,11 @@ struct NetworkLoadingTests {
     /// card's columns and comes in the other's.
     @Test(arguments: DemoObserver.allCases)
     func `the sample day comes in the card whose columns stood in its place`(_ observer: DemoObserver) async throws {
-        let network = try DemoNetwork(
+        let network = try DemoDayTelling(
             scenario: ActivityDemoTests.scenario, activity: ActivityDemoTests.activity(seenBy: observer)
         )
         let clock = ActivityFeedTests.Clock(NetworkDay.midnight)
-        let feed = NetworkDay.feed(clock: clock, names: network.names) { network.inputs(after: $0, at: $1) }
+        let feed = NetworkDay.feed(of: network.source, clock: clock)
         let card = try #require(feed.loading)
         #expect(feed.page == nil && card == (observer == .sampler ? .byProgram : .byPlace))
         var lists = 0

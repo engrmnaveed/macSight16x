@@ -96,20 +96,20 @@ struct DemoSampledDayTests {
         #expect(!whole.sensitiveReads(through: Day.now).isEmpty)
     }
 
-    // MARK: As a source of the destinations list
+    // MARK: As the pages' source
 
     @Test func `told in parts, the sampled day is the day told at once`() throws {
-        let network = DemoNetwork(scenario: Day.scenario, activity: activity)
-        let whole = network.inputs(after: nil, at: Day.now)
+        let telling = DemoDayTelling(scenario: Day.scenario, activity: activity)
+        let whole = telling.tell(from: nil, at: Day.now).inputs
         #expect(whole.coverage == .sampled && whole.isOwnProcessesOnly)
-        let guide = try DemoNetwork(scenario: Day.scenario, activity: Activity.make()).inputs(after: nil, at: Day.now)
-        #expect(!guide.isOwnProcessesOnly)
+        let guide = try DemoDayTelling(scenario: Day.scenario, activity: Activity.make())
+        #expect(!guide.tell(from: nil, at: Day.now).inputs.isOwnProcessesOnly)
         var parts: [LedgerInputs] = []
         for moment in [Day.at(0, 0), Day.at(3, 10, 2), Day.at(3, 30), Day.at(9, 26, 7), Day.at(9, 40, 20), Day.now] {
-            parts.append(network.inputs(after: parts.last?.position, at: moment))
+            parts.append(telling.tell(from: parts.last?.position, at: moment).inputs)
         }
         #expect(parts.dropFirst().allSatisfy { $0.follows != nil && $0.isOwnProcessesOnly })
-        #expect(try DemoNetworkTests.day(parts) == DemoNetworkTests.day([whole]))
+        #expect(try DemoDayTellingTests.day(parts) == DemoDayTellingTests.day([whole]))
     }
 
     // MARK: As the source of the agents
