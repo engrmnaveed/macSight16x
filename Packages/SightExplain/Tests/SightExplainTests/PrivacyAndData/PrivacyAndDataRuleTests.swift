@@ -136,5 +136,21 @@ struct PrivacyAndDataRuleTests {
         // A text that is not written in place is not read, and is noticed.
         #expect(PageTexts.places(in: "String(localized: text)") == 1)
         #expect(PageTexts.texts(in: "String(localized: text)").isEmpty)
+        // Nothing is left in quotes but the comment on it, and a space that joins two sentences.
+        #expect(PageTexts.unread(in: code).isEmpty)
+        #expect(PageTexts.unread(in: #"sentences.joined(separator: " ")"#).isEmpty)
+    }
+
+    /// Ways to write a text that no rule would read. Each is seen, so the test over the files fails for it.
+    @Test(arguments: [
+        #"String(localized: "delete.row", defaultValue: "Everything is gone.", comment: "Not this.")"#,
+        #"NSLocalizedString("Everything is gone.", comment: "Not this.")"#,
+        #"static let gone: LocalizedStringResource = "Everything is gone.""#,
+        #"Text("Everything is gone.")"#,
+        #"let gone = "Everything is gone.""#,
+        #"String(localized: "It is \(isGone ? "gone" : "there").", comment: "Not this.")"#,
+    ])
+    func `a text written another way does not pass unseen`(code: String) {
+        #expect(PageTexts.unread(in: code).count == 1)
     }
 }
