@@ -15,6 +15,10 @@
 # that ran there. The checks of this project leave no such list behind (docs/decisions.md #64 says why), so the command
 # below has `-collect-test-diagnostics never`, and Scripts/test-check-app-tests holds it to that.
 #
+# The packages are the ones this repository pins, and nobody is asked whether there are newer ones
+# (`-onlyUsePackageVersionsFromResolvedFile`). A pinned commit comes from SwiftPM's cache on this Mac, and is fetched
+# where the cache does not hold it (docs/engineering/store.md §13).
+#
 # Exit status: 0 when tests ran and passed with no warnings, 1 when not, 2 when it is given an argument.
 #
 # Needs Xcode, as Scripts/check does; if it is not the selected developer directory, see there.
@@ -37,6 +41,7 @@ if ! xcodebuild \
     -configuration Debug \
     -destination 'platform=macOS,arch=arm64' \
     -derivedDataPath "$root/.build/DerivedData" \
+    -onlyUsePackageVersionsFromResolvedFile \
     -collect-test-diagnostics never \
     test >"$log" 2>&1; then
     grep -E '(^|: )error: |✘' "$log" || tail -n 40 "$log"

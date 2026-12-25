@@ -334,6 +334,14 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 
 **The pin is the commit, not the version.** A version is a tag, and a tag can be moved. SwiftPM, building a package by itself, holds a tag to the commit recorded in that package's `Package.resolved`. Xcode, building the app, does not: with `exact: "7.12.1"` in the manifest and another commit in the committed record, it checked out what the tag pointed at and wrote that over the record (tried on December 24, 2026, with Xcode 27.3). So `Packages/SightStore/Package.swift` names the commit (`revision:`), which holds for both, and both then write the same record. XcodeGen can also pin the commit in `project.yml`, but then Xcode rewrites `Package.resolved` on every build of the app.
 
+**Our scripts have Xcode go by the record.** Each that builds the project passes `-onlyUsePackageVersionsFromResolvedFile`, and `Scripts/test-check-app-tests` holds the shell scripts to it. Tried on December 25, 2026, with Xcode 27.3, and with git held to local copies:
+
+- Where SwiftPM's cache on the Mac holds the pinned commit, it is taken from there and nobody is asked whether there is a newer one. Without the option, Xcode asks GRDB's address in every folder without a build, and in one whose build is from before the pin was last changed.
+- Where the cache is empty, or holds GRDB without that commit, Xcode fetches it.
+- Where the record names another commit than the manifest, the build stops and names the file, instead of writing over it.
+
+`-skipPackageUpdates` does not do the same. It asks nobody either, but it does not fetch a commit that a cache with an older GRDB lacks, so the first build after a change of the pin would fail. A plain `xcodebuild`, or a build from Xcode's own window, has neither.
+
 Two checks hold it, both run by `Scripts/check`:
 
 - `Scripts/check-imports.swift` refuses a manifest or a committed `Package.resolved` that names anything but the commit above.

@@ -337,7 +337,7 @@ if xcodegen generate --quiet --no-env; then
         grep -E '^FAIL' "$package_checks_log" || tail -n 20 "$package_checks_log"
         fail "the app's packages: the tests of Scripts/check-app-packages (full log: $package_checks_log)"
     }
-    # Before the build, since Xcode writes what it resolved over a package's own record of its pins.
+    # Before the build, since Xcode can write what it resolved over a package's own record of its pins.
     app_pins="$log_dir/app-packages.json"
     rm -f "$app_pins"
     python3 -I Scripts/check-app-packages --before "$app_pins" || fail "the app's packages: their pins cannot be read"
@@ -347,6 +347,7 @@ if xcodegen generate --quiet --no-env; then
         -configuration Debug \
         -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath "$build_dir/DerivedData" \
+        -onlyUsePackageVersionsFromResolvedFile \
         build "${build_settings[@]}" >"$build_log" 2>&1; then
         built_products="$build_dir/DerivedData/Build/Products/Debug"
         if grep -E "$warning_pattern" "$build_log"; then

@@ -16,6 +16,10 @@ there. Copies of the script with that option left out or turned round show that 
 look for another way to run a project's tests: no file of this repository may give an xcodebuild command that tests
 without that option (`tests_in` says what is searched), and Scripts/check runs the app's tests by the script alone.
 
+Another option keeps the build to the packages this repository pins, `-onlyUsePackageVersionsFromResolvedFile`. Without
+it, Xcode asks a package's address for newer commits in every folder that has no build yet, although the pinned one is
+in SwiftPM's cache. Every shell script under Scripts/ that builds the project must have it (`builds_in`).
+
 Exit status: 0 when every case passes, 1 when any fails.
 
 Uses only the Python 3 standard library.
@@ -33,6 +37,9 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.dirname(HERE)
 SCRIPT = "check-app-tests"
 NO_DIAGNOSTICS = ["-collect-test-diagnostics", "never"]
+BY_THE_PINS = "-onlyUsePackageVersionsFromResolvedFile"
+# The scripts that give xcodebuild a command on the project, once for each command. A new one is a change here too.
+BUILDS = ["build-app", "build-app", "check", "check-app-tests"]
 # The made-up commands below are put together from this, so that none of them reads as a command of this file.
 TOOL = "xcodebuild"
 
@@ -67,7 +74,7 @@ def expected_call(root):
     """The one call the script may make, argument for argument. A change to it is a change here too, made on purpose."""
     return ["-project", "Sight.xcodeproj", "-scheme", "SightAppTests", "-configuration", "Debug",
             "-destination", "platform=macOS,arch=arm64", "-derivedDataPath", os.path.join(root, ".build", "DerivedData"),
-            *NO_DIAGNOSTICS, "test"]
+            BY_THE_PINS, *NO_DIAGNOSTICS, "test"]
 
 
 def case(name, status, *, says=PASSED, ends=0, arguments=(), edit=None, has=(), called=True):
@@ -118,6 +125,25 @@ def commands_that_test(text):
             if re.search(r"(^|\s)test(-without-building)?(\s|$)", command) and re.search(r"\s-(project|workspace|scheme|xctestrun)\s", command)]
 
 
+def commands_on_the_project(text):
+    """The xcodebuild commands in a script that name the project, each as one line, as above."""
+    joined = re.sub(r"\\\n\s*", " ", text)
+    return [command for line in joined.splitlines() for command in re.findall(r"xcodebuild\s[^`#]*", line)
+            if re.search(r"\s-project\s+\S*Sight\.xcodeproj", command)]
+
+
+def builds_in(folder):
+    """Every command on the project in the scripts of a folder, as pairs of a script's name and the command. Scripts in
+    other languages put theirs together from parts, and are not seen: Scripts/test-make-release holds the release's."""
+    found = []
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            with open(path, "rb") as handle:
+                found += [(name, command) for command in commands_on_the_project(handle.read().decode(errors="replace"))]
+    return found
+
+
 def git(root, *arguments):
     """What a git command says in a folder, whatever repository the caller's own environment names."""
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
@@ -165,6 +191,25 @@ def planted():
            "not found: " + ", ".join(sorted(set(files) - set(found))) + "; found: " + ", ".join(found))
 
 
+def planted_build():
+    """Searches a made-up folder of scripts: a command over several lines, one inside another command, one that is given
+    the project's whole path, and two that are none, since they name no project of ours."""
+    build = TOOL + " -project Sight.xcodeproj -scheme Sight build"
+    scripts = {
+        "lines": build.replace(" -", " \\\n    -") + "\n",
+        "inside": "said=$(" + build + " 2>/dev/null) || said=\"\"\n",
+        "path": build.replace("Sight.xcodeproj", "\"$root/Sight.xcodeproj\"") + "\n",
+        "version": TOOL + " -version\n",
+        "spike": build.replace("Sight.xcodeproj", "Spike.xcodeproj") + "\n",
+    }
+    with tempfile.TemporaryDirectory() as folder:
+        for name, content in scripts.items():
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
+                handle.write("#!/bin/bash\n" + content)
+        found = [name for name, _ in builds_in(folder)]
+    expect("a command on the project is found however a script writes it", found == ["inside", "lines", "path"], str(found))
+
+
 def main():
     case("tests that pass: their summary is printed, and the one command is the one expected", 0, has=[PASSED])
     case("a test that fails", 1, says=FAILED, ends=65, has=[FAILED.splitlines()[0], "app-tests.log"])
@@ -179,6 +224,15 @@ def main():
                       ("with diagnostics on a failure", option.replace("never", "on-failure"))):
         case("a script {} is refused".format(what), 1, edit=(option, new))
     case("a script that names the app's own scheme is refused", 1, edit=("-scheme SightAppTests", "-scheme Sight"))
+    option = "    " + BY_THE_PINS + " \\\n"
+    case("a script that does not build by the pins is refused", 1, edit=(option, ""))
+    # With this one Xcode asks nobody either, and it does not fetch a pinned commit that the cache lacks.
+    case("a script that only skips the updates is refused", 1, edit=(option, "    -skipPackageUpdates \\\n"))
+    planted_build()
+    built = builds_in(HERE)
+    expect("every script that builds the project is found", [name for name, _ in built] == BUILDS, str(built))
+    bad = [name for name, command in built if BY_THE_PINS not in command.split()]
+    expect("and builds by the pins", not bad, ", ".join(bad))
 
     planted()
     found = tests_in(ROOT)
