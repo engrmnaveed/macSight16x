@@ -161,12 +161,13 @@ extension SessionReferenceModel {
     ///
     /// Another program, read before this one, may have moved a process on it into a session, and what is below that one
     /// with it. That something is below it, the engine knows by the table alone: once that has let go of a process
-    /// between, the document says that this is not exact.
+    /// between, the document says that this is not exact. So it is if one between came into the session found before
+    /// the program above it began one of its own: that it did so earlier than what is below went with it.
     private mutating func goDown(
         _ walk: PastWalks.Walk, at index: Int, under top: ProcessKey, in pass: inout Pass
     ) {
         var above = Place.elsewhere
-        var isBelowMoved = false, isWayLost = false
+        var isBelowMoved = false, isBelowOwn = false, isWayLost = false
         for key in walk.keys.reversed() {
             let isHeld = table.process(key) != nil || released.contains(key)
             if isWayLost, isHeld {
@@ -174,6 +175,8 @@ extension SessionReferenceModel {
             }
             isWayLost = isWayLost || isBelowMoved && !isHeld
             let here = key == top ? .inIt : place(of: key, at: index, below: above, in: &pass)
+            isWayLost = isWayLost || isBelowOwn && here == .inIt && !isHeld
+            isBelowOwn = isBelowOwn || here == .below
             isBelowMoved = isBelowMoved || above == .inIt && here == .elsewhere && past.noted[key] != nil
             above = here
         }
