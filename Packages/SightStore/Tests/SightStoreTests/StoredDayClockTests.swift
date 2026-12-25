@@ -116,6 +116,32 @@ struct StoredDayClockTests {
         #expect(try await Self.runs(of: second) == [[1, 0, 1]])
     }
 
+    /// Sight quit before midnight and started after it. A page that asks before this start has a run is told that the
+    /// looks of the evening go on. They were over before the day, and the page is not left with them.
+    @Test func `the looks of the evening before go from the page once this start has a run`() async throws {
+        let first = try await TimedStore.make(after: Self.day - 3600)
+        var bench = await first.bench(1)
+        try await first.pass(&bench, minutes: 20)
+        _ = await bench.quit()
+
+        let second = try await first.relaunched(after: 6000)
+        try await second.pull()
+        var page = Self.page(of: second, since: Self.day)
+        try await page.read(at: Made.time(second.elapsed))
+        #expect(page.inputs.compactMap(\.stretch).map(\.from) == [Made.time(Self.day - 3600)])
+        #expect(page.inputs.compactMap(\.stretch).map(\.to) == [nil])
+
+        let opened = second.elapsed
+        bench = await second.bench(2)
+        try await second.pass(&bench, minutes: 2)
+        await bench.commit()
+        for books in [2, 2] {
+            try await page.read(at: Made.time(second.elapsed))
+            #expect(page.books == books)
+            #expect(Set(page.inputs.compactMap(\.stretch).map(\.from)) == [Made.time(opened)])
+        }
+    }
+
     /// The last start's clock was an hour behind and was put right. This start's was right from the beginning, so what
     /// its engine says needs nothing, although the only run there is moves by an hour.
     @Test func `a session told before this start has a run has the times of the Mac's clock`() async throws {
@@ -185,5 +211,10 @@ private extension BurstGrouper.Input {
     var gap: StreamGap? {
         guard case let .gap(gap) = self else { return nil }
         return gap
+    }
+
+    var stretch: LookedOnly? {
+        guard case let .lookedOnly(stretch) = self else { return nil }
+        return stretch
     }
 }

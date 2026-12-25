@@ -19,8 +19,9 @@ import SightNet
 ///
 /// **Nothing can be taken back.** When the store no longer has what was told, `take(_:)` gives `nil`, and the day is to
 /// be told again from its start, by another teller. That is so when a run, a gap or a connection has other times than
-/// it was told of with, when something new lies before what was told, when one that was told whole has changed, and
-/// when where a connection went was told of and may not be any more.
+/// it was told of with, when something new lies before what was told, when one that was told whole has changed, when a
+/// run or a connection that was told as going on was over before the day, and when where a connection went was told of
+/// and may not be any more.
 ///
 /// Every time in here is the store's, as it is stored. What is told has the times of the Mac's clock (`DayClock`).
 struct DayTeller {
@@ -107,7 +108,9 @@ struct DayTeller {
     mutating func take(_ part: Part, at now: Date) -> Told? {
         let gaps = DayGaps(of: part.frame, midnight: book.clock.stored(book.midnight))
         let named = part.connections.map { Array($0.page.runs.values) } ?? []
-        guard learn(part.frame.runs + named), agrees(gaps), part.connections.map({ receive($0) }) ?? true else {
+        guard learn(part.frame.runs + named), hasStretches(part.frame), agrees(gaps),
+              part.connections.map({ receive($0) }) ?? true
+        else {
             return nil
         }
         unreadFrame = part.frame.unreadable
@@ -150,6 +153,12 @@ private extension DayTeller {
         return true
     }
 
+    /// Whether the day still has every run whose looks were told. One that has no end yet is told as going on, and the
+    /// store learns of an end late: it can turn out to have been over before the day.
+    func hasStretches(_ frame: FlowDayFrame) -> Bool {
+        Set(frame.runs.map(\.id)).isSuperset(of: stretches.keys)
+    }
+
     /// Whether every gap in the connections that was told is still there as it was, and none has come before what was
     /// told. A gap in the processes takes nothing back.
     func agrees(_ now: DayGaps) -> Bool {
@@ -187,13 +196,13 @@ private extension DayTeller {
         let id = facts.connection
         guard !refused.contains(id) else { return true }
         let known = followed[id]
+        // It was told whole, and has changed since.
+        guard known != nil || done[id] == nil else { return false }
+        // It was over before the day. If it was told of as open, that has to go.
+        guard isOfDay(facts) else { return followed.removeValue(forKey: id)?.hasBegun != true }
         if let known, known.hasBegun {
             guard facts.firstSeen == known.stored.facts.firstSeen else { return false }
         } else if known == nil {
-            // It was told whole, and has changed since.
-            guard done[id] == nil else { return false }
-            let isOfDay = facts.end.map { max($0.time, facts.firstSeen) >= book.start } ?? true
-            guard isOfDay else { return true }
             // All of it lies before what was told: it was told whole and has changed, or it comes too late.
             if let reached, facts.firstSeen < reached, let end = facts.end, end.time <= reached {
                 return false
@@ -207,6 +216,11 @@ private extension DayTeller {
         }
         followed[id, default: Followed(stored: stored)].stored = stored
         return true
+    }
+
+    /// Whether a connection was open in the day, or is.
+    func isOfDay(_ facts: FlowFacts) -> Bool {
+        facts.end.map { max($0.time, facts.firstSeen) >= book.start } ?? true
     }
 
     /// Counts a connection that no page can say, and says whether nothing was told of it.

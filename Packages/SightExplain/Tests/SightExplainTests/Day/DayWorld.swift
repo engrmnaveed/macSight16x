@@ -25,6 +25,9 @@ struct DayWorld {
     /// How often a gap became longer: Sight was gone before what it saw after the gap was stored, so the time until it
     /// started again was not read either.
     private(set) var gapsGrown = 0
+    /// How often a run turned out to have been over before midnight, though Sight had looked since: what a look saw was
+    /// still waiting, so the run was not read past it.
+    private(set) var runsOverBefore = 0
 
     private var random: SplitMix
     private var run: FlowRunID
@@ -58,7 +61,7 @@ struct DayWorld {
             ? Double.random(in: 10 ..< 900, using: &random)
             : Self.interval + Double.random(in: 0 ..< 0.2, using: &random)
         if isCrash {
-            try crash()
+            try crash(after: last)
         } else {
             if isSleep {
                 sleeps += 1
@@ -74,7 +77,7 @@ struct DayWorld {
     }
 
     /// Sight is gone after its last look, and has started again by now.
-    private mutating func crash() throws {
+    private mutating func crash(after last: Double) throws {
         crashes += 1
         let record = try day.record(of: run)
         let read = record.progress.readThrough.timeIntervalSince(Clock.start)
@@ -93,7 +96,9 @@ struct DayWorld {
         }
         // A run ends at the last moment that is stored under it.
         let stored = day.rows.values.filter { $0.record.run == run }.map(\.record.facts.firstSeen).max()
-        try day.end(run, at: max(read, stored?.timeIntervalSince(Clock.start) ?? read))
+        let end = max(read, stored?.timeIntervalSince(Clock.start) ?? read)
+        try day.end(run, at: end)
+        runsOverBefore += last >= 0 && end < 0 ? 1 : 0
         number -= waiting.count
         waiting = []
         run = try day.open(at: now)
