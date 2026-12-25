@@ -99,9 +99,25 @@ struct NowWrapTests {
         expectRect(rects, "entry.0.time", right: size.width - 24)
     }
 
-    /// A name takes one line whatever its length, and leaves room for what goes with it, which is cut in its middle:
-    /// the length of the session at its end stays.
-    @Test func `a long name and a long project share the line, and the length stays`() throws {
+    /// What goes with a name is cut in its middle, so the length of the session at its end stays: two rows that differ
+    /// in the length alone look different, and two that are the same do not.
+    @Test func `how long a session has run shows, however long the names before it`() throws {
+        let drawn = { (length: String) in
+            let row = NowActorRow(
+                id: AgentRow.Identity(1), kind: .agent, name: AgentWords(name: Self.name),
+                about: NowSamples.about(Self.project, length)
+            )
+            let view = NowActorRowView(row: row, place: 0).frame(width: NowLayout.cardWidth)
+            return try WindowCheck.pixels(of: view, scheme: .light).bytes
+        }
+        let one = try drawn("1 h 57 min")
+        let differing = { (other: [UInt8]) in zip(one, other).count { abs(Int($0) - Int($1)) > 40 } }
+        #expect(try differing(drawn("1 h 57 min")) == 0)
+        #expect(try differing(drawn("1 h 24 min")) > 40)
+    }
+
+    /// A name takes one line whatever its length, and leaves room for what goes with it.
+    @Test func `a long name and a long project share the line, and both are whole in the help tag`() throws {
         let rects = Self.rects(CGSize(width: 972, height: 708))
         expectRect(rects, "row.0.name", left: 88, height: 18)
         for name in ["row.0.about", "row.1.about"] {
@@ -109,8 +125,6 @@ struct NowWrapTests {
             let about = try #require(rects[name])
             #expect(about.maxX <= 328.5 && about.width >= 100, "\(name) is \(about)")
         }
-        let length = Text(verbatim: "… · \(Self.length)").sightType(.caption).fixedSize().frameProbe("length")
-        #expect(try #require(WindowCheck.rects(of: length)["length"]).width < 100)
         #expect(NowSpoken.help(Self.row) == "\(Self.name), “\(Self.project)” · \(Self.length)")
     }
 }
