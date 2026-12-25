@@ -42,6 +42,8 @@ ANY_MAC = ["-destination", "generic/platform=macOS"]
 # What Scripts/build-settings prints in a folder that is not a git checkout.
 RECORD = ["SIGHT_BUILD_COMMIT=", "SIGHT_BUILD_MODIFIED="]
 SIGNING = ["ARCHS=arm64", "SIGHT_SIGN=YES"]
+# Xcode builds with the packages the repository pins, and asks nobody for newer ones.
+BY_THE_PINS = "-onlyUsePackageVersionsFromResolvedFile"
 
 
 def expected_calls(signed, derived):
@@ -51,11 +53,11 @@ def expected_calls(signed, derived):
     With --signed no call names a Mac: Xcode refuses a development profile that does not list the Mac a build names,
     and a profile may list the test Mac alone (docs/product/landscape.md §2). Without it, the one build is for this Mac,
     and is given no signing setting."""
-    build = ["-derivedDataPath", derived, "build", *RECORD]
+    build = ["-derivedDataPath", derived, BY_THE_PINS, "build", *RECORD]
     if signed:
         return {
             "version": ["-version"],
-            "settings": [*PROJECT, *ANY_MAC, "-showBuildSettings", *SIGNING],
+            "settings": [*PROJECT, *ANY_MAC, BY_THE_PINS, "-showBuildSettings", *SIGNING],
             "build": ["-quiet", *PROJECT, *ANY_MAC, *build, *SIGNING],
         }
     return {"version": ["-version"], "build": ["-quiet", *PROJECT, *THIS_MAC, *build]}
@@ -208,7 +210,8 @@ def main():
          signed_team=TEAM, calls_have=["SIGHT_SIGN=YES"], stdout_has=["DerivedData-signed", "Stand In.app\n"],
          stderr_has=["signed with a team: yes", "is the one in Config/Signing.local.xcconfig: yes"])
     case("--signed builds for any Mac and one architecture, and names no Mac in any call", ["--signed"], 0,
-         signed_team=TEAM, calls_have=["-destination generic/platform=macOS -showBuildSettings ARCHS=arm64",
+         signed_team=TEAM, calls_have=["-destination generic/platform=macOS " + BY_THE_PINS
+                                       + " -showBuildSettings ARCHS=arm64",
                                        "-destination generic/platform=macOS -derivedDataPath"],
          calls_lack=["platform=macOS,", "-arch"])
     case("--signed fails when the app is signed with no team", ["--signed"], 1, signed_team="not set",
@@ -224,8 +227,9 @@ def main():
     any_mac = "destination='generic/platform=macOS'"
     this_mac = "destination='platform=macOS,arch=arm64'"
     signing = 'signing=("ARCHS=arm64" "SIGHT_SIGN=YES")'
-    settings_call = '-destination "$destination" \\\n        -showBuildSettings'
+    settings_call = '-destination "$destination" \\\n        ' + BY_THE_PINS + ' \\\n        -showBuildSettings'
     build_call = '-destination "$destination" \\\n    -derivedDataPath "$derived"'
+    pins = "\n    " + BY_THE_PINS + " \\\n    build"
     for what, edit in (
         ("names this Mac", (any_mac, this_mac)),
         ("names this Mac by name", (any_mac, "destination='platform=macOS,name=Made-up Mac'")),
@@ -239,6 +243,8 @@ def main():
         ("adds a second architecture", (signing, 'signing=("ARCHS=arm64 x86_64" "SIGHT_SIGN=YES")')),
         ("names an architecture with -arch", (build_call, "-arch x86_64 " + build_call)),
         ("does not ask for signing", (signing, 'signing=("ARCHS=arm64")')),
+        ("does not go by the pins when it reads the signing settings",
+         (settings_call, settings_call.replace(BY_THE_PINS + " \\\n        ", ""))),
     ):
         case("a script that {} fails (--signed)".format(what), ["--signed"], 70 if edit[0] == build_call else 1,
              edit=edit, signed_team=TEAM)
@@ -247,6 +253,7 @@ def main():
         ("names no destination", (build_call, '-derivedDataPath "$derived"')),
         ("is given the architecture", ('    "${settings[@]}"', '    "${settings[@]}" ARCHS=arm64')),
         ("asks for signing", ('    "${settings[@]}"', '    "${settings[@]}" SIGHT_SIGN=YES')),
+        ("does not build by the pins", (pins, "\n    build")),
     ):
         case("a script that {} fails (without --signed)".format(what), [], 70, edit=edit)
 

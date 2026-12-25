@@ -12,6 +12,10 @@
 # checkout both are empty, and the About panel shows the plain version, as it does for any build made without this
 # script.
 #
+# The packages are the ones this repository pins, and nobody is asked whether there are newer ones
+# (`-onlyUsePackageVersionsFromResolvedFile`). A pinned commit comes from SwiftPM's cache on this Mac, and is fetched
+# where the cache does not hold it (docs/engineering/store.md §13).
+#
 # Without --signed the app is signed to run on this Mac only (ad hoc): no team, no provisioning profile, and no Apple
 # developer account is needed. With --signed it is signed with the team and certificate named in
 # Config/Signing.local.xcconfig, a file that is never committed (copy Config/Signing.local.xcconfig.example and fill it
@@ -108,6 +112,7 @@ if [ -n "$signed" ]; then
         -scheme Sight \
         -configuration Debug \
         -destination "$destination" \
+        -onlyUsePackageVersionsFromResolvedFile \
         -showBuildSettings \
         "${signing[@]}" 2>/dev/null) || resolved=""
     team=$(printf '%s\n' "$resolved" | awk -F' = ' '$1 ~ /^ *DEVELOPMENT_TEAM$/ { print $2; exit }')
@@ -130,6 +135,7 @@ xcodebuild \
     -configuration Debug \
     -destination "$destination" \
     -derivedDataPath "$derived" \
+    -onlyUsePackageVersionsFromResolvedFile \
     build \
     "${settings[@]}"
 
