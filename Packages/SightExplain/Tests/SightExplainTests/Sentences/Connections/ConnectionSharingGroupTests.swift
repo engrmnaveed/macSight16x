@@ -30,34 +30,40 @@ struct ConnectionSharingGroupTests {
         }
     }
 
-    /// Every line of what is over stands in the hour all of it was first seen in, and none goes on over a gap.
+    /// Every line of what is over stands in the hour all of it was first seen in, and none goes on over a gap longer
+    /// than three looks. A gap starts at a look, so as in the product some of what a day has was first seen at the very
+    /// moment a gap starts, which is before it, and some as it ends.
     @Test(arguments: (1 ... 40).map(UInt64.init))
-    func `each line is of the hour it stands in, and on one side of each gap`(seed: UInt64) throws {
-        let gaps = try [-150.0, -61, 5].map { from in
-            try #require(StreamGap(
-                stream: .connections,
-                from: Sharing.start.addingTimeInterval(from * 60),
-                to: Sharing.start.addingTimeInterval((from + 9) * 60),
-                reason: .known(.fellBehind)
-            ))
+    func `each line is of the hour it stands in, and on one side of each long gap`(seed: UInt64) throws {
+        func gaps(at minutes: [Double], of seconds: Double) throws -> [StreamGap] {
+            try minutes.map { from in
+                let from = Sharing.start.addingTimeInterval(from * 60)
+                return try #require(StreamGap(
+                    stream: .connections, from: from, to: from.addingTimeInterval(seconds), reason: .known(.fellBehind)
+                ))
+            }
         }
+        let (long, short) = try (gaps(at: [-150, -61, 5], of: 540), gaps(at: [-170, -100, -30, 25], of: 7))
         let calendar = Words.context.formatter.calendar
         let groups = try ConnectionTimeline.sharing(
-            Self.day(seed: seed), at: ConnectionTimelineTests.watermark, context: Words.context, verb: .connected,
-            gaps: gaps
+            Self.day(seed: seed, alsoAt: long.flatMap { [$0.from, $0.to] }),
+            at: ConnectionTimelineTests.watermark, context: Words.context, verb: .connected,
+            gaps: short + long
         ).lines
-        var parted = 0
+        var (parted, over) = (0, 0)
         for group in groups where group.bursts.allSatisfy({ $0.openConnections == 0 }) {
             let line = try #require(Sharing.lines(group.bursts).first)
             let hour = calendar.clockHour(holding: line.time)
             let firsts = group.bursts.map(\.firstSighting.time)
             #expect(firsts.allSatisfy { hour.start <= $0 && $0 < hour.end }, "seed \(seed)")
-            for gap in gaps {
-                #expect(Set(firsts.map { $0 < gap.from }).count == 1, "seed \(seed)")
+            for gap in long {
+                #expect(Set(firsts.map { $0 <= gap.from }).count == 1, "seed \(seed)")
                 parted += gap.from > hour.start && gap.from < hour.end ? 1 : 0
             }
+            over += short.count { gap in Set(firsts.map { $0 <= gap.from }).count == 2 }
         }
         #expect(parted > 0, "no line near a gap says nothing")
+        #expect(over > 0, "nor does a day in which no line goes on over a short one")
     }
 
     /// Whatever order the bursts come in.
@@ -72,13 +78,19 @@ struct ConnectionSharingGroupTests {
     }
 
     /// Sixty bursts of three programs over four hours, one in six still open, none to a service, so that no line is
-    /// shared by another rule.
-    private static func day(seed: UInt64) throws -> [Burst] {
+    /// shared by another rule. Each program also has one that is over from each of the `moments`.
+    private static func day(seed: UInt64, alsoAt moments: [Date] = []) throws -> [Burst] {
         var random = SplitMix(seed: seed)
         let programs = try [
             Subjects.registered("Claude Code"), Subjects.registered("Cursor"), Subjects.observed("Safari"),
         ]
-        return try (1 ... 60).map { id in
+        let found = try moments.flatMap { moment in programs.map { (moment, $0) } }.enumerated().map { place, one in
+            try Sharing.seen(
+                UInt64(61 + place), by: one.1, at: one.0.timeIntervalSince(Sharing.start) / 60,
+                to: Sharing.place(UInt8(place + 10))
+            )
+        }
+        return try found + (1 ... 60).map { id in
             let last = UInt8.random(in: 1 ... 9, using: &random)
             let destination = switch Int.random(in: 0 ... 5, using: &random) {
             case 0: Places.thisMac(UInt16(last))
