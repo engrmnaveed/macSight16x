@@ -36,6 +36,20 @@ struct PrivacyAndDataSourceTests {
         #expect(try SettingsWindowSourceTests.files(with: word) == ["HistoryStore.swift"])
     }
 
+    /// A path written by hand leads to the record's files past the store and past `FileManager`, and there is no end to
+    /// what can then empty, move or delete them. So this goes by the path and not by the act: whoever writes one starts
+    /// from a folder of macOS's, from the home folder or from the top of the disk, or names the folders on the way.
+    /// Here is every line of the app that does, and the second only says that there is no such folder.
+    @Test func `no file of the app has a path of its own to the record`() throws {
+        let starts = ["directory", "library", "application support", "\"/", "\"~", "\"."]
+        #expect(try SettingsWindowSourceTests.lines { line in
+            starts.contains { line.localizedCaseInsensitiveContains($0) }
+        } == [
+            "HistoryStore.swift: for: .applicationSupportDirectory,",
+            #"HistoryStore.swift: log.error("No Application Support folder: running without history")"#,
+        ])
+    }
+
     /// That file has one function, which one line of the app hands to the vitals' wiring. It opens the store, has it
     /// follow the sampler and closes it: here is every line of it with a store, a file or a function in it.
     @Test func `that file keeps a record and takes nothing from it`() throws {
