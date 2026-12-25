@@ -334,7 +334,7 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 
 **The pin is the commit, not the version.** A version is a tag, and a tag can be moved. SwiftPM, building a package by itself, holds a tag to the commit recorded in that package's `Package.resolved`. Xcode, building the app, does not: with `exact: "7.12.1"` in the manifest and another commit in the committed record, it checked out what the tag pointed at and wrote that over the record (tried on December 24, 2026, with Xcode 27.3). So `Packages/SightStore/Package.swift` names the commit (`revision:`), which holds for both, and both then write the same record. XcodeGen can also pin the commit in `project.yml`, but then Xcode rewrites `Package.resolved` on every build of the app.
 
-**Our scripts have Xcode go by the record.** Each that builds the project passes `-onlyUsePackageVersionsFromResolvedFile`, and `Scripts/test-check-app-tests` holds the shell scripts to it. Tried on December 25, 2026, with Xcode 27.3, and with git held to local copies:
+**Our scripts have Xcode go by the record.** Each that builds the project passes `-onlyUsePackageVersionsFromResolvedFile`, and `Scripts/test-check-app-tests` holds the shell scripts to it, and to the setting for git below. Tried on December 25, 2026, with Xcode 27.3, and with git held to local copies:
 
 - Where SwiftPM's cache on the Mac holds the pinned commit, it is taken from there and nobody is asked whether there is a newer one. Without the option, Xcode asks GRDB's address in every folder without a build, and in one whose build is from before the pin was last changed.
 - Where the cache is empty, or holds GRDB without that commit, Xcode fetches it.
@@ -342,14 +342,21 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 
 `-skipPackageUpdates` does not do the same. It asks nobody either, but it does not fetch a commit that a cache with an older GRDB lacks, so the first build after a change of the pin would fail. A plain `xcodebuild`, or a build from Xcode's own window, has neither.
 
-**One thing is still asked for in a folder without a build:** GRDB's repository has another one inside it, `SQLiteCustom/src`, for builds with an SQLite of their own. Nothing of ours compiles it, but SwiftPM fetches it with every new checkout and its cache does not hold it. With `GIT_ALLOW_PROTOCOL=file` in the environment, `Scripts/check-app-tests` and `Scripts/build-app` leave it out, and git asks nobody. `Scripts/check-app-packages` refuses such a checkout as not whole, so delete `.build/DerivedData/SourcePackages` before `Scripts/check` runs in that folder. The bar is git's alone: SwiftPM downloads the update library's archive by itself where its cache does not hold it.
+**One repository is never fetched.** GRDB's repository has another one inside it, `SQLiteCustom/src` (`swiftlyfalling/SQLiteLib`), for builds with an SQLite of their own. No build of ours compiles it. SwiftPM has git fetch it with every new checkout of GRDB all the same, and its cache does not hold it. So every script of ours that builds has git leave it out, on every Mac and on GitHub's machines: the shell scripts read `Scripts/git-settings.sh`, and `Scripts/make-release` and `Scripts/check-packages` set the same by themselves. Its folder stays empty. We built one commit both ways on December 25, 2026 (Release, Xcode 27.3) and compared the two apps with `Scripts/compare-builds`: none of the 65 files differed, but for the parts that the script names and leaves out ([releasing.md](releasing.md) §2).
+
+Two ways to build do not go through our scripts, and still fetch it:
+
+- A build in Xcode's own window. It keeps its packages in a folder of Xcode's, unless you chose another, so `Scripts/check` does not meet them.
+- `swift build` or `swift test` run by hand on `Packages/SightStore`. To have git leave it out there too, read the file first, in the repository's folder: `. Scripts/git-settings.sh`. It holds for that shell.
+
+**To hold a build to what the Mac has,** put `GIT_ALLOW_PROTOCOL=file` in the environment of `Scripts/check-app-tests` or `Scripts/build-app`. git then asks nobody, and a commit that the cache does not hold stops the build. The bar is git's alone: SwiftPM downloads the update library's archive by itself where its cache does not hold it.
 
 Two checks hold it, both run by `Scripts/check`:
 
 - `Scripts/check-imports.swift` refuses a manifest or a committed `Package.resolved` that names anything but the commit above.
-- `Scripts/check-app-packages` looks at what the app was built from: the packages Xcode resolved are the ones the committed records pin, all of them and no other, and the sources it compiled are at those commits, unchanged. It covers the packages fetched from a repository, which today is GRDB alone, and not built code that a manifest of ours names by its SHA-256.
+- `Scripts/check-app-packages` looks at what the app was built from: the packages Xcode resolved are the ones the committed records pin, all of them and no other, and the sources it compiled are at those commits, unchanged. It covers the packages fetched from a repository, which today is GRDB alone, and not built code that a manifest of ours names by its SHA-256. The folder of the repository that is never fetched must be empty or missing. Any content is refused, the right one too: no other look would show that a build was made without that setting. A build folder from before December 25, 2026 has it, and is refused once. The message names the folder to delete, `.build/DerivedData/SourcePackages`, and the next build takes the packages from SwiftPM's cache. Every other repository inside a package's has to be there, whole and at its commit.
 
-To move to another release: read what changed since, put the new commit in `Packages/SightStore/Package.swift` and in `Scripts/check-imports.swift`, run `swift package --package-path Packages/SightStore resolve`, and commit the new `Package.resolved` with this table and the version in `NOTICE`.
+To move to another release: read what changed since, and whether GRDB has other repositories inside it now (`.gitmodules`); put the new commit in `Packages/SightStore/Package.swift` and in `Scripts/check-imports.swift`, run `swift package --package-path Packages/SightStore resolve`, and commit the new `Package.resolved` with this table and the version in `NOTICE`.
 
 ## 14. Limits and assumptions
 

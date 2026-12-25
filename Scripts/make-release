@@ -199,6 +199,8 @@ FIXED_WORDS = re.compile(r"[ -~]{1,1000}")
 
 # The variables of the caller's environment that a tool is given, when they are set, and the ones it always gets: a fixed
 # PATH and language, no color, and none of the caller's git settings, neither for this script's calls nor for SwiftPM's.
+# The one setting git is given leaves out the one repository that no build of ours fetches (Scripts/git-settings.sh says
+# which and why, for the shell scripts).
 PASSED_ON = ("USER", "LOGNAME", "TMPDIR", "DEVELOPER_DIR")
 ALWAYS_SET = {
     "PATH": SYSTEM_PATH,
@@ -209,6 +211,9 @@ ALWAYS_SET = {
     "GIT_ATTR_NOSYSTEM": "1",
     "GIT_NO_REPLACE_OBJECTS": "1",
     "GIT_TERMINAL_PROMPT": "0",
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "submodule.SQLiteCustom/src.update",
+    "GIT_CONFIG_VALUE_0": "none",
 }
 # How long a tool may take, in minutes, before the script ends it. A clone, a download or a build takes far less.
 SHORT, CLONE, DOWNLOAD, BUILD = 10, 60, 15, 240

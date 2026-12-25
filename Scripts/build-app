@@ -97,16 +97,8 @@ while IFS= read -r setting; do
     settings+=("$setting")
 done <<<"$settings_text"
 
-# Where git may not use https, the repository inside GRDB's is left out: Scripts/check-app-tests, which does the same,
-# says why, and what that means for Scripts/check.
-case ":${GIT_ALLOW_PROTOCOL-https}:" in
-    *:https:*) ;;
-    *)
-        count=${GIT_CONFIG_COUNT:-0}
-        export "GIT_CONFIG_KEY_$count=submodule.SQLiteCustom/src.update" "GIT_CONFIG_VALUE_$count=none"
-        export GIT_CONFIG_COUNT=$((count + 1))
-        ;;
-esac
+# The one repository that no build of ours fetches is left out.
+. Scripts/git-settings.sh || exit 1
 
 destination='platform=macOS,arch=arm64'
 team=""
@@ -126,7 +118,12 @@ if [ -n "$signed" ]; then
         -destination "$destination" \
         -onlyUsePackageVersionsFromResolvedFile \
         -showBuildSettings \
-        "${signing[@]}" 2>/dev/null) || resolved=""
+        "${signing[@]}" 2>/dev/null) || {
+        echo "Xcode did not give the project's settings, so the team and the certificate were not looked at. What it" >&2
+        echo "said is not shown, since it can name them. Run Scripts/build-app without --signed: it stops too, and" >&2
+        echo "shows why, when the reason is not the signing. Packages that are not the pinned ones are such a reason." >&2
+        exit 1
+    }
     team=$(printf '%s\n' "$resolved" | awk -F' = ' '$1 ~ /^ *DEVELOPMENT_TEAM$/ { print $2; exit }')
     identity=$(printf '%s\n' "$resolved" | awk -F' = ' '$1 ~ /^ *CODE_SIGN_IDENTITY$/ { print $2; exit }')
     if ! [[ $team =~ ^[A-Z0-9]{10}$ ]]; then

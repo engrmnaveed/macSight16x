@@ -25,6 +25,9 @@ import tempfile
 HERE = os.path.dirname(os.path.realpath(__file__))
 ADDRESS = "https://example.com/made-up/Outside.git"
 OTHER = "0123456789abcdef0123456789abcdef01234567"
+# The one package with a repository inside it that no build of ours fetches, and where that one belongs.
+GRDB = "https://github.com/groue/GRDB.swift.git"
+UNFETCHED = "SQLiteCustom/src"
 # What the script is started with: these names of this process's own surroundings, and no other.
 ENVIRONMENT = {name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR", "DEVELOPER_DIR") if name in os.environ}
 
@@ -53,9 +56,11 @@ def write(path, text):
 
 
 class Tree:
-    """A made-up repository whose app was built from the package it pins, before a case changes one thing."""
+    """A made-up repository whose app was built from the package it pins, before a case changes one thing. The package
+    has another repository inside it. `inside` is where its commit has a second one, which was not fetched: there is an
+    empty folder. `plain` puts files of the package's own there instead."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, address=ADDRESS, inside=None, plain=False):
         self.root = os.path.join(os.path.realpath(folder), "repository")
         self.script = os.path.join(self.root, "Scripts", "check-app-packages")
         os.makedirs(os.path.dirname(self.script))
@@ -72,13 +77,23 @@ class Tree:
         write(os.path.join(self.inner, ".gitignore"), "*.quiet\n")
         git(self.inner, "init", "--quiet")
         self.commit_all("One", self.inner)
+        self.unfetched = os.path.join(self.checkout, *(inside or UNFETCHED).split("/"))
+        if inside:
+            write(os.path.join(self.unfetched, "sqlite3.c"), "/* made up */\n")
+            if not plain:
+                git(self.unfetched, "init", "--quiet")
+                self.commit_all("One", self.unfetched)
         self.commit = self.commit_all("One")
+        self.kept = os.path.join(folder, "kept")
+        if inside and not plain:
+            os.rename(self.unfetched, self.kept)
+            os.mkdir(self.unfetched)
         self.pins = os.path.join(self.root, ".build", "pins.json")
-        self.pin = {"identity": "outside", "kind": "remoteSourceControl", "location": ADDRESS,
+        self.pin = {"identity": "outside", "kind": "remoteSourceControl", "location": address,
                     "state": {"revision": self.commit}}
         self.write_record("Store", [self.pin])
         self.outside = {"basedOn": None, "packageRef": {"identity": "outside", "kind": "remoteSourceControl",
-                                                        "location": ADDRESS, "name": "Outside"},
+                                                        "location": address, "name": "Outside"},
                         "state": {"checkoutState": {"revision": self.commit}, "name": "sourceControlCheckout"},
                         "subpath": "Outside"}
         own = os.path.join(self.root, "Packages", "Plain")
@@ -110,11 +125,11 @@ class Tree:
         return result.returncode, result.stdout + result.stderr
 
 
-def case(name, status, says, before=None, after=None):
+def case(name, status, says, before=None, after=None, **package):
     """Runs both halves of the check. `before` changes the tree before the pins are written, `after` once they are, as
-    a build would."""
+    a build would. `package` is what the third-party package is like, in the words of Tree."""
     with tempfile.TemporaryDirectory() as folder:
-        tree = Tree(folder)
+        tree = Tree(folder, **package)
         if before is not None:
             before(tree)
         code, said = tree.run("--before", tree.pins)
@@ -204,10 +219,76 @@ def pinned_twice(tree):
     tree.write_record("Plain", [other])
 
 
+def in_its_place(text, name="More.c"):
+    """A file in the folder of the repository that is not fetched."""
+    return lambda tree: write(os.path.join(tree.unfetched, name), text)
+
+
+def as_fetched(tree):
+    """That repository as a fetch leaves it: whole, and at the commit that the package names."""
+    os.rmdir(tree.unfetched)
+    os.rename(tree.kept, tree.unfetched)
+
+
+def link_there(tree):
+    """A link in the folder's place, to an empty folder."""
+    os.rmdir(tree.unfetched)
+    elsewhere = os.path.join(os.path.dirname(tree.root), "elsewhere")
+    os.mkdir(elsewhere)
+    os.symlink(elsewhere, tree.unfetched)
+
+
+def link_above(tree):
+    """A link in the place of SQLiteCustom, to a folder in which src is as empty as it should be."""
+    above, elsewhere = os.path.dirname(tree.unfetched), os.path.join(os.path.dirname(tree.root), "elsewhere")
+    os.rename(above, elsewhere)
+    os.symlink(elsewhere, above)
+
+
+def file_there(tree):
+    os.rmdir(tree.unfetched)
+    write(tree.unfetched, "made up\n")
+
+
 def main():
     case("the pinned package, as it is pinned", 0, "built from the 1 third-party package(s)")
     case("a package of ours that holds built code", 0, "built from the 1 third-party package(s)",
          after=lambda t: t.state["object"]["artifacts"].append(t.artifact(t.own["packageRef"])))
+
+    print("The repository inside GRDB's that no build of ours fetches:")
+    grdb = {"address": GRDB, "inside": UNFETCHED}
+    passes, holds = "built from the 1 third-party package(s)", "holds something in " + UNFETCHED
+    case("its folder is empty", 0, passes, **grdb)
+    case("its folder is not there", 0, passes, after=lambda t: os.rmdir(t.unfetched), **grdb)
+    for name, change_made in (
+            ("a file in it", in_its_place("made up\n")), ("an empty file in it", in_its_place("")),
+            ("a file in it that the package's rules ignore", in_its_place("made up\n", "More.ignored")),
+            ("the repository itself, whole and at its commit", as_fetched),
+            ("git's own file alone", in_its_place("gitdir: elsewhere\n", ".git")),
+            ("an empty folder in it", lambda t: os.mkdir(os.path.join(t.unfetched, "more"))),
+            ("a pipe in it", lambda t: os.mkfifo(os.path.join(t.unfetched, "More.c"))),
+            ("a link in its place", link_there), ("a file in its place", file_there)):
+        case(name, 1, holds, after=change_made, **grdb)
+    case("and the folder to delete is named", 1, "Delete .build/SourcePackages and build again", after=as_fetched, **grdb)
+    for says in (holds, "not its commit: 1 file(s) changed"):
+        case("with a source of GRDB's changed too, both are said ({}...)".format(says[:14]), 1, says,
+             after=lambda t: (as_fetched(t), change(["Sources", "Outside.swift"])(t)), **grdb)
+    case("a link to an empty folder in place of the folder above", 1, "file(s) changed", after=link_above, **grdb)
+    case("a source of GRDB changed beside it", 1, "1 file(s) changed", after=change(["Sources", "Outside.swift"]), **grdb)
+    case("a file added beside its folder", 1, "1 file(s) changed", after=change(["SQLiteCustom", "More.c"]), **grdb)
+    case("a file of GRDB's own that is missing", 1, "1 file(s) changed",
+         after=lambda t: os.remove(os.path.join(t.checkout, ".gitignore")), **grdb)
+    case("another repository inside GRDB's that was not fetched", 1, "is not whole", after=submodule_not_fetched, **grdb)
+    case("another repository inside GRDB's at another commit", 1, "1 file(s) changed", after=submodule_moved, **grdb)
+    case("a repository inside GRDB's in another folder", 1, "is not whole", address=GRDB, inside="SQLiteCustom/other")
+    case("a repository at the same place in another package", 1, "is not whole", inside=UNFETCHED)
+    case("GRDB built from another address, with nothing in that folder", 1, "another address than the pinned",
+         after=lambda t: t.outside["packageRef"].update(location=ADDRESS), **grdb)
+    case("a commit of GRDB's with files of its own there", 0, passes, plain=True, **grdb)
+    case("one of those files changed", 1, "1 file(s) changed", plain=True,
+         after=in_its_place("/* else */\n", "sqlite3.c"), **grdb)
+    case("one of those files missing", 1, "1 file(s) changed", plain=True,
+         after=lambda t: os.remove(os.path.join(t.unfetched, "sqlite3.c")), **grdb)
 
     print("Deliberate mistakes, each of which must be refused:")
     case("another commit was built", 1, "resolved at another commit", after=another_commit)
