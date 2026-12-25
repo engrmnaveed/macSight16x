@@ -48,8 +48,9 @@ struct HelpPagesTests {
         #expect(others == [
             // Built from source.
             "This copy was built from source, so it doesn't check for updates.", "Nothing.",
-            // With no connections, the vitals are all that is kept.
+            // With no connections, the vitals are all that is kept, and no connection is shown.
             "This Mac's vitals, every quarter of an hour.", "This Mac's vitals, hour by hour.",
+            "Sight can't stop, hold or pause a connection.",
         ])
     }
 
@@ -71,8 +72,12 @@ struct HelpPagesTests {
         #expect(texts.contains("1 cell up to 11% of the CPU in use, 2 up to 22%, 3 up to 33%, and 4 above that."))
         #expect(texts.contains { $0.hasPrefix("1 cell below 44% of the memory in use, and 2 from there. ") })
         #expect(texts.contains(
-            "In a quiet hour the network row is measured against 660 KB/s. At 5.0 KB/s or less it has no cells."
+            "In a quiet hour the network row is measured against 660 KB/s. At 5.0 KB/s or less it has no cells, and "
+                + "above about 77 KB/s it has all 4."
         ))
+        // A dark row can be a little above zero, and a full one far from much.
+        #expect(texts.contains { $0.hasPrefix("A row with no cells lit is at or near zero, or has no reading. ") })
+        #expect(texts.contains("A full row isn't a fault."))
     }
 
     @Test func `the time between looks is the one given`() throws {

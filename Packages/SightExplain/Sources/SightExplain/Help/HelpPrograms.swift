@@ -3,7 +3,7 @@
 import Foundation
 
 /// "What a program can still do": security-privacy §3 as far as it speaks of what 1.0 does, and the half of its §2
-/// that a person should know, that a program in the same account can read the record (M6-04).
+/// that a person should know, that a program in the same account can get at the record and at Sight (M6-04).
 enum HelpPrograms {
     static func sections(_ facts: HelpFacts) -> [HelpSection] {
         let looks = facts.looks != nil
@@ -60,9 +60,10 @@ private enum Words {
     )
     static let throughAnotherText = String(
         localized: """
-        An agent can use something that has access of its own: a browser that is open already, a tool that is signed \
-        in to a service, or a service on the internet that does the work there. Sight then shows the other program \
-        and not the agent, or nothing at all.
+        An agent can use something that has access of its own: a browser that is open already, an app that does what \
+        it's asked, or a service on the internet that does the work there. Sight then shows the other program and not \
+        the agent, or nothing at all. If the agent itself runs a tool that is signed in to a service, Sight shows \
+        that as the agent's, but not what the tool did there.
         """,
         comment: "Help, What a program can still do, under “Act through another program”."
     )
@@ -112,14 +113,17 @@ private enum Words {
     )
 
     static let reading = String(
-        localized: "Read what Sight recorded",
+        localized: "Read or change what Sight recorded",
         comment: "Help, What a program can still do: heading."
     )
     static let readingText = String(
         localized: """
-        A program that runs in your account can read what Sight recorded, as it can read your other files. It can \
+        Most programs that run in your account can read what Sight recorded, and can change or delete it. They can \
         also quit Sight.
         """,
-        comment: "Help, What a program can still do, under “Read what Sight recorded”."
+        comment: """
+        Help, What a program can still do, under “Read or change what Sight recorded”. “Most”: macOS keeps some apps \
+        to files of their own.
+        """
     )
 }

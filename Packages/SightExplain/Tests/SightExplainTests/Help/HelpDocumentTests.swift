@@ -16,7 +16,7 @@ struct HelpDocumentTests {
     /// `SightPresentation`, against this document.
     private static let meter = HelpFacts.Meter(
         oneCellOfCPU: 0.25, twoCellsOfCPU: 0.5, threeCellsOfCPU: 0.75, twoCellsOfMemory: 0.5,
-        noCellOfNetwork: 1000, quietNetwork: 100_000
+        noCellOfNetwork: 1000, quietNetwork: 100_000, allCellsOfQuietNetwork: 32000
     )
 
     @Test func `the document has the pages as they are`() throws {

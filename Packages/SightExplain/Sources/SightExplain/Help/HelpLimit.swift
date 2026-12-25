@@ -18,7 +18,8 @@ enum HelpLimit: Sendable, Hashable, CaseIterable {
     case shortConnections
     /// A program that is over before the next look.
     case shortPrograms
-    /// macOS's own services, and the other accounts on this Mac.
+    /// The other accounts on this Mac, the ones that many of macOS's own services run in among them. The limit is the
+    /// account and not whose program it is: a service of macOS's that runs as the person is seen (S7 §1).
     case otherAccounts
     /// What each app is allowed to do.
     case permissions
@@ -52,7 +53,7 @@ enum HelpLimit: Sendable, Hashable, CaseIterable {
         case .shortPrograms: HelpSection(Words.shortPrograms, [.text(Words.shortProgramsText, if: looks)])
         case .otherAccounts: HelpSection(Words.otherAccounts, [.text(Words.otherAccountsText, if: looks)])
         case .permissions: HelpSection(Words.permissions, [.text(Words.permissionsText)])
-        case .stopping: HelpSection(Words.stopping, [.text(Words.stoppingText)])
+        case .stopping: HelpSection(Words.stopping, [.text(looks ? Words.stoppingAndShowing : Words.stoppingText)])
         case .direction: HelpSection(Words.direction, [.text(Words.directionText, if: looks)])
         case .detours: HelpSection(Words.detours, [
                 .text(Words.detoursText, if: looks && facts.hasTriedProxiesAndVPNs),
@@ -135,15 +136,16 @@ private enum Words {
     )
 
     static let otherAccounts = String(
-        localized: "macOS and other accounts",
-        comment: "Help, What Sight can't see: heading, macOS's own services and other people's programs."
+        localized: "Other accounts",
+        comment: "Help, What Sight can't see: heading, programs that don't run in the person's own account."
     )
     static let otherAccountsText = String(
         localized: """
-        Sight can't see the connections of macOS's own services, or of programs in other accounts on this Mac. macOS \
-        looks up names for programs in a service of its own, so Sight doesn't see those lookups either.
+        Sight can't see the connections of programs in other accounts on this Mac. Many of macOS's own services run \
+        in such accounts. macOS looks up names for programs in a service of its own, so Sight doesn't see those \
+        lookups either.
         """,
-        comment: "Help, What Sight can't see, under “macOS and other accounts”."
+        comment: "Help, What Sight can't see, under “Other accounts”."
     )
 
     static let permissions = String(
@@ -161,9 +163,13 @@ private enum Words {
         localized: "Stopping",
         comment: "Help, What Sight can't see: heading, that the app stops nothing."
     )
-    static let stoppingText = String(
+    static let stoppingAndShowing = String(
         localized: "Sight can't stop, hold or pause a connection. It only shows it.",
         comment: "Help, What Sight can't see, under “Stopping”."
+    )
+    static let stoppingText = String(
+        localized: "Sight can't stop, hold or pause a connection.",
+        comment: "Help, What Sight can't see, under “Stopping”, in a copy that doesn't show connections."
     )
 
     static let direction = String(

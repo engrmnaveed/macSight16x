@@ -3,7 +3,7 @@
 import Foundation
 import SightActorsCore
 import SightCore
-import SightExplain
+@testable import SightExplain
 import SightNet
 @testable import SightPresentation
 @testable import SightUI
@@ -58,6 +58,20 @@ struct HelpPagesTests {
             == MeterBoundaries.networkPosition(rate: halfWay, peak: meter.quietNetwork))
         #expect(MeterBoundaries.networkPosition(rate: halfWay, peak: 2 * meter.quietNetwork)
             < MeterBoundaries.networkPosition(rate: halfWay, peak: meter.quietNetwork))
+        // Above a trickle that row is full in a quiet hour, so the page doesn't say that a full row means much.
+        #expect(MeterBoundaries.networkLevel(rate: meter.allCellsOfQuietNetwork * 0.999, peak: 0) == 3)
+        #expect(MeterBoundaries.networkLevel(rate: meter.allCellsOfQuietNetwork * 1.001, peak: 0) == 4)
+        #expect(meter.allCellsOfQuietNetwork < meter.quietNetwork / 3)
+    }
+
+    /// "At or near zero, or has no reading": the network's row is dark for a trickle, and memory's only for no reading.
+    @Test func `a row with no cells is at or near zero`() throws {
+        #expect(MeterBoundaries.networkLevel(rate: HelpFacts.Meter.ofTheMenuBar.noCellOfNetwork, peak: 0) == 0)
+        #expect(MeterBoundaries.cpuLevel(share: 0) == 0)
+        #expect(MeterBoundaries.memoryLevel(share: 0) == 1)
+        #expect(try Self.texts(.meter).contains {
+            $0.hasPrefix("A row with no cells lit is at or near zero, or has no reading.")
+        })
     }
 
     /// "Each cell stands for several times as much as the one before it": three times in a quiet hour, and more in a
@@ -102,15 +116,72 @@ struct HelpPagesTests {
         #expect(Set(MainSection.built).isSubset(of: sections))
     }
 
-    @Test func `a label in quotation marks is one of the app's`() throws {
-        let labels = [
-            GlanceText.runningNow, DropdownText.couldNotBeRead, DropdownText.notInList, "This Mac only", "Not kept",
-            HelpPage.Subject.meter.title, StatusItemText.openApp,
+    /// Each name in quotation marks is the constant that the app draws there, in the part of the page about that place.
+    @Test func `a label in quotation marks is the one drawn in that part of the app`() throws {
+        let drawn: [String: Set<String>] = [
+            "The meter": [HelpPage.Subject.meter.title],
+            "Glance": [VitalsText.diskFree, DropdownText.notInList, GlanceText.runningNow],
+            "The window": [GlanceText.openApp],
+            MainSection.network.title: [ExposureKey.thisMacOnlyRow.text(), RowKey.notKept.text()],
+            MainSection.system.title: [DropdownText.couldNotBeRead],
         ]
-        let quoted = try Self.texts(.shows).flatMap { text in
-            text.matches(of: /“([^”]*)”/).map { String($0.output.1) }
+        var quoted: [String: Set<String>] = [:]
+        for section in try #require(Self.help.page(.shows)).sections {
+            for case let .text(words) in section.blocks {
+                for label in words.matches(of: /“([^”]*)”/) {
+                    quoted[section.heading ?? "", default: []].insert(String(label.output.1))
+                }
+            }
         }
-        #expect(Set(quoted) == Set(labels))
+        #expect(quoted == drawn)
+    }
+
+    /// The tiles and the lists under them, by the names on them. The network's tile has no list of apps.
+    @Test func `the tiles are named as in Glance`() throws {
+        let texts = try Self.texts(.shows)
+        let first = [VitalsText.cpu, VitalsText.memory, VitalsText.network].joined(separator: ", ")
+        #expect(texts.contains { $0.hasPrefix("At the top are tiles for \(first) and \(VitalsText.battery). ") })
+        let withLists = [VitalsText.cpu, VitalsText.memory, DiskDropdownText.disk].joined(separator: ", ")
+        #expect(texts.contains { $0.contains(" \(withLists) and \(VitalsText.battery) also list the apps ") })
+        #expect(texts.contains { $0.hasPrefix("\(VitalsText.network) shows the traffic of the whole Mac") })
+    }
+
+    /// Where a page sends a person to Settings, it is to a tab of that name. The two that are not built yet are the
+    /// names that the pages have waiting for them.
+    @Test func `the tabs of Settings are named as there`() {
+        let texts = Self.help.pages.flatMap(\.sections).flatMap(\.blocks).compactMap { block -> String? in
+            guard case let .text(words) = block else { return nil }
+            return words
+        }
+        let named = texts.filter { $0.contains("Settings, under ") }.flatMap { text in
+            text.matches(of: /Settings, under ([A-Z][a-z]+(?: [a-z]+)*)/).map { String($0.output.1) }
+        }
+        let tabs = Set(SettingsTab.allCases.map(\.title))
+        #expect(tabs.isSubset(of: named), "\(named)")
+        #expect(Set(named).subtracting(tabs).isSubset(of: ["Privacy and data", "Advanced"]), "\(named)")
+    }
+
+    // MARK: - Glance's list of CPU
+
+    /// “Not in this list” is what no process Sight measured accounts for. An app that was measured and has no room in
+    /// the list is not part of it, so the page doesn't say that it is what the apps in the list leave.
+    @MainActor
+    @Test func `an app the list has no room for is not in “Not in this list”`() throws {
+        let apps = (1 ... 7).map { number in
+            [SystemSnapshots.process(Int32(number), "App \(number)", app: nil, cpu: .known(0.2))]
+        }
+        let some = try #require(DropdownProcessListTests.list(.cpu, DropdownProcessListTests.pass([apps[0]])))
+        let many = try #require(DropdownProcessListTests.list(.cpu, DropdownProcessListTests.pass(apps)))
+        #expect(many.rows.count == ProcessList.maximumRows && many.rows.count < apps.count)
+        #expect(many.notInList != nil && many.notInList == some.notInList)
+        // Only the CPU's list has the row.
+        #expect(DropdownProcessListTests.list(.memory, DropdownProcessListTests.pass(apps))?.notInList == nil)
+
+        let text = try #require(try Self.texts(.shows).first { $0.contains("“\(DropdownText.notInList)”") })
+        #expect(text.hasPrefix("In the \(VitalsText.cpu) list, "))
+        #expect(text.contains("that Sight can't put down to any process."))
+        // The row's own help tag.
+        #expect(text.hasSuffix(DropdownText.notInListHelp))
     }
 
     @Test func `the meter's rows are named as in Settings`() throws {

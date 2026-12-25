@@ -117,6 +117,9 @@ public extension HelpFacts {
         /// The least that the network row is measured against, in bytes per second.
         public let quietNetwork: Double
 
+        /// The rate, in bytes per second, above which the network row has all its cells in an hour as quiet as that.
+        public let allCellsOfQuietNetwork: Double
+
         /// Says where the rows change.
         public init(
             oneCellOfCPU: Double,
@@ -124,7 +127,8 @@ public extension HelpFacts {
             threeCellsOfCPU: Double,
             twoCellsOfMemory: Double,
             noCellOfNetwork: Double,
-            quietNetwork: Double
+            quietNetwork: Double,
+            allCellsOfQuietNetwork: Double
         ) {
             self.oneCellOfCPU = oneCellOfCPU
             self.twoCellsOfCPU = twoCellsOfCPU
@@ -132,6 +136,7 @@ public extension HelpFacts {
             self.twoCellsOfMemory = twoCellsOfMemory
             self.noCellOfNetwork = noCellOfNetwork
             self.quietNetwork = quietNetwork
+            self.allCellsOfQuietNetwork = allCellsOfQuietNetwork
         }
     }
 }

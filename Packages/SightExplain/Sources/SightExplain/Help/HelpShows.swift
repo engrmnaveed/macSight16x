@@ -19,6 +19,7 @@ enum HelpShows {
                 .text(Words.tiles),
                 .text(Words.dropdowns),
                 .text(Words.networkTile),
+                .text(Words.notInList),
                 .text(Words.runningNow, if: looks),
                 .text(Words.online, if: looks),
             ]),
@@ -81,7 +82,8 @@ private enum Words {
     )
     static let tiles = String(
         localized: """
-        At the top are tiles for CPU, Memory, Network and Battery. A Mac with no battery has Disk in the last place.
+        At the top are tiles for CPU, Memory, Network and Battery. A Mac with no battery has “Disk free” in the last \
+        place.
         """,
         comment: "Help, What Sight shows, under “Glance”. The names are those of the tiles."
     )
@@ -94,6 +96,16 @@ private enum Words {
     static let networkTile = String(
         localized: "Network shows the traffic of the whole Mac, not of each app.",
         comment: "Help, What Sight shows, under “Glance”. “Network” is the name of a tile."
+    )
+    static let notInList = String(
+        localized: """
+        In the CPU list, “Not in this list” is the part of the CPU in use that Sight can't put down to any process. \
+        Some processes can't be measured, and some start and end between updates.
+        """,
+        comment: """
+        Help, What Sight shows, under “Glance”. The words in quotation marks are a row's label, and the last sentence \
+        is that row's help tag.
+        """
     )
     static let runningNow = String(
         localized: """
@@ -189,10 +201,7 @@ private enum Words {
         comment: "Help, What Sight shows, under “System”. “Command-plus” and “Command-minus” are keys."
     )
     static let notMeasured = String(
-        localized: """
-        “Could not be read” counts the processes Sight couldn't measure. “Not in this list” is the part of the CPU in \
-        use that no app in the list accounts for.
-        """,
-        comment: "Help, What Sight shows, under “System”. The words in quotation marks are the labels of two rows."
+        localized: "“Could not be read” counts the processes Sight couldn't measure.",
+        comment: "Help, What Sight shows, under “System”. The words in quotation marks are a row's label."
     )
 }

@@ -39,7 +39,7 @@ extension HelpFacts {
     /// Figures of a made-up meter, none of them the real one's, so that a number written into a sentence shows.
     static let madeUpMeter = Meter(
         oneCellOfCPU: 0.11, twoCellsOfCPU: 0.22, threeCellsOfCPU: 0.33, twoCellsOfMemory: 0.44,
-        noCellOfNetwork: 5000, quietNetwork: 660_000
+        noCellOfNetwork: 5000, quietNetwork: 660_000, allCellsOfQuietNetwork: 77000
     )
 
     /// A copy that has these parts and no other.

@@ -50,8 +50,11 @@ private enum Words {
         comment: "Help, Removing Sight: heading of the remarks."
     )
     static let updateUnderWay = String(
-        localized: "If an update is on its way when you uninstall, it's canceled first.",
-        comment: "Help, Removing Sight, under “Good to know”."
+        localized: """
+        If an update is on its way when you uninstall, it's canceled first. If it's being installed already, Sight \
+        asks you to try again when it has finished.
+        """,
+        comment: "Help, Removing Sight, under “Good to know”. What Sight then says is in the uninstall's last window."
     )
 
     // MARK: Without the uninstall

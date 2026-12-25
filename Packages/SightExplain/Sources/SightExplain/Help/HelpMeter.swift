@@ -22,7 +22,9 @@ enum HelpMeter {
             HelpSection(Words.goodToKnow, [
                 .text(Words.unlit),
                 .text(Words.steady),
-                .text(Words.quiet(rate(meter.quietNetwork), none: rate(meter.noCellOfNetwork))),
+                .text(Words.quiet(
+                    rate(meter.quietNetwork), none: rate(meter.noCellOfNetwork), all: rate(meter.allCellsOfQuietNetwork)
+                )),
                 .text(Words.full),
                 .text(Words.settings),
             ]),
@@ -82,8 +84,8 @@ private enum Words {
     )
     static let unlit = String(
         localized: """
-        A row with no cells lit is at zero, or has no reading. The meter looks the same for both. Glance says which \
-        it is.
+        A row with no cells lit is at or near zero, or has no reading. The meter looks the same for both. Glance says \
+        which it is.
         """,
         comment: "Help, Reading the meter: a row that is dark."
     )
@@ -92,17 +94,21 @@ private enum Words {
         comment: "Help, Reading the meter: why a row does not change at once."
     )
 
-    static func quiet(_ least: String, none: String) -> String {
+    static func quiet(_ least: String, none: String, all: String) -> String {
         String(
             localized: """
-            In a quiet hour the network row is measured against \(least). At \(none) or less it has no cells.
+            In a quiet hour the network row is measured against \(least). At \(none) or less it has no cells, and \
+            above about \(all) it has all 4.
             """,
-            comment: "Help, Reading the meter: the network row. The arguments are rates, as in “100 KB/s” and “1 KB/s”."
+            comment: """
+            Help, Reading the meter: the network row. The arguments are rates, as in “100 KB/s”, “1.0 KB/s” and \
+            “32 KB/s”.
+            """
         )
     }
 
     static let full = String(
-        localized: "A full row isn't a fault. It means that much is in use now.",
+        localized: "A full row isn't a fault.",
         comment: "Help, Reading the meter: a row with all its cells lit."
     )
     static let settings = String(
