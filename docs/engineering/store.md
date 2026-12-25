@@ -874,7 +874,7 @@ Sessions follow the list too. With every change that waits, and every connection
 - *It can turn out to be one later, or no longer be one.* The first word that says so takes back what is stored of it (§15.7), also what an earlier start of Sight stored. One that is over before that word comes stays written. The first word that says it is the person's writes it from then on.
 - *A session of the person's that was started inside one does not name it.* Its chain says that it may be incomplete. Only the session it was started in directly is ever named, so one further out is for the one between them to leave out.
 - *The pipeline still holds it in memory* for as long as the feed does, for what its program is: a program can connect as the person inside such a session, and whether that connection is a browser's goes by the session's program.
-- *The last 256 are remembered once they are over,* so that a session started inside one still does not name it. One that was found longer ago would be named, with its agent alone.
+- *One that goes on is never named by another, however many there are,* and the last 256 are remembered once they are over, so that a session started inside one still does not name it. One that was over longer ago would be named, by a session the feed tells of only then, and would have a row with its agent alone.
 
 **After an erase** nothing from before comes back. The providers are read again under new runs, a connection first seen before the erase is passed over for as long as it lasts, and a session still going on starts at the erase with its project and its host not kept.
 

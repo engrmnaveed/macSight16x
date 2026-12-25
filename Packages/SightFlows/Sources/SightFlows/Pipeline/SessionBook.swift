@@ -20,7 +20,8 @@ struct SessionBook: Sendable {
     /// The most gaps of the process stream remembered, to mark a join made inside one.
     private static let gapLimit = 16
 
-    /// The most sessions of other logins remembered. A session started inside one found longer ago would name it.
+    /// The most sessions of other logins remembered. One that goes on is known by itself (`Running.isAnothers`), so
+    /// this counts once it is over: a session told later that was started inside one found longer ago would name it.
     static let othersLimit = 256
 
     /// The provider the gaps are stored under.
@@ -159,11 +160,15 @@ struct SessionBook: Sendable {
     /// of it: from an earlier word, or from an earlier run of Sight. The words after it add nothing.
     private mutating func noteAnothers(_ root: SessionRoot) -> [FlowItem] {
         guard !others.contains(root) else { return [] }
-        others.append(root)
+        remember(root)
+        return [.sessionNotKept(root)]
+    }
+
+    private mutating func remember(_ other: SessionRoot) {
+        others.append(other)
         if others.count > Self.othersLimit {
             others.removeFirst()
         }
-        return [.sessionNotKept(root)]
     }
 
     private mutating func take(_ gap: ObservationGap) throws(FlowValueRefusal) -> [FlowItem] {
@@ -197,8 +202,11 @@ struct SessionBook: Sendable {
         let told = left.values.filter { !$0.isKnownByNameAlone }
         let ended = ended(written, lastSeen: resyncGap?.from ?? latest, foundGone: resyncGap?.to ?? now)
             + ended(told, lastSeen: leftSeen, foundGone: now) + ended(bare, lastSeen: nil, foundGone: now)
-        for root in missing.keys {
+        for (root, session) in missing.sorted(by: { Self.startsFirst($0.key, $1.key) }) {
             running[root] = nil
+            if session.isAnothers, !others.contains(root) {
+                remember(root)
+            }
         }
         latest = [latest, carried, resyncGap?.to].compactMap(\.self).max()
         carried = nil
@@ -229,7 +237,9 @@ struct SessionBook: Sendable {
 
     /// A session with nothing in it of one in another login that it was started inside.
     private func named(_ session: FlowSession) throws(FlowValueRefusal) -> FlowSession {
-        guard let outer = session.outer, others.contains(outer) else { return session }
+        guard let outer = session.outer, others.contains(outer) || running[outer]?.isAnothers == true else {
+            return session
+        }
         return try session.leaving(outer)
     }
 
