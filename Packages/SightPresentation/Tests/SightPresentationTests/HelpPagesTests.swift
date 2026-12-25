@@ -11,13 +11,14 @@ import Testing
 
 /// The help pages against the screens they speak of (M6-04): the meter's figures, the names of sections and rows, and
 /// what the window offers on a live day.
+@Suite(.hangCeiling)
 struct HelpPagesTests {
     private static let formatter = SightFormatter(
         locale: Locale(identifier: "en_US"), calendar: Calendar(identifier: .gregorian), timeZone: .gmt
     )
 
     /// 1.0, with every part.
-    private static let help = HelpPages(
+    static let help = HelpPages(
         HelpFacts(
             looks: HelpFacts.Looks(connections: .sampling, processes: .sampling, whileAPageIsOpen: .seconds(1)),
             hasTriedProxiesAndVPNs: true, showsNow: true, hasFirstRun: true,

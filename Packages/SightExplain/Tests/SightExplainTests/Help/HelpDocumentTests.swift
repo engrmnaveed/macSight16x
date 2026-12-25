@@ -84,7 +84,9 @@ struct HelpDocumentTests {
                 }
             }
         }
-        lines += ["### Under the list of pages", "", whole.credit, "", "### Said only without a part", ""]
+        lines += ["### Under the list of pages", "", whole.credit, ""]
+        lines += ["### What VoiceOver calls the list", "", HelpPages.listName, ""]
+        lines += ["### Said only without a part", ""]
         for (part, help) in lacking {
             let others = help.everyText.filter { !whole.everyText.contains($0) }
             lines += others.map { "- Without “\(part.rawValue)”: \(shown($0))" }
