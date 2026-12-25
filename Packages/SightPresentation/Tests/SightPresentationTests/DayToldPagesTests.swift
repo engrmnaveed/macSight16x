@@ -34,14 +34,14 @@ struct DayToldPagesTests {
 
     /// A telling of the book from its start or from where it was told, read up to 10:02.
     nonisolated static func telling(
-        after position: LedgerPosition?, mark: UInt64, _ inputs: [BurstGrouper.Input],
-        coverage: DayCoverage = .names(.exact), unreadable: Int = 0
+        of book: LedgerBook = NetworkDay.book(), after position: LedgerPosition?, mark: UInt64,
+        _ inputs: [BurstGrouper.Input], coverage: DayCoverage = .names(.exact), unreadable: Int = 0
     ) -> DayTelling {
         let now = NetworkDay.midnight.addingTimeInterval(36120)
         let read = Watermark(connections: .known(now), processes: .known(now), now: now)
         return DayTelling(
             inputs: LedgerInputs(
-                of: NetworkDay.book(), after: position, mark: mark, inputs: inputs + [.watermark(read)], coverage
+                of: book, after: position, mark: mark, inputs: inputs + [.watermark(read)], coverage
             ),
             begun: [],
             coverage: coverage,
@@ -99,9 +99,9 @@ struct DayToldPagesTests {
         #expect(network == .unavailable(NetworkUnavailable(title: row.title, detail: row.detail)))
     }
 
-    /// The person changed the list of browsers: the past is closed while the store is cleared, and what was told of
-    /// the day before then stays off the pages, though they still hold it. Told the rest, they go on from there.
-    @Test func `a day whose past closes goes, and comes back with what was told before`() async throws {
+    /// One read of the store failed: what was told of the day before then stays off the pages, though they still hold
+    /// it. Told the rest, they go on from there.
+    @Test func `a day that could not be read goes, and comes back with what was told before`() async throws {
         let inputs = try [NetworkDay.connection(after: 60), NetworkDay.connection(after: 7200, to: .npm)]
         let calls = Counter()
         func source() -> DaySource {
@@ -112,7 +112,7 @@ struct DayToldPagesTests {
                     Self.telling(after: nil, mark: 1, [inputs[0]])
                 case 1 where calls.value % 3 == 2:
                     DayTelling(
-                        nothingReadOf: NetworkDay.book(), after: position, at: moment, because: .clearing,
+                        nothingReadOf: NetworkDay.book(), after: position, at: moment, because: .notReadable,
                         .names(.exact)
                     )
                 default:
@@ -129,7 +129,7 @@ struct DayToldPagesTests {
             Issue.record("no timeline")
             return
         }
-        #expect(pages[1] == ActivityPage(.clearing))
+        #expect(pages[1] == ActivityPage(.notRead))
         #expect(after.lines.map(\.id).suffix(1) == before.lines.map(\.id)[...] && after.lines.count == 2)
         let keeper = LedgerKeeper(source: source(), context: ActivityDemoTests.context)
         var lists: [NetworkPage] = []
@@ -137,8 +137,49 @@ struct DayToldPagesTests {
             try await lists.append(#require(keeper.read(at: NetworkDay.now)).page)
         }
         #expect(try NetworkDay.rows(lists[0]).count == 1)
-        #expect(lists[1] == .unavailable(NetworkUnavailable(.clearing)))
+        #expect(lists[1] == .unavailable(NetworkUnavailable(.notRead)))
         #expect(try NetworkDay.rows(lists[2]).count == 2)
+    }
+
+    /// The store clears where a browser connected. The day is then another book without its connections, and one more
+    /// with them (store.md §15.12). Meanwhile the pages hold none of them, so no line of the day after is taken for one
+    /// of before, while a place that is on the list again is the same row.
+    @Test func `a day whose past was closed comes back with new lines, and with the rows it had`() async throws {
+        let input = try NetworkDay.connection(after: 60)
+        func source() -> DaySource {
+            .telling { position, moment in
+                switch position?.book.edition {
+                case nil:
+                    Self.telling(after: nil, mark: 1, [input])
+                case 1:
+                    DayTelling(
+                        nothingReadOf: NetworkDay.book(edition: 2), at: moment, because: .clearing, .names(.exact)
+                    )
+                default:
+                    Self.telling(of: NetworkDay.book(edition: 3), after: nil, mark: 1, [input])
+                }
+            }
+        }
+        let wording = ActivityWording(source: source(), context: ActivityDemoTests.context)
+        let keeper = LedgerKeeper(source: source(), context: ActivityDemoTests.context)
+        func read() async throws -> (ActivityPage, NetworkPage) {
+            try await (
+                #require(wording.read(at: NetworkDay.now, depth: .glance)).page,
+                #require(keeper.read(at: NetworkDay.now)).page
+            )
+        }
+        let (before, closed) = try await (read(), read())
+        #expect(await wording.whole.bursts.isEmpty)
+        #expect(closed == (ActivityPage(.clearing), .unavailable(NetworkUnavailable(.clearing))))
+        let after = try await read()
+        guard case let .timeline(old) = before.0, case let .timeline(new) = after.0 else {
+            Issue.record("no timeline")
+            return
+        }
+        #expect(old.lines.count == 1 && old.lines.map(\.spoken) == new.lines.map(\.spoken))
+        #expect(Set(old.lines.map(\.id)).isDisjoint(with: new.lines.map(\.id)))
+        let rows = try (NetworkDay.rows(before.1), NetworkDay.rows(after.1))
+        #expect(rows.0.count == 1 && rows.0.map(\.id) == rows.1.map(\.id))
     }
 
     // MARK: - Some of it could not be read
