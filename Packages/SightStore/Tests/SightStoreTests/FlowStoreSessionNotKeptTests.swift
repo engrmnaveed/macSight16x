@@ -80,6 +80,19 @@ struct FlowStoreSessionNotKeptTests {
         #expect(left.values.allSatisfy { $0.outerID == nil })
     }
 
+    /// The feed can tell of a session started inside one, and of the one that it is another login's, between two
+    /// commits. The first makes a row of it, and the second takes it back in the same batch.
+    @Test func `one that a session of the same batch names leaves nothing`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let inner = Made.root(4000, agent: "inner-agent")
+        var made = try Self.session(inner)
+        made.outer = Self.theirs
+        try await Self.write(made, notKept: Self.theirs, to: fixture)
+        (made.outer, made.isChainComplete) = (nil, false)
+        #expect(try await Self.stored(fixture).mapValues(\.session) == [inner: made.session()])
+        #expect(try await fixture.rows("SELECT CAST(key AS TEXT) FROM actor") == [["inner-agent"]])
+    }
+
     @Test func `one the store has no row of changes nothing`() async throws {
         let fixture = try await FlowStoreFixture.make()
         try await Self.write(Self.session(Made.root()), to: fixture)

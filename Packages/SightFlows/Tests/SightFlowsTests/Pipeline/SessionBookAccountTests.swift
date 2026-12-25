@@ -116,6 +116,25 @@ struct SessionBookAccountTests {
         #expect(bench.sink.batches.flatMap(\.sessionsNotKept) == [Fixture.root])
     }
 
+    /// Where nothing names one, the store looks through whole tables for what may. So other writes may come in between,
+    /// and no regular commit is waited for.
+    @Test func `several are taken back in batches of one, right after each other`() {
+        var bench = Self.bench()
+        var made = (20 ... 23).map { MadeSession(root: MadeSession.root($0), owner: .known(0)) }
+        bench.subscribeToSessions(made.map(\.session))
+        bench.commit()
+        #expect(bench.sink.sessions.count == 4)
+        let written = bench.sink.batches.count
+        bench.pass(1)
+        for index in made.indices {
+            made[index].owner = .known(MadeSession.another)
+            bench.tell(.changed(made[index].session, at: CoreBench.streamTime(1)))
+        }
+        bench.pass(15)
+        #expect(bench.sink.batches.dropFirst(written).prefix(4).map(\.sessionsNotKept.count) == [1, 1, 1, 1])
+        #expect(bench.sink.sessions.isEmpty)
+    }
+
     /// Whether its owner changes back in the same commit or in a later one.
     @Test(arguments: [false, true]) func `one that becomes the person's is written from then on`(isOneCommit: Bool) {
         var bench = Self.bench()
