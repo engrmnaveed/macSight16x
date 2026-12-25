@@ -27,8 +27,13 @@ final class GlanceController {
     /// The last opening or change of route asked for. The tests of the app wait for it.
     private(set) var latest: Task<Void, Never>?
     private var observers: [any NSObjectProtocol] = []
-    /// Where the hold prompt stands while one is up.
-    private var holdPrompt: CGRect?
+    /// Where the hold prompt stands while one is up. The header is told in the same turn, so that it never says that
+    /// all is quiet beside it.
+    private var holdPrompt: CGRect? {
+        didSet {
+            feed.holdPromptStands(holdPrompt != nil)
+        }
+    }
 
     /// What Glance's "Open 16x Sight" and a dropdown's "Open System" do once Glance has closed: the main window hooks
     /// in here (`MainWindowController`), and is told where to open. The footers and their buttons are shown only with
@@ -56,14 +61,21 @@ final class GlanceController {
     /// Glance in the app, live or demo: the feed reads the wiring's provider at its "now", draws the presenter's
     /// picture in its header, claims what it shows on the attention board while open (the fourth tile's source on the
     /// strip; a dropdown's source and the process list), and keeps the per-process sampler running while open.
+    ///
+    /// `agents` makes what feeds the agents under the strip, and the header's sentence, in demo mode. Live mode has
+    /// nothing that reads connections yet and gives `nil`: Glance then says that they aren't visible, and reads
+    /// nothing for it.
     convenience init(
         wiring: VitalsWiring,
         presenter: MeterPresenter<some MeterDisplay>,
         board: AttentionBoard,
+        agents: DemoAgentsFeeds?,
         statusItem: any MenuBarItem
     ) {
         let feed = wiring.makeGlanceFeed(
-            board: board, meter: { [weak presenter] in presenter?.picture }, agents: .unavailable()
+            board: board,
+            meter: { [weak presenter] in presenter?.picture },
+            agents: agents?.makeGlanceFeed() ?? .unavailable()
         )
         self.init(feed: feed, statusItem: statusItem)
     }
@@ -192,6 +204,7 @@ final class GlanceController {
             tiles: DropdownKind.tiles,
             onSelectTile: { [weak self] in self?.handle(.tilePressed($0)) },
             onBack: { [weak self] in self?.handle(.backPressed) },
+            onToggle: { [weak self] in self?.feed.agents.toggle($0) },
             onOpenWindow: openWindow,
             onOpenUpdate: { [weak self] in self?.openUpdate() }
         )
@@ -254,7 +267,8 @@ struct GlanceRootView: View {
         GlanceHanger(onHeightChange: { _ in onHeightChange() }, content: {
             if let content = feed.content {
                 GlanceView(
-                    content, update: updates?.model.glanceUpdate, heightLimit: heightLimit, actions: actions
+                    content, actors: feed.agents.actors, update: updates?.model.glanceUpdate,
+                    heightLimit: heightLimit, actions: actions
                 )
                 .id(opening)
             }

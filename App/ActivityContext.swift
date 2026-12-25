@@ -8,12 +8,13 @@ import SightCore
 import SightExplain
 import SightNet
 
-/// What the sentences of Activity, Agents, Network and the hold prompt are made with, read from the app's own resources
-/// when demo mode's first window is made, or at launch with `--demo-hold`, and never in live mode, which has no source
-/// of connections or sessions yet (`DemoDay`; docs/engineering/views.md §13.5): the agent registry, checked against the
-/// digest compiled into the app through `DataFileChooser`, and the public suffix list, which `SightNet` checks against
-/// its own compiled digest. Either that is missing or refused is left out, as a sentence allows: with no registry, the
-/// fixed reserved names alone; with no suffix list, every host read as its host.
+/// What the sentences of Activity, Agents, Network, Glance's agents and the hold prompt are made with, read from the
+/// app's own resources when demo mode's first window is made or Glance first opens, or at launch with `--demo-hold`,
+/// and never in live mode, which has no source of connections or sessions yet (`DemoDay`; docs/engineering/views.md
+/// §13.5): the agent registry, checked against the digest compiled into the app through `DataFileChooser`, and the
+/// public suffix list, which `SightNet` checks against its own compiled digest. Either that is missing or refused is
+/// left out, as a sentence allows: with no registry, the fixed reserved names alone; with no suffix list, every host
+/// read as its host.
 ///
 /// No refreshed copy of the registry is offered yet: updating the data files is M6's. The reader of the registry for
 /// the agents themselves is M2-06's last piece; whichever lands second reuses the other's.

@@ -15,11 +15,15 @@ import Testing
 final class GlanceOnTheSampleDay {
     let item = ItemInNoBar()
     let controller: GlanceController
+    /// The sample day, and what makes the feeds of its agents: Glance's here, and the Agents section's.
+    let day: DemoDay
+    let agents: DemoAgentsFeeds
     private let wiring: VitalsWiring
 
-    init() {
+    init(seenBy observer: DemoObserver = .everything) {
         let session = DemoSession(scenario: DemoScenario(now: DemoScenario.sampleNow(in: .gmt)))
         session.start()
+        day = DemoDay(session: session, observer: observer, files: Self.files)
         wiring = VitalsWiring(
             demo: DemoVitalsInput(
                 provider: session.vitals,
@@ -37,10 +41,12 @@ final class GlanceOnTheSampleDay {
             },
             storeSession: { _, _ in Issue.record("demo mode opened the store") }
         )
+        agents = DemoAgentsFeeds(day: day, vitals: wiring.provider)
         controller = GlanceController(
             wiring: wiring,
             presenter: MeterPresenter(display: item, isDemo: true, increasedContrast: false),
             board: AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now),
+            agents: agents,
             statusItem: item
         )
     }

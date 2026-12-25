@@ -5,17 +5,18 @@ import SightDemo
 import SightPresentation
 import SightVitals
 
-/// Makes demo mode's Agents feeds from the sample day (docs/engineering/views.md §14.7), over the same activity and the
-/// same sentence context as Activity's (`DemoDay`), so the list and the timeline tell one day.
+/// Makes demo mode's Agents feeds from the sample day (docs/engineering/views.md §14.7), and the feed of the agents in
+/// Glance (§16.3), over the same activity and the same sentence context as Activity's (`DemoDay`), so that the list,
+/// Glance and the timeline tell one day.
 ///
-/// The day's agents are made with the first feed and kept for the rest of the run. The list itself is read by the feed,
-/// off the main actor, and only while Agents can be seen.
+/// The day's agents are made with the first feed, or as Glance first opens, and kept for the rest of the run. They are
+/// read by the feeds, off the main actor, and only while Agents or Glance can be seen.
 @MainActor
 final class DemoAgentsFeeds {
     private let day: DemoDay
     private let connectivity: ActivityConnectivity
 
-    /// The sample day's agents as the list's source, made with the first feed, or `nil` when a sample table was
+    /// The sample day's agents as the source of both, made the first time either asks, or `nil` when a sample table was
     /// refused.
     private lazy var source: AgentsSource? = Self.source(of: day)
 
@@ -37,15 +38,29 @@ final class DemoAgentsFeeds {
         )
     }
 
-    /// A sample table that is refused, which the demo's tests hold to never happen, leaves Agents with no source, and
-    /// one log line says so.
+    /// The feed of what stands under Glance's strip, on the demo clock. It asks for the day as Glance first opens, and
+    /// reads it each minute after that, since nothing in demo mode says when there is new data.
+    func makeGlanceFeed() -> GlanceActorsFeed {
+        let clock = day.session.clock
+        return GlanceActorsFeed(
+            isOfLooks: !day.observer.countsData,
+            refresh: .everyMinute,
+            now: { clock.now },
+            source: { [self] in
+                source.map { GlanceActorsFeed.Source($0, context: day.reading.sentences) }
+            }
+        )
+    }
+
+    /// A sample table that is refused, which the demo's tests hold to never happen, leaves Agents and Glance with no
+    /// source, and one log line says so.
     private static func source(of day: DemoDay) -> AgentsSource? {
         guard let activity = day.reading.activity else { return nil }
         do {
             let agents = try DemoAgents(scenario: day.session.scenario, activity: activity)
             return AgentsSource { agents.reading(at: $0) }
         } catch {
-            SightLog(.app).error("The sample day's agents were refused: Agents has no source")
+            SightLog(.app).error("The sample day's agents were refused: Agents and Glance have no source")
             return nil
         }
     }
