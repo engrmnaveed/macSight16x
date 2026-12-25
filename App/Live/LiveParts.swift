@@ -105,8 +105,9 @@ protocol LiveParts: Sendable {
     /// Has the sampler look no more.
     func stopSampler(_ sampler: Sampler) async
 
-    /// Closes the database. Nothing writes to it after this.
-    func closeStore(_ store: Store) async
+    /// Closes the database, and says whether every connection to it is seen to be closed: its files may be deleted only
+    /// then (store.md §18). Nothing writes to it after this.
+    func closeStore(_ store: Store) async -> Bool
 }
 
 /// What a pipeline is made from.
@@ -180,11 +181,14 @@ enum LiveStop: Sendable, Hashable, CaseIterable {
     }
 }
 
-/// How a stop went.
-struct LiveStopped: Sendable, Equatable {
-    /// Whether everything had ended within the limit, the database closed.
-    let isInTime: Bool
-    /// Whether the store's files may still hold a copy of something that was cleared, or `nil` where nobody can say:
-    /// the stop did not end in time, or there was no pipeline to ask.
-    let isRebuildOwed: Bool?
+/// How a stop went. The files of the record may be deleted after `ended` and after nothing else.
+enum LiveStopped: Sendable, Equatable {
+    /// Everything ended within the limit, and no connection to the database is open. `isRebuildOwed` is whether the
+    /// store's files may still hold a copy of something that was cleared, or `nil` where there was no pipeline to ask.
+    case ended(isRebuildOwed: Bool?)
+    /// Everything ended within the limit but the database, which a connection still has open. It stays so for as long
+    /// as this copy runs.
+    case databaseStaysOpen
+    /// The limit was over first. What was still under way goes on, and nobody can say yet how it ends.
+    case outOfTime
 }

@@ -194,7 +194,7 @@ struct LiveWiringMinuteTests {
         await letOthersRun()
         #expect(parts.asked.suffix(3) == [.stopPipeline, .stopSessions, .stopSampler])
         parts.clock.pass(.seconds(2))
-        #expect(await stop.value == LiveStopped(isInTime: false, isRebuildOwed: nil))
+        #expect(await stop.value == .outOfTime)
         parts.letGo(.runJobs)
         await minute.value
         #expect(await wiring.stop(.quit).isInTime)
