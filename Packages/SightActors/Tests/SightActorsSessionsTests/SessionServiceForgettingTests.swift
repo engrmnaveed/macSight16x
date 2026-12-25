@@ -44,7 +44,7 @@ struct SessionServiceForgettingTests {
             return harness
         }
         if underWay == .sendingAttention {
-            harness.provider.holdAttention { !$0.focus.isEmpty }
+            harness.provider.holdAttention(thoughCancelled: true) { !$0.focus.isEmpty }
             await harness.send([.resynchronized])
             await harness.provider.waitForHeldAttention()
             return harness
@@ -232,7 +232,7 @@ struct SessionServiceForgettingTests {
         await provider.script.waitForSubscriptions(1)
         var world = EngineWorld()
         world.start(700, .agent)
-        provider.script.holdAttention { !$0.focus.isEmpty }
+        provider.script.holdAttention(thoughCancelled: true) { !$0.focus.isEmpty }
         provider.send(world.events + [.resynchronized], on: 0)
         await provider.script.waitForHeldAttention()
         let left = world.start(720, .agent)
