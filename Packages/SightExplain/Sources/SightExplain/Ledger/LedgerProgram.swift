@@ -35,14 +35,16 @@ public struct LedgerProgram: Sendable, Equatable {
     public let user: LedgerUser
 
     /// The places it reached that are kept: those with a connection open now first, each where it was first seen
-    /// latest, then the rest, the one last seen latest first. None where any of its connections is a browser's.
+    /// latest, then the rest, the one last seen latest first. None where it is a browser, as any of its connections may
+    /// say. An agent with a session Sight treats as one has the places of its other sessions.
     let places: [Place]
 
     /// Whether it may have reached places that are not here: the day names no more than so many programs a place, and
     /// lists no more than so many places.
     let mayHaveMorePlaces: Bool
 
-    /// How many of its connections went to places that are not kept: as a browser's, and otherwise.
+    /// How many of its connections went to places that are not kept: as those of a browser or of a session Sight treats
+    /// as one, and otherwise.
     let ofBrowser: Int
     let notKept: Int
 

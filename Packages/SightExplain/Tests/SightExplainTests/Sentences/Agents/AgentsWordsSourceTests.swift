@@ -69,6 +69,7 @@ struct AgentsWordsSourceTests {
             "notReadAgain": ["at 10:02"], "stateAsOf": ["Working for 50 min", "10:02"],
             // UnkeptPlacesKey
             "treatedAsBrowser": ["Example Browser"], "sessionTreatedAsBrowser": ["Example Browser"],
+            "connectionsTreatedAsBrowsers": ["3"], "connectionTreatedAsBrowsers": ["1"],
         ]
 
         static let folder = "Packages/SightExplain/Sources/SightExplain/Sentences/Agents/"

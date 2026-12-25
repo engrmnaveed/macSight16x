@@ -64,6 +64,21 @@ struct LedgerSummaryBrowserTests {
         }
     }
 
+    /// The day's sentence counts what the agent's row lists, and the note says what Sight does not keep.
+    @Test func `the addresses of an agent's other sessions count beside one treated as a browser`() throws {
+        let actor = ActorID()
+        let (session, other) = try (
+            Actors.agent(actor, session: SessionID()), Actors.agent(actor, session: SessionID())
+        )
+        let records = try (1 ... 2).map { try Sampled.record(other, LedgerWords.address($0, .notCovered)) }
+            + [Sampled.record(session, .ofBrowsersSession, at: 12000)]
+        let summary = try LedgerWords.summary(records, and: [Sampled.lookedAllDay()])
+        #expect(summary.headline?.text == Self.saw("2 different addresses"))
+        #expect(summary.notes.map(\.text) == [
+            Sampled.looks, Sampled.noNames, Sampled.noAmounts, Sampled.browsers,
+        ])
+    }
+
     /// Of an address with more users than are named, all that is known is that a browser was one of them. It is left
     /// out, and the count is then the least there may be.
     @Test func `an address with a browser and a program that is not named makes the count at least`() throws {

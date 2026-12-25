@@ -114,13 +114,21 @@ struct StoredConnectionAccountTests {
         #expect(record.destination.claim == nil)
     }
 
-    /// Nothing is said of what another account's programs are, a browser included.
-    @Test func `another's connection with no place kept is not said to be a browser's`() async throws {
-        var facts = MadeFacts.notKept
-        #expect(try await Self.told(.browser, facts).destination == .ofBrowser)
+    /// Nothing is said of what another account's programs are, a browser included, nor of a session that would be
+    /// treated as one. The place goes first and its name with it, also where the store has both still.
+    @Test(arguments: [
+        (MadeDay.Maker.browser, Destination.ofBrowser), (.browsersAgent(root), .ofBrowsersSession),
+    ], [MadeFacts.notKept, MadeFacts(hostName: named("host.example", .flow))])
+    func `another's connection with no place kept is not said to be a browser's`(
+        made: (by: MadeDay.Maker, own: Destination),
+        facts: MadeFacts
+    ) async throws {
+        #expect(try await Self.told(made.by, facts).destination == made.own)
+        var facts = facts
         facts.account = .known(.another)
-        let record = try await Self.told(.browser, facts)
+        let record = try await Self.told(made.by, facts)
         #expect(record.destination == .notKept && record.subject.account == .another)
+        #expect(!record.remote.isKnown && !record.firstContact.forActor.isKnown)
     }
 
     // MARK: - On the pages

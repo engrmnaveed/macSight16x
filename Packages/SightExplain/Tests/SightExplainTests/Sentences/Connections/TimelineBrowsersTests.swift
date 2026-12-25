@@ -66,6 +66,9 @@ struct TimelineBrowsersTests {
         }
         let browsers = seed.isMultiple(of: 2) ? [programs[2]] : [programs[2], programs[3]]
         records += browsers.map { Sampled.record($0, .ofBrowser, at: Double.random(in: 0 ... 30000, using: &random)) }
+        // A session treated as a browser takes nothing from the agent's others, on either page.
+        let session = try Actors.agent(agent, session: SessionID())
+        records.append(Sampled.record(session, .ofBrowsersSession, at: Double.random(in: 0 ... 30000, using: &random)))
         records.shuffle(using: &random)
         let inputs = try records.map { try $0.input } + [Marks.watermark(40000)]
         let list = LedgerByProgram(Ledgers.day(inputs))

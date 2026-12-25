@@ -10,7 +10,8 @@ import SightNet
 /// - **One address** stands alone, up to `places` of them under their count, and of more the first two, the count and
 ///   how many more there are. The row then opens in place, to `placesOpened` at most.
 /// - **A place Sight does not keep** has no address, so a browser's row reads "Not kept" with why, whatever was seen of
-///   it before Sight knew what it is (`../decisions.md` #98), and any other program's is said beside its addresses.
+///   it before Sight knew what it is (`../decisions.md` #98), and any other program's is said beside its addresses. So
+///   is that of an agent's session Sight treats as a browser, which it could keep and does not.
 /// - **A count** says "at least" where the day does not name every program of a place or list every place. That short
 ///   connections can be missed is said once on the page, for every count on it.
 /// - **"Now"** is said only while the day is read up to now: where the connections were read less far, which the page
@@ -68,7 +69,7 @@ public struct ProgramRow: Sendable, Equatable {
         linesWhenClosed = isShort ? places.count : Self.places - 1
         moreWhenClosed = isShort ? nil : Self.more(places.dropFirst(Self.places - 1), formatter)
         moreWhenOpened = Self.more(places.dropFirst(Self.placesOpened), formatter)
-        notes = Self.notes(program, formatter).map { Sentence(body: $0) }
+        notes = Self.notes(program, context).map { Sentence(body: $0) }
         lastSeen = program.user.lastSeenText(of: day, formatter)
     }
 
@@ -95,12 +96,27 @@ public struct ProgramRow: Sendable, Equatable {
 
     /// Why some of its places are not here. How many connections went to them is said beside other places, where "this"
     /// would say nothing.
-    private static func notes(_ program: LedgerProgram, _ formatter: SightFormatter) -> [String] {
-        let browsers = program.ofBrowser > 0 ? [AgentsListKey.browsersNotKept.text()] : []
+    private static func notes(_ program: LedgerProgram, _ context: SentenceContext) -> [String] {
+        let formatter = context.formatter
+        let browsers = browsersNote(program, context).map { [$0] } ?? []
         guard program.notKept > 0 else { return browsers }
         guard !program.places.isEmpty || !browsers.isEmpty else { return [LedgerKey.placeNotKept.text()] }
         let key = Plural.key(for: program.notKept, one: SessionKey.placeNotKept, other: .placesNotKept)
         return browsers + [key.text(formatter.count(program.notKept))]
+    }
+
+    /// That Sight keeps no place of a browser, or `nil` for a program with no connection of one. An agent is never
+    /// called one: Sight treats a session of its as a browser. Beside the places of its other sessions the note says of
+    /// how many connections that goes.
+    private static func browsersNote(_ program: LedgerProgram, _ context: SentenceContext) -> String? {
+        let (count, agent) = (program.ofBrowser, program.user.subject)
+        guard count > 0 else { return nil }
+        guard agent.session != nil else { return AgentsListKey.browsersNotKept.text() }
+        guard !program.places.isEmpty else { return Sentence.treatedAsBrowser(agent, context: context).text }
+        let key: UnkeptPlacesKey = Plural.key(
+            for: count, one: .connectionTreatedAsBrowsers, other: .connectionsTreatedAsBrowsers
+        )
+        return key.text(context.formatter.count(count))
     }
 }
 
