@@ -179,4 +179,31 @@ struct SessionLateReadingMomentTests {
             isLate
         }
     }
+
+    /// The last stated limit. Two processes of an agent that only a new file knows had exited, one started by the
+    /// other. What a walk brings in through the lower one since is in the session that walk gave the upper one, and
+    /// goes with the lower one when the program above is read.
+    @Test(arguments: [true, false])
+    func `a limit, what came in through the lower of two exited agents goes with it`(isLate: Bool) {
+        var world = LateReadings()
+        world.changeFile(sequence: 2, knowsOther: false)
+        let outer = world.start(700, isLate ? EngineProgram.bot.unread : .bot)
+        let upper = world.start(701, .otherAgent, under: outer)
+        let lower = world.start(702, .otherAgent, under: upper)
+        world.exit(lower)
+        world.exit(upper)
+        world.changeFile(sequence: 3)
+        let tool = world.start(703, .curl, under: lower)
+        #expect(world.session(tool)?.agent == EngineRegistry.otherAgent)
+
+        world.report(outer, .bot)
+
+        #expect(world.session(lower) == engineRoot(outer, EngineRegistry.bot))
+        #expect(world.answer(tool)?.awaitsSignature == false)
+        withKnownIssue("What came in through the lower of two exited agents goes with it.") {
+            #expect(world.session(tool)?.agent == EngineRegistry.otherAgent)
+        } when: {
+            isLate
+        }
+    }
 }
