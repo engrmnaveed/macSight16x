@@ -48,11 +48,13 @@ Click it to open Glance. Right-click it, or Control-click it, for a menu.
 
 #### Glance
 
-At the top are tiles for CPU, Memory, Network and Battery. A Mac with no battery has Disk in the last place.
+At the top are tiles for CPU, Memory, Network and Battery. A Mac with no battery has “Disk free” in the last place.
 
 Click a tile to see its last hour. CPU, Memory, Disk and Battery also list the apps that use the most right now.
 
 Network shows the traffic of the whole Mac, not of each app.
+
+In the CPU list, “Not in this list” is the part of the CPU in use that Sight can't put down to any process. Some processes can't be measured, and some start and end between updates.
 
 Under “Running now” are agents that are running, and what each is connected to. Click one to see its addresses. If there are more than fit, the others are in the window, under Agents. [looks]
 
@@ -92,7 +94,7 @@ This Mac's vitals, over the last hour or over days. Click CPU for more about it.
 
 Press Command-plus for more detail here, and Command-minus for less. The other sections have one level of detail.
 
-“Could not be read” counts the processes Sight couldn't measure. “Not in this list” is the part of the CPU in use that no app in the list accounts for.
+“Could not be read” counts the processes Sight couldn't measure.
 
 ### Reading the meter
 
@@ -110,13 +112,13 @@ The meter has 4 rows of 4 cells. The more cells are lit in a row, the more is go
 
 #### Good to know
 
-A row with no cells lit is at zero, or has no reading. The meter looks the same for both. Glance says which it is.
+A row with no cells lit is at or near zero, or has no reading. The meter looks the same for both. Glance says which it is.
 
 Small changes wait for a second reading, so the meter doesn't flicker.
 
-In a quiet hour the network row is measured against 100 KB/s. At 1.0 KB/s or less it has no cells.
+In a quiet hour the network row is measured against 100 KB/s. At 1.0 KB/s or less it has no cells, and above about 32 KB/s it has all 4.
 
-A full row isn't a fault. It means that much is in use now.
+A full row isn't a fault.
 
 You can put the rows in another order, turn rows off, and choose how often the meter changes. That's in Settings, under Menu bar.
 
@@ -146,9 +148,9 @@ A connection that opens and closes between two looks isn't seen. Sight looks eve
 
 Sight isn't told when a program starts or ends. It finds out at its next look, so a program that comes and goes between two looks isn't seen. The programs that a recognized agent starts are looked at as they start. Even there, a very short one can be missed. [looks]
 
-#### macOS and other accounts
+#### Other accounts
 
-Sight can't see the connections of macOS's own services, or of programs in other accounts on this Mac. macOS looks up names for programs in a service of its own, so Sight doesn't see those lookups either. [looks]
+Sight can't see the connections of programs in other accounts on this Mac. Many of macOS's own services run in such accounts. macOS looks up names for programs in a service of its own, so Sight doesn't see those lookups either. [looks]
 
 #### Permissions
 
@@ -156,7 +158,7 @@ Sight can't see which permissions your apps have, such as the microphone, your f
 
 #### Stopping
 
-Sight can't stop, hold or pause a connection. It only shows it.
+Sight can't stop, hold or pause a connection. It only shows it. [looks]
 
 #### Who started it
 
@@ -188,7 +190,7 @@ Many services can be behind one address. Programs that are connected to the same
 
 #### Act through another program
 
-An agent can use something that has access of its own: a browser that is open already, a tool that is signed in to a service, or a service on the internet that does the work there. Sight then shows the other program and not the agent, or nothing at all. [looks]
+An agent can use something that has access of its own: a browser that is open already, an app that does what it's asked, or a service on the internet that does the work there. Sight then shows the other program and not the agent, or nothing at all. If the agent itself runs a tool that is signed in to a service, Sight shows that as the agent's, but not what the tool did there. [looks]
 
 #### Go under another app's name
 
@@ -206,9 +208,9 @@ Deleting files or changing code needs no network. Sight doesn't watch for it.
 
 If you've let an app control your Mac or read your files, Sight doesn't show that it can, or what it does with it.
 
-#### Read what Sight recorded
+#### Read or change what Sight recorded
 
-A program that runs in your account can read what Sight recorded, as it can read your other files. It can also quit Sight.
+Most programs that run in your account can read what Sight recorded, and can change or delete it. They can also quit Sight.
 
 ### What leaves this Mac
 
@@ -322,7 +324,7 @@ Other accounts on this Mac lose the app too. What Sight recorded for them stays.
 
 #### Good to know
 
-If an update is on its way when you uninstall, it's canceled first. [updates, uninstall]
+If an update is on its way when you uninstall, it's canceled first. If it's being installed already, Sight asks you to try again when it has finished. [updates, uninstall]
 
 System Settings may still list Sight for a while, under Menu Bar and Login Items & Extensions. An app can't remove those lines. [uninstall]
 
@@ -352,6 +354,7 @@ If the app is gone already, you can delete these yourself. The first is what Sig
 
 ### Said only without a part
 
+- Without “looks”: Sight can't stop, hold or pause a connection.
 - Without “looks”: This Mac's vitals, every quarter of an hour.
 - Without “looks”: This Mac's vitals, hour by hour.
 - Without “updates”: This copy was built from source, so it doesn't check for updates.

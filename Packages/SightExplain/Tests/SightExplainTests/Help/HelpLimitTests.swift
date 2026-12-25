@@ -26,9 +26,9 @@ struct HelpLimitTests {
         Line(
             spike: "Connections of root and system-account processes, which includes every DNS lookup",
             limit: .otherAccounts,
-            words: "Sight can't see the connections of macOS's own services, or of programs in other accounts on this "
-                + "Mac. macOS looks up names for programs in a service of its own, so Sight doesn't see those lookups "
-                + "either."
+            words: "Sight can't see the connections of programs in other accounts on this Mac. Many of macOS's own "
+                + "services run in such accounts. macOS looks up names for programs in a service of its own, so Sight "
+                + "doesn't see those lookups either."
         ),
         Line(
             spike: "The host name a program asked for. Only the address",
@@ -105,9 +105,11 @@ struct HelpLimitTests {
         }
         // One more is from the document's section 2: malware that runs as the person.
         #expect(headings.count == Self.points.compactMap(\.heading).count + 1)
-        #expect(headings.last == "Read what Sight recorded")
-        #expect(HelpPages.whole.text(.programs, "Read what Sight recorded") == """
-        A program that runs in your account can read what Sight recorded, as it can read your other files. It can \
+        // It can read the record, change it and delete it, and quit Sight. "Most", since macOS keeps some apps to
+        // files of their own.
+        #expect(headings.last == "Read or change what Sight recorded")
+        #expect(HelpPages.whole.text(.programs, "Read or change what Sight recorded") == """
+        Most programs that run in your account can read what Sight recorded, and can change or delete it. They can \
         also quit Sight.
         """)
     }
