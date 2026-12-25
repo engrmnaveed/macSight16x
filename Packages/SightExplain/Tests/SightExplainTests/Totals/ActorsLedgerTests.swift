@@ -183,20 +183,60 @@ struct ActorsLedgerTests {
         #expect(Self.today(ledger, at: 120).processGapEnds == Set([90, 110].map(Clock.at)))
     }
 
+    /// One seen before the last gap began may have closed in it, so it is not said to be open.
+    @Test(arguments: [(20.0, false), (45, true)])
+    func `a gap that is told of late is not the latest for it`(_ lastSeen: Double, _ isOnline: Bool) throws {
+        let app = try Actors.app("app-a")
+        let ledger = try Self.ledger([
+            [Record(app, Places.service("svc-a")).open(at: lastSeen).input, Marks.gap(30, 40)],
+            [Marks.gap(12, 15), Marks.watermark(50)],
+        ])
+        #expect(Self.today(ledger, at: 50).actor(app)?.isOnlineNow == isOnline)
+    }
+
     // MARK: Browsers
 
-    /// A session can be known to be a browser's after some of its connections were told of with their places.
-    @Test func `with a place of a session that is a browser's after all, the day is told again`() throws {
+    /// A session can be known to be a browser's only after its connections were told of with their places. The ledger
+    /// that was kept is then the one that was never given a place of it, in everything it holds: so in the sum of what
+    /// has ended, in what is open, and in the records. Other sessions and apps keep theirs.
+    @Test func `a ledger kept while a session turns out to be a browser's holds no place of it`() throws {
         let agent = try Actors.agent(ActorID(), session: SessionID())
         let other = try Actors.agent(agent.id, session: SessionID())
-        let named = try Record(agent, Places.service("svc-a"))
-        let bare = named.with { $0.destination = .notKept }
-        #expect(try !Self.ledger([[named.input]]).holds(for: [agent]))
-        #expect(try Self.ledger([[named.input]]).holds(for: [other]))
-        #expect(try Self.ledger([[bare.input]]).holds(for: [agent]))
-        let known = try Self.ledger([[named.input]], treatedAsBrowsers: [agent])
-        #expect(known.holds(for: [agent]) && known.isTreatedAsBrowser(agent) && !known.isTreatedAsBrowser(other))
-        #expect(Self.records(of: agent, in: known).allSatisfy { $0.destination == .notKept })
+        let app = try Actors.app("app-a")
+        let new = try ConnectionActivity.FirstContact(forActor: .known(true), forMac: .known(true))
+        let (service, address) = try (Places.service("svc-a"), Places.address(.ipv4(203, 0, 113, 7)))
+        func ended(_ who: Subject, _ place: Destination) -> Record {
+            Record(who, place).with { ($0.end, $0.firstContact) = (20, new) }
+        }
+        let open = Record(agent, service).with { $0.firstContact = new }
+        // Of another session and of an app at first: where they went is this session's place too.
+        let moved = [Record(other, address), Record(app, address)]
+        let given = try [
+            [ended(agent, service), ended(agent, address), ended(other, service), ended(app, address)]
+                + ([open] + moved).map { $0.open(at: 20) },
+            [open.with { $0.destination = address }.open(at: 40)]
+                + moved.map { $0.with { $0.subject = agent }.open(at: 40) },
+        ].map { try $0.map { try $0.input } }
+        var kept = Self.ledger(given)
+        var known = Self.ledger(given, treatedAsBrowsers: [agent])
+        #expect(kept != known && Self.records(of: agent, in: kept).contains { $0.destination != .notKept })
+
+        kept.apply([Marks.watermark(60)], treatedAsBrowsers: [agent])
+        known.apply([Marks.watermark(60)], treatedAsBrowsers: [])
+        #expect(kept == known)
+        #expect(kept.isTreatedAsBrowser(agent) && !kept.isTreatedAsBrowser(other))
+        let own = Self.records(of: agent, in: kept)
+        #expect(own.count == 8 && own.allSatisfy { $0.destination == .notKept && $0.remote == .unknown(.notReported) })
+        let totals = try #require(Self.today(kept, at: 60).actor(agent)?.totals)
+        #expect(totals.connections?.exact == 5 && totals.services.said == nil && totals.newServices.said == nil)
+        #expect(Self.today(kept, at: 60).actor(other)?.totals.services.exact == 1)
+        #expect(Self.records(of: other, in: kept).filter { $0.destination == service }.count == 1)
+
+        // What comes after it is held as it would have been too.
+        let later = try [open.with { $0.end = 80 }.input, Record(agent, service).open(at: 80).input]
+        kept.apply(later, treatedAsBrowsers: [])
+        known.apply(later, treatedAsBrowsers: [])
+        #expect(kept == known)
     }
 
     /// A session stays a browser's for as long as its day does, also in an answer that says nothing of it.
@@ -209,6 +249,15 @@ struct ActorsLedgerTests {
         #expect(Self.records(of: agent, in: ledger).allSatisfy { $0.destination == .notKept })
         let totals = try #require(Self.today(ledger, at: 30).actor(agent)?.totals)
         #expect(totals.connections?.exact == 2 && totals.services.said == nil)
+    }
+
+    /// So can an app: a source then tells of its open connection again, with nothing of where it went.
+    @Test func `of an open connection found late to be a browser's no earlier record says where it went`() throws {
+        let record = try Record(Actors.app("app-a"), Places.service("svc-a"))
+        let named = try [10.0, 20, 30].map { try record.open(at: $0).input }
+        let late = try record.with { $0.destination = .ofBrowser }.open(at: 40).input
+        let kept = Self.ledger([named, [late]])
+        #expect(kept == Self.ledger([named.map(\.placeNotKept), [late]]) && kept.heldRecords > 1)
     }
 
     @Test func `nothing of a day is printed`() throws {

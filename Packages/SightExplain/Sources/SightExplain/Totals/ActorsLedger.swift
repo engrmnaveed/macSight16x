@@ -15,12 +15,13 @@ import SightNet
 /// (`LedgerInputs`): each change once, a connection's records in the order of their moments and none after the one that
 /// ends it, and a gap in the connections before what was seen after it.
 ///
-/// **Nothing is ever taken out of it.** Whoever keeps one starts a new one with each new book of the day, and when a
-/// session turns out to be a browser's that was not known to be one (`holds(for:)`).
+/// **No connection is ever taken out of it.** Whoever keeps one starts a new one with each new book of the day. Only
+/// the places of a session go that turns out to be a browser's: then it is what it would be had that been known from
+/// the start.
 ///
 /// **What it holds** of the day besides the sums: the open connections, when Sight could have missed something, and
 /// the records of the connections of agents' and bots' sessions (`inputs(of:)`).
-public struct ActorsLedger: Sendable {
+public struct ActorsLedger: Sendable, Equatable {
     /// When the day began (`AgentsReading.dayStart`).
     public let dayStart: Date
 
@@ -51,9 +52,6 @@ public struct ActorsLedger: Sendable {
 
     private var records: SessionRecords
 
-    /// How many inputs were taken in.
-    private var count = 0
-
     /// How many connections a read adds up again: those still open.
     var openConnections: Int {
         open.count
@@ -74,21 +72,24 @@ public struct ActorsLedger: Sendable {
     ///
     /// `treatedAsBrowsers` are the agents and bots, each with its session, whose program Sight treats as a browser
     /// (`UnkeptPlaces.treatedAsBrowser`): every such session with a connection in the day, also one that has ended. One
-    /// that was given once stays one. **Of these it holds no place,** whatever is given: that none is kept is a promise
-    /// (`../decisions.md` #98), and the source may still have some, until it has cleared the session. It has no
-    /// default: a source that leaves it out would have the pages name places that Sight says it does not keep.
+    /// that was given once stays one. **Of these it holds no place,** whatever is given or was given before: that none
+    /// is kept is a promise (`../decisions.md` #98), and the source may still have some, until it has cleared the
+    /// session. It has no default: a source that leaves it out would have the pages name places that Sight says it does
+    /// not keep.
     public mutating func apply(_ inputs: some Sequence<BurstGrouper.Input>, treatedAsBrowsers: [Subject]) {
-        browsers.formUnion(treatedAsBrowsers.map { BurstKey.Subject($0) })
+        for browser in treatedAsBrowsers.map({ BurstKey.Subject($0) }) where browsers.insert(browser).inserted {
+            forgetPlaces(of: browser)
+        }
         let inputs = inputs.map(withoutPlace)
         var arrivals: [BurstGrouper.Arrival] = []
         for (offset, input) in inputs.enumerated() {
             note(input)
-            if let arrival = BurstGrouper.Arrival(input, at: count + offset) {
+            if let arrival = BurstGrouper.Arrival(input, at: offset) {
                 arrivals.append(arrival)
             }
         }
         for arrival in arrivals.sorted(by: { $0.comesBefore($1) }) {
-            switch inputs[arrival.offset - count] {
+            switch inputs[arrival.offset] {
             case let .connection(record):
                 receive(record, at: arrival)
             case let .gap(gap):
@@ -97,18 +98,6 @@ public struct ActorsLedger: Sendable {
                 latestGap = isEarlier ? latestGap : gap
             case .watermark, .lookedOnly:
                 break
-            }
-        }
-        count += inputs.count
-    }
-
-    /// Whether what it holds is right with these sessions treated as browsers too: not when it was given a place of one
-    /// before that was known.
-    public func holds(for browsers: [Subject]) -> Bool {
-        browsers.filter { !isTreatedAsBrowser($0) }.allSatisfy { browser in
-            records.all(of: browser).allSatisfy { record in
-                record.destination.naming == .notKept
-                    || BurstKey.Subject(record.subject) != BurstKey.Subject(browser)
             }
         }
     }
@@ -133,6 +122,16 @@ public struct ActorsLedger: Sendable {
         guard !browsers.isEmpty, case let .connection(record) = input,
               browsers.contains(BurstKey.Subject(record.subject)) else { return input }
         return input.placeNotKept
+    }
+
+    /// Lets go of every place a session was given with before it was known to be a browser's: in its records, in the
+    /// sum of what has ended, and in what is still open.
+    private mutating func forgetPlaces(of session: BurstKey.Subject) {
+        records.forgetPlaces(of: session)
+        ended[.actor(session)]?.forgetPlaces()
+        for (id, connection) in open where BurstKey.Subject(connection.record.subject) == session {
+            open[id]?.forgetPlace()
+        }
     }
 
     /// Takes in what an input says of what Sight saw and could have missed.

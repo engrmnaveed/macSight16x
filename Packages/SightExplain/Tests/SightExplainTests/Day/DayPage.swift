@@ -22,7 +22,8 @@ struct DayPage {
     private(set) var covers: [Bool] = []
     private var grouper = BurstGrouper()
     private var closed: [Burst] = []
-    private var sums = ActorsLedger(dayStart: Clock.start)
+    /// What the book adds up to by actor, kept from answer to answer.
+    private(set) var sums = ActorsLedger(dayStart: Clock.start)
 
     init(_ days: StoredDays) {
         self.days = days
@@ -114,6 +115,13 @@ struct DayPage {
     /// What the day adds up to by actor, kept from answer to answer.
     func actors(at moment: Double) -> ActorsToday {
         ActorsToday(sums, connections: AgentsReading.knowsAll, at: Clock.at(moment))
+    }
+
+    /// The sums of a page that was told of this book and never of another.
+    var sumsOfTheBook: ActorsLedger {
+        answers.reduce(into: ActorsLedger(dayStart: position?.book.start ?? Clock.start)) { sums, answer in
+            sums.apply(answer, treatedAsBrowsers: [])
+        }
     }
 
     /// The same of everything the book has told, given at once.

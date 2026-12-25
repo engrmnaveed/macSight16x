@@ -30,7 +30,7 @@ struct LedgerCoverageTally: Sendable {
 
 /// How far a stream was read, the connections' unless another is asked for, by watermarks in any order: the latest
 /// moment one gave, else why none did.
-struct LedgerReading: Sendable {
+struct LedgerReading: Sendable, Equatable {
     /// Whether any watermark was given, one that says the stream was not read too.
     private(set) var isGiven = false
     private let stream: StreamKind

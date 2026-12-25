@@ -8,7 +8,7 @@ extension BurstGrouper {
     /// What an input is sorted by, apart from the input, so that sorting moves only these: its moment; connections,
     /// then a gap, then the watermark; connections by identifier, an open record of one before the record that ends
     /// it; gaps by their end and reason; and last the order they came in.
-    struct Arrival: Sendable {
+    struct Arrival: Sendable, Equatable {
         let offset: Int
         let moment: Date
         let rank: Int

@@ -5,7 +5,7 @@ import SightCore
 import SightNet
 
 /// A connection as its latest record has it, with what its earlier records said that the latest need not repeat.
-struct FollowedConnection {
+struct FollowedConnection: Equatable {
     /// The latest record.
     private(set) var record: ConnectionActivity
 
@@ -87,6 +87,14 @@ struct FollowedConnection {
         lastKnownOpen = max(lastKnownOpen, next.lastKnownOpen)
         record = next
         latest = arrival
+    }
+
+    /// Lets go of where it went, and of whether that place was new: what it would be had no record said where.
+    mutating func forgetPlace() {
+        record = record.placeNotKept
+        if !wasOpenBefore {
+            isNew = record.firstContact.forActor
+        }
     }
 
     /// Notes that it had carried more by a record's last sighting than the last count known of it.

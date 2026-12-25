@@ -177,6 +177,7 @@ struct StoredDaysTests {
         var other = DayPage(over: store)
         try await other.read(at: 160)
         #expect(page.ledger(at: 160) == other.ledger(at: 160))
+        #expect(page.sums == page.sumsOfTheBook, "of the book before, an erased one too, nothing is held")
         #expect(page.position?.book.start == Clock.at(cause == .erased ? 110 : 0))
         #expect(page.position?.book.beganAtErase == (cause == .erased))
     }
@@ -224,6 +225,7 @@ struct StoredDaysTests {
         midnight.set(Clock.at(45))
         try await page.read(at: 160)
         #expect(Set(page.records.map(\.id)) == Set([2, 3].map(MadeDay.id)))
+        #expect(page.sums == page.sumsOfTheBook && page.sums.dayStart == Clock.at(45))
     }
 
     /// Other names tell the whole day again, and the same names do not.

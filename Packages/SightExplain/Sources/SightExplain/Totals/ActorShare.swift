@@ -22,7 +22,7 @@ enum ShareKey: Hashable {
 }
 
 /// What some connections of one actor add up to, whatever the order they are added in.
-struct ActorShare {
+struct ActorShare: Equatable {
     /// The actor as the latest record names it, and where that record is among the day's.
     private var subject: Subject
     private var latest: BurstGrouper.Arrival
@@ -53,6 +53,11 @@ struct ActorShare {
         if connection.first.comesBefore(first) {
             first = connection.first
         }
+    }
+
+    /// Lets go of where they went (`ConnectionSum.forgetPlaces()`).
+    mutating func forgetPlaces() {
+        sum.forgetPlaces()
     }
 
     /// The actor, with where its connections go that are open now, or `nil` with none. `missed` says whether others may
