@@ -18,6 +18,9 @@ final class GlanceOnTheSampleDay {
     /// The sample day, and what makes the feeds of its agents: Glance's here, and the Agents section's.
     let day: DemoDay
     let agents: DemoAgentsFeeds
+    /// What is told of what Glance shows. The app's delegate keeps it and the presenter: Glance itself keeps neither.
+    let board: AttentionBoard
+    private let presenter: MeterPresenter<ItemInNoBar>
     private let wiring: VitalsWiring
 
     init(seenBy observer: DemoObserver = .everything) {
@@ -42,12 +45,10 @@ final class GlanceOnTheSampleDay {
             storeSession: { _, _ in Issue.record("demo mode opened the store") }
         )
         agents = DemoAgentsFeeds(day: day, vitals: wiring.provider)
+        presenter = MeterPresenter(display: item, isDemo: true, increasedContrast: false)
+        board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
         controller = GlanceController(
-            wiring: wiring,
-            presenter: MeterPresenter(display: item, isDemo: true, increasedContrast: false),
-            board: AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now),
-            agents: agents,
-            statusItem: item
+            wiring: wiring, presenter: presenter, board: board, agents: agents, statusItem: item
         )
     }
 
@@ -189,9 +190,12 @@ final class ItemInNoBar: MenuBarItem, MeterDisplay {
     private(set) var highlights: [Bool] = []
     /// The window it says is its own, if a test gives it one.
     var window: NSWindow?
+    /// Called as Glance asks it for its place, the last thing Glance does before the panel would show.
+    var onPlaceAsked: (() -> Void)?
 
     var buttonFrameOnScreen: CGRect? {
-        nil
+        onPlaceAsked?()
+        return nil
     }
 
     func isItemWindow(_ window: NSWindow) -> Bool {

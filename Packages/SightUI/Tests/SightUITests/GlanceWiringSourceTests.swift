@@ -44,7 +44,7 @@ struct GlanceWiringSourceTests {
             case let .strip(model):
                 GlanceVitalsView(
                     model: model,
-                    waitsForStatus: actors?.isLoading == true && needsYou == nil,
+                    waitsForStatus: actors?.isLoading == true && !isStatusKnown && needsYou == nil,
                     tileActions: actions.tileActions(returnsTo: lastTile, remember: { lastTile = $0 }),
                     onOpenApp: actions.openApp,
                     accessory: EmptyView(),

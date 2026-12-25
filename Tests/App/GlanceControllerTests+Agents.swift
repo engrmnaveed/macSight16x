@@ -7,6 +7,7 @@ import SightExplain
 import SightNet
 @testable import SightPresentation
 @testable import SightUI
+import SightVitals
 import SwiftUI
 import Testing
 
@@ -18,6 +19,9 @@ import Testing
 extension GlanceControllerTests {
     /// The sentence of the header while the hold prompt stands.
     private static let held = "One thing needs you now."
+
+    /// Where a hold prompt stands.
+    private static let prompt = CGRect(x: 0, y: 0, width: 400, height: 200)
 
     // MARK: - What is drawn
 
@@ -36,15 +40,40 @@ extension GlanceControllerTests {
 
     // MARK: - What a press reaches
 
-    @Test func `a press on an agent's row opens it, and a second one closes it`() async throws {
+    /// Each row in turn, so that a press which opened another agent's row would show.
+    @Test func `a press on an agent's row opens that one, and a second one closes it`() async throws {
         let glance = GlanceOnTheSampleDay()
         try await glance.open()
-        let row = try #require(try await glance.readAgents().rows.first)
+        let rows = try await glance.readAgents().rows
+        #expect(rows.count == 4 && glance.openRow == nil)
+        for row in rows {
+            try await glance.press(row)
+            #expect(glance.openRow == row.id)
+        }
+        try await glance.press(#require(rows.last))
         #expect(glance.openRow == nil)
+    }
+
+    /// The demo's clock stands still, so what was read there never gets old: Glance reads as it opens and for a row
+    /// that is opened, and at no other time.
+    @Test func `back from a dropdown the open row is still open, and the next opening starts afresh`() async throws {
+        let glance = GlanceOnTheSampleDay()
+        try await glance.open()
+        let row = try #require(try await glance.readAgents().rows.last)
         try await glance.press(row)
+        #expect(glance.feed.agents.reads.started == 2)
+        try await glance.press(.cpu)
+        try glance.actions.onBack()
+        await glance.settle()
         #expect(glance.openRow == row.id)
-        try await glance.press(row)
+        #expect(glance.feed.agents.reads.started == 2)
+        glance.item.onPrimaryClick?()
+        try await glance.open(atFirstFrame: {
+            #expect(glance.feed.agents.actors == .loading(.activeNow))
+        })
+        _ = try await glance.readAgents()
         #expect(glance.openRow == nil)
+        #expect(glance.feed.agents.reads.started == 3)
     }
 
     // MARK: - The hold prompt
@@ -55,19 +84,77 @@ extension GlanceControllerTests {
         try await glance.open()
         _ = try await glance.readAgents()
         #expect(glance.feed.model?.status.sentence == "All quiet.")
-        glance.controller.holdPromptStands(at: CGRect(x: 0, y: 0, width: 400, height: 200))
+        glance.controller.holdPromptStands(at: Self.prompt)
         #expect(glance.feed.model?.status.sentence == Self.held)
         glance.controller.holdPromptStands(at: nil)
         #expect(glance.feed.model?.status.sentence == "All quiet.")
     }
 
-    @Test func `opened beside the hold prompt, Glance says so from the start`() async throws {
+    /// What is drawn and not what the feed has: while the rows load, two blocks could stand where the sentence belongs.
+    @Test func `opened beside the hold prompt, Glance has the sentence in its first frame`() async throws {
         let glance = GlanceOnTheSampleDay()
-        glance.controller.holdPromptStands(at: CGRect(x: 0, y: 0, width: 400, height: 200))
-        try await glance.open()
-        #expect(glance.feed.model?.status.sentence == Self.held)
+        glance.controller.holdPromptStands(at: Self.prompt)
+        var first: [String: CGRect] = [:]
+        try await glance.open(atFirstFrame: {
+            #expect(glance.feed.agents.actors == .loading(.activeNow))
+            first = glance.drawn
+        })
+        #expect(first["skeleton.status"] == nil && first["skeleton.detail"] == nil)
+        #expect(try #require(first["header.sentence"]).size == DrawnGlance.size(ofSentence: Self.held))
         _ = try await glance.readAgents()
-        #expect(glance.feed.model?.status.sentence == Self.held)
+        #expect(glance.drawn["header.sentence"] == first["header.sentence"])
+    }
+
+    /// With nothing that needs the person the header waits with the rows, and a prompt ends that wait.
+    @Test func `a prompt that comes while the agents load puts the sentence in the header at once`() async throws {
+        let glance = GlanceOnTheSampleDay()
+        var frames: [[String: CGRect]] = []
+        try await glance.open(atFirstFrame: {
+            frames.append(glance.drawn)
+            glance.controller.holdPromptStands(at: Self.prompt)
+            frames.append(glance.drawn)
+            glance.controller.holdPromptStands(at: nil)
+            frames.append(glance.drawn)
+        })
+        #expect(frames.map { $0["skeleton.status"] != nil } == [true, false, true])
+        #expect(frames.map { $0["header.sentence"] != nil } == [false, true, false])
+    }
+
+    // MARK: - With a newer version known, and with little room
+
+    /// The line for a newer version comes from the updates and the agents from their feed: each has to be handed on.
+    @Test func `the line for a newer version stands between the agents and the footer`() async throws {
+        let glance = GlanceOnTheSampleDay()
+        glance.controller.onOpenWindow = { _ in }
+        glance.controller.updates = try .knowingOfANewerVersion()
+        try await glance.open()
+        _ = try await glance.readAgents()
+        let parts = glance.drawn
+        let (agents, update) = try (#require(parts["middle.region"]), #require(parts["update"]))
+        #expect(agents.height > 100)
+        #expect(update.minY == agents.maxY + 1)
+        #expect(try #require(parts["footer"]).minY == update.maxY + 1)
+    }
+
+    /// Glance has no place on a screen here, so no display gives it a limit: the test sets the one it hands on.
+    @Test func `with little room the agents scroll, and nothing else gives way`() async throws {
+        let glance = GlanceOnTheSampleDay()
+        glance.controller.onOpenWindow = { _ in }
+        glance.controller.updates = try .knowingOfANewerVersion()
+        try await glance.open()
+        _ = try await glance.readAgents()
+        let (whole, height) = try (glance.drawn, glance.height)
+        let taken: CGFloat = 100
+        try #require(glance.controller.shown).hosting.rootView.heightLimit = height - taken
+        #expect(try glance.height == height - taken)
+        let parts = glance.drawn
+        for name in ["header", "strip"] {
+            #expect(parts[name] == whole[name] && parts[name] != nil, "\(name)")
+        }
+        for name in ["update", "footer"] {
+            #expect(parts[name] == whole[name]?.offsetBy(dx: 0, dy: -taken) && parts[name] != nil, "\(name)")
+        }
+        #expect(try #require(parts["middle.region"]).height == #require(whole["middle.region"]).height - taken)
     }
 
     // MARK: - Whose day it is
@@ -105,7 +192,8 @@ extension GlanceControllerTests {
 
     // MARK: - Live mode
 
-    /// Nothing reads connections there yet, so nothing may ask for a read: not the opening, and no press.
+    /// Nothing reads connections there yet, so nothing may ask for a read: not the opening, and no press. Nor does
+    /// Glance ask that connections be watched, which is what would start a reader.
     @Test func `in live mode Glance says that connections aren't visible yet, and reads nothing for it`() async throws {
         let glance = GlanceInLiveMode()
         await glance.open()
@@ -119,5 +207,7 @@ extension GlanceControllerTests {
         #expect(feed.agents.actors == unavailable)
         #expect(feed.agents.reads.started == 0)
         #expect(feed.agents.reads.reading == nil)
+        #expect(glance.board.wanted.vitals != .background)
+        #expect(glance.board.wantsConnections == false)
     }
 }

@@ -129,8 +129,8 @@ struct UpdateWindowSourceTests {
         ], in: "GlanceController.swift"))
         #expect(try App.holds(["onOpenUpdate: { [weak self] in self?.openUpdate() }"], in: "GlanceController.swift"))
         #expect(try App.holds([
-            "content, actors: feed.agents.actors, update: updates?.model.glanceUpdate,",
-            "heightLimit: heightLimit, actions: actions",
+            "content, actors: feed.agents.actors, isStatusKnown: feed.agents.isStatusKnown,",
+            "update: updates?.model.glanceUpdate, heightLimit: heightLimit, actions: actions",
         ], in: "GlanceController.swift"))
     }
 

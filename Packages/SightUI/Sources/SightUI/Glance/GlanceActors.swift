@@ -6,8 +6,9 @@
 /// `SightUI` words nothing here. Every sentence arrives made, and only the headings, the buttons with no name in them
 /// and the names of the loading state are the views' own (`GlanceText`).
 public enum GlanceActors: Sendable, Hashable {
-    /// Nothing has been read yet. The rows are skeletons at their final size and the header's sentence waits with them;
-    /// the vitals are real straight away (F1, Loading). They stand under the heading that the rows will have.
+    /// Nothing has been read yet. The rows are skeletons at their final size and the header's sentence waits with them,
+    /// unless something needs the person; the vitals are real straight away (F1, Loading). They stand under the heading
+    /// that the rows will have.
     case loading(GlanceActorsHeading)
 
     /// Nothing was ever online, in the words that say so: "Nothing yet. Activity appears here as soon as something on

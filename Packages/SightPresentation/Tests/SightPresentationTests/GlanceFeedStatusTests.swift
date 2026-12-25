@@ -145,6 +145,31 @@ struct GlanceFeedStatusTests {
         glance.close()
     }
 
+    /// Until the first read is in, the header draws blocks where its sentence goes (F1). A prompt beside it ends that
+    /// for as long as it stands. Whatever draws the header is told, as it comes and as it goes.
+    @Test func `while the agents load the header has its sentence only while the hold prompt stands`() async throws {
+        let (agents, gate) = try Self.gated()
+        let glance = await Self.glance(agents)
+        await glance.open()
+        await gate.waitForArrivals(1)
+        #expect(agents.actors == .loading(.activeNow) && !agents.isStatusKnown)
+        for stands in [true, false] {
+            let told = CallCount()
+            withObservationTracking {
+                _ = agents.isStatusKnown
+            } onChange: {
+                told.add()
+            }
+            glance.holdPromptStands(stands)
+            #expect(agents.isStatusKnown == stands && told.value == 1)
+        }
+        await gate.letOneThrough()
+        await agents.settle()
+        #expect(agents.isStatusKnown)
+        glance.close()
+        #expect(!agents.isStatusKnown, "the next opening loads again")
+    }
+
     // MARK: Live mode and demo mode
 
     /// Ruling R3 (a) on M2-14. Live mode reads no connections yet, so its header has nothing to call quiet and nobody
