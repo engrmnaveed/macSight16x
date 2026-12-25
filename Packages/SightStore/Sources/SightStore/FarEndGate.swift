@@ -52,6 +52,14 @@ struct FarEndGate {
         return turn
     }
 
+    /// Lets the clearing that is still owed be done once more, though another try may be under way, and gives its
+    /// closing: whichever is through first opens the gate, and none closes it anew. `nil` where nothing is owed.
+    mutating func tryAgain() -> Turn? {
+        let clearing: Clearing = isListOwed ? .list : .programs
+        closed[clearing]?.state = .underWay
+        return closed[clearing]?.turn
+    }
+
     /// Says that a clearing failed. The gate stays closed.
     mutating func failed(_ turn: Turn, _ failure: FlowClearingFailure) {
         guard closed[turn.clearing]?.turn == turn else { return }
