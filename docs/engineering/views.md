@@ -2427,7 +2427,9 @@ In `--demo` at 1×, each session start and the read of the credentials file is a
 
 ### 13.14 The day from one source, and what it leaves out (M2-07)
 
-Activity and Network are handed the same source of the day, `DaySource` ([store.md](store.md) §15.12): the store's in live mode, once the app makes one, and the sample day's in demo mode (`DemoDayTelling` in `SightDemo`). So the two pages cannot tell different days, and what one may say of a day the other may. The reads of a secret thing come beside it, since nothing in live mode tells of them yet.
+Activity and Network are told the day by one kind of source, `DaySource` ([store.md](store.md) §15.12), and each has one of its own: over the store in live mode, once the app makes them (`StoredDays`), and over the sample day in demo mode (`DemoDayTelling` in `SightDemo`). So both are told the same day, by the same rules, and what one may say of a day the other may. The reads of a secret thing come beside it, since nothing in live mode tells of them yet.
+
+**One `StoredDays` for each page, never one shared:** a condition for the app's wiring. It goes on from where its page stands, and has one page to know that of. Asked by two at the same moment, as each minute's `dayHasNewData()` would, it answers the last one alone, and the other says “Sight couldn't read today's connections.” Asked by them in turn, it finds each where the other left it, and tells the whole day again every time, with nothing new in it and with a new number for each of Activity's lines.
 
 **How it is told and read** is one set of rules for both pages (`SightPresentation/Day`; §15.4 has them):
 
@@ -2446,7 +2448,10 @@ Activity and Network are handed the same source of the day, `DaySource` ([store.
 - *Under the chips*, with lines and with none, in Network's type and in its order: that the activity was erased, through when the connections were read, that Sight looks at intervals, that some could not be read, and that the addresses have no names, each where it is so. What the source cannot see, its looks and its names, is said at 1× alone, and the others at 4× too. A gap has its own line in the timeline and is not said again. No closing sentence follows.
 - *With no line*, “Sight has seen nothing go online today.” in the place of F2's two sentences, or since when.
 - *Whose processes*, “Covers Your processes” as on Network (§15.5), where the source sees no other account's.
-- **In place of the timeline,** on F2's banner in one line: why there are no past connections, by what the store says (`LedgerNotice`; the words are in §15.2). What the page holds stays held, so the lines come back with their numbers once the connections can be read.
+- **In place of the timeline,** on F2's banner in one line: why there are no past connections, by what the store says (`LedgerNotice`; the words are in §15.2). The lines come back once the connections are given again, as [store.md](store.md) §15.12 has it:
+  - Where a read of the store failed, the page still holds what it was told of the day. The lines that come back are the ones they were, with their numbers.
+  - While the store clears what it stored, or could not, the day has a book of its own without its connections, and begins again with them. The page holds no line meanwhile, and each has a new number after it, so one that was selected or open is so no more.
+  - Where the store did not open, nothing comes back until Sight starts again.
 
 No frame draws any of these; where they stand and their type are proposals. The references `activity-1x-missed` and `activity-empty-missed` have them.
 
@@ -3513,7 +3518,7 @@ Of a connection whose end was not seen, only the last sighting says whether it r
 
 **When it reads, and what no source can do**, are §14.5's rules for the Agents list, but for the parts of a day: only while Network can be seen, on coming into sight and at the view's minute tick, or when it is told of new data (`DayRefresh`, §13.14); only the last read asked for is published; a page equal to the one shown is not published again; **a source has ten seconds for each part of the day** (`NetworkFeed.partLimit`), after which the page is “Sight couldn't read today's connections.” until the next read; and shown again after that, it starts with no page. The time begins again as a part comes, so a day in many parts is not given up for how many there are. It does not begin again for a second new book in one read, so a source that only ever began again is given up too. Hidden, it keeps its ledger, so that coming back reads only what it missed.
 
-**A day without its past connections** (`DayTelling.closed`) has no list: the page says why (`LedgerNotice`, §15.2). The ledger is kept, and the list is back with the read that brings the connections. **A day of which some could not be read** (`DayTelling.unreadable`) says so among the notes, every total of it is at least what it says, and "Nothing yet." is not said of it (`LedgerCoverage.hasUnreadable`).
+**A day without its past connections** (`DayTelling.closed`) has no list: the page says why (`LedgerNotice`, §15.2). Where a read of the store failed, the ledger is kept and goes on with the next one that is answered. While the store clears what it stored, or could not, the day is another book, without its connections, and then one more with them ([store.md](store.md) §15.12): the ledger is made anew for each, and a place that is on the list again keeps its row. **A day of which some could not be read** (`DayTelling.unreadable`) says so among the notes, every total of it is at least what it says, and "Nothing yet." is not said of it (`LedgerCoverage.hasUnreadable`).
 
 **When the day begins again** (`NetworkFeed.dayBeganAgain()`; the lead's ruling after N5's review), at an erase and at midnight, the page goes at once and so does all that was kept to make it: the ledger, the rows and which places they stand for. That holds whether Network can be seen or not, so an erased host is never shown again, brought out by "Show all", or held by a hidden window.
 

@@ -19,7 +19,8 @@ import SightUI
 /// numbers are given here, one page after another, so no two pages give one number to two places.
 ///
 /// **A day that came without its past connections** (`DayTelling.closed`) has no list, whatever the ledger holds: the
-/// page says why, and the ledger goes on once the source gives them again.
+/// page says why. After a read of the store that failed, the ledger goes on with the next one that is answered. Where
+/// the store has closed them, the source goes over to a book without them, so nothing of the ledger is left.
 actor LedgerKeeper: DayKeeping {
     let source: DaySource
     private let context: SentenceContext

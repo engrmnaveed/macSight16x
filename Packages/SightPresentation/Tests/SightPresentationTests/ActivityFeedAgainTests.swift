@@ -136,10 +136,28 @@ struct ActivityFeedAgainTests {
     }
 
     @Test func `hidden, all that was kept of the day goes too, and nothing is read until it is shown`() async throws {
-        let source = try NetworkFeedAgainTests.source()
-        let feed = Self.feed(of: source)
+        let starts = try ActivityFeedTests.activity().sessionStarts(through: NetworkDay.now)
+        let day = try NetworkDay.crowd(30) + [
+            AgentsDay.gap(in: .connections, from: NetworkDay.at(1, 0), to: NetworkDay.at(2, 0)),
+        ]
+        let after = try NetworkDay.connection(after: 36060, to: .npm)
+        let sinceErased = NetworkDay.book(erased: NetworkFeedAgainTests.erased)
+        let source = ScriptedLedger([
+            { .onward($0, mark: 1, day) }, { _ in .onward(nil, in: sinceErased, mark: 1, [after]) },
+        ])
+        let feed = ActivityFeed.of(
+            .telling { position, moment in
+                let inputs = await source.inputs(after: position, at: moment)
+                return DayTelling(
+                    inputs: inputs, begun: source.marks.count == 1 ? starts : [], coverage: .names(.exact)
+                )
+            },
+            now: { NetworkDay.now }
+        )
         feed.setShown(true)
         await feed.settle()
+        let shown = try Self.timeline(feed)
+        try #require(shown.gaps.count == 1 && shown.lines.count == 30 + starts.count && !starts.isEmpty)
         feed.setShown(false)
         let wording = try #require(feed.wording)
         #expect(feed.page != nil)
