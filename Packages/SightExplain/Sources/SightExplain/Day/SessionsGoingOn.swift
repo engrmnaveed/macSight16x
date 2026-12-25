@@ -32,7 +32,9 @@ public struct SessionsGoingOn: Sendable {
 
     /// Whether every program that ran before Sight's first look has been asked who signed it. An agent is known by
     /// that, so until then one may run that is in none of the above. It is `false` for some time after each start, and
-    /// wherever the sessions are not known.
+    /// wherever the sessions are not known. It is `false` again from a new registry file, or an answer of the person's
+    /// that changes what is known as an agent, until every running program was worked out by it: about a quarter of a
+    /// second.
     ///
     /// When it turns `true` no session changes, so the engine sends no event: ask for its snapshot again
     /// (`SessionSnapshot.changeCount` rises).
