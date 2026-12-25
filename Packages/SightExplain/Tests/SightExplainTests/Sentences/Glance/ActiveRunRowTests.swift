@@ -102,8 +102,8 @@ struct ActiveRunRowTests {
                 let glance = try #require(try Self.line(run))
                 let isSaid = glance.contains("50 min")
                 #expect(isSaid == (start != .began(SampleTime.now)), "in Glance nothing else says it")
-                let about = try #require(try Self.row(run, in: .window).about?.text)
-                #expect(about.contains("50 min") == isSaid)
+                #expect(try (Self.row(run, in: .window).length != nil) == isSaid)
+                #expect(try Self.row(run).length == nil)
             }
         }
     }
@@ -204,30 +204,43 @@ struct ActiveRunRowTests {
     @Test func `in Glance an agent's project is beside its name, and nothing beside a bot's`() throws {
         let row = try Self.row(AgentsGoldenTests.claudeCode())
         #expect(row.name.text == "Claude Code")
-        #expect(row.about?.reading(.styled).text == "acme-api")
+        #expect(row.project?.reading(.styled).text == "acme-api")
         #expect(try Frames.draws("acme-api", in: Self.glance))
-        #expect(row.about?.text == "“acme-api”", "alone in its cell, the plain reading quotes it (ruling F5 on M2-12)")
-        #expect(try Self.row(AgentsGoldenTests.openClaw()).about == nil)
+        #expect(row.project?.text == "“acme-api”", "alone in its cell, a plain reading quotes it (ruling F5 on M2-12)")
+        #expect(try Self.row(AgentsGoldenTests.openClaw()).project == nil)
         let none = try Agents.run(Agents.observed("agent-a"), project: .none)
-        #expect(try Self.row(none).about?.text == "No project")
+        #expect(try Self.row(none).project?.text == "No project")
     }
 
+    /// The two are apart, so that the page can cut a project and never a length.
     @Test func `the Now view has how long beside the project, and a bot's state beside its name`() throws {
-        func about(_ run: AgentRun) throws -> String? {
-            try Self.row(run, in: .window).about?.reading(.styled).text
+        func beside(_ run: AgentRun) throws -> [String?] {
+            let row = try Self.row(run, in: .window)
+            return [row.project?.reading(.styled).text, row.length?.text]
         }
         for (run, words) in try [
-            (AgentsGoldenTests.claudeCode(), "acme-api · 50 min"),
-            (AgentsGoldenTests.cursor(), "storefront-web · 1 h 15 min"),
-            (AgentsGoldenTests.openClaw(), "Always on · 19 days"),
+            (AgentsGoldenTests.claudeCode(), ["acme-api", "50 min"]),
+            (AgentsGoldenTests.cursor(), ["storefront-web", "1 h 15 min"]),
+            (AgentsGoldenTests.openClaw(), [nil, "Always on · 19 days"]),
         ] {
-            #expect(try about(run) == words)
-            #expect(try Frames.draws(words, in: Self.window))
+            #expect(try beside(run) == words)
+            #expect(try Frames.draws(words.compactMap(\.self).joined(separator: " · "), in: Self.window))
         }
         let late = try Agents.run(Agents.observed("agent-a"), start: .seenSince(SampleTime.at(9, 12)))
-        #expect(try about(late) == "acme-api · at least 50 min")
-        #expect(try about(Agents.run(Agents.observed("agent-a"), start: .began(SampleTime.now))) == "acme-api")
-        #expect(try about(Agents.run(Agents.observed("agent-a"), project: .notKnown)) == "Project not known · 50 min")
+        #expect(try beside(late) == ["acme-api", "at least 50 min"])
+        #expect(try beside(Agents.run(Agents.observed("agent-a"), start: .began(SampleTime.now))) == ["acme-api", nil])
+        let nowhere = try Agents.run(Agents.observed("agent-a"), project: .notKnown)
+        #expect(try beside(nowhere) == ["Project not known", "50 min"])
+    }
+
+    /// A page draws a length whole whatever else has to give way, so nobody but Sight may choose a word of it.
+    @Test func `no name stands in how long an agent has run`() throws {
+        for run in try [
+            Agents.run(Agents.observed("agent-a")), AgentsGoldenTests.claudeCode(), AgentsGoldenTests.openClaw(),
+        ] {
+            let length = try #require(try Self.row(run, in: .window).length)
+            #expect(SentenceReading.Kind.allCases.allSatisfy { length.reading($0).names.isEmpty })
+        }
     }
 
     // MARK: What it reached

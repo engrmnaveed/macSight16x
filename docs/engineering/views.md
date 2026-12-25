@@ -3725,7 +3725,7 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 |---|---|---|
 | The rows of a place, in their order | `ActiveRuns(_:isOffline:in:context:)`: `rows` | Glance: Claude Code, Cursor, OpenClaw, Codex. Now: the same without Codex |
 | The line for the rows that do not show | its `more` | none; F1 has "5 more agents and 3 bots" |
-| A row's name, and what is beside it | `ActiveRunRow`: `name`, `about` | Glance: "Claude Code", "acme-api". Now: "acme-api · 50 min", "Always on · 19 days" |
+| A row's name, and what is beside it | `ActiveRunRow`: `name`, `project`, `length` | "Claude Code", "acme-api", and in Now "50 min"; for the bot no project, and in Now "Always on · 19 days" |
 | What it is doing now | its `line` | "Talking to Anthropic", "Always on · 19 days", "Idle 22 min"; in Now "Talking to Anthropic." |
 | What it reached (Now) | its `places` | "14 services, 2 new", “Today: at least 9 services” |
 | What VoiceOver hears of the button that opens it (Glance) | its `opens`: `show`, `hide` | "Show what Claude Code is talking to" |
@@ -3740,7 +3740,7 @@ A3 whole, with the agents and bots that are active now under the vitals, and B1,
 - With a connection open now: "Talking to Anthropic", with the timeline's words at 1× for the place, so a host Sight does not recognize, an address, this Mac and a place that is not kept read as they do there.
 - With none: its state, in the Agents list's words, without how long an idle agent was active today, which the row has no room for.
 - **An agent the list calls idle is idle here**, "Idle 22 min", whatever connection it keeps open: one that carries nothing is no talk. Only the list's own reading decides (`AgentGroup`).
-- **A length is said once.** Now has how long an agent has run beside its project ("acme-api · 50 min"), so its sentence there has the state alone: “Working.” Glance has the length nowhere else, and says "Working for 50 min".
+- **A length is said once.** Now has how long an agent has run beside its project ("acme-api · 50 min"), so its sentence there has the state alone: “Working.” Glance has the length nowhere else, and says "Working for 50 min". The row gives the project and the length apart, since the page may cut a project and never a length (§16.4), and no name stands in a length.
 - A bot is always on. Now has that beside its name, so there its sentence is who it is talking to, or none.
 - **"Last checked Gmail at 03:10." (B1) is not built.** It would say what an agent did inside a service, which Sight does not see; the guide has no pattern for it; and on the sample day the bot has a connection open to Telegram.
 

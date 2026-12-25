@@ -10,7 +10,7 @@ extension GlanceActorRow {
             id: id,
             kind: row.listed.run.subject.isBot ? .bot : .agent,
             name: AgentWords(row.name),
-            project: row.about.map(AgentWords.init),
+            project: row.project.map(AgentWords.init),
             line: row.line.map(AgentWords.init),
             opens: row.opens.map { Disclosure(show: AgentWords($0.show), hide: AgentWords($0.hide)) }
         )

@@ -195,7 +195,7 @@ struct AgentsNameRulePropertyTests {
                 context: Words.context
             ).rows.prefix(1)
         }
-        return rows.flatMap { [$0.about, $0.opens?.show, $0.opens?.hide] }.compactMap(\.self)
+        return rows.flatMap { [$0.project, $0.length, $0.opens?.show, $0.opens?.hide] }.compactMap(\.self)
     }
 
     /// The first sentence in which the name brings one of the package's words outside its marks, leaves a space of its
