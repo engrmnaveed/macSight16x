@@ -125,7 +125,7 @@ struct LiveWiringMinuteTests {
             await parts.minute()
         }
         #expect(!parts.asked.contains(.runJobs))
-        #expect(parts.asked.count { $0 == .tellPages } == 15, "the pages are told all the same")
+        #expect(parts.askedInMinutes.count { $0 == .tellPages } == 15, "the pages are told all the same")
         parts.know(Self.noon)
         await parts.minute()
         #expect(parts.jobsAt == [Self.noon])
