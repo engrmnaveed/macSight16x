@@ -108,6 +108,22 @@ struct ActorsDayTests {
         #expect(Self.status(day) == GlanceStatus(sentence: "All quiet.", detail: "2 agents are working."))
     }
 
+    /// Something new can have come in a stretch in which a stream could not observe. One that was over before the last
+    /// thing that was new hides nothing of the time since.
+    @Test func `since when nothing was new is not said over a gap`() throws {
+        let newest = AgentsDay.at(9, 40)
+        for stream in StreamKind.allCases {
+            for (end, isSaid) in [(AgentsDay.at(9, 35), true), (AgentsDay.at(9, 45), false)] {
+                let day = try GlanceDay.reading().with { day in
+                    try day.inputs.append(AgentsDay.gap(in: stream, from: AgentsDay.at(9, 30), to: end))
+                }
+                let status = Self.status(day, newest: newest)
+                #expect(status.sentence == "All quiet.")
+                #expect(status.detail?.contains("Nothing new since 09:40.") == isSaid, "\(stream), \(end)")
+            }
+        }
+    }
+
     /// Where something can have been missed nothing says since when nothing was new.
     @Test func `on a day of looks, behind or with nothing read, the Now page claims no more than Glance`() throws {
         let newest = AgentsDay.at(9, 40)

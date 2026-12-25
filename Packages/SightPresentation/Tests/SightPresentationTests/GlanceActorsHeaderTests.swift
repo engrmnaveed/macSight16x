@@ -134,6 +134,21 @@ struct GlanceActorsHeaderTests {
         }
     }
 
+    /// A stretch in which a stream could not observe stops "All quiet." while it lasts, however far the streams were
+    /// read, and leaves it standing once it is over.
+    @Test func `while a stream cannot observe nothing is quiet`() async throws {
+        for stream in StreamKind.allCases {
+            let lasting = try GlanceDay.reading().with { day in
+                try day.inputs.append(AgentsDay.gap(in: stream, from: AgentsDay.at(9, 50), to: AgentsDay.now))
+            }
+            #expect(try await Self.status(lasting).sentence == "Sight can't tell right now if all is quiet.")
+            let over = try GlanceDay.reading().with { day in
+                try day.inputs.append(AgentsDay.gap(in: stream, from: AgentsDay.at(9, 50), to: AgentsDay.at(9, 55)))
+            }
+            #expect(try await Self.status(over).sentence == "All quiet.")
+        }
+    }
+
     // MARK: What waits for the person
 
     /// Ruling R3 (b) on M2-14: the header never contradicts a prompt on the screen, whatever feeds the day.

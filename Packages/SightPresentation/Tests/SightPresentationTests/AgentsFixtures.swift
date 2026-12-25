@@ -179,6 +179,11 @@ enum AgentsDay {
         GivenDay(connections + [.watermark(DemoActivity.watermark(at: now))], of: reading(inputs: connections))
     }
 
+    /// A stretch of the day in which a stream could not observe.
+    static func gap(in stream: StreamKind, from start: Date, to end: Date) throws -> BurstGrouper.Input {
+        try .gap(#require(StreamGap(stream: stream, from: start, to: end, reason: .known(.fellBehind))))
+    }
+
     /// The sample day's connections of some actors alone.
     static func connections(where keeps: (Subject) -> Bool) throws -> [BurstGrouper.Input] {
         try ActivityDemoTests.activity().inputs(through: now).filter { input in
