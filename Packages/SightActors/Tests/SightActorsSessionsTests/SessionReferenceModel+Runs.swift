@@ -82,6 +82,7 @@ extension SessionReferenceModel {
             firstSeenIsStart: startsAreExact && own && report.live && (report.started || report.ranAnother),
             host: HostApp.find(above: named.process, in: table),
             rootProgram: program(of: named, rootRecord),
+            owner: rootRecord.ownerUserID,
             chain: answer.enclosing ?? .notKnown,
             replaced: own && left != named ? left : nil
         )
@@ -97,5 +98,12 @@ extension SessionReferenceModel {
             }
         }
         return expected
+    }
+}
+
+extension SessionReferenceModel.Expected {
+    /// Its account after a record of its root: the one that record gives, if it is known and the root is in it.
+    func owner(after record: ObservedProcess, whichIsInIt isInIt: Bool) -> Observed<UInt32> {
+        isInIt && record.ownerUserID.isKnown ? record.ownerUserID : owner
     }
 }

@@ -128,6 +128,7 @@ private struct Run {
     var firstSeen: [SessionRoot: Date] = [:]
     var ends: [SessionRoot: AgentSession.End] = [:]
     var endWatch = SessionEndWatch()
+    var ownerWatch = SessionOwnerWatch()
     var dropped: Set<SessionRoot> = []
     /// Every session known to have ended, kept or not.
     var endedSeen: Set<SessionRoot> = []
@@ -383,6 +384,7 @@ private struct Run {
     }
 
     mutating func note(_ session: AgentSession) {
+        cases.formUnion(ownerWatch.cases(of: session, in: engine))
         if session.life.isEnded {
             cases.insert("a session ended")
         }

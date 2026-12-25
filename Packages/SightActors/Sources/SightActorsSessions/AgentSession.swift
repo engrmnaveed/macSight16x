@@ -89,6 +89,11 @@ public struct AgentSession: Sendable, Hashable {
     /// The session its root process is in now, while that is another agent's: it ran that agent in its place.
     public internal(set) var rootNowIn: SessionRoot?
 
+    /// The user ID its root process runs as, by the root's own records while it is in this session: it follows a root
+    /// that changes its account, and once known it is never unknown again. What its other processes run as is not said
+    /// here. Whose account that is, `accountKind(personUserID:)` tells.
+    public internal(set) var owner: Observed<UInt32> = .unknown(.notReported)
+
     /// How much the root's own latest answer rests on.
     public internal(set) var strength: AttributionStrength
 

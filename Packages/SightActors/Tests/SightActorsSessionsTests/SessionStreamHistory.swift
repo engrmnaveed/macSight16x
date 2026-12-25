@@ -39,6 +39,8 @@ struct SessionStreamHistory {
     /// Draws the start times that read as no later than the latest before them, apart from `random`, so that the rest
     /// of each stream is drawn as it was before they were added.
     var quirks: SeededGenerator
+    /// Draws the accounts processes run as, apart from both for the same reason (`SessionStreamHistory+Accounts`).
+    var owners: SeededGenerator
     var world = EngineWorld()
     /// What the subscriber was given.
     var events: [ProcessEvent] = []
@@ -79,6 +81,7 @@ struct SessionStreamHistory {
         hasSecondOpenings = secondOpenings && seed.isMultiple(of: 2)
         random = SeededGenerator(state: seed)
         quirks = SeededGenerator(state: seed ^ 0x9E37_79B9_7F4A_7C15)
+        owners = SeededGenerator(state: seed ^ 0xD1B5_4A32_D192_ED03)
         if random.chance(25) {
             limits.memoryCapacity = 3 + random.below(10)
         }
@@ -219,7 +222,8 @@ struct SessionStreamHistory {
         }
         let folder = Self.folders[random.below(Self.folders.count)]
         let key = world.start(
-            pid, program, parent: parent, cwd: folder, startedAt: quirkyStart(for: pid), unknownParent: roll >= 95
+            pid, program, parent: parent, cwd: folder, startedAt: quirkyStart(for: pid), unknownParent: roll >= 95,
+            owner: drawOwner()
         )
         running.append(key)
         programOf[key] = program
@@ -235,6 +239,7 @@ struct SessionStreamHistory {
             cases.insert("an agent runs another in its place")
         }
         let folder = random.chance(20) ? "/Users/example/dev/elsewhere" : nil
+        changeOwnerWithProgram(of: key)
         world.exec(key, program, cwd: folder)
         programOf[key] = program
     }
@@ -242,6 +247,9 @@ struct SessionStreamHistory {
     mutating func chdir(_ key: ProcessKey) {
         let folder = Self.folders[random.below(Self.folders.count - 1)] ?? "/"
         guard folderOf[key] != .some(folder) else { return }
+        if changeOwnerAlone(of: key) {
+            return
+        }
         world.chdir(key, folder)
         folderOf[key] = folder
         cases.insert("changed folder")
