@@ -218,6 +218,8 @@ struct SessionsGoingOnTests {
         case goingOn
         /// Its connections come from no source any more. The engine reads on, by the clock it had.
         case over
+        /// It is over, and another was opened since with the clock that the engine's has now.
+        case another
     }
 
     /// The run of the last start had another clock. It has no end until this start opens its own, or for a while
@@ -232,6 +234,9 @@ struct SessionsGoingOnTests {
             try day.end(last, at: 10)
         }
         day.startAgain()
+        if now == .another {
+            try day.end(day.open(at: 15, streamOffset: -9), at: 18)
+        }
         if now != .notYet {
             let run = try day.open(at: 20, streamOffset: Self.offset)
             try day.read(run, through: 90)

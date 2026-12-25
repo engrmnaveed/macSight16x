@@ -170,6 +170,7 @@ struct FlowStoreDayTests {
         try await fixture.store.write(FlowBatch(gaps: gaps))
         let frame = try await fixture.store.frame(ofDayFrom: Self.start)
         #expect(frame.runs.map(\.id) == [fixture.looks, fixture.exact, ids[1], ids[2]])
+        #expect(frame.runsOfThisStart.isEmpty, "store time took no step here, so each may be an earlier start's")
         #expect(frame.longestIntervals == [ids[1]: .seconds(5), ids[2]: .seconds(1)])
         #expect(frame.gaps == gaps.dropFirst().map(FlowGapRecord.init))
         #expect(frame.unreadable == 0)

@@ -22,8 +22,19 @@ struct MadeMac {
     /// When the Mac started, in microseconds.
     private static let boot: Int64 = 1_796_000_000_000_000
 
+    /// The signature of every program here. The agent's is told from another's by its path (`OneAgent`).
+    private static let signature = SigningIdentity(
+        signingIdentifier: ObservedString("com.example.program"),
+        teamIdentifier: ObservedString("EXAMPLETM1"),
+        isPlatformBinary: false,
+        isAdHoc: false,
+        validity: .anchoredToApple
+    )
+
     /// The registry's entry of the agent.
     let entry: RegistryEntry
+    /// Whether the look that finds a process has its signature. One is read a look or more later (`sign(_:at:)`).
+    var readsSignatures = true
     private let offset: Double
     private var seam: SessionSeam<OneAgent>
     private var running: [ProcessKey: ObservedProcess] = [:]
@@ -78,13 +89,7 @@ struct MadeMac {
             ownerUserID: .known(owner),
             executablePath: .known(ObservedString(path)),
             name: .unknown(.notReported),
-            signing: .known(SigningIdentity(
-                signingIdentifier: ObservedString("com.example.program"),
-                teamIdentifier: ObservedString("EXAMPLETM1"),
-                isPlatformBinary: false,
-                isAdHoc: false,
-                validity: .anchoredToApple
-            )),
+            signing: readsSignatures ? .known(Self.signature) : .unknown(.notReported),
             // Only that of the person's own processes can be read.
             workingDirectory: owner == Self.person
                 ? .known(ObservedString("/opt/work/acme-api")) : .unknown(.notCovered),
@@ -96,6 +101,15 @@ struct MadeMac {
         running[process] = record
         seam.apply(.appeared(record))
         return process
+    }
+
+    /// A look has the signature of a process that was found before.
+    mutating func sign(_ process: ProcessKey, at time: Double) {
+        guard var record = running[process] else { return }
+        record.signing = .known(Self.signature)
+        record.lastSeen = Clock.at(time - offset)
+        running[process] = record
+        seam.apply(.changed(record))
     }
 
     /// A look does not find a process any more.
@@ -127,7 +141,7 @@ struct MadeMac {
     }
 }
 
-/// Recognizes the agent by where its program is.
+/// Recognizes the agent by where its program is, once the signature was read, as every rule of the registry asks.
 struct OneAgent: SessionAgentRecognizer {
     let agent: AgentKey
     let identity: RegistryIdentity
@@ -141,7 +155,8 @@ struct OneAgent: SessionAgentRecognizer {
     }
 
     func sessionRoot(_ process: ObservedProcess) -> AgentMatch? {
-        guard case let .known(path) = process.executablePath, path.untrusted == MadeMac.agentPath else { return nil }
+        guard process.signing.isKnown, case let .known(path) = process.executablePath,
+              path.untrusted == MadeMac.agentPath else { return nil }
         return AgentMatch(agent: agent, rule: .codeSignature)
     }
 }

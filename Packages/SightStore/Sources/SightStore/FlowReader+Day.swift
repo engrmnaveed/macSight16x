@@ -8,7 +8,8 @@ extension FlowReader {
     static let sessionsOfDay = 2000
 
     /// What is stored of the day that began at a time but its connections. `runsBefore` is the last run from before
-    /// this start of Sight (`StoreLife.runsBefore`), or `nil` where this start has not opened one yet.
+    /// this start of Sight (`StoreLife.runsBefore`), or `nil` before store time's first step. This start has opened
+    /// none by then, so none is said to be of it.
     func frame(ofDayFrom start: Date, runsBefore: Int64?) throws -> FlowDayFrame {
         let day = start ..< max(start, .distantFuture)
         let looked = try looked(over: day)
