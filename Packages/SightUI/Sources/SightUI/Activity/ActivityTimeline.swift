@@ -30,18 +30,24 @@ public struct ActivityTimeline: Sendable, Hashable {
     /// The depth the lines or rows were worded at: lines at 1×, the table's rows at 4× (views.md §13.10).
     public let depth: Depth
 
-    /// What the page says once over the lines of what Sight may have missed or cannot see, so that no line has to, as
-    /// sentences. Given at 1× alone (views.md §13.8).
+    /// What stands in the place of "Nothing yet." while there is no line, where Sight cannot say that nothing happened:
+    /// "Sight has seen nothing go online today." `nil` where it can.
+    public let nothing: String?
+
+    /// What the page says once over the lines, so that no line has to, as sentences: that the activity was erased, and
+    /// what Sight may have missed or cannot see. That it only looks and that it has no names are said at 1× alone, the
+    /// others at every depth (views.md §13.8).
     public let notes: [String]
 
     /// Whose processes the lines are of, where the source sees some and not others, and otherwise `nil`. Given at 1×
-    /// alone, as the notes are.
+    /// alone.
     public let covers: ProcessList.Scope?
 
     /// Whether something can have happened that day and be missing from the lines: any of it was seen only at looks, no
-    /// source has told of a connection yet, or a gap in what Sight saw has begun, whether or not it has its line yet.
-    /// Given at every depth. Such a day is never said to be told whole ("That's everything so far today.",
-    /// `ActivityState.isComplete`).
+    /// source sees each connection as it is made, a gap in what Sight saw has begun, whether or not it has its line
+    /// yet, the connections were not read up to now, some of what is stored could not be read, or the person erased
+    /// what was before. Given at every depth. Such a day is never said to be told whole ("That's everything so far
+    /// today.", `ActivityState.isComplete`).
     public let mayHaveMissed: Bool
 
     /// Whether the Mac had no network path at `now`, as System's notice reads it (F2, Offline).
@@ -57,6 +63,7 @@ public struct ActivityTimeline: Sendable, Hashable {
         now: Date,
         depth: Depth,
         gaps: [ActivityGapLine] = [],
+        nothing: String? = nil,
         notes: [String] = [],
         covers: ProcessList.Scope? = nil,
         mayHaveMissed: Bool = false,
@@ -69,6 +76,7 @@ public struct ActivityTimeline: Sendable, Hashable {
         self.programs = programs
         self.forms = forms
         self.gaps = gaps
+        self.nothing = nothing
         self.notes = notes
         self.covers = covers
         self.mayHaveMissed = mayHaveMissed
@@ -79,7 +87,7 @@ public struct ActivityTimeline: Sendable, Hashable {
     }
 
     /// Whether the timeline has nothing to show: no line, no row and no gap.
-    var isEmpty: Bool {
+    public var isEmpty: Bool {
         lines.isEmpty && rows.isEmpty && gaps.isEmpty
     }
 
@@ -223,9 +231,10 @@ enum ActivityEntry: Hashable, Identifiable {
 
 /// What the Activity section shows.
 public enum ActivityPage: Sendable, Hashable {
-    /// Sight has no source of connections in this build (live mode before M2-07): F2's Unavailable state, in words
-    /// that offer nothing to turn on (the lead's ruling D8 on M2-11).
-    case unavailable
+    /// The day's connections cannot be shown now: F2's Unavailable state, in words the page's maker chose, that offer
+    /// nothing to turn on (the lead's ruling D8 on M2-11). "Connections aren't visible yet." where this build has no
+    /// source of them. They name no observed text, so they are a plain string.
+    case unavailable(String)
 
     /// The timeline's lines.
     case timeline(ActivityTimeline)

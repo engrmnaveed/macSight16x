@@ -69,6 +69,34 @@ struct ActivityNotesTests {
         #expect(try words.minY > #require(empty["note.1"]).maxY)
     }
 
+    /// Where Sight cannot say that nothing happened, what it has seen stands where "Nothing yet." would, and the second
+    /// sentence of that state, which says that something appears as soon as it happens, goes too.
+    @Test func `an empty day says what was seen in the place of both its sentences`() throws {
+        let missed = ActivitySamples.missed(lines: [])
+        let seen = rects(missed)
+        #expect(seen["empty"] != nil && seen["empty.detail"] == nil)
+        let plain = rects(ActivityTimeline(lines: [], now: State.now, depth: .glance))
+        #expect(plain["empty.detail"] != nil && plain["note.0"] == nil)
+        // The sentence is longer than "Nothing yet.", and the smallest window holds it whole.
+        let minimum = ActivityDetailStripTests.minimum
+        let small = try #require(rects(missed, size: minimum)["empty"])
+        #expect(small.minX >= 0 && small.maxX <= minimum.width)
+        #expect(try small.minY > #require(rects(missed, size: minimum)["covers"]).maxY)
+    }
+
+    /// The table says over its rows, as the timeline over its lines, what was erased or could not be read.
+    @Test func `the notes stand over the table too`() throws {
+        let rects = rects(ActivityTimeline(
+            lines: [], rows: ActivityTableSamples.rows, now: State.now, depth: .detail,
+            notes: ActivitySamples.missed(lines: []).notes, mayHaveMissed: true
+        ), depth: .detail)
+        let chips = try #require(rects["chips"])
+        let notes = try (0 ..< 3).map { try #require(rects["note.\($0)"], "note \($0)") }
+        expectRect(rects, "note.0", left: 24, top: chips.maxY + 12)
+        #expect(zip(notes, notes.dropFirst()).allSatisfy { $0.maxY < $1.minY })
+        try expectRect(rects, "card", left: 24, top: #require(notes.last).maxY + 12, width: 924)
+    }
+
     /// The smallest window holds each on one line, and a longer one wraps and is never cut.
     @Test func `a long note wraps`() throws {
         let minimum = ActivityDetailStripTests.minimum

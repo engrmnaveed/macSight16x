@@ -134,6 +134,30 @@ import SwiftUI
 
         /// The timeline of the sample lines at 1×, with the gap.
         static let timeline = ActivityTimeline(lines: lines, now: now, depth: .glance, gaps: gaps)
+
+        /// With no source of connections: F2's Unavailable state.
+        static let unavailable = ActivityPage.unavailable("Connections aren't visible yet.")
+
+        /// A day since the person erased the activity, whose connections were read up to 9:58 and not all of which
+        /// could be read, with those of these lines that are from after the erase. With none it is a source's that sees
+        /// the person's own processes alone; B3's lines name macOS too, which such a source does not see.
+        static func missed(lines: [ActivityLine]) -> ActivityTimeline {
+            let erased = now.addingTimeInterval(-107 * 60)
+            return ActivityTimeline(
+                lines: lines.filter { $0.time > erased },
+                now: now,
+                depth: .glance,
+                nothing: "Sight has seen nothing go online since 8:15 AM.",
+                notes: [
+                    "You erased the activity at 8:15 AM, so nothing from before then is here.",
+                    "Sight has read connections only through 9:58 AM, so any made since then may not be counted.",
+                    "Some of what Sight stored today couldn't be read, so there may have been more connections than "
+                        + "it shows.",
+                ],
+                covers: lines.isEmpty ? .yourProcesses : nil,
+                mayHaveMissed: true
+            )
+        }
     }
 
     /// The Activity section's parts as the frames draw them, for previews, the frame checks and the reference images.
@@ -183,7 +207,7 @@ import SwiftUI
     }
 
     #Preview("F2, Unavailable") {
-        WindowPreviewFrame(scheme: .light) { ActivityPreviewContent.content(.unavailable) }
+        WindowPreviewFrame(scheme: .light) { ActivityPreviewContent.content(ActivitySamples.unavailable) }
     }
 
     #Preview("F2, Loading") {
@@ -195,6 +219,18 @@ import SwiftUI
             ActivityPreviewContent.content(
                 .timeline(ActivityTimeline(lines: [], now: ActivitySamples.now, depth: .glance))
             )
+        }
+    }
+
+    #Preview("F2, Empty, where something may have been missed") {
+        WindowPreviewFrame(scheme: .light) {
+            ActivityPreviewContent.content(.timeline(ActivitySamples.missed(lines: [])))
+        }
+    }
+
+    #Preview("B3, where something may have been missed") {
+        WindowPreviewFrame(scheme: .light) {
+            ActivityPreviewContent.content(.timeline(ActivitySamples.missed(lines: ActivitySamples.lines)))
         }
     }
 

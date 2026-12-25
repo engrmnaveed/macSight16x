@@ -84,7 +84,7 @@ struct ActivitySection: View {
             page: feed.page,
             selection: $state.activitySelection,
             isExplaining: $state.isActivityExplaining,
-            onRefresh: feed.isShown ? { @MainActor [feed] in feed.refresh() } : nil
+            onRefresh: feed.isRefreshing ? { @MainActor [feed] in feed.refresh() } : nil
         )
     }
 }

@@ -62,8 +62,8 @@ extension ActivityWording {
     static let firstEventIdentity: UInt64 = 1 << 63
 
     /// The events at a moment as a depth shows them, those of `starts` (the sessions' starts the source gave) by the
-    /// day's `verb`, and the source's reads: lines at 1×, rows at 4×, and nothing at 16×, which is worded as lines only
-    /// until its table is built (P9) and has no line for an event.
+    /// day's `verb`, and the reads that had happened by then: lines at 1×, rows at 4×, and nothing at 16×, which is
+    /// worded as lines only until its table is built (P9) and has no line for an event.
     func events(
         through moment: Date,
         depth: Depth,
@@ -71,7 +71,8 @@ extension ActivityWording {
         verb: ConnectionVerb
     ) -> EventsShown {
         guard depth != .inspect else { return EventsShown(lines: [], rows: [], made: 0) }
-        let (events, made) = events(starts.map { .start($0, verb) } + source.sensitiveReads(moment).map { .read($0) })
+        let reads = sensitiveReads?(moment) ?? []
+        let (events, made) = events(starts.map { .start($0, verb) } + reads.map { .read($0) })
         guard depth == .glance else {
             return EventsShown(lines: [], rows: events.map(\.row), made: made)
         }
@@ -79,8 +80,8 @@ extension ActivityWording {
         return EventsShown(lines: lines, rows: [], made: made)
     }
 
-    /// The events a source gave with their rows, each made once (`made` counts those made now), and the identity each
-    /// is given for good: in the order the feed first met them, so that the same events give the same identities.
+    /// The events a source gave with their rows, each made once (`made` counts those made now), with the identity each
+    /// is given: in the order the feed first met them, so that the same events give the same identities.
     private func events(_ inputs: [EventInput]) -> (events: [EventMade], made: Int) {
         var given: [(key: EventKey, input: EventInput)] = []
         for input in inputs {
@@ -104,15 +105,24 @@ extension ActivityWording {
                 kept[slot] = known
                 continue
             }
-            let id = eventIdentities[slot] ?? Self.firstEventIdentity + UInt64(eventIdentities.count)
-            eventIdentities[slot] = id
-            let event = EventMade(input: input, row: row(of: input, id: ActivityLine.Identity(id)))
+            let event = EventMade(input: input, row: row(of: input, id: ActivityLine.Identity(identity(of: slot))))
             events.append(event)
             kept[slot] = event
             made += 1
         }
         eventRows = kept
         return (events, made)
+    }
+
+    /// The identity an event has, given to it the first time it is met and to no other event of any book after.
+    private func identity(of slot: EventSlot) -> UInt64 {
+        if let known = eventIdentities[slot] {
+            return known
+        }
+        let id = Self.firstEventIdentity + eventsNumbered
+        eventsNumbered += 1
+        eventIdentities[slot] = id
+        return id
     }
 
     /// The row of an event, made with the feed's context.

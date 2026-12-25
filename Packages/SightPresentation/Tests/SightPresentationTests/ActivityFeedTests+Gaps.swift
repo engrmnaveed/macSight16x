@@ -25,7 +25,7 @@ extension ActivityFeedTests {
                 reason: reason
             ))
         }
-        let feed = ActivityFeed(source: source(gaps), context: context, now: { scenario.now })
+        let feed = ActivityFeed.of(source(gaps), now: { scenario.now })
         feed.setShown(true)
         return feed
     }

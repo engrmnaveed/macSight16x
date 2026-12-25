@@ -54,7 +54,7 @@ struct LookedDay {
     /// The day up to a minute: each program connected for half a minute, three times in each hour it is seen in, to
     /// two addresses of its own.
     func inputs(through end: Double) throws -> [BurstGrouper.Input] {
-        var inputs: [BurstGrouper.Input] = []
+        var inputs = Self.looks
         for minute in stride(from: 0, to: end - 1, by: 20) {
             for (program, subject) in subjects.enumerated() where Self.isSeen(program, inHour: Int(minute / 60)) {
                 // Some seconds apart, so that no two lines have one time.
@@ -65,7 +65,7 @@ struct LookedDay {
                 ))
             }
         }
-        return inputs + Self.looks + [Self.watermark(end)]
+        return inputs + [Self.watermark(end)]
     }
 
     static let looks: [BurstGrouper.Input] = LookedOnly(from: start, to: nil, interval: .seconds(5))

@@ -45,7 +45,6 @@ struct ActivitySpokenTests {
 
     @Test func `the timeline's fixed words`() {
         #expect(ActivityText.feed == "Activity feed")
-        #expect(ActivityText.connectionsNotVisible == "Connections aren't visible yet.")
     }
 
     /// A 4× row reads whole, in column order, from the plain readings: the time, the actor, what happened, the

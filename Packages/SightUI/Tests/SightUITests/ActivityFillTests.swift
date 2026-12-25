@@ -99,7 +99,7 @@ struct ActivityFillTests {
 
     @Test(arguments: schemes)
     func `the Unavailable banner is surface-2 with its sentence in ink`(scheme: ColorScheme) throws {
-        let (pixels, rects) = try render(.unavailable, scheme: scheme)
+        let (pixels, rects) = try render(ActivitySamples.unavailable, scheme: scheme)
         let banner = try part(rects, "banner")
         expectFill(pixels, at: CGPoint(x: banner.maxX - 8, y: banner.midY), rgba(.surface2, scheme), "the banner")
         let inked = mostInked(pixels, in: banner.insetBy(dx: 12, dy: 8), background: rgba(.surface2, scheme))

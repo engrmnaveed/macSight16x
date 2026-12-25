@@ -192,5 +192,7 @@ struct NetworkFeedLimitTests {
     /// The next read comes a minute after the last: a read that takes longer over a part than its limit is given up
     /// before that, and one that comes in one part and takes less is never cut off by it.
     @Test func `the limit is under the minute between two reads`() {
-        #expect(NetworkFeed.partLimit > .zero && NetworkFeed.partLimit < .seconds(60))    }
+        #expect(NetworkFeed.partLimit > .zero && NetworkFeed.partLimit < .seconds(60))
+        #expect(ActivityFeed.partLimit == NetworkFeed.partLimit, "both pages read one source")
+    }
 }

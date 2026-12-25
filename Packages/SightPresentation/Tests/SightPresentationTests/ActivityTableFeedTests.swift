@@ -141,13 +141,10 @@ struct ActivityTableFeedTests {
         let changed = try Self.remade(record, lastSeen: record.lastSeen.addingTimeInterval(1))
         let clock = Base.Clock(moment)
         let flag = Flag()
-        let feed = ActivityFeed(
-            source: ActivitySource { now in
-                changes + (flag.isSet ? [.connection(changed)] : []) + [.watermark(DemoActivity.watermark(at: now))]
-            },
-            context: Base.context,
-            now: { clock.now }
-        )
+        let source = DaySource.changes { now in
+            changes + (flag.isSet ? [.connection(changed)] : []) + [.watermark(DemoActivity.watermark(at: now))]
+        }
+        let feed = ActivityFeed.of(source, now: { clock.now })
         let first = try #require(await Self.read(feed, depth: .detail))
         let bursts = try Self.bursts(at: moment).count
         #expect(feed.burstsWorded == bursts)

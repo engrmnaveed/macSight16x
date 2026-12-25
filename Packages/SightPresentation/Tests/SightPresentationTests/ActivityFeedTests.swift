@@ -75,22 +75,24 @@ struct ActivityFeedTests {
     }
 
     static func feed(_ clock: Clock = Clock(scenario.now)) throws -> ActivityFeed {
-        let activity = try activity()
-        return ActivityFeed(
-            source: ActivitySource { activity.inputs(through: $0) },
-            context: context,
-            now: { clock.now }
-        )
+        try ActivityFeed.of(.sampleDay(activity(), hasStarts: false), now: { clock.now })
     }
 
     /// A line as compared: its identity, its time, both readings, its notice, and whether its lead is drawn.
     struct Seen: Equatable {
-        let id: UInt64
+        var id: UInt64
         let time: Date
         let text: String
         let spoken: String
         let notice: ActivityLine.Notice?
         let hasLead: Bool
+
+        /// The same with no identity: what it says, whichever burst says it.
+        var numbered: Seen {
+            var line = self
+            line.id = 0
+            return line
+        }
     }
 
     static func seen(_ feed: ActivityFeed) throws -> [Seen] {
@@ -158,11 +160,14 @@ struct ActivityFeedTests {
         let bursts = try Self.burstCount(at: Self.scenario.now)
         #expect(feed.burstsWorded == bursts)
         #expect(feed.published == 1)
-        feed.refresh()
-        feed.setShown(false)
-        feed.setShown(true)
-        await feed.settle()
-        #expect(feed.reads == 3)
+        for _ in 0 ..< 2 {
+            feed.refresh()
+            await feed.settle()
+            feed.setShown(false)
+            feed.setShown(true)
+            await feed.settle()
+        }
+        #expect(feed.finished == 5)
         #expect(feed.burstsWorded == bursts)
         #expect(feed.published == 1)
     }
@@ -183,22 +188,28 @@ struct ActivityFeedTests {
     }
 
     /// Read at 09:40 and then at 10:02, the grouper applies only what is new, and the lines are the day's at 10:02;
-    /// with the clock set back to 09:40, it starts again.
+    /// with the clock set back to 09:40, it starts again, and no line has a number that another line had before.
     @Test func `a later read applies what is new, and a clock set back starts again`() async throws {
         let earlier = Self.scenario.now.addingTimeInterval(-22 * 60)
         let clock = Clock(earlier)
         let feed = try Self.feed(clock)
         feed.setShown(true)
         await feed.settle()
-        #expect(try Self.seen(feed) == Self.whole(at: earlier, depth: .glance))
+        let first = try Self.seen(feed)
+        #expect(try first == Self.whole(at: earlier, depth: .glance))
         clock.set(Self.scenario.now)
         feed.refresh()
         await feed.settle()
-        #expect(try Self.seen(feed) == Self.whole(at: Self.scenario.now, depth: .glance))
+        let later = try Self.seen(feed)
+        #expect(try later == Self.whole(at: Self.scenario.now, depth: .glance))
         clock.set(earlier)
         feed.refresh()
         await feed.settle()
-        #expect(try Self.seen(feed) == Self.whole(at: earlier, depth: .glance))
+        let again = try Self.seen(feed)
+        #expect(again.map(\.numbered) == first.map(\.numbered))
+        let numbers = try UInt64(Self.burstCount(at: Self.scenario.now))
+        #expect(again.map(\.id) == first.map { $0.id + numbers }, "numbered on from the last burst there was")
+        #expect(Set(again.map(\.id)).isDisjoint(with: later.map(\.id)))
     }
 
     @Test func `nothing is read while Activity cannot be seen`() async throws {
@@ -207,7 +218,7 @@ struct ActivityFeedTests {
         feed.refresh()
         await feed.settle()
         #expect(feed.page == nil)
-        #expect(feed.reads == 0)
+        #expect(feed.started == 0)
         feed.setShown(true)
         await feed.settle()
         guard case let .timeline(timeline) = feed.page else {
@@ -217,14 +228,14 @@ struct ActivityFeedTests {
         #expect(timeline.depth == .detail)
     }
 
-    /// Two changes in a row publish the last one only.
+    /// Two changes in a row publish the last one only, and the two before it are not even started.
     @Test func `a read made stale by a later one publishes nothing`() async throws {
         let feed = try Self.feed()
         feed.setShown(true)
         feed.setDepth(.inspect)
         feed.setDepth(.detail)
         await feed.settle()
-        #expect(feed.reads == 3)
+        #expect(feed.started == 1)
         #expect(feed.published == 1)
         guard case let .timeline(timeline) = feed.page else {
             Issue.record("no timeline")
@@ -244,15 +255,16 @@ struct ActivityFeedTests {
         #expect(feed.page == nil)
     }
 
-    /// With no source of connections (live mode before M2-07), Activity is Unavailable at once and reads nothing.
+    /// With no source of connections, Activity is Unavailable at once and reads nothing.
     @Test func `with no source it is Unavailable and reads nothing`() async {
-        for feed in [ActivityFeed(source: nil, context: Self.context, now: { .now }), ActivityFeed.unavailable()] {
-            #expect(feed.page == .unavailable)
+        let made = ActivityFeed(source: nil, context: Self.context, refresh: .everyMinute, now: { .now })
+        for feed in [made, ActivityFeed.unavailable()] {
+            #expect(feed.page == .unavailable("Connections aren't visible yet."))
             feed.setShown(true)
             feed.setDepth(.detail)
             await feed.settle()
-            #expect(feed.page == .unavailable)
-            #expect(feed.reads == 0)
+            #expect(feed.page == .unavailable("Connections aren't visible yet."))
+            #expect(feed.started == 0 && !feed.isRefreshing, "nothing ticks for a page that no read can change")
         }
     }
 }

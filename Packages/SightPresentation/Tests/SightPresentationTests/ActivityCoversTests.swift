@@ -3,6 +3,7 @@
 import SightCore
 import SightDemo
 @testable import SightExplain
+import SightNet
 @testable import SightPresentation
 @testable import SightUI
 import Testing
@@ -15,19 +16,17 @@ struct ActivityCoversTests {
     typealias Sampled = ActivitySampledDayTests
 
     /// Whose processes the timeline of a source says it covers.
-    static func covers(_ source: ActivitySource, depth: Depth = .glance) async throws -> ProcessList.Scope? {
+    static func covers(_ source: DaySource, depth: Depth = .glance) async throws -> ProcessList.Scope? {
         try await Sampled.read(Sampled.feed(source), depth: depth).covers
     }
 
-    /// The two pages of one day say one thing of it.
+    /// The two pages of one day, told by the one source that both have, say one thing of it.
     @Test(arguments: [(DemoObserver.everything, nil), (.sampler, ProcessList.Scope.yourProcesses)])
     func `whose processes a day covers is said as Network says it of the same day`(
         observer: DemoObserver, covers: ProcessList.Scope?
     ) async throws {
         let activity = try ActivityDemoTests.activity(seenBy: observer)
-        let source = ActivitySource(
-            isOwnProcessesOnly: activity.isOwnProcessesOnly, inputs: { activity.inputs(through: $0) }
-        )
+        let source = DemoDayTelling(scenario: ActivityDemoTests.scenario, activity: activity).source
         #expect(try await Self.covers(source) == covers)
         #expect(try await Self.covers(source, depth: .detail) == nil)
         #expect(try await NetworkDay.list(NetworkSampledDayTests.page(seenBy: observer)).covers == covers)
@@ -38,11 +37,13 @@ struct ActivityCoversTests {
         let seen = try ActivityCompleteTests.seen()
         let looked = try ActivityCompleteTests.looked(until: nil)
         for changes in [[], [looked], [seen]] {
-            for isOwnProcessesOnly in [false, true] {
-                let source = ActivitySource(isOwnProcessesOnly: isOwnProcessesOnly) { moment in
+            for scope in [ProcessScope.allProcesses, .sameUser] {
+                var provider = ProviderCapabilities.sampling
+                provider.scope = scope
+                let source = DaySource.changes(coverage: DayCoverage([provider])) { moment in
                     changes + [.watermark(DemoActivity.watermark(at: moment))]
                 }
-                #expect(try await Self.covers(source) == (isOwnProcessesOnly ? .yourProcesses : nil))
+                #expect(try await Self.covers(source) == (scope == .sameUser ? .yourProcesses : nil))
             }
         }
     }

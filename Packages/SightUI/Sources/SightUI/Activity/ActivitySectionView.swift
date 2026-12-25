@@ -4,11 +4,11 @@ import SightCore
 import SwiftUI
 
 /// The Activity section's content (B3, F2; views.md §13.5, §13.8), in the F2 state `ActivityState` chooses: the
-/// Unavailable banner while Sight has no source of connections; otherwise the Offline banner while the Mac has no
-/// network path, the chips, and under them skeleton rows until the feed's first page, "Nothing yet." for an empty
-/// timeline at 1× or the table at 4× (B4). At 16×, which a later piece builds (P9) and Activity does not offer yet, it
-/// is the empty content area. What the page says once of what Sight may have missed, and of whose processes it saw,
-/// stands under the chips, whatever is under it.
+/// Unavailable banner while the day's connections cannot be shown; otherwise the Offline banner while the Mac has no
+/// network path, the chips, and under them skeleton rows until the feed's first page, what there is to say of a day
+/// with no line, the timeline at 1× or the table at 4× (B4). At 16×, which a later piece builds (P9) and Activity does
+/// not offer yet, it is the empty content area. What the page says once of what Sight may have missed, and of whose
+/// processes it saw, stands under the chips, whatever is under it.
 ///
 /// While it is given `onRefresh`, which the app passes only while Activity can be seen, it asks the feed for a newer
 /// page once a minute, so the times and the lines that read against the time ("is talking to", "was last seen")
@@ -60,60 +60,73 @@ public struct ActivitySectionView: View {
     }
 
     public var body: some View {
-        let state = ActivityState.of(page, depth: depth, filter: filter, calendar: formatter.calendar)
-        switch state.content {
-        case .none:
-            SectionPlaceholder()
-        case .unavailable:
-            ActivityUnavailableView()
-        case .loading, .empty, .lines, .table:
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: SightSpacing.space3) {
-                    if state.isOffline {
-                        ActivityBanner(text: SystemText.offline)
-                            .frameProbe("offline")
-                    }
-                    ActivityChips(selection: $filter, counts: counts)
-                    if case let .timeline(timeline) = page, timeline.depth == depth {
-                        ActivityDayWords(timeline: timeline)
-                    }
-                }
-                .padding(ActivityLayout.aboveChips)
-                switch state.content {
-                case .loading:
-                    ActivitySkeleton()
-                case .empty:
-                    ActivityEmptyView()
-                case .table:
-                    if case let .timeline(timeline) = page {
-                        ActivityTableView(
-                            timeline,
-                            filter: filter,
-                            sort: $sort,
-                            selection: $selection,
-                            isExplaining: $isExplaining
-                        )
-                    }
-                default:
-                    if case let .timeline(timeline) = page {
-                        ActivityTimelineView(timeline, filter: filter, opened: $opened)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        content(ActivityState.of(page, depth: depth, filter: filter, calendar: formatter.calendar))
             .task(id: onRefresh != nil) {
                 guard let onRefresh else { return }
                 await SystemRefresh.every(Self.refreshInterval, perform: onRefresh)
             }
+    }
+
+    @ViewBuilder
+    private func content(_ state: ActivityState) -> some View {
+        switch state.content {
+        case .none:
+            SectionPlaceholder()
+        case .unavailable:
+            if case let .unavailable(words) = page {
+                ActivityUnavailableView(words: words)
+            }
+        case .loading, .empty, .lines, .table:
+            VStack(alignment: .leading, spacing: 0) {
+                above(state)
+                    .padding(ActivityLayout.aboveChips)
+                if let timeline, state.content != .loading {
+                    day(timeline, as: state.content)
+                } else {
+                    ActivitySkeleton()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
-    /// How many lines each chip keeps, or `nil` before the first page.
-    private var counts: [ActivityFilter: Int]? {
-        if case let .timeline(timeline) = page {
-            return timeline.counts
+    /// The Offline banner, the chips, and what the page says once of the day.
+    private func above(_ state: ActivityState) -> some View {
+        VStack(alignment: .leading, spacing: SightSpacing.space3) {
+            if state.isOffline {
+                ActivityBanner(text: SystemText.offline)
+                    .frameProbe("offline")
+            }
+            ActivityChips(selection: $filter, counts: timeline?.counts)
+            if let timeline, timeline.depth == depth {
+                ActivityDayWords(timeline: timeline)
+            }
         }
-        return nil
+    }
+
+    /// The day under the chips: that there is nothing, the table at 4×, or the timeline.
+    @ViewBuilder
+    private func day(_ timeline: ActivityTimeline, as content: ActivityState.Content) -> some View {
+        switch content {
+        case .empty:
+            ActivityEmptyView(nothing: timeline.nothing)
+        case .table:
+            ActivityTableView(
+                timeline,
+                filter: filter,
+                sort: $sort,
+                selection: $selection,
+                isExplaining: $isExplaining
+            )
+        default:
+            ActivityTimelineView(timeline, filter: filter, opened: $opened)
+        }
+    }
+
+    /// The day's timeline, or `nil` before the first page and while there is none.
+    private var timeline: ActivityTimeline? {
+        guard case let .timeline(timeline) = page else { return nil }
+        return timeline
     }
 }
 
@@ -209,18 +222,27 @@ struct ActivitySkeleton: View {
 }
 
 /// F2's Empty state: "Nothing yet." in `heading` and `ink`, and under it its second sentence in `body` and `ink-2`,
-/// centred in the room left (`.empty`). No action: Sight finds activity by itself.
+/// centred in the room left (`.empty`). Where Sight cannot say that nothing happened, what it has seen stands in the
+/// place of both (`ActivityTimeline.nothing`): what may have been missed stands under the chips. No action: Sight finds
+/// activity by itself.
 struct ActivityEmptyView: View {
+    let nothing: String?
+
     var body: some View {
         VStack(spacing: SightSpacing.space2) {
-            Text(verbatim: ActivityText.emptyTitle)
+            // F2's own title is one short line. A sentence in its place can take two.
+            Text(verbatim: nothing ?? ActivityText.emptyTitle)
                 .sightType(.heading)
                 .foregroundStyle(SightColor.ink)
-            Text(verbatim: ActivityText.emptyDetail)
-                .sightType(.body)
-                .foregroundStyle(SightColor.ink2)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: ActivityLayout.emptyWidth)
+                .multilineTextAlignment(nothing == nil ? .leading : .center)
+            if nothing == nil {
+                Text(verbatim: ActivityText.emptyDetail)
+                    .sightType(.body)
+                    .foregroundStyle(SightColor.ink2)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: ActivityLayout.emptyWidth)
+                    .frameProbe("empty.detail")
+            }
         }
         .padding(SightSpacing.space8)
         .accessibilityElement(children: .combine)
@@ -248,12 +270,14 @@ struct ActivityBanner: View {
     }
 }
 
-/// F2's Unavailable state while Sight has no source of connections (the lead's ruling D8 on M2-11): the banner at the
-/// top of the content, with no button, since there is nothing to turn on yet, and no chips, since there is nothing to
-/// filter.
+/// F2's Unavailable state while the day's connections cannot be shown (the lead's ruling D8 on M2-11): the banner at
+/// the top of the content, with no button, since there is nothing to turn on yet, and no chips, since there is nothing
+/// to filter.
 struct ActivityUnavailableView: View {
+    let words: String
+
     var body: some View {
-        ActivityBanner(text: ActivityText.connectionsNotVisible)
+        ActivityBanner(text: words)
             .frameProbe("banner")
             .padding(WindowLayout.contentInsets)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -24,12 +24,9 @@ struct ActivityEventIdentityTests {
     ) throws -> ActivityFeed {
         let activity = try Demo.activity()
         let moment = Demo.scenario.now
-        return ActivityFeed(
-            source: ActivitySource(
-                inputs: { activity.inputs(through: $0) },
-                sessionStarts: { give(activity.sessionStarts(through: $0)) },
-                sensitiveReads: { reads(activity.sensitiveReads(through: $0)) }
-            ),
+        return ActivityFeed.of(
+            .changes(begun: { give(activity.sessionStarts(through: $0)) }, { activity.inputs(through: $0) }),
+            sensitiveReads: { reads(activity.sensitiveReads(through: $0)) },
             context: Demo.context,
             now: { moment }
         )

@@ -76,11 +76,7 @@ struct ActivityOtherAccountTests {
     }
 
     static func timeline(_ inputs: [BurstGrouper.Input], _ depth: Depth) async throws -> ActivityTimeline {
-        let feed = ActivityFeed(
-            source: ActivitySource { _ in inputs },
-            context: Base.context,
-            now: { Base.scenario.now }
-        )
+        let feed = ActivityFeed.of(.changes { _ in inputs }, now: { Base.scenario.now })
         return try #require(await ActivityTableFeedTests.read(feed, depth: depth))
     }
 
