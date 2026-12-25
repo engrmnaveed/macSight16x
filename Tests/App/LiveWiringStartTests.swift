@@ -6,7 +6,7 @@ import Testing
 
 /// The order in which a live start takes its steps, and what is not started once one of them does not do what it is
 /// asked (docs/engineering/architecture.md §17). Nothing of this Mac is looked at: the parts are made up.
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(5)), .givesUpWithItsTime)
 struct LiveWiringStartTests {
     /// Every step of a start, in its order.
     private static let order: [ScriptedParts.Step] = [

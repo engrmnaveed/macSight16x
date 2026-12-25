@@ -73,16 +73,16 @@ extension ScriptedParts: LiveParts {
 
     /// As the store's own loop: each minute's work beside the loop, and the loop's end waits for what is under way.
     func pullEachMinute(into _: Made, then work: @escaping @Sendable () async -> Void) async {
-        let (minutes, minute) = AsyncStream<CheckedContinuation<Void, Never>>.makeStream()
+        let (minutes, minute) = AsyncStream<Int>.makeStream()
         state.withLock { $0.minutes = minute }
         await withTaskCancellationHandler {
             // Not before the other half is in place: a test that has seen this one may stop everything at once.
             note(.pullEachMinute)
             await withDiscardingTaskGroup { group in
-                for await done in minutes {
-                    group.addTask {
+                for await number in minutes {
+                    group.addTask { [self] in
                         await work()
-                        done.resume()
+                        minuteEnded(number)
                     }
                 }
             }

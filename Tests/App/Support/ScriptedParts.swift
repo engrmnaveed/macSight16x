@@ -3,6 +3,7 @@
 import Foundation
 import SightStore
 import Synchronization
+import Testing
 
 extension LiveWiring where Parts == ScriptedParts {
     /// The wiring over scripted parts, with their pages.
@@ -68,7 +69,8 @@ final class ScriptedParts: Sendable {
         var storeTime: Date?
         var jobsAt: [Date] = []
         var writingLimits: [Duration] = []
-        var minutes: AsyncStream<CheckedContinuation<Void, Never>>.Continuation?
+        /// Begins a minute, each with its number.
+        var minutes: AsyncStream<Int>.Continuation?
         var openingLimit: Duration?
         var changedTo: [Int] = []
         var daysReadBy: [Int] = []
@@ -78,6 +80,8 @@ final class ScriptedParts: Sendable {
         fileprivate var held: Set<Step> = []
         fileprivate var standingAt: [Step: [CheckedContinuation<Void, Never>]] = [:]
         fileprivate var waiting: [Waiter] = []
+        fileprivate var minutesBegun = 0
+        fileprivate var minutesUnderWay: [Int: CheckedContinuation<Void, Never>] = [:]
         fileprivate var isGivenUp = false
     }
 
@@ -99,6 +103,11 @@ final class ScriptedParts: Sendable {
     ) {
         self.locks = locks
         self.store = store
+        guard let ofTest = GivesUpWithItsTime.made else {
+            Issue.record("a suite over scripted parts has the trait `.givesUpWithItsTime`, or it can hang the run")
+            return
+        }
+        ofTest.add(self)
     }
 
     // MARK: What a test says
@@ -137,27 +146,31 @@ final class ScriptedParts: Sendable {
     /// One more pull is over, whatever came of it. Comes back once everything that a minute does after it is done.
     func minute() async {
         await reached(.pullEachMinute)
-        let minutes = state.withLock { $0.minutes }
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { done in
-                guard case .enqueued? = minutes?.yield(done) else { return done.resume() }
+        await withCheckedContinuation { call in
+            let isBegun = state.withLock { state in
+                state.minutesBegun += 1
+                guard !state.isGivenUp, case .enqueued? = state.minutes?.yield(state.minutesBegun) else { return false }
+                state.minutesUnderWay[state.minutesBegun] = call
+                return true
             }
-        } onCancel: {
-            giveUp()
+            if !isBegun {
+                call.resume()
+            }
         }
     }
 
-    /// A test over its time limit is cancelled. From then on nobody waits here for anything, so that it fails there
-    /// and the others go on, where a step that never comes would hold up the whole run.
-    private func giveUp() {
+    /// The test has run out its time (`GivesUpWithItsTime`). From then on nobody waits here for anything.
+    func giveUp() {
         let calls = state.withLock { state in
             state.isGivenUp = true
-            defer { (state.waiting, state.standingAt) = ([], [:]) }
-            return state.waiting.map(\.call) + state.standingAt.values.joined()
+            defer { (state.waiting, state.standingAt, state.minutesUnderWay) = ([], [:], [:]) }
+            return state.waiting.map(\.call) + state.standingAt.values.joined() + state.minutesUnderWay.values
         }
         for call in calls {
             call.resume()
         }
+        clock.giveUp()
+        pageHold.letGo()
     }
 
     // MARK: What a test reads
@@ -227,23 +240,24 @@ final class ScriptedParts: Sendable {
 
     /// Comes back once a step was asked for so many times.
     func reached(_ step: Step, times: Int = 1) async {
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { call in
-                let isThere = state.withLock { state in
-                    guard !state.isGivenUp, state.asked.count(where: { $0 == step }) < times else { return true }
-                    state.waiting.append(Waiter(step: step, times: times, call: call))
-                    return false
-                }
-                if isThere {
-                    call.resume()
-                }
+        await withCheckedContinuation { call in
+            let isThere = state.withLock { state in
+                guard !state.isGivenUp, state.asked.count(where: { $0 == step }) < times else { return true }
+                state.waiting.append(Waiter(step: step, times: times, call: call))
+                return false
             }
-        } onCancel: {
-            giveUp()
+            if isThere {
+                call.resume()
+            }
         }
     }
 
     // MARK: How a step is asked
+
+    /// Everything that a minute does is done, so whoever asked for it goes on.
+    func minuteEnded(_ number: Int) {
+        state.withLock { $0.minutesUnderWay.removeValue(forKey: number) }?.resume()
+    }
 
     /// Writes a step down, and wakes who waits for it.
     func note(_ step: Step) {
