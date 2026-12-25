@@ -32,20 +32,27 @@ EXAMPLE = "Config/Signing.local.xcconfig.example"
 
 
 class Repo:
-    """A throwaway repository. Its git and the check get an environment of this test's own: where the tools are, no
-    configuration of the user's, and nothing else that this test was started with, such as the GIT_DIR of a git hook."""
+    """A throwaway repository in a folder of its own, `repository`, inside the one given. Its git and the check get an
+    environment of this test's own: where the tools are, no configuration of the user's, a home beside the repository,
+    and nothing else that this test was started with, such as the GIT_DIR of a git hook."""
 
     def __init__(self, folder):
-        self.folder = folder
+        self.folder, home = os.path.join(folder, "repository"), os.path.join(folder, "home")
+        os.mkdir(self.folder)
+        os.mkdir(home)
         self.env = {name: os.environ[name] for name in ("DEVELOPER_DIR", "PATH", "TMPDIR") if name in os.environ}
-        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull, HOME=folder)
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull, HOME=home)
         self.git("init", "--quiet")
 
     def git(self, *args):
-        command = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+        """What a git command prints. A commit usually starts git's maintenance, which goes on after the commit has
+        ended and may write into the repository then. Not here."""
+        command = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false",
+                   "-c", "maintenance.auto=false"]
         result = subprocess.run(command + list(args), cwd=self.folder, env=self.env, capture_output=True)
         if result.returncode != 0:
             raise RuntimeError("git {} failed: {}".format(args[0], result.stderr.decode(errors="replace")))
+        return result.stdout
 
     def write(self, path, text):
         full = os.path.join(self.folder, path)
@@ -192,9 +199,9 @@ def local_team_in_registry_file(folder):
 def local_team_through_a_link(folder):
     repo = local_team_in_file(folder)
     # The settings are kept in an untracked place of their own, and the local file is a link to it.
-    os.remove(os.path.join(folder, LOCAL))
+    os.remove(os.path.join(repo.folder, LOCAL))
     repo.write("kept/settings.txt", LOCAL_KEY + " = " + TEAM + "\n")
-    os.symlink(os.path.join(folder, "kept", "settings.txt"), os.path.join(folder, LOCAL))
+    os.symlink(os.path.join(repo.folder, "kept", "settings.txt"), os.path.join(repo.folder, LOCAL))
     return repo
 
 
@@ -240,14 +247,33 @@ def staged_local_team(folder):
     return repo
 
 
-def files_of(folder):
-    """What every file under a folder holds, git's own among them."""
-    held = {}
-    for place, _, names in os.walk(folder):
+# What git is asked about a repository, so that whatever another git does to it shows.
+QUESTIONS = {
+    "git: the branch it is on": ("symbolic-ref", "HEAD"),
+    "git: its branches and tags": ("for-each-ref",),
+    "git: its index": ("ls-files", "--stage"),
+    "git: its objects": ("cat-file", "--batch-check", "--batch-all-objects"),
+    "git: its settings": ("config", "--local", "--list"),
+}
+
+
+def held_by(repo):
+    """What a repository holds: every file of its work tree by its path, and git's answers. Git's own files are not
+    read: git may write them in another way, or a new one for a moment, when nothing in the repository has changed."""
+    held = {name: repo.git(*question) for name, question in QUESTIONS.items()}
+    for place, folders, names in os.walk(repo.folder):
+        if place == repo.folder:
+            folders.remove(".git")
         for name in names:
             with open(os.path.join(place, name), "rb") as handle:
-                held[os.path.join(place, name)] = handle.read()
+                held[os.path.relpath(os.path.join(place, name), repo.folder)] = handle.read()
     return held
+
+
+def differing(before, after):
+    """What was added, is gone or changed between two of these, by name. Never what a file holds."""
+    return ["{} {}".format("added:" if name not in before else "gone:" if name not in after else "changed:", name)
+            for name in sorted({*before, *after}) if before.get(name) != after.get(name)]
 
 
 def cases():
@@ -285,11 +311,12 @@ def main():
     # A git hook may start what it runs with these two set, for the repository of whoever committed. Here they name a
     # made-up one, so that a git that is handed them works on that one and fails on every machine.
     with tempfile.TemporaryDirectory() as folder:
-        clean(folder)
-        before = files_of(folder)
-        os.environ.update(GIT_DIR=os.path.join(folder, ".git"), GIT_WORK_TREE=folder)
+        repo = clean(folder)
+        before = held_by(repo)
+        os.environ.update(GIT_DIR=os.path.join(repo.folder, ".git"), GIT_WORK_TREE=repo.folder)
         cases()
-        expect("the repository that this test was started from is as it was", files_of(folder) == before)
+        differs = differing(before, held_by(repo))
+        expect("the repository that this test was started from is as it was", not differs, "; ".join(differs))
 
     if failures:
         print("\n{} case(s) failed.".format(len(failures)))
