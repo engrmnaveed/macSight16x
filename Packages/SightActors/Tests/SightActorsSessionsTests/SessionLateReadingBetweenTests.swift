@@ -61,4 +61,30 @@ struct SessionLateReadingBetweenTests {
         #expect(world.session(lower) == engineRoot(lower))
         #expect(world.session(tool) == engineRoot(agent, other))
     }
+
+    /// A shell came into the session of the outer agent before the process above it ran another agent in its place, so
+    /// what the shell starts afterwards is in the outer one's session too. So is a tool below it that was started
+    /// through an agent no file knew yet, though that one has begun a session of its own with a new file since. It is
+    /// the same whichever of the two programs above is read first.
+    @Test(arguments: [true, false], [[700, 701], [701, 700]] as [[Int32]])
+    func `one below an agent is where the process above that one was`(isLate: Bool, order: [Int32]) {
+        var world = LateReadings()
+        world.changeFile(sequence: 2, knowsOther: false)
+        let outer = world.start(700, isLate ? EngineProgram.bot.unread : .bot)
+        let inner = world.start(701, .shell, under: outer)
+        let shell = world.start(702, .shell, under: inner)
+        world.report(inner, isLate ? EngineProgram.agent.unread : .agent)
+        let agent = world.start(703, .otherAgent, under: shell)
+        let tool = world.start(704, .curl, under: agent)
+        world.changeFile(sequence: 3)
+
+        for pid in order {
+            world.report(pid == 700 ? outer : inner, pid == 700 ? .bot : .agent)
+        }
+
+        #expect(world.session(shell) == engineRoot(outer, bot))
+        #expect(world.session(agent) == engineRoot(agent, other))
+        #expect(world.session(tool) == engineRoot(outer, bot))
+        #expect(world.answer(tool)?.awaitsSignature == false)
+    }
 }

@@ -248,6 +248,27 @@ struct SessionReferenceSceneTests {
         #expect(scene.sessions(tool) == Array(repeating: engineRoot(agent, other), count: 2))
     }
 
+    @Test(arguments: [[700, 701], [701, 700]] as [[Int32]])
+    func `one below an agent is where the process above that one was`(order: [Int32]) {
+        var scene = SceneBesideTheModel()
+        scene.changeFile(sequence: 2, knowsOther: false)
+        let outer = scene.start(700, EngineProgram.bot.unread)
+        let inner = scene.start(701, .shell, under: outer)
+        let shell = scene.start(702, .shell, under: inner)
+        scene.report(inner, EngineProgram.agent.unread)
+        let agent = scene.start(703, .otherAgent, under: shell)
+        let tool = scene.start(704, .curl, under: agent)
+        scene.changeFile(sequence: 3)
+
+        for pid in order {
+            scene.report(pid == 700 ? outer : inner, pid == 700 ? .bot : .agent)
+        }
+
+        #expect(scene.differences.isEmpty, "\(scene.differences)")
+        #expect(scene.sessions(agent) == Array(repeating: engineRoot(agent, other), count: 2))
+        #expect(scene.sessions(tool) == Array(repeating: engineRoot(outer, bot), count: 2))
+    }
+
     @Test func `a session that a correction began lacks no program that began since`() {
         var scene = SceneBesideTheModel()
         let outer = scene.start(700, .otherAgent)

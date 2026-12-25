@@ -61,6 +61,7 @@ extension SessionEngine {
             let cameIn = way.moment(own.rememberedIn)
             way.pass(key, own, isInSession: found != nil, isKept: kept[key] != nil)
             guard let found else {
+                restOnNearestMoved(key, below: above)
                 ways[key] = way
                 if cameIn != nil {
                     stayed.insert(key)
@@ -107,6 +108,16 @@ extension SessionEngine {
         guard isAnswer, table.process(key) != nil else { return }
         corrections.movedTo[key] = session
         workOutAgain(key)
+    }
+
+    /// Notes that a process which stays where it is rests on the nearest one between it and `upper` that this moment
+    /// moved. That one turns out to be in a session since an earlier moment, and what is asked about below it since is
+    /// in that session too. Were it not on the way, a program read later that began after that moment would take what
+    /// lies below the process for its own.
+    private mutating func restOnNearestMoved(_ key: ProcessKey, below upper: ProcessKey) {
+        guard let through = nearestMoved(above: key, below: upper), var own = notes[key] else { return }
+        own.restsOn = through
+        put(own, for: key)
     }
 
     /// The nearest process between two that this moment found to have been in another session: the lower one came into
