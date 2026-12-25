@@ -20,14 +20,14 @@ final class LiveTelling: Sendable {
     private let state = Mutex(State())
     private let pages: LivePages
 
-    /// Makes it. Nothing is told before `tell()`.
+    /// Makes it. Nothing is told before `tell(_:)`.
     init(_ pages: LivePages) {
         self.pages = pages
     }
 
-    /// Tells the pages, and comes back when they have been told, or once it is closed and they have not. It is asked
-    /// for one telling at a time.
-    func tell() async {
+    /// Tells the pages, with why nothing of what connects is being stored, if that is so. It comes back when they have
+    /// been told, or once it is closed and they have not. It is asked for one telling at a time.
+    func tell(_ hold: LiveHold?) async {
         await withCheckedContinuation { asker in
             let isClosed = state.withLock { state in
                 if !state.isClosed {
@@ -36,17 +36,17 @@ final class LiveTelling: Sendable {
                 return state.isClosed
             }
             guard !isClosed else { return asker.resume() }
-            Task { @MainActor in tellNow() }
+            Task { @MainActor in tellNow(hold) }
         }
     }
 
-    @MainActor private func tellNow() {
+    @MainActor private func tellNow(_ hold: LiveHold?) {
         let begins = state.withLock { state in
             state.hasBegun = !state.isClosed
             return state.hasBegun
         }
         guard begins else { return }
-        pages.dayHasNewData()
+        pages.dayHasNewData(hold)
         let asker = state.withLock { state in
             state.hasBegun = false
             return state.asker.take()

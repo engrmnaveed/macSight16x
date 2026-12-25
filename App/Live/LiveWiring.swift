@@ -7,29 +7,6 @@
 /// it starts once, and a start that ended early is not tried again, but for the lists of agents and browsers. The
 /// vitals are stored without them, what looks waits for them, and each minute tries again.
 actor LiveWiring<Parts: LiveParts> {
-    /// How long a start waits for the pipeline to open its runs. The clearing before that can take minutes, and does
-    /// not end while the disk is full. The vitals wait with it, and their sampler holds an hour.
-    static var openingLimit: Duration {
-        .seconds(600)
-    }
-
-    /// How long a start waits for the lists before it stores the vitals without them. macOS is asked for a part of
-    /// them, and nobody can say that it answers.
-    static var listsLimit: Duration {
-        .seconds(30)
-    }
-
-    /// How long the pages wait each minute for what the pipeline still has to write. The store can be busy for minutes,
-    /// and they are told all the same.
-    static var writingLimit: Duration {
-        .seconds(5)
-    }
-
-    /// The same where Glance opens and the person looks at it.
-    static var glanceLimit: Duration {
-        .seconds(1)
-    }
-
     private let parts: Parts
     private let pages: LiveTelling
 
@@ -39,7 +16,7 @@ actor LiveWiring<Parts: LiveParts> {
     /// What was started, each kept from the moment it is there. Nothing else holds the place, so it is given back when
     /// this value goes, or when the copy ends in whatever way. A second copy keeps its own too, or the one that records
     /// could not tell that another is open.
-    private(set) var started = Started()
+    private(set) var started = LiveStarted<Parts>()
 
     /// When the start was asked for, on the clock of the parts.
     private var appStarted = Duration.zero
@@ -60,20 +37,14 @@ actor LiveWiring<Parts: LiveParts> {
     private var telling: Task<Void, Never>?
     private var isTellingOwed = false
 
-    /// The latest change of the lists: the next one waits for it.
-    private var latestChange: Task<Bool, Never>?
+    /// The changes of the lists that are known, and which of them are in force.
+    private var changes = LiveChanges<Parts.Lists>()
+    /// The latest turn in which changes are made, which the next one waits for, and how many have not ended.
+    private var latestTurn: Task<Void, Never>?
+    private(set) var turnsUnderWay = 0
 
     /// The one taking down, which says how it went.
     private var ending: Task<LiveStopped, Never>?
-
-    /// What a start has come to have, in the order of its steps.
-    struct Started {
-        var place: Parts.Place?
-        var store: Parts.Store?
-        var sampler: Parts.Sampler?
-        var sessions: Parts.Sessions?
-        var pipeline: Parts.Pipeline?
-    }
 
     /// Makes the wiring. It asks the parts for nothing until `start()`, and tells the pages nothing.
     init(parts: Parts, pages: LivePages) {
@@ -125,7 +96,8 @@ actor LiveWiring<Parts: LiveParts> {
     /// The steps from the lists on. Without a list nobody can tell a browser, and where a browser connects is never
     /// stored, so nothing looks before they are there.
     private func look(in store: Parts.Store, listsWithin limit: Duration?) async -> LiveStanding {
-        guard let lists = await lists(in: store, within: limit) else { return .noLists }
+        guard let newest = await lists(in: store, within: limit) else { return .noLists }
+        let lists = newest.lists
         guard standing != .over else { return .over }
         guard let time = try? await parts.startFlowTime(of: store, appStarted: appStarted) else { return .storeNotOpen }
         guard standing != .over else { return .over }
@@ -139,20 +111,28 @@ actor LiveWiring<Parts: LiveParts> {
         started.pipeline = await parts.startPipeline(
             PipelineParts(lists: lists, store: store, time: time, sampler: sampler, sessions: sessions)
         )
+        areInForce(upTo: newest.number)
         guard standing != .over else { return .over }
         await parts.readDays(by: lists)
         return .opening
     }
 
-    /// Reads the lists, or gives `nil` where they make no pair, or have not come within a limit. What a reading gives
-    /// after that is not used: they can have changed since it began.
-    private func lists(in store: Parts.Store, within limit: Duration?) async -> Parts.Lists? {
-        guard standing != .over else { return nil }
-        let reading = Task { await parts.readLists(in: store) }
+    /// Reads the lists for a start, or gives `nil` where they make no pair, or have not come within a limit. What a
+    /// reading gives after that is not used: they can have changed since it began. Where a change came to be known
+    /// while they were read they are read again, so nothing begins to look by lists that are known to be old.
+    private func lists(in store: Parts.Store, within limit: Duration?) async -> LiveChanges<Parts.Lists>.Numbered? {
         let moment = limit.map { parts.elapsed() + $0 }
-        let wait = Task { await value(of: reading, until: moment).flatMap(\.self) }
-        waitForLists = wait
-        return await wait.value
+        while standing != .over {
+            let number = changes.known
+            let reading = Task { await parts.readLists(in: store) }
+            let wait = Task { await parts.value(of: reading, until: moment).flatMap(\.self) }
+            waitForLists = wait
+            guard let lists = await wait.value else { return nil }
+            if number == changes.known {
+                return LiveChanges.Numbered(lists: lists, number: number)
+            }
+        }
+        return nil
     }
 
     /// Goes on with a start that has waited for the lists, if they are there now. It gives them all the time that they
@@ -179,23 +159,6 @@ actor LiveWiring<Parts: LiveParts> {
         // What the last start left is closed now, and a page may have been open all the while.
         await tellPages()
     }
-
-    /// What a task gives, or `nil` where a moment comes first or whoever asks is cancelled. The task goes on then.
-    private func value<Value: Sendable>(of task: Task<Value, Never>, until moment: Duration?) async -> Value? {
-        let (answers, answer) = AsyncStream<Value?>.makeStream()
-        Task { await answer.yield(task.value) }
-        let limited = moment.map { moment in
-            Task { [parts] in
-                guard await (try? parts.sleep(until: moment)) != nil else { return }
-                answer.yield(nil)
-            }
-        }
-        defer { limited?.cancel() }
-        for await value in answers {
-            return value
-        }
-        return nil
-    }
 }
 
 // MARK: - The minute
@@ -212,8 +175,8 @@ extension LiveWiring {
     }
 
     /// What is done each minute once the pull is over, whatever came of it: what waits is written, so that the pages
-    /// read it; they are told; and the jobs run, which nobody waits for. A start that waits for the lists comes last:
-    /// it can take minutes.
+    /// read it; they are told; and the jobs run, which nobody waits for. A start that waits for the lists comes last,
+    /// and so does a change of them that is not in force: either can take minutes.
     private func pullEnded() async {
         if !isWriting {
             isWriting = true
@@ -224,6 +187,7 @@ extension LiveWiring {
         await tellPages()
         await doJobs()
         await lookAgain()
+        await makeOwedChanges()
         await openRuns()
     }
 
@@ -261,7 +225,7 @@ extension LiveWiring {
         let ending = ending ?? Task { await takeDown(why) }
         self.ending = ending
         // What takes down cannot be cancelled, and is not waited for after the limit.
-        return await value(of: ending, until: parts.elapsed() + why.limit) ?? .outOfTime
+        return await parts.value(of: ending, until: parts.elapsed() + why.limit) ?? .outOfTime
     }
 
     /// Ends what was started, the last first, and says how it went.
@@ -292,7 +256,7 @@ extension LiveWiring {
             isClosed = await parts.closeStore(store)
         }
         // Last of all, and only once the database is closed: from then on another copy may open it.
-        started = Started(place: why.keepsPlace || !isClosed ? started.place : nil)
+        started = LiveStarted(place: why.keepsPlace || !isClosed ? started.place : nil)
         return isClosed ? .ended(isRebuildOwed: isRebuildOwed) : .databaseStaysOpen
     }
 }
@@ -307,24 +271,48 @@ extension LiveWiring {
         await tellPages()
     }
 
-    /// The browsers or the registry have changed: they are read again, and everything goes by them from then on. It
-    /// says whether it does. Where they make no pair that can be used, or nothing looks, all stays as it was.
+    /// The browsers or the registry have changed: they are read again, and everything goes by them from then on.
     ///
-    /// Changes are made one at a time, and each reads the lists as they are when its turn comes, so the last one asked
-    /// for is the one that stays. It does not wait for the clearing of where a new browser connected.
+    /// It says whether it does, after thirty seconds at the most. "No" means "not yet" for as long as anything looks:
+    /// the change stays owed, and each minute tries it again. From this call until it is in force nothing of what
+    /// connects is stored, however long that takes, so it is called as soon as a change is known. It does not wait for
+    /// the clearing of where a new browser connected.
     func listsChanged() async -> Bool {
-        let before = latestChange
-        let turn = Task {
-            _ = await before?.value
-            return await useListsAsTheyAre()
-        }
-        latestChange = turn
-        return await turn.value
+        guard standing != .over else { return false }
+        let number = changes.oneMore()
+        parts.holdWriting()
+        _ = await parts.value(of: takeTurn(), until: parts.elapsed() + Self.listsLimit)
+        return changes.isInForce(number)
     }
 
-    /// One change. The pipeline has the lists before the pages are read by them, and the pages are told twice: at once,
+    /// Makes the changes that are known once the turns before this one are over. One try is enough for all of them.
+    private func takeTurn() -> Task<Void, Never> {
+        let before = latestTurn
+        let number = changes.known
+        turnsUnderWay += 1
+        let turn = Task {
+            await before?.value
+            if !changes.wasTried(number) {
+                await makeChanges()
+            }
+            turnsUnderWay -= 1
+        }
+        latestTurn = turn
+        return turn
+    }
+
+    /// Tries again to make the changes that are not in force, unless that is under way. A start that has no lists yet
+    /// tries again by itself.
+    private func makeOwedChanges() async {
+        guard changes.isOwed, turnsUnderWay == 0, standing != .noLists else { return }
+        changes.tryAgain()
+        // Without a limit of its own, and no longer than the minute lasts: a stop ends that, and waits for it.
+        _ = await parts.value(of: takeTurn(), until: nil)
+    }
+
+    /// One try. The pipeline has the lists before the pages are read by them, and the pages are told twice: at once,
     /// since what is read by the new lists leaves the browser out already, and when the store has cleared it.
-    private func useListsAsTheyAre() async -> Bool {
+    private func makeChanges() async {
         // A start reads the lists early, and they can change until it has made the pipeline. One that goes on with it
         // can have begun while the last one was waited for.
         var seen: Task<Void, Never>?
@@ -332,32 +320,62 @@ extension LiveWiring {
             seen = steps
             await steps.value
         }
-        guard standing != .noLists else { return await lookAtOnce() }
-        guard standing != .over, let store = started.store, let pipeline = started.pipeline,
-              let sessions = started.sessions, let lists = await parts.readLists(in: store),
-              standing != .over, await parts.change(pipeline, sessions, to: lists)
-        else { return false }
-        guard standing != .over else { return true }
-        await parts.readDays(by: lists)
-        await tellPages()
+        guard changes.isOwed else { return }
+        guard standing != .noLists else {
+            // The start goes on with them now, and not with the next minute.
+            await lookAgain()
+            Task { await openRuns() }
+            return
+        }
+        // Without a pipeline nothing looks, and there is nothing to change.
+        guard let pipeline = started.pipeline, let sessions = started.sessions, let store = started.store,
+              standing != .over
+        else { return }
+        guard let newest = await listsForChange(in: store), standing != .over,
+              await parts.change(pipeline, sessions, to: newest.lists)
+        else { return noteFailedTry() }
+        areInForce(upTo: newest.number)
+        guard standing != .over else { return }
+        await parts.readDays(by: newest.lists)
+        // Pages that do not come back hold up no change that comes after this one.
         Task {
+            await tellPages()
             await writeWhatWaits(atMost: Self.openingLimit)
             await tellPages()
         }
-        return true
     }
 
-    /// A change where the start still waits for the lists: it goes on with them now, and not with the next minute.
-    private func lookAtOnce() async -> Bool {
-        await lookAgain()
-        guard standing != .over, started.pipeline != nil else { return false }
-        Task { await openRuns() }
-        return true
+    /// Reads the lists for a change, for thirty seconds at the most. A reading that takes longer goes on, and what it
+    /// gives is used by the next try, where no other change has come to be known since it began.
+    private func listsForChange(in store: Parts.Store) async -> LiveChanges<Parts.Lists>.Numbered? {
+        if let number = changes.beginReading() {
+            let reading = Task { await changes.readingEnded(number, with: parts.readLists(in: store)) }
+            _ = await parts.value(of: reading, until: parts.elapsed() + Self.listsLimit)
+        }
+        return changes.takeLists()
     }
 
-    /// Has the pipeline write what waits, if there is one.
+    /// The pipeline goes by lists as new as this change. Once they are as new as the latest one, what waits is written.
+    private func areInForce(upTo number: Int) {
+        let wasOwed = changes.isOwed
+        changes.areInForce(upTo: number)
+        if wasOwed, !changes.isOwed, standing != .over {
+            parts.goOnWriting()
+        }
+    }
+
+    /// A try to make the changes came to nothing. The pages are told as soon as there is something else to say.
+    private func noteFailedTry() {
+        let hold = changes.hold
+        changes.tryFailed()
+        if changes.hold != hold {
+            Task { await tellPages() }
+        }
+    }
+
+    /// Has the pipeline write what waits, if there is one and it may write.
     private func writeWhatWaits(atMost limit: Duration) async {
-        guard standing != .over, let pipeline = started.pipeline else { return }
+        guard standing != .over, !changes.isOwed, let pipeline = started.pipeline else { return }
         _ = await parts.writeWhatWaits(pipeline, atMost: limit)
     }
 
@@ -371,7 +389,7 @@ extension LiveWiring {
         let telling = Task {
             while isTellingOwed, standing != .over {
                 isTellingOwed = false
-                await pages.tell()
+                await pages.tell(changes.hold)
             }
             self.telling = nil
         }

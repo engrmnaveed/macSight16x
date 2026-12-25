@@ -169,7 +169,10 @@ struct LiveWiringListsTests {
         parts.accept(.readLists)
         #expect(await wiring.listsChanged())
         await parts.reached(.tellPages, times: 1)
-        #expect(parts.askedInMinutes == [.readLists, .readLists] + Self.afterLists)
+        #expect(parts.askedInMinutes == [
+            .holdWriting, .readLists, .holdWriting, .readLists, .startFlowTime, .startSampler, .startSessions,
+            .startPipeline, .goOnWriting, .readDays, .waitUntilOpen, .tellPages,
+        ])
         #expect(parts.changedTo == [], "the pipeline was made with them")
         #expect(parts.daysReadBy == [3])
     }

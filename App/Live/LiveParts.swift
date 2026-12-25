@@ -45,8 +45,8 @@ protocol LiveParts: Sendable {
     func openStore(in place: Place) async throws -> Store
 
     /// Reads the registry and the browsers, those that a person added to the record's own list among them, or gives
-    /// `nil` where they do not make a pair that can be used. A start waits for it for some seconds and no longer. A
-    /// stop does not wait for it either, so the database can be closed under it: it then has nothing to give.
+    /// `nil` where they do not make a pair that can be used. A start and a change wait for it for some seconds and no
+    /// longer. A stop does not wait for it either, so the database can be closed under it: it then has nothing to give.
     func readLists(in store: Store) async -> Lists?
 
     /// Starts the time that the pipeline runs by. `appStarted` is when the app started, on the clock of `elapsed()`:
@@ -95,6 +95,17 @@ protocol LiveParts: Sendable {
 
     // MARK: A change of the lists
 
+    /// Has nothing written of what connects from now on, until `goOnWriting()`: a change of the lists is known and the
+    /// pipeline does not go by it, so nobody can say of a program that it is no browser.
+    ///
+    /// What is seen waits in the pipeline, as while a store takes nothing, and the pipeline goes over it by the new
+    /// lists before it is written. It holds for a pipeline that is made after this too, and through a stop: what waits
+    /// then is lost. A write that is under way may end, since a change clears what the store has.
+    func holdWriting()
+
+    /// The pipeline goes by the lists as they are, so what waits may be written.
+    func goOnWriting()
+
     /// Has the pipeline and the sessions go by other lists, and says whether they took them. The store then clears
     /// where a new browser connected, which this does not wait for and `writeWhatWaits` does.
     func change(_ pipeline: Pipeline, _ sessions: Sessions, to lists: Lists) async -> Bool
@@ -133,11 +144,30 @@ struct PipelineParts<Parts: LiveParts>: Sendable {
     let sessions: Parts.Sessions
 }
 
+/// What a start has come to have, in the order of its steps.
+struct LiveStarted<Parts: LiveParts>: Sendable {
+    var place: Parts.Place?
+    var store: Parts.Store?
+    var sampler: Parts.Sampler?
+    var sessions: Parts.Sessions?
+    var pipeline: Parts.Pipeline?
+}
+
 /// What the pages are told of what is stored, on the main actor. They read by themselves, and only what can be seen.
 struct LivePages: Sendable {
     /// The day may have new data. It is said whether or not there is any, so a page that reads for it is never older
-    /// than its last minute.
-    let dayHasNewData: @MainActor @Sendable () -> Void
+    /// than its last minute. With it comes why nothing of what connects is being stored, or `nil` where it is: a page
+    /// of connections has to say so, or its day would look like a quiet one.
+    let dayHasNewData: @MainActor @Sendable (LiveHold?) -> Void
+}
+
+/// Why nothing of what connects is being stored though everything looks: a change of the lists is known, and they could
+/// not be read. By the lists before it, where a browser connects could be kept.
+enum LiveHold: Sendable, Equatable, CaseIterable {
+    /// It is tried again each minute, and most often comes to its end by itself.
+    case forLists
+    /// Many tries have come to nothing. It is still tried, and nobody can say that it will end while Sight runs.
+    case forListsSinceLong
 }
 
 /// How a live start stands. Each that ends a start early has something of its own to say to the person.
@@ -155,7 +185,7 @@ enum LiveStanding: Sendable, Equatable, CaseIterable {
     case noLists
     /// Everything looks, and the pipeline has not opened its runs yet.
     case opening
-    /// Everything looks, and what is seen is stored.
+    /// Everything looks, and what is seen is stored, but while a change of the lists is not in force (`LiveHold`).
     case recording
     /// The pipeline did not open its runs in time. It goes on trying; until it has, no connection is stored, and the
     /// store's time follows no correction of the clock of more than two seconds, the vitals' too.

@@ -1198,6 +1198,7 @@ Each step begins once the one before it is done.
 
 - *The minutes begin without them* where they make no pair, or have not come after thirty seconds. What a reading gives after that is not used, since they can have changed since it began.
 - *Each minute reads them again,* and so does a change of the lists, which waits for no minute. The start goes on from step 5 once they are there. Such a reading has all the time that it takes, and no other is begun beside it. So no more than two are ever under way, and where the second does not come back either, nothing looks until Sight is started again.
+- *Lists that changed while they were read are read again,* so nothing begins to look by lists that are known to be old.
 - *What the person sees meanwhile.* The meter, Glance's vitals and System are live and have their history. The pages of connections and agents say what they say while there is nothing to read them from: "Connections aren't visible yet." and "Agents aren't visible yet." Those sentences do not give the reason. The owner knows it (`LiveStanding.noLists`), and words for it come with M6-12.
 - *The price.* The store follows no correction of the Mac's clock before the pipeline has ended what the last start left open, and none after the first fifteen minutes ([store.md](store.md) §7). Where the lists come later than that, a wrong clock is not put right in this run.
 
@@ -1211,26 +1212,25 @@ The store's own loop pulls the vitals each minute and calls the owner after each
 
 After each pull:
 
-1. What waits in the pipeline is written, for five seconds at the most.
+1. What waits in the pipeline is written, for five seconds at the most. While a change of the lists is not in force (§17.5) nothing is.
 2. The pages are told that there may be something new, whatever came of that.
 3. The jobs run on what is stored, by the store's time. While that time is not known none is begun.
-4. A start that waits for the lists reads them again, and goes on once they are there. The loop does not wait for that.
+4. A start that waits for the lists reads them again, and goes on once they are there. A change of the lists that is not in force is tried again. The loop does not wait for either.
 
 None of these is begun a second time while it is still under way, so calls that do not come back never add up, and one that hangs holds up only the minute it is in: the next ones do the rest.
 
 ### 17.3 What the pages are told
 
-One thing, through `LivePages`: the day may have new data. They read by themselves, and only what can be seen. Beside each minute they are told
+One thing, through `LivePages`: the day may have new data. With it comes whether nothing of what connects is being stored, and why (`LiveHold`, §17.5). They read by themselves, and only what can be seen. Beside each minute they are told
 
 - once the start is over, or has gone on with the lists that it waited for;
 - as Glance opens, after what waits was written, for one second at the most. Where nothing waits they are told at once. This has its own second, also beside a minute that is writing;
-- when the lists of agents and browsers have changed: at once, and again when the store has cleared where a new browser connected.
+- when the pipeline has other lists of agents and browsers: at once, and again when the store has cleared where a new browser connected;
+- when a change of the lists did not go through at its first try, and when many tries have come to nothing.
 
 **One telling at a time.** Whoever asks while the pages are being told does not wait: they are told once more after that, however many have asked. So pages that hang have one call and not one more each minute, and what was written meanwhile is not missed. Only a start waits for them before its minutes begin: pages that hang there hang the main actor, and with it all of Sight's interface.
 
 **Nothing is told after a stop.** The pages are told on the main actor, which can be busy as the stop comes, and can even be waiting for it as the app quits. So whether all is over is asked there, right before they are called (`LiveTelling`). A telling that has not begun by then never begins, and nobody waits for it. One that has begun is let finish before the database is closed. The pages read by themselves after they were told, so a read can still find the database closed. It fails then, and what a page shows for it is settled with the change that joins the pages.
-
-**A change of the lists** goes to the pipeline first. Only when that has taken them are the stored days read by them: a browser that only the pipeline knew would be shown with where it connects. Lists that make no pair, or that the pipeline does not take, change nothing. Changes are made one at a time, each with the lists as they are when its turn comes, so the last one asked for is the one that stays.
 
 ### 17.4 The stop
 
@@ -1254,3 +1254,43 @@ A rebuild of the store's files that is owed ([store.md](store.md) §15.8) is tri
 - *Everything ended,* the database closed, with whether a rebuild is still owed, or that nobody can say.
 - *The database stays open:* everything else ended, and a connection could not be closed. It stays open for as long as the copy runs.
 - *Out of time:* the limit was over first. Whoever asks and is then cancelled hears this at once, while the taking down goes on. Asked again, it says how it went.
+
+**The app never lets go of the owner,** not after a stop either. Let go of without a stop, it goes on recording, and its place is free for another copy, which would record beside it. The moment at which it looks harmless is after "the database stays open": letting go then gives the place back while a connection is still open, and the owner keeps it for just that reason.
+
+### 17.5 A change of the lists
+
+The registry is refreshed, an app that opens web links comes or goes, or the person adds a browser that Sight does not know. Whoever knows of it says so at once (`listsChanged()`), and the owner reads the lists again.
+
+**When it goes through.** The pipeline has the new lists first. Only when it has taken them are the stored days read by them: a browser that only the pipeline knew would be shown with where it connects. The store clears where a new browser connected before. Changes are made one at a time, each with the lists as they are when its turn comes, so the last one asked for is the one that stays. Several that are known when a reading begins are made by it together.
+
+**When it does not.** The reading may not come back, the lists may make no pair for a moment, and the pipeline may not take them.
+
+- *The answer comes after thirty seconds at the most.* "No" means "not yet", and what the person is told has to say that.
+- *The change stays owed,* and each minute tries it again until it is in force. What a reading gives after its time is used by the next try. Where the lists have changed since it began the hold stays all the same, and they are read again.
+- *Two readings at the most are under way.* Where neither comes back no other is begun, and the change waits for one of them, or for the next start of Sight.
+
+**Nothing of what connects is stored meanwhile.** Sight promises never to keep where a browser connects. By the old lists it could: nobody can say of a program that it is no browser while newer lists are known and cannot be read. So from the moment a change is known until the latest one is in force the pipeline writes nothing (`holdWriting()`, `goOnWriting()`). Everything goes on looking.
+
+- *What is seen waits in memory,* up to the 16,384 changes that the pipeline holds ([store.md](store.md) §15.9), and it goes over them by the new lists before it writes them. So a hold that ends in time leaves nothing out.
+- *Past that bound* the pipeline reads no more, and once the provider's own stream is full too the record has a gap. At the pace of the made-up history of [store.md](store.md) §15.8 the two last for 57 minutes, and at four times that pace for 14.
+- *A stop during a hold loses what waits.* It writes nothing by the old lists, and the next start finds what was stored until the change, with a gap for the rest. That start reads the lists before anything looks.
+- *What was stored before stays on the pages until then,* a new browser's connections with it. The store clears them once the change is in force.
+- *There is no limit after which it writes all the same.* A gap that is told is honest, and the place of a browser on the disk is not. So lists that can never be read keep Sight from recording connections for as long as that lasts, as they do at a start. The vitals go on.
+
+**What the pages are told of it** (`LiveHold`) comes with each telling, so that a day in which nothing is stored is not shown as a quiet one:
+
+- nothing while the first try is under way: most changes are in force a moment after they are known;
+- `forLists` once a try has come to nothing: connections are not being recorded, because the list of browsers could not be read;
+- `forListsSinceLong` after ten tries that came to nothing, about ten minutes with one each minute. The database can be busy for some minutes with a rebuild of its files, and that is no fault. After ten the pages say it more plainly: it may not end by itself. No notification is sent.
+
+The words for both come with M6-12.
+
+### 17.6 What the real parts have to bring
+
+The change that joins the real parts to the owner holds each of these by a test:
+
+- *The hold.* Between the pipeline and the store stands a sink that takes no batch while writing is held, and answers as a store whose write failed. The pipeline then keeps what waits, tries again, and at a stop gives it up. Naming the browsers, reading what the last start left and opening a run go through it. A test over the real pipeline adds a browser during a hold, and finds nothing of where it connected in the store, at any moment.
+- *The gap of a hold has a reason of its own,* so that a reader of the day can tell "Sight was not looking" from "Sight was looking, and kept nothing because of the list". Today's reasons (`GapReason`) have none for it. That goes for what is past the bound of the memory, and for what a stop loses.
+- *A line in the log* when a hold turns into one since long, with nothing in it but how many tries there were.
+- *The pages show it.* A page of connections says that they are not being recorded, and why, for as long as it is told so.
+- *The app's delegate never lets go of the owner* (§17.4). A test reads the source for it.

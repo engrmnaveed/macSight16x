@@ -102,7 +102,9 @@ struct LiveWiringPagesTests {
         parts.hold(.writeWhatWaits)
         #expect(await wiring.listsChanged())
         await parts.reached(.writeWhatWaits)
-        #expect(parts.askedInMinutes == [.readLists, .changeLists, .readDays, .tellPages, .writeWhatWaits])
+        #expect(parts.askedInMinutes == [
+            .holdWriting, .readLists, .changeLists, .goOnWriting, .readDays, .tellPages, .writeWhatWaits,
+        ])
         #expect(parts.changedTo == [2])
         #expect(parts.daysReadBy == [1, 2])
         #expect(parts.writingLimits == [.seconds(600)])
@@ -111,15 +113,16 @@ struct LiveWiringPagesTests {
         #expect(parts.askedInMinutes.suffix(2) == [.writeWhatWaits, .tellPages])
     }
 
+    /// The stored days are read by the lists that the pipeline has, and the pages hear why nothing is added to them.
     @Test(arguments: [ScriptedParts.Step.readLists, .changeLists])
-    func `lists that cannot be used change nothing`(step: ScriptedParts.Step) async {
+    func `lists that cannot be used change nothing of what is read`(step: ScriptedParts.Step) async {
         let parts = ScriptedParts()
         let wiring = await Self.running(parts)
         parts.refuse(step, with: .none)
         #expect(await wiring.listsChanged() == false)
-        await letOthersRun()
+        await parts.reached(.tellPages, times: 2)
         #expect(parts.daysReadBy == [1])
-        #expect(!parts.askedInMinutes.contains(.tellPages))
+        #expect(parts.toldOfHold == [nil, .forLists])
         // The next change is made all the same.
         parts.accept(step)
         #expect(await wiring.listsChanged())
