@@ -124,9 +124,11 @@ struct SessionLateReadingStaysTests {
         #expect(world.session(child) == engineRoot(tool, EngineRegistry.otherAgent))
     }
 
-    /// The same once the table, at its limit of exited records, has let go of the one that had exited. What rested on
-    /// that one rests on the program above it from then on, but did not come into its session through that program.
-    @Test func `one in the session of an exited agent stays there once the table lets go of that agent`() {
+    /// The same once the table, at its limit of exited records, has let go of the one that had exited, before the
+    /// program above it is read or in that very moment. What rested on that one rests on the program above it from then
+    /// on, but did not come into its session through that program.
+    @Test(arguments: [false, true])
+    func `one in the session of an exited agent stays there once the table lets go of that agent`(isRightThen: Bool) {
         var limits = SessionEngineLimits()
         limits.exitedLimit = 1
         var world = LateReadings(limits: limits)
@@ -136,12 +138,55 @@ struct SessionLateReadingStaysTests {
         world.exit(tool)
         world.changeFile(sequence: 3)
         let child = world.start(702, .curl, under: tool)
-        world.exit(world.start(703, .curl))
+        let last = world.start(703, .curl)
+        if isRightThen {
+            world.run.world.exit(last)
+            world.run.world.exec(outer, .agent)
+            world.run.run()
+        } else {
+            world.exit(last)
+            #expect(world.run.engine.table.process(tool) == nil)
+            world.report(outer, .agent)
+        }
+
         #expect(world.run.engine.table.process(tool) == nil)
+        #expect(world.session(child) == engineRoot(tool, EngineRegistry.otherAgent))
+    }
+
+    /// The same once another file, in use when the program above is read, does not know the agent any more.
+    @Test func `one in the session of an exited agent stays there under a file that does not know that agent`() {
+        var world = LateReadings()
+        world.changeFile(sequence: 2, knowsOther: false)
+        let outer = world.start(700, EngineProgram.agent.unread)
+        let tool = world.start(701, .otherAgent, under: outer)
+        world.exit(tool)
+        world.changeFile(sequence: 3)
+        let child = world.start(702, .curl, under: tool)
+        world.changeFile(sequence: 4, knowsOther: false)
 
         world.report(outer, .agent)
 
+        #expect(world.session(tool) == engineRoot(outer))
         #expect(world.session(child) == engineRoot(tool, EngineRegistry.otherAgent))
+    }
+
+    /// An agent that had exited before a new file knew it is found to have been in the session of one of its own kind.
+    /// It still began none itself, so it is in the session of an agent between the two that is read after that.
+    @Test(arguments: [true, false])
+    func `one that had exited begins no session either once it was in one of its own agent`(isLate: Bool) {
+        var world = LateReadings()
+        world.changeFile(sequence: 2, knowsOther: false)
+        let outer = world.start(700, isLate ? EngineProgram.otherAgent.unread : .otherAgent)
+        let between = world.start(701, isLate ? EngineProgram.bot.unread : .bot, under: outer)
+        let tool = world.start(702, .otherAgent, under: between)
+        world.exit(tool)
+        world.changeFile(sequence: 3)
+        world.report(outer, .otherAgent)
+
+        world.report(between, .bot)
+
+        #expect(world.session(tool) == engineRoot(between, EngineRegistry.bot))
+        #expect(world.kept(tool, EngineRegistry.otherAgent) == nil)
     }
 
     /// The process responsible is from before the program above it began, so that program never decided the answer. Nor

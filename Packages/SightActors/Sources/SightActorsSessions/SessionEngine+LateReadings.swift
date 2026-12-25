@@ -36,12 +36,14 @@ extension SessionEngine {
         return (since, false)
     }
 
-    /// Whether a walk from below gives a process a session of its own that its own answer never names, inside another
-    /// one: it had exited before the file in use made its program known, as another agent than the other one's.
-    func beginsUnseen(_ key: ProcessKey, inside outer: SessionRoot) -> Bool {
-        table.process(key).map { record in
-            exitedUnknown(record) && recognizer.sessionRoot(record) != nil && !runsAgent(record, of: outer)
-        } ?? false
+    /// Whether a walk from below gave a process a session of its own that its own answer never names, inside another
+    /// one and of another agent: it had exited before a file made its program known. What such a walk brought into that
+    /// session tells, since by now the table may have let go of the process, and a newer file may not know the program.
+    func hasBegunUnseen(_ key: ProcessKey, inside outer: SessionRoot) -> Bool {
+        (restingOn[key] ?? []).contains { process in
+            let kept = tracked[process].flatMap { sessionKept(for: process, $0) }
+            return kept?.agent != outer.agent && hasBegunUnseen(kept, at: key)
+        }
     }
 
     /// Whether the session kept for a process is one that this process above it began so. The table may have let go of
@@ -167,7 +169,9 @@ extension SessionEngine {
         let responsible = table.responsibleFollowed(from: record).flatMap { table.process($0)?.key }
         let asked = held.isRemembered ? nil : noteWayUp(from: responsible, asOf: asOf)
         var now = before
-        now.runs(anAgent: runsTheAgent, isAnother: item.ranAnother, in: moments)
+        // One that had exited before a file knew its agent stays so, also once it is found in a session of that agent.
+        let isPast = item.isCorrection && exitedUnknown(record)
+        now.runs(anAgent: runsTheAgent && !isPast, isAnother: item.ranAnother, in: moments)
         now.isToCome = Self.isStillToRead(record)
         now.asks = asked
         // A session the memory keeps is of the moment the process came into it, so the notes of an answer that names
