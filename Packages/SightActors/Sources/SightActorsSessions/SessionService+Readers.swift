@@ -9,9 +9,12 @@ extension SessionService {
     struct Registration {
         weak var owner: SessionSubscription<Recognizer>?
         let id: UInt64
+        /// Whether its stream is over, though its owner lives: the service forgot what it was reading.
+        var isOver = false
     }
 
-    /// The next event for a reader, waiting until there is one; `nil` once its task is cancelled or the service stops.
+    /// The next event for a reader, waiting until there is one; `nil` once its task is cancelled, its stream is over or
+    /// the service stops.
     func nextEvent(for subscription: SessionSubscription<Recognizer>) async -> SessionEvent? {
         let key = ObjectIdentifier(subscription)
         tasksAsking[key, default: 0] += 1
@@ -27,8 +30,7 @@ extension SessionService {
     }
 
     private func waitForNextEvent(for subscription: SessionSubscription<Recognizer>) async -> SessionEvent? {
-        while !Task.isCancelled, !isStopped {
-            let id = register(subscription)
+        while !Task.isCancelled, !isStopped, let id = register(subscription) {
             if let event = seam.next(for: id) {
                 return event
             }
@@ -42,12 +44,24 @@ extension SessionService {
         seam.readerCount
     }
 
-    /// The reader's number, made with its opening the first time it asks. A number is never used twice.
-    private func register(_ subscription: SessionSubscription<Recognizer>) -> UInt64 {
+    /// Ends the stream of every reader that has asked for an event, once the seam holds none of them: each is given
+    /// nothing more. One whose stream has not been read yet has missed nothing, and joins when it first asks.
+    func endEveryReader() {
+        for key in Array(registrations.keys) {
+            registrations[key]?.isOver = true
+        }
+        for id in Array(waiters.keys) {
+            resumeWaiter(id)
+        }
+    }
+
+    /// The reader's number, made with its opening the first time it asks; `nil` once its stream is over. A number is
+    /// never used twice.
+    private func register(_ subscription: SessionSubscription<Recognizer>) -> UInt64? {
         let key = ObjectIdentifier(subscription)
         if let known = registrations[key] {
             if known.owner === subscription {
-                return known.id
+                return known.isOver ? nil : known.id
             }
             seam.unsubscribe(known.id)
         }

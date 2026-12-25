@@ -10,7 +10,8 @@ import Testing
 
 /// A process provider the test speaks for, under a real session service. It can be held on what the service asks of it.
 final class ServiceProcesses: ProcessProvider {
-    private let stream = ReadStream<ProcessEvent>()
+    /// The streams it gave, and one that the next to subscribe is given: what is sent before that waits on it.
+    private let streams = Mutex<(given: Int, all: [ReadStream<ProcessEvent>])>((0, [ReadStream()]))
     /// Whether the next to ask for a watch is held, and who is.
     private let held = Mutex<(isHeld: Bool, waiting: [CheckedContinuation<Void, Never>])>((false, []))
 
@@ -23,8 +24,19 @@ final class ServiceProcesses: ProcessProvider {
         .sampling
     }
 
+    /// How often it was subscribed to.
+    var subscriptions: Int {
+        streams.withLock(\.given)
+    }
+
     func events() -> AsyncStream<ProcessEvent> {
-        stream.reading()
+        streams.withLock { streams in
+            if streams.given == streams.all.count {
+                streams.all.append(ReadStream())
+            }
+            defer { streams.given += 1 }
+            return streams.all[streams.given]
+        }.reading()
     }
 
     func setProcessAttention(_ attention: Attention) async {
@@ -54,8 +66,10 @@ final class ServiceProcesses: ProcessProvider {
         waiting.forEach { $0.resume() }
     }
 
+    /// Sends events on the latest stream.
     func send(_ events: [ProcessEvent]) {
-        events.forEach { stream.send($0) }
+        let latest = streams.withLock { $0.all[$0.all.count - 1] }
+        events.forEach { latest.send($0) }
     }
 }
 

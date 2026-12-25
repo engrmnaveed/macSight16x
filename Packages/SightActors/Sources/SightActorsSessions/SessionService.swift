@@ -30,9 +30,13 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
     private let provider: any ProcessProvider
     private let clock: ServiceClock
     private let timing: SessionServiceTiming
+    /// The wall clock that process start times come from, read only when everything is forgotten.
+    private let wallTime: @Sendable () -> Date
     /// The seam, and what the readers' extension shares with the service (`SessionService+Readers.swift`).
     var seam: SessionSeam<Recognizer>
 
+    /// The reading of the provider's stream. One that was cancelled may still be under way for a while, beside the
+    /// one that took its place: after every wait it asks whether it was, before it touches anything of the service.
     private var pump: Task<Void, Never>?
     private(set) var quietTask: Task<Void, Never>?
     /// When the stream counts as quiet, on the clock: the quiet time after the latest event or change of file.
@@ -79,7 +83,7 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
         )
     }
 
-    /// The same, with a reader's buffer limit of the test's choosing.
+    /// The same, with a reader's buffer limit and a wall clock of the test's choosing.
     static func start(
         provider: some ProcessProvider,
         recognizer: Recognizer,
@@ -89,7 +93,8 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
         projectIDs: some ProjectIDSource = RandomProjectIDs(),
         limits: SessionEngineLimits = SessionEngineLimits(),
         clock: some Clock<Duration> = ContinuousClock(),
-        timing: SessionServiceTiming = SessionServiceTiming()
+        timing: SessionServiceTiming = SessionServiceTiming(),
+        wallTime: @escaping @Sendable () -> Date = { Date() }
     ) async -> SessionService {
         let capabilities = await provider.capabilities()
         let engine = SessionEngine(
@@ -104,6 +109,7 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
             provider: provider,
             clock: ServiceClock(clock),
             timing: timing,
+            wallTime: wallTime,
             seam: SessionSeam(engine: engine, bufferLimit: bufferLimit)
         )
         await service.beginReading()
@@ -114,11 +120,13 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
         provider: some ProcessProvider,
         clock: ServiceClock,
         timing: SessionServiceTiming,
+        wallTime: @escaping @Sendable () -> Date,
         seam: SessionSeam<Recognizer>
     ) {
         self.provider = provider
         self.clock = clock
         self.timing = timing
+        self.wallTime = wallTime
         self.seam = seam
     }
 
@@ -133,10 +141,7 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
     /// anyone holds it: its own tasks hold it.
     public func stop() {
         isStopped = true
-        pump?.cancel()
-        quietTask?.cancel()
-        pump = nil
-        quietTask = nil
+        leaveStream()
         for id in Array(waiters.keys) {
             resumeWaiter(id)
         }
@@ -153,6 +158,25 @@ public actor SessionService<Recognizer: SessionAgentRecognizer>: SessionSource {
         seam.replaceRecognizer(recognizer)
         afterChange()
         noteActivity()
+        await sendAttention()
+    }
+
+    /// Forgets every process, session and answer, and begins again with this recognizer, as a service started now does:
+    /// it leaves the provider's stream and reads a new one from its opening. Called through `AnsweredSessions` alone
+    /// (`AnsweredSessions.forgetEverything()`), which holds what the recognizer is made from.
+    ///
+    /// What runs is found again as new: no start, count or gap of it is told. A process whose parent is gone may no
+    /// longer be known as an agent's. Nothing went unobserved, so readers are given no gap: every reader's stream ends,
+    /// and one made after it has the new opening. Until that is read the snapshot holds nothing, and was observed
+    /// through no moment. A service that was stopped forgets too, and reads nothing.
+    func forgetEverything(using recognizer: Recognizer) async {
+        leaveStream()
+        seam.startOver(with: recognizer, at: wallTime())
+        endEveryReader()
+        if !isStopped {
+            beginReading()
+        }
+        // A send under way goes on by itself with what the new seam asks for.
         await sendAttention()
     }
 
@@ -197,20 +221,33 @@ extension SessionService {
         pump = Task { await self.read() }
     }
 
-    /// Reads the provider's stream, and subscribes again whenever it ends, until stopped. When a stream ends, observing
-    /// has stopped: readers are told at once, before the wait to subscribe again.
+    /// Stops reading the stream, waiting to subscribe again, and waiting for it to go quiet. The tasks that did are
+    /// cancelled, and touch nothing of the service once they see it.
+    private func leaveStream() {
+        pump?.cancel()
+        quietTask?.cancel()
+        pump = nil
+        quietTask = nil
+        isParked = false
+        settleIsDue = false
+    }
+
+    /// Reads the provider's stream, and subscribes again whenever it ends, until cancelled. When a stream ends,
+    /// observing has stopped: readers are told at once, before the wait to subscribe again.
     private func read() async {
-        while !Task.isCancelled, !isStopped {
+        while !Task.isCancelled {
             var stream = provider.events().makeAsyncIterator()
             while true {
                 park()
                 let next = await stream.next()
+                // A stream may still give an event to a task that was cancelled: it is of what was left.
+                guard !Task.isCancelled else { return }
                 isParked = false
-                guard let event = next, !isStopped else { break }
+                guard let event = next else { break }
                 take(event)
                 await sendAttention()
+                guard !Task.isCancelled else { return }
             }
-            guard !Task.isCancelled, !isStopped else { return }
             // This settles the moment under way, and until the next stream's opening is read there is none to settle.
             seam.beginOpening(after: .sourceFailed)
             settleIsDue = false
@@ -257,15 +294,12 @@ extension SessionService {
     /// ends without settling, and the pump starts the quiet time again once it is back (`park()`).
     private func settleWhenQuiet() async {
         while clock.elapsed() < quietAt {
-            do {
-                try await clock.sleep(until: quietAt)
-            } catch {
-                quietTask = nil
-                return
-            }
-            guard !isStopped else { return }
+            // Only being cancelled ends the wait early, and by then another task may wait in its place.
+            try? await clock.sleep(until: quietAt)
+            guard !Task.isCancelled else { return }
             resume(counters.quietWakes.increment())
         }
+        guard !Task.isCancelled else { return }
         quietTask = nil
         guard isParked, settleIsDue else { return }
         settleIsDue = false

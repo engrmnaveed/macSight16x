@@ -45,6 +45,19 @@ struct SessionSeam<Recognizer: SessionAgentRecognizer>: Sendable {
         self.bufferLimit = bufferLimit
     }
 
+    /// Forgets every process, session, answer, gap and reader, and begins again at `began` with the opening of a new
+    /// stream, as a seam made then would. Whether a screen watches stays, and the changes of the snapshot are counted
+    /// on, so that none taken after this has the count of one taken before.
+    mutating func startOver(with recognizer: Recognizer, at began: Date) {
+        var seam = SessionSeam(
+            engine: engine.startedOver(recognizer: recognizer, began: began),
+            bufferLimit: bufferLimit
+        )
+        seam.isWatched = isWatched
+        seam.publisher = SessionPublisher(changeCount: publisher.changeCount + 1)
+        self = seam
+    }
+
     /// The attention to ask of the process provider: whether a screen is watching, and the agent processes of the
     /// sessions going on.
     var attention: Attention {
