@@ -66,7 +66,7 @@ extension SessionEngine {
                 }
                 continue
             }
-            way.staysInOwn = beginsUnseen(key, inside: session)
+            way.staysInOwn = hasBegunUnseen(key, inside: session)
             ways[key] = way
             // Nothing is new of one that came into the session after the process whose program was read had.
             guard found.isOpen || kept[key] != session else { continue }

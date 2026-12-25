@@ -173,7 +173,7 @@ extension SessionEngine {
         /// found to have been in the program's session. What is in the session of a process above came into it through
         /// that one, and goes with it: also through one between that has begun a session of its own since.
         private(set) var stays: ProcessKey
-        /// Whether that one, which had exited, has also begun one that only walks from below know of (`beginsUnseen`).
+        /// Whether that one, which had exited, also began one that only walks from below know of (`hasBegunUnseen`).
         /// Then what came into that one stays too.
         var staysInOwn = false
         /// Whether the last one passed leads whoever asks it, as the process responsible, to the program's session: not
