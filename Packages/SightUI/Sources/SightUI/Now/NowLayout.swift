@@ -30,6 +30,10 @@ enum NowLayout {
     static let lineGap = SightSpacing.space0_5
     static let nameGap = SightSpacing.space2
 
+    /// The least of a project that is drawn where it does not fit beside its name: a letter or two and the mark that
+    /// says it is cut. The frame has no such row.
+    static let leastProject: CGFloat = 24
+
     /// The card's width beside the lines: the frame's 548 at the artboard's size, less the sketch of what an agent
     /// sends (216), which is for a later version, and the gap before it. So a row's words keep the frame's 240 and the
     /// card has no hole where the sketch stood. The lines take the rest of the page.

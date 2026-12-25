@@ -5,9 +5,9 @@ import CoreGraphics
 import SwiftUI
 import Testing
 
-/// On the Now page nothing is cut but a name and what goes with it, both whole in the row's help tag (views.md §16.4):
-/// a sentence, a figure, a host and an address wrap, as tall as the same words with no limit at their width, and what
-/// holds them grows and stays inside the page.
+/// On the Now page nothing is cut but a name and a project, both whole in the row's help tag (views.md §16.4): a
+/// sentence, a figure, a host and an address wrap, as tall as the same words with no limit at their width, and what
+/// holds them grows and stays inside the page. `NowLengthTests` has the line they are cut on.
 @MainActor
 struct NowWrapTests {
     static let host = SessionWrapTests.host
@@ -15,25 +15,19 @@ struct NowWrapTests {
     static let name = SessionWrapTests.name
     static let sentence = Array(repeating: SessionSamples.readLessFar, count: 3).joined(separator: " ")
     static let project = "a-project-whose-folder-has-a-name-that-goes-on-for-longer-than-any-card-has-room-for"
-    static let length = "1 h 57 min"
+    static let length = "at least 23 h 59 min"
     static let line = "Connected to an address on a private network (\(address))."
 
-    static let row = NowActorRow(
-        id: AgentRow.Identity(1), kind: .agent, name: AgentWords(name: name),
-        about: NowSamples.about(project, length), line: AgentWords(plain: line), places: AgentWords(plain: sentence)
+    static let row = NowSamples.row(
+        1, .agent, name, in: project, for: length, line: AgentWords(plain: line), places: sentence
     )
 
     static let page = NowPage(
         status: GlanceStatus(sentence: sentence, detail: sentence),
         content: .listed(NowDay(
             actors: NowActorList(
-                rows: [
-                    row,
-                    NowActorRow(
-                        id: AgentRow.Identity(2), kind: .agent, name: AgentWords(name: "Cursor"),
-                        about: NowSamples.about(project, length)
-                    ),
-                ],
+                heading: .runningNow,
+                rows: [row, NowSamples.row(2, .agent, "Cursor", in: project, for: length)],
                 more: sentence
             ),
             lines: NowSamples.lines([
@@ -97,34 +91,5 @@ struct NowWrapTests {
         let width = try #require(WindowCheck.rects(of: time)["time"]).width
         #expect(try abs(#require(rects["entry.0.time"]).width - width) <= 0.5)
         expectRect(rects, "entry.0.time", right: size.width - 24)
-    }
-
-    /// What goes with a name is cut in its middle, so the length of the session at its end stays: two rows that differ
-    /// in the length alone look different, and two that are the same do not.
-    @Test func `how long a session has run shows, however long the names before it`() throws {
-        let drawn = { (length: String) in
-            let row = NowActorRow(
-                id: AgentRow.Identity(1), kind: .agent, name: AgentWords(name: Self.name),
-                about: NowSamples.about(Self.project, length)
-            )
-            let view = NowActorRowView(row: row, place: 0).frame(width: NowLayout.cardWidth)
-            return try WindowCheck.pixels(of: view, scheme: .light).bytes
-        }
-        let one = try drawn("1 h 57 min")
-        let differing = { (other: [UInt8]) in zip(one, other).count { abs(Int($0) - Int($1)) > 40 } }
-        #expect(try differing(drawn("1 h 57 min")) == 0)
-        #expect(try differing(drawn("1 h 24 min")) > 40)
-    }
-
-    /// A name takes one line whatever its length, and leaves room for what goes with it.
-    @Test func `a long name and a long project share the line, and both are whole in the help tag`() throws {
-        let rects = Self.rects(CGSize(width: 972, height: 708))
-        expectRect(rects, "row.0.name", left: 88, height: 18)
-        for name in ["row.0.about", "row.1.about"] {
-            expectRect(rects, name, height: 14)
-            let about = try #require(rects[name])
-            #expect(about.maxX <= 328.5 && about.width >= 100, "\(name) is \(about)")
-        }
-        #expect(NowSpoken.help(Self.row) == "\(Self.name), “\(Self.project)” · \(Self.length)")
     }
 }

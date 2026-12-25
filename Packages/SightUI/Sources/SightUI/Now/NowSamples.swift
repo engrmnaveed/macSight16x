@@ -15,26 +15,19 @@ import Foundation
             _ id: UInt64,
             _ kind: GlanceActorRow.Kind,
             _ name: String,
-            about: AgentWords,
-            line: AgentWords?,
+            in project: String? = nil,
+            for length: String?,
+            line: AgentWords? = nil,
             places: String? = nil
         ) -> NowActorRow {
             NowActorRow(
                 id: AgentRow.Identity(id),
                 kind: kind,
-                name: AgentWords(name: name),
-                about: about,
+                name: Words.name(name),
+                project: project.map(Words.project),
+                length: length,
                 line: line,
                 places: places.map(AgentWords.init(plain:))
-            )
-        }
-
-        /// "acme-api · 50 min", the project heard in quotation marks.
-        static func about(_ project: String, _ length: String) -> AgentWords {
-            AgentWords(
-                text: "\(project) · \(length)",
-                names: [0 ..< project.unicodeScalars.count],
-                spoken: "“\(project)” · \(length)"
             )
         }
 
@@ -42,28 +35,29 @@ import Foundation
 
         static let rows = [
             row(
-                1, .agent, "Claude Code", about: about("acme-api", "50 min"),
+                1, .agent, "Claude Code", in: "acme-api", for: "50 min",
                 line: Words.words("Talking to ", "Anthropic", "."), places: "14 services, 2 new"
             ),
             row(
-                2, .agent, "Cursor", about: about("storefront-web", "1 h 15 min"),
+                2, .agent, "Cursor", in: "storefront-web", for: "1 h 15 min",
                 line: Words.words("Talking to ", "Anthropic", "."), places: "6 services"
             ),
             row(
-                5, .bot, "OpenClaw", about: Words.plain("Always on · 19 days"),
+                5, .bot, "OpenClaw", for: "Always on · 19 days",
                 line: Words.words("Talking to ", "Telegram", "."), places: "Today: at least 9 services"
             ),
         ]
 
         private static let codex = row(
-            3, .agent, "Codex", about: about("infra-scripts", "1 h 57 min"),
+            3, .agent, "Codex", in: "infra-scripts", for: "1 h 57 min",
             line: Words.words("Talking to ", "npm", "."), places: "4 services"
         )
 
-        private static func waiting(_ row: NowActorRow) -> NowActorRow {
+        /// The same row with another sentence.
+        private static func row(_ row: NowActorRow, line: String) -> NowActorRow {
             NowActorRow(
-                id: row.id, kind: row.kind, name: row.name, about: row.about,
-                line: Words.plain("Waiting for a connection."), places: row.places
+                id: row.id, kind: row.kind, name: row.name, project: row.project, length: row.length,
+                line: Words.plain(line), places: row.places
             )
         }
 
@@ -122,11 +116,16 @@ import Foundation
             NowPage(status: status, content: .listed(day))
         }
 
+        /// The card of a day on which connections are watched.
+        private static func working(_ rows: [NowActorRow], more: String? = nil) -> NowActorList {
+            NowActorList(heading: .workingNow, rows: rows, more: more)
+        }
+
         /// B1.
-        static let calm = page(quiet, NowDay(actors: NowActorList(rows: rows), lines: lines))
+        static let calm = page(quiet, NowDay(actors: working(rows), lines: lines))
 
         /// The first showing of the page: with no last look, the newest lines of today.
-        static let firstLook = page(quiet, NowDay(actors: NowActorList(rows: rows), lines: earlier))
+        static let firstLook = page(quiet, NowDay(actors: working(rows), lines: earlier))
 
         static let loading = NowPage(status: nil, content: .loading(.workingNow))
 
@@ -139,32 +138,38 @@ import Foundation
 
         /// Nobody runs, and the day has lines.
         static let noAgents = page(
-            GlanceStatus(sentence: "All quiet.", detail: nil), NowDay(actors: NowActorList(rows: []), lines: earlier)
+            GlanceStatus(sentence: "All quiet.", detail: nil), NowDay(actors: working([]), lines: earlier)
         )
 
         /// An agent runs, and the day has no line yet.
         static let noLines = page(
             GlanceStatus(sentence: "All quiet.", detail: "1 agent is working."),
-            NowDay(actors: NowActorList(rows: [rows[0]]))
+            NowDay(actors: working([rows[0]]))
         )
 
         static let offline = page(
             GlanceStatus(sentence: "All quiet.", detail: "This Mac is offline. Nothing new since 9:40 AM."),
-            NowDay(actors: NowActorList(rows: rows.map(waiting)), lines: earlier)
+            NowDay(actors: working(rows.map { row($0, line: "Waiting for a connection.") }), lines: earlier)
         )
 
         static let veryMuch = page(
             GlanceStatus(sentence: "All quiet.", detail: "9 agents are working. Nothing new since 9:40 AM."),
-            NowDay(actors: NowActorList(rows: rows + [codex], more: "5 more agents and 3 bots"), lines: lines)
+            NowDay(actors: working(rows + [codex], more: "5 more agents and 3 bots"), lines: lines)
         )
 
+        /// The rows of a day of looks, on which every length is a lower bound: Sight saw each session only after it
+        /// began. The second project gives way to the longest of them.
         private static let running = [
             row(
-                1, .agent, "Claude Code", about: about("acme-api", "50 min"),
+                1, .agent, "Claude Code", in: "acme-api", for: "at least 50 min",
                 line: Words.plain("Connected to 3 addresses."), places: "At least 5 addresses"
             ),
             row(
-                3, .agent, "Codex", about: about("infra-scripts", "1 h 57 min"),
+                4, .agent, "Claude Code", in: "storefront-web", for: "at least 22 h 45 min",
+                line: Words.plain("Connected to 2 addresses."), places: "At least 11 addresses"
+            ),
+            row(
+                3, .agent, "Codex", in: "infra-scripts", for: "at least 1 h 57 min",
                 line: Words.plain("Running."), places: "At least 2 addresses"
             ),
         ]
@@ -182,18 +187,13 @@ import Foundation
         /// A day on which connections are only looked at now and then: nothing is said of talk or of work. It has no
         /// bot: none is recognized in live mode yet.
         static let sampled = page(
-            GlanceStatus(sentence: "Vitals are live.", detail: "2 agents are running."),
+            GlanceStatus(sentence: "Vitals are live.", detail: "3 agents are running."),
             NowDay(actors: NowActorList(heading: .runningNow, rows: running), lines: lines(looked))
         )
 
         /// The same day, read more than two minutes less far than now.
         static let behind = page(live, NowDay(
-            actors: NowActorList(heading: .running, rows: running.map { row in
-                NowActorRow(
-                    id: row.id, kind: row.kind, name: row.name, about: row.about, line: Words.plain("Running."),
-                    places: row.places
-                )
-            }),
+            actors: NowActorList(heading: .running, rows: running.map { row($0, line: "Running.") }),
             lines: lines(Array(looked.suffix(1))),
             notice: "Sight has read connections only through 8:00 AM, so any made since then may not be counted."
         ))

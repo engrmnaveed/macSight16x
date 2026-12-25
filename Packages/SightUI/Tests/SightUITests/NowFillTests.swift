@@ -48,7 +48,8 @@ struct NowFillTests {
     private static let texts: [String: [String: (ink: ColorToken, ground: ColorToken)]] = [
         "b1": [
             "status.sentence": (.ink, .surface0), "status.detail": (.ink2, .surface0),
-            "actors.heading": (.ink3, .surface0), "row.0.name": (.ink, .surface1), "row.0.about": (.ink3, .surface1),
+            "actors.heading": (.ink3, .surface0), "row.0.name": (.ink, .surface1),
+            "row.0.project": (.ink3, .surface1), "row.0.length": (.ink3, .surface1),
             "row.0.sentence": (.ink2, .surface1), "row.0.places": (.ink3, .surface1),
             "lines.heading": (.ink3, .surface0), "lines.link": (.ink, .surface0),
             "entry.0.sentence": (.ink, .surface0), "entry.0.time": (.ink3, .surface0),
@@ -107,14 +108,17 @@ struct NowFillTests {
         for name in ["lines.link", "row.0.words", "entry.0.sentence", "vitals", "status"] {
             #expect(try drawn.count(drawn.part(name), of: rgba(.accent, scheme)) == 0, "\(name)")
         }
-        // macOS's line, and the stretch in which Sight was not running.
-        let earlier = try draw("first-look", scheme: scheme)
-        for place in [2, 3] {
-            let mark = try earlier.part("entry.\(place).mark")
+        // macOS's line, the stretch in which Sight was not running, and an ordinary app's line, "Mail".
+        for (state, place) in [("first-look", 2), ("first-look", 3), ("sampled", 1)] {
+            let drawn = try draw(state, scheme: scheme)
+            let mark = try drawn.part("entry.\(place).mark")
             expectFill(
-                earlier.pixels, at: CGPoint(x: mark.midX, y: mark.minY + 2), rgba(.surface3, scheme), "mark \(place)"
+                drawn.pixels, at: CGPoint(x: mark.midX, y: mark.minY + 2), rgba(.surface3, scheme),
+                "mark \(place) of \(state)"
             )
-            #expect(earlier.count(mark, of: rgba(.accent, scheme)) == 0)
+            for token in [ColorToken.accent, .accentSoft] {
+                #expect(drawn.count(mark, of: rgba(token, scheme)) == 0, "\(token) in mark \(place) of \(state)")
+            }
         }
     }
 

@@ -14,24 +14,29 @@ struct NowPageTests {
         ids.map { NowActorRow(id: AgentRow.Identity($0), kind: .agent, name: AgentWords(name: "Agent \($0)")) }
     }
 
+    /// A list whose heading says nothing to a test of something else.
+    static func list(_ rows: [NowActorRow], more: String? = nil) -> NowActorList {
+        NowActorList(heading: .running, rows: rows, more: more)
+    }
+
     // MARK: The agents
 
     @Test func `at most four rows are kept, in their order`() {
         #expect(NowActorList.maximumRows == 4)
-        let list = NowActorList(rows: Self.rows([9, 3, 7, 1, 5, 2]), more: "2 more agents")
+        let list = Self.list(Self.rows([9, 3, 7, 1, 5, 2]), more: "2 more agents")
         #expect(list.rows.map(\.id.rawValue) == [9, 3, 7, 1])
         #expect(list.more == "2 more agents")
     }
 
     /// Two rows of one identity would be drawn as one by SwiftUI.
     @Test func `a row whose identity an earlier one has is left out before the rest are counted`() {
-        #expect(NowActorList(rows: Self.rows([1, 1, 2, 2, 3, 4, 5])).rows.map(\.id.rawValue) == [1, 2, 3, 4])
+        #expect(Self.list(Self.rows([1, 1, 2, 2, 3, 4, 5])).rows.map(\.id.rawValue) == [1, 2, 3, 4])
     }
 
     @Test func `a list is empty with neither a row nor a line for the rest`() {
-        #expect(NowActorList(rows: []).isEmpty)
-        #expect(!NowActorList(rows: Self.rows([1])).isEmpty)
-        #expect(!NowActorList(rows: [], more: "3 bots").isEmpty)
+        #expect(Self.list([]).isEmpty)
+        #expect(!Self.list(Self.rows([1])).isEmpty)
+        #expect(!Self.list([], more: "3 bots").isEmpty)
     }
 
     // MARK: The headings
@@ -49,11 +54,11 @@ struct NowPageTests {
 
     /// The status and the vitals then meet with nothing between them, as in Glance.
     @Test func `a day with no agent, no line and no notice shows nothing`() throws {
-        #expect(NowDay(actors: NowActorList(rows: [])).isEmpty)
-        #expect(!NowDay(actors: NowActorList(rows: Self.rows([1]))).isEmpty)
-        #expect(!NowDay(actors: NowActorList(rows: []), notice: "Read only through 08:00.").isEmpty)
+        #expect(NowDay(actors: Self.list([])).isEmpty)
+        #expect(!NowDay(actors: Self.list(Self.rows([1]))).isEmpty)
+        #expect(!NowDay(actors: Self.list([]), notice: "Read only through 08:00.").isEmpty)
         let lines = try #require(Self.samples.lines)
-        #expect(!NowDay(actors: NowActorList(rows: []), lines: lines).isEmpty)
+        #expect(!NowDay(actors: Self.list([]), lines: lines).isEmpty)
     }
 
     // MARK: The columns

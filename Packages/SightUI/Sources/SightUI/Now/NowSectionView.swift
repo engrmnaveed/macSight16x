@@ -7,6 +7,10 @@ extension EnvironmentValues {
     /// Whether the Now page scrolls when it is taller than its room. Previews and frame checks set `false` to draw
     /// every part at once, since a `ScrollView` does not render into an image (views.md §5.1).
     @Entry var nowScrolls = true
+
+    /// How often the Now page asks for a newer one while it is shown: once a minute, as the other sections do. Only a
+    /// test gives another time, so that it need not wait a minute to see the page ask.
+    @Entry var nowRefreshInterval = Duration.seconds(60)
 }
 
 /// The Now section's content (B1; docs/engineering/views.md §16.4): the status in large type, the agents and bots that
@@ -24,9 +28,7 @@ public struct NowSectionView: View {
     private let onRefresh: (@MainActor () -> Void)?
 
     @Environment(\.nowScrolls) private var scrolls
-
-    /// How often the section asks for a newer page while it is shown: once a minute, as the other sections do.
-    static let refreshInterval = Duration.seconds(60)
+    @Environment(\.nowRefreshInterval) private var refreshInterval
 
     /// Makes the section's content.
     ///
@@ -67,7 +69,7 @@ public struct NowSectionView: View {
         }
         .task(id: onRefresh != nil) {
             guard let onRefresh else { return }
-            await SystemRefresh.every(Self.refreshInterval, perform: onRefresh)
+            await SystemRefresh.every(refreshInterval, perform: onRefresh)
         }
     }
 
