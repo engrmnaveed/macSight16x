@@ -78,9 +78,10 @@ final class ScriptedEraser: RecordEraser {
 @MainActor
 @Observable
 final class ScriptedBrowserList: BrowserListService {
-    /// A call that can change the list.
+    /// A call other than a look.
     enum Call: Hashable {
         case choose
+        case stopChoosing
         case add(BrowserCandidate)
         case remove(ListedBrowser.ID)
     }
@@ -97,6 +98,10 @@ final class ScriptedBrowserList: BrowserListService {
     @ObservationIgnored private(set) var calls: [Call] = []
     @ObservationIgnored private(set) var looks = 0
 
+    /// How many panels stand open, and the most that did at once.
+    @ObservationIgnored private(set) var panels = 0
+    @ObservationIgnored private(set) var mostPanels = 0
+
     init(_ browsers: [ListedBrowser]?) {
         self.browsers = browsers
     }
@@ -105,11 +110,24 @@ final class ScriptedBrowserList: BrowserListService {
         looks += 1
     }
 
+    /// Gives the choice also where the panel was closed meanwhile, as when the person chose in the same moment.
     func chooseApp() async -> BrowserChoice? {
         calls.append(.choose)
         let choice = choice
+        let before = calls.count
+        panels += 1
+        mostPanels = max(mostPanels, panels)
         await gate.pass()
+        if !calls.dropFirst(before).contains(.stopChoosing) {
+            panels -= 1
+        }
         return choice
+    }
+
+    func stopChoosing() {
+        calls.append(.stopChoosing)
+        panels = 0
+        gate.letGo()
     }
 
     func add(_ app: BrowserCandidate) async -> BrowserListRefusal? {

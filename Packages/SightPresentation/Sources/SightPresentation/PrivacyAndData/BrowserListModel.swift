@@ -146,11 +146,14 @@ public final class BrowserListModel {
         change { await service.remove(id) }
     }
 
-    /// The sheet closed: an app that was being chosen, and a question that stands, are dropped, and a refusal that was
-    /// shown is forgotten. One that comes after this is shown when the sheet opens again.
+    /// The sheet closed: what an app was being chosen in closes too, a choice or a question that stands is dropped, and
+    /// a refusal that was shown is forgotten. One that comes after this is shown when the sheet opens again.
     public func closed() {
         closings += 1
         guard stage != .changing else { return }
+        if stage == .choosing {
+            service?.stopChoosing()
+        }
         stage = .list
         refusal = nil
     }

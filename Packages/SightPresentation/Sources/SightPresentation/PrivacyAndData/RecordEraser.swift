@@ -13,7 +13,8 @@ public protocol RecordEraser: AnyObject, Observable {
     /// the page's line goes when they do.
     var standing: RecordStanding { get }
 
-    /// Looks again how the record stands.
+    /// Looks again how the record stands. It is never called while `erase()` is under way. A look that began before
+    /// can still be, and then it must not put its answer in the place of the one `erase()` gives.
     func refresh() async
 
     /// Deletes everything Sight recorded for this account, or gives why nothing was: then all of it is there still.

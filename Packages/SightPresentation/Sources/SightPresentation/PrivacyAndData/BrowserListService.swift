@@ -46,6 +46,10 @@ public protocol BrowserListService: AnyObject, Observable {
     /// Lets the person choose one app and looks at it, or gives `nil` when they chose none. Nothing changes.
     func chooseApp() async -> BrowserChoice?
 
+    /// Closes at once what `chooseApp()` has open, since the list the person chose for is gone. That call then returns;
+    /// what it gives is not used.
+    func stopChoosing()
+
     /// Adds an app that was chosen, or gives why nothing changed. One that came to the list meanwhile, as a new default
     /// browser does with no question, gives `.alreadyListed`.
     func add(_ app: BrowserCandidate) async -> BrowserListRefusal?

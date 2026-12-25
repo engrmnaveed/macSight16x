@@ -55,8 +55,10 @@ public final class DeleteEverythingModel {
         return DeleteEverythingText.line(eraser.standing, now: now, formatter: formatter)
     }
 
-    /// The page is shown, or Sight became active with the page open.
+    /// The page is shown, or Sight became active with the page open. While everything is being deleted nothing is
+    /// asked: how the record stands is known once that is over, and the page can be opened again in the middle.
     public func refresh() async {
+        guard stage != .deleting else { return }
         await eraser?.refresh()
     }
 
