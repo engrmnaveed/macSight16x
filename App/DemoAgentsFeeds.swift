@@ -61,9 +61,16 @@ final class DemoAgentsFeeds {
         )
     }
 
-    /// What the Now page of a window reads: the day's agents, and the lines of that window's own Activity feed.
+    /// What the Now page of a window reads: the day's agents, the lines of that window's own Activity feed, and the
+    /// sample day once more, for the lines since the person last looked.
     func nowSource(beside activity: ActivityFeed) -> NowFeed.Source? {
-        source.map { NowFeed.Source($0, activity: activity, context: day.reading.sentences) }
+        guard let source, let sample = day.reading.activity else { return nil }
+        return NowFeed.Source(
+            source,
+            activity: activity,
+            sinceLook: DemoDayTelling(scenario: day.session.scenario, activity: sample).source,
+            context: day.reading.sentences
+        )
     }
 
     /// A sample table that is refused, which the demo's tests hold to never happen, leaves Agents, Glance and Now with

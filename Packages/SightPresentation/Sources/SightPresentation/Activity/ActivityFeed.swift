@@ -211,9 +211,14 @@ public final class ActivityFeed {
 // MARK: - For tests and measurement
 
 extension ActivityFeed {
-    /// What keeps the day and words it.
+    /// What keeps the day and words it, for the Now page's lines too (`ActivityFeed+Now.swift`).
     var wording: ActivityWording? {
         source?.wording
+    }
+
+    /// Which of its days is the one now, as `wording` numbers them (`DayKeeping`).
+    var day: Int {
+        source?.reads.day ?? 0
     }
 
     /// The wait for the limit of the read that is out.

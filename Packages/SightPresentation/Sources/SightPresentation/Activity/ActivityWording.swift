@@ -72,6 +72,10 @@ actor ActivityWording: DayKeeping {
     var whole: Connections
     var book: Told?
 
+    /// The connections since the person last looked at the Now page, while that page is in sight
+    /// (`ActivityWording+Now.swift`).
+    var sinceLook: ActivitySinceLook?
+
     // The lines of its gaps, with what their words hang on.
     var gapLines: [StreamGap: ActivityGapLine] = [:]
     var gapWords: GapWords?
@@ -172,8 +176,8 @@ actor ActivityWording: DayKeeping {
         _ standing: DayStanding, of book: Told, depth: Depth, isOffline: Bool, showing: Int
     ) -> Read {
         let moment = standing.moment
-        let bursts = book.withoutPlaces(whole.bursts)
-        let words = Words(watermark: book.watermark(at: moment), depth: depth, verb: book.coverage.verb)
+        let bursts = book.browsers.withoutPlaces(whole.bursts)
+        let words = book.words(at: moment, depth: depth)
         // The sessions' starts, each a line at 1× and a row at 4×, where a row's detail strip reads them too.
         let starts = depth == .inspect ? [] : standing.begun
         // The events that are not connections, lines at 1× and rows at 4×, each made once for both.

@@ -17,8 +17,9 @@ struct NowWording: Sendable {
     struct Read: Sendable {
         /// What stands between the status and the vitals.
         let content: NowPage.Content
-        /// What the status says of the day.
-        let header: GlanceActorsHeader
+        /// What the status says of the day, or `nil` where its lines could not be told: the page then shows no agent,
+        /// so the status counts none, as after a read that did not answer.
+        let header: GlanceActorsHeader?
         /// When something worth a look last happened, by the newest line of the whole day that says so.
         let newestNotable: Date?
         /// The number of every agent and bot listed.
@@ -46,7 +47,7 @@ struct NowWording: Sendable {
         // The agents first: a line has no place of a session that their day treats as a browser's.
         let day = await source.agents.reading(moment)
         let activity = await source.activity.newestLines(
-            through: moment, lastLook: given.lastLook, agents: day.ledger
+            through: moment, lastLook: given.lastLook, agents: day.ledger, since: source.sinceLook
         )
         return words(of: day, activity, at: moment, given)
     }
@@ -67,9 +68,12 @@ struct NowWording: Sendable {
         // A line's time is shown against the moment of the page, and one of the day before is none of today's.
         let lines = activity?.lines?.asOf(moment, calendar: source.context.formatter.calendar)
         let through = activity?.connectionsReadThrough ?? .unknown(.notReported)
+        // Where the agents' day says itself why it cannot be shown, that is what the page and the status go by.
+        let untold = day.notice == nil ? activity?.notice : nil
         return Read(
-            content: content(day, lines: lines, looking: activity?.looking, isOffline: given.isOffline),
-            header: day.header,
+            content: untold.map { .unavailable($0.inOneLine) }
+                ?? content(day, lines: lines, looking: activity?.looking, isOffline: given.isOffline),
+            header: untold == nil ? day.header : nil,
             newestNotable: activity?.newestNotable,
             identities: day.identities,
             shownThrough: day.notice == nil ? through : .unknown(.notReported),

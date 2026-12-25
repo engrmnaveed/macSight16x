@@ -43,7 +43,8 @@ struct DayStanding: Sendable {
 }
 
 /// Keeps a day as its source tells it, off the main actor, for one page: the destinations list (`LedgerKeeper`) or the
-/// activity timeline (`ActivityWording`), each of which makes something else of the same connections.
+/// activity timeline (`ActivityWording`), each of which makes something else of the same connections. The Now page has
+/// its lines from the timeline's, and one keeper more for those since the last look (`ActivitySinceLook`).
 ///
 /// **Each thing once.** A day has far more connections than a minute, and one given twice would be two. So what was
 /// made of the day is kept from read to read, the source is asked only for what came since, and what is kept and the
