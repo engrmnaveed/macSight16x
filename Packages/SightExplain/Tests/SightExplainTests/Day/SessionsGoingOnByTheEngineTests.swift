@@ -91,18 +91,29 @@ struct SessionsGoingOnByTheEngineTests {
 
     // MARK: - Whose it is
 
-    /// It stays a known issue until the session engine says whose account the first process of a session runs as
-    /// (`AgentSession`), and `sessionsGoingOn(in:)` leaves out those that are not the person's. No page may read the
-    /// sessions going on before both are there.
+    /// The provider sees every account's processes, so the engine finds their agents too. Of those in another login a
+    /// page has the number alone, and one that runs as root is told as the person's.
     @Test func `an agent of another account is not told as the person's`() async throws {
         var mac = try MadeMac()
-        let agent = mac.start(mac.key(300), MadeMac.agentPath, owner: MadeMac.another, at: 0)
+        let theirs = mac.start(mac.key(300), MadeMac.agentPath, owner: MadeMac.another, at: 0)
         mac.open()
-        let row = try MadeDay.row(of: mac.root(agent), id: Self.id(1))
-        let sessions = try #require(await Self.telling([row]).sessionsGoingOn(in: mac.snapshot).named)
-        withKnownIssue("The session engine does not say yet whose account an agent runs as.") {
-            #expect(!sessions.contains { $0.subject.account == .person })
+        let row = try MadeDay.row(of: mac.root(theirs), id: Self.id(1))
+        for rows in [[], [row]] {
+            let alone = try await Self.telling(rows).sessionsGoingOn(in: mac.snapshot)
+            #expect(alone.sessions == .known([]) && alone.notStored == 0 && alone.inOtherAccounts == 1)
+            #expect(!alone.isNone)
         }
+
+        let own = mac.start(mac.key(310), MadeMac.agentPath, at: 40)
+        let asRoot = mac.start(mac.key(320), MadeMac.agentPath, owner: 0, at: 40)
+        let rows = try [
+            row, MadeDay.row(of: mac.root(own), id: Self.id(2)), MadeDay.row(of: mac.root(asRoot), id: Self.id(3)),
+        ]
+        let beside = try await Self.telling(rows).sessionsGoingOn(in: mac.snapshot)
+        #expect(Set(beside.named?.map(\.subject.session) ?? []) == [Self.id(2), Self.id(3)])
+        #expect(beside.notStored == 0 && beside.inOtherAccounts == 1)
+        mac.exit(theirs, at: 60)
+        #expect(try await Self.telling(rows).sessionsGoingOn(in: mac.snapshot).inOtherAccounts == 0)
     }
 
     // MARK: - The join

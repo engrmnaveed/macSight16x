@@ -23,13 +23,25 @@ public struct SessionsGoingOn: Sendable {
     /// longest ago are left out at every read.
     public let notStored: Int
 
-    /// Whether Sight has looked and found no session that goes on. Only then may a page say so.
+    /// How many go on in another person's login on this Mac. They are in neither of the above, and nothing more is told
+    /// of them. While there is one, it is not true that no agent runs. Zero too where the sessions are not known.
+    public let inOtherAccounts: Int
+
+    /// Whether Sight has looked and found no session that goes on, in the person's account or in another's. Only then
+    /// may a page say so.
     ///
     /// For some minutes after a start it is also true while an agent runs that ran before Sight did: its signature may
     /// not be read yet. No page may say it before the provider tells when that is over (store.md §15.12).
     public var isNone: Bool {
         guard case let .known(sessions) = sessions else { return false }
-        return sessions.isEmpty && notStored == 0
+        return sessions.isEmpty && notStored == 0 && inOtherAccounts == 0
+    }
+}
+
+private extension SessionsGoingOn {
+    /// Those of which nothing is known, and why.
+    init(notKnown reason: UnknownReason) {
+        self.init(sessions: .unknown(reason), notStored: 0, inOtherAccounts: 0)
     }
 }
 
@@ -44,19 +56,29 @@ public extension DayTelling {
     /// Who a session is, when it was first seen and what it is told by come from the store, as its connections do. That
     /// it goes on, where it works and what was noted of it come from the engine. All times are the Mac's clock's, as
     /// the day's are.
-    func sessionsGoingOn(in snapshot: SessionSnapshot?) -> SessionsGoingOn {
-        guard let snapshot else { return SessionsGoingOn(sessions: .unknown(.notCovered), notStored: 0) }
+    ///
+    /// `personUserID` is the user ID of the person whose day it is. Of a session in another person's login nothing is
+    /// told but that there is one (`SessionsGoingOn.inOtherAccounts`): not even by how a project of the person's is
+    /// named. One that runs as root or as a service account, or whose user is not known, is told as the person's.
+    func sessionsGoingOn(in snapshot: SessionSnapshot?, personUserID: UInt32) -> SessionsGoingOn {
+        guard let snapshot else { return SessionsGoingOn(notKnown: .notCovered) }
         guard let observed = snapshot.observedThrough, snapshot.notObservedSince == nil else {
-            return SessionsGoingOn(sessions: .unknown(.notReported), notStored: 0)
+            return SessionsGoingOn(notKnown: .notReported)
         }
-        let running = snapshot.sessions.filter { !$0.life.isEnded }
+        let running = snapshot.sessions.filter { session in
+            !session.life.isEnded && session.accountKind(personUserID: personUserID) != .anotherLogin
+        }
         let labels = ProjectNaming.labels(for: running.compactMap(\.project.finding.folder))
         let given = running.compactMap { session in
             stored?.ongoing(
                 session, label: session.project.finding.folder.flatMap { labels[$0] }, at: observed
             )
         }
-        return SessionsGoingOn(sessions: .known(given), notStored: running.count - given.count)
+        return SessionsGoingOn(
+            sessions: .known(given),
+            notStored: running.count - given.count,
+            inOtherAccounts: snapshot.goingOnInAnotherLogin(personUserID: personUserID)
+        )
     }
 
     /// The day's sessions whose program is a browser by the list that names the actors, those that are over included.

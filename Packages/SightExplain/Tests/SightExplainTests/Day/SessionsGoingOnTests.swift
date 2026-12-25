@@ -33,7 +33,7 @@ struct SessionsGoingOnTests {
     }
 
     /// The engine's word on a session, first seen at a moment of its own clock.
-    private static func session(
+    static func session(
         _ pid: Int32,
         firstSeen: Double = 0,
         in folder: String? = nil,
@@ -68,11 +68,13 @@ struct SessionsGoingOnTests {
         )
     }
 
-    /// What the engine says after a look. No session has changed for a while, and with none nothing was ever told.
-    private static func snapshot(
+    /// What the engine says after a look, its first pass over by then. No session has changed for a while, and with
+    /// none nothing was ever told.
+    static func snapshot(
         _ sessions: [AgentSession],
         observedThrough: Date? = Clock.at(100 - offset),
-        notObservedSince: Date? = nil
+        notObservedSince: Date? = nil,
+        firstPassEnded: Bool = true
     ) -> SessionSnapshot {
         SessionSnapshot(
             sessions: sessions,
@@ -80,15 +82,16 @@ struct SessionsGoingOnTests {
             latest: sessions.isEmpty ? nil : Clock.at(0 - offset),
             observedThrough: observedThrough,
             notObservedSince: notObservedSince,
+            firstPassEnded: firstPassEnded,
             counts: SessionCounts()
         )
     }
 
-    private static func id(_ pid: Int32) -> SessionID {
+    static func id(_ pid: Int32) -> SessionID {
         SessionID(rawValue: MadeDay.uuid(of: [UInt8(pid)]))
     }
 
-    private static func row(
+    static func row(
         _ pid: Int32,
         firstSeen: Double = 0,
         isStart: Bool = false,
@@ -102,7 +105,7 @@ struct SessionsGoingOnTests {
 
     /// A day whose store has some sessions, as it is told on a Mac whose clock may be ahead of the store's. The run of
     /// an earlier start of Sight is over, and its stream had another clock.
-    private static func telling(_ rows: [FlowSessionRecord], clockAhead: Double = 0) async throws -> DayTelling {
+    static func telling(_ rows: [FlowSessionRecord], clockAhead: Double = 0) async throws -> DayTelling {
         var day = MadeDay()
         day.clockAhead = clockAhead
         let earlier = try day.open(at: -900, streamOffset: 7)
