@@ -167,11 +167,11 @@ What joins the parts lives in `App/`: Glance's controller and its panel, the win
 - **What it can run:** all that asks for no place on the screen. Glance takes its menu bar item as a `MenuBarItem`; the tests' own is in no menu bar and says that it has no place, so the panel is made, its route and Escape work, and it is never shown.
 - **What it cannot show:** a real menu bar item, a panel in front, where it stands, which window is key, a click that reaches a control, VoiceOver. Those stay with a person.
 
-`GlanceControllerTests` is the first suite: a click on the item, each tile, the back button, both ways Escape arrives, both footers, and each of the five things that close Glance, on the strip, from a dropdown and while it is closed. These breaks of `GlanceController` and its panel were tried, and each failed a test case of its own:
+`GlanceControllerTests` is the first suite: a click on the item, each tile, the back button, both ways Escape arrives, both footers, "Update…", and each of the five things that close Glance, on the strip, from a dropdown and while it is closed. These breaks of `GlanceController` and its panel were tried, and each failed a test:
 
 - the way back taken out, a tile that leads to another's dropdown, and Escape taken out, the key's and an assistive app's;
 - a lost key read the wrong way round, and a panel that does not know the item's window;
-- a footer that opens the window before Glance has closed;
+- a footer that opens the window before Glance has closed, and "Update…" that does, that leaves Glance open, or that is joined to nothing;
 - an opening that no longer asks whether it is still wanted;
 - no word of the menu, of the Space or of the displays, and the meter's visibility turned round;
 - each of those four taken for a click on the item, which would open a closed Glance.

@@ -109,6 +109,27 @@ struct GlanceControllerTests {
         #expect(isItemWindow(other) == false)
     }
 
+    // MARK: - The way to the update window
+
+    /// The button of the line that says a newer version is there. The updater is asked for its answer again, as from
+    /// every place where the window is opened.
+    @Test func `"Update…" closes Glance first, then asks for the update window, once`() async throws {
+        let glance = GlanceOnTheSampleDay()
+        let updater = PlayedUpdater()
+        var shown = 0
+        glance.controller.updates = try .played(by: updater, showWindow: {
+            #expect(glance.standing == .closed)
+            shown += 1
+        })
+        try await glance.open()
+        let openUpdate = try #require(try glance.actions.onOpenUpdate)
+        #expect(updater.calls == [])
+        openUpdate()
+        #expect(shown == 1)
+        #expect(glance.standing == .closed)
+        #expect(updater.calls == ["start", "check"])
+    }
+
     // MARK: - The way to the main window
 
     @Test func `a footer closes Glance first, then says where the main window opens`() async throws {
