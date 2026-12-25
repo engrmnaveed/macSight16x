@@ -14,7 +14,7 @@ enum SettingsMadeForTests {
         withDemoTabs isDemo: Bool, room: SettingsRoom = SettingsRoom()
     ) -> SettingsWindowController {
         let session = DemoSession(scenario: DemoScenario(now: DemoScenario.sampleNow(in: .gmt)))
-        let day = DemoDay(session: session, observer: .sampler)
+        let day = DemoDay(session: session, observer: .sampler, files: GlanceOnTheSampleDay.files)
         return SettingsWindowController(WindowsShare(isDemo: true), nil, isDemo ? day : nil, room: room) {
             DemoScenario.sampleNow(in: .gmt)
         }

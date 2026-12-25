@@ -2758,7 +2758,7 @@ Agents is in the sidebar, between Activity and System: in demo mode the sample d
 
 **How it joins** (§11.6 has the pattern):
 
-- **One day.** `DemoDay` (`App/`) holds the sample day's activity and the sentence context, read once, with the first window or as Glance first opens (§16.3). `DemoActivityFeeds` and `DemoAgentsFeeds` are both given it, so the list and the timeline cannot tell two days.
+- **One day.** `DemoDay` (`App/`) holds the sample day's activity and the sentence context, read once, with the first window or as Glance first opens (§16.3). `DemoActivityFeeds` and `DemoAgentsFeeds` are both given it, so the list and the timeline cannot tell two days. Settings' Privacy and data tab is given it too, for the sentence context alone (§20.7).
 - **Only while it can be seen.** `AgentsSectionController` makes the feed with the window, passes on what System's controller hears (`SystemPresence.canBeSeen(.agents)`), and closes the feed and lets it go with the window. While Agents is not selected, or the window is minimized, covered or closed, or the app hidden, nothing of it is read or worded, and no timer runs.
 - **Once a minute** while it is seen the view asks for a newer page (`AgentsSectionView.refreshInterval`), so the lengths of time move on. With no source it never asks (`AgentsFeed.isRefreshing`). In demo mode the clock stands at 10:02, so each newer page is the one shown and nothing changes; `AgentsFeedTests` holds that the times move with the clock.
 - **Live mode** reads nothing for it: no session, no registry, no suffix list. The window still opens on System when no section was kept (`MainSection.opening`), and on Agents when that was the last one shown. Demo mode opens on System and keeps nothing.
