@@ -38,10 +38,12 @@ final class WriterWait: Sendable {
     }
 
     private let clock: any Clock<Duration>
-    private let left: Mutex<Duration>
+    /// `nil` where the wait has no limit.
+    private let left: Mutex<Duration?>
 
-    /// A wait of so long in all, on a clock.
-    init(_ limit: Duration, on clock: any Clock<Duration>) {
+    /// A wait of so long in all, on a clock, or of as long as it takes where the limit is `nil`: one that only a cancel
+    /// ends.
+    init(_ limit: Duration?, on clock: any Clock<Duration>) {
         self.clock = clock
         left = Mutex(limit)
     }
@@ -67,15 +69,17 @@ final class WriterWait: Sendable {
             defer { end.finish() }
             return try await pool.write { [self] connection in
                 guard turn.come() else { throw DatabaseError(resultCode: .SQLITE_BUSY) }
-                left.withLock { $0 -= asked.duration(to: clock.now) }
+                left.withLock { left in left = left.map { $0 - asked.duration(to: clock.now) } }
                 return try work(connection)
             }
         }
-        let limited = Task { [limit = left.withLock(\.self)] in
-            guard await (try? clock.sleep(for: limit)) != nil, turn.giveUp() else { return }
-            end.finish()
+        let limited = left.withLock(\.self).map { limit in
+            Task {
+                guard await (try? clock.sleep(for: limit)) != nil, turn.giveUp() else { return }
+                end.finish()
+            }
         }
-        defer { limited.cancel() }
+        defer { limited?.cancel() }
         // Until it is written, the time is up, or this task is cancelled.
         for await _ in ends {}
         if Task.isCancelled {

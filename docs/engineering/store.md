@@ -1172,7 +1172,7 @@ Two copies of Sight that both looked would store every connection twice, and eve
 
 ## 18. The files, and deleting them
 
-For an uninstall that deletes what Sight recorded (M6-03). `StoreFiles` holds the list of every file that the store makes, and deletes them. Nothing in the app calls it yet.
+For an uninstall that deletes what Sight recorded, and at the end for one that keeps it (M6-03). `StoreFiles` holds the list of every file that the store makes, and deletes them. Nothing in the app calls any of it yet.
 
 **The list,** in the data folder:
 
@@ -1212,6 +1212,24 @@ It needs no free room and no database that opens, and a caller that is cancelled
 
 **Closing** (`SightDatabase.close()`) says whether every connection is closed, since the files may be deleted only then. It waits for what is under way, a rebuild of the file too (§6). A connection with a statement that nobody let go of can't be closed. After that the answer stays "no", however often it is asked: the library's own second call finds nothing left to close and reports no error, though a reader is still open.
 
+So before a record is deleted, the store is told of a quit that asks for no rebuild (`prepareToQuit(rebuilding: false)`, §15.8). A rebuild under way is then given up while it still can be, and `close()` does not wait for it. A clearing by the browsers' list is not given up: `close()` waits for it as every quit does, which with a long history is minutes (§15.9).
+
 The erase and the weekly deletion write on a connection of their own (`writeUnchecked`, §15.11), which opens the file by its path and would make it again. So each looks once more whether the database has closed when it holds the writer, for which `close()` waits. Whether that connection itself was closed is not part of the answer: it could stay open only through a statement that a mistake of our own held on to.
+
+**A record that is kept** can still hold a copy of something that was deleted, and after an uninstall no start may follow that clears it. So the store answers one question for all of it, `FlowStore.isClearingOwed()`, and does all of it in one call, `finishClearing()`:
+
+| What can be owed | Where that is known | What pays it |
+|---|---|---|
+| The files are to be rebuilt without something that was cleared | The mark in the file (§15.8). One for age alone does not count | A compaction |
+| An answer that is gone is to be cleaned out | A mark of its own (§16) | The clean-up after an answer |
+| Where a browser connected is still to be cleared, after a change of the list or by what the daily search found | Only in the store that is open: every start clears by the whole list again, so the file has no mark for it | The clearing by the list that was named last |
+
+- *"Nothing is owed" is said only where the store knows it.* Before the browsers are named, once the database is closed, or where a mark can't be read, the answer is that something may be.
+- *The question waits for an erase that has the writer or waits for it,* since that has deleted nothing yet for anybody who reads. So it also waits for a rebuild for age alone. Where it already knows of something it answers at once.
+- *What comes to be owed while the call is at work is not part of its answer.* A connection can turn out to be a browser's at any moment. So whoever stops Sight afterwards asks once more, after the last writes and before the database is closed.
+- *A cancel ends the waiting, soon, and not the work.* The answer is then `false`. The rebuild goes on, since the tables are clear by then and only it clears the files; what does not get done stays owed. After a quit was announced, `finishClearing()` rebuilds only if that quit asked for it.
+- *A clearing that is tried again belongs to the closing that is there* (`FarEndGate.tryAgain()`). With one of its own it could fail after the pipeline's try was through, and nobody would open the reads again.
+
+`OwedClearingTests` holds each of these.
 
 **What it does not do.** What is deleted inside the file is overwritten (§15.8); a file that is deleted is not, and FileVault is what protects what the disk still holds. A backup, and a copy, a second hard link or a moved file that somebody made of the record, are theirs and stay.

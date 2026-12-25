@@ -29,23 +29,7 @@ public extension FlowStore {
         // Before the work, so that both hold though the work may fail and must be asked for again.
         let turn = farEnds.withLock { $0.close(for: .list) }
         memory.withLock { $0.browsers = browsers }
-        var cleared = try await clear(turn, "scrub the browsers") { try $0.run($1) }
-        for sought in Sought.allCases {
-            guard try await isAnyLeft(sought, turn) else { continue }
-            try await cleared.add(clear(turn, sought.job) { try sought.clear(&$0, $1) })
-        }
-        // A read need not wait for the files: what it reads is in the tables.
-        farEnds.withLock { $0.cleared(turn) }
-        if cleared.isAnything {
-            let outcome = await compact()
-            // One that a revision had asked for may have come first, and cleared what this scrub left too.
-            return FlowScrubResult(
-                connections: cleared.connections,
-                compaction: outcome == .notOwed ? .done : outcome
-            )
-        }
-        await database.emptyLog()
-        return FlowScrubResult(connections: cleared.connections, compaction: compaction)
+        return try await clearByTheList(turn)
     }
 
     /// Why nothing that says where anything connected can be read now, or `nil` when it can.
@@ -105,6 +89,28 @@ extension FlowStore {
             case .sessions: try scrub.runSessions(browsers)
             }
         }
+    }
+
+    /// Clears all that the list which was named last has cleared, for a closing of the gate, and rebuilds the files if
+    /// that was anything.
+    func clearByTheList(_ turn: FarEndGate.Turn) async throws(FlowSinkError) -> FlowScrubResult {
+        var cleared = try await clear(turn, "scrub the browsers") { try $0.run($1) }
+        for sought in Sought.allCases {
+            guard try await isAnyLeft(sought, turn) else { continue }
+            try await cleared.add(clear(turn, sought.job) { try sought.clear(&$0, $1) })
+        }
+        // A read need not wait for the files: what it reads is in the tables.
+        farEnds.withLock { $0.cleared(turn) }
+        if cleared.isAnything {
+            let outcome = await compact()
+            // One that a revision had asked for may have come first, and cleared what this scrub left too.
+            return FlowScrubResult(
+                connections: cleared.connections,
+                compaction: outcome == .notOwed ? .done : outcome
+            )
+        }
+        await database.emptyLog()
+        return FlowScrubResult(connections: cleared.connections, compaction: compaction)
     }
 
     /// Looks for connections of a listed browser's programs that still have their far ends, whoever they are stored

@@ -62,6 +62,26 @@ struct FarEndGateTests {
         #expect(gate.clearing == nil)
     }
 
+    /// Where whoever tries again fails after the first try was through, nobody would ever try once more.
+    @Test func `another try is part of the same closing, and either opens it`() {
+        var gate = Self.opened()
+        #expect(gate.tryAgain() == nil && gate.clearing == nil, "nothing is owed")
+        for clearing in FarEndGate.Clearing.allCases {
+            let turn = gate.close(for: clearing)
+            gate.failed(turn, .databaseFailed)
+            #expect(gate.tryAgain() == turn)
+            #expect(gate.clearing == .underWay)
+            gate.cleared(turn)
+            gate.failed(turn, .databaseFailed)
+            #expect(gate.clearing == nil)
+        }
+        let (_, list) = (gate.close(for: .programs), gate.close(for: .list))
+        #expect(gate.tryAgain() == list, "the list comes first")
+        let newer = gate.close(for: .list)
+        gate.cleared(list)
+        #expect(gate.clearing == .underWay && gate.tryAgain() == newer)
+    }
+
     /// A clearing by a list looks for the programs too. What was found by the daily search says nothing about a list.
     @Test func `a list that was cleared by settles what the daily search found, and not the other way round`() {
         var gate = Self.opened()
