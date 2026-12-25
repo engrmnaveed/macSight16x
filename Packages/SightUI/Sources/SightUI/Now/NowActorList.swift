@@ -16,8 +16,9 @@ public struct NowActorList: Sendable, Hashable {
     public let more: String?
 
     /// Makes the list. A row whose identity an earlier one has is left out, and only the first four are kept: `more`
-    /// counts the rest.
-    public init(heading: NowActorsHeading = .workingNow, rows: [NowActorRow], more: String? = nil) {
+    /// counts the rest. The heading is always said: which one is true depends on the day, and a look cannot see that
+    /// an agent works.
+    public init(heading: NowActorsHeading, rows: [NowActorRow], more: String? = nil) {
         var known: Set<AgentRow.Identity> = []
         self.heading = heading
         self.rows = Array(rows.filter { known.insert($0.id).inserted }.prefix(Self.maximumRows))

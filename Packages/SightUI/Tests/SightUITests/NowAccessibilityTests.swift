@@ -77,6 +77,31 @@ struct NowAccessibilityTests {
         #expect(tree(NowSamples.noLines).buttons.isEmpty)
     }
 
+    /// Activity's lines may open to what they stand for. Here they open nothing, so nothing is heard to be open or
+    /// closed, whatever Activity's own element says.
+    @Test func `nothing on the page is heard to be open or closed`() {
+        for page in [NowSamples.calm, NowSamples.firstLook, NowSamples.sampled, NowSamples.behind] {
+            for word in heard(page) {
+                #expect(!word.contains(AgentsText.collapsed) && !word.contains(AgentsText.expanded), "\(word)")
+            }
+        }
+    }
+
+    /// A name and a project can be cut, and the help tag is where both are whole.
+    @Test func `each row has its help tag`() throws {
+        for page in [NowSamples.calm, NowSamples.sampled] {
+            guard case let .listed(day) = page.content else {
+                Issue.record("the page has no day")
+                continue
+            }
+            let elements = tree(page).elements
+            for row in day.actors.rows {
+                let element = try #require(elements.first { $0.label == NowSpoken.help(row) }, "\(row.id)")
+                #expect(element.help == NowSpoken.help(row))
+            }
+        }
+    }
+
     @Test func `the states are read as one thing each`() {
         #expect(heard(NowSamples.loading) == ["Loading status", "Working now, loading"] + Self.vitals)
         #expect(heard(NowPage(status: nil, content: .loading(.runningNow)))[1] == "Running now, loading")
@@ -98,10 +123,11 @@ struct NowAccessibilityTests {
     /// idle, or that all is quiet: a look sees none of it (the lead's rulings N1 and N2 on M2-14).
     @Test func `on a day of looks nothing is heard of talk or of work`() {
         let words = heard(NowSamples.sampled)
-        #expect(Array(words.prefix(5)) == [
-            "Vitals are live., 2 agents are running.", "Running now", "Running now",
-            "Claude Code, “acme-api” · 50 min: Connected to 3 addresses. At least 5 addresses",
-            "Codex, “infra-scripts” · 1 h 57 min: Running. At least 2 addresses",
+        #expect(Array(words.prefix(6)) == [
+            "Vitals are live., 3 agents are running.", "Running now", "Running now",
+            "Claude Code, “acme-api” · at least 50 min: Connected to 3 addresses. At least 5 addresses",
+            "Claude Code, “storefront-web” · at least 22 h 45 min: Connected to 2 addresses. At least 11 addresses",
+            "Codex, “infra-scripts” · at least 1 h 57 min: Running. At least 2 addresses",
         ])
         for word in words {
             for claim in ["talking", "Talking", "orking", "dle", "quiet"] {

@@ -56,8 +56,9 @@ struct NowGeometryTests {
             expectRect(rects, "row.\(place).name", left: 88, top: top + 12, height: 18)
             expectRect(rects, "row.\(place).sentence", left: 88, top: top + 32, height: 18)
             expectRect(rects, "row.\(place).places", left: 88, top: top + 52, height: 14)
-            let (name, about) = try (#require(rects["row.\(place).name"]), #require(rects["row.\(place).about"]))
-            #expect(abs(about.minX - name.maxX - 8) <= 0.5 && about.maxX <= 328.5)
+            let (name, length) = try (#require(rects["row.\(place).name"]), #require(rects["row.\(place).length"]))
+            let beside = rects["row.\(place).project"] ?? length
+            #expect(abs(beside.minX - name.maxX - 8) <= 0.5 && length.maxX <= 328.5 && length.height == 14)
         }
         for place in 1 ..< 3 {
             expectRect(rects, "row.\(place).line", left: 24, top: Self.card + 79 * CGFloat(place) - 1, width: 320)
@@ -144,7 +145,7 @@ struct NowGeometryTests {
     }
 
     @Test func `with nothing to show there is nothing between the status and the vitals`() {
-        let nothing = NowDay(actors: NowActorList(rows: []))
+        let nothing = NowDay(actors: NowPageTests.list([]))
         let page = NowPage(status: NowSamples.unavailable.status, content: .listed(nothing))
         let rects = WindowCheck.rects(of: NowPreviewContent.content(NowPreviewContent.Shot(page: page)))
         #expect(rects["region"] == nil)

@@ -40,9 +40,10 @@ struct NowActorsCard: View {
 /// An agent's or a bot's row (B1): its tile, its name in `body-strong` with its project and how long it has run beside
 /// it, its sentence, and what it reached.
 ///
-/// The name and what goes with it share one line. Each can be cut, the name at its end, and what goes with it in its
-/// middle, so that the length at its end stays; both are whole in the help tag. The other two lines can hold a figure
-/// or an address, so they wrap and the row grows. One element for VoiceOver.
+/// The three share one line (`NowTitleLine`). How long it has run is never cut: a length that lost its "at least" or
+/// its hours would read as another one. The project gives way to it first, and then the name, each cut at its end and
+/// whole in the help tag. The other two lines can hold a figure or an address, so they wrap and the row grows. One
+/// element for VoiceOver.
 struct NowActorRowView: View {
     let row: NowActorRow
     let place: Int
@@ -80,20 +81,30 @@ struct NowActorRowView: View {
     }
 
     private var title: some View {
-        HStack(alignment: .firstTextBaseline, spacing: NowLayout.nameGap) {
+        NowTitleLine {
             Text(row.name.drawn(.body))
                 .sightType(.bodyStrong)
                 .foregroundStyle(SightColor.ink)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frameProbe("row.\(place).name")
-            if let about = row.about {
-                Text(about.drawn(.caption))
+                .titlePart(.name)
+            if let project = row.project {
+                Text(project.drawn(.caption))
                     .sightType(.caption)
                     .foregroundStyle(SightColor.ink3)
                     .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frameProbe("row.\(place).about")
+                    .truncationMode(.tail)
+                    .frameProbe("row.\(place).project")
+                    .titlePart(.project)
+            }
+            if let length = NowSpoken.length(row) {
+                Text(verbatim: length)
+                    .sightType(.caption)
+                    .foregroundStyle(SightColor.ink3)
+                    .fixedSize()
+                    .frameProbe("row.\(place).length")
+                    .titlePart(.length)
             }
         }
     }

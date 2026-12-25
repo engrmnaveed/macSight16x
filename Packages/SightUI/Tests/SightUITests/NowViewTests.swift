@@ -56,7 +56,7 @@ struct NowViewTests {
 
     @Test func `with nothing to show there is no region`() {
         let none = NowActions()
-        #expect(NowRegion(.listed(NowDay(actors: NowActorList(rows: []))), actions: none) == nil)
+        #expect(NowRegion(.listed(NowDay(actors: NowPageTests.list([]))), actions: none) == nil)
         for page in [Self.samples.loading, Self.samples.empty, Self.samples.unavailable, Self.samples.noAgents] {
             #expect(NowRegion(page.content, actions: none) != nil)
         }
@@ -69,7 +69,37 @@ struct NowViewTests {
         #expect(rects["tile.3"] != nil && rects["tile.4"] == nil)
     }
 
-    @Test func `it asks for a newer page once a minute`() {
-        #expect(NowSectionView.refreshInterval == .seconds(60))
+    // MARK: Words are drawn as they are given
+
+    /// Markdown's marks, which a text read as a localized key would lose.
+    private static let marked = "**A** _b_ `c`"
+
+    /// The status can hold an observed name, and so can every other line: a name with Markdown in it is drawn with its
+    /// marks and is no link, no style and no key.
+    @Test(arguments: [
+        ("status.sentence", TypeStyle.display), ("status.detail", .body), ("row.0.name", .bodyStrong),
+        ("row.0.project", .caption), ("row.0.sentence", .body), ("row.0.places", .caption), ("more.words", .body),
+        ("entry.0.sentence", .body), ("empty.words", .body), ("unavailable.words", .body),
+    ])
+    func `no words are read as Markdown`(part: String, style: TypeStyle) throws {
+        let words = Self.marked
+        let row = Self.samples.row(
+            1, .agent, words, in: words, for: "1 min", line: AgentWords(plain: words), places: words
+        )
+        let day = NowDay(
+            actors: NowPageTests.list([row], more: words),
+            lines: Self.samples.lines([ActivitySamples.line(1, .agent, minutesAgo: 1, [.name(words)])])
+        )
+        let content: NowPage.Content = switch part {
+        case "empty.words": .empty(words)
+        case "unavailable.words": .unavailable(words)
+        default: .listed(day)
+        }
+        let page = NowPage(status: GlanceStatus(sentence: words, detail: words), content: content)
+        let rects = WindowCheck.rects(of: NowPreviewContent.content(NowPreviewContent.Shot(page: page)))
+        let alone = Text(verbatim: words).sightType(style).fixedSize().frameProbe("alone")
+        let whole = try #require(WindowCheck.rects(of: alone)["alone"]).width
+        let drawn = try #require(rects[part], "\(part) is not drawn").width
+        #expect(drawn >= whole - 0.5, "\(part) is \(drawn) wide, and with all its marks \(whole) or more")
     }
 }

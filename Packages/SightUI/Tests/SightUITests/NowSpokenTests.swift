@@ -22,13 +22,31 @@ struct NowSpokenTests {
         ])
         let alone = NowActorRow(id: AgentRow.Identity(1), kind: .agent, name: AgentWords(name: "Cursor"))
         #expect(NowSpoken.row(alone) == SpokenElement(label: "Cursor"))
+        let noLength = Self.samples.row(1, .agent, "Cursor", in: "acme-api", for: nil)
+        #expect(NowSpoken.row(noLength) == SpokenElement(label: "Cursor, “acme-api”"))
+    }
+
+    /// What the help tag shows is what is heard first: the name, the project and the length, each of them whole.
+    @MainActor
+    @Test func `the help tag has the name, the project and the length whole`() {
+        let words = "\(NowWrapTests.name), “\(NowWrapTests.project)” · at least 23 h 59 min"
+        #expect(NowSpoken.help(NowWrapTests.row) == words)
+    }
+
+    /// The lines are Activity's, which may open there. Here they do not, so nothing is heard but the sentence and when.
+    @Test func `a line is its sentence and its time, and says nothing of opening`() {
+        for line in Self.samples.sinceLines + ActivitySamples.lines {
+            let heard = NowSpoken.line(line, now: GlanceSamples.now, formatter: FixedRendering.formatter)
+            #expect(heard.label == line.spoken && heard.hint == nil)
+            #expect(heard.value == line.shownTime(now: GlanceSamples.now, formatter: FixedRendering.formatter))
+        }
     }
 
     /// What is heard, and what a help tag shows, is the plain reading: a name's own is not what is drawn.
     @Test func `a name is heard from its plain reading, never from what is drawn`() {
         let name = AgentWords(name: "drawn", spoken: "plain")
         let row = NowActorRow(
-            id: AgentRow.Identity(1), kind: .agent, name: name, about: name, line: name, places: name
+            id: AgentRow.Identity(1), kind: .agent, name: name, project: name, line: name, places: name
         )
         #expect(NowSpoken.row(row) == SpokenElement(label: "plain, plain", value: "plain plain"))
         #expect(NowSpoken.help(row) == "plain, plain")

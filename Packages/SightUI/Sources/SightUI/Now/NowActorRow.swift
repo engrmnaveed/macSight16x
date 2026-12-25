@@ -15,8 +15,16 @@ public struct NowActorRow: Sendable, Hashable, Identifiable {
     /// "Claude Code".
     public let name: AgentWords
 
-    /// What goes with the name: "acme-api · 50 min", "Always on · 19 days".
-    public let about: AgentWords?
+    /// Where it works, beside the name: "acme-api"; `nil` for a bot.
+    public let project: AgentWords?
+
+    /// How long it has run, after the project: "50 min", and "at least 50 min" where Sight saw only part of it; for a
+    /// bot its state, "Always on · 19 days".
+    ///
+    /// It comes apart from the project because it is never cut, and the project can be: a length without its "at
+    /// least", or without its hours, is another length. It holds no observed name, so nobody else chooses how long it
+    /// is.
+    public let length: String?
 
     /// What it is doing, as a sentence: "Talking to Anthropic.", "Running."
     public let line: AgentWords?
@@ -29,14 +37,16 @@ public struct NowActorRow: Sendable, Hashable, Identifiable {
         id: AgentRow.Identity,
         kind: GlanceActorRow.Kind,
         name: AgentWords,
-        about: AgentWords? = nil,
+        project: AgentWords? = nil,
+        length: String? = nil,
         line: AgentWords? = nil,
         places: AgentWords? = nil
     ) {
         self.id = id
         self.kind = kind
         self.name = name
-        self.about = about
+        self.project = project
+        self.length = length
         self.line = line
         self.places = places
     }

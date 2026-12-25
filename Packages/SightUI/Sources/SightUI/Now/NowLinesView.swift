@@ -59,8 +59,8 @@ struct NowActivityLink: View {
 }
 
 /// One line, or a stretch that Sight could not see (B1): the actor's mark, the sentence in `body`, whole however many
-/// lines it takes, and when it was in `caption` and `ink-3`. Its words, its colors and what VoiceOver hears are
-/// Activity's. It opens nothing.
+/// lines it takes, and when it was in `caption` and `ink-3`. Its words, its colors and its time are Activity's. It
+/// opens nothing, whatever a line of Activity does, and VoiceOver hears nothing of opening (`NowSpoken.line`).
 struct NowEntryView: View {
     let entry: ActivityEntry
     let now: Date
@@ -76,7 +76,7 @@ struct NowEntryView: View {
             } sentence: {
                 sentence(of: line)
             }
-            .spoken(ActivitySpoken.line(line, now: now, formatter: formatter))
+            .spoken(NowSpoken.line(line, now: now, formatter: formatter))
         case let .gap(gap):
             row(time: formatter.timestamp(gap.time, now: now)) {
                 ActivityActorMark(actor: .other, symbol: ActivityActorMark.Symbol.gap)
