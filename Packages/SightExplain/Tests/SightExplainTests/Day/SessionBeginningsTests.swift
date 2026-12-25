@@ -135,11 +135,48 @@ struct SessionBeginningsTests {
         #expect(try await Self.begun(day, at: 5000).isEmpty)
     }
 
+    /// The first look can come long after a start. The store then has a gap up to that look, and no look came before it
+    /// that would have found the process.
+    @Test(arguments: [(330.0, 305.0, 340.0), (330, 305, 345), (360, 302.5, 375)])
+    func `a gap up to a first look that came late does not count`(
+        look: Double, began: Double, found: Double
+    ) async throws {
+        var day = try Self.day([Row(testDescription: "", began: began, found: found)])
+        try day.gap(200, 300)
+        try day.gap(300, look, .known(.notLooking))
+        #expect(try await Self.begun(day, at: 5000).isEmpty)
+        day.sessions = try [Self.session(7, start: Self.microseconds(look + 1), found: look + 10)]
+        #expect(try await Self.begun(day, at: 5000).map(\.start) == [Clock.at(look + 1)])
+    }
+
     @Test func `where the run that found it cannot be read, nothing is said`() async throws {
         var day = try Self.day([Self.started[0]])
         #expect(try await Self.begun(day, at: 5000).count == 1)
         day.runs = [:]
         #expect(try await Self.begun(day, at: 5000).isEmpty)
+    }
+
+    /// A crash leaves a run without an end. What began after it is not held to that run, which went on for all the day
+    /// tells, but to the one that found it.
+    @Test func `a session is held to the latest run, not to one that was left without an end`() async throws {
+        var day = MadeDay()
+        try day.open(at: 100)
+        try day.read(day.open(at: 300), through: 5000)
+        try day.gap(200, 300)
+        day.sessions = try [Self.session(7, start: Self.microseconds(250), found: 305)]
+        #expect(try await Self.begun(day, at: 5000).isEmpty)
+    }
+
+    /// Nothing tells how the processes were looked at after the last run was over.
+    @Test func `one that was found when no run went on is not told to have started`() async throws {
+        var day = MadeDay()
+        let run = try day.open(at: 300)
+        try day.end(run, at: 450)
+        day.sessions = try [
+            Self.session(7, start: Self.microseconds(446), found: 450),
+            Self.session(8, start: Self.microseconds(447), found: 451),
+        ]
+        #expect(try await Self.begun(day, at: 5000).map(\.start) == [Clock.at(446)])
     }
 
     /// A source that is told of each start says itself which ones it saw.
@@ -163,6 +200,8 @@ struct SessionBeginningsTests {
         let run = try day.open(at: -100 - ahead)
         try day.read(run, through: 100 - ahead)
         day.sessions = try [
+            // The signature of the first came late, so the one that started after it was found before it.
+            Self.session(3, start: Self.microseconds(52), found: 65 - ahead),
             Self.session(7, start: Self.microseconds(56), found: 60 - ahead, in: "/opt/example/work/example-app/"),
             Self.session(5, start: Self.microseconds(0), found: 20 - ahead, isStart: true),
             Self.session(6, start: Self.microseconds(1), found: 30 - ahead),
@@ -171,8 +210,9 @@ struct SessionBeginningsTests {
             Self.session(9, start: Self.microseconds(-14), found: -10 - ahead, isStart: true),
         ]
         let begun = try await Self.begun(day, at: 100)
-        #expect(begun.map(\.start) == [20, 56].map(Clock.at))
-        #expect(begun.map(\.project) == [.unknown(.notReported), .known(ObservedString("example-app"))])
+        #expect(begun.map(\.start) == [20, 52, 56].map(Clock.at))
+        #expect(begun.map(\.project)
+            == [.unknown(.notReported), .unknown(.notReported), .known(ObservedString("example-app"))])
         #expect(begun.allSatisfy { $0.subject.name == .observed(ObservedString("Stored Agent")) })
     }
 }
