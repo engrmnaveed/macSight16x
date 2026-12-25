@@ -30,6 +30,14 @@ private struct SceneBesideTheModel {
         return key
     }
 
+    /// The same in the moment in which another process exits.
+    mutating func start(
+        _ pid: Int32, _ program: EngineProgram, under parent: ProcessKey, asExits other: ProcessKey
+    ) -> ProcessKey {
+        world.exit(other)
+        return start(pid, program, under: parent)
+    }
+
     /// Reports another program in a process's place, or the signature of the one it runs.
     mutating func report(_ key: ProcessKey, _ program: EngineProgram) {
         world.exec(key, program)
@@ -270,8 +278,10 @@ struct SessionReferenceSceneTests {
     }
 
     /// The fourth stated limit, where the table has let go of a process between, and the inner program is read first.
-    /// Once the outer one is read too, the model promises no more than the document does.
-    @Test func `the model promises less once the way up is lost`() {
+    /// Once the outer one is read too, the model promises no more than the document does. So it is if the table lets go
+    /// of that process in the very moment in which one below it is reported.
+    @Test(arguments: [false, true])
+    func `the model promises less once the way up is lost`(isLostAtOnce: Bool) {
         var limits = SessionEngineLimits()
         limits.exitedLimit = 1
         var scene = SceneBesideTheModel(limits: limits)
@@ -279,10 +289,15 @@ struct SessionReferenceSceneTests {
         let inner = scene.start(701, .shell, under: outer)
         let between = scene.start(702, .shell, under: inner)
         scene.report(inner, EngineProgram.bot.unread)
-        _ = scene.start(703, .curl, under: between)
-        scene.exit(between)
-        let last = scene.start(704, .curl)
-        scene.exit(last)
+        let last = scene.start(703, .curl)
+        if isLostAtOnce {
+            scene.exit(between)
+            _ = scene.start(704, .curl, under: between, asExits: last)
+        } else {
+            _ = scene.start(704, .curl, under: between)
+            scene.exit(between)
+            scene.exit(last)
+        }
         #expect(scene.engine.table.process(between) == nil)
         scene.report(inner, .bot)
         #expect(scene.differences.isEmpty, "\(scene.differences)")

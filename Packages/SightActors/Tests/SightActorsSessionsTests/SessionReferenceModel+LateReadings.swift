@@ -175,7 +175,11 @@ extension SessionReferenceModel {
             }
             isWayLost = isWayLost || isBelowMoved && !isHeld
             let here = key == top ? .inIt : place(of: key, at: index, below: above, in: &pass)
-            isWayLost = isWayLost || isBelowOwn && here == .inIt && !isHeld
+            if isBelowOwn, here == .inIt {
+                pass.cameBefore.insert(key)
+            }
+            // A walk that ends at one the table let go of in its moment shows nothing above that one any more.
+            isWayLost = isWayLost || pass.cameBefore.contains(key) && !isHeld
             isBelowOwn = isBelowOwn || here == .below
             isBelowMoved = isBelowMoved || above == .inIt && here == .elsewhere && past.noted[key] != nil
             above = here
@@ -196,6 +200,8 @@ extension SessionReferenceModel {
         var came: [ProcessKey: Int] = [:]
         /// The sessions that began in it, and in those.
         var began: Set<SessionRoot> = []
+        /// The processes that were in it before one above them began a session of its own.
+        var cameBefore: Set<ProcessKey> = []
         /// The processes whose own sessions, begun unseen, are one with it.
         var isOne: Set<ProcessKey> = []
     }
