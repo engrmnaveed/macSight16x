@@ -84,6 +84,30 @@ struct StoredDaysTests {
         #expect(page.records(of: 4).map(\.lastSeen) == [Clock.at(15), Clock.at(160)])
     }
 
+    /// While the processes are not observed the gap in them is stored again each minute, with a later end. No
+    /// connection that was told of hangs on it, so the day is not told again each minute.
+    @Test func `a gap in the processes alone that grows takes nothing back`() async throws {
+        let (day, run) = try Self.made()
+        let store = DayStore(day)
+        var page = DayPage(over: store)
+        try await page.read(at: 100)
+        var ends: [Date] = []
+        for moment in [160.0, 220, 280] {
+            try await store.change { day in
+                day.gaps = []
+                try day.gap(90, moment, .known(.sourceFailed), in: [.processes])
+                try day.read(run, through: moment)
+            }
+            try await page.read(at: moment)
+            ends.append(Clock.at(moment))
+            let told = page.inputs.compactMap { input -> Date? in
+                guard case let .gap(gap) = input, gap.stream == .processes else { return nil }
+                return gap.to
+            }
+            #expect(told == ends && page.books == 1)
+        }
+    }
+
     /// Its end was stored before the day was read that far. It is told once the day comes to it, and once.
     @Test func `an end that lies after what was read is told later`() async throws {
         let (day, run) = try Self.made()
