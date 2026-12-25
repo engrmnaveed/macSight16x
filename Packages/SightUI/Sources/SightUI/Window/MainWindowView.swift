@@ -11,6 +11,9 @@ import SwiftUI
 /// the window lists and VoiceOver reads; Sight draws them in the toolbar itself, in the design system's type, so the
 /// system's own title is removed. In demo mode the app passes the copy guide's notice as the subtitle, so sample data
 /// is never taken for this Mac's. Nothing here depends on how the window hosts it (views.md §7).
+///
+/// It asks for no size of its own. How small the window can be made is the window's to say
+/// (`WindowLayout.minimumSize`), with its toolbar in it, and here only the room under the toolbar is known.
 public struct MainWindowView<Detail: View>: View {
     @Bindable private var state: MainWindowState
     private let subtitle: String?
@@ -51,7 +54,6 @@ public struct MainWindowView<Detail: View>: View {
             .navigationTitle(state.title)
             .navigationSubtitle(subtitle ?? "")
         }
-        .frame(minWidth: WindowLayout.minimumSize.width, minHeight: WindowLayout.minimumSize.height)
     }
 
     /// The sidebar's selection, set through the state so only a section it offers is selected.
