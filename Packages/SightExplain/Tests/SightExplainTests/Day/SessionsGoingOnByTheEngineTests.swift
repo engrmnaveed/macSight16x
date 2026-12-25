@@ -56,6 +56,25 @@ struct SessionsGoingOnByTheEngineTests {
         #expect(!telling.sessionsGoingOn(in: nil).isNone)
     }
 
+    /// An agent is known by the signature of its program. Each look asks for a few, and a start has those of the whole
+    /// Mac to ask for, so an agent that ran before Sight did may not be known for minutes.
+    ///
+    /// It stays a known issue until the provider says when it has read the signatures of all that ran at its start
+    /// once, and `isNone` waits for that. No page may say that there is none before.
+    @Test func `none is not said while an agent that ran before Sight may still be unknown`() async throws {
+        let telling = try await Self.telling()
+        var mac = try MadeMac()
+        mac.readsSignatures = false
+        let agent = mac.start(mac.key(300), MadeMac.agentPath, at: 0)
+        mac.open()
+        withKnownIssue("Nothing says yet when the programs that ran at the start have all been asked for.") {
+            #expect(!telling.sessionsGoingOn(in: mac.snapshot).isNone)
+        }
+        mac.sign(agent, at: 60)
+        let known = telling.sessionsGoingOn(in: mac.snapshot)
+        #expect(!known.isNone && known.notStored == 1)
+    }
+
     /// Whether it runs unattended is asked of now, not of the last time that anything changed.
     @Test(arguments: [(hours: 20, isLong: false), (30, true), (200, true)])
     func `an agent that is quiet for more than a day was seen alive for that long`(

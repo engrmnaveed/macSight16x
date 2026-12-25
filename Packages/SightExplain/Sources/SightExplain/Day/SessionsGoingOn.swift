@@ -24,6 +24,9 @@ public struct SessionsGoingOn: Sendable {
     public let notStored: Int
 
     /// Whether Sight has looked and found no session that goes on. Only then may a page say so.
+    ///
+    /// For some minutes after a start it is also true while an agent runs that ran before Sight did: its signature may
+    /// not be read yet. No page may say it before the provider tells when that is over (store.md §15.12).
     public var isNone: Bool {
         guard case let .known(sessions) = sessions else { return false }
         return sessions.isEmpty && notStored == 0
