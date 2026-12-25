@@ -66,7 +66,8 @@ public enum UpdateText {
         comment: "The end of the two texts that say what an update check sends."
     )
 
-    private static func isHostName(_ text: String) -> Bool {
+    /// Whether a text is a host's name, and nothing else that would be read as a part of a sentence.
+    static func isHostName(_ text: String) -> Bool {
         let labels = text.unicodeScalars.split(separator: ".", omittingEmptySubsequences: false)
         return text.utf8.count <= 253 && labels.count > 1 && labels.allSatisfy { label in
             (1 ... 63).contains(label.count) && label.first != "-" && label.last != "-"

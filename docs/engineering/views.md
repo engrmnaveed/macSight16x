@@ -4597,6 +4597,11 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 | The switch, in the first run and E1 | Check for updates automatically | guide |
 | Under it, and on the help page | Once a day. A check says which version of Sight you have, and nothing else about this Mac. The server also sees your internet address, as any server does. | proposal, in place of the guide's "A check sends the app's version number and nothing else." |
 | On the help page alone, right after it | It also sees when a check came, and can tell roughly which version of macOS you have. | proposal |
+| On the help page alone, after that (§21) | The check goes to {host}. | proposal |
+| | The first check comes after Sight has shown you the switch for it, unless you ask for one sooner. (where the first run has the switch) | proposal |
+| | You can turn it off in Settings, under General. Then Sight checks only when you ask. | proposal |
+| | Whoever runs the update address can hold a new version back. Sight then finds none, and can't tell that from there being no new version. | proposal |
+| | You can compare for yourself: the download page has the newest version that is out. (a version that was released, with Open the download page) | proposal |
 | E5, "What leaves this Mac" | App update checks | guide |
 | Its text | Sight's version, to {host}. The server also sees your internet address, as any server does. | proposal, in place of the guide's "The app's version number, to the project's update address." |
 | E1, the section's title | Updates | the frame |
@@ -4849,7 +4854,7 @@ The footer is E5's: "No accounts, no telemetry, no advertising."
 ### 20.6 Not on the page
 
 - **E5's two menus of days:** 1.0 gives no choice of how long things are kept. Recordings, export, the registry's updates and the column "What never leaves" are not on it either.
-- **For the help page:** how much longer things stay on a Mac that seldom runs Sight; the times left out in §20.2; that a count stays after deleting everything, of how many changes were ever recorded, which says nothing of what they were; and that an app made the default browser by mistake loses its past places for good.
+- **For the help page** (§21), which says it: how much longer things stay on a Mac that seldom runs Sight; the times left out in §20.2; that a count stays after deleting everything, of how many changes were ever recorded, which says nothing of what they were; and that an app made the default browser by mistake loses its past places for good.
 
 ### 20.7 The tab and its two sheets
 
@@ -4914,3 +4919,41 @@ The footer is E5's: "No accounts, no telemetry, no advertising."
 - VoiceOver starts at the title of the list, and, once they can be asked, at the question in each of the three and at a refusal as it comes.
 - Once they can be asked: Return and Escape at each question change nothing, wherever the focus is. The space bar presses the button that has the focus.
 - The tooltip of a place that was cut, once an app can be added.
+
+## 21. The help pages (M6-04)
+
+Seven pages: what Sight shows, reading the meter, what Sight can't see, what a program can still do, what leaves this Mac, what Sight keeps, and removing Sight. Their words are in [help-pages.md](../design/help-pages.md), as the code has them. **The words are built, and nothing draws them yet:** the window and what opens it are the next pieces of the ticket.
+
+**The pages are part of the app,** which is to draw them in a window of its own, with no network needed. That window is to open where any Mac app has its help, by “16x Sight Help” in the Help menu with Command-?, and from the menu bar item's menu. The pages are not a macOS help book:
+- What the pages say can be held to the code, as below. A book is a folder of web pages beside it.
+- macOS makes an index of a book by itself and keeps it in a cache folder of its own (the manual of `hiutil`). It can stay there after an uninstall, which does not know it.
+- The index that goes into a book came out different each time it was made (tried on macOS 27.2.1), so two builds of one release would never compare as equal.
+
+### 21.1 Each sentence is true of the copy that shows it
+
+`HelpPages` (`SightExplain`) is made from `HelpFacts`: which parts of Sight this copy has, and the figures that the pages name. No fact has a default, so whoever makes the pages says each.
+
+| Fact | What it is | What waits for it |
+|---|---|---|
+| `looks` | How Sight looks at connections and at programs, from the providers' own tables (`ProviderCapabilities`, `ProcessCapabilities`) and the time between looks while a page is open. `nil` while nothing looks | Everything about connections, programs and agents |
+| `showsNow` | Whether the window has the section Now | Its part of “What Sight shows” |
+| `hasFirstRun` | Whether the first run has the switch for updates | When the first check comes |
+| `updates` | The host that is asked, and whether this version was released. `nil` for a copy built from source | What a check sends, where, and what whoever is asked could do |
+| `hasPrivacyAndData` | Whether Settings has that tab, with what it does | Browsers, and deleting everything |
+| `canUninstall` | Whether Sight can uninstall itself | All of “Removing Sight” but the files a person can delete by hand |
+| `meter` | Where the meter's rows light another cell | It is always there |
+
+- **A Sight that the pages don't describe is refused.** `HelpFacts.Looks` is `nil` for a provider that knows names or amounts, sees other accounts, can stop a connection, needs a permission, or looks at other times than the sentences say. So a filter in a later version can't leave these pages standing beside it: they have to be written anew.
+- **An empty page cannot be asked for.** A section with nothing left to say is not made (`HelpSection` has no other way to begin), a page with no sections is not in `HelpPages.pages`, and `page(_:)` answers `nil` for it, so that a link that would lead there is not drawn. A test goes through all 128 ways to have some of the parts and lack the others, and finds no empty page, no heading alone and no empty line.
+- **What a copy without a part says instead** is little, and listed at the end of the document: that it was built from source and asks for nothing, and how long vitals are kept.
+
+### 21.2 Where the words and the numbers come from
+
+- **A sentence that another part of Sight says too is that part's own constant:** the first run's first sentence, the rows and the note of “How long Sight keeps things”, the caption of “Delete everything”, what a check sends, what a download is, the uninstall's question with its two choices, and the button that opens the download page. What only the help says about updates is with the others in `UpdateText` (§19.3).
+- **The times** things are kept are `KeptRecord`'s. Every kind has its row, and a new one does not build before it has (`KeptRecord.helpRow`). When things stay longer is `HelpClearing`, which a test of `SightStore` holds to the store's own figures.
+- **The meter's figures** are its boundaries (`HelpFacts.Meter.ofTheMenuBar`, in `SightPresentation`), and a test finds the cells changing at each. The network row's scale is a logarithm's, so 4 cells can be far below the busiest moment. The page says that each cell stands for several times as much as the one before, and never that 4 are close to the peak.
+- **What can't be seen** is an enum, `HelpLimit`. A test compares it with the table of spike S7 §1, line for line, and another holds “What a program can still do” to security-privacy §3, point for point.
+- **The files to delete by hand** are the folder that the uninstall names and `UninstallLeftover`, so the page can't name one that the uninstall does not know.
+- **The host of the updates** comes from the app's Info.plist and has to have the shape of a host's name (§19.3). The document says “{the update address}”.
+
+`HelpWordsTests` reads every text of every copy, and refuses a date, a version, the copy guide's words of alarm and of overclaiming, a promise for later, and a program that “connected to” or “visited” a place.

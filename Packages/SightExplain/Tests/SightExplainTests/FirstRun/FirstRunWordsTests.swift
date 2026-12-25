@@ -131,13 +131,7 @@ struct FirstRunWordsTests {
     ]
 
     @Test func `the third screen says every limit the spike found`() throws {
-        let lines = try Self.lines(of: "docs/engineering/spikes/S7-no-entitlement.md")
-        let heading = try #require(lines.firstIndex(of: "| It can show | It cannot show |"), "S7 §1 has no such table")
-        // After the heading and the rule under it, up to the table's end.
-        let rows = lines[(heading + 2)...].prefix { $0.hasPrefix("|") }
-        let cannot = rows.map { row in
-            row.split(separator: "|", omittingEmptySubsequences: false)[2].trimmingCharacters(in: .whitespaces)
-        }
+        let cannot = try SpikeS7.cannotShow()
         #expect(cannot.count == Self.limits.count, "the spike's table has other lines now")
         let said = Self.texts(.connections).joined(separator: "\n")
         for limit in Self.limits {

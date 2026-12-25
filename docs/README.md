@@ -52,6 +52,7 @@ In `docs/`:
 | [handoff/](design/handoff/) | The final design, exported from Claude Design: 69 artboards as web markup, for reference only. [design-outcome.md](design/handoff/design-outcome.md) is the record of what was chosen; [README.md](design/handoff/README.md) indexes the artboards |
 | [screen-spec.md](design/screen-spec.md) | Every artboard by ID, with regions, content and states |
 | [copy-guide.md](design/copy-guide.md) | Wording by depth, sentence patterns, one consistent sample data set |
+| [help-pages.md](design/help-pages.md) | The help pages word for word, each sentence with the part of Sight it waits for |
 | [design-system/README.md](design/design-system/README.md) | Brand book: the name, the 16-cell mark, color, type, voice, don'ts |
 | [design-system/tokens.json](design/design-system/tokens.json) | Design tokens: the source of truth for color, type, spacing and radius |
 | [design-brief.md](design/design-brief.md) | What was to be designed and the qualities to aim for |

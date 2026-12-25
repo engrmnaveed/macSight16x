@@ -41,6 +41,20 @@ struct UpdateTextTests {
             == "It also sees when a check came, and can tell roughly which version of macOS you have.")
     }
 
+    /// The rest of what the help page alone says: to whom a check goes, when, how to stop it, and what whoever is
+    /// asked could do.
+    @Test func `the help page says where a check goes and what it can't tell`() {
+        #expect(UpdateText.whereACheckGoes(host: "a.example") == "The check goes to a.example.")
+        #expect(UpdateText.whenTheFirstCheckComes
+            == "The first check comes after Sight has shown you the switch for it, unless you ask for one sooner.")
+        #expect(UpdateText.howToTurnChecksOff
+            == "You can turn it off in Settings, under General. Then Sight checks only when you ask.")
+        #expect(UpdateText.whoCanHoldAVersionBack == "Whoever runs the update address can hold a new version back. "
+            + "Sight then finds none, and can't tell that from there being no new version.")
+        #expect(UpdateText.howToCompare
+            == "You can compare for yourself: the download page has the newest version that is out.")
+    }
+
     @Test func `what leaves this Mac names the host and ends with the same sentence`() {
         let end = "The server also sees your internet address, as any server does."
         #expect(UpdateText.updateChecks == "App update checks")
@@ -180,6 +194,8 @@ struct UpdateTextTests {
             UpdateText.downloading(next, over: running), UpdateText.unpacking(next, over: running),
             UpdateText.installing(next, over: running), UpdateText.checkForUpdates,
             UpdateText.updateTo(next, from: running), UpdateText.whatElseTheServerSees,
+            UpdateText.whereACheckGoes(host: "a.example") ?? "", UpdateText.whenTheFirstCheckComes,
+            UpdateText.howToTurnChecksOff, UpdateText.whoCanHoldAVersionBack, UpdateText.howToCompare,
         ]
             + obstacles.map { UpdateText.outOfReach(next, $0, over: running) }
             + UpdateLimit.allCases.map(UpdateText.limit)
