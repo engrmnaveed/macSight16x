@@ -104,11 +104,11 @@ struct SigningQueueTests {
             let plan = queue.plan(requests, budget: Self.unlimited)
             // The plan came back while the first check is held: the caller never waits for a check.
             #expect(plan.checks.map(\.key.pid) == [2, 3, 1])
-            #expect(queue.signatures().isEmpty)
+            #expect(queue.results().signatures.isEmpty)
             reader.open()
             #expect(await Self.isIdle(queue))
             #expect(reader.askedAbout.map(\.pid) == [2, 3, 1])
-            #expect(Set(queue.signatures().keys) == Set([1, 2, 3].map { Self.key($0) }))
+            #expect(Set(queue.results().signatures.keys) == Set([1, 2, 3].map { Self.key($0) }))
             #expect(queue.counts.checked == 3)
             #expect(queue.counts.signed == 3)
             // A later look that wants the same programs plans nothing.
@@ -126,7 +126,7 @@ struct SigningQueueTests {
             reader.open()
             #expect(await Self.isIdle(queue))
             #expect(reader.askedAbout.map(\.pid) == [1, 4])
-            #expect(Set(queue.signatures().keys) == Set([1, 4].map { Self.key($0) }))
+            #expect(Set(queue.results().signatures.keys) == Set([1, 4].map { Self.key($0) }))
         }
     }
 
@@ -138,9 +138,9 @@ struct SigningQueueTests {
             reader.open()
             #expect(await Self.isIdle(queue))
             #expect(reader.askedAbout.map(\.pid) == [1, 3])
-            #expect(Set(queue.signatures().keys) == [Self.key(3)])
+            #expect(Set(queue.results().signatures.keys) == [Self.key(3)])
             queue.forget([Self.key(3)])
-            #expect(queue.signatures().isEmpty)
+            #expect(queue.results().signatures.isEmpty)
         }
     }
 
@@ -158,7 +158,32 @@ struct SigningQueueTests {
             #expect(queue.counts.gone == 1)
             #expect(queue.counts.unreadable == 1)
             #expect(queue.counts.deferred == 1)
-            #expect(queue.signatures().isEmpty)
+            // One call gives what was read and what could not be, for the program it was tried for.
+            #expect(queue.results().signatures.isEmpty)
+            #expect(queue.results().unreadable.mapValues(\.path) == [Self.key(2): Self.request(2).path])
+        }
+    }
+
+    /// Nothing ends a check by time, and while one is held no signature is read and the first pass is not over: so it
+    /// is noted, once, to be found in the log.
+    @Test func `a check that does not come back is noted once, and one that does in time is not`() async {
+        await Self.holdingReads(Self.readings([1, 2])) { reader, queue in
+            let requests = [Self.request(1), Self.request(2)]
+            queue.plan(requests, budget: Self.unlimited)
+            #expect(await reader.isAsked())
+            for _ in 1 ..< SigningQueue.stuckAfter {
+                queue.plan(requests, budget: Self.unlimited)
+            }
+            #expect(queue.counts.stuck == 0)
+            for _ in 0 ..< 2 * SigningQueue.stuckAfter {
+                queue.plan(requests, budget: Self.unlimited)
+            }
+            #expect(queue.counts.stuck == 1)
+            // It comes back after all, and is an answer like any other; the one after it has the same time again.
+            reader.open()
+            #expect(await Self.isIdle(queue))
+            #expect(Set(queue.results().signatures.keys) == Set([1, 2].map { Self.key($0) }))
+            #expect(queue.counts.stuck == 1)
         }
     }
 }

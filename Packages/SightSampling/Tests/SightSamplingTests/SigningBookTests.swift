@@ -168,6 +168,26 @@ struct SigningBookTests {
         #expect(SigningBudget(rest: -1, holders: 9, total: 4) == SigningBudget(rest: 0, holders: 4, total: 4))
     }
 
+    @Test func `the first pass has thirty checks a second, all for the rest if nobody else wants them`() {
+        #expect(
+            SigningBudget.firstPass(for: .seconds(1)) == SigningBudget(rest: 30, holders: 15, ancestors: 7, total: 30)
+        )
+        #expect(
+            SigningBudget.firstPass(for: .seconds(5)) ==
+                SigningBudget(rest: 150, holders: 75, ancestors: 37, total: 150)
+        )
+        #expect(SigningBudget.firstPass(for: .milliseconds(10)) == SigningBudget.firstPass(for: .seconds(1)))
+        // The holders of sockets and their ancestors keep the shares they have in the ordinary budget.
+        let holders = (100 ..< 200).map { Self.request($0, "h\($0)", .holdsSocket) }
+        let ancestors = (200 ..< 300).map { Self.request($0, "a\($0)", .ancestorOfHolder) }
+        let focus = (300 ..< 400).map { Self.request($0, "f\($0)", .focus) }
+        var book = SigningBook()
+        let checks = book.plan(holders + ancestors + focus, budget: .firstPass(for: .seconds(1))).checks
+        #expect(checks.count { $0.priority == .focus } == 15)
+        #expect(checks.count { $0.priority == .holdsSocket } == 8)
+        #expect(checks.count { $0.priority == .ancestorOfHolder } == 7)
+    }
+
     @Test func `a flood of focus processes leaves the holders of sockets and their ancestors their share`() {
         var book = SigningBook()
         let budget = SigningBudget(rest: 1, holders: 2, total: 4)
