@@ -28,9 +28,6 @@ import SightVitals
 @MainActor
 @Observable
 public final class NowFeed {
-    /// What makes the day be read again while Now stays in sight.
-    public typealias Refresh = GlanceActorsFeed.Refresh
-
     /// What a read of the day told, or what stands in its place.
     private struct Told {
         var header: GlanceActorsHeader?
@@ -108,7 +105,7 @@ public final class NowFeed {
         claim: @escaping @MainActor (AttentionBoard.Claim) -> Void,
         lastLook: NowLastLook,
         isOfLooks: Bool,
-        refresh: Refresh,
+        refresh: DayRefresh,
         waitForTurn: @escaping @Sendable () async -> Void = NowFeed.waitForTurn,
         waitForLimit: @escaping @Sendable () async -> Void = AgentsFeed.waitForReadLimit,
         waitForCall: @escaping @Sendable () async -> Void = GlanceFirstRead.waitForLimit,

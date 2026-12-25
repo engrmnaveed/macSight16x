@@ -9,7 +9,8 @@ import SightNet
 ///
 /// It is the Agents list's reading (`AgentsReading`) for one session, with what the page shows and the list does not:
 /// when each command began, which sensitive files were read, and why no place is kept where none is. None of these has
-/// a default: a source that leaves one out would otherwise be read as one that saw nothing. It is not `Codable`.
+/// a default, nor has what the source could not read: a source that leaves one out would otherwise be read as one that
+/// saw nothing. It is not `Codable`.
 public struct AgentSessionReading: Sendable {
     /// What the day's sources can know of its connections, whether or not the session made any: a session with none
     /// has no connection to say it.
@@ -68,6 +69,10 @@ public struct AgentSessionReading: Sendable {
     /// When the day the totals are of began (`AgentsReading.dayStart`).
     public let dayStart: Date
 
+    /// Whether some of what is stored of the day could not be read (`ActorsLedger.hasUnreadable`). Nothing says whose
+    /// it was, so every total of the page is then the least there may have been.
+    public let hasUnreadable: Bool
+
     /// Since when the source has told of every connection and counted what each carries, or why it does not
     /// (`AgentsReading.connectionsCountedSince`).
     public let connectionsCountedSince: Observed<Date>
@@ -92,6 +97,7 @@ public struct AgentSessionReading: Sendable {
     public init(
         inputs: [BurstGrouper.Input],
         dayStart: Date,
+        hasUnreadable: Bool,
         connectionsCountedSince: Observed<Date>,
         connections: Connections,
         session: OngoingSession,
@@ -104,6 +110,7 @@ public struct AgentSessionReading: Sendable {
         case .notToldInTime, .noReasonNow: inputs
         }
         self.dayStart = dayStart
+        self.hasUnreadable = hasUnreadable
         self.connectionsCountedSince = connectionsCountedSince
         self.connections = connections
         self.session = session
@@ -116,6 +123,7 @@ public struct AgentSessionReading: Sendable {
     public func day(at moment: Date) -> LedgerDay {
         let life = LedgerScope.Life(start: session.start)
         var ledger = DestinationLedger(start: dayStart, scope: LedgerScope(session.subject, life: life))
+        ledger.hasUnreadable = hasUnreadable
         ledger.apply(inputs)
         return ledger.day(at: moment)
     }

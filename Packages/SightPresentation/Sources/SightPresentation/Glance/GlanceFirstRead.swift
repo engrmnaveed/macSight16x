@@ -2,7 +2,7 @@
 
 /// The wait of Glance's first read at an opening for the call that says the day was brought (views.md §16.3).
 ///
-/// Where a feed is told of new data (`GlanceActorsFeed.Refresh.whenTold`), whoever brings it does so at an opening too,
+/// Where a feed is told of new data (`DayRefresh.whenTold`), whoever brings it does so at an opening too,
 /// and calls once it is there. A read before that would show the day as it was up to a minute ago, and a second one
 /// would follow in a moment. So the first read waits for the call, and no longer than `limit`: with none by then, as
 /// while the store is busy, it reads what is there, and the call is read when it comes.

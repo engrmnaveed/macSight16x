@@ -15,7 +15,7 @@ struct ActorsReadsTests {
     static func reads(
         _ page: NotingPage,
         clock: Clock,
-        refresh: GlanceActorsFeed.Refresh = .whenTold,
+        refresh: DayRefresh = .whenTold,
         limit: Gate? = nil
     ) -> ActorsReads<NotingPage> {
         let reads = ActorsReads<NotingPage>(

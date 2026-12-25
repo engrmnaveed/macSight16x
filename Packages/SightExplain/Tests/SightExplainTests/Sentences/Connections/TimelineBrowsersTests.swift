@@ -114,7 +114,7 @@ struct TimelineBrowsersTests {
         }
         let seen = try inputs(LedgerWords.address(1, .notCovered))
         var agents = ActorsLedger(dayStart: .distantPast)
-        agents.apply(seen, treatedAsBrowsers: [sessions[0]])
+        try agents.apply(seen, treatedAsBrowsers: [#require(sessions[0].session)])
         var browsers = TimelineBrowsers()
         browsers.count(of: agents)
         browsers.beginAgain()
@@ -134,7 +134,7 @@ struct TimelineBrowsersTests {
         var browsers = TimelineBrowsers()
         for found in [[sessions[0]], [sessions[1]], []] {
             var agents = ActorsLedger(dayStart: .distantPast)
-            agents.apply(seen, treatedAsBrowsers: found)
+            agents.apply(seen, treatedAsBrowsers: Set(found.compactMap(\.session)))
             browsers.count(of: agents)
         }
         let bursts = browsers.withoutPlaces(BurstGrouper.group(seen))

@@ -172,7 +172,8 @@ struct NowSinceLookTests {
         #expect(try await ActivitySampledDayTests.read(feed).lines.first?.spoken.contains("203.0.113.1") == true)
         var agents = ActorsLedger(dayStart: AgentsDay.at(0, 0))
         try agents.apply(
-            [Day.seen(1, by: agent, from: Day.at(9, 50), until: Day.at(9, 51))], treatedAsBrowsers: [agent]
+            [Day.seen(1, by: agent, from: Day.at(9, 50), until: Day.at(9, 51))],
+            treatedAsBrowsers: [#require(agent.session)]
         )
         let since = try DaySource.giving(Self.books(agent).inputs)
         for ledger in [agents, Day.agents] {

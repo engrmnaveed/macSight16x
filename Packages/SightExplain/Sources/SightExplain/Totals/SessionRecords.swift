@@ -75,11 +75,10 @@ struct SessionRecords: Equatable {
     }
 
     /// Lets go of every place in this session's records. Some may then say no more than those beside them, and go.
-    mutating func forgetPlaces(of session: BurstKey.Subject) {
-        for id in connections[session] ?? [] {
+    mutating func forgetPlaces(of session: SessionID) {
+        for id in Set(connections.filter { $0.key.session == session }.values.joined()) {
             records[id] = records[id]?.reduce(into: []) { held, record in
-                let isOwn = BurstKey.Subject(record.subject) == session
-                Self.add(isOwn ? record.placeNotKept : record, to: &held)
+                Self.add(record.subject.session == session ? record.placeNotKept : record, to: &held)
             }
         }
     }

@@ -75,14 +75,16 @@ public final class GlanceActorsFeed {
     ///   - isOfLooks: Whether the source only looks at connections now and then (`ListedDay.isOfLooks`), for the
     ///     heading over what loads. Every read says so itself. It has no default: with it left out, such a day would
     ///     load under "Active now".
-    ///   - refresh: What makes it read again while the strip stays. It has no default either: with it left out, a
+    ///   - refresh: What makes it read again while the strip stays: a minute of its own by the source's clock, which
+    ///     stands still in demo mode, or `dayHasNewData()` alone. Whoever makes it so calls that at each opening too,
+    ///     since the first read waits for the call, a second at most. It has no default either: with it left out, a
     ///     source that tells of new data would be read by two clocks.
     ///   - now: The source's clock: the demo clock in demo mode.
     ///   - source: Where the day is read, or `nil` where it cannot be: Glance then says that connections aren't
     ///     visible.
     public convenience init(
         isOfLooks: Bool,
-        refresh: Refresh,
+        refresh: DayRefresh,
         now: @escaping @Sendable () -> Date,
         source: @escaping @MainActor () -> Source?
     ) {
@@ -99,7 +101,7 @@ public final class GlanceActorsFeed {
     /// itself.
     init(
         isOfLooks: Bool,
-        refresh: Refresh,
+        refresh: DayRefresh,
         now: @escaping @Sendable () -> Date,
         waitForLimit: @escaping @Sendable () async -> Void,
         waitForCall: @escaping @Sendable () async -> Void = GlanceFirstRead.waitForLimit,

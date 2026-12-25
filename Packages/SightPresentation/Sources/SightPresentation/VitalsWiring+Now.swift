@@ -16,7 +16,7 @@ public extension VitalsWiring {
         board: AttentionBoard,
         lastLook: NowLastLook,
         isOfLooks: Bool,
-        refresh: NowFeed.Refresh,
+        refresh: DayRefresh,
         source: (@MainActor () -> NowFeed.Source?)?
     ) -> NowFeed {
         makeNowFeed(
@@ -36,7 +36,7 @@ extension VitalsWiring {
         board: AttentionBoard,
         lastLook: NowLastLook,
         isOfLooks: Bool,
-        refresh: NowFeed.Refresh,
+        refresh: DayRefresh,
         waitForLimit: @escaping @Sendable () async -> Void = AgentsFeed.waitForReadLimit,
         source: (@MainActor () -> NowFeed.Source?)?
     ) -> NowFeed {

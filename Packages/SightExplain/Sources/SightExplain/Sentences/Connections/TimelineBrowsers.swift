@@ -11,7 +11,7 @@ import SightCore
 public struct TimelineBrowsers: Sendable {
     private var programs: Set<LedgerProgram.Key> = []
     /// The sessions that Sight treats as a browser's.
-    private var sessions: Set<BurstKey.Subject> = []
+    private var sessions: Set<SessionID> = []
 
     /// No browser known yet.
     public init() {}
@@ -42,7 +42,7 @@ public struct TimelineBrowsers: Sendable {
         guard !programs.isEmpty || !sessions.isEmpty else { return bursts }
         return bursts.map { burst in
             guard !burst.destination.isOfBrowser else { return burst }
-            if sessions.contains(BurstKey.Subject(burst.subject)) {
+            if let session = burst.subject.session, sessions.contains(session) {
                 return burst.withoutPlace(.ofBrowsersSession)
             }
             guard burst.subject.account == .person, programs.contains(LedgerProgram.Key(burst.subject)) else {

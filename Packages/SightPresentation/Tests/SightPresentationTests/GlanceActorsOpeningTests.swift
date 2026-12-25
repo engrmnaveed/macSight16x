@@ -15,7 +15,7 @@ import Testing
 struct GlanceActorsOpeningTests {
     /// A feed of the sample day that is told, with the second it waits held at a gate.
     static func told(
-        _ second: Gate, gate: Gate? = nil, refresh: GlanceActorsFeed.Refresh = .whenTold
+        _ second: Gate, gate: Gate? = nil, refresh: DayRefresh = .whenTold
     ) throws -> GlanceActorsFeed {
         let agents = try AgentsDay.agents()
         return GlanceActorsFeedTests.feed(refresh: refresh, callLimit: second) { moment in

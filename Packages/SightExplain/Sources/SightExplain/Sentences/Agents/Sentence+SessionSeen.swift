@@ -38,7 +38,8 @@ public extension Sentence {
 
     /// The line under the page's sentence that says why its figures are the least there may have been, in the words and
     /// the order of the day's list (`LedgerNotes`): the time of it in which something may have been missed, how far the
-    /// connections were read, and that Sight only looks from time to time. `nil` where none is so.
+    /// connections were read, that Sight only looks from time to time, and that some of what is stored could not be
+    /// read. `nil` where none is so.
     ///
     /// It is one line under a sentence, so of several times it says how many there were, where the day's list has a
     /// line for each of up to three.
@@ -51,6 +52,7 @@ public extension Sentence {
         let others = [
             connectionsBehind(day, context: context)?.body,
             LedgerNotes.looking(day.coverage, isSampled: isSampled, context.formatter),
+            day.coverage.hasUnreadable ? LedgerSummaryKey.someUnreadable.text() : nil,
         ].compactMap(\.self)
         guard let first = (missed + others).first else { return nil }
         return Sentence(body: (missed + others).dropFirst().reduce(first) { StatusKey.twoSentences.text($0, $1) })

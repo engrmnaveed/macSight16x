@@ -303,6 +303,7 @@ private struct AgentsPages {
         for session in reading.sessions {
             let page = AgentSessionReading(
                 inputs: reading.ledger.inputs(of: session.subject), dayStart: reading.ledger.dayStart,
+                hasUnreadable: reading.ledger.hasUnreadable,
                 connectionsCountedSince: reading.connectionsCountedSince, connections: reading.connections,
                 session: session, commands: .notWatched, files: .notWatched, unkeptPlaces: .noReasonNow
             )
