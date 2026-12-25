@@ -5,8 +5,8 @@ import Testing
 
 /// That a click on a row does what the row's button does, read from the sources (docs/engineering/views.md §6.11,
 /// §16.2). No click reaches a window that is never shown, so what `RowClickTests` cannot press is held here as code:
-/// what a row does with a click, that each row gives it the same action as its button, and that Glance and its
-/// dropdowns have no other way to take one. That the code works is for a person to see.
+/// what a row does with a click, that each row gives it the same action as its button, and that nothing gives a row a
+/// second click, a second Tab stop or no click at all. That the code works is for a person to see.
 struct RowClickSourceTests {
     private typealias Wiring = GlanceWiringSourceTests.Wiring
 
@@ -27,6 +27,12 @@ struct RowClickSourceTests {
                 content
             }
             """#,
+            // The whole of what a row is given, so that nothing is added to it beside the modifier.
+            """
+            \(declaration)
+                modifier(RowClick(name: name, shape: shape, press: press))
+            }
+            """,
         ]),
         Wiring(what: "an agent's row opens as its button does", file: "Glance/GlanceActorRowView.swift", blocks: [
             "let toggle = actions.toggle(row)",
@@ -96,32 +102,97 @@ struct RowClickSourceTests {
         }
     }
 
-    /// One way to open a row in all of Glance. A fifth row that opens is added above too, or it has a click that no
+    /// All the lines of the interface that have one thing a row could be given by mistake, by their files.
+    struct Lines: Sendable, CustomTestStringConvertible {
+        let what: String
+        let spellings: [String]
+        let known: [String: [String]]
+
+        var testDescription: String {
+            what
+        }
+    }
+
+    /// Read in every folder, not in the rows' own alone: a helper in another file reaches a row as well as a line in
+    /// the row does, and it is one line more here.
+    static let reaching: [Lines] = [
+        Lines(what: "a click, or a second one", spellings: ["Gesture", "gesture(", "rowClick(", "RowClick("], known: [
+            component: [
+                ".onTapGesture(perform: press)", declaration,
+                "modifier(RowClick(name: name, shape: shape, press: press))",
+            ],
+            "Dropdowns/TopUsersSection.swift": [
+                #".rowClick("topUsers.row.\(place)", shape: .band, press: toggle)"#,
+            ],
+            "Glance/GlanceActorRowView.swift": [#".rowClick("row.\(place)", press: toggle)"#],
+            "Glance/GlanceActorsRegion.swift": [#".rowClick("more", shape: shape, press: openAgents)"#],
+            "Glance/GlanceOnlineView.swift": [#".rowClick("online.row", press: toggle)"#],
+            "Activity/ActivityTableView.swift": [".onTapGesture { onSelect?() }"],
+            "Connections/ConnectionListView.swift": [".onTapGesture(perform: onSelect)"],
+            "Settings/MeterRowsList.swift": [
+                "@GestureState private var drag: MeterRowDrag?",
+                ".gesture(dragging(row, from: place, of: rows.count))",
+                "private func dragging(_ row: MeterRow, from place: Int, of count: Int) -> some Gesture {",
+                "DragGesture(minimumDistance: Self.dragStart, coordinateSpace: .global)",
+            ],
+        ]),
+        Lines(what: "a Tab stop beside its button's", spellings: ["focusable("], known: [
+            "Activity/ActivityTableView.swift": [".focusable(true, interactions: .edit)"],
+            "Connections/ConnectionListView.swift": [".focusable(true, interactions: .edit)"],
+            "Settings/MeterRowsList.swift": [".focusable(true, interactions: .activate)"],
+            "Settings/SettingsQuestionView.swift": [".focusable(false)"],
+        ]),
+        Lines(what: "no click at all", spellings: ["allowsHitTesting("], known: [
+            "Agents/AgentRowView.swift": ["accessibilityHidden(true).allowsHitTesting(!opens)"],
+            "Settings/SettingsQuestionView.swift": [".allowsHitTesting(false)"],
+            "System/SystemPanelView.swift": [".allowsHitTesting(onOpen == nil)"],
+        ]),
+    ]
+
+    private static let declaration =
+        "func rowClick(_ name: String, shape: RowShape = .row, press: (@MainActor () -> Void)?) -> some View {"
+
+    /// One way to open a row in all of Glance. A line that is new here is read first: it belongs in the list if no row
+    /// that opens by a click can have it. A fifth row that opens is added to `wirings` too, or it has a click that no
     /// test has read.
-    @Test func `the rows of Glance and its dropdowns take a click in one way`() throws {
-        let sources = try GlanceWiringSourceTests.everySource()
-        let clicks = sources.flatMap { source in
-            source.code.filter { $0.contains(".rowClick(") }.map { "\(source.file): \($0)" }
+    @Test(arguments: reaching)
+    func `every line that could give a row this is known, in any file`(lines: Lines) throws {
+        let files = try Self.everyFile()
+        #expect(Set(lines.known.keys).isSubset(of: files))
+        for file in files {
+            let found = try GlanceWiringSourceTests.code(file).filter { line in
+                lines.spellings.contains { line.contains($0) }
+            }
+            #expect(found == lines.known[file, default: []], "\(file)")
         }
-        #expect(clicks.sorted() == [
-            #"Dropdowns/TopUsersSection.swift: .rowClick("topUsers.row.\(place)", shape: .band, press: toggle)"#,
-            #"Glance/GlanceActorRowView.swift: .rowClick("row.\(place)", press: toggle)"#,
-            #"Glance/GlanceActorsRegion.swift: .rowClick("more", shape: shape, press: openAgents)"#,
-            #"Glance/GlanceOnlineView.swift: .rowClick("online.row", press: toggle)"#,
-        ])
-        let gestures = ["onTapGesture", "Gesture(", ".gesture(", "Gesture {", "onLongPress", "RowClick("]
-        for source in sources {
-            let own = source.code.filter { line in gestures.contains { line.contains($0) } }
-            #expect(own.isEmpty, "\(source.file): \(own)")
+    }
+
+    /// The two other ways to make a row deaf to a click, one of them a helper of the Agents list, in the folders whose
+    /// views a row is made of. `GlanceWiringSourceTests` holds the first for Glance and its dropdowns.
+    @Test func `nothing a row is made of is disabled`() throws {
+        let files = try Self.everyFile().filter { file in
+            ["Components/", "Dropdowns/", "Glance/", "Now/"].contains { file.hasPrefix($0) }
         }
+        #expect(files.contains("Now/NowActorsCard.swift") && files.contains(Self.component))
+        for file in files {
+            let dead = try GlanceWiringSourceTests.code(file).filter { line in
+                line.contains("disabled(") || line.contains("agentsCell(")
+            }
+            #expect(dead.isEmpty, "\(file): \(dead)")
+        }
+    }
+
+    /// Every source of the interface, by its path in the package's sources.
+    private static func everyFile() throws -> [String] {
+        let files = try FileManager.default.subpathsOfDirectory(atPath: GlanceWiringSourceTests.folder.path())
+            .filter { $0.hasSuffix(".swift") }
+        #expect(files.count > 100)
+        return files.sorted()
     }
 
     /// Only a picture names the row to draw as under the pointer. In the app the pointer does.
     @Test func `the app never says which row is under the pointer`() throws {
-        let files = try FileManager.default.subpathsOfDirectory(atPath: GlanceWiringSourceTests.folder.path())
-            .filter { $0.hasSuffix(".swift") }
-        #expect(files.count > 100)
-        let naming = try files.filter { file in
+        let naming = try Self.everyFile().filter { file in
             try GlanceWiringSourceTests.code(file).contains { $0.contains("rowUnderPointer") }
         }
         #expect(Set(naming) == [
