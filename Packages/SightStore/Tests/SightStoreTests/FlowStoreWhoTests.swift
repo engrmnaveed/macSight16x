@@ -152,6 +152,34 @@ struct FlowStoreWhoTests {
         }
     }
 
+    /// Whose account a process belongs to is learned once. Another reason for not knowing it is no knowledge, so the
+    /// first one stays too.
+    @Test func `a known account of a process never changes, and one that is not known is learned`() async throws {
+        let accounts: [FlowFact<FlowAccount>] = [
+            .known(.person), .known(.another), .unknown(.notCovered), .unknown(.notReported),
+        ]
+        let fixture = try await FlowStoreFixture.make()
+        var pid: Int32 = 5000
+        for first in accounts {
+            for later in accounts {
+                pid += 1
+                let process = try Made.process(pid)
+                for (number, account) in [first, later].enumerated() {
+                    let told = try FlowProcess(
+                        key: process.key, path: process.path, name: process.name, signing: process.signing,
+                        parent: process.parent, account: account
+                    )
+                    let flow = try MadeFlow(UInt8((pid - 5000) * 2) + UInt8(number), Made.app(process: told))
+                    try await fixture.write(flow.opened(fixture.looks))
+                }
+                let stored = try await fixture.records().compactMap(\.attribution.process)
+                    .filter { $0.key == process.key }.map(\.account)
+                let kept = first.isKnown || !later.isKnown ? first : later
+                #expect(stored == [kept, kept], "\(first), then \(later)")
+            }
+        }
+    }
+
     @Test func `an exit is written once, and only an exact one replaces one that was not`() async throws {
         let fixture = try await FlowStoreFixture.make()
         try await fixture.write(MadeFlow.seen(1, at: 5).opened(fixture.looks))

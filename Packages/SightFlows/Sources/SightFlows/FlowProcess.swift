@@ -10,7 +10,8 @@ import SightCore
 public enum FlowAccount: Sendable, Hashable, CaseIterable, FlowCoded {
     /// The person's own account.
     case person
-    /// Another person's login on this Mac (`AccountKind.anotherLogin`).
+    /// Another person's login on this Mac (`AccountKind.anotherLogin`), told by the user ID the process runs as while
+    /// no provider says whose login it belongs to. Until then a program the person started as that account is here too.
     case another
 
     /// 0 the person's, 1 another login's.
