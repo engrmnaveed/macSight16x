@@ -124,6 +124,7 @@ enum ReferenceImages {
         case "glance-states": AnyView(GlancePreviewContent.states())
         case "glance-desktop": AnyView(GlancePreviewContent.desktop())
         case "dropdown-cpu": AnyView(DropdownPreviewContent.cpu())
+        case "dropdown-cpu-pointed": AnyView(DropdownPreviewContent.cpuPointed())
         case "dropdown-cpu-states": AnyView(DropdownPreviewContent.cpuStates())
         case "dropdown-memory": AnyView(DropdownPreviewContent.memory())
         case "dropdown-memory-states": AnyView(DropdownPreviewContent.memoryStates())

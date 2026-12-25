@@ -8,12 +8,13 @@ import SwiftUI
     /// The Now page in the window's content area, for previews, the frame checks and the reference images.
     @MainActor
     enum NowPreviewContent {
-        /// One thing the page shows, in a content area of a size.
+        /// One thing the page shows, in a content area of a size, with a row under the pointer or none.
         @MainActor
         struct Shot {
             var page: NowPage
             var size = first
             var tiles = GlanceSamples.tiles
+            var pointed: String?
         }
 
         /// The content area of the first window, 972 × 708, and of the smallest, 752 × 548.
@@ -33,6 +34,7 @@ import SwiftUI
             "now-no-lines": Shot(page: NowSamples.noLines),
             "now-offline": Shot(page: NowSamples.offline, tiles: GlanceSamples.offlineTiles),
             "now-much": Shot(page: NowSamples.veryMuch),
+            "now-much-pointed": Shot(page: NowSamples.veryMuch, pointed: "more"),
             "now-sampled": Shot(page: NowSamples.sampled),
             "now-sampled-minimum": Shot(page: NowSamples.sampled, size: minimum),
             "now-behind": Shot(page: NowSamples.behind),
@@ -52,6 +54,7 @@ import SwiftUI
         static func content(_ shot: Shot, actions: NowActions = everything) -> some View {
             WindowContentArea { section(shot, actions: actions) }
                 .environment(\.nowScrolls, false)
+                .environment(\.rowUnderPointer, shot.pointed)
                 .frame(width: shot.size.width, height: shot.size.height, alignment: .topLeading)
                 .clipped()
                 .frameProbe("content")

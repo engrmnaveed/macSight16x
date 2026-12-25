@@ -84,6 +84,9 @@ enum BarFill: Hashable {
 
 /// A horizontal bar on `surface-3` with parts laid left to right, each a share of the whole width (A7: `.hbar`).
 /// Shares are clamped so the parts never run past the bar; a part with no share draws nothing.
+///
+/// In a row under the pointer the tint is `surface-3` as well, so the bar is on `surface-1` there: what it is a share
+/// of shows as it does at rest.
 struct ShareBar: View {
     struct Part: Hashable {
         let share: Double
@@ -92,6 +95,8 @@ struct ShareBar: View {
 
     let parts: [Part]
     var height = DropdownLayout.barHeight
+
+    @Environment(\.isOnTint) private var isOnTint
 
     var body: some View {
         GeometryReader { proxy in
@@ -104,7 +109,7 @@ struct ShareBar: View {
             }
         }
         .frame(height: height)
-        .background(SightColor.surface3)
+        .background(isOnTint ? SightColor.surface1 : SightColor.surface3)
         .clipShape(RoundedRectangle(cornerRadius: SightRadius.radiusXs, style: .continuous))
         .accessibilityHidden(true)
     }

@@ -8,13 +8,14 @@ import SwiftUI
     /// Glance with the agents under its strip, for previews and the frame checks.
     @MainActor
     enum GlanceActorsPreviewContent {
-        /// One thing Glance shows: its header's sentence, what stands under the strip, and whether something needs the
-        /// person.
+        /// One thing Glance shows: its header's sentence, what stands under the strip, whether something needs the
+        /// person, and the row under the pointer.
         struct Shot {
             var status = GlanceStatus(sentence: "All quiet.", detail: "2 agents working.")
             var actors: GlanceActors?
             var needsYou = false
             var isOffline = false
+            var pointed: String?
         }
 
         static let shots: [String: Shot] = [
@@ -24,6 +25,7 @@ import SwiftUI
             "glance-actors-open-short": Shot(actors: GlanceActorsSamples.shortOpen),
             "glance-actors-open-bot": Shot(actors: GlanceActorsSamples.openClawOpen),
             "glance-actors-open-online": Shot(actors: GlanceActorsSamples.onlineOpen),
+            "glance-actors-pointed": Shot(actors: GlanceActorsSamples.claudeCodeOpen, pointed: "row.0"),
             "glance-actors-loading": Shot(actors: .loading(.activeNow)),
             "glance-actors-empty": Shot(status: live, actors: GlanceActorsSamples.empty),
             "glance-actors-unavailable": Shot(status: live, actors: GlanceActorsSamples.unavailable),
@@ -63,6 +65,7 @@ import SwiftUI
                 needsYou: shot.needsYou ? NeedsYouStandIn() : nil,
                 middle: shot.actors.flatMap { GlanceActorsRegion($0, actions: everything) }
             )
+            .environment(\.rowUnderPointer, shot.pointed)
         }
 
         static func model(_ shot: Shot) -> GlanceVitalsModel {

@@ -6,16 +6,17 @@ import SwiftUI
 import Testing
 
 /// Glance with the agents under its strip against reference images, in light and dark: A3 with every row closed, with a
-/// row open and with the line for what else is online open; F1's six states; a day read less far than now; a day on
-/// which connections are only sampled; and with something that needs the person (views.md §5.2, §16.2). This guards
-/// against change only: a person compares each reference with its frame when it is recorded. See `ReferenceImages`.
+/// row open, with that row under the pointer and with the line for what else is online open; F1's six states; a day
+/// read less far than now; a day on which connections are only sampled; and with something that needs the person
+/// (views.md §5.2, §16.2). This guards against change only: a person compares each reference with its frame when it is
+/// recorded. See `ReferenceImages`.
 @MainActor
 struct GlanceActorsReferenceTests {
     nonisolated static let names = [
         "glance-actors", "glance-actors-day", "glance-actors-open", "glance-actors-open-short",
-        "glance-actors-open-bot", "glance-actors-open-online", "glance-actors-loading", "glance-actors-empty",
-        "glance-actors-unavailable", "glance-actors-little", "glance-actors-much", "glance-actors-offline",
-        "glance-actors-behind", "glance-actors-sampled", "glance-actors-needs-you",
+        "glance-actors-open-bot", "glance-actors-open-online", "glance-actors-pointed", "glance-actors-loading",
+        "glance-actors-empty", "glance-actors-unavailable", "glance-actors-little", "glance-actors-much",
+        "glance-actors-offline", "glance-actors-behind", "glance-actors-sampled", "glance-actors-needs-you",
     ]
 
     static func render(_ name: String, scheme: ColorScheme) throws -> CGImage {

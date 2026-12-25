@@ -109,12 +109,13 @@ struct GlanceHeadingLine: View {
 }
 
 /// The line for the agents and bots with no row, "5 more agents and 3 bots" (F1, Very much), and a button that opens
-/// the window at Agents, where there is a window to open. The Now page's card has it too, with the room of its own rows
-/// at the sides.
+/// the window at Agents, where there is a window to open, as does a click anywhere in the line. The Now page's card has
+/// it too, with the room of its own rows at the sides and the card's outline.
 struct GlanceMoreRow: View {
     let words: String
     let openAgents: (@MainActor () -> Void)?
     var inset = GlanceActorsLayout.rowPadding
+    var shape = RowShape.row
 
     var body: some View {
         HStack(spacing: GlanceActorsLayout.rowGap) {
@@ -137,6 +138,7 @@ struct GlanceMoreRow: View {
         .padding(.vertical, SightSpacing.space1)
         .padding(.horizontal, inset)
         .frame(maxWidth: .infinity, minHeight: SightSize.sizeRow)
+        .rowClick("more", shape: shape, press: openAgents)
         .frameProbe("more")
     }
 }

@@ -3,7 +3,8 @@
 import SwiftUI
 
 /// The agents and bots that run (B1): the heading over a card of up to four rows, a hairline between them, and one
-/// line for the rest with a button to Agents, where there is a window to turn.
+/// line for the rest with a button to Agents, where there is a window to turn; a click anywhere in that line does the
+/// same, as in Glance.
 struct NowActorsCard: View {
     let list: NowActorList
     let openAgents: (@MainActor () -> Void)?
@@ -24,7 +25,10 @@ struct NowActorsCard: View {
                     if !list.rows.isEmpty {
                         HairlineDivider()
                     }
-                    GlanceMoreRow(words: more, openAgents: openAgents, inset: NowLayout.rowPadding.leading)
+                    GlanceMoreRow(
+                        words: more, openAgents: openAgents, inset: NowLayout.rowPadding.leading,
+                        shape: .lastInCard(isOnly: list.rows.isEmpty)
+                    )
                 }
             }
             .systemCard()
