@@ -43,24 +43,24 @@ struct BrowserListViewTests {
         #expect(tree(list).elements.map(\.words) == [
             "AXHeading | Apps Sight treats as browsers",
             "AXStaticText | \(list.caption)",
-            "AXStaticText | Safari | On Sight's own list.",
+            "AXStaticText | “Safari” | On Sight's own list.",
             "AXStaticText | “Google Chrome” | On Sight's own list.",
-            "AXStaticText | Firefox | On Sight's own list.",
+            "AXStaticText | “Firefox” | On Sight's own list.",
             "AXStaticText | “Microsoft Edge” | On Sight's own list.",
-            "AXStaticText | Brave | On Sight's own list.",
-            "AXStaticText | Arc | On Sight's own list.",
-            "AXStaticText | Opera | On Sight's own list.",
+            "AXStaticText | “Brave” | On Sight's own list.",
+            "AXStaticText | “Arc” | On Sight's own list.",
+            "AXStaticText | “Opera” | On Sight's own list.",
             "AXStaticText | Web pages inside other apps | Shown with macOS's own web engine. On Sight's own list.",
-            "AXStaticText | Meadow | Your default browser. It stays on the list while it is."
+            "AXStaticText | “Meadow” | Your default browser. It stays on the list while it is."
                 + " Sight is clearing what it was connected to.",
-            "AXStaticText | Harbor | It was your default browser. Not found where it was.",
-            "AXButton | Remove… | Harbor",
-            "AXStaticText | Orbit | You added it. /Applications/Orbit.app",
-            "AXButton | Remove… | Orbit",
+            "AXStaticText | “Harbor” | It was your default browser. Not found where it was.",
+            "AXButton | Remove… | “Harbor”",
+            "AXStaticText | “Orbit” | You added it. “/Applications/Orbit.app”",
+            "AXButton | Remove… | “Orbit”",
             // The place is spoken whole, however much of it is drawn.
-            "AXStaticText | Orbit | You added it. Not cleared yet: the disk needs 1.2 GB free. Until then past"
+            "AXStaticText | “Orbit” | You added it. Not cleared yet: the disk needs 1.2 GB free. Until then past"
                 + " connections stay hidden. “\(Samples.longPlace)”",
-            "AXButton | Remove… | Orbit",
+            "AXButton | Remove… | “Orbit”",
             "AXButton | Add an app…",
             "AXButton | Done",
         ])
@@ -70,7 +70,7 @@ struct BrowserListViewTests {
         let words = tree(Samples.refused).elements.map(\.words)
         #expect(words.suffix(3) == [
             "AXButton | Add an app…",
-            "AXStaticText | Sight knows “Claude Code” as an agent, so it can't be added."
+            "AXStaticText | Sight knows Claude Code as an agent, so it can't be added."
                 + " What agents are connected to is kept.",
             "AXButton | Done",
         ])
