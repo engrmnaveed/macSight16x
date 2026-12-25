@@ -62,6 +62,10 @@ extension WindowPage {
         activity("offline", .timeline(ActivityTimeline(
             lines: ActivitySamples.lines, now: ActivitySamples.now, depth: .glance, isOffline: true
         ))),
+        activity("a day of looks, offline", .timeline(ActivityTimeline(
+            lines: ActivitySamples.looks.lines, now: ActivitySamples.now, depth: .glance,
+            notes: ActivitySamples.looks.notes, covers: .yourProcesses, isOffline: true
+        ))),
         activity("loading", nil), activity("unavailable", .unavailable),
         activity("the table", .timeline(ActivityTableSamples.timeline), depth: .detail),
         activity(
