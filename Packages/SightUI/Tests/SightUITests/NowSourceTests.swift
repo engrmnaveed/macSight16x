@@ -12,11 +12,13 @@ struct NowSourceTests {
     static let samples: Set = ["NowPreviews.swift", "NowSamples.swift"]
 
     /// What would keep the moment a person last looked beyond the value it came in: a setting, a file, the state the
-    /// system restores or hands to another device, or a variable that the whole process shares.
+    /// system restores or hands to another device, the keychain, or a variable that the whole process shares, also one
+    /// behind a lock.
     static let keeping = [
         "UserDefaults", "AppStorage", "SceneStorage", "CFPreferences", "NSUbiquitousKeyValueStore", "FileManager",
-        "FileHandle", "OutputStream", "fopen(", "write(to:", "NSKeyedArchiver", "userActivity", "NSUserActivity",
-        "Pasteboard", "NotificationCenter", "nonisolated(unsafe)",
+        "FileHandle", "OutputStream", "fopen(", "fputs(", "fwrite(", "write(to", "NSKeyedArchiver", "userActivity",
+        "NSUserActivity", "Pasteboard", "NotificationCenter", "SecItem", "nonisolated(unsafe)", "Mutex", "Lock(",
+        "Atomic",
     ]
 
     /// What would write it to a log.
@@ -25,14 +27,20 @@ struct NowSourceTests {
         "standardOutput",
     ]
 
-    /// What would read the clock, or hold what it read: the page is given the time, and holds nothing.
-    static let holding = #"\bDate\(|\bDate\.(now|init)\b|SinceNow|\bstatic var\b|\b(class|actor) [A-Z]"#
+    /// What would read the clock: a date or an instant of this moment, by its type, by a clock or by `.now` alone, and
+    /// the system's own calls. The `now` of a value that was given, `timeline.now`, is not one.
+    static let clock = #"\bDate\(|\bDate\.init\b|SinceNow|(Date|Instant|[Cc]lock|[Cc]lock\(\))\.now\b"#
+        + #"|(?<![A-Za-z0-9_)\]])\.now\b|CFAbsoluteTimeGetCurrent|clock_gettime|gettimeofday|systemUptime"#
+
+    /// What would hold what was read: the page is given the time, and holds nothing.
+    static let holding = #"\bstatic var\b|\b(class|actor) [A-Z]"#
 
     static let own: [AgentsSourceTests.Rule] = [
         AgentsSourceTests.Rule(
             name: "when a person looks is neither kept nor logged",
             breaks: { line in
-                (keeping + logging).contains { line.contains($0) } || AgentsSourceTests.matches(line, holding)
+                (keeping + logging).contains { line.contains($0) } || AgentsSourceTests.matches(line, clock)
+                    || AgentsSourceTests.matches(line, holding)
             },
             fires: [
                 "@AppStorage(\"lastLook\") var look = 0.0", "UserDefaults.standard.set(look, forKey: \"look\")",
@@ -42,12 +50,34 @@ struct NowSourceTests {
                 "SightLog.app.info(\"\\(lastLook)\")", "print(look)", "debugPrint(look)", "NSLog(\"%@\", look)",
                 "os_log(\"looked\")", "dump(look)", "let now = Date()", "Date.now", "Date.init()",
                 "Date(timeIntervalSinceNow: 0)", "let now: Date = .init(timeIntervalSinceNow: 0)",
+                "let now: Date = .now", "NowLinesView(lines: lines, now: .now)", "let start = ContinuousClock.now",
+                "ContinuousClock().now", "CFAbsoluteTimeGetCurrent()", "ProcessInfo.processInfo.systemUptime",
+                "try text.write(toFile: path, atomically: true, encoding: .utf8)", "fputs(text, stderr)",
+                "SecItemAdd(query, nil)", "static let look = Mutex<Date?>(nil)",
+                "static let look = OSAllocatedUnfairLock(initialState: Date?.none)", "private let lock = NSLock()",
             ],
             quiet: [
+                "let midnight = calendar.startOfDay(for: timeline.now)", "now = timeline.now",
+                "NowEntryView(entry: entry, now: lines.now, place: place)",
                 "public init?(_ timeline: ActivityTimeline, lastLook: Date?, calendar: Calendar) {",
                 "static let headingGap = SightSpacing.space2", "private let window: DateInterval",
                 "NowActorsCard(list: day.actors, openAgents: actions.openAgents)",
                 "ActivityActorMark(actor: .other, symbol: ActivityActorMark.Symbol.gap)",
+            ]
+        ),
+        AgentsSourceTests.Rule(
+            name: "no heading of the agents is taken for granted: each caller says which is true of its day",
+            breaks: { line in
+                AgentsSourceTests.matches(line, #"\bNowActorsHeading\??\s*=|\bheading:[^,()]*=|\bNowActorsHeading\?"#)
+            },
+            fires: [
+                "public init(heading: NowActorsHeading = .workingNow, rows: [NowActorRow], more: String? = nil) {",
+                "heading: NowActorsHeading = NowActorsHeading.workingNow,", "case loading(NowActorsHeading = .working)",
+                "public init(heading: NowActorsHeading? = nil, rows: [NowActorRow]) {",
+            ],
+            quiet: [
+                "public init(heading: NowActorsHeading, rows: [NowActorRow], more: String? = nil) {",
+                "case loading(NowActorsHeading)", "let heading: NowActorsHeading", "self.heading = heading",
             ]
         ),
         AgentsSourceTests.Rule(
