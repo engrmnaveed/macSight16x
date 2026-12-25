@@ -5,8 +5,8 @@ import SightCore
 import SightExplain
 import SightUI
 
-/// A day of many lines at 1× (views.md §12.4, §13.8): the row of the page each shared line is, whatever joins it, and
-/// the programs of each hour of a day told by hour.
+/// A day of many lines at 1× (views.md §12.4, §13.8): how it is told, and the programs of each hour of a day told by
+/// hour.
 extension ActivityWording {
     /// A line as the view draws it, and whose it is, which the words of its hour are made of.
     struct ToldLine {
@@ -23,21 +23,6 @@ extension ActivityWording {
     /// The first identity of the row of a shared line. A burst's identity is its serial, a number from 1, and an
     /// event's has the top bit set; a shared line's row has the one below it, so no two rows of a page are the same.
     static let firstSharedRow: UInt64 = 1 << 62
-
-    /// Gives each shared line of a read its row: the one it had, or a new one, which no line had before. A line that is
-    /// gone gives its row up.
-    func keepRows(of lines: [SharedLine]) {
-        var rows: [SharedLine.Key: ActivityLine.Identity] = [:]
-        for line in lines {
-            if let row = sharedRows[line.key] {
-                rows[line.key] = row
-            } else {
-                rows[line.key] = ActivityLine.Identity(Self.firstSharedRow + sharedRowsGiven)
-                sharedRowsGiven += 1
-            }
-        }
-        sharedRows = rows
-    }
 
     /// Chooses how the days of these lines are told: all of them at the first read of a showing, and at a later one
     /// only a day that has begun since. So the page does not change its form while a person reads it.

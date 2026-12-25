@@ -45,7 +45,7 @@ public struct ActorsLedger: Sendable, Equatable {
     private(set) var latestGap: StreamGap?
 
     /// The sessions that Sight treats as a browser's, whether they go on or have ended.
-    private var browsers: Set<BurstKey.Subject> = []
+    private(set) var browsers: Set<BurstKey.Subject> = []
 
     /// The connections still open, and what those of the day that have ended add up to.
     private var open: [ConnectionID: FollowedConnection] = [:]

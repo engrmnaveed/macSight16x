@@ -99,6 +99,30 @@ struct TimelineBrowsersTests {
         #expect(seen.count == 3 && seen == known, "\(outline(seen))\n\(outline(known))")
     }
 
+    /// Its connections can still have places, until the source has cleared them. The agents' day knows of the session,
+    /// and no other session of the agent loses anything by it. The connections being counted anew changes nothing.
+    @Test func `a session that the agents' day treats as a browser's has no place, and the agent's others keep theirs`()
+        throws
+    {
+        let agent = ActorID()
+        let sessions = try (0 ..< 2).map { _ in try Actors.agent(agent, session: SessionID()) }
+        func inputs(_ first: Destination) throws -> [BurstGrouper.Input] {
+            try [
+                Sampled.record(sessions[0], first, at: 11000).input,
+                Sampled.record(sessions[1], LedgerWords.address(2, .notCovered), at: 12000).input,
+            ]
+        }
+        let seen = try inputs(LedgerWords.address(1, .notCovered))
+        var agents = ActorsLedger(dayStart: .distantPast)
+        agents.apply(seen, treatedAsBrowsers: [sessions[0]])
+        var browsers = TimelineBrowsers()
+        browsers.count(of: agents)
+        browsers.beginAgain()
+        let bursts = browsers.withoutPlaces(BurstGrouper.group(seen))
+        #expect(try bursts == BurstGrouper.group(inputs(.ofBrowsersSession)))
+        #expect(try bursts.map(\.destination) == [.ofBrowsersSession, LedgerWords.address(2, .notCovered)])
+    }
+
     /// What an agent's session ran is the agent's, a browser included, and another account's programs are never said
     /// to be anything.
     @Test func `only the program that is known to be a browser loses its places`() throws {

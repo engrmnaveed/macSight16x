@@ -10,39 +10,57 @@ import SightCore
 /// The timeline does not wait for the store to clear what was seen before Sight knew.
 public struct TimelineBrowsers: Sendable {
     private var programs: Set<LedgerProgram.Key> = []
+    /// The sessions that Sight treats as a browser's.
+    private var sessions: Set<BurstKey.Subject> = []
 
     /// No browser known yet.
     public init() {}
 
     /// Counts the program of a connection that is known as a browser's. It is counted from the connections, since the
     /// ones of a burst may have been known as that only after the first. A session that Sight treats as a browser is
-    /// not: its own connections have no place, and the agent's other sessions keep theirs.
+    /// not counted here, so that the agent's other sessions keep their places: it is told by itself (`count(of:)`).
     public mutating func count(_ connection: ConnectionActivity) {
         guard connection.destination == .ofBrowser else { return }
         programs.insert(LedgerProgram.Key(connection.subject))
     }
 
+    /// Counts the sessions that the agents' day treats as a browser's. Their connections can still have places, until
+    /// the source has cleared them (`ActorsLedger.apply(_:treatedAsBrowsers:)`).
+    public mutating func count(of agents: ActorsLedger) {
+        sessions.formUnion(agents.browsers)
+    }
+
+    /// Forgets what was counted from the connections, which are to be counted from the first again. The sessions stay,
+    /// since no connection says them.
+    public mutating func beginAgain() {
+        programs = []
+    }
+
     /// The bursts, those of a browser as if no place of theirs had been kept: with their own identity, times, line and
     /// amounts, and nothing of where they went.
     public func withoutPlaces(_ bursts: [Burst]) -> [Burst] {
-        guard !programs.isEmpty else { return bursts }
+        guard !programs.isEmpty || !sessions.isEmpty else { return bursts }
         return bursts.map { burst in
-            guard burst.subject.account == .person, !burst.destination.isOfBrowser,
-                  programs.contains(LedgerProgram.Key(burst.subject))
-            else { return burst }
-            return burst.ofBrowser
+            guard !burst.destination.isOfBrowser else { return burst }
+            if sessions.contains(BurstKey.Subject(burst.subject)) {
+                return burst.withoutPlace(.ofBrowsersSession)
+            }
+            guard burst.subject.account == .person, programs.contains(LedgerProgram.Key(burst.subject)) else {
+                return burst
+            }
+            return burst.withoutPlace(.ofBrowser)
         }
     }
 }
 
 private extension Burst {
     /// The burst as the grouper makes one of a browser's connections, whose records hold no far end, no host and no
-    /// first contact (`Destination.keepsNothing(remote:firstContact:)`).
-    var ofBrowser: Burst {
+    /// first contact (`Destination.keepsNothing(remote:firstContact:)`). `destination` is the one that says why.
+    func withoutPlace(_ destination: Destination) -> Burst {
         Burst(
             id: id,
             subject: subject,
-            destination: .ofBrowser,
+            destination: destination,
             line: line,
             connections: connections,
             untracked: untracked,

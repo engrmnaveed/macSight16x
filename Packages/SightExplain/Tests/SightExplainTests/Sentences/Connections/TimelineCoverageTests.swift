@@ -103,6 +103,19 @@ struct TimelineCoverageTests {
         #expect(Self.notes([looked, port]) == [Sampled.looks])
     }
 
+    /// The Now page says the first of the two and not the second, by the same rule: while Sight looks, and not after.
+    @Test func `that it looks can be had without what is said of the addresses`() throws {
+        let goingOn = try BurstGrouper.Input.lookedOnly(Marks.looks(0, nil))
+        let over = try BurstGrouper.Input.lookedOnly(Marks.looks(0, 600))
+        func looking(_ inputs: [BurstGrouper.Input]) -> String? {
+            Self.coverage(inputs).looking(Words.context)?.text
+        }
+        let sampled = try Self.sampled(2, by: Self.agent())
+        #expect(looking(sampled) == Sampled.looks && looking(sampled + [goingOn]) == Sampled.looks)
+        #expect(looking(sampled + [goingOn, over]) == nil)
+        #expect(try looking([Self.counted(by: Self.agent())]) == nil && looking([]) == nil)
+    }
+
     /// Two connections to one address are one address.
     @Test func `an address reached twice is one address`() throws {
         let agent = try Self.agent()

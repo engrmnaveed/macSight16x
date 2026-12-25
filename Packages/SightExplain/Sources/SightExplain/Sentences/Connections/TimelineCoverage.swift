@@ -45,13 +45,18 @@ public struct TimelineCoverage: Sendable {
     /// for the addresses, on a day whose sources can have none, where one of `bursts` is such an address. In the words
     /// of the day's list of destinations (`LedgerNotes`).
     public func notes(of bursts: [Burst], context: SentenceContext) -> [String] {
-        let looking = LedgerNotes.looking(
+        [looking(context)?.body, noNames(for: bursts)].compactMap(\.self)
+    }
+
+    /// The first of the notes alone, that Sight looks at intervals, or `nil` where nothing says that it does now. The
+    /// Now page says it under a few of the day's lines, since it is what may be missing from them.
+    public func looking(_ context: SentenceContext) -> Sentence? {
+        LedgerNotes.looking(
             goingOn: looks.values.filter { $0.to == nil },
             isUndated: looks.isEmpty && tally.existence.contains(.sampled),
             longest: tally.longestInterval,
             context.formatter
-        )
-        return [looking, noNames(for: bursts)].compactMap(\.self)
+        ).map { Sentence(body: $0) }
     }
 
     private func noNames(for bursts: [Burst]) -> String? {
