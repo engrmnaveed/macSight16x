@@ -36,7 +36,7 @@ State these in the product's help and never imply otherwise.
 - Act through another program that has its own access: a browser, a cloud CLI with cached login, a connected tool running on the provider's side.
 - Run an Electron app's own signed program as Node and be taken for that app, so a scope the person gives such an app is a scope for whatever its program is made to run.
 - Do damage that needs no network at all: delete files, alter code. We are not a sandbox.
-- Race the scanner for process lineage before M5. Network attribution is not affected, since that happens at flow start.
+- Race the scanner for process lineage before M5. With the filter, network attribution is not affected, since that happens at flow start. 1.0 has no filter and finds a connection's program by looking, so there it is affected too: a program whose parent has ended before the next look can be shown without its agent.
 - Use a granted permission in a way the system gives no signal for. Control of the computer through Accessibility and scripting of other apps through Automation are grant-only: Sight can show that the permission exists, not what was done with it.
 
 ## 4. Data we hold
