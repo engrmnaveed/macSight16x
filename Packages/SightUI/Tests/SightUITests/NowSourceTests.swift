@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import Testing
+
+/// What the sources of the Now page must never do (docs/engineering/views.md §16.4): the rules `AgentsSourceTests`
+/// holds for the Agents list and those `GlanceActorsSourceTests` holds for Glance's agents, since the same names are
+/// drawn here, and two of this page's own. A scan holds the spellings its rules list, one code line at a time, and
+/// review holds the rest.
+struct NowSourceTests {
+    /// The previews and their samples: made-up words and sizes for a debug build.
+    static let samples: Set = ["NowPreviews.swift", "NowSamples.swift"]
+
+    static let own: [AgentsSourceTests.Rule] = [
+        AgentsSourceTests.Rule(
+            name: "when a person looks is neither kept nor logged",
+            breaks: { line in
+                ["UserDefaults", "AppStorage", "SceneStorage", "SightLog", "Logger", "print(", "Date()", "Date.now"]
+                    .contains { line.contains($0) }
+            },
+            fires: [
+                "@AppStorage(\"lastLook\") var look = 0.0", "SightLog.app.info(\"\\(lastLook)\")", "let now = Date()",
+            ],
+            quiet: ["public init?(_ timeline: ActivityTimeline, lastLook: Date?, calendar: Calendar) {"]
+        ),
+        AgentsSourceTests.Rule(
+            name: "no word of mode, scope or what is allowed, which are for later versions",
+            breaks: { line in
+                AgentsSourceTests.matches(line, #"\b(scope|Scope|mode|Mode|allowed|Allowed|blocked|Blocked)\b"#)
+            },
+            fires: ["Text(verbatim: NowText.mode)", "localized: \"In scope\","],
+            quiet: ["NowText.workingNow", "bundle: .module,"]
+        ),
+    ]
+
+    static let rules = own + GlanceActorsSourceTests.rules + AgentsSourceTests.rules
+
+    static func sources() throws -> [(name: String, text: String)] {
+        let folder = GlanceWiringSourceTests.folder.appending(path: "Now")
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path()).filter { $0.hasSuffix(".swift") }
+        return try names.sorted().filter { !samples.contains($0) }.map { name in
+            try (name, String(contentsOf: folder.appending(path: name), encoding: .utf8))
+        }
+    }
+
+    @Test func `the folder is read`() throws {
+        #expect(try Self.sources().map(\.name) == [
+            "NowActions.swift", "NowActorList.swift", "NowActorRow.swift", "NowActorsCard.swift",
+            "NowActorsHeading.swift", "NowLayout.swift", "NowLines.swift", "NowLinesView.swift", "NowPage.swift",
+            "NowRegion.swift", "NowSectionView.swift", "NowSpoken.swift", "NowText.swift", "NowVitalsView.swift",
+        ])
+    }
+
+    @Test(arguments: own.map(\.name))
+    func `each rule fires on its fixtures and stays quiet on the others`(name: String) throws {
+        let rule = try #require(Self.own.first { $0.name == name })
+        for line in rule.fires {
+            #expect(rule.breaks(line), "\(name) must fire on: \(line)")
+        }
+        for line in rule.quiet {
+            #expect(!rule.breaks(line), "\(name) must stay quiet on: \(line)")
+        }
+    }
+
+    @Test func `no source line breaks a rule`() throws {
+        for (name, text) in try Self.sources() {
+            for line in AgentsSourceTests.code(text) {
+                for rule in Self.rules where !Self.isExempt(name, from: rule) {
+                    #expect(!rule.breaks(Self.helped(line)), "\(name): \(rule.name): \(line)")
+                }
+            }
+        }
+    }
+
+    /// The sizes that are not tokens stand in the one file made for them.
+    private static func isExempt(_ name: String, from rule: AgentsSourceTests.Rule) -> Bool {
+        name == "NowLayout.swift" && rule.name.hasPrefix("no number as a")
+    }
+
+    /// The help tags' words are `NowSpoken.help`'s here, where the Agents list has its own, and a vital's are its own.
+    private static func helped(_ line: String) -> String {
+        line.replacingOccurrences(of: "NowSpoken.help(", with: "AgentsSpoken.help(")
+            .replacingOccurrences(of: ".helpTag(tile.help(", with: ".helpTag(AgentsSpoken.help(")
+    }
+
+    /// Only the name and what goes with it are held to one line, and a vital's label, which is a fixed word.
+    @Test func `only a name is cut`() throws {
+        var cut: [String] = []
+        for (name, text) in try Self.sources() {
+            let code = AgentsSourceTests.code(text)
+            #expect(!code.contains { $0.contains("minimumScaleFactor(") }, "\(name)")
+            for line in code where line.contains("lineLimit(") {
+                cut.append("\(name): \(line.trimmingCharacters(in: .whitespaces))")
+            }
+        }
+        #expect(cut == [
+            "NowActorsCard.swift: .lineLimit(1)", "NowActorsCard.swift: .lineLimit(1)",
+            "NowVitalsView.swift: .lineLimit(1)",
+        ])
+    }
+
+    @Test func `every source starts with its license line`() throws {
+        for (name, text) in try Self.sources() {
+            #expect(text.hasPrefix("// SPDX-License-Identifier: Apache-2.0\n"), "\(name)")
+        }
+    }
+}

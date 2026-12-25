@@ -3691,7 +3691,7 @@ The six states of a list (screen specification, section F) are not built here: F
 
 ## 16. Glance and Now with actors (M2-14)
 
-A3 whole, with the agents and bots that are active now under the vitals, and B1, the window's Now view, built in pieces, each of which adds here what it built, where it departs from the frame, the words it proposes and what is still to verify. §16.1 is the first piece: the words and the values under them. §16.2 is the second: Glance's regions as views. §16.3 is the third: what feeds them, and what Glance's header says. The app gives them no source yet, so it shows none of it.
+A3 whole, with the agents and bots that are active now under the vitals, and B1, the window's Now view, built in pieces, each of which adds here what it built, where it departs from the frame, the words it proposes and what is still to verify. §16.1 is the first piece: the words and the values under them. §16.2 is the second: Glance's regions as views. §16.3 is the third: what feeds them, and what Glance's header says. §16.4 is the fourth: the Now page as views. The app gives none of them a source yet, so it shows none of it.
 
 ### 16.1 The words and their values
 
@@ -3785,7 +3785,7 @@ It is a fact about what feeds the day and not about demo mode, whose sample day 
 - On a day of looks: “Connected to 3 addresses”, and the button that opens a row there, “Show what Claude Code was connected to”, “Show what Claude Code was connected to in acme-api”, “Hide what Claude Code was connected to”, “Hide what Claude Code was connected to in acme-api”.
 - What else is online: “1 app and macOS are also online.”, “5 apps are also online.”, “1 app is also online.”, “At least 5 apps and macOS are also online.”; and with no agent or bot listed above it, where "also" would point at nothing, “5 apps and macOS are online.”, “1 app and macOS are online.”, “5 apps are online.”, “1 app is online.”, “macOS is online.”
 
-The headings and the buttons with no name and no number in them are the views' own, as Activity's are (§13): Glance's are in §16.2, and Now's come with its view.
+The headings and the buttons with no name and no number in them are the views' own, as Activity's are (§13): Glance's are in §16.2, and Now's in §16.4.
 
 **Tests.** `ActorsTodayTalkingTests`: who an actor is talking to, over generated days against the timeline's own lines. `OpenPlacesTests`: where several connections are open, how many places that is and which is the latest. `GlanceNoticeTests`: what stands in place of the agents. `ActiveRunsTests` and `ActiveRunRowTests`: the order, the line for the rest in every form, each state in each place, offline and behind, names that pass for another's. `TopPlacesTests`: which places show, the line for the rest, each kind of place and amount. `AlsoOnlineTests`: every form of the line, and its count against the Apps row's. `GlanceSampledTests`: a day with no names and no amounts. `TopPlacesKnowledgeTests`: the places by what a day can know, and that each part goes by its own fact. `GlanceWordsSourceTests`: every word is a frame's or the guide's whole string, or a proposal listed here. `DemoGlanceWordsTests` (`SightDemo`): the table above.
 
@@ -3941,6 +3941,59 @@ Whoever makes a feed that is told has to call it at each opening, or each openin
 - in the heading: "now" over a day read too short a way (`the heading says "now" exactly where the line under the rows says nothing`), or none over what loads after one (`the row that is open stays open`);
 - in the header: how far the day was read measured by the reading's own now (`a source that stands still is behind by the reader's clock…`);
 - of a browser's session: its places left in the reading, or its open row without the sentence that says why (`no row, line, place or spoken sentence names a place of a browser's session`).
+
+### 16.4 The Now page as views
+
+B1 in the window's content area: the status in large type, the agents that run beside the newest lines of Activity, and a tile for each vital along the bottom (`NowSectionView`, in `SightUI/Now/`). The window does not show it yet: the sidebar gets its row with the feed behind it, the next piece.
+
+**The values** (`SightUI`, no import of the packages that make the words). `NowPage` is the status and one of loading, a sentence that nothing was ever online, a sentence that connections cannot be seen, or a day. A day has the card's rows with the line for the rest, the lines of Activity, and why less may be shown than there is. It has at most four rows and five lines, whatever it is given. The heading over the rows is a value too (`NowActorsHeading`): "Working now", "Running now" on a day of looks, and "Working" or "Running" where the rows are not of now, as in Glance (§16.3). No value here prints an observed word (`NowPageTests`).
+
+**The lines are Activity's own** (`NowLines`). They are picked from Activity's timeline at 1×, `ActivityTimeline`, as they are: the sentence, its colors, its mark, its time and what VoiceOver hears are Activity's, so a change of its wording changes this page with it. A stretch that Sight could not see is one of the five, so that silence never reads as "nothing happened". Lines of an earlier day are left out, since a line shows a clock time alone. A line opens nothing here.
+
+**"Since you last looked"** stands over the lines newer than the moment the page last went out of sight in this run of the app. With no such moment, or with nothing newer, the newest of today stand under "Earlier today", B3's words. **That moment is held in memory only, never stored and never logged at any level: when a person looks is a fact about the person, and Sight watches software, never people.** Whoever wants it to outlast a run has that to answer first. `NowSourceTests` holds the views to it.
+
+**How the page closes without the flow sketch.** B1's rows end in a sketch, 216 wide, of the agent and its top three services, each line as thick as what was received. It is left out of 1.0: a day of looks has no amounts, so on every Mac with no system extension there is nothing to draw it by. Nothing stands in its place. The card gives up the sketch and the gap before it, 548 − 228 = 320, so its words keep the 240 they have in the frame, and the lines beside it take what is freed: 580 wide where the frame has 352. So two columns stand at every size of the window, down to the smallest, where the lines have 360, and no form with one column under the other is needed. The height is the frame's, since a row's three lines are as tall as its sketch.
+
+| The page at the smallest window, 752 × 548 | |
+|---|---|
+| Every state of the pictures but one | fits, the vitals at the bottom |
+| Four rows and the line for the rest | taller by a little, and the page scrolls whole |
+
+**A column with nothing to show is left out,** and the other has the whole width: no agent runs, or nothing happened today. With neither, as on a day of looks with nothing seen yet, the status and the vitals stand alone. Empty and unavailable are one card in the place of both.
+
+**What scrolls** is the whole page, the status and the vitals with it, as every section of the window does (§7). Glance keeps its strip outside what scrolls because a scroll bar that always shows would take room its tiles do not have (§16.2); here a tile has it, and its line of the last minute gives way before a figure does. `NowScrollTests` asks a window that is never shown, with bars that always show and with bars that do not.
+
+**Built once a change.** The vitals change each second and the rest seldom does, so what is between the status and the vitals is built again only when it changes, or when a control comes or goes (`NowViewTests`). While the section is shown it asks for a newer page once a minute, as the other sections do, so that "4 min ago" moves on.
+
+**Where the views depart from the frame**, for design to look at and object to:
+
+- **No flow sketch**, and the widths above.
+- **No tile for the CPU's temperature**: macOS does not say where the sensors it numbers sit, so nothing shown may call one the CPU's ([temperature.md](vitals/temperature.md) §1). Four tiles share the width.
+- **A row and a line are no buttons.** In the frame they look pressable. A row would open its agent's page and a line its detail; a row that does nothing is not a button, so they become one when there is a page to open.
+- **The lines take the first five as Activity has them**, a stretch that Sight could not see among them.
+- **What goes with a name is cut in its middle** where the two do not fit on one line, so that how long the session has run stays: "a-project-…room-for · 1 h 57 min". Both are whole in the help tag. Sentences, figures and addresses wrap.
+- **The two rates stand on lines of 16**, where the frame has 18, as in Glance, so that the tile is no taller than the others.
+- **The badge on a line's tile has the page's color behind it**, since the lines stand on the page and in no card.
+- **A tile draws the glyph of its kind**, an agent's or a bot's, where the frame draws a name's first letters, and the project is at the name's weight, both as in the Agents list (§14).
+- **"14 services, 2 new" has no color.** A calm screen uses no status color; only a line's own lead word does, as in Activity.
+- **Each heading is heard twice** by VoiceOver, as the name of its column and as a heading, as in Glance.
+
+**On a day of looks** (the pictures `now-sampled`): "Running now" over rows that say "Running." or "Connected to 3 addresses.", with their count of addresses, and nothing that says that an agent works, talks or is idle. The words of the lines on such a day are Activity's to choose, and those pictures' are stand-ins until it has.
+
+**Accessibility.** The status is one heading, both its lines. Then "Working now", a region with its heading, and in it each row as one element: "Claude Code, “acme-api” · 50 min", with "Talking to Anthropic. 14 services, 2 new" as its value. Then the lines, a region with its heading, the link and each line as Activity has it. Then "Vitals", a region with a tile an element, as in Glance. The link and the button to Agents are 28 pt high to press, neither has a key, and neither is there with nothing to do. Nothing animates.
+
+**Words of the views' own** (`NowText`): "Working now", "Since you last looked", "See all activity" and "Vitals", the name of the tiles for VoiceOver, are the frame's. "Running now", "Running", "Earlier today" and the button to Agents are Glance's and Activity's. **Proposed:** "Working", over rows that are not of now, and "Working now, loading" for VoiceOver.
+
+**Sizes that are not tokens** are in `NowLayout`, each with where it comes from: the card's 320, the 64 × 16 of a tile's line and the 5 under it, and the skeleton's blocks.
+
+**Tests.** `NowLinesTests` (which lines, under which heading, at midnight and to the second), `NowPageTests` (the values and their limits), `NowSpokenTests` and `NowAccessibilityTests` (word for word; every element in its order; the two controls pressed), `NowGeometryTests` (every part against the frame's numbers, both sizes of the window, each state), `NowWrapTests` (the longest names, projects, addresses and sentences: nothing cut but a name and what goes with it, nothing out of the page), `NowFillTests` (each text's token, the accent on tiles alone, no status color but a lead word's), `NowScrollTests`, `NowViewTests` (what is built again, and the minute), `NowSourceTests` (the Agents list's rules on these sources too, §14, and the last look neither kept nor logged), `NowReferenceTests` (15 states, light and dark).
+
+**What no test holds**, and is for a person at a Mac, once the window shows the page:
+
+- The first window and the smallest, in light and dark: nothing cut, no jump of note as the skeletons give way to rows, and at four rows and the line for the rest the page scrolls and all of it can be reached.
+- The keyboard alone: Tab reaches "See all activity", then the button to Agents where there is one, each with a whole focus ring.
+- VoiceOver by ear: the order above, with the headings in the rotor.
+- Large figures: a rate of "999 MB/s" in both lines at the smallest window, with scroll bars always shown.
 
 ## 17. Settings (M1-15)
 
