@@ -57,7 +57,12 @@ struct BrowserListView: View {
             HairlineDivider()
             ScrollsPastLimit(limit: isWhole ? .whole : .room) {
                 rows
+                    .frame(width: SettingsLayout.noticesSize.width)
+                    // As a tab's page: a scroll bar that always shows stands in the rows' margin and moves nothing.
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .frameProbe("browsers.room")
             }
+            .scrollIndicatorsFlash(onAppear: true)
             .frame(maxHeight: .infinity, alignment: .top)
             HairlineDivider()
             footer
