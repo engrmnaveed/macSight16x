@@ -9,7 +9,8 @@ import SightNet
 /// `DestinationLedger` is what Network has.
 ///
 /// **What asking for the day costs.** A connection that has ended is added to its actor's sum once and never again. So
-/// a read costs what the day's actors and its open connections do, and not what every connection of the day does.
+/// a read costs what the day's actors, the places they reached and its open connections do, and not what every
+/// connection of the day does. It grows with the day only where the day goes on reaching new places.
 ///
 /// **The order inputs come in** changes nothing inside one call. Across calls they come as a day's source tells them
 /// (`LedgerInputs`): each change once, a connection's records in the order of their moments and none after the one that
