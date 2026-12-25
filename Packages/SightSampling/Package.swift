@@ -51,6 +51,8 @@ let package = Package(
                 .product(name: "SightCore", package: "SightCore"),
                 .product(name: "SightNet", package: "SightNet"),
                 .product(name: "SightActorsCore", package: "SightActors"),
+                // For the tests alone, which run the session engine on what the sampler tells (architecture §3).
+                .product(name: "SightActorsSessions", package: "SightActors"),
             ],
             swiftSettings: strictSettings
         ),

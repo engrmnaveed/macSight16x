@@ -201,7 +201,8 @@
 // A test target may import its module under test, whatever that module may import, and the modules
 // `ImportRules.testImports` lists for it. For SightStore, that its sources may not, and that the two modules its tests
 // import never import SightStore, is proved on a fixture (`TestImportCheck`,
-// Scripts/fixtures/test-imports-violations.swift).
+// Scripts/fixtures/test-imports-violations.swift). So it is for SightSampling, whose tests alone import
+// SightActorsSessions (Scripts/fixtures/sampling-test-imports-violations.swift).
 // Outside SightDemo and SightSampling, system modules other than the interface frameworks are not restricted here.
 // Prints one line per violation and exits with status 1 if there is any.
 
@@ -263,8 +264,14 @@ enum ImportRules {
     /// demo mode says (a lead's ruling on M2-07's P7, R11). The store's sources import neither module, and SightExplain
     /// and SightDemo never import SightStore, neither their sources nor their tests: then a sentence would depend on
     /// how a day is stored. `TestImportCheck` holds all of it.
+    ///
+    /// SightSampling's tests run the session engine on what the sampler tells, and hold that the order it reads
+    /// signatures in never splits one session in two (a lead's ruling on M2-29's N4). Its sources never import the
+    /// engine, nor does anything of SightSamplingLive, and the engine never imports the sampler. `TestImportCheck`
+    /// holds that too.
     static let testImports: [String: Set<String>] = [
         "SightPresentation": ["SightDemo", "SightNet", "SightActorsCore"],
+        "SightSampling": ["SightActorsSessions"],
         "SightStore": ["SightExplain", "SightDemo"],
     ]
 
@@ -951,16 +958,32 @@ enum AppImportCheck {
     }
 }
 
-/// That what SightStore's tests may import beside the store (`ImportRules.testImports`) stays with its tests, and that
-/// nothing leads back from there to SightStore. A fixture of deliberate mistakes that is never built is read as a
-/// source and as a test of each of the three modules. Each of its marked lines names the places it must be refused in,
-/// and it must pass in the others.
+/// That what SightStore's tests may import beside the store, and SightSampling's beside the sampler
+/// (`ImportRules.testImports`), stays with those tests, and that nothing leads back from there. For each of the two, a
+/// fixture of deliberate mistakes that is never built is read as a source and as a test of each of three modules. Each
+/// of its marked lines names the places it must be refused in, and it must pass in the others.
 enum TestImportCheck {
-    static let fixture = "Scripts/fixtures/test-imports-violations.swift"
     static let mark = "// refused in "
-    static let modules = ["SightStore", "SightExplain", "SightDemo"]
+
+    /// The module whose tests may import more, the fixture that shows it, and the modules the fixture is read as.
+    static let cases = [
+        (
+            module: "SightStore",
+            fixture: "Scripts/fixtures/test-imports-violations.swift",
+            readAs: ["SightStore", "SightExplain", "SightDemo"]
+        ),
+        (
+            module: "SightSampling",
+            fixture: "Scripts/fixtures/sampling-test-imports-violations.swift",
+            readAs: ["SightSampling", "SightSamplingLive", "SightActorsSessions"]
+        ),
+    ]
 
     static func run(root: URL) -> [Violation] {
+        cases.flatMap { check($0.fixture, of: $0.module, readAs: $0.readAs, root: root) }
+    }
+
+    static func check(_ fixture: String, of widened: String, readAs modules: [String], root: URL) -> [Violation] {
         guard let text = try? String(contentsOf: root.appending(path: fixture), encoding: .utf8) else {
             return [Violation(location: fixture, message: "could not read the fixture")]
         }
@@ -976,7 +999,7 @@ enum TestImportCheck {
             for isTest in [false, true] {
                 let place = "\(module)'s \(isTest ? "tests" : "sources")"
                 let refused = Set(marked.filter { $0.places.contains(place) }.map(\.number))
-                if refused.isEmpty, !(isTest && module == "SightStore") {
+                if refused.isEmpty, !(isTest && module == widened) {
                     problems.append(Violation(location: fixture, message: "no line is refused in \(place)"))
                 }
                 // As `ImportCheck.checkTarget` reads a file of a target.
