@@ -184,6 +184,21 @@ struct ActorsTodayClaimsTests {
             == "0 online now · 1 address · sent 400 bytes")
     }
 
+    /// Two programs can each have sent an amount that is known to the byte, and both together more than a figure holds.
+    @Test func `a sum past the most a figure can hold is a lower bound`() throws {
+        let place = try Places.service("svc-a")
+        for (more, isExact) in [(UInt64(0), true), (1, false)] {
+            let today = try ActorsToday([
+                Record(Subjects.observed("app-a"), place).with { $0.bytes = Record.carrying(.max, 0) }.input,
+                Record(Subjects.observed("app-b"), place).with { $0.bytes = Record.carrying(more, 0) }.input,
+                Marks.watermark(30),
+            ])
+            #expect(today.appsRow.allSatisfy { $0.totals.sent.exact != nil })
+            let sent = try #require(today.appsSummary?.totals.sent)
+            #expect(sent.value == .known(.max) && (sent.exact != nil) == isExact)
+        }
+    }
+
     // MARK: Places not kept
 
     /// Decision 98: how many services there were is not known, so macOS is told by its connections, and no two counts

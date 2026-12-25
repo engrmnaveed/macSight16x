@@ -213,7 +213,8 @@ extension ActorsTodayPropertyTests {
             let isWhole = rows.allSatisfy { $0.totals.sent.exact != nil }
             let saysNothing = !isWhole && sent.allSatisfy { $0 == 0 }
             #expect(row.totals.sent.number == (saysNothing ? nil : sent.sumClamped), "seed \(seed)")
-            #expect((row.totals.sent.exact != nil) == isWhole, "seed \(seed)")
+            // A sum past the most a figure can hold is a lower bound, however well each amount is known.
+            #expect((row.totals.sent.exact != nil) == (isWhole && sent.fitsAFigure), "seed \(seed)")
             // Every program of another account is listed, and no program twice.
             let listed = Set(rows.map { BurstKey.Subject($0.subject) })
             #expect(listed.count == rows.count, "seed \(seed): a program is listed twice")
@@ -240,6 +241,15 @@ private extension Figure {
 private extension [UInt64] {
     /// Their sum, or the most a figure can hold.
     var sumClamped: UInt64 {
-        UInt64(clamping: reduce(0) { $0 + UInt128($1) })
+        UInt64(clamping: sum)
+    }
+
+    /// Whether a figure can hold their sum.
+    var fitsAFigure: Bool {
+        sum <= UInt128(UInt64.max)
+    }
+
+    private var sum: UInt128 {
+        reduce(0) { $0 + UInt128($1) }
     }
 }
