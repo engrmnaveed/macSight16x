@@ -72,7 +72,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         // Demo mode neither reads nor writes the section kept (views.md §7.1): it opens on System, and a live run never
         // opens on what a demo run left.
         let kept = isDemo ? nil : defaults.string(forKey: Self.sectionKey)
-        let state = MainWindowState(section: MainSection.restored(kept))
+        let state = MainWindowState(section: MainSection.restored(kept), isDemo: isDemo)
         self.state = state
         subtitle = isDemo ? StatusItemText.demoModeNotice : nil
         let system = SystemSectionController(state: state, makeFeed: feeds.system)

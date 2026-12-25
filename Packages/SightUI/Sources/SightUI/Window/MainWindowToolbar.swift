@@ -5,8 +5,9 @@ import SwiftUI
 
 /// The main window's toolbar items in the frames' order (B16, B17): the back button on a detail page and the title at
 /// the leading edge; the section's range control and the depth dial at the trailing edge, the dial only where the
-/// section offers more than one depth (`MainSection.showsDepthDial`). Search and Pause are left out until there is
-/// something to search (M2) and something to pause (M3): nothing that does nothing is shown (decision 43 e).
+/// section offers more than one depth on the day the window shows (`MainWindowState.showsDepthDial`). Search and Pause
+/// are left out until there is something to search (M2) and something to pause (M3): nothing that does nothing is shown
+/// (decision 43 e).
 ///
 /// Each item is a SwiftUI view that depends on nothing about where it is hosted (`WindowBackButton`, `WindowTitle`,
 /// `SystemRangeControl`, `DepthDial`). Here they are SwiftUI toolbar items, which the window's hosting controller
@@ -36,9 +37,9 @@ struct MainWindowToolbar: ToolbarContent {
             .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.fixed)
         }
-        if state.section.showsDepthDial {
+        if state.showsDepthDial {
             ToolbarItem(placement: .automatic) {
-                DepthDial(depth: depth, offered: state.section.depths, notOffered: state.section.depthNotOffered)
+                DepthDial(depth: depth, offered: state.offeredDepths, notOffered: state.depthNotOffered)
             }
             .sharedBackgroundVisibility(.hidden)
         }

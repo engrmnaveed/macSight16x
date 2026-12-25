@@ -64,21 +64,28 @@ struct MainSectionTests {
         ])
     }
 
+    /// The depths that are built, which the sample day offers. A live day offers fewer (`LiveDayDepthTests`).
+    ///
     /// Activity offers 1× and 4× until its 16× is built (the lead's ruling on M2-11's review), and Agents 1× alone,
     /// since its list reads the same at every depth (ruling Q18 on M2-12), until a session's page is built at 4×; so
     /// does Network (the lead's ruling on M2-13), until what stands deeper is built; every other section offers all
     /// three depths (System: a lead's ruling on M1-13, where 16× adds the PID).
     @Test func `the Activity section offers 1× and 4×, Agents and Network 1×, and every other all three depths`() {
         #expect(MainSection.activity.depths == [.glance, .detail])
-        #expect(MainSection.activity.depthNotOffered == ActivityText.depthNotYet)
+        #expect(Self.help(in: .activity) == ActivityText.depthNotYet)
         #expect(MainSection.agents.depths == [.glance])
-        #expect(MainSection.agents.depthNotOffered == WindowText.depthNotYetAgents)
+        #expect(Self.help(in: .agents) == WindowText.depthNotYetAgents)
         #expect(MainSection.network.depths == [.glance])
-        #expect(MainSection.network.depthNotOffered == WindowText.depthNotYetNetwork)
+        #expect(Self.help(in: .network) == WindowText.depthNotYetNetwork)
         for section in MainSection.allCases where ![.activity, .agents, .network].contains(section) {
             #expect(section.depths == Depth.allCases, "\(section)")
-            #expect(section.depthNotOffered == nil, "\(section)")
+            #expect(Self.help(in: section) == nil, "\(section)")
         }
+    }
+
+    /// The dial's help for a depth that is not built in the section, on the sample day.
+    private static func help(in section: MainSection) -> String? {
+        section.depthNotOffered(offering: section.depths)
     }
 
     /// Every section's built state and depths, pinned one section a line, so that a section's own ticket flips its own
@@ -126,11 +133,13 @@ struct MainSectionTests {
         #expect(MainSection.built == [.activity, .agents, .network, .system])
     }
 
-    /// The toolbar shows the depth dial wherever the section offers more than one depth: in every section but Agents
-    /// and Network, which offer 1× alone.
-    @Test func `the depth dial is shown in every section but Agents and Network`() {
+    /// The toolbar shows the depth dial wherever the section offers more than one depth: on the sample day in every
+    /// section but Agents and Network, which offer 1× alone. A live day's is in `LiveDayDepthTests`.
+    @MainActor
+    @Test func `the sample day has the depth dial in every section but Agents and Network`() {
         for section in MainSection.allCases {
-            #expect(section.showsDepthDial == ![.agents, .network].contains(section), "\(section)")
+            let state = MainWindowState(section: section, sections: MainSection.allCases)
+            #expect(state.showsDepthDial == ![.agents, .network].contains(section), "\(section)")
         }
     }
 
@@ -148,7 +157,7 @@ struct MainSectionTests {
         let section = MainSection.activity
         let activity = SegmentSpoken.segments(
             Depth.allCases, selection: .detail, name: \.name,
-            help: { DepthDial.help($0, offered: section.depths, notOffered: section.depthNotOffered) },
+            help: { DepthDial.help($0, offered: section.depths, notOffered: Self.help(in: section)) },
             isEnabled: { DepthDial.isEnabled($0, offered: section.depths) }
         )
         #expect(activity.map(\.isEnabled) == [true, true, false])

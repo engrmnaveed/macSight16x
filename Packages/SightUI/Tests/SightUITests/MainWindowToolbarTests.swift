@@ -4,9 +4,10 @@
 import SwiftUI
 import Testing
 
-/// The toolbar's items in each built section (views.md §7.9, §13.5): the depth dial only where the section offers more
-/// than one depth (`MainSection.showsDepthDial`), and the range control only in System. A toolbar is drawn only in a
-/// window, so this reads the toolbar content the type builds, which holds each item's view as a value.
+/// The toolbar's items in each built section on the sample day (views.md §7.9, §13.5): the depth dial only where the
+/// section offers more than one depth (`MainWindowState.showsDepthDial`), and the range control only in System. A
+/// toolbar is drawn only in a window, so this reads the toolbar content the type builds, which holds each item's view
+/// as a value. A live day's toolbar is in `LiveDayDepthTests`.
 @MainActor
 struct MainWindowToolbarTests {
     /// Whether a value, or anything it holds, is of a type whose name is `name`.
@@ -27,7 +28,7 @@ struct MainWindowToolbarTests {
     @Test(arguments: MainSection.built)
     func `the depth dial is in the toolbar where the section offers more than one depth`(section: MainSection) {
         let toolbar = Self.toolbar(in: section)
-        #expect(Self.holds(toolbar, "DepthDial") == section.showsDepthDial, "\(section)")
+        #expect(Self.holds(toolbar, "DepthDial") == MainWindowState(section: section).showsDepthDial, "\(section)")
         #expect(Self.holds(toolbar, "SystemRangeControl") == section.hasSystemRange, "\(section)")
         #expect(Self.holds(toolbar, "WindowTitle"), "\(section)")
     }
