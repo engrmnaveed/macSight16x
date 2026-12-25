@@ -264,7 +264,7 @@ private extension StoredDays {
         // How connections are learned of is said of now: by what is read, or was read last.
         let goingOn = runs.filter { $0.progress.ended == nil }
         let now = (goingOn.isEmpty ? runs : goingOn).map(\.run)
-        var telling = DayTelling(
+        return DayTelling(
             inputs: LedgerInputs(
                 of: given.book.ledger,
                 after: from?.position,
@@ -274,12 +274,11 @@ private extension StoredDays {
                 hasMore: hasMore
             ),
             begun: SessionStart.stored(given.frame, in: given.book, names: names),
+            sessions: DaySessions(given.frame, by: given.book.clock, names: names),
             coverage: DayCoverage(sources, runs: runs.map(\.run)),
             closed: closed,
             unreadable: given.teller.unreadable
         )
-        telling.stored = StoredSessions(given.frame, by: given.book.clock, names: names)
-        return telling
     }
 }
 

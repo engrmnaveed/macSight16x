@@ -31,6 +31,11 @@ public struct DayNames: Sendable {
         self.services = services
     }
 
+    /// Whether a bot is among the agents and bots of the registry.
+    var recognizesBots: Bool {
+        agents.values.contains { $0.kind == .bot }
+    }
+
     /// The registry's entry for a stored agent or bot, or `nil` for any other actor, and for one the registry in use
     /// does not list. Keys are the same only byte for byte, as the store has them.
     func entry(of actor: ActorKey) -> RegistryEntry? {

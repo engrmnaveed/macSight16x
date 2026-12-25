@@ -185,6 +185,34 @@ struct SessionsGoingOnByTheEngineTests {
         #expect(sessions.map(\.subject.basis.rule) == [.codeSignature, .codeSignature])
     }
 
+    /// What the app's own keeper of the day gives of all this, read by read (`AgentsReader`).
+    @Test func `the pages' keeper follows the engine from no pass to an agent that is listed`() async throws {
+        var mac = try MadeMac()
+        mac.start(mac.key(100), at: 0)
+        var day = MadeDay()
+        try day.read(day.open(at: 0), through: 200)
+        let kept = KeptDay(day, mac.snapshot)
+        #expect(try await kept.reader.read(at: 200).goingOn.sessions == .unknown(.notReported))
+        mac.open()
+        await kept.engine.say(mac.snapshot)
+        #expect(try await !kept.reader.read(at: 200).goingOn.isNone)
+        mac.endFirstPass(at: 5)
+        await kept.engine.say(mac.snapshot)
+        #expect(try await kept.reader.read(at: 200).goingOn.isNone)
+
+        let agent = mac.start(mac.key(300), MadeMac.agentPath, at: 190)
+        await kept.engine.say(mac.snapshot)
+        let started = try await kept.reader.read(at: 200)
+        #expect(started.sessions.isEmpty && started.goingOn.notStored == 1)
+        try await kept.store.change { [root = mac.root(agent)] day in
+            day.sessions = try [MadeDay.row(of: root, id: Self.id(1), firstSeen: 190)]
+        }
+        #expect(try await kept.reader.read(at: 205).listed == [Self.id(1)])
+        mac.exit(agent, at: 210)
+        await kept.engine.say(mac.snapshot)
+        #expect(try await kept.reader.read(at: 215).goingOn.isNone)
+    }
+
     // MARK: - Working
 
     /// The first of two late looks found a program of the agent, which may have started at any time of the gap, and the

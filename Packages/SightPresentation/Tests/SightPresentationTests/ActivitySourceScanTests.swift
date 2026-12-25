@@ -29,11 +29,13 @@ struct ActivitySourceScanTests {
         ]),
         ("Agents", ["AgentsWording.swift", "AgentsPageMaker.swift", "AgentWords+Sentence.swift"]),
         ("Now", ["NowWording.swift", "NowActivity.swift", "NowActorRow+Words.swift"]),
-        ("Day", ["DayKeeping.swift", "DayReads.swift"]),
+        ("Day", ["DayReads.swift", "DayRefresh.swift", "DayNotTold.swift"]),
         ("Network", ["NetworkRow+Destination.swift", "LedgerKeeper.swift", "NetworkFeed.swift"]),
+        // How the pages' day is kept, which every one of these feeds stands on.
+        ("../../../SightExplain/Sources/SightExplain/Day", ["ActorsKeeper.swift", "DayKeeping.swift"]),
     ])
     func `no source searches a sentence's text`(folder: String, expected: [String]) throws {
-        let folder = Self.sources.appending(path: folder)
+        let folder = Self.sources.appending(path: folder).standardizedFileURL
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path()).filter {
             $0.hasSuffix(".swift")
         }

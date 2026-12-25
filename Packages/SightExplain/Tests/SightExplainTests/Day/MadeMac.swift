@@ -149,9 +149,9 @@ struct MadeMac {
 }
 
 extension DayTelling {
-    /// The sessions going on, for the person whose Mac it is.
-    func sessionsGoingOn(in snapshot: SessionSnapshot?) -> SessionsGoingOn {
-        sessionsGoingOn(in: snapshot, personUserID: MadeMac.person)
+    /// The sessions going on, for the person whose Mac it is, or for another.
+    func sessionsGoingOn(in snapshot: SessionSnapshot?, personUserID: UInt32 = MadeMac.person) -> SessionsGoingOn {
+        sessions.goingOn(in: snapshot, personUserID: personUserID)
     }
 }
 

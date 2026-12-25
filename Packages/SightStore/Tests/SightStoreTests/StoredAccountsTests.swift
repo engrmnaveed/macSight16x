@@ -94,7 +94,7 @@ struct StoredAccountsTests {
             await bench.commit()
             try await page.read(at: Made.time(bench.now))
             let telling = try #require(page.telling)
-            return (telling, telling.sessionsGoingOn(in: seam.snapshot(), personUserID: 501))
+            return await (telling, telling.sessionsGoingOn(in: seam.snapshot()))
         }
 
         func pids(_ column: String = "root_pid", of table: String = "session") async throws -> [[String]] {
@@ -133,7 +133,7 @@ struct StoredAccountsTests {
         }
         let (telling, going) = try await life.read()
         #expect(try await life.pids() == [["4000"], ["4100"], ["4300"], ["4400"]])
-        #expect(telling.begun.count == 2 && telling.browserSessions.isEmpty)
+        #expect(telling.begun.count == 2 && telling.sessions.browsers.isEmpty)
         #expect(going.sessions.map { $0.map(\.subject.account) } == .known([.person, .person, .person, .person]))
         #expect(going.inOtherAccounts == 2 && going.notStored == 0 && !going.isNone)
     }
@@ -152,7 +152,7 @@ struct StoredAccountsTests {
         root.lastSeen = StoreBench.streamTime(life.bench.now)
         life.tell(.changed(root))
         let after = try await life.read()
-        #expect(after.telling.begun.isEmpty && after.telling.browserSessions.isEmpty)
+        #expect(after.telling.begun.isEmpty && after.telling.sessions.browsers.isEmpty)
         #expect(after.going.sessions == .known([]) && after.going.inOtherAccounts == 1 && !after.going.isNone)
         #expect(try await life.pids().isEmpty)
         #expect(try await life.pids("name", of: "actor").isEmpty)

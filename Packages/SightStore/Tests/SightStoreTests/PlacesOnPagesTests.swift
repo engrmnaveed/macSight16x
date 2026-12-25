@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import SightActorsSessions
+import SightActorsCore
+@testable import SightActorsSessions
 import SightCore
 import SightExplain
 @testable import SightFlows
@@ -24,10 +25,9 @@ struct PlacesOnPagesTests {
     @Test(arguments: [ConnectionProviderID.sampling, .contentFilter], [false, true])
     func `no page has a place where a browser went`(source: ConnectionProviderID, isCleared: Bool) async throws {
         let day = try await PlacedDay(by: source)
-        let days = day.days(by: BrowserList(bundlePaths: [], signatures: []))
-        var page = ToldPage(days)
-        try await page.read(at: PlacedDay.now)
-        for (name, places) in try day.places(on: page) {
+        var page = try await day.open(by: BrowserList(bundlePaths: [], signatures: []))
+        try await page.told.read(at: PlacedDay.now)
+        for (name, places) in try await day.places(on: page) {
             #expect(places == name.of(Set(Placed.allCases)), "\(name)")
         }
 
@@ -36,16 +36,18 @@ struct PlacesOnPagesTests {
             try await day.fixture.store.scrubFarEnds(of: PipelineProgram.browsers)
         }
         #expect(try await day.stored() == (isCleared ? Placed.kept : Set(Placed.allCases)))
-        await days.change(to: DayNames(agents: [], browsers: PipelineProgram.browsers))
-        var opened = ToldPage(day.days(by: PipelineProgram.browsers))
-        try await page.read(at: PlacedDay.now)
-        try await opened.read(at: PlacedDay.now)
-        #expect(page.books == 2 && opened.books == 1)
+        for days in page.days {
+            await days.change(to: DayNames(agents: [], browsers: PipelineProgram.browsers))
+        }
+        var opened = try await day.open(by: PipelineProgram.browsers)
+        try await page.told.read(at: PlacedDay.now)
+        try await opened.told.read(at: PlacedDay.now)
+        #expect(page.told.books == 2 && opened.told.books == 1)
         for page in [page, opened] {
             // Each of them is told of all the same.
-            #expect(try Set(page.connections.compactMap { try Placed($0.id) }) == Set(Placed.allCases))
-            #expect(page.telling?.unreadable == 0)
-            for (name, places) in try day.places(on: page) {
+            #expect(try Set(page.told.connections.compactMap { try Placed($0.id) }) == Set(Placed.allCases))
+            #expect(page.told.telling?.unreadable == 0)
+            for (name, places) in try await day.places(on: page) {
                 #expect(places == name.of(Placed.kept), "\(name)")
             }
         }
@@ -188,10 +190,25 @@ private struct PlacedDay {
         source == .sampling ? .sampling : .contentFilter(watchOnly: true)
     }
 
-    func days(by browsers: BrowserList) -> StoredDays {
-        StoredDays(
-            store: fixture.store, sources: [capabilities], names: DayNames(agents: [], browsers: browsers)
-        ) { _ in Made.time(0) }
+    /// Opens the pages on it, by a list of browsers, while every session that the store has goes on.
+    func open(by browsers: BrowserList) async throws -> OpenPages {
+        let sessions = try await fixture.store.frame(ofDayFrom: Made.time(0)).sessions.sessions
+        #expect(sessions.count == Placed.sessions.count)
+        let days = (0 ..< 2).map { _ in
+            StoredDays(
+                store: fixture.store, sources: [capabilities], names: DayNames(agents: [], browsers: browsers)
+            ) { _ in Made.time(0) }
+        }
+        return try OpenPages(
+            days: days,
+            told: ToldPage(days[0]),
+            reader: AgentsReader(
+                source: days[1].source { ObserverState(.observing, since: nil, processesNotRead: .known(0)) },
+                running: RunningSessions(
+                    SaidSessions(word: .running(sessions.map(\.session.root), at: Self.now)), personUserID: 501
+                )
+            )
+        )
     }
 
     /// Whose places the store has.
@@ -202,20 +219,20 @@ private struct PlacedDay {
     }
 
     /// Whose places each page is given, or says.
-    func places(on page: ToldPage) throws -> [PageName: Set<Placed>] {
-        let inputs = page.inputs
+    func places(on page: OpenPages) async throws -> [PageName: Set<Placed>] {
+        let inputs = page.told.inputs
         guard case let .watermark(mark) = try #require(inputs.last) else {
             Issue.record("What a page is told last is not a watermark.")
             return [:]
         }
         let words = PageWords(dayStart: Made.time(0), mark: mark, source: capabilities)
-        let agents = AgentsPages(page.connections, inputs, words)
+        let agents = try await AgentsPages(page.reader)
         let network = try words.network(inputs)
         var places = try [
             PageName.toldInputs: Self.given(inputs),
             .agentsInputs: Self.given(agents.reading.sessions.flatMap {
                 agents.reading.ledger.inputs(of: $0.subject)
-            }),
+            } + agents.sessions.flatMap(\.inputs)),
             .activityLines: Self.said(words.lines(inputs, .glance)),
             // Of a connection with no name the row's cells say the address, and its line does not.
             .activityRows: Self.said(words.lines(inputs, .detail) + words.places(inputs)),
@@ -249,40 +266,45 @@ private struct PlacedDay {
     }
 }
 
+/// The pages that are open on a day: Activity and Network, which are told of it, and those of who runs, which read it
+/// from the one keeper that the app has.
+private struct OpenPages {
+    /// The source of the first two, and that of the keeper.
+    let days: [StoredDays]
+    var told: ToldPage
+    let reader: AgentsReader
+}
+
+private extension SessionSnapshot {
+    /// The engine's word that these sessions run, and no others.
+    static func running(_ roots: [SessionRoot], at moment: Date) throws -> SessionSnapshot {
+        try SessionSnapshot(
+            sessions: roots.map { root in
+                try #require(SampleDaySession(root, .notKnown, project: nil, midnight: Made.time(0))).seen(at: moment)
+            },
+            changeCount: 1, latest: moment, observedThrough: moment, notObservedSince: nil, firstPassEnded: true,
+            counts: SessionCounts()
+        )
+    }
+}
+
 /// The Agents list, each session's page and its open row in Glance, where every session of the day goes on.
 private struct AgentsPages {
-    /// The list's reading. It takes out itself what a session has that it is told is a browser's, and is told of none
-    /// here: what is not in it, its source did not give.
     let reading: AgentsReading
-    private let mark: Watermark
+    let sessions: [AgentSessionReading]
 
-    init(_ connections: [ConnectionActivity], _ inputs: [BurstGrouper.Input], _ words: PageWords) {
-        var subjects: [SessionID: Subject] = [:]
-        for record in connections {
-            if let session = record.subject.session {
-                subjects[session] = record.subject
-            }
+    init(_ reader: AgentsReader) async throws {
+        reading = try #require(await reader.reading(at: PlacedDay.now))
+        var sessions: [AgentSessionReading] = []
+        for session in reading.sessions.compactMap(\.subject.session) {
+            try await sessions.append(#require(reader.reading(of: session, at: PlacedDay.now)))
         }
-        mark = words.mark
-        reading = AgentsReading(
-            inputs: inputs,
-            dayStart: words.dayStart,
-            connectionsCountedSince: .unknown(.notCovered),
-            connections: .seen(words.source.coverage, areDecided: false),
-            sessions: subjects.values.map { subject in
-                OngoingSession(
-                    subject: subject, project: .notKnown, start: .seenSince(words.dayStart),
-                    activity: SessionActivity(covering: [])
-                )
-            },
-            treatedAsBrowsers: [],
-            recognizesBots: true
-        )
+        self.sessions = sessions
     }
 
     /// The words of the list: its rows, and the apps under them.
     func list() -> [String] {
-        let day = ListedDay(reading, at: mark.now)
+        let day = ListedDay(reading, at: PlacedDay.now)
         #expect(day.runs.count == Placed.sessions.count && day.today.actors.count == Placed.allCases.count)
         let runs = day.runs.flatMap { listed in
             [
@@ -300,14 +322,8 @@ private struct AgentsPages {
     /// The words that name places, of the sessions' pages and of their open rows in Glance.
     func pages() -> [PageName: [String]] {
         var texts: [PageName: [String]] = [:]
-        for session in reading.sessions {
-            let page = AgentSessionReading(
-                inputs: reading.ledger.inputs(of: session.subject), dayStart: reading.ledger.dayStart,
-                hasUnreadable: reading.ledger.hasUnreadable,
-                connectionsCountedSince: reading.connectionsCountedSince, connections: reading.connections,
-                session: session, commands: .notWatched, files: .notWatched, unkeptPlaces: .noReasonNow
-            )
-            let day = page.day(at: mark.now)
+        for page in sessions {
+            let day = page.day(at: PlacedDay.now)
             let knowledge = page.knowledge(of: day)
             let rows = SessionFold(day, knowing: knowledge, context: PageWords.context).all.map { entry in
                 SessionPlaceRow(entry, context: PageWords.context)

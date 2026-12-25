@@ -26,9 +26,21 @@ public struct AgentsReading: Sendable {
     /// no default: a source that leaves it out would have its day told by what the rows happen to hold.
     public let connections: AgentSessionReading.Connections
 
-    /// The agents' and bots' sessions going on, each once. None that has ended (the lead's ruling Q17 on M2-12), and
-    /// none of another account (`../decisions.md` #62 a).
-    public let sessions: [OngoingSession]
+    /// Why the day came without its past connections, or `nil` when it has them. Who runs is known all the same, and
+    /// nothing is said of what any of them was connected to.
+    public let closed: PastClosed?
+
+    /// What is known of the sessions going on. It has no default: a source that could not see one, or not every one,
+    /// would otherwise be read as one that found none.
+    public let goingOn: SessionsGoingOn
+
+    /// The agents' and bots' sessions going on that can be listed, each once. None that has ended (the lead's ruling
+    /// Q17 on M2-12), and none of another account (`../decisions.md` #62 a). That there is none here does not say that
+    /// none runs (`goingOn`).
+    public var sessions: [OngoingSession] {
+        guard case let .known(sessions) = goingOn.sessions else { return [] }
+        return sessions
+    }
 
     /// The programs that may be agents.
     public let possibleAgents: [PossibleAgentEvidence]
@@ -53,7 +65,8 @@ public struct AgentsReading: Sendable {
         ledger: ActorsLedger,
         connectionsCountedSince: Observed<Date>,
         connections: AgentSessionReading.Connections,
-        sessions: [OngoingSession],
+        closed: PastClosed?,
+        sessions: SessionsGoingOn,
         possibleAgents: [PossibleAgentEvidence] = [],
         recognizesBots: Bool,
         notices: Set<AgentsNotice> = []
@@ -61,7 +74,8 @@ public struct AgentsReading: Sendable {
         self.ledger = ledger
         self.connectionsCountedSince = connectionsCountedSince
         self.connections = connections
-        self.sessions = sessions
+        self.closed = closed
+        goingOn = sessions
         self.possibleAgents = possibleAgents
         self.recognizesBots = recognizesBots
         self.notices = notices
@@ -74,7 +88,8 @@ public struct AgentsReading: Sendable {
         dayStart: Date,
         connectionsCountedSince: Observed<Date>,
         connections: AgentSessionReading.Connections,
-        sessions: [OngoingSession],
+        closed: PastClosed? = nil,
+        sessions: SessionsGoingOn,
         treatedAsBrowsers: Set<SessionID>,
         possibleAgents: [PossibleAgentEvidence] = [],
         recognizesBots: Bool,
@@ -86,6 +101,7 @@ public struct AgentsReading: Sendable {
             ledger: ledger,
             connectionsCountedSince: connectionsCountedSince,
             connections: connections,
+            closed: closed,
             sessions: sessions,
             possibleAgents: possibleAgents,
             recognizesBots: recognizesBots,

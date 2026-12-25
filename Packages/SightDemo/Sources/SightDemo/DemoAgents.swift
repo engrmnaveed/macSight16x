@@ -106,7 +106,9 @@ public struct DemoAgents: Sendable {
             ledger: ledger,
             connectionsCountedSince: countedSince(at: moment),
             connections: connections,
-            sessions: sessions.compactMap { ongoing($0, today: today, at: moment) },
+            closed: nil,
+            // The day knows of every one, all along.
+            sessions: SessionsGoingOn(all: sessions.compactMap { ongoing($0, today: today, at: moment) }, at: moment),
             possibleAgents: programs.compactMap { program in
                 (try? Self.evidence(of: program, among: inputs, at: moment)).flatMap(\.self)
             },

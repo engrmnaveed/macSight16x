@@ -24,11 +24,10 @@ public struct DayTelling: Sendable {
     /// be read and has changed since is counted twice: a page can say that some are missing, and not how many.
     public let unreadable: Int
 
-    /// What the store has of the day's sessions (`sessionsGoingOn(in:personUserID:)`, `browserSessions`), or `nil`
-    /// where nothing was read.
-    var stored: StoredSessions?
+    /// What the store has of the day's sessions, for who goes on now (`RunningSessions`).
+    public let sessions: DaySessions
 
-    /// Makes a telling.
+    /// Makes a telling that says of the day's sessions only which of them started in it, as demo mode's does.
     public init(
         inputs: LedgerInputs,
         begun: [SessionStart],
@@ -36,8 +35,23 @@ public struct DayTelling: Sendable {
         closed: PastClosed? = nil,
         unreadable: Int = 0
     ) {
+        self.init(
+            inputs: inputs, begun: begun, sessions: .notRead, coverage: coverage, closed: closed, unreadable: unreadable
+        )
+    }
+
+    /// Makes a telling of a stored day.
+    init(
+        inputs: LedgerInputs,
+        begun: [SessionStart],
+        sessions: DaySessions,
+        coverage: DayCoverage,
+        closed: PastClosed?,
+        unreadable: Int
+    ) {
         self.inputs = inputs
         self.begun = begun
+        self.sessions = sessions
         self.coverage = coverage
         self.closed = closed
         self.unreadable = unreadable

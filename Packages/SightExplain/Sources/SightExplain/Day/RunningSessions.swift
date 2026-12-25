@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsSessions
+
+/// Where a page of who runs learns which sessions go on: the session engine, asked each time for the day that was just
+/// told, and never before it.
+///
+/// Of a snapshot that is older than the day, one could say that no agent runs beside a session that started since. So
+/// nobody hands one in: it is asked for here, with the day in hand.
+public struct RunningSessions: Sendable {
+    private let engine: (any SessionSource)?
+    private let personUserID: UInt32
+
+    /// Makes it from the session engine, or from `nil` where the service that has it could not start, and the user ID
+    /// of the person whose day it is.
+    public init(_ engine: (any SessionSource)?, personUserID: UInt32) {
+        self.engine = engine
+        self.personUserID = personUserID
+    }
+
+    /// The sessions that go on now, by what a telling that has come knows of the day's (`DayTelling.sessions`).
+    public func now(in day: DaySessions) async -> SessionsGoingOn {
+        await day.goingOn(in: engine?.snapshot(), personUserID: personUserID)
+    }
+}
