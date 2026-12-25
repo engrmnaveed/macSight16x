@@ -190,8 +190,9 @@ struct NowSectionTests {
 
     // MARK: - Live mode
 
-    /// Nothing reads connections there yet, so nothing may ask for a read, and no look at the page asks that they be
-    /// watched, which is what would start a reader. The vitals are read, and the page says what is so.
+    /// Nothing reads connections there yet, so the app's own maker gives the feed no source: with any, even one that
+    /// has nothing to give, the page would load. So nothing asks for a read, and no look at the page asks that
+    /// connections be watched, which is what would start a reader. The vitals are read, and the page says what is so.
     @Test func `in live mode the page says that connections aren't visible yet, and reads nothing for it`()
         async throws
     {
