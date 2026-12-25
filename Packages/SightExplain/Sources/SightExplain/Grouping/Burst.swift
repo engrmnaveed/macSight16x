@@ -62,6 +62,12 @@ public struct Burst: Sendable, Equatable {
     /// The latest moment any record in the burst reported: a last sighting or an end.
     public let lastActivity: Date
 
+    /// The latest moment a connection in the burst was known to be open: a last sighting, or an end that was seen.
+    ///
+    /// An end that was not seen is only when a look found the connection gone (`ConnectionEnd.isExact`), which after a
+    /// gap is long after the last look that found it there. `lastActivity` counts it and this does not.
+    public let lastKnownOpen: Date
+
     /// How many of its connections are open as far as the providers know.
     public let openConnections: Int
 

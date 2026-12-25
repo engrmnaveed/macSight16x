@@ -10,7 +10,9 @@ import SightNet
 /// - **A line lists `most` of them**, and says how many more there are: a list has a limit until it can be searched
 ///   (X5), and a program's row of Network's list has the same one.
 /// - **The times are when Sight saw it**: between the first and the last a program can have been connected once or
-///   again and again, and the words that show them say no more ("between 9:25 AM and 9:57 AM").
+///   again and again, and the words that show them say no more ("between 9:25 AM and 9:57 AM"). The last is when a
+///   connection was last known to be open (`Burst.lastKnownOpen`), never when a look found it gone. So a time runs over
+///   a gap that ends lines only where looks found one connection at both ends of it (views.md §12.4).
 public struct ConnectionAddresses: Sendable, Hashable {
     /// The most addresses a line opens to.
     public static let most = ProgramRow.placesOpened
@@ -23,7 +25,7 @@ public struct ConnectionAddresses: Sendable, Hashable {
         /// When a connection to it was first seen.
         public let first: Date
 
-        /// When one was last seen, or `nil` while one is open.
+        /// When one was last known to be open, or `nil` while one is.
         public let last: Date?
     }
 
@@ -39,7 +41,9 @@ public struct ConnectionAddresses: Sendable, Hashable {
         var seen: [InternetAddress: (first: Date, last: Date)] = [:]
         for burst in bursts {
             guard let address = burst.destination.unnamedAddress else { continue }
-            let (first, last) = (burst.firstSighting.time, burst.lastActivity)
+            // A burst's first moment can be the record that moved a connection there, which no look need have made.
+            let first = burst.firstSighting.time
+            let last = max(first, burst.lastKnownOpen)
             let known = seen[address]
             seen[address] = (min(known?.first ?? first, first), max(known?.last ?? last, last))
         }

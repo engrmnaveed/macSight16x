@@ -155,6 +155,7 @@ extension BurstGrouperPropertyTests {
                 ("first sighting", one.firstSighting == two.firstSighting),
                 ("newest sighting", one.newestSighting == two.newestSighting),
                 ("last activity", one.lastActivity == two.lastActivity),
+                ("last known open", one.lastKnownOpen == two.lastKnownOpen),
                 ("open", one.openConnections == two.openConnections), ("talking", one.talking == two.talking),
                 ("first contact", one.firstContact == two.firstContact), ("tools", one.tools == two.tools),
                 ("hosts", one.hosts == two.hosts), ("seal", one.seal == two.seal),

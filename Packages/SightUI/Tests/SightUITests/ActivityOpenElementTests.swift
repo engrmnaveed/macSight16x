@@ -68,11 +68,9 @@ struct ActivityOpenElementTests {
         #expect(before.contains("10:00\u{202F}AM to now (4 events, Expanded)"))
         #expect(before.contains("Sight wasn't running from 3:25\u{202F}AM to 3:50\u{202F}AM. (3:50\u{202F}AM)"))
         let opens = ActivitySamples.longDay.lines.count { line in
-            line.addresses != nil && [6, 10].contains { line.time >= ActivitySamples.hour($0)
-                && line.time < ActivitySamples.hour($0 + 1)
-            }
+            line.addresses != nil && line.time >= ActivitySamples.hour(10)
         }
-        #expect(tree.buttons.count == 11 + opens, "each hour's header, and each line that opens of the open hours")
+        #expect(tree.buttons.count == 11 + opens, "each hour's header, and each line that opens of the open hour")
         #expect(try #require(tree.button(closed)).press())
         tree.show(host)
         let said = Self.said(tree)
@@ -83,43 +81,43 @@ struct ActivityOpenElementTests {
         #expect(Self.said(tree) == before)
     }
 
-    /// The hour of what is still connected is open to begin with and says why, and closing it leaves that line.
-    @Test func `an hour with something still connected is open, and closed by hand it still reads that line`() throws {
+    /// The hour of what is still connected is closed to begin with, says so, and has that line read right under it.
+    /// Opening it reads the rest.
+    @Test func `an hour with something still connected is closed and still reads that line`() throws {
         let (tree, host) = Self.tree(ActivitySamples.longDay)
         let before = Self.said(tree)
+        let header = "6:00\u{202F}AM to 7:00\u{202F}AM. Claude Code, Codex, Cursor, and 7 more."
         let connected = "Slack is connected to 198.51.100.90. (6:22\u{202F}AM)"
-        #expect(before.contains("6:00\u{202F}AM to 7:00\u{202F}AM (24 events, 1 still connected, Expanded)"))
-        #expect(before.contains(connected))
-        #expect(try #require(tree.button("6:00\u{202F}AM to 7:00\u{202F}AM")).press())
+        let place = try #require(before.firstIndex(of: "\(header) (24 events, 1 still connected, Collapsed)"))
+        #expect(before[place + 1] == connected && before[place + 2].hasPrefix("5:00\u{202F}AM to 6:00\u{202F}AM"))
+        #expect(try #require(tree.button(header)).press())
         tree.show(host)
         let said = Self.said(tree)
-        let header = "6:00\u{202F}AM to 7:00\u{202F}AM. Claude Code, Codex, Cursor, and 7 more."
-        let place = try #require(said.firstIndex(of: "\(header) (24 events, 1 still connected, Collapsed)"))
-        #expect(said[place + 1] == connected && said.count == before.count - 23)
+        #expect(said.contains("6:00\u{202F}AM to 7:00\u{202F}AM (24 events, Expanded)"))
+        #expect(said.contains(connected) && said.count == before.count + 23)
+        #expect(try #require(tree.button("6:00\u{202F}AM to 7:00\u{202F}AM")).press())
+        tree.show(host)
+        #expect(Self.said(tree) == before)
     }
 
-    /// While the page is shown the connection ends, and the hour stays as it is; when the clock's hour turns it closes,
-    /// and the hour that has just passed stays open instead.
-    @Test func `an hour in which nothing is connected any more closes with the clock's hour`() {
+    /// While the page is shown the connection ends: its line goes with the others of its hour, and no other hour moves.
+    @Test func `a line of what is not connected any more is put away with its hour`() {
         let day = ActivitySamples.longDay
-        func later(_ seconds: TimeInterval) -> Host {
-            let lines = day.lines.map { line in
-                line.isGoingOn && line.time < ActivitySamples.hour(7) ? ActivityLine(
-                    id: line.id, actor: line.actor, text: "Slack was connected to 198.51.100.90.", names: [],
-                    spoken: "Slack was connected to 198.51.100.90.", time: line.time
-                ) : line
-            }
-            return Host(timeline: ActivityTimeline(
-                lines: lines, now: day.now.addingTimeInterval(seconds), depth: .glance, gaps: day.gaps,
-                programs: day.programs
-            ))
+        let lines = day.lines.map { line in
+            line.isGoingOn && line.time < ActivitySamples.hour(7) ? ActivityLine(
+                id: line.id, actor: line.actor, text: "Slack was connected to 198.51.100.90.", names: [],
+                spoken: "Slack was connected to 198.51.100.90.", time: line.time
+            ) : line
         }
         let (tree, _) = Self.tree(day)
-        tree.show(later(60))
-        #expect(Self.said(tree).contains("6:00\u{202F}AM to 7:00\u{202F}AM (24 events, Expanded)"))
-        tree.show(later(3600))
+        let before = Self.said(tree)
+        tree.show(Host(timeline: ActivityTimeline(
+            lines: lines, now: day.now, depth: .glance, gaps: day.gaps, notes: day.notes, covers: day.covers,
+            programs: day.programs
+        )))
         let said = Self.said(tree)
-        #expect(said.contains { $0.hasPrefix("6:00\u{202F}AM") && $0.hasSuffix("(24 events, Collapsed)") })
-        #expect(said.contains("10:00\u{202F}AM to 11:00\u{202F}AM (4 events, 3 still connected, Expanded)"))
+        #expect(said.count == before.count - 1 && !said
+            .contains { $0.hasPrefix("Slack was connected to 198.51.100.90") })
+        #expect(said.contains { $0.hasPrefix("6:00\u{202F}AM to 7:00") && $0.hasSuffix("(24 events, Collapsed)") })
     }
 }

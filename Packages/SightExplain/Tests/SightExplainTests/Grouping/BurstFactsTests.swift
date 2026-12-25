@@ -157,6 +157,24 @@ struct BurstFactsTests {
         #expect(bursts.first?.seal == nil)
     }
 
+    /// An end that was seen is when the connection was over. One that was not is when a look found it gone, which is
+    /// activity of the burst and says nothing of until when it was open.
+    @Test(arguments: [(true, 40.0), (false, 25)])
+    func `a burst was last known to be open at a last sighting or an end that was seen`(
+        isSeen: Bool, last: Double
+    ) throws {
+        let (app, code) = try Self.parts()
+        let record = Record(app, code).with {
+            ($0.firstSeen, $0.lastSeen, $0.end, $0.endIsExact) = (10, 25, 40, isSeen)
+        }
+        let earlier = Record(app, code).with { ($0.firstSeen, $0.lastSeen, $0.end) = (12, 15, 20) }
+        for inputs in try [[record.input], [record.open(at: 10).input, record.input, earlier.input]] {
+            let burst = try #require(BurstGrouper.group(inputs).first)
+            #expect(burst.lastKnownOpen == Clock.at(last))
+            #expect(burst.lastActivity == Clock.at(40))
+        }
+    }
+
     // MARK: Talking now
 
     @Test func `a burst reads as talking only while an open connection was seen within its interval`() throws {

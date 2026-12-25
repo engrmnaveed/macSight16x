@@ -44,6 +44,62 @@ struct ActivityGapLineTests {
             == "Sight wasn't looking from yesterday at 6:02\u{202F}PM to 9:02\u{202F}AM.")
     }
 
+    // MARK: Two times that read the same
+
+    /// A line made of a gap that began so many seconds after a minute of the sample day and lasted so long.
+    private static func line(
+        after seconds: Double, lasting length: Double, _ reason: Observed<GapReason> = .unknown(.notReported)
+    ) -> ActivityGapLine {
+        let from = now.addingTimeInterval(-3600 + seconds)
+        return ActivityGapLine(
+            from: from, to: from.addingTimeInterval(length), reason: reason, now: now, formatter: formatter
+        )
+    }
+
+    @Test func `a gap within a minute says how long it was, and when`() {
+        #expect(Self.reasons.map { Self.line(after: 5, lasting: 35, $0).text } == [
+            "Sight wasn't running for 35 seconds at 9:02\u{202F}AM.",
+            "Network visibility was off for 35 seconds at 9:02\u{202F}AM.",
+            "Sight may have missed connections for 35 seconds at 9:02\u{202F}AM.",
+            "Sight may have missed connections for 35 seconds at 9:02\u{202F}AM.",
+            "Sight may have missed connections for 35 seconds at 9:02\u{202F}AM.",
+            "Sight wasn't looking for 35 seconds at 9:02\u{202F}AM.",
+        ] + UnknownReason.allCases.map { _ in "Sight wasn't looking for 35 seconds at 9:02\u{202F}AM." })
+        let line = Self.line(after: 5, lasting: 35)
+        #expect(ActivitySpoken.gap(line, now: Self.now, formatter: Self.formatter).label == line.text)
+        #expect(ActivitySpoken.tableGap(line, now: Self.now, formatter: Self.formatter).label == line.text)
+    }
+
+    /// To the nearest second, and never none: at 4× a gap of any length has a row.
+    @Test(arguments: [(0.0, "1 second"), (0.4, "1 second"), (1.4, "1 second"), (15.5, "16 seconds"), (59.8, "1 min")])
+    func `the length is of whole seconds`(length: Double, words: String) {
+        #expect(Self.line(after: 0, lasting: length).text == "Sight wasn't looking for \(words) at 9:02\u{202F}AM.")
+    }
+
+    /// Over the turn of a minute the two times say when, however short it was. However it fell, no line says from one
+    /// time to the same one, the hour a clock shows twice included.
+    @Test func `no line has two times that read the same`() throws {
+        #expect(Self.line(after: 50, lasting: 20).text == "Sight wasn't looking from 9:02\u{202F}AM to 9:03\u{202F}AM.")
+        for seconds in stride(from: 0.0, to: 120, by: 7) {
+            for length in stride(from: 0.0, to: 180, by: 11) {
+                let words = Self.line(after: seconds, lasting: length).text.split(separator: " from ")
+                guard words.count == 2 else { continue }
+                let times = words[1].dropLast().split(separator: " to ")
+                #expect(times.count == 2 && times[0] != times[1], "\(words)")
+            }
+        }
+        let york = try SightFormatter(
+            locale: Self.formatter.locale, calendar: Self.formatter.calendar,
+            timeZone: #require(TimeZone(identifier: "America/New_York"))
+        )
+        let first = try Date("2026-11-01T05:12:00Z", strategy: .iso8601)
+        let line = ActivityGapLine(
+            from: first, to: first.addingTimeInterval(3600), reason: .known(.notRunning),
+            now: first.addingTimeInterval(7200), formatter: york
+        )
+        #expect(line.text == "Sight wasn't running for 1 h at 1:12\u{202F}AM.")
+    }
+
     @Test func `it is read aloud as it is drawn, in the timeline and in the table`() {
         let line = Self.line(.unknown(.notReported))
         let spoken = SpokenElement(

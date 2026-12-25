@@ -5,8 +5,9 @@ import SightCore
 @testable import SightUI
 import Testing
 
-/// What is still connected is never out of sight on a long day (views.md §13.8): an hour that holds a line of it starts
-/// open, past or not, the top of an hour does not close it, and an hour closed by hand still shows the line.
+/// What is still connected is never out of sight on a long day (views.md §13.8): an hour that holds a line of it is
+/// closed like any past hour, with that line alone in sight, whoever or whatever closed it. Its count is of all that
+/// the hour holds.
 struct ActivityGoingOnTests {
     private static let formatter = ActivityStateTests.formatter
 
@@ -26,53 +27,49 @@ struct ActivityGoingOnTests {
         return ActivityGroups.make(entries, now: now, calendar: formatter.calendar)
     }
 
-    @Test func `an hour in which something is still connected starts open`() throws {
-        let now = try Self.moment("2026-12-02T10:30:00Z")
-        #expect(Self.groups(at: now).map(ActivityOpened().isOpen) == [true, false, false])
-        #expect(Self.groups(at: now, goingOn: [7200]).map(ActivityOpened().isOpen) == [true, false, true])
-        #expect(Self.groups(at: now, goingOn: [60]).map(ActivityOpened().isOpen) == [true, false, false])
-        #expect(Self.groups(at: now, goingOn: [60, 1810, 7200]).map(\.goingOnCount) == [1, 1, 1])
-    }
-
-    /// The hour that has passed closes at the next turn of the clock's hour; one with something still connected in it
-    /// does not, however many turns go by.
-    @Test func `the top of an hour closes no hour in which something is still connected`() throws {
-        let ten = try Self.moment("2026-12-02T10:00:00Z")
-        var opened = ActivityOpened()
-        for turn in 0 ..< 3 {
-            opened.moveOn(from: ten.addingTimeInterval(Double(turn - 1) * 3600))
+    /// How many seconds ago each line in sight was first seen, by the hours, the newest first.
+    private static func inSight(_ groups: [ActivityGroup], _ opened: ActivityOpened, at now: Date) -> [[Int]] {
+        groups.map { group in
+            group.shown(isOpen: opened.isOpen(group)).map { Int(now.timeIntervalSince($0.time)) }
         }
-        // It is 12:20, and the connection was first seen at 10:20.
-        let now = ten.addingTimeInterval(8400)
-        #expect(Self.groups(at: now).map(opened.isOpen) == [true, true, false, false])
-        #expect(Self.groups(at: now, goingOn: [7200]).map(opened.isOpen) == [true, true, true, false])
     }
 
-    /// Where the connection is over, or its line has moved to a newer hour, the lines a person may be reading do not
-    /// close under them: the hour closes when the clock's hour turns.
-    @Test func `an hour in which nothing is connected any more closes when the clock's hour turns`() throws {
+    @Test func `an hour in which something is still connected starts closed, with that line alone in sight`() throws {
         let now = try Self.moment("2026-12-02T10:30:00Z")
-        var opened = ActivityOpened()
-        let before = Self.groups(at: now, goingOn: [7200])
-        opened.stayOpen(Set(before.filter { $0.goingOnCount > 0 }.compactMap(\.hour)))
-        #expect(Self.groups(at: now).map(opened.isOpen) == [true, false, true])
-        try opened.moveOn(from: Self.moment("2026-12-02T10:00:00Z"))
-        #expect(Self.groups(at: now).map(opened.isOpen) == [true, false, false])
+        let groups = Self.groups(at: now, goingOn: [60, 1810, 2000, 7200])
+        #expect(groups.map(\.goingOnCount) == [1, 2, 1])
+        #expect(groups.map(ActivityOpened().isOpen) == [true, false, false])
+        let inSight = Self.inSight(groups, ActivityOpened(), at: now)
+        #expect(inSight[0].count == 181 && inSight[1...] == [[1810, 2000], [7200]])
+        // Each count is of every line the hour holds, whatever is in sight of them.
+        #expect(groups.map { $0.count(formatter: Self.formatter) } == ["181 events", "360 events", "359 events"])
+        #expect(groups.map(\.folds) == [true, true, true])
     }
 
-    /// What the person did holds; the line itself stays in sight, as a gap's does, so nothing hides what is connected.
-    @Test func `an hour closed by hand stays closed and still shows what is connected`() throws {
+    /// Opening the hour shows the rest, and closing it, or the present hour, leaves the line.
+    @Test func `what a person opens or closes changes the other lines alone`() throws {
         let now = try Self.moment("2026-12-02T10:30:00Z")
-        let groups = Self.groups(at: now, goingOn: [7200])
+        let groups = Self.groups(at: now, goingOn: [60, 7200])
         var opened = ActivityOpened()
         opened.toggle(groups[2])
-        #expect(groups.map(opened.isOpen) == [true, false, false])
-        try opened.stayOpen([#require(groups[2].hour)])
-        try opened.moveOn(from: Self.moment("2026-12-02T10:00:00Z"))
-        #expect(!opened.isOpen(groups[2]))
-        let shown = groups[2].shown(isOpen: false)
-        #expect(shown.map(\.time) == [now.addingTimeInterval(-7200)] && groups[2].folds)
-        #expect(groups[2].lineCount > 1, "and the count is of every line")
+        #expect(Self.inSight(groups, opened, at: now)[2].count == 359)
+        opened.toggle(groups[2])
+        opened.toggle(groups[0])
+        #expect(Self.inSight(groups, opened, at: now) == [[60], [], [7200]])
+    }
+
+    /// The hour that has passed closes at the next turn of the clock's hour, and what is still connected in it stays.
+    @Test func `the top of an hour hides nothing that is still connected`() throws {
+        let ten = try Self.moment("2026-12-02T10:00:00Z")
+        // It is 12:20, and the connection was first seen at 11:20.
+        let now = ten.addingTimeInterval(8400)
+        let groups = Self.groups(at: now, goingOn: [3600])
+        var opened = ActivityOpened()
+        opened.moveOn(from: ten.addingTimeInterval(3600))
+        #expect(groups.map(opened.isOpen) == [true, true, false, false])
+        opened.moveOn(from: ten.addingTimeInterval(7200))
+        #expect(groups.map(opened.isOpen) == [true, false, false, false])
+        #expect(Self.inSight(groups, opened, at: now)[1] == [3600])
     }
 
     // MARK: What a closed hour counts

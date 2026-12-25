@@ -21,6 +21,12 @@ extension ReferenceGrouper {
         return "flowing"
     }
 
+    /// Until when a record knows its connection to have been open: an end counts only where it was seen.
+    static func lastOpen(_ record: ConnectionActivity) -> Date {
+        guard let end = record.end, end.isExact, end.time > record.lastSeen else { return record.lastSeen }
+        return end.time
+    }
+
     static func kind(_ line: String) -> Substring {
         line.prefix { $0 != " " }
     }
@@ -139,6 +145,7 @@ extension ReferenceGrouper {
             remote: record.remote,
             hold: Self.kind(line) == "held" ? lastHolds[record.id] : nil,
             activity: activity,
+            lastOpen: Self.lastOpen(record),
             quietFrom: activity,
             seal: seal
         ))

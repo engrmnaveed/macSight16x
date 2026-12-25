@@ -16,7 +16,8 @@ extension EnvironmentValues {
 /// the timeline's own moment.
 ///
 /// A line that stands for several addresses opens to them in place, and the hours of a day of more than 200 lines
-/// fold (views.md §13.8; `ActivityOpened`). A closed hour still shows its gaps and its lines that are worth a look.
+/// fold (views.md §13.8; `ActivityOpened`). A closed hour still shows its gaps, its lines that are worth a look and
+/// those of what is still connected.
 ///
 /// The card is one container for VoiceOver, named "Activity feed"; each header is a heading that reads its count, and
 /// each line one element. Nothing animates.
@@ -67,9 +68,6 @@ public struct ActivityTimelineView: View {
         }
         .onChange(of: presentHour) { passed, _ in
             opened.moveOn(from: passed)
-        }
-        .onChange(of: Set(groups.filter { $0.goingOnCount > 0 }.compactMap(\.hour))) { before, _ in
-            opened.stayOpen(before)
         }
     }
 

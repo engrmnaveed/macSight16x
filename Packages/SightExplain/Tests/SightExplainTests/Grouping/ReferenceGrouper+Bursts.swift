@@ -41,6 +41,7 @@ extension ReferenceGrouper {
                 isStart: newest?.isStart ?? false
             ),
             lastActivity: item.activity,
+            lastKnownOpen: item.lastOpen,
             openConnections: openMembers(item).count,
             talking: talking(item),
             firstContact: Burst.FirstContacts(

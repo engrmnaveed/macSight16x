@@ -18,6 +18,7 @@ extension BurstState {
             firstSighting: earliest.sighting,
             newestSighting: newest.sighting,
             lastActivity: lastActivity,
+            lastKnownOpen: lastKnownOpen,
             openConnections: openMembers.count,
             talking: talking,
             firstContact: Burst.FirstContacts(forActor: forActor.value, forMac: forMac.value),
