@@ -17,7 +17,8 @@ struct FlowWriter {
     /// What the store remembers between batches, as this one leaves it.
     var memory: FlowMemory
 
-    /// Whether a revision of this batch cleared a far end that was stored.
+    /// Whether this batch took out something that was stored: a revision a far end, or what a session left that is not
+    /// to be kept.
     var hasCleared = false
 
     /// The places this batch cleared connections from, and when those were first seen, until they are settled.
@@ -47,10 +48,13 @@ struct FlowWriter {
         next = try Int64.fetchOne(statement) ?? 1
     }
 
-    /// Writes a batch: the sessions first, then the connections' changes in their order, then what says how far the
-    /// runs were read.
+    /// Writes a batch: the sessions first, then what takes sessions back, the connections' changes in their order, and
+    /// last what says how far the runs were read.
     mutating func write(_ batch: FlowBatch) throws {
         try store(batch.sessions)
+        for root in batch.sessionsNotKept {
+            try takeBack(root)
+        }
         for change in batch.changes {
             try write(change)
         }

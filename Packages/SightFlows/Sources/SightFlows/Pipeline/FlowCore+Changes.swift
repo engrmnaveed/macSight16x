@@ -65,7 +65,7 @@ extension FlowCore {
         for source in lanes.keys {
             lanes[source] = FlowLane(subscribed: moment.store)
         }
-        sessions = SessionBook(source: sessions.source)
+        sessions = SessionBook(source: sessions.source, personUserID: sessions.personUserID)
         sessions.floor = moment.store
         waiting = FlowWaiting()
         open = FlowOpenMap()

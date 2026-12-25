@@ -145,6 +145,23 @@ public struct FlowSession: Sendable, Hashable {
         )
     }
 
+    /// The same session, no longer said to be started inside another, if that is the one it names. Its chain may then
+    /// be incomplete.
+    func leaving(_ other: SessionRoot) throws(FlowValueRefusal) -> FlowSession {
+        guard outer == other else { return self }
+        return try FlowSession(
+            rootProgram: rootProgram,
+            actor: actor,
+            outer: nil,
+            isChainComplete: false,
+            project: project,
+            hostName: hostName,
+            firstSeen: firstSeen,
+            firstSeenIsStart: firstSeenIsStart,
+            end: end
+        )
+    }
+
     private static func check(
         root: SessionRoot,
         actor: FlowActor,

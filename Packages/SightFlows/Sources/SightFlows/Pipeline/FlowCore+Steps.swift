@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightActorsCore
 import SightCore
 import SightNet
 
@@ -268,9 +269,10 @@ extension FlowCore {
 }
 
 extension FlowBatch {
-    /// A batch of queued items, in their order.
+    /// A batch of queued items, in their order. Of one session the last word stands: whether it is kept or not.
     init(_ items: ArraySlice<FlowItem>, coverage: [CoverageReading], runs: [FlowRunProgress]) {
         var sessions: [FlowSession] = []
+        var notKept: [SessionRoot] = []
         var changes: [FlowChange] = []
         var exits: [FlowProcessExit] = []
         var gaps: [FlowGap] = []
@@ -280,13 +282,19 @@ extension FlowBatch {
             case let .change(change, _): changes.append(change)
             case let .exit(exit): exits.append(exit)
             case let .gap(gap): gaps.append(gap)
-            case let .session(session): sessions.append(session)
+            case let .session(session):
+                notKept.removeAll { $0 == session.root }
+                sessions.append(session)
+            case let .sessionNotKept(root):
+                sessions.removeAll { $0.root == root }
+                notKept.append(root)
             case let .runEnded(run): ended.append(run)
             }
         }
         self.init(
             runs: ended + runs,
             sessions: sessions,
+            sessionsNotKept: notKept,
             changes: changes,
             exits: exits,
             gaps: gaps,

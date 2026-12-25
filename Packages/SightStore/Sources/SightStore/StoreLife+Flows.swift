@@ -21,6 +21,7 @@ extension StoreLife {
         return try FlowBatch(
             runs: batch.runs.map { try stored($0, of: run($0.run)) },
             sessions: batch.sessions.map { try $0.moved(by: stored) },
+            sessionsNotKept: batch.sessionsNotKept,
             changes: batch.changes.map(stored),
             exits: batch.exits.map { try FlowProcessExit(
                 process: $0.process,

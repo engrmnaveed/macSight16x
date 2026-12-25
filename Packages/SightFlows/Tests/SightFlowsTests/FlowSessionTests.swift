@@ -159,6 +159,7 @@ struct FlowSessionTests {
     @Test func `a batch is empty only when it holds nothing of any kind`() throws {
         #expect(FlowBatch().isEmpty)
         #expect(try !FlowBatch(sessions: [Fixture.session()]).isEmpty)
+        #expect(!FlowBatch(sessionsNotKept: [Fixture.root]).isEmpty)
         let exit = try FlowProcessExit(process: Fixture.processKey, time: Fixture.time(3), isExact: false)
         #expect(!FlowBatch(exits: [exit]).isEmpty)
         #expect(try !FlowBatch(changes: [.updated(Fixture.facts())]).isEmpty)

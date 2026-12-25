@@ -8,6 +8,10 @@ import SightCore
 
 /// A made-up session as the session feed tells it, with its times in seconds of the pipeline's clock.
 struct MadeSession {
+    /// The person whose Mac it is (`CoreBench`), and another who has a login on it.
+    static let person: UInt32 = 501
+    static let another: UInt32 = 502
+
     /// The program of the example agent, which is on no list of browsers.
     static let agentProgram = SessionRootProgram(
         path: .known(ObservedString("/opt/example/bin/example-agent")),
@@ -43,6 +47,8 @@ struct MadeSession {
     var end: (lastSeen: Double, foundGone: Double)?
     /// Whether its root still runs, while it goes on.
     var isRootRunning = true
+    /// The user its root runs as.
+    var owner = Observed<UInt32>.known(person)
 
     static func root(_ pid: Int32) -> SessionRoot {
         SessionRoot(process: MadeProcess(pid: pid).key, agent: Fixture.agentKey, rule: .codeSignature)
@@ -53,7 +59,7 @@ struct MadeSession {
         if let directory, let rule = ProjectRule(home: "/Users/example") {
             project.observe(.known(ObservedString(directory)), rule: rule)
         }
-        return AgentSession(
+        var session = AgentSession(
             root: root,
             agent: nil,
             registry: RegistryIdentity(sequence: 1, digest: RegistryDigest(bytes: Array(repeating: 1, count: 32))!),
@@ -79,6 +85,8 @@ struct MadeSession {
             activity: SessionActivity(covering: []),
             counts: AgentSession.Counts()
         )
+        session.owner = owner
+        return session
     }
 
     /// The same session, over.

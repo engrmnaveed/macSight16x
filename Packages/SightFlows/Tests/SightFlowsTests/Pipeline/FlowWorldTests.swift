@@ -27,9 +27,11 @@ struct FlowWorldTests {
         var counts = FlowCounts()
         var stored: [WorldProcess.Kind: Int] = [:]
         var kept: [WorldProcess.Kind: Int] = [:]
+        var takenBack = 0
         for seed in Self.seeds.prefix(60) {
             var world = FlowWorld(seed: seed)
             world.run()
+            takenBack += world.sessions.takenBack
             happened.merge(world.happened, uniquingKeysWith: +)
             for facts in world.bench.sink.rows.values.map(\.facts) {
                 guard let kind = facts.process.value.flatMap({ world.processes[$0]?.kind }) else { continue }
@@ -61,6 +63,7 @@ struct FlowWorldTests {
             counts.farEndsNotKept.rootNotKnown, counts.farEndsNotKept.sessionMayBeLost,
         ]
         #expect(numbers.allSatisfy { $0 > 5 }, "\(counts)")
+        #expect(takenBack > 20, "sessions that turned out to be another login's: \(takenBack)")
         for kind in WorldProcess.Kind.allCases {
             let mayKeep = !WorldProcess(kind, 1).isBrowser && kind != .unknownAgents
             #expect(stored[kind, default: 0] > 20, "\(kind)")

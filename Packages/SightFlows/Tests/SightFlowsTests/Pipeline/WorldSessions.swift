@@ -21,6 +21,17 @@ struct WorldSessions {
         func program(at now: Double) -> SessionRootProgram {
             member?.rootProgram(at: now) ?? MadeSession.agentProgram
         }
+
+        /// The user its root runs as, which goes by its number: the person, root, another who has a login, or one who
+        /// is known for that only some seconds later.
+        func owner(at now: Double) -> Observed<UInt32> {
+            switch root.process.pid % 6 {
+            case 0: .known(0)
+            case 2 where now < opens + 10: .unknown(.notReported)
+            case 1, 2: .known(MadeSession.another)
+            default: .known(MadeSession.person)
+            }
+        }
     }
 
     /// What the store should say of a session.
@@ -41,6 +52,8 @@ struct WorldSessions {
     private var lastMoment: Double?
     private(set) var told: [SessionRoot: Told] = [:]
     private(set) var violations = 0
+    /// How many the feed told of and then said to be another login's.
+    private(set) var takenBack = 0
 
     /// Makes sessions that no process of the world is in, and tells of some that one is in. Of a session whose program
     /// no answer knows, or not for long, the feed says nothing either.
@@ -96,7 +109,7 @@ struct WorldSessions {
     private mutating func restated(at now: Double) -> [SessionEvent] {
         told = told.mapValues { $0 == .goingOn ? .missing : $0 }
         let events = running.values.sorted { $0.root.process.pid < $1.root.process.pid }.map { made in
-            told[made.root] = .goingOn
+            note(made, .goingOn)
             return SessionEvent.opened(made.session, at: CoreBench.streamTime(now))
         }
         return events + [.resynchronized]
@@ -115,23 +128,36 @@ struct WorldSessions {
                 }
                 events.append(.ended(ended.session, at: CoreBench.streamTime(now)))
                 if isTold {
-                    told[life.root] = Self.end(of: ended).map { .ended($0) }
+                    note(ended, Self.end(of: ended).map { .ended($0) })
                 }
             } else if made == nil {
-                let made = MadeSession(root: life.root, rootProgram: life.program(at: now), firstSeen: now)
+                let made = MadeSession(
+                    root: life.root, rootProgram: life.program(at: now), firstSeen: now, owner: life.owner(at: now)
+                )
                 running[life.root] = made
                 events.append(.opened(made.session, at: CoreBench.streamTime(now)))
                 if isTold {
-                    told[life.root] = .goingOn
+                    note(made, .goingOn)
                 }
-            } else if var made, made.rootProgram != life.program(at: now) {
+            } else if var made, made.rootProgram != life.program(at: now) || made.owner != life.owner(at: now) {
                 made.rootProgram = life.program(at: now)
+                made.owner = life.owner(at: now)
                 running[life.root] = made
                 events.append(.changed(made.session, at: CoreBench.streamTime(now)))
+                if isTold {
+                    note(made, .goingOn)
+                }
             }
         }
         latest = now
         return events
+    }
+
+    /// Notes what the store should say of a session once the feed told of it: nothing, where it is another login's.
+    private mutating func note(_ made: MadeSession, _ said: Told?) {
+        let isAnothers = made.owner == .known(MadeSession.another)
+        takenBack += isAnothers && told[made.root] != nil ? 1 : 0
+        told[made.root] = isAnothers ? nil : said
     }
 
     private static func end(of made: MadeSession) -> FlowSessionEnd? {
