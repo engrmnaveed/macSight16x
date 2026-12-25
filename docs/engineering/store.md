@@ -342,6 +342,8 @@ GRDB is used only for connections, the WAL pool, transactions, prepared statemen
 
 `-skipPackageUpdates` does not do the same. It asks nobody either, but it does not fetch a commit that a cache with an older GRDB lacks, so the first build after a change of the pin would fail. A plain `xcodebuild`, or a build from Xcode's own window, has neither.
 
+**One thing is still asked for in a folder without a build:** GRDB's repository has another one inside it, `SQLiteCustom/src`, for builds with an SQLite of their own. Nothing of ours compiles it, but SwiftPM fetches it with every new checkout and its cache does not hold it. With `GIT_ALLOW_PROTOCOL=file` in the environment, `Scripts/check-app-tests` and `Scripts/build-app` leave it out, and git asks nobody. `Scripts/check-app-packages` refuses such a checkout as not whole, so delete `.build/DerivedData/SourcePackages` before `Scripts/check` runs in that folder. The bar is git's alone: SwiftPM downloads the update library's archive by itself where its cache does not hold it.
+
 Two checks hold it, both run by `Scripts/check`:
 
 - `Scripts/check-imports.swift` refuses a manifest or a committed `Package.resolved` that names anything but the commit above.
