@@ -1249,6 +1249,8 @@ Whoever asks waits two seconds for a quit and ten for a removal, on one clock fr
 
 A rebuild of the store's files that is owed ([store.md](store.md) §15.8) is tried in one of the three, the removal that keeps the record. A quit has no time for it and the next start does it.
 
+**A stop during a hold of the writing** (§17.5) loses what waits. What was stored of a new browser before the change stays in the record, and so do the sums that the jobs made of it during the hold. The next start clears both once its lists are in force. That goes for a removal that keeps the record too, after which no start may come for long: the record itself has to say that a clearing is owed (§17.6).
+
 **How it went** is one of three answers (`LiveStopped`), and only after the first may the files of the record be deleted ([store.md](store.md) §18):
 
 - *Everything ended,* the database closed, with whether a rebuild is still owed, or that nobody can say.
@@ -1259,7 +1261,7 @@ A rebuild of the store's files that is owed ([store.md](store.md) §15.8) is tri
 
 ### 17.5 A change of the lists
 
-The registry is refreshed, an app that opens web links comes or goes, or the person adds a browser that Sight does not know. Whoever knows of it says so at once (`listsChanged()`), and the owner reads the lists again.
+The registry is refreshed, an app that opens web links comes or goes, or the person adds a browser that Sight does not know. Whoever knows of it says so at once (`listsChanged()`), with a browser that the person added as soon as it is saved, and the owner reads the lists again.
 
 **When it goes through.** The pipeline has the new lists first. Only when it has taken them are the stored days read by them: a browser that only the pipeline knew would be shown with where it connects. The store clears where a new browser connected before. Changes are made one at a time, each with the lists as they are when its turn comes, so the last one asked for is the one that stays. Several that are known when a reading begins are made by it together.
 
@@ -1269,8 +1271,10 @@ The registry is refreshed, an app that opens web links comes or goes, or the per
 - *The change stays owed,* and each minute tries it again until it is in force. What a reading gives after its time is used by the next try. Where the lists have changed since it began the hold stays all the same, and they are read again.
 - *Two readings at the most are under way.* Where neither comes back no other is begun, and the change waits for one of them, or for the next start of Sight.
 
-**Nothing of what connects is stored meanwhile.** Sight promises never to keep where a browser connects. By the old lists it could: nobody can say of a program that it is no browser while newer lists are known and cannot be read. So from the moment a change is known until the latest one is in force the pipeline writes nothing (`holdWriting()`, `goOnWriting()`). Everything goes on looking.
+**Nothing new of what connects is stored meanwhile.** Sight promises never to keep where a browser connects. By the old lists it could: nobody can say of a program that it is no browser while newer lists are known and cannot be read. So from the moment a change is known until the latest one is in force the pipeline writes nothing (`holdWriting()`, `goOnWriting()`). Everything goes on looking.
 
+- *That is everything the pipeline brings:* connections with their processes, places and first contacts, sessions, gaps and coverage. A batch that is already in the store's hands is let finish. It holds what was seen before the change, and the store clears it.
+- *Only the minute's jobs write beside it.* They make their sums from connections that are stored already, so a minute's sum made during a hold can name a place that a stored connection names too. They add no new place, and the store's clearing covers their sums. The same jobs delete what is past its time, and that must not stop for as long as a hold lasts. The vitals' store has no connections and is not held.
 - *What is seen waits in memory,* up to the 16,384 changes that the pipeline holds ([store.md](store.md) §15.9), and it goes over them by the new lists before it writes them. So a hold that ends in time leaves nothing out.
 - *Past that bound* the pipeline reads no more, and once the provider's own stream is full too the record has a gap. At the pace of the made-up history of [store.md](store.md) §15.8 the two last for 57 minutes, and at four times that pace for 14.
 - *A stop during a hold loses what waits.* It writes nothing by the old lists, and the next start finds what was stored until the change, with a gap for the rest. That start reads the lists before anything looks.
@@ -1289,8 +1293,13 @@ The words for both come with M6-12.
 
 The change that joins the real parts to the owner holds each of these by a test:
 
-- *The hold.* Between the pipeline and the store stands a sink that takes no batch while writing is held, and answers as a store whose write failed. The pipeline then keeps what waits, tries again, and at a stop gives it up. Naming the browsers, reading what the last start left and opening a run go through it. A test over the real pipeline adds a browser during a hold, and finds nothing of where it connected in the store, at any moment.
-- *The gap of a hold has a reason of its own,* so that a reader of the day can tell "Sight was not looking" from "Sight was looking, and kept nothing because of the list". Today's reasons (`GapReason`) have none for it. That goes for what is past the bound of the memory, and for what a stop loses.
-- *A line in the log* when a hold turns into one since long, with nothing in it but how many tries there were.
+- *The gate.* Between the pipeline and the store stands a sink that takes no batch while writing is held. It answers `writeFailed` and never another error: the pipeline then keeps what waits, tries again, and at a stop gives it up, while it would drop a batch that is `refused`. Naming the browsers, reading what the last start left and opening a run go through. The hold belongs to the parts, so a pipeline that is made during one is held too.
+- *The test of the gate* goes through the app's own `startPipeline`, not through a pipeline and a gate that the test puts together, or the real one could be wired past the gate unnoticed. It adds a browser during a hold, with the jobs running, and looks in every table that can name a place: `flow`, `destination`, `contact` and `flow_minute`. Nothing that was seen after the change is there at any moment, and nothing at all of the browser is left once the lists are in force. The same holds where Sight is stopped during the hold and started again, the sums made during the hold included.
+- *A hold that begins writes into the store that a clearing is owed,* and it is owed until the clearing by the latest lists is done. So any stop during a hold leaves it owed, a removal that keeps the record included, and the next start of any copy over that record clears before it tells anything. Without the mark the record keeps where a new browser connected and nothing says so: the store knows only the old list, by which nothing is owed. The mark is built with the gate. The change that joins the removal of Sight holds it by a test over a record that was kept.
+- *A change is in force also where the lists are equal.* `change` says yes once the pipeline has them, or a change that was taken back would hold the writing for good.
+- *`change` and `readDays` never wait for the database,* which can be busy for minutes. Where one of them hangs the hold is a silent one: no new try begins, and the pages are told nothing. Each has a limit, or the change says why it needs none.
+- *A change is saved before `listsChanged()` is called.* Else the reading finds the old list, and the hold ends with it.
+- *The gap of a hold has a reason of its own,* so that a reader of the day can tell "Sight was not looking" from "Sight was looking, and kept nothing because of the list". Today's reasons (`GapReason`) have none for it. That goes for what is past the bound of the memory, and for what a stop loses. The gate takes no batch during a hold, so the change also says by which way the gap's mark is written then.
+- *Two lines in the log for a hold:* one when it begins and one when it turns into one since long, with nothing in it but how many tries there were. The pipeline logs an error for each write that fails, every 15 seconds for as long as a hold lasts, and those are not to be written for it.
 - *The pages show it.* A page of connections says that they are not being recorded, and why, for as long as it is told so.
 - *The app's delegate never lets go of the owner* (§17.4). A test reads the source for it.
