@@ -221,9 +221,10 @@ def checkout_problems(identity, checkout, commit, not_fetched, to_delete):
     # A commit can have files of its own at that place. Then they are held one by one, as all others are.
     if not_fetched and holds_something(os.path.join(checkout, not_fetched)) and not any(map(is_left_out, wanted)):
         problems.append("the checkout of {0} holds something in {1}, which no build of ours fetches or compiles. An "
-                        "earlier build left it, or one made without our scripts. Delete {2} and build again. Nothing of "
-                        "yours is lost: that folder holds only what Xcode fetched, and the next build puts it there "
-                        "again, from SwiftPM's cache on this Mac where that has it"
+                        "earlier build left it, or one made without our scripts. Delete {2} and build again. That folder "
+                        "holds what Xcode fetched, and the next build puts it there again, from SwiftPM's cache on this "
+                        "Mac where that has it. All that can be lost is a change that somebody made by hand to a "
+                        "package's sources in there"
                         .format(identity, not_fetched, to_delete))
         there = {path: what for path, what in there.items() if not is_left_out(path)}
     count = sum(wanted.get(path) != there.get(path) for path in {*wanted, *there})
