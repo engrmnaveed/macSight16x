@@ -2,6 +2,7 @@
 
 import Foundation
 import SightCore
+import SightDemo
 import SightExplain
 @testable import SightPresentation
 @testable import SightUI
@@ -79,6 +80,25 @@ struct PrivacyAndDataPageTests {
     @Test func `in demo mode`() {
         #expect(page(DeleteEverythingModel(eraser: nil), checks: .demoMode)
             == Samples.page(Samples.deletesNothingInDemoMode, requests: Samples.requestsInDemoMode))
+    }
+
+    /// Made as the app makes it (`DemoPrivacyAndData`), over the list that demo mode has: nothing can be asked, and the
+    /// list can be looked at and not changed.
+    @Test func `demo mode's own tab, and its list`() {
+        let deleting = DeleteEverythingModel(eraser: nil)
+        let browsers = BrowserListModel(demo: DemoBrowsers.list)
+        let page = page(deleting, browsers, checks: .demoMode)
+        #expect(page == Samples.page(Samples.deletesNothingInDemoMode, requests: Samples.requestsInDemoMode))
+        #expect(page.browsers.isEnabled && !page.yourData.isEnabled)
+        let list = browsers.page(BrowserListPageTests.context)
+        #expect(list.rows == Array(BrowserListSamples.known.prefix(7)))
+        #expect(!list.canChange && list.line == BrowserListSamples.inDemoMode.line)
+        let actions = PrivacyAndDataActions(deleting: deleting, browsers: browsers)
+        actions.deleting.ask()
+        actions.browsers.add()
+        actions.browsers.remove(1)
+        #expect(deleting.settingsQuestion == nil)
+        #expect(browsers.page(BrowserListPageTests.context) == list)
     }
 
     /// Before the list is known there is nothing to show, and the caption gives no number.

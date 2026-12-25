@@ -11,10 +11,11 @@ import SightExplain
 /// so that two of them can never disagree about it.
 ///
 /// Both are made the first time a window needs a feed or Glance opens, not at launch unless the hold prompt is asked
-/// for, and kept for the rest of the run, so whatever comes later reuses them. They are made on the main actor at that
-/// moment (loading the bundled suffix list takes about 5 ms in a release build, destinations.md §5), since a feed is
-/// given its source and its context together. The day is named with the registry the sentences reserve names from, so
-/// an agent named by its registry entry is never read as a name that passes for one.
+/// for, and kept for the rest of the run, so whatever comes later reuses them. Settings' Privacy and data tab needs the
+/// second alone (§20.7) and makes no more. They are made on the main actor at that moment (loading the bundled suffix
+/// list takes about 5 ms in a release build, destinations.md §5), since a feed is given its source and its context
+/// together. The day is named with the registry the sentences reserve names from, so an agent named by its registry
+/// entry is never read as a name that passes for one.
 @MainActor
 final class DemoDay {
     /// The day as it was read.
@@ -36,8 +37,11 @@ final class DemoDay {
     /// Where the registry and the suffix list are read from.
     private let files: Bundle
 
+    /// The registry and what sentences are made with, read from the bundled files the first time they are asked for.
+    private(set) lazy var context = ActivityContext.bundled(in: files)
+
     /// The day, read from the bundled files and the sample tables the first time a section asks for it.
-    private(set) lazy var reading = Self.read(session, seenBy: observer, from: files)
+    private(set) lazy var reading = Self.read(session, seenBy: observer, with: context)
 
     /// Makes the day of a demo session, as one observer saw it. It reads nothing until a section asks for it.
     ///
@@ -51,8 +55,9 @@ final class DemoDay {
 
     /// Reads the day. A sample table that is refused leaves every section that reads the day with no source, and one
     /// log line says so.
-    private static func read(_ session: DemoSession, seenBy observer: DemoObserver, from files: Bundle) -> Reading {
-        let context = ActivityContext.bundled(in: files)
+    private static func read(
+        _ session: DemoSession, seenBy observer: DemoObserver, with context: ActivityContext
+    ) -> Reading {
         do {
             let activity = try DemoActivity(
                 scenario: session.scenario,
