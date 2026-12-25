@@ -4712,7 +4712,7 @@ No frame draws it. It is our own and not the update library's, so that it says o
 
 **A quit ends updates first** (`applicationShouldTerminate`, [updates.md](updates.md) §4.5).
 
-**Who tells the updates what is a closed list** (`UpdateTellingSourceTests`), line by line, since one line more could start the updater with nobody told what a check sends. A line that is added goes on that list, by the rule of §19.1.
+**Who tells the updates what is a closed list** (`UpdateTellingSourceTests`), line by line, since one line more could start the updater with nobody told what a check sends. A line that is added goes on that list, by the rule of §19.1. A line counts where it calls or hands on `handle`, names `UpdateModel`, or asks for one of the other ways into `AppUpdates`; the name of an event alone does not, since others have the same.
 
 **For the first run (M1-16):**
 
