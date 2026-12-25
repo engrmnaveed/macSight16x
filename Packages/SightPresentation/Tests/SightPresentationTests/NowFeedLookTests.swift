@@ -61,6 +61,25 @@ struct NowFeedLookTests {
         #expect(try await #require(worded()) > 0)
     }
 
+    /// Read at 10:02, with the connections only through 09:50: what came between the two was never on the page. By the
+    /// moment of the read it would be older than the look, and nothing would ever tell the person of it.
+    @Test func `the look is how far the connections had been read, and what came after that is told as new`()
+        async throws
+    {
+        let look = NowLastLook()
+        let behind = try GlanceDay.reading(
+            GlanceDay.reading(), connectionsThrough: .known(AgentsDay.at(9, 50))
+        )
+        let stage = Stage(look: look, source: { Stage.given(behind) })
+        await stage.show()
+        stage.feed.setShown(false)
+        #expect(look.moment == AgentsDay.at(9, 50))
+        let next = try Stage(look: look, source: Stage.source(seenBy: .everything))
+        await next.show()
+        #expect(try next.day().lines?.heading == .sinceYouLooked)
+        #expect(try next.lines().contains("09:58 Cursor received 4.1 MB from GitHub."))
+    }
+
     /// A day worded again is of a read that was shown already.
     @Test func `a day worded again is no look of its own`() async throws {
         let look = NowLastLook()

@@ -123,6 +123,25 @@ struct TimelineBrowsersTests {
         #expect(try bursts.map(\.destination) == [.ofBrowsersSession, LedgerWords.address(2, .notCovered)])
     }
 
+    /// A read of the agents' day that began before a session was found to be a browser's can end after one that knows
+    /// of it, and its day has fewer of them. What was told before stays told, or that read would give a place back.
+    @Test func `the sessions of each day add up, and none is taken back by a day that has fewer`() throws {
+        let agent = ActorID()
+        let sessions = try (0 ..< 3).map { _ in try Actors.agent(agent, session: SessionID()) }
+        let seen = try sessions.enumerated().map { number, session in
+            try Sampled.record(session, LedgerWords.address(UInt8(number + 1), .notCovered)).input
+        }
+        var browsers = TimelineBrowsers()
+        for found in [[sessions[0]], [sessions[1]], []] {
+            var agents = ActorsLedger(dayStart: .distantPast)
+            agents.apply(seen, treatedAsBrowsers: found)
+            browsers.count(of: agents)
+        }
+        let bursts = browsers.withoutPlaces(BurstGrouper.group(seen))
+        let places = sessions.map { session in bursts.first { $0.subject == session }?.destination }
+        #expect(try places == [.ofBrowsersSession, .ofBrowsersSession, LedgerWords.address(3, .notCovered)])
+    }
+
     /// What an agent's session ran is the agent's, a browser included, and another account's programs are never said
     /// to be anything.
     @Test func `only the program that is known to be a browser loses its places`() throws {
