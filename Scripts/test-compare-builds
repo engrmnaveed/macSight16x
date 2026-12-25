@@ -17,7 +17,8 @@ script is broken in one place at a time, and a case must notice each.
 What is left out of the icon's catalog is also tried on the real one: App/AppIcon.icon, compiled here by Xcode's actool
 more than once, and then with one thing changed, in the icon or in the bytes of its catalog. Only that is asked of
 Apple's own tools. It needs the Xcode the parts were measured with. With another one those cases do not run, and the last
-line says so. The Xcode of a release must be that one, which a case holds, so on CI they always run.
+line says so. The Xcode of a release must be that one, which a case holds, so on CI they always run. With them run the cases
+of Scripts/measure-icons.swift, which measures how far apart two icons are.
 
 Exit status: 0 when every case that ran passes, 1 when any fails.
 
@@ -25,6 +26,7 @@ Uses only the Python 3 standard library, macOS's assetutil and Xcode's actool.
 """
 
 import hashlib
+import itertools
 import json
 import os
 import plistlib
@@ -34,6 +36,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 TOOL = os.path.join(HERE, "compare-builds")
@@ -118,17 +121,22 @@ def pictures(*others, widths=WIDTHS, **more):
     """What Apple's tool lists of the seven pictures its compiler drew of an icon. Those at the places in `others` have
     another digest, and one byte more on the disk, and `more` besides."""
     entries = [{"AssetType": "Icon Image", "Name": "AppIcon", "PixelWidth": width, "SHA1Digest": "a digest",
-                "SizeOnDisk": 330} for width in widths]
+                "RenditionName": "AppIcon{0}x{0}_NSAppearanceNameSystem_.png".format(size), "SizeOnDisk": 330}
+               for size, width in zip(SIZES, widths)]
     for place in others:
         entries[place] = {**entries[place], "SHA1Digest": "another digest", "SizeOnDisk": 331, **more}
     return entries
 
 
-def catalog(order=(0, 1, 2), stands_for=(1, 6, 0), names=NAMES, colors=b"colors" * 10, before=0, answer=None):
+def catalog(order=(0, 1, 2), stands_for=(1, 6, 0), names=NAMES, colors=b"colors" * 10, before=0, answer=None, apart=0,
+            late=0, change=None):
     """An asset catalog as compare-builds describes one: blocks, a table of them, and an index of the appearances' names
-    whose blocks were written in the order given. `answer` is what the stand-in for Apple's tool ends with and says of
-    it, in place of what is right."""
-    blocks = [b"", colors, None, None]
+    whose blocks were written in the order given. It lies as the real ones do: the first block at byte 512, and each part
+    at the next multiple of 16. `colors` is one block, or a list of them. `answer` is what the stand-in for Apple's tool
+    ends with and says of it, in place of what is right. `apart` is how many bytes more stand before each block, `late` the
+    number of one that is written after the others, and `change` is made to the bytes of the whole file."""
+    first, *others = colors if isinstance(colors, list) else [colors]
+    blocks = [b"", first, None, None]
     entries = {}
     for name in order:
         entries[name] = (len(blocks) + 1, len(blocks))
@@ -137,38 +145,48 @@ def catalog(order=(0, 1, 2), stands_for=(1, 6, 0), names=NAMES, colors=b"colors"
     listed = sorted(range(len(names)), key=lambda index: names[index])
     blocks[3] = struct.pack(">HHII", 1, len(names), 0, before) + b"".join(
         struct.pack(">II", *entries[index]) for index in listed) + bytes(16)
-    data = bytearray(64)
-    table = [(0, 0)]
-    for block in blocks[1:]:
-        table.append((len(data), len(block)))
-        data += block
-    table_at = len(data)
-    data += struct.pack(">I", len(table)) + b"".join(struct.pack(">II", *entry) for entry in table)
-    names_at = len(data)
-    data += struct.pack(">I", 2)
+    blocks += others
+    data = bytearray(512)
+
+    def add(part):
+        data.extend(bytes(-len(data) % 16))
+        data.extend(part)
+        return len(data) - len(part), len(part)
+
+    table = [(0, 0)] * len(blocks)
+    for number in sorted(range(1, len(blocks)), key=lambda number: (number == late, number)):
+        data.extend(bytes(apart))
+        table[number] = add(blocks[number])
+    index = struct.pack(">I", 2)
     for number, name in ((1, b"COLORS"), (2, b"APPEARANCEKEYS")):
-        data += struct.pack(">IB", number, len(name)) + name
-    struct.pack_into(">8sIIIIII", data, 0, b"BOMStore", 1, len(table), table_at, names_at - table_at, names_at,
-                     len(data) - names_at)
-    answers[hashlib.sha256(data).hexdigest()] = answer or (0, listing(stands_for, names, colors))
-    return bytes(data)
+        index += struct.pack(">IB", number, len(name)) + name
+    names_at, names_size = add(index)
+    table_at, table_size = add(struct.pack(">I", len(table)) + b"".join(struct.pack(">II", *entry) for entry in table)
+                               + bytes(20))
+    struct.pack_into(">8sIIIIII", data, 0, b"BOMStore", 1, len(table) - 1, table_at, table_size, names_at, names_size)
+    data = change(bytes(data)) if change else bytes(data)
+    answers[hashlib.sha256(data).hexdigest()] = answer or (0, listing(stands_for, names, b"".join([first, *others])))
+    return data
 
 
 def icon(run=RUN, byte=b"\xf5", beside=b"\xc1\x1a", picture=b"picture", sizes=SIZES, name="AppIcon", look="System", after=b"",
-         more=b"more"):
-    """What an icon's catalog holds that the colors' does not: seven pictures, each under its name in a field of 128
-    bytes, and the entry of the icon's name with the one byte in it. `after` ends each field, `more` follows it all."""
+         more=b"more", drawn=(), besides=()):
+    """What an icon's catalog holds that the colors' does not, each in a block of its own: seven pictures, each under its
+    name in a field of 128 bytes, and the entry of the icon's name with the one byte in it. `after` ends each field, and
+    `more` follows that entry. Those at the places in `drawn` are another picture. `besides` are more blocks."""
     fields = [("{0}{1}x{1}_NSAppearanceName{2}_{3}.png".format(name, size, look, run)).encode() for size in sizes]
-    return b"".join(field + bytes(128 - len(field) - len(after)) + after + picture for field in fields) \
-        + b"\0\0\0\0\3\0\1\0\x55\0\2\0" + byte + b"\0\x11\0" + beside + more
+    return [field + bytes(128 - len(field) - len(after)) + after + (b"another one" if place in drawn else picture)
+            for place, field in enumerate(fields)] \
+        + [b"\0\0\0\0\3\0\1\0\x55\0\2\0" + byte + b"\0\x11\0" + beside + more, *besides]
 
 
-def icons(order=(0, 1, 2), run=RUN, answer=None, **how):
+def icons(order=(0, 1, 2), run=RUN, answer=None, file=(), **how):
     """An icon's catalog. Asked about it, the stand-in says another digest for each run, as the real tool does, whose
     digests cover the pictures' names. Asked about the copy whose names have nothing of the run, it says nothing of the
-    one byte, or `answer`."""
-    catalog(order, colors=icon("", **how), answer=answer or (0, listing(colors=icon("", **{**how, "byte": b""}))))
-    return catalog(order, colors=icon(run, **how))
+    one byte, or `answer`. `file` is how the file lies, in the words of `catalog`."""
+    said = listing(colors=b"".join(icon("", **{**how, "byte": b""})))
+    catalog(order, colors=icon("", **how), answer=answer or (0, said), **dict(file))
+    return catalog(order, colors=icon(run, **how), **dict(file))
 
 
 def settings(macos="26B131", version="1", extra=""):
@@ -391,8 +409,8 @@ def the_real_icon(equal, says):
     more, layout = "different: Assets.car (more than", "different: Assets.car (not laid out as this script expects"
     # The three small pictures lie packed in one block. Beside the name of each stands only where it lies in there.
     packed = other.index(b"ZZZZPackedAsset-")
-    redrawn = ("different: Assets.car (1 of the 7 pictures that the compiler drew differs, at {} pixels; everything else that "
-               "assetutil lists is alike)")
+    redrawn = ("different: Assets.car (1 of the 7 pictures that the compiler drew differs, at {} pixels; in the rest of the "
+               "file nothing differs but the parts left out. ")
     bits = [("the block that holds the pictures of 16, 32 and 64", packed + 600, more)]
     for size, width in zip(SIZES, WIDTHS):
         field = other.index("AppIcon{0}x{0}_".format(size).encode())
@@ -400,6 +418,12 @@ def the_real_icon(equal, says):
                     ("the picture of {}".format(size), field + 600, redrawn.format(width)))
     for where, at, answer in bits:
         answers_with("a bit of " + where, one, set_byte(other, at, other[at] ^ 1), 1, answer)
+    # The last of these is a bit of the picture of 1,024 pixels. With it, two changes of which Apple's tool says nothing.
+    drawn = set_byte(other, at, other[at] ^ 1)
+    silent = drawn.index(b"RATC") + 120
+    answers_with("a bit of a picture, and a bit in the block at the head", one, set_byte(drawn, silent, drawn[silent] ^ 1), 1,
+                 more)
+    answers_with("a bit of a picture, and more bytes behind the file", one, drawn + b"more", 1, more)
     for what, changed in (
             ("another size in a picture's name", other.replace(b"AppIcon16x16_", b"AppIcon17x17_")),
             ("another look in a picture's name", other.replace(b"AppIcon16x16_NSAppearanceNameSystem_",
@@ -416,6 +440,72 @@ def the_real_icon(equal, says):
                          ("the name of an image", another(another_image))):
         answers_with("compiled with one thing changed: " + what, one, compiled(change), 1, more)
     answers_with("compiled with another name for the icon", one, compiled(name="AppIcom"), 1, layout)
+    how_far_apart(one, other)
+
+
+def png(width, *changes):
+    """A picture of made-up colors, each pixel a little clear, with `changes` made: which of its bytes, and by how much."""
+    pixels = bytearray(value for place in range(width * width) for value in (place % 251, place % 241, place % 239, 200))
+    for place, step in changes:
+        pixels[place] += step
+    rows = b"".join(b"\0" + pixels[start:start + width * 4] for start in range(0, len(pixels), width * 4))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, width, 8, 6, 0, 0, 0)) + chunk(b"sRGB", b"\0") \
+        + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+def icns(**pictures):
+    """An icon in the older format, with a picture under each kind's name."""
+    body = b"".join(kind.encode() + struct.pack(">I", len(data) + 8) + data for kind, data in pictures.items())
+    return b"icns" + struct.pack(">I", len(body) + 8) + body
+
+
+def how_far_apart(one, other):
+    """The cases of Scripts/measure-icons.swift. `one` and `other` are two catalogs of the project's icon."""
+    print("How far apart two icons are, as Scripts/measure-icons.swift measures it:")
+    with tempfile.TemporaryDirectory() as folder:
+        tool = os.path.join(folder, "measure-icons")
+        made = subprocess.run(["xcrun", "swiftc", "-o", tool, os.path.join(HERE, "measure-icons.swift")], env=ENVIRONMENT,
+                              capture_output=True, text=True, timeout=600)
+        expect("it compiles without a warning", made.returncode == 0 and not made.stderr, made.stderr)
+        if made.returncode:
+            return
+        none = {width: "none" for width in (32, 64, 256, 512, 1024)}
+        small, large = png(128), png(256)
+        plain = icns(ic07=small, ic08=large)
+        one_step = icns(ic07=png(128, (4 * 700, 1)), ic08=large)
+        # Three bytes of two pixels, one of them of how clear the pixel is.
+        more = icns(ic07=small, ic08=png(256, (0, 9), (1, 2), (4 * 9000 + 3, -40)))
+        for name, files, ends, says in (
+                ("the project's icon, compiled twice", {"one.car": one, "other.car": other}, 0, none),
+                ("a mark of one unit in the drawing", {"one.car": one, "other.car": compiled(one_unit_more)}, 0, None),
+                ("two icons that are equal", {"one.icns": plain, "other.icns": plain}, 0, {128: "none", 256: "none"}),
+                ("one step in one color of one pixel", {"one.icns": plain, "other.icns": one_step}, 0,
+                 {128: "1, by at most 1 of 256 steps", 256: "none"}),
+                ("two pixels, one of them clearer", {"one.icns": plain, "other.icns": more}, 0,
+                 {128: "none", 256: "2, by at most 40 of 256 steps"}),
+                ("a size that one of them lacks", {"one.icns": plain, "other.icns": icns(ic07=small)}, 2, "of the same sizes"),
+                ("a file that is no icon", {"one.icns": plain, "other.icns": b"not an icon"}, 2, "finds no picture"),
+                ("a catalog without an icon", {"one.car": one, "other.car": catalog()}, 2, "finds no picture"),
+                ("a file of each kind", {"one.car": one, "other.icns": plain}, 2, "usage"),
+                ("one file", {"one.car": one}, 2, "usage")):
+            paths = [os.path.join(folder, path) for path in files]
+            for path, data in files.items():
+                write(folder, path, data)
+            there = sorted(os.listdir(folder))
+            result = subprocess.run([tool, *paths], env={**ENVIRONMENT, "TMPDIR": folder}, capture_output=True, text=True,
+                                    timeout=600)
+            said = dict(re.findall(r"^  (\d+) x \1, of \d+ pixels: (.+)$", result.stdout, re.MULTILINE))
+            if says is None:
+                ok = said.keys() == {str(width) for width in none} and re.fullmatch(r"[1-9]\d*, by .+", said["1024"])
+            else:
+                ok = said == {str(width): words for width, words in says.items()} if ends == 0 else says in result.stderr
+            expect(name, ok and result.returncode == ends, "exit {}: {}".format(result.returncode, result.stdout + result.stderr))
+            expect(name + ": nothing stays behind", sorted(os.listdir(folder)) == there and all(
+                open(path, "rb").read() == files[os.path.basename(path)] for path in paths), "the folder is another")
 
 
 def constant(script, name):
@@ -487,7 +577,7 @@ def main():
 
     third, letter = planted(byte=b"\xf6"), put(CATALOG, icons(run="G" + RERUN[1:]))
     # Of these two and the third value the tool says nothing.
-    silence = (0, listing(colors=icon("", byte=b"")))
+    silence = (0, listing(colors=b"".join(icon("", byte=b""))))
     beside, eighth = planted(beside=b"\xc2\x1a", answer=silence), planted(sizes=(*SIZES, 1024))
     unsaid = planted(more=b"mode", answer=silence)
     for name, change, why in (
@@ -502,48 +592,99 @@ def main():
             ("a process number of six digits", put(CATALOG, icons(run=RERUN.replace("-301-", "-301301-"))), layout),
             ("an eighth picture", eighth, layout), ("a picture less", planted(sizes=SIZES[:-1]), layout),
             ("a third value of the one byte", third, layout), ("another number beside the one byte", beside, layout),
-            ("the one byte's entry a second time", planted(more=icon()[-22:]), layout),
+            ("the one byte's entry a second time", planted(more=icon()[-1]), layout),
             ("the colors in its place", put(CATALOG, catalog()), "only one of the two holds the icon's pictures")):
         case(name, "different", change=change, why=why, of_lists=from_lists if why == more_differs else None, **its)
 
-    print("Of the pictures that Apple's compiler drew, which ones differ, by what Apple's tool lists of two files:")
+    print("Of the pictures that Apple's compiler drew, which ones differ, by the list and the blocks of two files:")
+    number = itertools.count(1)
 
-    def redrawn(number, first, second, **how):
-        """The icon compiled again with another picture, of which the tool lists this in the two builds. The number keeps
-        the files of each case apart, since answers go by content."""
-        kept = b"drawn " + str(number).encode()
-        return {"first": put(CATALOG, icons(more=kept, answer=(0, listing(drawn=first)))), "path": CATALOG,
-                "change": put(CATALOG, icons((2, 0, 1), RERUN, picture=b"pictore", more=kept, answer=(0, listing(
-                    drawn=second, **how))))}
+    def redrawn(drawn, second, first=None, more=b"", both=b"", file=(), besides=(), **how):
+        """The icon compiled again, with another picture at the places in `drawn`, and of which the tool lists `second`,
+        and `first` of the first build. `more` stands besides in a block of the second build, and `both` in a block of
+        both. `file` is how the second one lies, and `besides` are more blocks in it. The number keeps the files of each
+        case apart, since answers go by content."""
+        kept = b"drawn " + str(next(number)).encode() + both
+        again = icons((2, 0, 1), RERUN, drawn=drawn, more=kept + more, file=file, besides=besides,
+                      answer=(0, listing(drawn=second, **how)))
+        return {"change": put(CATALOG, again), "path": CATALOG,
+                "first": put(CATALOG, icons(more=kept, answer=(0, listing(drawn=first or pictures()))))}
 
-    alike = "; everything else that assetutil lists is alike"
-    three = redrawn(1, pictures(), pictures(4, 5, 6))
+    def one_with(change):
+        """One picture is another, by the list and by its block, and this is made to the bytes of the whole file."""
+        return redrawn([4], pictures(4), file={"change": change})
+
+    alike = ("; in the rest of the file nothing differs but the parts left out. How much, and whether in the pixels at all, "
+             "this does not say: Scripts/measure-icons.swift counts them")
+    three = redrawn([4, 5, 6], pictures(4, 5, 6))
     three_differ = "3 of the 7 pictures that the compiler drew differ, at 512, 1024 and 1024 pixels" + alike
     one_differs = "1 of the 7 pictures that the compiler drew differs, at 512 pixels" + alike
     two_differ = "2 of the 7 pictures that the compiler drew differ, at 32 and 1024 pixels" + alike
-    a_color = redrawn(4, pictures(), pictures(4), colors=b"colour")
-    another_name = redrawn(5, pictures(), pictures(4, Name="AppIcom"))
+    another_name = redrawn([4], pictures(4, Name="AppIcom"))
     # The small pictures also lie packed in one block, of which the tool lists a digest of its own.
-    packed = {"AssetType": "PackedImage", "PixelWidth": 198, "SHA1Digest": "a digest"}
-    in_a_pack = redrawn(6, [*pictures(), packed], [*pictures(4), {**packed, "SHA1Digest": "another digest"}])
-    fewer = redrawn(7, pictures(), pictures(4)[:6])
-    words = redrawn(8, pictures(widths=("<b>",) * 7), pictures(4, widths=("<b>",) * 7))
+    packed = {"AssetType": "PackedImage", "PixelWidth": 198, "RenditionName": "a pack", "SHA1Digest": "a digest"}
+    in_a_pack = redrawn([4], [*pictures(4), {**packed, "SHA1Digest": "another digest"}], [*pictures(), packed],
+                        more=b"!", both=b"a pack")
+    fewer = redrawn([4], pictures(4)[:6])
+    words = redrawn([4], pictures(4, widths=("<b>",) * 7), pictures(widths=("<b>",) * 7))
+    unlisted, unchanged = redrawn([4], pictures(4), more=b"!"), redrawn([4], pictures(4, 5))
+    no_such = {**pictures()[5], "RenditionName": "a name that the file does not hold"}
+    nameless = redrawn([4], [*pictures(4), {**no_such, "SHA1Digest": "another digest"}], [*pictures(), no_such])
+    named_twice = redrawn([4], pictures(4), both=b"AppIcon256x256_NSAppearanceNameSystem_.png")
+    stands_for = redrawn([4], pictures(4), file={"stands_for": (6, 1, 0)})
+    behind, between = one_with(lambda data: data + b"more"), one_with(lambda data: set_byte(data, 650, 1))
+    farther, zeros = redrawn([4], pictures(4), file={"apart": 16}), one_with(lambda data: data + bytes(16))
+    # The table's first entry stands for no block. This gives it the place of the first block, and no length.
+    unused = one_with(lambda data: set_byte(data, struct.unpack_from(">I", data, 16)[0] + 6, 512 >> 8))
+    # One block more, while the header counts as many as before.
+    uncounted = redrawn([4], pictures(4), besides=[b"besides"], file={"change": lambda data: set_byte(data, 15, data[15] - 1)})
+    header, after_table = one_with(lambda data: set_byte(data, 15, 99)), one_with(lambda data: data[:-1] + b"\1")
+    index_name = one_with(lambda data: data.replace(b"\6COLORS", b"\6COLOUR"))
     for name, how, why in (
-            ("three of them", three, three_differ), ("one of them", redrawn(2, pictures(), pictures(4)), one_differs),
-            ("two of them", redrawn(3, pictures(), pictures(0, 6)), two_differ),
-            ("one of them, and a color", a_color, more_differs),
+            ("three of them", three, three_differ), ("one of them", redrawn([4], pictures(4)), one_differs),
+            ("two of them", redrawn([0, 6], pictures(0, 6)), two_differ),
+            ("one of them, and a color", redrawn([4], pictures(4), colors=b"colour"), more_differs),
             ("one of them, which has another name too", another_name, more_differs),
             ("one of them, and the block of packed pictures", in_a_pack, more_differs),
             ("one of them, and one is missing", fewer, more_differs),
             ("one of them, whose size is no number", words, more_differs),
-            ("none of them, by the list, though other bytes of the file differ", redrawn(9, pictures(), pictures()),
-             more_differs)):
+            ("none of them, by the list, though one of their blocks differs", redrawn([4], pictures()), more_differs),
+            ("one of them, and a second one by its block alone", redrawn([4, 5], pictures(4)), more_differs),
+            ("two of them by the list, and one by its block", unchanged, more_differs),
+            ("two of them by the list, and the file holds the name of one", nameless, more_differs),
+            ("one of them, and a block more, which the header does not count", uncounted, more_differs),
+            ("one of them by the list, and another by its block", redrawn([5], pictures(4)), more_differs),
+            ("one of them, and a block of which the tool says nothing", unlisted, more_differs),
+            ("one of them, whose name stands in a second block too", named_twice, more_differs),
+            ("one of them, and what an appearance's name stands for", stands_for, more_differs),
+            ("one of them, and bytes behind the file", behind, more_differs),
+            ("one of them, and nothing but zeros behind the file", zeros, more_differs),
+            ("one of them, and a byte before the first block", one_with(lambda data: set_byte(data, 511, 1)), more_differs),
+            ("one of them, and a byte between two blocks", between, more_differs),
+            ("one of them, and blocks that lie farther apart", farther, more_differs),
+            ("one of them, and a block out of its turn", redrawn([4], pictures(4), file={"late": 5}), more_differs),
+            ("one of them, and a place for a block that is none", unused, more_differs),
+            ("one of them, and a byte after the table of blocks", after_table, more_differs),
+            ("one of them, and another number of blocks in the header", header, more_differs),
+            ("one of them, and the name of an index", index_name, more_differs)):
         case(name, "different", why=why, of_lists=from_lists, **how)
+
+    # A catalog can hold an icon of ready-made pictures, of which the tool says that they are of the same kind.
+    def ready_made(color, digest):
+        return catalog(colors=[b"ready-made.png " + color], answer=(0, listing(drawn=[
+            {"AssetType": "Icon Image", "PixelWidth": 512, "RenditionName": "ready-made.png", "SHA1Digest": digest}])))
+
+    not_drawn = {"first": put(CATALOG, ready_made(b"red", "a digest")), "path": CATALOG,
+                 "change": put(CATALOG, ready_made(b"blue", "another digest")),
+                 "why": "more than the order of the appearances' names differs"}
+    case("a picture in another catalog than the icon's, which nobody drew here", "different", **not_drawn)
     case("the icon in the older format", "different", ICNS, put(ICNS, b"icnt"), first=put(ICNS, b"icns"),
          why="its bytes differ" + elsewhere)
-    renamed = ICNS.replace("AppIcon", "NoAppIcon")
+    renamed, of_a_library = ICNS.replace("AppIcon", "NoAppIcon"), "Contents/Frameworks/Made Up.bundle/" + ICNS
     case("another file, whose name ends as that one's does", "different", renamed, put(renamed, b"icnt"),
          first=put(renamed, b"icns"), why=None)
+    case("an icon of the same name that a library brought", "different", of_a_library, put(of_a_library, b"icnt"),
+         first=put(of_a_library, b"icns"), why=None)
     case("the icon in the older format, as a file one can run", "different", ICNS, put(ICNS, b"icnt", True),
          first=put(ICNS, b"icns"), why=None)
 
@@ -566,7 +707,7 @@ def main():
     otherwise, undecided = "Apple's assetutil does not list the two alike", "not decided. Apple's assetutil is of"
     listed_otherwise = put(CATALOG, icons((1, 0, 2), RERUN, more=b"else", answer=(0, listing(More="made up"))))
     its_else = {"first": put(CATALOG, icons(more=b"else", answer=(0, listing()))), "path": CATALOG}
-    newer_icon = put(CATALOG, icons((0, 2, 1), RERUN, answer=(0, listing(colors=icon("", byte=b""), version=1012.2))))
+    newer_icon = put(CATALOG, icons((0, 2, 1), RERUN, answer=(0, listing(colors=b"".join(icon("", byte=b"")), version=1012.2))))
     unread = put(CATALOG, icons((1, 2, 0), RERUN, answer=(1, "")))
     case("only the order differs, but the tool says something else of the two", "different", CATALOG, more, why=otherwise)
     case("only what is left out of the icon's differs, but the tool says something else of the two", "different",
@@ -610,7 +751,7 @@ def main():
     broken("any letter in a picture's name let through", "([0-9A-F]{8}", "([0-9A-Z]{8}", "different", change=letter, **its)
     broken("any number of pictures let through", " or sizes != ICON_SIZES", "", "different", change=eighth, why=layout, **its)
     broken("the one byte's entry let through twice", "len(ICON_ENTRY.findall(data)) != 1", "False", "different",
-           change=planted(more=icon()[-22:]), why=layout, **its)
+           change=planted(more=icon()[-1]), why=layout, **its)
     broken("what was not compared not said", "print(NOT_COMPARED_OF_ICON)", "pass", anew, change=again, also=says, **its)
     broken("no answer let through", "            return None\n    listed = ", '            return "1", "0", None\n    listed = ',
            "different", **answered(1, ""))
@@ -626,17 +767,34 @@ def main():
     for name, old, new, how in (
             ("which pictures differ never said", "redrawn(self.said[2], other.said[2]) or ", "",
              {**three, "why": three_differ, "of_lists": from_lists}),
-            ("the reason of two files given of two lists", 'self.part == "icon" and None in', "() and None in",
+            ("the reason of two files given of two lists", "if None in (self.said[2], other.said[2]):", "if True:",
              {**three, "why": three_differ, "of_lists": from_lists}),
+            ("the pictures of any catalog taken for the icon's", 'if self.part != "icon":', "if False:", not_drawn),
             ("more than its contents let through in a picture", "{**first, **CONTENTS} != {**second, **CONTENTS}", "False",
              {**another_name, **in_more}),
             ("a block of pictures taken for one", 'first["AssetType"] != DRAWN or ', "", {**in_a_pack, **in_more}),
-            ("a picture that is missing not noticed", "if len(one) != len(other):", "if False:", {**fewer, **in_more}),
+            ("a picture that is missing not noticed", "len(entries) != len(other_entries) or ", "", {**fewer, **in_more}),
             ("words out of the file given on", 'or type(first["PixelWidth"]) is not int', "", {**words, **in_more}),
-            ("the icon in the older format given no reason", "os.path.basename(path) == ICNS and", "False and",
+            ("the blocks not looked at", " or sorted(places) != changed", "", {**unlisted, **in_more}),
+            ("a picture without a block let through", "len(places) != len(sizes) or ", "", {**nameless, **in_more}),
+            ("a block more let through", " or blocks.keys() != other_blocks.keys()", "", {**uncounted, **in_more}),
+            ("how many blocks the header counts not looked at", "-1: (used, ", "-1: (", {**header, **in_more}),
+            ("the names of the indexes not looked at", "(used, kept[names_at:names_at + names_size], ", "(used, ",
+             {**index_name, **in_more}),
+            ("what stands behind the table's entries not looked at", ", kept[entries + 8 * len(places):])", ")",
+             {**after_table, **in_more}),
+            ("the order of the names taken for a difference", ' if any(kept[at:at + 8]) else b""', "",
+             {**three, "why": three_differ, "of_lists": from_lists}),
+            ("bytes behind the file let through", ", kept[entries + 8 * len(places):])", ", kept[len(data):])",
+             {**behind, **in_more}),
+            ("bytes between two blocks let through", " or any(data[end:start])", "", {**between, **in_more}),
+            ("room between two blocks let through", "start != max(512, (end + 15) // 16 * 16)", "start < end",
+             {**farther, **in_more}),
+            ("a place for no block let through", "if not length or ", "if ", {**unused, **in_more}),
+            ("the icon in the older format given no reason", 'path.partition("/")[2] == ICNS and', "False and",
              {"first": put(ICNS, b"icns"), "change": put(ICNS, b"icnt"), "path": ICNS, "why": "its bytes differ" + elsewhere}),
-            ("its reason given of any file whose name ends so", "os.path.basename(path) == ICNS", "path.endswith(ICNS)",
-             {"first": put(renamed, b"icns"), "change": put(renamed, b"icnt"), "path": renamed, "why": None}),
+            ("its reason given of a library's icon", 'path.partition("/")[2] == ICNS', "path.endswith(ICNS)",
+             {"first": put(of_a_library, b"icns"), "change": put(of_a_library, b"icnt"), "path": of_a_library, "why": None}),
             ("its reason given of a file one can run", ' and self.kind == other.kind == "file"', "",
              {"first": put(ICNS, b"icns"), "change": put(ICNS, b"icnt", True), "path": ICNS, "why": None})):
         broken(name, old, new, "different", **how)

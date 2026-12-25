@@ -59,10 +59,12 @@ two catalogs there.
 On two machines the compiler can draw the icon's pictures a step of a color apart in a few pixels, from one commit and with
 one Xcode (releasing.md §3). This script cannot tell such a pixel from one that somebody changed. So the icon's catalog and
 AppIcon.icns, which holds such pictures too, are then different, and a person has to say why (releasing.md §2). Of two
-catalogs that it has itself, this script says which of the pictures differ, when nothing else does in what the tool lists.
-It goes by the digest that the tool gives of each picture together with its name. It does not look at the pixels, nor does
-it say whether bytes differ besides of which the tool lists nothing. A list holds no such digest, so of a list it only says
-where to read on.
+catalogs of the icon that it has itself, this script says which of the pictures differ, when nothing else does: neither in
+what the tool lists, nor in the file. For that it compares the numbered blocks that the file consists of. The ones that
+differ must be the blocks of those pictures, each found by the picture's name, and outside the blocks nothing may differ or
+stand where zeros are due. Anything else is "more than the parts left out". It does not look into a picture's block: the
+pixels can differ, or what stands beside them. Scripts/measure-icons.swift says in how many pixels, and changes nothing
+here. A list holds neither the tool's words nor the blocks, so of a list this script only says where to read on.
 
 The list has a line for each file and each link, in the order of their paths: the SHA-256 of the file, the SHA-256 with
 the named part left out (the first one again when nothing was), its size, what it is (file, executable or link; of a
@@ -121,8 +123,9 @@ MORE = {
 }
 # What is said of the icon's two files when this script cannot say which pictures differ.
 REDRAWN = "Between two machines, pictures that Apple's compiler drew can differ: docs/engineering/releasing.md, part 2"
-# The second of them: the icon in the older format, whose pictures Apple's compiler draws too.
-ICNS = "AppIcon.icns"
+# The second of them, by its place in the app: the icon in the older format, whose pictures Apple's compiler draws too. A
+# library's file of the same name was compiled by nobody here.
+ICNS = "Contents/Resources/AppIcon.icns"
 # How assetutil names the kind of the pictures that the compiler drew of the icon, and what in its entry on one of them
 # comes from the picture itself.
 DRAWN = "Icon Image"
@@ -241,27 +244,34 @@ def apples_listing(data):
 
 
 def redrawn(one, other):
-    """Which of the pictures that the compiler drew of the icon differ, in words, when nothing else does in the entries
-    that Apple's tool gave of two catalogs. None in every other case. It takes nothing but numbers from the entries: they
+    """Which of the pictures that the compiler drew of the icon differ, in words, when nothing else does: neither in the
+    entries that Apple's tool gave of two catalogs, nor in the blocks of the two files. None in every other case. An entry
+    and its block belong together by the picture's name. Nothing but numbers goes from the entries into the words: they
     also hold words out of a file that may come from anywhere."""
-    pictures, sizes = 0, []
+    (entries, blocks), (other_entries, other_blocks) = one, other
+    if None in (blocks, other_blocks) or len(entries) != len(other_entries) or blocks.keys() != other_blocks.keys():
+        return None
+    pictures, sizes, places = 0, [], []
     try:
-        if len(one) != len(other):
-            return None
-        for first, second in zip(one, other):
+        for first, second in zip(entries, other_entries):
             pictures += first.get("AssetType") == DRAWN
             if first != second:
                 if first["AssetType"] != DRAWN or {**first, **CONTENTS} != {**second, **CONTENTS} \
                         or type(first["PixelWidth"]) is not int:
                     return None
                 sizes.append(str(first["PixelWidth"]))
-    except (AttributeError, KeyError, TypeError):
+                name = first["RenditionName"].encode("utf-8")
+                places += [number for number, block in blocks.items() if name in block]
+    except (AttributeError, KeyError, TypeError, ValueError):
         return None
-    if not sizes:
+    changed = [number for number in blocks if blocks[number] != other_blocks[number]]
+    if not sizes or len(places) != len(sizes) or sorted(places) != changed:
         return None
     *most, last = sizes
-    return "{} of the {} pictures that the compiler drew {}, at {} pixels; everything else that assetutil lists is alike".format(
-        len(sizes), pictures, "differ" if most else "differs", "{} and {}".format(", ".join(most), last) if most else last)
+    return ("{} of the {} pictures that the compiler drew {}, at {} pixels; in the rest of the file nothing differs but the "
+            "parts left out. How much, and whether in the pixels at all, this does not say: Scripts/measure-icons.swift "
+            "counts them").format(len(sizes), pictures, "differ" if most else "differs",
+                                  "{} and {}".format(", ".join(most), last) if most else last)
 
 
 def in_index_order(data):
@@ -316,6 +326,34 @@ def in_index_order(data):
         return None
 
 
+def in_blocks(data, kept):
+    """An asset catalog taken apart: each block by its number, as `kept` has it, which in_index_order made of `data`. The
+    blocks with the appearances' names are empty in there, and what they held stands at its end. That end stands here
+    under -1, a number that no block has, with all that lies outside the blocks: how many the header counts, the names of
+    the indexes, and whatever follows the table's entries, to the end of the file.
+
+    None unless every other byte is a zero where one is due. So the file must lie as Apple's compiler wrote all that we
+    looked at: from byte 512 on the blocks in the order of their numbers, the names of the indexes and the table, each at
+    the next multiple of 16, with zeros between them."""
+    try:
+        used, table_at, table_size, names_at, names_size = struct.unpack_from(">IIIII", data, 12)
+        entries = table_at + 4
+        places = [struct.unpack_from(">II", data, entries + 8 * number)
+                  for number in range(struct.unpack_from(">I", data, table_at)[0])]
+    except struct.error:
+        return None
+    end = 32
+    for start, length in [*filter(any, places), (names_at, names_size), (table_at, table_size)]:
+        if not length or start != max(512, (end + 15) // 16 * 16) or any(data[end:start]):
+            return None
+        end = start + length
+    blocks = {-1: (used, kept[names_at:names_at + names_size], kept[entries + 8 * len(places):])}
+    for number, (start, length) in enumerate(places):
+        at = entries + 8 * number
+        blocks[number] = kept[start:start + length] if any(kept[at:at + 8]) else b""
+    return blocks
+
+
 def without_the_run(data):
     """Two copies of the icon's catalog: one for Apple's tool, with what is made anew blanked in the seven names, and one
     for the rest of the bytes, without the one byte either. None when not all of it is there, once, in its whole shape."""
@@ -327,15 +365,17 @@ def without_the_run(data):
 
 
 def catalog(data):
-    """What is left out of an asset catalog, by its name, what is kept of it, and what Apple's tool said of it. Nothing is
-    left out of one that is not laid out as expected, or of which the tool gave no list."""
+    """What is left out of an asset catalog, by its name, what is kept of it, and what Apple's tool said of it: its version,
+    a SHA-256, and its entries, beside the blocks of the file. Nothing is left out of one that is not laid out as
+    expected, or of which the tool gave no list."""
     part, copies = ("icon", without_the_run(data)) if ICON_MARK in data else ("order", (data, data))
     if copies:
         asked, rest = copies
         kept = in_index_order(rest)
         said = apples_listing(asked) if kept is not None else None
         if said:
-            return part, kept, said
+            version, digest, entries = said
+            return part, kept, (version, digest, (entries, in_blocks(rest, kept)))
     return "-", None, None
 
 
@@ -352,8 +392,8 @@ def without_macos(data):
 
 class Row:
     """What the list says of one file: its SHA-256, the one of what is compared, its size, what it is, the name of the
-    part left out or a dash, and of an asset catalog what Apple's tool said: its version, a SHA-256, and the entries, which
-    a list does not hold."""
+    part left out or a dash, and of an asset catalog what Apple's tool said: its version, a SHA-256, and the entries with
+    the blocks of the file, which a list does not hold."""
 
     def __init__(self, whole, kept, size, kind, part, said=None):
         self.whole, self.kept, self.size, self.kind, self.part, self.said = whole, kept, size, kind, part, said
@@ -379,9 +419,11 @@ class Row:
         """Why this file and another build's are different, or None when they are equal but for the named part."""
         if self.part == other.part and self.part in MORE:
             if self.kept != other.kept:
-                if self.part == "icon" and None in (self.said[2], other.said[2]):
+                if self.part != "icon":
+                    return MORE[self.part]
+                if None in (self.said[2], other.said[2]):
                     return "{}. {}".format(MORE["icon"], REDRAWN)
-                return redrawn(self.said[2], other.said[2]) or MORE[self.part]
+                return redrawn(self.said[2], other.said[2]) or MORE["icon"]
             if self.said[0] != other.said[0]:
                 return ("not decided. Apple's assetutil is of version {} on one Mac and {} on the other, and may say two "
                         "things of one file. Compare the two files on one Mac".format(self.said[0], other.said[0]))
@@ -391,7 +433,7 @@ class Row:
             return "only one of the two holds the icon's pictures"
         elif path.endswith(".car") and "link" not in (self.kind, other.kind):
             return "not laid out as this script expects, or not listed by Apple's assetutil"
-        elif os.path.basename(path) == ICNS and self.kind == other.kind == "file":
+        elif path.partition("/")[2] == ICNS and self.kind == other.kind == "file":
             return "its bytes differ. " + REDRAWN
         equal = self.part != "-" and (self.kept, self.kind, self.part) == (other.kept, other.kind, other.part)
         return None if equal else ""

@@ -68,8 +68,9 @@
 #                       address to ask for updates and no key (Scripts/check-update-key.swift --built)
 #  17. release script   the tests of Scripts/make-release (Scripts/test-make-release, on made-up repositories and with
 #                       stand-ins for every tool but git: nothing is fetched, built or signed), of
-#                       Scripts/compare-builds (Scripts/test-compare-builds, which compiles the app's icon a few times)
-#                       and of Scripts/check-release-app (Scripts/test-check-release-app); what that last one asks
+#                       Scripts/compare-builds (Scripts/test-compare-builds, which compiles the app's icon a few times,
+#                       and has the cases of Scripts/measure-icons.swift too) and of Scripts/check-release-app
+#                       (Scripts/test-check-release-app); what that last one asks
 #                       without an app: that the license is unchanged and goes into the app with the notices, and that
 #                       NOTICE names every third-party package and holds the license in step 15's checkout of it; and
 #                       the test of the workflow in which GitHub builds a tag without a signature
