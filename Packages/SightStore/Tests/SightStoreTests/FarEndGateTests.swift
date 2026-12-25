@@ -82,6 +82,19 @@ struct FarEndGateTests {
         #expect(gate.clearing == .underWay && gate.tryAgain() == newer)
     }
 
+    /// It has looked at what the file held when it began.
+    @Test func `a search that finds nothing opens what was closed by then, and no later closing`() {
+        var gate = Self.opened()
+        #expect(gate.turn(of: .programs) == nil && gate.turn(of: .list) == nil)
+        let before = gate.close(for: .programs)
+        #expect(gate.turn(of: .programs) == before)
+        let later = gate.close(for: .programs)
+        gate.cleared(before)
+        #expect(gate.clearing == .underWay && gate.turn(of: .programs) == later)
+        gate.cleared(later)
+        #expect(gate.clearing == nil)
+    }
+
     /// A clearing by a list looks for the programs too. What was found by the daily search says nothing about a list.
     @Test func `a list that was cleared by settles what the daily search found, and not the other way round`() {
         var gate = Self.opened()

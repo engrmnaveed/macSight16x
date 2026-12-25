@@ -121,6 +121,8 @@ extension FlowStore {
     /// While the list that was named last is still to be cleared by, it does nothing: that clears these too.
     func clearPrograms(within transactions: inout Int) async throws(FlowSinkError) -> Cleared? {
         guard farEnds.withLock({ !$0.isListOwed }) else { return nil }
+        // Beside the daily work, a record that is to be kept asks for this too.
+        let before = farEnds.withLock { $0.turn(of: .programs) }
         var cleared = Cleared()
         var turn: FarEndGate.Turn?
         for sought in Sought.allCases {
@@ -131,11 +133,21 @@ extension FlowStore {
             transactions -= 1
         }
         guard let turn else {
-            farEnds.withLock { $0.foundNoPrograms() }
+            if let before {
+                farEnds.withLock { $0.cleared(before) }
+            }
             return nil
         }
         farEnds.withLock { $0.cleared(turn) }
         return cleared
+    }
+
+    /// Whether `clearPrograms(within:)` would find anything now. It writes nothing, and the writer is free meanwhile.
+    func isAnythingFound() async throws(FlowSinkError) -> Bool {
+        guard let browsers = memory.withLock({ $0.browsers }) else { return true }
+        return try await look("look for what a browser left") { connection in
+            try Sought.allCases.contains { try $0.isAnyLeft(by: browsers, in: connection) }
+        }
     }
 
     /// Whether there is any of what is sought. The search is made while the writer is free. When it fails after the
