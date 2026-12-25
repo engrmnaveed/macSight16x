@@ -120,12 +120,13 @@ struct NowLengthTests {
     /// Projects of letters so wide that one is wider than what is left for them.
     private static let wideLetters = ["\u{FDFD}\u{FDFD}", "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}-app", "漢字漢字漢字漢字"]
 
-    /// How many pixels of a rectangle differ between two drawings of the same width.
+    /// How many pixels of a rectangle differ between two drawings, those outside either of them among them.
     private static func differing(_ one: Pixels, _ other: Pixels, in rect: CGRect) -> Int {
-        let rows = Int(rect.minY * 2) ..< min(one.height, other.height, Int(rect.maxY * 2))
-        return rows.reduce(0) { sum, row in
+        let (width, height) = (min(one.width, other.width), min(one.height, other.height))
+        return (Int(rect.minY * 2) ..< Int(rect.maxY * 2)).reduce(0) { sum, row in
             sum + (Int(rect.minX * 2) ..< Int(rect.maxX * 2)).count { column in
-                (0 ..< 3).contains { channel in
+                guard row < height, column < width else { return true }
+                return (0 ..< 3).contains { channel in
                     let (first, second) = (row * one.width + column, row * other.width + column)
                     return abs(Int(one.bytes[first * 4 + channel]) - Int(other.bytes[second * 4 + channel])) > 8
                 }
