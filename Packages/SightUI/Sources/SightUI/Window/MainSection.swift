@@ -90,7 +90,10 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
     /// builds a session's page at 4× (B8); Network offers 1× alone (the lead's ruling on M2-13), until the pieces that
     /// open a row in its place at 4× (B9) and show the inspector at 16× (B10); every other section offers all three,
     /// and System's 16× adds the PID on process rows (B17; a lead's ruling on M1-13).
-    public var depths: [Depth] {
+    ///
+    /// These are the depths that are built, and demo mode offers them all. What the window offers depends on its day
+    /// too (`depths(isDemo:)`).
+    var depths: [Depth] {
         switch self {
         case .now: Depth.allCases
         case .activity: [.glance, .detail]
@@ -102,25 +105,32 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
         }
     }
 
-    /// Whether the toolbar shows the depth dial: only where the section offers more than one depth. A control with one
-    /// choice is not a control (the lead's ruling on M2-11's review).
-    public var showsDepthDial: Bool {
-        Self.showsDepthDial(offering: depths)
+    /// The depths the section offers on the day the window shows: in demo mode those that are built, and on a live day
+    /// 1× alone in Now, Activity, Agents, a session's page with it, and Network. Their deeper depths come to a live day
+    /// with version 1.1 (docs/planning/backlog.md, M6-05), and whoever brings one there changes its line here: that a
+    /// depth is built does not offer it on a live day. System shows this Mac's own numbers and keeps its three.
+    func depths(isDemo: Bool) -> [Depth] {
+        guard !isDemo else { return depths }
+        return switch self {
+        case .now: [.glance]
+        case .activity: [.glance]
+        case .agents: [.glance]
+        case .network: [.glance]
+        case .access: depths
+        case .scopes: depths
+        case .system: depths
+        }
     }
 
-    /// Whether a section that offers `depths` shows the depth dial: only with more than one.
+    /// Whether a section that offers `depths` shows the depth dial: only with more than one. A control with one choice
+    /// is not a control (the lead's ruling on M2-11's review).
     static func showsDepthDial(offering depths: [Depth]) -> Bool {
         depths.count > 1
     }
 
     /// The help tag of a dial segment whose depth the section does not offer, drawn disabled so it never ignores a
-    /// click (the lead's ruling on M2-11's review): Activity's 16× until it is built. The words name the section
-    /// itself. `nil` where every depth is offered.
-    var depthNotOffered: String? {
-        depthNotOffered(offering: depths)
-    }
-
-    /// The help tag of a section that offers `depths`, in the section's own words: `nil` when it offers all three.
+    /// click (the lead's ruling on M2-11's review): Activity's 16× until it is built. The words are the section's own
+    /// and name it. `nil` when it offers all three depths.
     func depthNotOffered(offering depths: [Depth]) -> String? {
         guard depths.count < Depth.allCases.count else { return nil }
         return switch self {

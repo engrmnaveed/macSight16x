@@ -112,7 +112,7 @@ import SwiftUI
 
         /// The window's whole content, for Xcode's canvas only: a render cannot draw the split view or the toolbar.
         static func window() -> some View {
-            MainWindowView(state: MainWindowState(), subtitle: demoSubtitle) { _ in SectionPlaceholder() }
+            MainWindowView(state: MainWindowState(isDemo: true), subtitle: demoSubtitle) { _ in SectionPlaceholder() }
                 .frame(width: WindowLayout.firstSize.width, height: WindowLayout.firstSize.height)
         }
     }

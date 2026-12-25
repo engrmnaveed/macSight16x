@@ -43,17 +43,23 @@ public final class MainWindowState {
     /// Each section's depth, once it has been changed from 1×.
     private var depths: [MainSection: Depth] = [:]
 
+    /// Whether the window shows demo mode's sample day and not a live one, which offers fewer depths
+    /// (`MainSection.depths(isDemo:)`).
+    private let isDemo: Bool
+
     /// Makes a state on `section` if it is built, otherwise on the section the window opens on
-    /// (`MainSection.opening`); at 1× and an hour.
-    public convenience init(section: MainSection? = nil) {
-        self.init(section: section, sections: MainSection.built)
+    /// (`MainSection.opening`); at 1× and an hour. Whoever makes it says which day the window shows, `isDemo`: there is
+    /// no default, so that a live window cannot offer what only the sample day has.
+    public convenience init(section: MainSection? = nil, isDemo: Bool) {
+        self.init(section: section, sections: MainSection.built, isDemo: isDemo)
     }
 
     /// Makes a state that may select `sections`, on `section` if it is one of them, otherwise on the section the
     /// window opens on if it is one of them (System while Activity, Agents and Network have no live source: the lead's
     /// ruling on M2-11's review), otherwise on the first of them.
-    init(section: MainSection?, sections: [MainSection]) {
+    init(section: MainSection?, sections: [MainSection], isDemo: Bool) {
         self.sections = sections
+        self.isDemo = isDemo
         let opening = sections.contains(MainSection.opening) ? MainSection.opening : nil
         self.section = section.flatMap { sections.contains($0) ? $0 : nil } ?? opening ?? sections.first ?? .system
     }
@@ -130,10 +136,26 @@ public final class MainWindowState {
         depths[section] ?? .glance
     }
 
+    /// The depths the current section offers on the day the window shows. Everything that shows or changes the depth
+    /// goes by these: the dial, the View menu's two items and `setDepth(_:)`.
+    var offeredDepths: [Depth] {
+        section.depths(isDemo: isDemo)
+    }
+
+    /// Whether the toolbar shows the depth dial: only where the current section offers more than one depth.
+    var showsDepthDial: Bool {
+        MainSection.showsDepthDial(offering: offeredDepths)
+    }
+
+    /// The help tag of a dial segment whose depth the current section does not offer (`MainSection`).
+    var depthNotOffered: String? {
+        section.depthNotOffered(offering: offeredDepths)
+    }
+
     /// Sets the current section's depth, brought within the depths it offers. Activity's selection is cleared when
     /// Activity leaves 4×, the one depth with a table to select in.
     public func setDepth(_ depth: Depth) {
-        let depth = depth.clamped(to: section.depths)
+        let depth = depth.clamped(to: offeredDepths)
         depths[section] = depth
         if section == .activity, depth != .detail {
             clearActivitySelection()
@@ -142,22 +164,22 @@ public final class MainWindowState {
 
     /// Whether the current section has a depth deeper than the one it is at, so the menu's item can be enabled.
     public var canDeepen: Bool {
-        depth.deeper(within: section.depths) != depth
+        depth.deeper(within: offeredDepths) != depth
     }
 
     /// Whether the current section has a depth shallower than the one it is at, so the menu's item can be enabled.
     public var canShallow: Bool {
-        depth.shallower(within: section.depths) != depth
+        depth.shallower(within: offeredDepths) != depth
     }
 
     /// One step deeper in the current section, within the depths it offers; nothing past 16×.
     public func deepen() {
-        setDepth(depth.deeper(within: section.depths))
+        setDepth(depth.deeper(within: offeredDepths))
     }
 
     /// One step shallower in the current section, within the depths it offers; nothing past 1×.
     public func shallow() {
-        setDepth(depth.shallower(within: section.depths))
+        setDepth(depth.shallower(within: offeredDepths))
     }
 
     // MARK: System's route
