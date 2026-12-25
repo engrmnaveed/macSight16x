@@ -92,8 +92,8 @@ public actor FlowStore: FlowSink, FlowDayReads {
         }
     }
 
-    /// Writes one batch in one transaction, all or nothing. After one that cleared a far end the database's log is
-    /// emptied, and a compaction is owed.
+    /// Writes one batch in one transaction, all or nothing. After one that cleared a far end, or that took back what
+    /// was stored of a session, the database's log is emptied, and a compaction is owed.
     public func write(_ batch: FlowBatch) async throws(FlowSinkError) {
         guard !batch.isEmpty else { return }
         let hasCleared = try await transaction("write a batch") { [self] connection in
