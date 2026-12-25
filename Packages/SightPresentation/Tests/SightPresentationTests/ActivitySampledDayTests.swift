@@ -28,18 +28,11 @@ struct ActivitySampledDayTests {
         withSessions: Bool = false,
         _ clock: Base.Clock = Base.Clock(Demo.scenario.now)
     ) throws -> ActivityFeed {
-        let activity = try Demo.activity(seenBy: observer)
-        return feed(
-            ActivitySource(
-                inputs: { activity.inputs(through: $0) },
-                sessionStarts: { withSessions ? activity.sessionStarts(through: $0) : [] }
-            ),
-            clock
-        )
+        try feed(.sampleDay(Demo.activity(seenBy: observer), hasStarts: withSessions), clock)
     }
 
-    static func feed(_ source: ActivitySource, _ clock: Base.Clock = Base.Clock(Demo.scenario.now)) -> ActivityFeed {
-        ActivityFeed(source: source, context: Demo.context, now: { clock.now })
+    static func feed(_ source: DaySource, _ clock: Base.Clock = Base.Clock(Demo.scenario.now)) -> ActivityFeed {
+        ActivityFeed.of(source, context: Demo.context, now: { clock.now })
     }
 
     /// The timeline a feed shows once it is read again.
@@ -174,16 +167,10 @@ struct ActivitySampledDayTests {
 
     /// The lines of what is over are not worded again while nothing joins them.
     @Test func `a minute later only what is open is worded again`() async throws {
-        let activity = try Demo.activity(seenBy: .sampler)
-        let changes = activity.inputs(through: Demo.scenario.now).filter {
-            if case .watermark = $0 {
-                return false
-            }
-            return true
-        }
+        let changes = try Demo.activity(seenBy: .sampler).inputs(through: Demo.scenario.now)
         let clock = Base.Clock(Demo.scenario.now)
         let feed = Self.feed(
-            ActivitySource { changes + [.watermark(DemoActivity.watermark(at: $0))] }, clock
+            .changes(coverage: .looks) { changes + [.watermark(DemoActivity.watermark(at: $0))] }, clock
         )
         let before = try await Self.read(feed)
         let first = feed.burstsWorded
@@ -205,14 +192,16 @@ struct ActivitySampledDayTests {
         #expect(try await Self.read(Self.feed(seenBy: .everything)).notes.isEmpty)
     }
 
-    /// A day looked at and with nothing seen yet says that it was looked at.
+    /// A day looked at and with nothing seen yet says that it was looked at, and that nothing was seen, not that
+    /// nothing happened.
     @Test func `an empty day of looks says that Sight looks`() async throws {
         let start = Demo.scenario.dayStart
         let looked = try #require(LookedOnly(from: start, to: nil, interval: .seconds(5)))
-        let timeline = try await Self.read(Self.feed(ActivitySource { moment in
+        let timeline = try await Self.read(Self.feed(.changes(coverage: .looks) { moment in
             [.lookedOnly(looked), .watermark(DemoActivity.watermark(at: moment))]
         }))
-        #expect(timeline.lines.isEmpty && timeline.notes == [Self.looks])
+        #expect(timeline.isEmpty && timeline.notes == [Self.looks])
+        #expect(timeline.nothing == "Sight has seen nothing go online today." && timeline.mayHaveMissed)
     }
 
     // MARK: The verb
@@ -229,16 +218,19 @@ struct ActivitySampledDayTests {
             return false
         })
         let clock = Base.Clock(now)
-        let feed = Self.feed(ActivitySource { $0 > now ? sampled + [counted] : sampled }, clock)
+        let feed = Self.feed(.changes(coverage: .looks) { $0 > now ? sampled + [counted] : sampled }, clock)
         let before = try await Self.read(feed)
         #expect(before.lines.contains { $0.spoken.contains(" was connected to ") })
         clock.set(now.addingTimeInterval(1))
         let after = try await Self.read(feed)
         #expect(!after.lines.contains { $0.spoken.contains("connected to ") })
         #expect(after.lines.contains { $0.spoken.contains(" talked to 2 addresses.") })
-        // Set back, the day is a day of looks again.
+        // Set back, the day is another book, and a day of looks again: each line as it was, under another number.
         clock.set(now)
-        #expect(try await Self.compared(Self.read(feed)) == Self.compared(before))
+        let again = try await Self.read(feed)
+        #expect(again.lines.map(\.spoken) == before.lines.map(\.spoken))
+        #expect(again.lines.map(\.time) == before.lines.map(\.time) && again.notes == before.notes)
+        #expect(Set(again.lines.map(\.rowID)).isDisjoint(with: (before.lines + after.lines).map(\.rowID)))
     }
 
     /// The words of the sessions' starts at a depth: the lines at 1×, each row's phrase and its strip's sentence at 4×.
@@ -260,10 +252,12 @@ struct ActivitySampledDayTests {
         let inputs = [[], [looks], seen, seen + day.inputs(through: now)]
         let clock = Base.Clock(now)
         let feed = Self.feed(
-            ActivitySource(
-                inputs: { inputs[Int($0.timeIntervalSince(now))] },
-                sessionStarts: { _ in day.sessionStarts(through: now) }
-            ), clock
+            .changes(
+                coverage: .looks,
+                begun: { _ in day.sessionStarts(through: now) },
+                { inputs[Int($0.timeIntervalSince(now))] }
+            ),
+            clock
         )
         for (depth, count) in [(Depth.glance, 3), (.detail, 6)] {
             var words: [[String]] = []

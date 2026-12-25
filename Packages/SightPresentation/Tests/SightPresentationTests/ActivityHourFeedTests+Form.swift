@@ -65,7 +65,7 @@ extension ActivityHourFeedTests {
     /// one row must not become one header and 200 rows.
     @Test func `a day told by hour stays so while the page is shown`() async throws {
         let clock = Clock(LookedDay.moment(480))
-        let feed = try Sampled.feed(ActivitySource(inputs: Self.dayNearTheLimit()), clock)
+        let feed = try Self.feed(clock, Self.dayNearTheLimit())
         #expect(try await Self.page(feed) == Page(lines: 201, headers: 8, hours: 8, rows: 1, named: 8))
         clock.set(LookedDay.moment(481))
         #expect(try await Self.page(feed) == Page(lines: 200, headers: 8, hours: 8, rows: 0, named: 8))
@@ -79,7 +79,7 @@ extension ActivityHourFeedTests {
     /// Nor does a day that was told whole fold its hours over the lines that a person is reading.
     @Test func `a day told whole stays so while the page is shown`() async throws {
         let clock = Clock(LookedDay.moment(481))
-        let feed = try Sampled.feed(ActivitySource(inputs: Self.dayNearTheLimit()), clock)
+        let feed = try Self.feed(clock, Self.dayNearTheLimit())
         #expect(try await Self.page(feed) == Page(lines: 200, headers: 1, hours: 0, rows: 200, named: 0))
         clock.set(LookedDay.moment(482))
         #expect(try await Self.page(feed) == Page(lines: 201, headers: 2, hours: 0, rows: 201, named: 0))
@@ -89,7 +89,7 @@ extension ActivityHourFeedTests {
     @Test(arguments: [Depth.glance, .detail])
     func `a page shown again is told as its day is then`(depth: Depth) async throws {
         let clock = Clock(LookedDay.moment(480))
-        let feed = try Sampled.feed(ActivitySource(inputs: Self.dayNearTheLimit()), clock)
+        let feed = try Self.feed(clock, Self.dayNearTheLimit())
         #expect(try await Self.page(feed).hours == 8)
         for (minute, hours) in [(481.0, 0), (482, 9)] {
             feed.setShown(false)

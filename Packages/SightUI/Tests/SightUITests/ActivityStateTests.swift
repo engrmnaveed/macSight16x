@@ -152,7 +152,7 @@ struct ActivityStateTests {
         let other = ActivityTimeline(lines: few, now: Self.now, depth: .detail)
         let cases: [Case] = [
             Case(state(nil), .loading, false, false),
-            Case(state(.unavailable), .unavailable, false, false),
+            Case(state(ActivitySamples.unavailable), .unavailable, false, false),
             Case(state(.timeline(Self.timeline([]))), .empty, false, false),
             Case(state(.timeline(Self.timeline([], offline: true))), .empty, true, false),
             Case(state(.timeline(other)), .loading, false, false),
@@ -165,10 +165,10 @@ struct ActivityStateTests {
             Case(state(.timeline(Self.table(0)), depth: .detail), .empty, false, false),
             Case(state(.timeline(Self.table(3)), depth: .glance), .loading, false, false),
             Case(state(nil, depth: .detail), .loading, false, false),
-            Case(state(.unavailable, depth: .detail), .unavailable, false, false),
+            Case(state(ActivitySamples.unavailable, depth: .detail), .unavailable, false, false),
             Case(state(.timeline(ActivityTableSamples.timeline), depth: .detail), .table, false, false),
             // 16× is not offered: nothing is drawn.
-            Case(state(.unavailable, depth: .inspect), .none, false, false),
+            Case(state(ActivitySamples.unavailable, depth: .inspect), .none, false, false),
             Case(state(.timeline(Self.table(3)), depth: .inspect), .none, false, false),
             Case(state(.timeline(Self.timeline(few))), .lines, false, true),
             Case(state(.timeline(Self.timeline(four))), .lines, false, false),

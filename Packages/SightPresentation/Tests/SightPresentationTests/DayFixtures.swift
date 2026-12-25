@@ -3,7 +3,7 @@
 import Foundation
 import SightCore
 import SightDemo
-import SightExplain
+@testable import SightExplain
 import SightNet
 @testable import SightPresentation
 
@@ -18,6 +18,9 @@ extension DayCoverage {
         source.coverage.hostName = names
         return DayCoverage([source])
     }
+
+    /// What live mode's sampler can know, which looks at intervals and at the person's own processes alone.
+    static let looks = DayCoverage([.sampling])
 }
 
 extension DaySource {
@@ -44,31 +47,70 @@ extension DaySource {
     }
 
     /// The day that a list of changes makes, each told once: `changes` gives those there were by a moment, an earlier
-    /// moment's first, and then how far they were read. A moment with fewer than were told, as when a clock is set
-    /// back, begins the book again.
+    /// moment's first, and among them how far they were read, of which the last word counts. A moment with fewer than
+    /// were told, as when a clock is set back, begins the book again.
     static func changes(
+        coverage: DayCoverage = .names(.exact),
         begun: @escaping @Sendable (Date) -> [SessionStart] = { _ in [] },
         _ changes: @escaping @Sendable (Date) -> [BurstGrouper.Input]
     ) -> DaySource {
-        telling { position, moment in
-            let all = changes(moment)
-            let mark = UInt64(all.count {
-                guard case .watermark = $0 else { return true }
-                return false
-            })
+        telling(coverage: coverage) { position, moment in
+            var told: [BurstGrouper.Input] = []
+            var read: BurstGrouper.Input?
+            for change in changes(moment) {
+                if case .watermark = change {
+                    read = change
+                } else {
+                    told.append(change)
+                }
+            }
+            let mark = UInt64(told.count)
             let from = position.flatMap { $0.mark <= mark ? $0 : nil }
+            let new = Array(told.dropFirst(Int(from?.mark ?? 0))) + (read.map { [$0] } ?? [])
             return DayTelling(
-                inputs: .onward(from, mark: mark, Array(all.dropFirst(Int(from?.mark ?? 0)))),
+                inputs: LedgerInputs(of: NetworkDay.book(), after: from, mark: mark, inputs: new, coverage),
                 begun: begun(moment),
-                coverage: .names(.exact)
+                coverage: coverage
             )
         }
     }
 
-    /// The sample day's connections and, where `hasStarts`, the sessions that started in it.
+    /// The sample day's connections as its observer saw them and, where `hasStarts`, the sessions that started in it.
     static func sampleDay(_ activity: DemoActivity, hasStarts: Bool = true) -> DaySource {
         changes(
-            begun: { hasStarts ? activity.sessionStarts(through: $0) : [] }, { activity.inputs(through: $0) }
+            coverage: DayCoverage([activity.observer.capabilities]),
+            begun: { hasStarts ? activity.sessionStarts(through: $0) : [] },
+            { activity.inputs(through: $0) }
+        )
+    }
+}
+
+extension ActivityFeed {
+    /// A feed of a source as the tests make one. The limit of a read never passes unless a test gives `limit` and lets
+    /// it through, so that no test depends on how long a read takes.
+    static func of(
+        _ source: DaySource,
+        sensitiveReads: (@Sendable (Date) -> [SensitiveRead])? = nil,
+        context: SentenceContext = ActivityFeedTests.context,
+        refresh: DayRefresh = .everyMinute,
+        connectivity: ActivityConnectivity? = nil,
+        limit: Gate? = nil,
+        now: @escaping @Sendable () -> Date
+    ) -> ActivityFeed {
+        ActivityFeed(
+            source: source,
+            sensitiveReads: sensitiveReads,
+            context: context,
+            refresh: refresh,
+            connectivity: connectivity,
+            now: now,
+            waitForLimit: {
+                if let limit {
+                    await limit.pass()
+                } else {
+                    await AgentsDay.untilCancelled()
+                }
+            }
         )
     }
 }

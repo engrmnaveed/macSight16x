@@ -45,16 +45,8 @@ extension ActivityTableDetailTests {
     /// the plain reading quotes it (views.md §13.11 gives both).
     @Test func `the strip's Who reads as the app draws and says it, and with no registry quoted`() async throws {
         let demo = ActivityDemoTests.self
-        let activity = try demo.activity()
         let now = demo.scenario.now
-        let feed = ActivityFeed(
-            source: ActivitySource(
-                inputs: { activity.inputs(through: $0) },
-                sessionStarts: { activity.sessionStarts(through: $0) }
-            ),
-            context: demo.context,
-            now: { now }
-        )
+        let feed = try ActivityFeed.of(.sampleDay(demo.activity()), context: demo.context, now: { now })
         let table = try #require(await ActivityTableFeedTests.read(feed, depth: .detail))
         let row = try #require(table.rows.first { $0.verdict == .new })
         #expect(String(row.detail.who.text.characters) == "Claude Code · acme-api")

@@ -112,12 +112,9 @@ struct ActivityDemoTests {
     static func lines(at moment: Moment) async throws -> [Row] {
         let activity = try activity()
         let time = moment.time
-        let feed = ActivityFeed(
-            source: ActivitySource(
-                inputs: { activity.inputs(through: $0) },
-                sessionStarts: { activity.sessionStarts(through: $0) },
-                sensitiveReads: { activity.sensitiveReads(through: $0) }
-            ),
+        let feed = ActivityFeed.of(
+            DemoDayTelling(scenario: scenario, activity: activity).source,
+            sensitiveReads: { activity.sensitiveReads(through: $0) },
             context: context,
             now: { time }
         )

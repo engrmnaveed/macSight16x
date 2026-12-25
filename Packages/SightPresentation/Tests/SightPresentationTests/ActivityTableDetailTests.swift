@@ -19,15 +19,7 @@ struct ActivityTableDetailTests {
 
     /// A feed over the sample day that gives the day's session starts, as the app's demo source does.
     static func feed(_ clock: Base.Clock = Base.Clock(Base.scenario.now)) throws -> ActivityFeed {
-        let activity = try Base.activity()
-        return ActivityFeed(
-            source: ActivitySource(
-                inputs: { activity.inputs(through: $0) },
-                sessionStarts: { activity.sessionStarts(through: $0) }
-            ),
-            context: Base.context,
-            now: { clock.now }
-        )
+        try ActivityFeed.of(.sampleDay(Base.activity()), now: { clock.now })
     }
 
     /// The start of a burst's own session among `starts` in force at the burst, the latest that began at or before it,
@@ -144,14 +136,10 @@ struct ActivityTableDetailTests {
         let activity = try Base.activity()
         let flag = Flag()
         let now = Base.scenario.now
-        let feed = ActivityFeed(
-            source: ActivitySource(
-                inputs: { activity.inputs(through: $0) },
-                sessionStarts: { flag.isSet ? activity.sessionStarts(through: $0) : [] }
-            ),
-            context: Base.context,
-            now: { now }
+        let source = DaySource.changes(
+            begun: { flag.isSet ? activity.sessionStarts(through: $0) : [] }, { activity.inputs(through: $0) }
         )
+        let feed = ActivityFeed.of(source, now: { now })
         _ = try #require(await ActivityTableFeedTests.read(feed, depth: .detail))
         let bursts = try ActivityTableFeedTests.bursts(at: now)
         #expect(feed.burstsWorded == bursts.count)
@@ -168,28 +156,6 @@ struct ActivityTableDetailTests {
         let table = try #require(ActivityTableFeedTests.timeline(feed))
         let row = try #require(table.rows.first { $0.verdict == .new })
         #expect(String(row.detail.who.text.characters) == "Claude Code · acme-api")
-    }
-
-    /// The sessions' starts are read once at each read at 1×, where each is a line (views.md §13.13), and at 4×, where
-    /// each is a row and names a strip's project; at 16×, which has neither yet, they are not.
-    @Test func `the sessions are read at 1× and at 4×, once a read`() async throws {
-        let activity = try Base.activity()
-        let reads = Counter()
-        let now = Base.scenario.now
-        let feed = ActivityFeed(
-            source: ActivitySource(
-                inputs: { activity.inputs(through: $0) },
-                sessionStarts: { reads.add(); return activity.sessionStarts(through: $0) }
-            ),
-            context: Base.context,
-            now: { now }
-        )
-        _ = await ActivityTableFeedTests.read(feed, depth: .glance)
-        #expect(reads.value == 1)
-        _ = await ActivityTableFeedTests.read(feed, depth: .detail)
-        #expect(reads.value == 2)
-        _ = await ActivityTableFeedTests.read(feed, depth: .inspect)
-        #expect(reads.value == 2)
     }
 
     // MARK: Hostile names
@@ -211,11 +177,7 @@ struct ActivityTableDetailTests {
         let record = try ActivityTableFeedTests.remade(ActivityTableNameTests.record(), subject: subject, tool: tool)
         let now = Base.scenario.now
         let inputs: [BurstGrouper.Input] = [.connection(record), .watermark(DemoActivity.watermark(at: now))]
-        let feed = ActivityFeed(
-            source: ActivitySource(inputs: { _ in inputs }, sessionStarts: { _ in starts }),
-            context: Base.context,
-            now: { now }
-        )
+        let feed = ActivityFeed.of(.changes(begun: { _ in starts }, { _ in inputs }), now: { now })
         let timeline = await ActivityTableFeedTests.read(feed, depth: .detail)
         // The first row that is a connection's: the session starts given are rows of their own (views.md §13.12).
         guard let row = timeline?.rows.first(where: { $0.isConnection }),

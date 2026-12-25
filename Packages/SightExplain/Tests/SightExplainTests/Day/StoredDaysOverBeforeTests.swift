@@ -70,8 +70,8 @@ struct StoredDaysOverBeforeTests {
         }
         // A source that is told of each connection has missed none of them, and no longer looks at intervals.
         let coverage = Self.coverage(page)
-        #expect(coverage.mayHaveMissed == (next == .sampling))
-        #expect(coverage.notes(of: page.bursts, context: Status.context).isEmpty == (next != .sampling))
+        #expect(coverage.sawEach == (next != .sampling))
+        #expect((coverage.looking(source: nil, context: Status.context) == nil) == (next != .sampling))
     }
 
     /// The same while the store still clears where browsers connected, as at every start: the day is told without its

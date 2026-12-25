@@ -9,7 +9,7 @@ import SightCore
 /// | F2 state | When |
 /// |---|---|
 /// | Loading | before the feed's first page, or while lines worded at another depth are all there is |
-/// | Unavailable | the build has no source of connections (ruling D8) |
+/// | Unavailable | there is no source of connections (ruling D8), or the day's cannot be shown now, and why is said |
 /// | Empty | the timeline has no line, row or gap |
 /// | Very little | under All, nothing can be missing, at most `fewLines` lines or rows, all today: a closing sentence |
 /// | Very much | at 1×, a day of more than 200 lines is told by hour, past hours closed (`ActivityGroups`); not at 4× |

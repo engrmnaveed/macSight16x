@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightDemo
+import SightExplain
 import SightPresentation
 import SightVitals
 
@@ -18,26 +20,23 @@ final class DemoActivityFeeds {
         connectivity = .vitals(vitals)
     }
 
-    /// A feed for a window being made, on the demo clock.
+    /// A feed for a window being made, on the demo clock: the sample day's connections and the sessions that started in
+    /// it, from the source Network has (`DemoDayTelling`), and the reads of a secret thing, each a line at 1× and a row
+    /// of the 4× table, where a detail strip also names a session's project. With no activity (`DemoDay`), Activity has
+    /// no source.
     func makeFeed() -> ActivityFeed {
-        let clock = day.session.clock
+        let (clock, scenario, activity) = (day.session.clock, day.session.scenario, day.reading.activity)
         return ActivityFeed(
-            source: day.reading.activity.map(Self.source(of:)),
+            source: activity.map { DemoDayTelling(scenario: scenario, activity: $0).source },
+            sensitiveReads: activity.map(Self.sensitiveReads(of:)),
             context: day.reading.sentences,
+            refresh: .everyMinute,
             connectivity: connectivity,
             now: { clock.now }
         )
     }
 
-    /// The sample day's activity as the timeline's source: its connections, the sessions that started in it and the
-    /// reads of a secret thing, each a line at 1× and a row of the 4× table, where a detail strip also names a
-    /// session's project. With no activity (`DemoDay`), Activity has no source.
-    private static func source(of activity: DemoActivity) -> ActivitySource {
-        ActivitySource(
-            isOwnProcessesOnly: activity.isOwnProcessesOnly,
-            inputs: { activity.inputs(through: $0) },
-            sessionStarts: { activity.sessionStarts(through: $0) },
-            sensitiveReads: { activity.sensitiveReads(through: $0) }
-        )
+    private static func sensitiveReads(of activity: DemoActivity) -> @Sendable (Date) -> [SensitiveRead] {
+        { activity.sensitiveReads(through: $0) }
     }
 }

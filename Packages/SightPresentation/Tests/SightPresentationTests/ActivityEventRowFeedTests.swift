@@ -24,12 +24,10 @@ struct ActivityEventRowFeedTests {
         clock: ActivityFeedTests.Clock = ActivityFeedTests.Clock(Demo.scenario.now)
     ) throws -> ActivityFeed {
         let activity = try Demo.activity()
-        return ActivityFeed(
-            source: ActivitySource(
-                inputs: { activity.inputs(through: $0) },
-                sessionStarts: { starts ? activity.sessionStarts(through: $0) : [] },
-                sensitiveReads: { reads ? activity.sensitiveReads(through: $0) : [] }
-            ),
+        let happened: @Sendable (Date) -> [SensitiveRead] = { activity.sensitiveReads(through: $0) }
+        return ActivityFeed.of(
+            .sampleDay(activity, hasStarts: starts),
+            sensitiveReads: reads ? happened : nil,
             context: Demo.context,
             now: { clock.now }
         )
@@ -179,16 +177,11 @@ struct ActivityEventRowFeedTests {
         let changed = try SessionStart(
             subject: first.subject, project: .known(ObservedString("other-api")), start: first.start
         )
-        let feed = ActivityFeed(
-            source: ActivitySource(
-                inputs: { activity.inputs(through: $0) },
-                sessionStarts: { now in
-                    activity.sessionStarts(through: now).map { flag.isSet && $0 == first ? changed : $0 }
-                },
-                sensitiveReads: { activity.sensitiveReads(through: $0) }
-            ),
-            context: Demo.context,
-            now: { moment }
+        let source = DaySource.changes(begun: { now in
+            activity.sessionStarts(through: now).map { flag.isSet && $0 == first ? changed : $0 }
+        }, { activity.inputs(through: $0) })
+        let feed = ActivityFeed.of(
+            source, sensitiveReads: { activity.sensitiveReads(through: $0) }, context: Demo.context, now: { moment }
         )
         let before = try await Self.table(feed)
         #expect(feed.eventsWorded == 4)

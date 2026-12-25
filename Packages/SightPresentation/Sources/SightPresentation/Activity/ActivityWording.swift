@@ -5,13 +5,12 @@ import SightCore
 import SightExplain
 import SightUI
 
-/// Groups the timeline's inputs and words its lines, off the main actor (views.md §12.3, §13.5, §13.8).
+/// Words the lines of the day's timeline, off the main actor (views.md §12.3, §13.5, §13.8). What is kept of the day it
+/// words, and how another book takes its place, is `ActivityWording+Day.swift`'s.
 ///
-/// **Grouping.** One grouper for the feed's life: each read applies only the changes not applied before
-/// (`BurstGrouper.apply`), then the watermark, and keeps the bursts that closed; the bursts still open come from the
-/// grouper each time. The gaps of the connection stream among the inputs become lines of their own
-/// (`ActivityGapLine`) once they have ended, each made once while its words read the same (`GapWords`), but at 1× on a
-/// day of looks for the short ones, which part no line and tell a person nothing (`ConnectionTimeline.gapsToTell`).
+/// **Gaps.** The gaps of the connection stream become lines of their own (`ActivityGapLine`) once they have ended, each
+/// made once while its words read the same (`GapWords`), but at 1× on a day of looks for the short ones, which part no
+/// line and tell a person nothing (`ConnectionTimeline.gapsToTell`).
 ///
 /// **Wording, once per burst.** The bursts are split into runs that one line can never join across: a subject's bursts
 /// (its actor and session) in the order of their first sightings, a run going on while a burst's first sighting is no
@@ -29,11 +28,14 @@ import SightUI
 /// is another's (`ActivityWording+Lines.swift`). Whether a day is told by hour is chosen once for each time the page is
 /// shown (`ActivityDayForms`).
 ///
-/// **What the day's sources cover** (`TimelineCoverage`) is added up as the changes come. It gives the verb every line
-/// is worded with, so a part worded with another is worded again, and what the page says once over its lines at 1×.
+/// **What the day's sources cover** (`TimelineCoverage`) gives the verb every line is worded with, so a part worded
+/// with another is worded again.
 ///
 /// **A browser's places** (`TimelineBrowsers`) are taken from its bursts before anything is worded, so no line, row,
 /// strip or note has one, whenever it was seen.
+///
+/// **What the page says once** over its lines, or in their place, of what may have been missed (`TimelineSummary`) goes
+/// by the rules of the destinations list, so that the two pages say one thing of one day.
 ///
 /// **The minute tick re-words only what reads against the time** (binding 5 of views.md §12.3; decision #72). A burst
 /// with a connection still open, not a first contact, reads "is talking to" or "was last seen … 4 min ago", which the
@@ -50,32 +52,37 @@ import SightUI
 /// line's. A burst has a row exactly where it has a 1× line, so the two depths show the same events.
 ///
 /// **The detail strip** (views.md §13.11) is made with its row: the burst's own sentence at 1×, and `DetailFields`,
-/// made with the start of the burst's own session when the source gives it (`ActivitySource.sessionStarts`). A row is
-/// made again when the session its strip was made with changes too, as when a session's start arrives after its first
+/// made with the start of the burst's own session when the source gives it (`DayTelling.begun`). A row is made again
+/// when the session its strip was made with changes too, as when a session's start arrives after its first
 /// connections.
 ///
 /// **Events that are not connections**, a session's start and the read of a thing a person keeps secret, stand among
 /// the bursts' lines and rows by their time (`ActivityWording+Events.swift`; views.md §13.12, §13.13).
-actor ActivityWording {
-    let source: ActivitySource
+actor ActivityWording: DayKeeping {
+    let source: DaySource
     let context: SentenceContext
-    /// The day's connections, and those of them that came since the person last looked at the Now page, or `nil` while
-    /// that page has asked for none (`ActivityWording+Now.swift`).
-    var whole: Connections
-    var sinceLook: Connections?
-    /// What the sources of the connections applied cover.
-    private var coverage = TimelineCoverage()
-    /// The programs among them that Sight knows to be browsers, and the sessions that the Now page said it treats as
-    /// one (`ActivityWording+Now.swift`).
-    var browsers = TimelineBrowsers()
-    private var watermark: Watermark?
-    private var gapLines: [StreamGap: ActivityGapLine] = [:]
-    private var gapWords: GapWords?
 
-    /// The identity each event that is not a connection was given, kept for the feed's life so that a selection can
+    /// The reads of a thing a person keeps secret that had happened by a moment, or `nil` where nothing tells of them.
+    let sensitiveReads: (@Sendable (Date) -> [SensitiveRead])?
+
+    // The day as `DayKeeping` has it told (`ActivityWording+Day.swift`): which of the feed's days it is, where it
+    // stands, its connections with what was worded of them, and all else that was told of its book.
+    var day = 0
+    var standing: DayStanding?
+    var whole: Connections
+    var book: Told?
+
+    // The lines of its gaps, with what their words hang on.
+    var gapLines: [StreamGap: ActivityGapLine] = [:]
+    var gapWords: GapWords?
+
+    /// The identity each event that is not a connection was given, kept for as long as its book so that a selection can
     /// hold it, and the row each was made as (`ActivityWording+Events.swift`, views.md §13.12).
     var eventIdentities: [EventSlot: UInt64] = [:]
     var eventRows: [EventSlot: EventMade] = [:]
+
+    /// How many identities were ever given to events: none is given twice, in any book.
+    var eventsNumbered: UInt64 = 0
 
     /// The programs of the hours of a long day as worded last, by the hour's first moment.
     var hourPrograms: [Date: HourPrograms] = [:]
@@ -85,9 +92,9 @@ actor ActivityWording {
     var forms = ActivityDayForms()
     var formsShowing = 0
 
-    /// One read: the timeline, and how many bursts and events were worded for it.
+    /// One read: the page, and how many bursts and events were worded for it.
     struct Read: Sendable {
-        let timeline: ActivityTimeline
+        let page: ActivityPage
         let worded: Int
         let eventsWorded: Int
     }
@@ -114,54 +121,6 @@ actor ActivityWording {
         }
     }
 
-    /// The inputs of a read, each kind by itself, in the order they were given.
-    struct Inputs {
-        /// The connections and the gaps, which are only ever added to.
-        private(set) var changes: [BurstGrouper.Input] = []
-        private(set) var watermarks: [BurstGrouper.Input] = []
-        /// How far the last of the watermarks says that the streams were read, or `nil` with none.
-        private(set) var watermark: Watermark?
-        /// The gaps of the connection stream.
-        private(set) var gaps: [StreamGap] = []
-        /// The stretches seen only at looks, given whole each time.
-        private(set) var looks: [LookedOnly] = []
-
-        init(_ inputs: [BurstGrouper.Input]) {
-            for input in inputs {
-                switch input {
-                case let .watermark(mark):
-                    watermarks.append(input)
-                    watermark = mark
-                case let .gap(gap):
-                    if gap.stream == .connections {
-                        gaps.append(gap)
-                    }
-                    changes.append(input)
-                case .connection:
-                    changes.append(input)
-                case let .lookedOnly(stretch):
-                    // The grouper passes over it, and a stretch seen at looks is no gap: the timeline has no line for
-                    // it.
-                    looks.append(stretch)
-                }
-            }
-        }
-    }
-
-    /// What the inputs of a read come to: every burst in the order they opened, the gaps of the connection stream, and
-    /// what the day's sources cover.
-    struct Day {
-        let bursts: [Burst]
-        let gaps: [StreamGap]
-        let coverage: TimelineCoverage
-
-        /// Whether something can have happened by `moment` and be missing: by what the day's sources cover, or since a
-        /// gap has begun, though it has a line only once it has ended.
-        func mayHaveMissed(by moment: Date) -> Bool {
-            coverage.mayHaveMissed || gaps.contains { $0.from <= moment }
-        }
-    }
-
     /// What the whole of a read is worded with.
     struct Words {
         let watermark: Watermark
@@ -175,49 +134,76 @@ actor ActivityWording {
         let session: SessionID
     }
 
-    init(source: ActivitySource, context: SentenceContext) {
+    init(
+        source: DaySource,
+        sensitiveReads: (@Sendable (Date) -> [SensitiveRead])? = nil,
+        context: SentenceContext
+    ) {
         self.source = source
+        self.sensitiveReads = sensitiveReads
         self.context = context
         whole = Connections(context: context)
     }
 
-    /// The timeline at a moment, worded at a depth, with whether the Mac was offline then. `showing` is another number
-    /// each time the page is shown.
-    func read(through moment: Date, depth: Depth, isOffline: Bool, showing: Int) -> Read {
-        let day = group(Inputs(source.inputs(moment)))
-        let words = words(of: day, at: moment, depth: depth)
+    /// The page at a moment, worded at a depth, or `nil` when there is none to give: the read was told to stop, its
+    /// source gave what it was not asked for, or its day is over.
+    ///
+    /// `isOffline` says whether the Mac was offline then. `showing` is another number each time the page is shown.
+    /// `day` is which of the feed's days it is asked for, and `moved` is told of each part that came with more after
+    /// it (`DayKeeping`).
+    func read(
+        at moment: Date,
+        depth: Depth,
+        isOffline: Bool = false,
+        showing: Int = 1,
+        of day: Int = 0,
+        moved: @Sendable () async -> Void = {}
+    ) async -> Read? {
+        guard begin(day), let standing = await catchUp(at: moment, moved: moved), let book else { return nil }
+        if let closed = standing.closed {
+            let page = ActivityPage(LedgerNotice(closed, formatter: context.formatter))
+            return Read(page: page, worded: 0, eventsWorded: 0)
+        }
+        return read(standing, of: book, depth: depth, isOffline: isOffline, showing: showing)
+    }
+
+    /// The timeline of the book held, or that nothing was watching the day, where it has no line and no source.
+    private func read(
+        _ standing: DayStanding, of book: Told, depth: Depth, isOffline: Bool, showing: Int
+    ) -> Read {
+        let moment = standing.moment
+        let bursts = book.withoutPlaces(whole.bursts)
+        let words = Words(watermark: book.watermark(at: moment), depth: depth, verb: book.coverage.verb)
         // The sessions' starts, each a line at 1× and a row at 4×, where a row's detail strip reads them too.
-        let starts = depth == .inspect ? [] : source.sessionStarts(moment)
+        let starts = depth == .inspect ? [] : standing.begun
         // The events that are not connections, lines at 1× and rows at 4×, each made once for both.
         let events = events(through: moment, depth: depth, starts: starts, verb: words.verb)
-        let worded = whole.word(day, with: words, sessions: depth == .detail ? Self.sessions(starts) : [:])
+        let sessions = depth == .detail ? Self.sessions(starts) : [:]
+        let worded = whole.word(bursts, gaps: book.gaps, with: words, sessions: sessions)
         let told = Self.newestFirst(worded.lines + events.lines)
         if depth == .glance {
             chooseForms(of: told, at: moment, showing: showing)
         }
+        let summary = book.summary(standing, bursts: bursts, depth: depth, context: context)
         let timeline = ActivityTimeline(
             lines: told.map(\.line),
             rows: (worded.rows + events.rows).sorted { ($0.time, $0.id) > ($1.time, $1.id) },
             now: moment,
             depth: depth,
-            gaps: gapLines(day.gaps, through: moment, with: words),
-            notes: depth == .glance ? day.coverage.notes(of: day.bursts, context: context) : [],
-            covers: depth == .glance && source.isOwnProcessesOnly ? .yourProcesses : nil,
-            mayHaveMissed: day.mayHaveMissed(by: moment),
+            gaps: gapLines(book.gaps, through: moment, with: words),
+            nothing: summary.nothing?.text,
+            notes: summary.notes.map(\.text),
+            covers: depth == .glance && standing.isOwnProcessesOnly ? .yourProcesses : nil,
+            mayHaveMissed: !summary.isWhole,
             isOffline: isOffline,
             programs: depth == .glance ? programs(of: told, at: moment) : [:],
             forms: depth == .glance ? forms : ActivityDayForms()
         )
-        return Read(timeline: timeline, worded: worded.count, eventsWorded: events.made)
-    }
-
-    /// What a day is worded with at a depth: how far the streams were read by the last watermark there was.
-    func words(of day: Day, at moment: Date, depth: Depth) -> Words {
-        Words(
-            watermark: watermark
-                ?? Watermark(connections: .unknown(.notReported), processes: .unknown(.notReported), now: moment),
-            depth: depth,
-            verb: day.coverage.verb
+        let isWatched = standing.existence != nil || !timeline.isEmpty
+        return Read(
+            page: isWatched ? .timeline(timeline) : ActivityPage(.notVisibleYet),
+            worded: worded.count,
+            eventsWorded: events.made
         )
     }
 
@@ -268,27 +254,5 @@ actor ActivityWording {
             (one.value.time, one.value.from, one.value.text, one.key.reasonOrder)
                 > (two.value.time, two.value.from, two.value.text, two.key.reasonOrder)
         }.map(\.value)
-    }
-
-    /// Applies the changes not applied yet, then the watermarks, and gives what the inputs come to.
-    func group(_ inputs: Inputs) -> Day {
-        watermark = inputs.watermark ?? watermark
-        if inputs.changes.count < whole.applied {
-            whole.beginAgain()
-            sinceLook = nil
-            coverage = TimelineCoverage()
-            browsers.beginAgain()
-        }
-        for case let .connection(connection) in inputs.changes.dropFirst(whole.applied) {
-            coverage.count(connection)
-            browsers.count(connection)
-        }
-        whole.apply(inputs)
-        // The stretches are given whole each time, so they are counted afresh.
-        var covered = coverage
-        for stretch in inputs.looks {
-            covered.count(stretch)
-        }
-        return Day(bursts: browsers.withoutPlaces(whole.bursts), gaps: inputs.gaps, coverage: covered)
     }
 }

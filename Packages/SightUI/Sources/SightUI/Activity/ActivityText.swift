@@ -13,15 +13,6 @@ enum ActivityText {
         comment: "VoiceOver name of the activity timeline, the list of what happened (B3)."
     )
 
-    /// What Activity says while this build has no source of connections (live mode before M2-07; the lead's ruling D8
-    /// on M2-11): the first sentence of the copy guide's "Network visibility off", without the second sentence and
-    /// without "Turn on", since there is nothing to turn on yet. Proposed.
-    static let connectionsNotVisible = String(
-        localized: "Connections aren't visible yet.",
-        bundle: .module,
-        comment: "Activity's Unavailable state while Sight has no source of connections (F2). No button follows it."
-    )
-
     // MARK: The chips (B3, F2)
 
     /// The chips' name for VoiceOver: the frames' `aria-label`. Proposed.

@@ -22,8 +22,11 @@ struct TimelineCoverageTests {
         return coverage
     }
 
+    /// What the page says once of the looks and of the names, by the day's inputs alone.
     static func notes(_ inputs: [BurstGrouper.Input]) -> [String] {
-        coverage(inputs).notes(of: BurstGrouper.group(inputs), context: Words.context)
+        let coverage = coverage(inputs)
+        let looking = coverage.looking(source: nil, context: Words.context)?.body
+        return [looking, coverage.noNames(for: BurstGrouper.group(inputs))].compactMap(\.self)
     }
 
     static func agent() throws -> Subject {
@@ -66,27 +69,33 @@ struct TimelineCoverageTests {
 
     // MARK: Whether a connection can have been missed
 
+    /// Whether the page of these inputs may say that it has everything, with a source now that sees each connection.
+    static func isWhole(_ inputs: [BurstGrouper.Input]) -> Bool {
+        TimelineSummaryTests.summary(of: inputs).isWhole
+    }
+
     /// One look is enough, whether or not Sight still looks and whatever else sees the day.
     @Test func `any look of a day can have missed one, though no note is left to say it`() throws {
         let agent = try Self.agent()
         let counted = try Self.counted(by: agent)
-        #expect(!Self.coverage([counted]).mayHaveMissed)
+        #expect(Self.isWhole([counted]))
         let over = try BurstGrouper.Input.lookedOnly(Marks.looks(0, 600))
         #expect(Self.notes([over, counted]).isEmpty)
-        #expect(Self.coverage([over, counted]).mayHaveMissed)
-        #expect(try Self.coverage([Sampled.lookedAllDay()]).mayHaveMissed)
-        #expect(try Self.coverage(Self.sampled(1, by: agent) + [counted]).mayHaveMissed)
+        #expect(!Self.isWhole([over, counted]))
+        #expect(try !Self.isWhole([Sampled.lookedAllDay()]))
+        #expect(try !Self.isWhole(Self.sampled(1, by: agent) + [counted]))
     }
 
-    /// Only a source that sees every connection leaves nothing to miss, and nothing says that one is there until it
-    /// has told of a connection. One that works them out may be wrong.
-    @Test func `with no connection yet one can have been missed, and with any not seen as it was made`() throws {
-        #expect(Self.coverage([]).mayHaveMissed)
+    /// Only a source that sees every connection leaves nothing to miss. One that works them out may be wrong. A day
+    /// with no connection yet says nothing of its source, which says it itself.
+    @Test func `with any connection not seen as it was made one can have been missed`() throws {
         let agent = try Self.agent()
         for existence in Coverage.allCases {
             let connection = try Record(agent, Destinations.github()).with { $0.coverage.existence = existence }
-            #expect(try Self.coverage([connection.input]).mayHaveMissed == (existence != .exact), "\(existence)")
+            #expect(try Self.isWhole([connection.input]) == (existence == .exact), "\(existence)")
+            #expect(TimelineSummaryTests.summary(source: existence).isWhole == (existence == .exact), "\(existence)")
         }
+        #expect(!TimelineSummaryTests.summary(source: nil).isWhole, "nothing looks now")
     }
 
     // MARK: The notes

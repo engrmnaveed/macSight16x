@@ -59,10 +59,8 @@ extension ActivityFeedTests {
             return true
         }
         let clock = Clock(Self.scenario.now)
-        let feed = ActivityFeed(
-            source: ActivitySource { changes + [.watermark(DemoActivity.watermark(at: $0))] },
-            context: Self.context,
-            now: { clock.now }
+        let feed = ActivityFeed.of(
+            .changes { changes + [.watermark(DemoActivity.watermark(at: $0))] }, now: { clock.now }
         )
         feed.setShown(true)
         await feed.settle()
@@ -113,9 +111,8 @@ extension ActivityFeedTests {
     @Test func `offline follows the network path`() async throws {
         let activity = try Self.activity()
         for offline in [true, false] {
-            let feed = ActivityFeed(
-                source: ActivitySource { activity.inputs(through: $0) },
-                context: Self.context,
+            let feed = ActivityFeed.of(
+                .sampleDay(activity, hasStarts: false),
                 connectivity: ActivityConnectivity { _ in offline },
                 now: { Self.scenario.now }
             )

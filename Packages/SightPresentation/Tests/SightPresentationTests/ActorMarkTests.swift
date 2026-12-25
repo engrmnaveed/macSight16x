@@ -56,9 +56,7 @@ struct ActorMarkTests {
         let record = try ActivityTableFeedTests.remade(ActivityTableNameTests.record(), subject: subject)
         let now = ActivityDemoTests.scenario.now
         let inputs: [BurstGrouper.Input] = [.connection(record), .watermark(DemoActivity.watermark(at: now))]
-        let feed = ActivityFeed(
-            source: ActivitySource { _ in inputs }, context: ActivityDemoTests.context, now: { now }
-        )
+        let feed = ActivityFeed.of(.changes { _ in inputs }, context: ActivityDemoTests.context, now: { now })
         let line = try #require(await ActivityTableFeedTests.read(feed, depth: .glance)?.lines.first)
         #expect(line.spoken.hasPrefix(given.name) && line.actor == given.mark)
     }

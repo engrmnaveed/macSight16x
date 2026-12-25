@@ -107,7 +107,7 @@ extension ActivityHourFeedTests {
     @Test func `only a gap that parts lines has a line of its own`() async throws {
         for (seconds, told) in [(7.0, 0), (15, 0), (16, 1), (900, 1)] {
             let inputs = try [Self.gap(555, 555 + seconds / 60), LookedDay.watermark(600)] + LookedDay.looks
-            let feed = Sampled.feed(ActivitySource { _ in inputs }, Clock(LookedDay.moment(600)))
+            let feed = Self.feed(Clock(LookedDay.moment(600))) { _ in inputs }
             let lines = try await Sampled.read(feed)
             #expect(lines.gaps.count == told, "\(seconds) seconds")
             #expect(lines.mayHaveMissed)
@@ -126,7 +126,7 @@ extension ActivityHourFeedTests {
                 .connections, from: NetworkDay.at(9, 30), to: NetworkDay.at(9, 30).addingTimeInterval(7)
             ),
         ]
-        let timeline = try await Sampled.read(Sampled.feed(ActivitySource { moment in
+        let timeline = try await Sampled.read(Sampled.feed(.changes { moment in
             inputs + [.watermark(DemoActivity.watermark(at: moment))]
         }))
         #expect(timeline.gaps.map(\.text) == ["Sight may have missed connections for 7 seconds at 09:30."])

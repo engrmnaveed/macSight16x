@@ -49,7 +49,7 @@ struct ActivityTableNameTests {
         let record = try ActivityTableFeedTests.remade(record(), subject: subject, tool: tool)
         let now = Base.scenario.now
         let inputs: [BurstGrouper.Input] = [.connection(record), .watermark(DemoActivity.watermark(at: now))]
-        let feed = ActivityFeed(source: ActivitySource { _ in inputs }, context: Base.context, now: { now })
+        let feed = ActivityFeed.of(.changes { _ in inputs }, now: { now })
         let timeline = await ActivityTableFeedTests.read(feed, depth: .detail)
         guard let row = timeline?.rows.first, let burst = BurstGrouper.group(inputs).first else { throw Missing.row }
         return (row, burst)

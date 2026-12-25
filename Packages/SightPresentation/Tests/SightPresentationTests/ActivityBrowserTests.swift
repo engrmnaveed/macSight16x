@@ -20,7 +20,8 @@ struct ActivityBrowserTests {
     /// The timeline of these inputs, read up to the moment the feed is asked.
     static func timeline(_ inputs: [BurstGrouper.Input], depth: Depth = .glance) async throws -> ActivityTimeline {
         try await Sampled.read(
-            Sampled.feed(ActivitySource { inputs + [.watermark(DemoActivity.watermark(at: $0))] }), depth: depth
+            Sampled.feed(.changes(coverage: .looks) { inputs + [.watermark(DemoActivity.watermark(at: $0))] }),
+            depth: depth
         )
     }
 
@@ -98,7 +99,7 @@ struct ActivityBrowserTests {
         }
         let found = try Programs.connection(by: arc, to: .ofBrowser)
         let (clock, now) = (Sampled.Base.Clock(NetworkDay.at(9, 0)), NetworkDay.now)
-        let feed = Sampled.feed(ActivitySource { moment in
+        let feed = Sampled.feed(.changes(coverage: .looks) { moment in
             (moment < now ? seen : seen + [found]) + [.watermark(DemoActivity.watermark(at: moment))]
         }, clock)
         #expect(try await Sampled.read(feed).lines.map(\.spoken) == ["Arc was connected to 2 addresses."])

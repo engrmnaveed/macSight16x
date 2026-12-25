@@ -10,20 +10,21 @@ import SightNet
 import Testing
 
 /// "That's everything so far today." (views.md §13.8), which is said only of a day in which nothing can have been
-/// missed: a source that sees every connection has told of one, none of the day was seen at looks, whether or not Sight
-/// still looks, and no gap in it has begun.
+/// missed: its source sees every connection as it is made, none of the day was seen at looks, whether or not Sight
+/// still looks, no gap in it has begun, and all of it was read.
 @Suite(.hangCeiling)
 @MainActor
 struct ActivityCompleteTests {
     typealias Programs = NetworkProgramsTests
 
-    /// Whether the page of these inputs says it, at each depth that is drawn. One thing happened on their day, or
-    /// `events` with the sessions that started.
+    /// Whether the page of these inputs says it, at each depth that is drawn, with a source that sees each connection
+    /// or another. One thing happened on their day, or `events` with the sessions that started.
     static func isComplete(
-        _ inputs: [BurstGrouper.Input], starts: [SessionStart] = [], events: Int = 1
+        _ inputs: [BurstGrouper.Input], by coverage: DayCoverage = .names(.exact), starts: [SessionStart] = [],
+        events: Int = 1
     ) async throws -> [Bool] {
-        let feed = ActivitySampledDayTests.feed(ActivitySource(
-            inputs: { inputs + [.watermark(DemoActivity.watermark(at: $0))] }, sessionStarts: { _ in starts }
+        let feed = ActivitySampledDayTests.feed(.changes(
+            coverage: coverage, begun: { _ in starts }, { inputs + [.watermark(DemoActivity.watermark(at: $0))] }
         ))
         var said: [Bool] = []
         for depth in [Depth.glance, .detail] {
@@ -68,23 +69,29 @@ struct ActivityCompleteTests {
         #expect(try await Self.isComplete([Self.looked(until: NetworkDay.at(9, 30)), Self.seen()]) == [false, false])
     }
 
-    /// A session can have started before Sight's first look. Nothing shows then that a source sees every connection, so
-    /// the page does not say that this is everything.
-    @Test func `a day no source has told of a connection yet is never said to be told whole`() async throws {
+    /// A session can have started and nothing be connected yet. Whether that is everything goes by how the day's source
+    /// learns of a connection, which it says itself: one that sees each has missed none, and one that looks may have.
+    /// With no source now nothing is watching, whatever one saw earlier.
+    @Test func `a day with no connection yet is told whole only by a source that sees each`() async throws {
         let start = try #require(ActivityDemoTests.activity().sessionStarts(through: NetworkDay.now).first)
-        #expect(try await Self.isComplete([], starts: [start]) == [false, false])
+        #expect(try await Self.isComplete([], starts: [start]) == [true, true])
+        #expect(try await Self.isComplete([], by: .looks, starts: [start]) == [false, false])
+        #expect(try await Self.isComplete([], by: DayCoverage([]), starts: [start]) == [false, false])
         #expect(try await Self.isComplete([Self.seen()], starts: [start], events: 2) == [true, true])
+        #expect(try await Self.isComplete([Self.seen()], by: .looks) == [false, false])
+        #expect(try await Self.isComplete([Self.seen()], by: DayCoverage([])) == [false, false])
     }
 
-    /// A gap has its line only once it is over, and has hidden something from its start.
+    /// A gap has its line only once it is over, and has hidden something from its start. One that lies after the page's
+    /// moment is there where the clock was set back, and the page then says less too, as Network does.
     @Test func `a gap that has begun is one in which something can have been missed`() async throws {
         let now = NetworkDay.now
         let (before, after) = (now.addingTimeInterval(-60), now.addingTimeInterval(60))
         #expect(try await Self.isComplete([Self.seen()]) == [true, true])
-        #expect(try await Self.isComplete([Self.gap(.connections, from: before, to: after), Self.seen()])
-            == [false, false])
+        for from in [before, after] {
+            #expect(try await Self.isComplete([Self.gap(.connections, from: from, to: after + 1), Self.seen()])
+                == [false, false])
+        }
         #expect(try await Self.isComplete([Self.gap(.processes, from: before, to: after), Self.seen()]) == [true, true])
-        #expect(try await Self.isComplete([Self.gap(.connections, from: after, to: after + 1), Self.seen()])
-            == [true, true])
     }
 }

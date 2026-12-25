@@ -34,19 +34,6 @@ public struct TimelineCoverage: Sendable {
         tally.bytes.isSubset(of: [.unavailable]) ? .connected : .talking
     }
 
-    /// Whether a connection of the day can be missing, by its sources. None can only where every source that told of
-    /// one sees each as it is made. A look misses what is over before the next one, whether or not Sight still looks;
-    /// and with no connection yet nothing shows that any source sees them all.
-    public var mayHaveMissed: Bool {
-        !looks.isEmpty || tally.existence != [.exact]
-    }
-
-    /// What the page says once over its lines: that Sight looks at intervals, while it does, and that it has no names
-    /// for the addresses.
-    public func notes(of bursts: [Burst], context: SentenceContext) -> [String] {
-        [looking(source: nil, context: context)?.body, noNames(for: bursts)].compactMap(\.self)
-    }
-
     /// Whether every connection told of so far came from a source that sees each as it is made. Without that some can
     /// be missing. Of a day with no connection yet it says nothing: whether its source sees them all is the source's
     /// own to say, and what a look or a gap may have missed is the day's (`TimelineSummary`).

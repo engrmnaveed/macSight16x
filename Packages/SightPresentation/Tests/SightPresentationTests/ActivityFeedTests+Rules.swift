@@ -15,8 +15,8 @@ import Testing
 /// another day; the lead is the styled reading's own.
 extension ActivityFeedTests {
     /// A source of one gap in a stream and the watermark, with no connection.
-    static func source(_ gaps: [StreamGap]) -> ActivitySource {
-        ActivitySource { moment in gaps.map(BurstGrouper.Input.gap) + [.watermark(DemoActivity.watermark(at: moment))] }
+    static func source(_ gaps: [StreamGap]) -> DaySource {
+        .changes { moment in gaps.map(BurstGrouper.Input.gap) + [.watermark(DemoActivity.watermark(at: moment))] }
     }
 
     static func gaps(_ feed: ActivityFeed) -> [ActivityGapLine] {
@@ -33,19 +33,19 @@ extension ActivityFeedTests {
         let feed = try Self.feed(clock)
         feed.setShown(true)
         await feed.settle()
-        #expect(feed.isShown && feed.reads == 1)
+        #expect(feed.isRefreshing && feed.started == 1)
         let worded = feed.burstsWorded
         feed.setShown(false)
-        #expect(!feed.isShown, "the view stops ticking")
+        #expect(!feed.isRefreshing, "the view stops ticking")
         for minutes in 1 ... 3 {
             clock.set(Self.scenario.now.addingTimeInterval(Double(minutes) * 60))
             feed.refresh()
         }
         await feed.settle()
-        #expect(feed.reads == 1 && feed.burstsWorded == worded, "nothing read or worded while hidden")
+        #expect(feed.started == 1 && feed.burstsWorded == worded, "nothing read or worded while hidden")
         feed.setShown(true)
         await feed.settle()
-        #expect(feed.reads == 2, "one read on coming into sight")
+        #expect(feed.started == 2, "one read on coming into sight")
         guard case let .timeline(timeline) = feed.page else {
             Issue.record("no timeline")
             return
@@ -93,10 +93,8 @@ extension ActivityFeedTests {
         }
         for (inputs, expected) in [(changes, 3), (firsts, 0)] {
             let clock = Clock(Self.scenario.now)
-            let feed = ActivityFeed(
-                source: ActivitySource { inputs + [.watermark(DemoActivity.watermark(at: $0))] },
-                context: Self.context,
-                now: { clock.now }
+            let feed = ActivityFeed.of(
+                .changes { inputs + [.watermark(DemoActivity.watermark(at: $0))] }, now: { clock.now }
             )
             feed.setShown(true)
             await feed.settle()
@@ -112,9 +110,8 @@ extension ActivityFeedTests {
     @Test func `offline is kept while lines are worded again`() async throws {
         let activity = try Self.activity()
         let clock = Clock(Self.scenario.now)
-        let feed = ActivityFeed(
-            source: ActivitySource { activity.inputs(through: $0) },
-            context: Self.context,
+        let feed = ActivityFeed.of(
+            .sampleDay(activity, hasStarts: false),
             connectivity: ActivityConnectivity { _ in true },
             now: { clock.now }
         )
@@ -166,7 +163,7 @@ extension ActivityFeedTests {
             ))
         )
         let clock = Clock(now)
-        let feed = ActivityFeed(source: Self.source([processes, ahead]), context: Self.context, now: { clock.now })
+        let feed = ActivityFeed.of(Self.source([processes, ahead]), now: { clock.now })
         feed.setShown(true)
         await feed.settle()
         #expect(Self.gaps(feed).isEmpty, "a process gap, and a gap that ends ahead of now")
@@ -188,7 +185,7 @@ extension ActivityFeedTests {
             ))
         )
         let clock = Clock(now)
-        let feed = ActivityFeed(source: Self.source([gap]), context: Self.context, now: { clock.now })
+        let feed = ActivityFeed.of(Self.source([gap]), now: { clock.now })
         feed.setShown(true)
         await feed.settle()
         let first = try #require(Self.gaps(feed).first)

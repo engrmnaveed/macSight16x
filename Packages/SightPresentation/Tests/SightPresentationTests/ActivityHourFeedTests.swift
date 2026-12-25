@@ -21,11 +21,11 @@ struct ActivityHourFeedTests {
     private static let calendar = ActivityDemoTests.formatter.calendar
 
     /// A feed whose inputs a test sets by the minute of the day the clock stands at.
-    private static func feed(
+    static func feed(
         _ clock: Clock,
         _ inputs: @escaping @Sendable (Date) -> [BurstGrouper.Input]
     ) -> ActivityFeed {
-        Sampled.feed(ActivitySource(inputs: inputs), clock)
+        Sampled.feed(.changes(coverage: .looks, inputs), clock)
     }
 
     static func timeline(_ inputs: [BurstGrouper.Input], at minute: Double) async throws -> ActivityTimeline {
@@ -106,8 +106,7 @@ struct ActivityHourFeedTests {
         let programs = day.subjects.indices.count { LookedDay.isSeen($0, inHour: hour) }
         for starts in [[], [session]] {
             let timeline = try await Sampled.read(Sampled.feed(
-                ActivitySource(inputs: { _ in inputs }, sessionStarts: { _ in starts }),
-                Clock(LookedDay.moment(12 * 60))
+                .changes(coverage: .looks, begun: { _ in starts }, { _ in inputs }), Clock(LookedDay.moment(12 * 60))
             ))
             let names = try #require(timeline.programs[LookedDay.moment(Double(hour) * 60)])
             #expect(names.spoken.contains("Claude Code") == !starts.isEmpty)
@@ -218,9 +217,7 @@ struct ActivityHourFeedTests {
                     subject: $1.subject, project: $1.project, start: $1.start, isToTheSecond: $0.isMultiple(of: 2)
                 )
             }
-            let feed = Sampled.feed(ActivitySource(
-                inputs: { activity.inputs(through: $0) }, sessionStarts: { _ in starts }
-            ))
+            let feed = Sampled.feed(.changes(begun: { _ in starts }, { activity.inputs(through: $0) }))
             let seen = Set(starts.filter(\.isToTheSecond).map(\.start))
             let lines = try await Sampled.read(feed).lines.filter { $0.spoken.contains(" started ") }
             #expect(lines.count == 3 && seen.count == 2)

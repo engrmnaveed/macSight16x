@@ -101,16 +101,11 @@ struct ActivityEventLineFeedTests {
         let changed = try SessionStart(
             subject: first.subject, project: .known(ObservedString("other-api")), start: first.start
         )
-        let feed = ActivityFeed(
-            source: ActivitySource(
-                inputs: { activity.inputs(through: $0) },
-                sessionStarts: { now in
-                    activity.sessionStarts(through: now).map { flag.isSet && $0 == first ? changed : $0 }
-                },
-                sensitiveReads: { activity.sensitiveReads(through: $0) }
-            ),
-            context: Demo.context,
-            now: { moment }
+        let source = DaySource.changes(begun: { now in
+            activity.sessionStarts(through: now).map { flag.isSet && $0 == first ? changed : $0 }
+        }, { activity.inputs(through: $0) })
+        let feed = ActivityFeed.of(
+            source, sensitiveReads: { activity.sensitiveReads(through: $0) }, context: Demo.context, now: { moment }
         )
         let before = try await Self.events(Self.glance(feed))
         #expect(feed.eventsWorded == 4)
@@ -182,11 +177,8 @@ struct ActivityEventLineFeedTests {
     @Test func `a day with a session's start and no connection is not empty`() async throws {
         let activity = try Demo.activity()
         let moment = Demo.scenario.now
-        let feed = ActivityFeed(
-            source: ActivitySource(inputs: { _ in [] }, sessionStarts: { activity.sessionStarts(through: $0) }),
-            context: Demo.context,
-            now: { moment }
-        )
+        let source = DaySource.changes(begun: { activity.sessionStarts(through: $0) }, { _ in [] })
+        let feed = ActivityFeed.of(source, context: Demo.context, now: { moment })
         let timeline = try await Self.glance(feed)
         #expect(!timeline.isEmpty)
         #expect(timeline.lines.map(\.spoken).first == "Claude Code started in acme-api.")

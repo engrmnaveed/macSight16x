@@ -19,13 +19,12 @@ extension ActivityWording {
         private let context: SentenceContext
 
         private var grouper = BurstGrouper()
-        /// How many of the day's changes were gone through already.
-        private(set) var applied = 0
+        /// The bursts that are over.
         private var closed: [BurstID: Burst] = [:]
         private var cache: [RunKey: WordedRun] = [:]
 
         /// The row each line that several connections share is, while the line is there, and how many rows were ever
-        /// given: see `keepRows(of:)`.
+        /// given, in any book: see `keepRows(of:)`.
         private var sharedRows: [SharedLine.Key: ActivityLine.Identity] = [:]
         private var sharedRowsGiven: UInt64 = 0
 
@@ -39,23 +38,28 @@ extension ActivityWording {
             (Array(closed.values) + grouper.bursts).sorted { $0.id < $1.id }
         }
 
-        /// Starts the grouping again. What was worded stays, for the bursts that come out as they were.
-        mutating func beginAgain() {
-            grouper = BurstGrouper()
-            closed = [:]
-            applied = 0
-        }
-
-        /// Applies the day's changes that were not gone through before, then its watermarks.
-        mutating func apply(_ inputs: Inputs) {
-            let fresh = inputs.changes.dropFirst(applied).filter { input in
+        /// Applies what the day has gained since the last time.
+        mutating func apply(_ inputs: [BurstGrouper.Input]) {
+            let taken = inputs.filter { input in
                 guard let firstSeenAfter, case let .connection(connection) = input else { return true }
                 return connection.firstSeen > firstSeenAfter
             }
-            for burst in grouper.apply(fresh + inputs.watermarks) {
+            for burst in grouper.apply(taken) {
                 closed[burst.id] = burst
             }
-            applied = inputs.changes.count
+        }
+
+        /// Lets go of the bursts and of all that was worded of them. The numbers go on, so none is given twice.
+        mutating func letGo() {
+            grouper = BurstGrouper(after: grouper)
+            closed = [:]
+            cache = [:]
+            sharedRows = [:]
+        }
+
+        /// Whether no burst and no word is kept. For tests.
+        var isEmpty: Bool {
+            closed.isEmpty && grouper.bursts.isEmpty && cache.isEmpty && sharedRows.isEmpty
         }
     }
 
@@ -110,24 +114,24 @@ extension ActivityWording.Connections {
     typealias Worded = ActivityWording.Worded
     typealias WordedRun = ActivityWording.WordedRun
 
-    /// The connections of a read worded, each part once and again only when it can read otherwise. `sessions` are the
-    /// sessions' starts that the rows' detail strips read at 4×.
+    /// The connections of a read worded, each part once and again only when it can read otherwise. `gaps` are the times
+    /// Sight could not see, and `sessions` the sessions' starts that the rows' detail strips read at 4×.
     mutating func word(
-        _ day: ActivityWording.Day, with words: Words, sessions: [SessionKey: [SessionStart]] = [:]
+        _ all: [Burst], gaps: [StreamGap], with words: Words, sessions: [SessionKey: [SessionStart]] = [:]
     ) -> Worded {
         let depth = words.depth
         let shared = ConnectionTimeline.sharing(
-            day.bursts, at: words.watermark, context: context, verb: words.verb, gaps: day.gaps
+            all, at: words.watermark, context: context, verb: words.verb, gaps: gaps
         )
         keepRows(of: shared.lines)
         // Past 1× each connection has a line of its own, so none of them is the row the line at 1× is.
         let runParts = shared.lines.map { Part($0.bursts, row: depth == .glance ? sharedRows[$0.key] : nil) }
             + ActivityWording.runs(of: shared.rest).flatMap(ActivityWording.parts).map { Part($0) }
         // The parts of every depth that are still parts, so a depth not shown keeps what it worded.
-        let current = Set(runParts.map { $0.bursts.map(\.id) }).union(day.bursts.map { [$0.id] })
+        let current = Set(runParts.map { $0.bursts.map(\.id) }).union(all.map { [$0.id] })
         var kept = cache.filter { current.contains($0.key.bursts) && $0.key.depth != depth }
         var worded = Worded()
-        for part in depth == .detail ? day.bursts.map({ Part([$0]) }) : runParts {
+        for part in depth == .detail ? all.map({ Part([$0]) }) : runParts {
             let key = RunKey(bursts: part.bursts.map(\.id), depth: depth)
             let starts = depth == .detail
                 ? part.bursts.map { ActivityWording.session(of: $0, in: sessions) } : []

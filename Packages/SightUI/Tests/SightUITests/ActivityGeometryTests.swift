@@ -129,9 +129,17 @@ struct ActivityGeometryTests {
     }
 
     @Test func `the Unavailable banner sits at the top of the content, with no chips`() {
-        let rects = rects(ActivityPreviewContent.content(.unavailable))
+        let rects = rects(ActivityPreviewContent.content(ActivitySamples.unavailable))
         expectRect(rects, "banner", left: 24, top: 20, width: 924, height: 36)
         #expect(rects["chips"] == nil)
+    }
+
+    /// Words too long for one line, as that clearing needs room, wrap: the banner grows and nothing is cut.
+    @Test func `the Unavailable banner grows with its words`() throws {
+        let words = "Today's connections can't be shown yet. Sight couldn't clear stored data: it needs about 1.2 GB "
+            + "of free space. It tries again within the hour. " + String(repeating: "And it says so. ", count: 6)
+        let banner = try #require(rects(ActivityPreviewContent.content(.unavailable(words)))["banner"])
+        #expect(banner.height > 36 && banner.width == 924)
     }
 
     /// Offline, the banner sits above the chips, and the timeline stays.
