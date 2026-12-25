@@ -79,6 +79,7 @@ The tests of the app's own code (`Tests/App`, [views.md](views.md) §5.5) may im
 ```
 project.yml                    XcodeGen spec (source of truth for the Xcode project)
 App/                           App target: entry point, scenes, menu bar controller
+App/Live/                      The one owner of what records (§17)
 Extensions/NetworkFilter/      NEFilterDataProvider system extension
 Extensions/EndpointSecurity/   (M5)
 Helper/                        Root daemon (M4)
@@ -1167,3 +1168,67 @@ public protocol SessionSource: Sendable {
 - **Attention.** It asks the provider to watch the agent processes of the sessions going on (each running process whose answer names a session going on and that is its root or runs its agent), combined with whether a screen that shows sessions or processes is watching (`setWatched(_:)`), so that the fork watch catches the short-lived children they start (§16.9). The attention holds process keys only. It is sent only when it changes, one at a time, and read again once a send ends, so the latest is the last sent. The focus is kept as processes are resolved, at a fixed cost per event; once everything is resolved, the seeded streams' tests hold it equal to a look at every running process.
 - **Readers.** One task iterates a reader's stream; tasks that share one share one reader, each event going to one of them. Sharing is a misuse and is not made safe: no task sees every event, and when one of two waiting tasks is cancelled the other gets the reader's next event and none after it, since the stream ends with the first task cancelled. The reader never goes while a task waits on it. A reader whose task is cancelled, or the last of them, is let go at once; one that stops asking falls behind at its limit and costs nothing more.
 - **Tests.** The audit has a failing stream for each rule. The seam runs over the engine's 300 seeded process streams, with their gaps, resyncs, registry changes and settles, and, in every second one, second openings (after a resync the end of the stream cut off, after a source that failed again before its opening was read, and with a provider gap, a resync or a process event first after the new marker), and over the same worlds without falling behind: every reader's stream passes the audit, holds the engine's records, receives every gap it is owed, and a slow reader with a small buffer agrees with one that kept up after each of its resyncs and after a second opening. The service is tested on a scripted provider and a clock the test moves by hand; every wait is on something the service, the provider or the clock does, never on time, and ends when the test's task is cancelled, so that the time limit each test has ends a test a broken service hangs, and fails it. That limit is a ceiling of 35 minutes (`HangCeiling.swift`) and says nothing about speed: a test's time also runs while it waits for a thread, which on a machine with few cores is why the long seeded tests give way after each stream. These rules were each broken once in the seam and a test failed: a session opened twice, ended twice, changed when only time moved, listed before its outer session, a reader's overflow not followed by a gap, a provider gap swallowed or not widened to the last moment told, no second opening on subscribing again, the focus's end rule, the stream's end of observing told late (the second-opening tests), a stale answer while news waits (the attribution tests), a gap lost from its end, the buffer's compaction, the quiet time starting over at the stream, waking to settle while a source keeps failing, settling away from the stream, the latest attention, a waiting task put in another's place, and a reader let go while a task waits on it. One break no test catches, since it changes nothing: starting the gap for an end the seam could not report right after a second opening at the last moment published rather than at the last moment observed, which telling readers that observing stopped has already made the same moment. What M2-29 added has tests of its own: that the first pass is over is said once its moment is settled and not before, over seeded streams that tell it at the end of some moment or right after a marker, and up to a second opening such a stream gives the same sessions as the same one without it (`SessionFirstPassTests`, `SessionFirstPassPropertyTests`); and after everything was forgotten, a seam and a service are held equal to ones started then, whatever was under way (`SessionForgettingPropertyTests`, `SessionServiceForgettingTests`).
+
+## 17. The owner of what records (M6-14)
+
+A sampler, a session service, a pipeline and a store each work by themselves, and each has an order in which it may be started and stopped beside the others. `LiveWiring`, an actor in `App/Live/`, holds that order in one place. It asks for each step through one protocol, `LiveParts`, and knows nothing else of the parts.
+
+**Nothing in the app makes one yet.** The only parts there are belong to the app's tests (`ScriptedParts`): they write down what they are asked and answer as the test says. The real parts, and the line in `AppDelegate` that starts them, come with a change of their own. Until then `LiveWiringSourceTests` holds two closed lists: which lines of the app name anything of `App/Live/`, which are none, and what a file there may import or name. The meter, Glance and the windows will not wait for a start, and demo mode never makes one.
+
+### 17.1 The start
+
+Each step begins once the one before it is done.
+
+| | Step | If it does not do what it is asked |
+|---|---|---|
+| 1 | Notes when the app started | |
+| 2 | Tries for the place of the copy that records ([store.md](store.md) §17) | Another copy has it, or nobody can say: nothing more is opened, not even the database, and nothing looks |
+| 3 | Reads the registry and the list of browsers, as a pair | The database still opens, for the vitals. Nothing looks: without a list nobody can tell a browser |
+| 4 | Opens the database, which can take minutes | Nothing looks |
+| 5 | Starts the time that the pipeline runs by, with the moment of step 1 | Nothing looks. What was opened stays open for the vitals |
+| 6 | Starts the sampler | |
+| 7 | Starts working out the sessions | |
+| 8 | Starts the pipeline | |
+| 9 | Has the stored days read for the pages by the lists of step 3 | |
+| 10 | Waits until the pipeline has opened its runs, for ten minutes at the most | The pipeline goes on trying, and each minute asks how it stands |
+
+A start is not tried again in the same run of the app. `LiveStanding` says how it stands, with a case of its own for each way in which it can end early, since each has something else to say to the person.
+
+### 17.2 The minute
+
+The store's own loop pulls the vitals each minute and calls the owner after each pull, also after one that failed ([store.md](store.md) §7). The loop begins after step 10. A pull can apply a correction of the Mac's clock, and what the last start left open would then get too late an end; the vitals wait in their sampler, which holds an hour.
+
+After each pull:
+
+1. What waits in the pipeline is written, for five seconds at the most.
+2. The pages are told that there may be something new, whatever came of that.
+3. The jobs run on what is stored, by the store's time. While that time is not known none is begun.
+
+None of these is begun a second time while it is still under way, so calls that do not come back never add up.
+
+### 17.3 What the pages are told
+
+One thing, through `LivePages`: the day may have new data. They read by themselves, and only what can be seen. Beside each minute they are told
+
+- once the start is over;
+- as Glance opens, after what waits was written, for one second at the most. Where nothing waits they are told at once. This has its own second, also beside a minute that is writing;
+- when the lists of agents and browsers have changed: at once, and again when the store has cleared where a new browser connected.
+
+**A change of the lists** goes to the pipeline first. Only when that has taken them are the stored days read by them: a browser that only the pipeline knew would be shown with where it connects. Lists that make no pair, or that the pipeline does not take, change nothing. Changes are made one at a time, each with the lists as they are when its turn comes, so the last one asked for is the one that stays.
+
+### 17.4 The stop
+
+There are three reasons for a stop (`LiveStop`): a quit, a removal of Sight that keeps the record, and one that deletes it. "Delete everything" is none of them, since Sight goes on looking after it.
+
+No pull and no job begins from then on. One that is under way is told to end before anything else is: it gives up the step it is in, for which the pipeline's last writes would have to wait. A start takes no further step, and the one that is under way is waited for, since what it gives has to be ended too. Then, in this order:
+
+1. The pipeline, while the sampler still looks. A run that was last read more than a few seconds before its end would be stored with a gap at its end.
+2. The sessions.
+3. The sampler.
+4. A pull or a job that has not ended by now is waited for, so that the database is not closed under it.
+5. The database.
+6. The place of the copy that records is given back, at a quit. A removal keeps it until the process ends, so that no other copy begins to record meanwhile.
+
+Whoever asks waits two seconds for a quit and ten for a removal, on one clock from the moment they ask. What is still under way then goes on until the process ends, and the next start finds what was stored, with a gap for the rest. Everything is ended once, however many ask, and each has its own limit: a quit during a removal is held no longer than another quit.
+
+A rebuild of the store's files that is owed ([store.md](store.md) §15.8) is tried in one of the three, the removal that keeps the record. A quit has no time for it and the next start does it. The answer says whether one is still owed, or that nobody can say.
