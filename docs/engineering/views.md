@@ -279,7 +279,7 @@ Words proposed for the copy guide (`StatusItemKey`; "1 bot" and "3 bots" are Gla
 | Demo mode | "16x Sight, demo mode, 2 agents and 1 bot running", and so for the others |
 | Nothing counts them | "16x Sight, vitals only" and "16x Sight, demo mode", as before |
 
-"Running", not "working": the count holds idle sessions too. "No agents found", not "no agents running": Sight counts the agents and bots it recognizes, and one that it does not may be running.
+"Running", not "working": the count holds idle sessions too. "No agents found", not "no agents running": Sight counts the agents and bots it recognizes, and one that it does not may be running. From live sessions, "no agents found" may be said, here and on a page, only once the first pass over the signatures is over (`SessionSnapshot.firstPassEnded`) and while no agent of another account runs (`goingOnInAnotherLogin(personUserID:)`); until then how many run is not known ([actors-and-agents.md](actors-and-agents.md) §4).
 
 **Cost against NFR-1.** Measured on 10 December 2026 on one Mac (Apple silicon, release build), in two passes of two runs, each run ten minutes after ten seconds to settle: the live wiring's seven sources, the meter's three watched, and the feed, quantizer and presenter, with a counting display in place of the status item. CPU time and wakeups are the test process's own (`proc_pid_rusage`, `architecture.md` §6.5). The item's own cost is not measured: it is the updates per second times spike S5's 3.5 to 8.9 ms of CPU per update (S5 §5). The second pass also counted which rows changed:
 
