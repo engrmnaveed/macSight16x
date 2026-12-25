@@ -36,14 +36,13 @@ extension SessionEngine {
         return (since, false)
     }
 
-    /// Whether a walk from below gave a process a session of its own that its own answer never names, inside another
-    /// one and of another agent: it had exited before a file made its program known. What such a walk brought into that
-    /// session tells, since by now the table may have let go of the process, and a newer file may not know the program.
-    func hasBegunUnseen(_ key: ProcessKey, inside outer: SessionRoot) -> Bool {
-        (restingOn[key] ?? []).contains { process in
-            let kept = tracked[process].flatMap { sessionKept(for: process, $0) }
-            return kept?.agent != outer.agent && hasBegunUnseen(kept, at: key)
-        }
+    /// The processes that a walk from below gave a session of their own that their own answers never name, inside this
+    /// one and of another agent: each had exited before a file made its program known. What is kept in such a session
+    /// tells, since by now the table may have let go of the process, and a newer file may not know the program. All
+    /// that is below the program read has a say, not only what lies right below such a process: that may be in a
+    /// session of its own by now, and what came in through it is still in the one that the walk gave.
+    func begunUnseen(in kept: some Collection<SessionRoot>, inside outer: SessionRoot) -> Set<ProcessKey> {
+        Set(kept.lazy.filter { $0.agent != outer.agent && hasBegunUnseen($0, at: $0.process) }.map(\.process))
     }
 
     /// Whether the session kept for a process is one that this process above it began so. The table may have let go of

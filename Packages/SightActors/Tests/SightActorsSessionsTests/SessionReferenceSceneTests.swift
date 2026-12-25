@@ -230,6 +230,24 @@ struct SessionReferenceSceneTests {
         #expect(scene.sessions(tool) == Array(repeating: engineRoot(above, other), count: 2))
     }
 
+    @Test func `what came into the session of an exited one stays below one that left it`() {
+        var scene = SceneBesideTheModel()
+        scene.changeFile(sequence: 2, knowsOther: false)
+        let outer = scene.start(700, EngineProgram.bot.unread)
+        let agent = scene.start(701, .otherAgent, under: outer)
+        scene.exit(agent)
+        scene.changeFile(sequence: 3)
+        let shell = scene.start(702, .shell, under: agent)
+        let tool = scene.start(703, .curl, under: shell)
+        scene.report(shell, .agent)
+
+        scene.report(outer, .bot)
+
+        #expect(scene.differences.isEmpty, "\(scene.differences)")
+        #expect(scene.sessions(agent) == Array(repeating: engineRoot(outer, bot), count: 2))
+        #expect(scene.sessions(tool) == Array(repeating: engineRoot(agent, other), count: 2))
+    }
+
     @Test func `a session that a correction began lacks no program that began since`() {
         var scene = SceneBesideTheModel()
         let outer = scene.start(700, .otherAgent)
