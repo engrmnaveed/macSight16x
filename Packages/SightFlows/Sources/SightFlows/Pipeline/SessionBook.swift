@@ -191,8 +191,12 @@ struct SessionBook: Sendable {
         isRestating = false
         let missing = running.filter { !restated.contains($0.key) }
         let written = missing.values.filter { !$0.isAnothers }.map(\.session)
+        // Of a bare row nothing says that its session still went on when the last run stopped. It may have been over
+        // long before, so its end reaches from its first sighting to now.
+        let bare = left.values.filter(\.isKnownByNameAlone)
+        let told = left.values.filter { !$0.isKnownByNameAlone }
         let ended = ended(written, lastSeen: resyncGap?.from ?? latest, foundGone: resyncGap?.to ?? now)
-            + ended(Array(left.values), lastSeen: leftSeen, foundGone: now)
+            + ended(told, lastSeen: leftSeen, foundGone: now) + ended(bare, lastSeen: nil, foundGone: now)
         for root in missing.keys {
             running[root] = nil
         }

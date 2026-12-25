@@ -18,18 +18,18 @@ extension StoreSQL {
       OR EXISTS (SELECT 1 FROM flow_hour WHERE session = :id)
     """
 
-    /// Leaves of a session what its first connection alone would have made: its agent and its program, and nothing of
-    /// where it worked, what started it, or when it began. Its end, if it has one, stays after its first sighting.
+    /// Leaves of a session what its first connection alone would have made: its key, its agent and its program. Where
+    /// it worked, what started it and the session it was inside go, and so do its end and that its first sighting was
+    /// its start. When its root process started stays: that is a part of the key, by which the connection names it.
     static let sessionAsConnected = """
     UPDATE session SET
       outer = NULL, chain_complete = 0,
       project_uuid = NULL, project_path = NULL, project_path_truncated = 0, project_none = 0, project_unknown = 2,
       host_name = NULL, host_none = 0, host_unknown = 2,
       first_seen = ifnull(:first_seen, first_seen), first_seen_is_start = 0,
-      end_last_seen = max(end_last_seen, ifnull(:first_seen, first_seen)),
-      end_found_gone = max(end_found_gone, ifnull(:first_seen, first_seen))
+      end_last_seen = NULL, end_found_gone = NULL, end_exact = NULL
     WHERE id = :id AND (outer IS NOT NULL OR project_unknown IS NOT 2 OR host_unknown IS NOT 2
-      OR first_seen_is_start <> 0 OR first_seen < :first_seen)
+      OR first_seen_is_start <> 0 OR first_seen < :first_seen OR end_found_gone IS NOT NULL)
     """
 
     static let sessionDelete = "DELETE FROM session WHERE id = :id"
