@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightStore
 import Synchronization
 
 extension LiveWiring where Parts == ScriptedParts {
@@ -20,8 +21,8 @@ extension LiveStopped {
 /// Parts of a live start that make nothing and look at nothing: they write down what they are asked, in the order in
 /// which they are asked it, and answer as the test says.
 ///
-/// A step can be held, as one that takes minutes, and let go again. The place and the database can be real ones, over a
-/// folder of the test's own (`init(place:store:)`).
+/// A step can be held, as one that takes minutes, and let go again. The locks of the copies that are open and the
+/// database can be real ones, over a folder of the test's own (`init(locks:store:)`).
 final class ScriptedParts: Sendable {
     /// What the parts are asked, each a call of `LiveParts`.
     enum Step: Hashable, CaseIterable, Sendable {
@@ -44,7 +45,7 @@ final class ScriptedParts: Sendable {
         case error
     }
 
-    /// What a step gives: which one made it, with what it holds for a test that hands in real parts.
+    /// What a step gives: which one made it, with what it holds for a test that hands in a real database.
     struct Made: Sendable {
         let step: Step
         /// Which time the step was asked, from one: the lists of a second reading are others than the first's.
@@ -55,13 +56,13 @@ final class ScriptedParts: Sendable {
     struct Failed: Error {}
 
     /// A test that waits until a step was asked for so many times.
-    private struct Waiter {
+    fileprivate struct Waiter {
         let step: Step
         let times: Int
         let call: CheckedContinuation<Void, Never>
     }
 
-    private struct State {
+    struct State {
         var asked: [Step] = []
         var appStarted: Duration?
         var storeTime: Date?
@@ -73,27 +74,28 @@ final class ScriptedParts: Sendable {
         var daysReadBy: [Int] = []
         var madeFrom: [Step] = []
         var rebuilding: [Bool] = []
-        var refusals: [Step: Refusal] = [:]
-        var held: Set<Step> = []
-        var standingAt: [Step: [CheckedContinuation<Void, Never>]] = [:]
-        var waiting: [Waiter] = []
-        var isGivenUp = false
+        fileprivate var refusals: [Step: Refusal] = [:]
+        fileprivate var held: Set<Step> = []
+        fileprivate var standingAt: [Step: [CheckedContinuation<Void, Never>]] = [:]
+        fileprivate var waiting: [Waiter] = []
+        fileprivate var isGivenUp = false
     }
 
     /// The clock that the parts go by.
     let clock = ScriptedClock()
 
-    private let state = Mutex(State())
-    private let place: @Sendable () throws -> (any Sendable)?
-    private let store: @Sendable () async throws -> any Sendable
+    /// What was asked, and what the test says. For the parts themselves: a test reads what is below.
+    let state = Mutex(State())
+    let locks: @Sendable () throws -> OpenCopy?
+    let store: @Sendable () async throws -> any Sendable
 
-    /// Makes parts that all answer yes. `place` and `store` are what the first and the third step do when they are
-    /// asked, which is nothing for most tests.
+    /// Makes parts that all answer yes. `locks` and `store` are what a start gets as its place and its database when it
+    /// asks, which is nothing real for most tests.
     init(
-        place: @escaping @Sendable () throws -> (any Sendable)? = { "place" },
+        locks: @escaping @Sendable () throws -> OpenCopy? = { nil },
         store: @escaping @Sendable () async throws -> any Sendable = { "store" }
     ) {
-        self.place = place
+        self.locks = locks
         self.store = store
     }
 
@@ -238,7 +240,7 @@ final class ScriptedParts: Sendable {
     // MARK: How a step is asked
 
     /// Writes a step down, and wakes who waits for it.
-    private func note(_ step: Step) {
+    func note(_ step: Step) {
         let reached = state.withLock { state in
             state.asked.append(step)
             let count = state.asked.count { $0 == step }
@@ -252,7 +254,7 @@ final class ScriptedParts: Sendable {
     }
 
     /// Writes a step down, stands there while it is held, and says how it refuses, if it does.
-    private func ask(_ step: Step) async -> Refusal? {
+    func ask(_ step: Step) async -> Refusal? {
         note(step)
         await withCheckedContinuation { call in
             let isHeld = state.withLock { state in
@@ -268,133 +270,13 @@ final class ScriptedParts: Sendable {
     }
 
     /// The same for a step that has something to give, or throws.
-    private func make(_ step: Step, _ value: () async throws -> (any Sendable)? = { "made" }) async throws -> Made? {
+    func make(_ step: Step, _ value: () async throws -> any Sendable = { "made" }) async throws -> Made? {
         let refusal = await ask(step)
         let number = state.withLock { $0.asked.count { $0 == step } }
         return switch refusal {
         case .none?: nil
         case .error?: throw Failed()
-        case nil: try await value().map { Made(step: step, number: number, holding: $0) }
+        case nil: try await Made(step: step, number: number, holding: value())
         }
-    }
-}
-
-// MARK: - The parts
-
-extension ScriptedParts: LiveParts {
-    func elapsed() -> Duration {
-        clock.now
-    }
-
-    func takePlace() async throws -> Made? {
-        try await make(.takePlace, place)
-    }
-
-    func readLists() async -> Made? {
-        try? await make(.readLists)
-    }
-
-    func openStore(in _: Made) async throws -> Made {
-        guard let made = try await make(.openStore, store) else { throw Failed() }
-        return made
-    }
-
-    func startFlowTime(of _: Made, appStarted: Duration) async throws -> Made {
-        state.withLock { $0.appStarted = appStarted }
-        guard let made = try await make(.startFlowTime) else { throw Failed() }
-        return made
-    }
-
-    func startSampler(after _: Made) async -> Made {
-        _ = await ask(.startSampler)
-        return Made(step: .startSampler)
-    }
-
-    func startSessions(_: Made, over _: Made) async -> Made {
-        _ = await ask(.startSessions)
-        return Made(step: .startSessions)
-    }
-
-    func startPipeline(_ from: PipelineParts<ScriptedParts>) async -> Made {
-        state.withLock {
-            $0.madeFrom = [from.lists, from.store, from.time, from.sampler, from.sessions].map(\.step)
-        }
-        _ = await ask(.startPipeline)
-        return Made(step: .startPipeline)
-    }
-
-    func readDays(by lists: Made) async {
-        state.withLock { $0.daysReadBy.append(lists.number) }
-        _ = await ask(.readDays)
-    }
-
-    func change(_: Made, _: Made, to lists: Made) async -> Bool {
-        state.withLock { $0.changedTo.append(lists.number) }
-        return await ask(.changeLists) == nil
-    }
-
-    func waitUntilOpen(_: Made, atMost limit: Duration) async -> Bool {
-        state.withLock { $0.openingLimit = limit }
-        return await ask(.waitUntilOpen) == nil
-    }
-
-    /// As the store's own loop: each minute's work beside the loop, and the loop's end waits for what is under way.
-    func pullEachMinute(into _: Made, then work: @escaping @Sendable () async -> Void) async {
-        let (minutes, minute) = AsyncStream<CheckedContinuation<Void, Never>>.makeStream()
-        state.withLock { $0.minutes = minute }
-        await withTaskCancellationHandler {
-            // Not before the other half is in place: a test that has seen this one may stop everything at once.
-            note(.pullEachMinute)
-            await withDiscardingTaskGroup { group in
-                for await done in minutes {
-                    group.addTask {
-                        await work()
-                        done.resume()
-                    }
-                }
-            }
-        } onCancel: {
-            note(.endMinutes)
-        }
-    }
-
-    func writeWhatWaits(_: Made, atMost limit: Duration) async -> Bool {
-        state.withLock { $0.writingLimits.append(limit) }
-        return await ask(.writeWhatWaits) == nil
-    }
-
-    func storeTime(of _: Made) -> Date? {
-        state.withLock { $0.storeTime }
-    }
-
-    func runJobs(in _: Made, at time: Date) async {
-        state.withLock { $0.jobsAt.append(time) }
-        _ = await ask(.runJobs)
-    }
-
-    /// The pipeline that opens nothing any more ends the wait for its opening, as the real one does. A rebuild is owed
-    /// still where the test has this step refuse.
-    func stopPipeline(_: Made, rebuilding: Bool) async -> Bool {
-        state.withLock { $0.rebuilding.append(rebuilding) }
-        let isOwed = await ask(.stopPipeline) != nil
-        refuse(.waitUntilOpen, with: .none)
-        letGo(.waitUntilOpen)
-        return isOwed
-    }
-
-    func stopSessions(_: Made) async {
-        _ = await ask(.stopSessions)
-    }
-
-    func stopSampler(_: Made) async {
-        _ = await ask(.stopSampler)
-    }
-
-    func closeStore(_: Made) async -> Bool {
-        await ask(.closeStore) == nil
-    }
-
-    func sleep(until moment: Duration) async throws {
-        try await clock.sleep(until: moment)
     }
 }

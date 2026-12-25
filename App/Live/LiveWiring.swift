@@ -30,7 +30,8 @@ actor LiveWiring<Parts: LiveParts> {
     private(set) var standing = LiveStanding.notStarted
 
     /// What was started, each kept from the moment it is there. Nothing else holds the place, so it is given back when
-    /// this value goes, or when the copy ends in whatever way.
+    /// this value goes, or when the copy ends in whatever way. A second copy keeps its own too, or the one that records
+    /// could not tell that another is open.
     private(set) var started = Started()
 
     /// The steps of the start, while they are taken.
@@ -97,9 +98,10 @@ actor LiveWiring<Parts: LiveParts> {
         do {
             // First of all. A copy that is not the first may not even open the database: its opening alone can change
             // the file under the copy that records.
-            guard let place = try await parts.takePlace() else { return .secondCopy }
+            let place = try await parts.takePlace()
             started.place = place
             guard standing != .over else { return .over }
+            guard place.mayRecord else { return .secondCopy }
             let lists = await parts.readLists()
             guard standing != .over else { return .over }
             // Also without the lists: the vitals are stored in the same database.

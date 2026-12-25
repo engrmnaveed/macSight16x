@@ -1182,7 +1182,7 @@ Each step begins once the one before it is done.
 | | Step | If it does not do what it is asked |
 |---|---|---|
 | 1 | Notes when the app started | |
-| 2 | Tries for the place of the copy that records ([store.md](store.md) §17) | Another copy has it, or nobody can say: nothing more is opened, not even the database, and nothing looks |
+| 2 | Says that this copy is open, and tries for the place of the one that records ([store.md](store.md) §17) | Another copy has it, or nobody can say: nothing more is opened, not even the database, and nothing looks |
 | 3 | Reads the registry and the list of browsers, as a pair | The database still opens, for the vitals. Nothing looks: without a list nobody can tell a browser |
 | 4 | Opens the database, which can take minutes | Nothing looks |
 | 5 | Starts the time that the pipeline runs by, with the moment of step 1 | Nothing looks. What was opened stays open for the vitals |
@@ -1191,6 +1191,8 @@ Each step begins once the one before it is done.
 | 8 | Starts the pipeline | |
 | 9 | Has the stored days read for the pages by the lists of step 3 | |
 | 10 | Waits until the pipeline has opened its runs, for ten minutes at the most | The pipeline goes on trying, and each minute asks how it stands |
+
+**A second copy keeps what step 2 gave it** until it quits, though it may not record. That is the lock by which the first one can tell that another is open, and an uninstall refuses to begin while one is.
 
 A start is not tried again in the same run of the app. `LiveStanding` says how it stands, with a case of its own for each way in which it can end early, since each has something else to say to the person.
 
