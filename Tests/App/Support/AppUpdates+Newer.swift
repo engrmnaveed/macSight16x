@@ -9,7 +9,8 @@ extension AppUpdates {
     /// The updates of demo mode with a newer version known. The app's own demo knows of none, so Glance has no line for
     /// one there.
     ///
-    /// Demo mode has no updater, so nothing is asked, and what would make one fails the test if it is called.
+    /// Nothing is asked, kept or read: demo mode has no updater, and what would make one, and the place an answer is
+    /// kept in, fail the test if they are used.
     static func knowingOfANewerVersion() throws -> AppUpdates {
         let running = try #require(UpdateRelease(version: "1.0.0", build: "100"))
         let newer = try #require(UpdateRelease(version: "1.1.0", build: "110"))
@@ -20,7 +21,7 @@ extension AppUpdates {
                 macOS: #require(UpdateMacOS("26.0"))
             ),
             isTold: false,
-            answers: UpdateAnswerStore(storage: KeepsNothing()),
+            answers: UpdateAnswerStore(storage: NoStorage()),
             sample: UpdateAnswer(date: now, newest: newer),
             acts: Acts(showWindow: {}, closeWindow: {}, openDownloadPage: {}, sayAnswer: {}),
             now: { now },
@@ -29,5 +30,17 @@ extension AppUpdates {
                 return nil
             }
         )
+    }
+}
+
+/// A place for settings that nobody may use.
+private final class NoStorage: SettingsStorage {
+    func setting(forKey _: String) -> SettingValue? {
+        Issue.record("a setting was read")
+        return nil
+    }
+
+    func keep(_: SettingValue?, forKey _: String) {
+        Issue.record("a setting was kept")
     }
 }

@@ -78,7 +78,7 @@ final class PlayedUpdater: UpdaterService {
 
 /// A place for settings that has none, and keeps none.
 @MainActor
-final class KeepsNothing: SettingsStorage {
+private final class KeepsNothing: SettingsStorage {
     func setting(forKey _: String) -> SettingValue? {
         nil
     }
