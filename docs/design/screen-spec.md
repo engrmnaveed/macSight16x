@@ -469,7 +469,9 @@ Standard Settings window with six toolbar tabs. Switches and mode rows are real 
 | E5 | Privacy and data | How long to keep things, export, delete everything, and a plain list of what leaves this Mac: two items, app update checks and registry updates, then "Nothing else."; and what never leaves |
 | E6 | Advanced | Capture limits, registry updates, components and diagnostics, the recording helper, uninstall |
 
-E5 lists two items because E6's registry update is also a download, so "update checks only" would not be true. The update host and the version numbers (`0.1.0`) are placeholders until M6 (decision #6e), and the host that the frame draws is not the address (decision #180). Not drawn: confirmations for Delete everything, Remove and Uninstall, and reordering in E2.
+E5 lists two items because E6's registry update is also a download, so "update checks only" would not be true. In 1.0, which fetches no registry, the two are the check for updates and an update the person asks for. The update host and the version numbers (`0.1.0`) are placeholders until M6 (decision #6e), and the host that the frame draws is not the address (decision #180). Not drawn: confirmations for Delete everything, Remove and Uninstall, and reordering in E2.
+
+**What 1.0 builds of these** (`../decisions.md` #195, #196): a tab exists only when it has a row, so 1.0 is planned with General, Menu bar, Privacy and data, and Advanced for the uninstall. General gains the licenses. Menu bar has the preview, the rows and the rate, with no separate items and no value beside the meter. Privacy and data shows how long things are kept without a choice, has no export, and gains the list of browsers. The departures are in `../engineering/views.md` §17.5, §17.7 and §20.8.
 
 ## F. States (one sheet per view)
 

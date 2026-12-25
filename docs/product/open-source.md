@@ -147,7 +147,7 @@ Be direct about Apple's requirements. They are the main surprise for contributor
 
 ## 10. Release integrity
 
-There is no release yet. For 1.0 this is decided (`../decisions.md` #171, #172, #179 to #182), and not on `main` yet:
+There is no release yet. For 1.0 this is decided (`../decisions.md` #171, #172, #179 to #182, #194). On `main` are the script's part without a signature, the comparison of two builds, and GitHub's build to compare with ([releasing.md](../engineering/releasing.md)). Signing, notarizing and publishing are not:
 
 - An official build is made from a tagged commit, by a script on the owner's Mac, signed and notarized by Muhammad Naveed, and published with its checksums, so a download can be traced to the source that produced it. The owner's credentials stay in that Mac's keychain.
 - GitHub's machine builds the same tag unsigned, and the files of the two builds are compared as they were before the signature, since a signature changes the files it signs. No version is published while a file that differs has no written reason. What was compared, and what was not, is published with the build.
