@@ -100,6 +100,31 @@ struct LedgerSummaryReadThroughTests {
         ])
     }
 
+    /// What is stored and could not be read is in no input, so whoever keeps the ledger says it. Every figure is then
+    /// what Sight saw, or the least there may have been.
+    @Test func `a day of which some could not be read is never said as a whole one`() throws {
+        let line = "Some of what Sight stored today couldn't be read, so there may have been more connections than "
+            + "it shows."
+        func summary(_ records: [Record]) throws -> LedgerSummary {
+            var ledger = DestinationLedger(start: Clock.at(0))
+            ledger.hasUnreadable = true
+            try ledger.apply(records.map { try $0.input } + [Marks.watermark(Self.now)])
+            let day = ledger.day(at: Clock.at(Self.now))
+            #expect(day.coverage.mayHaveMissed && !day.coverage.countsEveryConnection)
+            return try #require(LedgerSummary(
+                day, source: .exact, beganAtErase: false, context: LedgerWords.context
+            ))
+        }
+        let empty = try summary([])
+        #expect(empty.headline?.text == Self.nothingSeen && empty.closing == nil)
+        #expect(empty.notes.map(\.text) == [line])
+        let one = try summary([Self.service(at: 600)])
+        #expect(one.headline?.text == "Sight saw this Mac talk to 1 service today." && one.closing == nil)
+        #expect(one.notes.map(\.text) == [line])
+        #expect(try summary([LedgerSummaryTests.stopped(LedgerWords.address(42))]).stopped?.text
+            == "At least 1 address Sight doesn't recognize was stopped.")
+    }
+
     /// With nothing that sees connections, the page says its state, and nothing of how far it was read.
     @Test func `an empty day with no source has no line of it`() throws {
         #expect(try Self.summary(through: nil, source: nil).notes.isEmpty)

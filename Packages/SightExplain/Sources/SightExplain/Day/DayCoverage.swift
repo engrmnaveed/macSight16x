@@ -37,6 +37,12 @@ public struct DayCoverage: Sendable, Hashable {
         isOwnProcessesOnly = !scopes.isEmpty && scopes.allSatisfy { $0 == .sameUser }
     }
 
+    /// Whether a source can know the name of a host, or `nil` for no source. Where none can, the day is one of
+    /// addresses, and its places are listed by program (`LedgerCoverage.hasNoNames`).
+    public var canKnowNames: Bool? {
+        best.map { $0.hostName != .unavailable }
+    }
+
     /// Whether a source can know a fact at all, of any of the day's connections.
     public func canKnow(_ fact: ConnectionFact) -> Bool {
         best.map { $0[fact] != .unavailable } ?? false

@@ -108,7 +108,7 @@ struct TimelineCoverageTests {
         let goingOn = try BurstGrouper.Input.lookedOnly(Marks.looks(0, nil))
         let over = try BurstGrouper.Input.lookedOnly(Marks.looks(0, 600))
         func looking(_ inputs: [BurstGrouper.Input]) -> String? {
-            Self.coverage(inputs).looking(Words.context)?.text
+            Self.coverage(inputs).looking(source: nil, context: Words.context)?.text
         }
         let sampled = try Self.sampled(2, by: Self.agent())
         #expect(looking(sampled) == Sampled.looks && looking(sampled + [goingOn]) == Sampled.looks)

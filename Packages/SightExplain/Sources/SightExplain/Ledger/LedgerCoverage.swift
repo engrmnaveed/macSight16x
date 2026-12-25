@@ -60,6 +60,10 @@ public struct LedgerCoverage: Sendable, Equatable {
     /// counted once it ends.
     public let notFollowed: Int
 
+    /// Whether some of what is stored of the day could not be read (`DestinationLedger.hasUnreadable`), so that there
+    /// may have been more connections than the ledger was told of.
+    public let hasUnreadable: Bool
+
     /// Makes the coverage of a day.
     public init(
         time: CoveredTime,
@@ -75,7 +79,8 @@ public struct LedgerCoverage: Sendable, Equatable {
         hasSightings: Bool,
         readThrough: Observed<Date>,
         moment: Date,
-        notFollowed: Int
+        notFollowed: Int,
+        hasUnreadable: Bool
     ) {
         self.time = time
         self.existence = existence
@@ -91,6 +96,7 @@ public struct LedgerCoverage: Sendable, Equatable {
         self.readThrough = readThrough
         self.moment = moment
         self.notFollowed = notFollowed
+        self.hasUnreadable = hasUnreadable
     }
 
     /// Whether the connection stream was read less far than the time covered reaches at that moment, by more than two
@@ -104,10 +110,10 @@ public struct LedgerCoverage: Sendable, Equatable {
     ///
     /// The time covered says so (`CoveredTime`), as it does for the Agents list's totals, and so does a stream that is
     /// behind. A gap or a stretch of looks that is not listed is taken to hide some, and so is a record the ledger
-    /// could not follow.
+    /// could not follow, and what is stored and could not be read.
     public var mayHaveMissed: Bool {
         // The ledger asked the time of each sighting as it came, and keeps only the answer.
-        gapsLeftOut > 0 || looksLeftOut > 0 || notFollowed > 0 || hasSightings || isBehind
+        gapsLeftOut > 0 || looksLeftOut > 0 || notFollowed > 0 || hasUnreadable || hasSightings || isBehind
             || time.mayHaveMissed(gaps: gaps, looks: looks, sightings: [])
     }
 

@@ -196,7 +196,8 @@ private extension LedgerDay {
                 names: coverage.names, bytes: coverage.bytes, longestInterval: coverage.longestInterval,
                 gaps: coverage.gaps, gapsLeftOut: coverage.gapsLeftOut, looks: coverage.looks,
                 looksLeftOut: coverage.looksLeftOut, hasSightings: hasSightings,
-                readThrough: coverage.readThrough, moment: coverage.moment, notFollowed: coverage.notFollowed
+                readThrough: coverage.readThrough, moment: coverage.moment, notFollowed: coverage.notFollowed,
+                hasUnreadable: coverage.hasUnreadable
             )
         )
     }

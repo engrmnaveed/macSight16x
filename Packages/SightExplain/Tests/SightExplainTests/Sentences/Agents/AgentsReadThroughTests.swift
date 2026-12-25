@@ -114,9 +114,9 @@ struct AgentsReadThroughTests {
     @Test func `the Now page says how far was read, that Sight only looks, or both in this order`() throws {
         let looks = "Sight looks every 5 seconds, so short connections can be missed."
         var coverage = TimelineCoverage()
-        #expect(coverage.looking(Sessions.context) == nil)
+        #expect(coverage.looking(source: nil, context: Sessions.context) == nil)
         try coverage.count(Marks.looks(0, nil))
-        let looking = try #require(coverage.looking(Sessions.context))
+        let looking = try #require(coverage.looking(source: nil, context: Sessions.context))
         #expect(looking.text == looks)
         let behind = Self.through("9:14\u{202F}AM")
         for (unread, line) in [(0.0, nil), (2880, behind)] {

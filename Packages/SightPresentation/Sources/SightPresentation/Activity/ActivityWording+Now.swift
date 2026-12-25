@@ -48,7 +48,7 @@ extension ActivityWording {
         return NowActivity(
             lines: since ?? NowLines(Self.timeline(told, gaps, at: moment), lastLook: nil, calendar: calendar),
             newestNotable: told.first { $0.line.notice != nil }?.line.time,
-            looking: day.coverage.looking(context),
+            looking: day.coverage.looking(source: nil, context: context),
             connectionsReadThrough: words.watermark.observedThrough(.connections),
             worded: worded.count + newer.count
         )

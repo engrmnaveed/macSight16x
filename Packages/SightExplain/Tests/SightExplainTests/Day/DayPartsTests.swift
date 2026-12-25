@@ -19,6 +19,7 @@ struct DayPartsTests {
         #expect(ConnectionFact.allCases.filter { !coverage.canKnow($0) } == [.hostName, .bytes])
         #expect(!coverage.decides && coverage.isOwnProcessesOnly)
         #expect(coverage.best == ProviderCapabilities.sampling.coverage && coverage.weakest == coverage.best)
+        #expect(coverage.canKnowNames == false)
     }
 
     @Test func `a day with an exact source besides knows what the best of them does`() throws {
@@ -28,14 +29,14 @@ struct DayPartsTests {
         let coverage = DayCoverage([Self.filter], runs: [looked])
         #expect(ConnectionFact.allCases.allSatisfy(coverage.canKnow))
         #expect(coverage.weakest?.existence == .sampled && coverage.best?.existence == .exact)
-        #expect(coverage.weakest?.hostName == .unavailable)
+        #expect(coverage.weakest?.hostName == .unavailable && coverage.canKnowNames == true)
         #expect(!coverage.isOwnProcessesOnly && !coverage.decides)
         #expect(DayCoverage([ProviderCapabilities.contentFilter(watchOnly: false)]).decides)
     }
 
     @Test func `with no source nothing is known`() {
         let coverage = DayCoverage([])
-        #expect(coverage.best == nil && coverage.weakest == nil)
+        #expect(coverage.best == nil && coverage.weakest == nil && coverage.canKnowNames == nil)
         #expect(!ConnectionFact.allCases.contains(where: coverage.canKnow))
         #expect(!coverage.isOwnProcessesOnly && !coverage.decides)
     }
