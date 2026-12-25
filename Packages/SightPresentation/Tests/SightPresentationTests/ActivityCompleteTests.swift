@@ -12,7 +12,7 @@ import Testing
 /// "That's everything so far today." (views.md §13.8), which is said only of a day in which nothing can have been
 /// missed: a source that sees every connection has told of one, none of the day was seen at looks, whether or not Sight
 /// still looks, and no gap in it has begun.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct ActivityCompleteTests {
     typealias Programs = NetworkProgramsTests

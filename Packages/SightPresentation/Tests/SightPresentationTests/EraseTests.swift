@@ -11,7 +11,7 @@ import Testing
 /// screens made by the wiring keep of the time before. Its button stands in the Settings window, so System's page is
 /// usually out of sight then, and does not listen to the sampler. The sampler here reads a stand-in source on the
 /// Mac's clock. Each test waits for what it needs to happen, never for a time.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct EraseTests {
     /// A CPU that is a quarter busy at every read: usage, user and system time.

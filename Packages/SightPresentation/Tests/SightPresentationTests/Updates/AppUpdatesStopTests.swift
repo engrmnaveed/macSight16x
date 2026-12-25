@@ -8,7 +8,7 @@ import Testing
 ///
 /// Most waits here may take an hour, so that only the right word ends them. Where that word never comes, the time
 /// limit ends the test.
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.hangCeiling)
 @MainActor
 struct AppUpdatesStopTests {
     @Test func `with nothing under way updates stop at once and go on afterwards`() async throws {

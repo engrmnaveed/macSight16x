@@ -11,7 +11,7 @@ import Testing
 /// A program found to be a browser only after places of it were seen, on the Activity page of a day of addresses
 /// (views.md §12.4). Where a browser connects is not kept (docs/decisions.md #98), and the page does not wait for the
 /// store to clear what was seen before Sight knew: it follows the rule the list by program has (`LedgerDay.browsers`).
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct ActivityBrowserTests {
     typealias Sampled = ActivitySampledDayTests

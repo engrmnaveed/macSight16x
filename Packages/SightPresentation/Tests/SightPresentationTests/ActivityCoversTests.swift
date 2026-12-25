@@ -9,7 +9,7 @@ import Testing
 
 /// "Covers" and "Your processes" on the Activity page (views.md §13.8): said once, at 1×, where the source sees the
 /// person's own processes and no others.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct ActivityCoversTests {
     typealias Sampled = ActivitySampledDayTests
