@@ -2435,7 +2435,7 @@ Activity and Network are told the day by one kind of source, `DaySource` ([store
 
 | Type | What it holds |
 |---|---|
-| `DayKeeping`, an actor each page has one of (`ActivityWording`, `LedgerKeeper`) | each thing once; a day in parts; another book in the place of the old one; the day that begins again |
+| `DayKeeping`, an actor each page has one of (`ActivityWording`, `LedgerKeeper`), and the Now page one for its lines since the last look (`ActivitySinceLook`, §16.5) | each thing once; a day in parts; another book in the place of the old one; the day that begins again |
 | `DayReads`, on the main actor, one for each feed | the last read asked for counts, alone; ten seconds for each part; the date the day was read on |
 | `DayRefresh`, given with the source and with no default | whether the page has a minute of its own, or reads when it is told of new data |
 
@@ -4216,29 +4216,52 @@ B1 in the window's content area: the status in large type, the agents that run b
 
 **The agents** are the rows that Glance has, by the same step from a read to what is said of it (`ActorsDay`), in this page's own words (§16.1). A row keeps its number from read to read.
 
-**The lines are Activity's, and are worded once for both pages.** The page asks the window's own Activity feed for them, in one method (`ActivityFeed.newestLines(through:lastLook:agents:)`), and that changes nothing of what Activity shows but for the sessions of the next paragraph. So a day that was grouped and worded for one is there for the other.
+**The lines are Activity's, and are worded once for both pages.** The page asks the window's own Activity feed for them, in one method (`ActivityFeed.newestLines(through:lastLook:agents:since:)`), and that changes nothing of what Activity shows but for the sessions of the next paragraph. So a day that was told, grouped and worded for one is there for the other: Activity's source is asked only for what came since either of them read.
 
-**A session that Sight treats as a browser has no place in a line either.** The agents' day is told of such sessions and has no place of theirs, also while the source still holds some, and a line beside the row would have named it. So the agents are read first, and the lines are worded by what their day says (`TimelineBrowsers.count(of:)`): "OpenClaw was online." Once told, the timeline keeps to it, on Activity's page too. The agent's other sessions keep their places. Activity's own read is told of no such session, so where the Now page was never read it goes by what the source has cleared.
+The two never read at one moment. The window tells every section in one turn whether it can be seen, so as one comes into sight the read of the other is dropped, and a dropped read takes nothing in (`DayKeeping`).
+
+**A session that Sight treats as a browser has no place in a line either.** The agents' day is told of such sessions and has no place of theirs, also while the source still holds some, and a line beside the row would have named it. So the agents are read first, and the lines are worded by what their day says (`TimelineBrowsers.count(of:)`): "OpenClaw was online." Once told, the timeline keeps to it, on Activity's page too, also where the store begins the day again as another book. It forgets it as the day begins again at an erase or at midnight. The agent's other sessions keep their places. Activity's own read is told of no such session, so where the Now page was never read it goes by what the source has cleared.
 
 > **A condition for Activity's live source** (the lead's, on M2-14): whoever gives Activity a source in live mode hands it the same set of sessions that Sight treats as browsers as the agents' day has. Otherwise a line on Activity's page names a place that the agents' row hides, for as long as nobody has looked at Now.
 
 **What is newer than the look is asked of each connection,** and not of each line. A line can stand for connections from before the look and after it: "Claude Code was connected to 13 addresses.", two of them new. Whole, it would say eleven too many, at a time from before the look, and left out it would tell the person nothing of the two. So the connections first seen after the look are grouped by themselves (`ActivityWording.Connections`), and are then joined and worded by the day's own functions: "Claude Code was connected to 2 addresses.", at the first of the two. The verb, the browsers and the stretches in which Sight could not see are the day's.
 
-**What that second group costs, and a condition.** Measured on made-up days read at 23:00, on which every connection is a line of its own, so that nothing is saved by joining. The look is at the day's start, which is the worst it can be. Release build, off the main actor, three runs each. **The figures are rough:** the Mac was busy with other work, at a load of 145 to 200.
+**So they are told the day by a source of their own.** A page is told each connection once and keeps none, only what it was grouped into (§13.14), and out of a group that is made nobody can take what came after a look. `ActivitySinceLook` is a second keeper of the day (`DayKeeping`), one for each look. It is told the day from its start, takes in only the connections first seen after the look, and is asked for from then on only for what is new.
+
+| | The day's own lines | The lines since the look |
+|---|---|---|
+| Kept by | `ActivityWording`, for Activity's page and this one | `ActivitySinceLook`, for this page alone |
+| Told by | Activity's source | `NowFeed.Source.sinceLook` |
+| At a look that is new to it | goes on from where it was told | is made, and told the day from its start |
+| At each read after that | told what is new | told what is new |
+| At a read that its limit dropped | keeps what it was told by then | the same, so that the next read goes on from there |
+| As the page goes out of sight, or closes | stays | let go of, with a read that is out |
+| As the day begins again, or as another book | let go of | let go of |
+
+It is told after the day's own lines, so it never knows less than they do. How far the person has looked goes by the day's own (§16.4).
+
+**A day that cannot be told is no quiet day.** Its lines, or those since the look, may not be there to be told: the store is being cleared, could not be read or did not open, or its source gave no answer. The page then says why, in Activity's own words on one card (`LedgerNotice`, §15.2), over the vitals: "Today's connections can't be shown yet. Sight is clearing stored data first." It never says "Nothing yet.", since nobody can know that. The agents are not listed beside it, so the status counts none of them and says "Vitals are live.", as after a read that did not answer. Such a page is no look. Where the agents' day itself says why it cannot be shown, those words stand.
+
+**What that second group costs, and a condition.** Measured on made-up days read at 23:00, on which every connection is a line of its own, so that nothing is saved by joining. The look is at the day's start, which is the worst it can be. Release build, off the main actor, two runs (`NowSinceLookCostTests`). **The times are rough:** the Mac was busy with other work, at a load of 42 to 46.
 
 | Day | The first read | What the look adds, once | Kept in memory: the day's, and the look's on top |
 |---|---|---|---|
-| 30,000 connections, only looked at | 1.1 to 1.3 s | 1.1 to 1.2 s | 74 MB, and 74 MB |
-| 30,000, counted | 4.0 to 5.8 s | 2.7 to 5.4 s | 145 to 152 MB, and 145 to 147 MB |
-| 100,000, only looked at | 2.0 to 3.1 s | 2.1 to 3.2 s | 227 MB, and 227 MB |
-| 100,000, counted | 8.8 to 18.7 s | 9.4 to 20.2 s | 515 to 533 MB, and 497 to 515 MB |
+| 1,000 connections, only looked at | 0.1 s | 0.1 s | 5 MB, and 4 MB |
+| 1,000, counted | 0.1 s | 0.1 s | 5 MB, and 5 MB |
+| 30,000, only looked at | 1.6 to 1.9 s | 1.8 to 2.2 s | 137 MB, and 143 MB |
+| 30,000, counted | 1.9 s | 2.0 to 2.1 s | 145 MB, and 140 to 141 MB |
+| 100,000, only looked at | 5.2 to 6.4 s | 7.1 to 8.5 s | 511 MB, and 489 MB |
+| 100,000, counted | 6.7 to 7.7 s | 6.5 to 11.5 s | 516 MB, and 496 MB |
 
-- It is the first read's own work over the same connections, so it costs about the same again. Each later read with that look took up to 0.3 s more at 30,000 and up to 1.6 s more at 100,000.
-- With a look an hour before, at 30,000 connections, no difference could be told from the load.
-- **The time** is spent once for each look, as long as the read ends within its limit of ten seconds (`AgentsFeed.readLimit`). A read that takes longer is dropped, and nothing that it grouped since the look is kept. So the read a minute later begins that group again, takes as long and is dropped too. The page says "Sight couldn't read today's connections." for as long as it stays in sight with that look, and the work is done again each minute. In the table's last row the look's group alone takes about that limit or twice as long. The day's own group is kept by a dropped read, so with no look a later read can still end in time.
+- It is the first read's own work over the same connections, so it costs about the same again. That the lines have a keeper of their own changed nothing of the memory: with the day given whole at each read, as it was before, the same days took the same to 5 %.
+- A later read with that look and nothing new, the day's own lines included, took 0.3 to 0.5 s at 30,000 connections and 1.0 to 2.1 s at 100,000.
+- What a source keeps of the day itself is not in the table. The lines since the look have one of their own (below), so there is one more of it.
+- **The time** is spent once for each look. A read that takes longer than its limit of ten seconds (`AgentsFeed.readLimit`) is dropped, and the page then says "Sight couldn't read today's connections." What the look's group was told by then is kept, as the day's own is, so the read a minute later goes on from there and does not begin again. A long day is told in parts: only the part that was being read as the limit came is read once more.
 - **The memory** doubles for as long as the look counts and the page is in sight. That is why the group is let go of when the page goes. Where the look still counts after that, since no read was shown, it is made once more.
 
-> **Before a live source feeds this page, the lines since the look have to be bounded, in memory and in time** (the lead's gate on M2-14). In memory: a menu bar app may not keep a day twice because somebody looked at Now just after midnight. In time: a read that cannot end within its limit must not begin again each minute for good. A bound on one alone is not enough. Demo mode's sample day is small, so nobody meets either today. Whoever gives `makeNowFeed` a source in live mode does this first, and has the way it is done ruled on.
+> **Before a live source feeds this page, the lines since the look have to be bounded, in memory and in time** (the lead's gate on M2-14). In memory: a menu bar app may not keep a day twice because somebody looked at Now just after midnight. In time: a read that cannot end within its limit must not begin again each minute for good. A bound on one alone is not enough. Demo mode's sample day is small, so nobody meets either today. Whoever gives `makeNowFeed` a source in live mode does this first, and has the way it is done ruled on. That the lines have a keeper of their own does not answer this: a dropped read no longer begins again, but nothing bounds how long a look's first read takes, or how much it keeps.
+
+> **And `sinceLook` is a `StoredDays` of its own,** never the one that Activity has. Each goes on from where its one page stands (§13.14). Shared, each of the two would find it where the other left it, and be told the whole day again at every read.
 
 **What stands under the lines.** One line, of two parts at most and in this order: how far the connections were read, where that is more than two minutes back, and "Sight looks every 5 seconds, so short connections can be missed." on a day of looks (`Sentence.nowNotice`). The second is said of the lines, so with no line it is not said. That Sight has no names for the addresses is said on Activity's page alone.
 
@@ -4246,13 +4269,15 @@ B1 in the window's content area: the status in large type, the agents that run b
 
 **With nothing to list:** a day on which Sight would have been told and nothing was online has F1's "Nothing yet." But a session that began and ended with nothing online has a line in Activity, and then the lines stand and that sentence does not. On a day of looks with nothing seen the status and the vitals stand alone, since a look can miss what was online.
 
-**Tests.** `NowFeedTests` (each kind of day as a person reads it: B1's, the same day only looked at, offline, behind, nothing yet, never read, and live mode), `NowFeedReadTests` (when it reads, claims and publishes, what is kept out of sight, the hold prompt, the limit, the hour erased), `NowFeedReturnTests` (what the first frame after coming back is drawn from, before the feed is told and in the turn it is), `NowFirstFrameTests` (that frame drawn, among the app's tests, since no test of `SightPresentation` may draw a view), `NowFeedLookTests` (which read is a look and how far it goes, in one window and in the next, and what goes with the page), `NowActivityTests` and `NowActivityReadTests` (the lines since the look, asked of each connection; one day's words for both pages; nothing that Activity shows changes), `NowBrowserTests` (no row, line or spoken sentence names a place of a session that Sight treats as a browser), `VitalsWiringNowTests` (demo mode's page at 10:02 as the app makes it, its claims, the hour erased), `ActorsReadsTests` (the shared rules).
+**Tests.** `NowFeedTests` (each kind of day as a person reads it: B1's, the same day only looked at, offline, behind, nothing yet, never read, and live mode), `NowFeedReadTests` (when it reads, claims and publishes, what is kept out of sight, the hold prompt, the limit, the hour erased), `NowFeedReturnTests` (what the first frame after coming back is drawn from, before the feed is told and in the turn it is), `NowFirstFrameTests` (that frame drawn, among the app's tests, since no test of `SightPresentation` may draw a view), `NowFeedLookTests` (which read is a look and how far it goes, in one window and in the next, and what goes with the page), `NowActivityTests` and `NowActivityReadTests` (the lines since the look, asked of each connection; one day's words for both pages; nothing that Activity shows changes), `NowSinceLookTests` (their own source: what it is asked for at each read, a day in parts, a read dropped between two parts, another book, an erase, and a day that cannot be told), `NowBrowserTests` (no row, line or spoken sentence names a place of a session that Sight treats as a browser), `VitalsWiringNowTests` (demo mode's page at 10:02 as the app makes it, its claims, the hour erased), `ActorsReadsTests` (the shared rules).
 
 **Rules broken once, and the tests that caught them** (each change undone):
 
 - The lines worded without the agents' day (`NowBrowserTests`: the place stood in the line beside the row that hides it).
 - That Sight only looks said with no line, "Nothing yet." said over a line, and "now" in the heading of a day read too short a way (`NowFeedTests`).
-- The group for the lines since the look kept out of sight (`NowFeedLookTests`), and kept by a read that was dropped (`NowActivityReadTests`).
+- The group for the lines since the look kept out of sight (`NowFeedLookTests`), and made anew at each read (`NowSinceLookTests`, `NowActivityReadTests`).
+- Those lines told the day by Activity's own source, kept as the day began again at an erase, or worded where the day could not be told (`NowSinceLookTests`).
+- A session said to be a browser's forgotten where the store begins the day as another book (`NowSinceLookTests`).
 - A connection first seen at the look taken as newer than it, and a stretch from before the look told under it (`NowActivityTests`).
 - "Nothing new since" asked of the lines since the look alone (`NowActivityReadTests`, `NowFeedLookTests`).
 - What was grouped since the look kept where the day begins again (`NowActivityReadTests`, once the look asked for before went first).
