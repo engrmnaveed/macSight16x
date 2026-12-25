@@ -44,6 +44,16 @@ struct SettingsPlacementTests {
         #expect(SettingsPlacement.tabLimit(in: .zero, overTab: Self.overTab) == 0)
     }
 
+    /// The app's own tests make up what a display leaves, so none of them sees what the app asks macOS for. With the
+    /// whole of a display (`frame`) the menu bar and the Dock would count as room.
+    @Test func `the app gives the part of the display that macOS leaves to windows`() throws {
+        #expect(try SettingsWindowSourceTests.holds([
+            "init(display: @escaping @MainActor (NSWindow) -> CGRect? = { ($0.screen ?? .main)?.visibleFrame }) {",
+        ], in: "SettingsRoom.swift"))
+        let made = try SettingsWindowSourceTests.lines { $0.contains("SettingsRoom(") }
+        #expect(made.count == 1 && made.allSatisfy { $0.hasSuffix(" room: SettingsRoom = SettingsRoom(),") })
+    }
+
     // MARK: Where the window goes
 
     private static let display = room(1440, 900)
