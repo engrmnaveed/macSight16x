@@ -50,8 +50,8 @@ struct NowActivityTests {
 
     /// A feed of a day given as it is, whatever moment it is asked at, but for how far it was read.
     static func feed(_ inputs: [BurstGrouper.Input], _ clock: Clock = Clock(AgentsDay.now)) -> ActivityFeed {
-        ActivityFeed(
-            source: ActivitySource { inputs + [.watermark(DemoActivity.watermark(at: $0))] },
+        .of(
+            .changes { inputs + [.watermark(DemoActivity.watermark(at: $0))] },
             context: Demo.context, now: { clock.now }
         )
     }
@@ -59,12 +59,8 @@ struct NowActivityTests {
     /// A feed of the sample day with its events, as an observer sees it.
     static func feed(seenBy observer: DemoObserver, _ clock: Clock = Clock(AgentsDay.now)) throws -> ActivityFeed {
         let activity = try Demo.activity(seenBy: observer)
-        return ActivityFeed(
-            source: ActivitySource(
-                inputs: { activity.inputs(through: $0) },
-                sessionStarts: { activity.sessionStarts(through: $0) },
-                sensitiveReads: { activity.sensitiveReads(through: $0) }
-            ),
+        return .of(
+            .sampleDay(activity), sensitiveReads: { activity.sensitiveReads(through: $0) },
             context: Demo.context, now: { clock.now }
         )
     }
@@ -72,10 +68,16 @@ struct NowActivityTests {
     /// An agents' day that treats no session as a browser's.
     static let agents = ActorsLedger(dayStart: AgentsDay.at(0, 0))
 
+    /// The lines since a look are told the day by `source`, or with none given by the feed's own, which here gives a
+    /// day to any that ask.
     static func newest(
-        _ feed: ActivityFeed, at moment: Date = AgentsDay.now, lastLook: Date?, agents: ActorsLedger = agents
+        _ feed: ActivityFeed, at moment: Date = AgentsDay.now, lastLook: Date?, agents: ActorsLedger = agents,
+        since source: DaySource? = nil
     ) async throws -> NowActivity {
-        try #require(await feed.newestLines(through: moment, lastLook: lastLook, agents: agents))
+        let own = try #require(await feed.wording?.source)
+        return try #require(
+            await feed.newestLines(through: moment, lastLook: lastLook, agents: agents, since: source ?? own)
+        )
     }
 
     static func said(_ lines: NowLines?) -> [Said] {
@@ -188,7 +190,7 @@ struct NowActivityTests {
                 }
             }
             var since = ActivityWording.Connections(firstSeenAfter: look, context: Demo.context)
-            since.apply(ActivityWording.Inputs(inputs))
+            since.apply(inputs)
             connections = made.count
             bursts = since.bursts
             lines = watermark.map {
@@ -264,8 +266,9 @@ struct NowActivityTests {
             #expect(newest.lines?.entries.compactMap(\.line) == Array(whole.lines.prefix(5)))
         }
         #expect(try await Self.newest(Self.feed([]), lastLook: nil).lines == nil)
-        let none = await ActivityFeed.unavailable()
-            .newestLines(through: AgentsDay.now, lastLook: nil, agents: Self.agents)
+        let none = await ActivityFeed.unavailable().newestLines(
+            through: AgentsDay.now, lastLook: nil, agents: Self.agents, since: .changes { _ in [] }
+        )
         #expect(none == nil)
     }
 }

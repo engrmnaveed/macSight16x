@@ -139,9 +139,10 @@ struct NowFeedTests {
         let stage = Stage(source: {
             NowFeed.Source(
                 AgentsSource { _ in reading },
-                activity: ActivitySampledDayTests.feed(ActivitySource(
-                    inputs: { _ in inputs }, sessionStarts: { activity.sessionStarts(through: $0) }
-                )),
+                activity: ActivitySampledDayTests.feed(
+                    .changes(begun: { activity.sessionStarts(through: $0) }, { _ in inputs })
+                ),
+                sinceLook: .changes { _ in inputs },
                 context: ActivityDemoTests.context
             )
         })
@@ -171,7 +172,10 @@ struct NowFeedTests {
         let never = try GlanceDay.reading(GlanceDay.reading(), connectionsThrough: .unknown(reason)).reading
         let whole = try Stage.sample()
         let stage = Stage(look: look, source: {
-            NowFeed.Source(AgentsSource { _ in never }, activity: whole.activity, context: whole.context)
+            NowFeed.Source(
+                AgentsSource { _ in never }, activity: whole.activity, sinceLook: whole.sinceLook,
+                context: whole.context
+            )
         })
         await stage.connect(.connected)
         await stage.show()

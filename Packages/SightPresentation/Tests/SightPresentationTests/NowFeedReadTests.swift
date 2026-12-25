@@ -184,7 +184,8 @@ struct NowFeedReadTests {
         let (sample, gone) = try (Stage.sample(), AgentsDay.now.addingTimeInterval(60))
         let stage = Stage(source: {
             NowFeed.Source(
-                AgentsSource { $0 == gone ? fewer : all }, activity: sample.activity, context: sample.context
+                AgentsSource { $0 == gone ? fewer : all }, activity: sample.activity, sinceLook: sample.sinceLook,
+                context: sample.context
             )
         })
         await stage.show()

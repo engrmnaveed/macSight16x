@@ -142,8 +142,7 @@ struct MainWindowSourceTests {
         #expect(try App.files(with: "makeNowFeed") == ["NowFeeds.swift"])
         #expect(try App.lines { $0.contains("NowFeed.Source") } == [
             "DemoAgentsFeeds.swift: func nowSource(beside activity: ActivityFeed) -> NowFeed.Source? {",
-            "DemoAgentsFeeds.swift: "
-                + "source.map { NowFeed.Source($0, activity: activity, context: day.reading.sentences) }",
+            "DemoAgentsFeeds.swift: return NowFeed.Source(",
         ])
         #expect(try App.lines { $0.contains("DemoAgentsFeeds") } == [
             "AppDelegate.swift: let agents = day.map { DemoAgentsFeeds(day: $0, vitals: wiring.provider) }",

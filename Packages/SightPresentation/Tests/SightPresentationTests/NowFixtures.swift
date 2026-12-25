@@ -133,14 +133,11 @@ final class NowStage {
                 await gate?.pass()
                 return agents.reading(at: moment)
             },
-            activity: ActivityFeed(
-                source: ActivitySource(
-                    inputs: { activity.inputs(through: $0) },
-                    sessionStarts: { activity.sessionStarts(through: $0) },
-                    sensitiveReads: { activity.sensitiveReads(through: $0) }
-                ),
+            activity: .of(
+                .sampleDay(activity), sensitiveReads: { activity.sensitiveReads(through: $0) },
                 context: Demo.context, now: { now }
             ),
+            sinceLook: .sampleDay(activity),
             context: Demo.context
         )
     }
@@ -150,7 +147,8 @@ final class NowStage {
         let (reading, inputs) = (day.reading, day.inputs)
         return NowFeed.Source(
             AgentsSource { _ in reading },
-            activity: ActivitySampledDayTests.feed(ActivitySource { _ in inputs }),
+            activity: ActivitySampledDayTests.feed(.changes { _ in inputs }),
+            sinceLook: .changes { _ in inputs },
             context: Demo.context
         )
     }
