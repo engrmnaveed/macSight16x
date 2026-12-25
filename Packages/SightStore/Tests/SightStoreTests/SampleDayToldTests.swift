@@ -3,7 +3,7 @@
 import Foundation
 import SightCore
 @testable import SightDemo
-import SightExplain
+@testable import SightExplain
 import SightNet
 import Testing
 
@@ -100,12 +100,14 @@ struct SampleDayToldTests {
 
     // MARK: The pages
 
-    /// At each depth: the lines at 1×, the rows at 4× and at 16×.
+    /// At each depth: the lines at 1×, where one can have several addresses, the rows at 4× and at 16×.
     @Test(arguments: Depth.allCases)
     func `the Activity page's lines read the same`(_ depth: Depth) {
         let told = Self.lines(day.whole.inputs, at: now, depth)
-        #expect(told.count > 100)
+        #expect(told.count > (depth == .glance ? 30 : 100))
         #expect(told == Self.lines(sampleInputs, at: now, depth))
+        // Sight only looked, so no line of the day says that anything was said.
+        #expect(Self.verb(day.whole.inputs) == .connected)
     }
 
     @Test func `the Network page's rows and sentences read the same`() throws {
@@ -229,11 +231,25 @@ private extension SampleDayToldTests {
     /// The timeline's lines, newest first, as the page shows them and as it reads them aloud.
     static func lines(_ inputs: [BurstGrouper.Input], at now: Date, _ depth: Depth) -> [String] {
         ConnectionTimeline.lines(
-            of: BurstGrouper.group(inputs), at: DemoActivity.watermark(at: now), depth: depth, context: context
+            of: BurstGrouper.group(inputs), at: DemoActivity.watermark(at: now), depth: depth, context: context,
+            verb: verb(inputs)
         ).map { line in
             let texts = [SentenceReading.Kind.styled, .plain].map { line.sentence.reading($0).text }
             return ([context.formatter.clockTime(line.time)] + texts).joined(separator: " | ")
         }
+    }
+
+    /// The verb the page takes for the day, by what the day's sources cover.
+    static func verb(_ inputs: [BurstGrouper.Input]) -> ConnectionVerb {
+        var coverage = TimelineCoverage()
+        for input in inputs {
+            switch input {
+            case let .connection(record): coverage.count(record)
+            case let .lookedOnly(stretch): coverage.count(stretch)
+            case .gap, .watermark: break
+            }
+        }
+        return coverage.verb
     }
 
     /// The destinations list in words: its sentences, then each row's cells.
