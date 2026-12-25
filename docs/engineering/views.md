@@ -3933,7 +3933,7 @@ What stands under the vitals (A3 §3 and §4, F1's six states) and the place abo
 
 And in demo mode, of the agents:
 
-- Glance opens without a visible jump as the skeletons give way to rows, at the first opening and at each later one: it lets go of the rows as it closes (§16.3), so the skeletons are there again for as long as the read takes.
+- The rows come where the skeletons stood, and the top edge stays, at the first opening and at each later one: Glance lets go of the rows as it closes (§16.3), so the skeletons are there again for as long as the read takes. On the sample day the bottom edge moves up once then, by 37 pt: the skeletons keep a line for what else is online, and that day has none.
 - Opening and closing a row moves the panel's bottom edge only, and the top edge stays under the menu bar.
 - Past 640 pt, and on a display with less room, what stands under the vitals scrolls and all else stays. With scroll bars always shown the bar covers no chevron. **An opened row can have its last places past the fold:** at 10:02 the bot's row, once a line for what else is online stands under it. That there is more shows only by what the edge cuts, and by the bar; whether a person sees that is what to look at.
 - The keyboard alone: Tab goes from the tiles to the rows' chevrons, "11 more services in Agents", the line for what else is online and the footer; a control the focus reaches is scrolled into view; Space opens a row, and the focus stays on its button; Escape closes Glance.
