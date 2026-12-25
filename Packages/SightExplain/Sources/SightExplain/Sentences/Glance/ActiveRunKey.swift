@@ -4,10 +4,10 @@ import Foundation
 
 /// The words of the agents and bots in Glance and in the Now view (A3, B1, F1; `WordsKey` says how they are looked
 /// up), beyond those the Agents list has: "Working for 50 min" and "Always on · 19 days" are `AgentRowKey`'s, "Talking
-/// to Anthropic" is `SentenceKey.talkingToRow`, "11 more services" is `LedgerFoldKey`'s, "acme-api · 50 min" is put
-/// together by `RowKey.whoInProject`, two counts by `JoinPhrase.twoNames`, and a clause becomes a sentence by
-/// `AgentStatusKey.oneClause`, each one key wherever it is shown. The headings and the buttons with no name or number
-/// in them are the views' own.
+/// to Anthropic" is `SentenceKey.talkingToRow`, "11 more services" is `LedgerFoldKey`'s, "at least 50 min" is
+/// `ConnectionPhrase.atLeast`'s, two counts are put together by `JoinPhrase.twoNames`, and a clause becomes a sentence
+/// by `AgentStatusKey.oneClause`, each one key wherever it is shown. The headings and the buttons with no name or
+/// number in them are the views' own.
 ///
 /// Words from the copy guide or a frame say so; the rest are proposals, listed in `docs/engineering/views.md` §16.1.
 enum ActiveRunKey: WordsKey {

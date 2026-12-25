@@ -29,13 +29,14 @@ public extension Sentence {
         agentState(run, now: now, saysActiveToday: true, context: context)
     }
 
-    /// Where a run works, and how long it has run, on one line beside its name (B1): "acme-api · 50 min", "acme-api ·
-    /// at least 50 min" for a run Sight saw only after it began (a proposal), and the project alone with no length to
-    /// say, by the rules of `agentProject(_:context:)` and `agentState(_:now:context:)`.
-    internal static func agentProjectAndLength(_ run: AgentRun, now: Date, context: SentenceContext) -> Sentence {
-        let project = projectAlone(run, context)
-        guard let (length, isWhole) = ran(run, to: now, context.formatter) else { return Sentence(body: project) }
-        return Sentence(body: RowKey.whoInProject.text(project, part(length, isWhole: isWhole, leading: false)))
+    /// How long a run has run, beside its name in the Now view (B1): "50 min", "at least 50 min" for a run Sight saw
+    /// only after it began (a proposal), and a bot's state, "Always on · 19 days"; `nil` for an agent with no length to
+    /// say, by the rules of `agentState(_:now:context:)`.
+    internal static func agentLength(_ run: AgentRun, now: Date, context: SentenceContext) -> Sentence? {
+        guard run.subject.kind != .bot else { return agentState(run, now: now, context: context) }
+        return ran(run, to: now, context.formatter).map { length, isWhole in
+            Sentence(body: part(length, isWhole: isWhole, leading: false))
+        }
     }
 
     /// A run's state line, with an idle agent's time active today or, where there is no room for it, without

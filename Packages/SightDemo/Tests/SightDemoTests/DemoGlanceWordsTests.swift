@@ -34,8 +34,10 @@ struct DemoGlanceWordsTests {
     }
 
     static func cells(_ row: ActiveRunRow) -> String {
-        [row.name.text, row.about?.reading(.styled).text, row.line?.text, row.places?.text].compactMap(\.self)
-            .joined(separator: " | ")
+        [
+            row.name.text, row.project?.reading(.styled).text, row.length?.text, row.line?.text, row.places?.text,
+        ]
+        .compactMap(\.self).joined(separator: " | ")
     }
 
     static func cells(_ row: TopPlaceRow) -> String {
@@ -133,8 +135,8 @@ struct DemoGlanceWordsTests {
     @Test func `the Now view's rows are the frame's three, in its order`() {
         let runs = runs(in: .window)
         #expect(runs.rows.map(Self.cells) == [
-            "Claude Code | acme-api · 50 min | Talking to Anthropic. | 14 services, 2 new",
-            "Cursor | storefront-web · 1 h 15 min | Talking to Anthropic. | 6 services",
+            "Claude Code | acme-api | 50 min | Talking to Anthropic. | 14 services, 2 new",
+            "Cursor | storefront-web | 1 h 15 min | Talking to Anthropic. | 6 services",
             "OpenClaw | Always on · 19 days | Talking to Telegram. | Today: at least 9 services",
         ])
         #expect(runs.more == nil)

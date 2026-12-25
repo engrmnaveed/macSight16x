@@ -41,9 +41,16 @@ public struct ActiveRunRow: Sendable, Equatable {
     /// "Claude Code".
     public let name: Sentence
 
-    /// Beside the name: in Glance an agent's project ("acme-api"), and in the Now view with how long it has run
-    /// ("acme-api · 50 min"), or a bot's state ("Always on · 19 days"). `nil` for a bot in Glance.
-    public let about: Sentence?
+    /// Where an agent works, beside its name: "acme-api". `nil` for a bot.
+    public let project: Sentence?
+
+    /// How long it has run, beside the name in the Now view: an agent's length ("50 min", "at least 50 min"), or a
+    /// bot's state ("Always on · 19 days"). `nil` for an agent with no length to say, and in Glance, whose line says
+    /// it.
+    ///
+    /// It is apart from the project since a view may cut a project and never a length: one without its "at least", or
+    /// without its hours, is another length. It is Sight's own words, and no name stands in it.
+    public let length: Sentence?
 
     /// What it is doing now: "Talking to Anthropic", "Idle 22 min", "Always on · 19 days"; in the Now view as a whole
     /// sentence ("Talking to Anthropic."), or `nil` for a bot that is talking to no one.
@@ -105,7 +112,8 @@ public struct ActiveRunRow: Sendable, Equatable {
         let run = listed.run
         self.listed = listed
         name = .agentName(run, context: context)
-        about = Self.about(run, in: place, now: moment.now, context: context)
+        project = run.subject.kind == .bot ? nil : .agentProject(run, context: context)
+        length = place == .window ? .agentLength(run, now: moment.now, context: context) : nil
         line = Self.line(run, moment, in: place, context: context)
         places = place == .window ? listed.totals.flatMap { Self.places($0, context.formatter) } : nil
         opens = place == .glance && listed.totals != nil
@@ -117,20 +125,6 @@ public struct ActiveRunRow: Sendable, Equatable {
                 context: context
             )
             : nil
-    }
-
-    private static func about(
-        _ run: AgentRun,
-        in place: StatusSentence.Place,
-        now: Date,
-        context: SentenceContext
-    ) -> Sentence? {
-        switch (place, run.subject.kind) {
-        case (.glance, .bot): nil
-        case (.glance, _): .agentProject(run, context: context)
-        case (.window, .bot): .agentState(run, now: now, context: context)
-        case (.window, _): .agentProjectAndLength(run, now: now, context: context)
-        }
     }
 
     private static func line(
@@ -152,7 +146,7 @@ public struct ActiveRunRow: Sendable, Equatable {
         } else if let open = moment.open {
             SentenceKey.talkingToRow.text(open.latest.sentencePhrase(context))
         } else if place == .window {
-            // Its length is beside the project (`about`), and is said once.
+            // Its length is beside the project (`length`), and is said once.
             isBot ? nil : AgentGroup(run).word.text()
         } else {
             state()
