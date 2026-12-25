@@ -102,3 +102,10 @@ enum Subjects {
         )
     }
 }
+
+extension SessionStart {
+    /// The start of a session that a source saw begin.
+    init(subject: Subject, project: Observed<ObservedString>, start: Date) throws(InputRefusal) {
+        try self.init(subject: subject, project: project, start: start, isToTheSecond: true)
+    }
+}

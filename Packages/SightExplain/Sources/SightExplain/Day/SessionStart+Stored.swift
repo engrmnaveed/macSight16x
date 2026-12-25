@@ -11,16 +11,16 @@ extension SessionStart {
         let beginnings = SessionBeginnings(frame: frame, clock: book.clock)
         return frame.sessions.sessions
             .compactMap { record in
-                beginnings.start(of: record.session).map { (record: record, start: $0) }
+                beginnings.beginning(of: record.session).map { (record: record, beginning: $0) }
             }
-            .filter { $0.start >= book.ledger.start }
-            .sorted { ($0.start, $0.record.id.rawValue) < ($1.start, $1.record.id.rawValue) }
-            .compactMap { try? stored($0.record, start: $0.start, names: names) }
+            .filter { $0.beginning.date >= book.ledger.start }
+            .sorted { ($0.beginning.date, $0.record.id.rawValue) < ($1.beginning.date, $1.record.id.rawValue) }
+            .compactMap { try? stored($0.record, $0.beginning, names: names) }
     }
 
     private static func stored(
         _ record: FlowSessionRecord,
-        start: Date,
+        _ beginning: SessionBeginnings.Beginning,
         names: DayNames
     ) throws(InputRefusal) -> SessionStart {
         let session = record.session
@@ -31,7 +31,12 @@ extension SessionStart {
             rootRunning: .known(true),
             names: names
         )
-        return try SessionStart(subject: subject, project: session.folderName, start: start)
+        return try SessionStart(
+            subject: subject,
+            project: session.folderName,
+            start: beginning.date,
+            isToTheSecond: beginning.wasSeen
+        )
     }
 }
 

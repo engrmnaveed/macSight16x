@@ -92,7 +92,7 @@ public struct DemoActivity: Sendable {
             }
         }
         self.changes = DemoReplay.inTimeOrder(changes)
-        starts = try attribution.sessionStarts(from: scenario.dayStart, through: scenario.now)
+        starts = try attribution.sessionStarts(from: scenario.dayStart, through: scenario.now, by: observer)
         reads = observer == .everything
             ? try attribution.sensitiveReads(from: scenario.dayStart, through: scenario.now)
             : []

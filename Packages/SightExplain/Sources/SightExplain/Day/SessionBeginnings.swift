@@ -18,14 +18,24 @@ struct SessionBeginnings {
     /// that differ by no more, no process truly began after it was found.
     static let play = DayClock.least
 
+    /// When a session began.
+    struct Beginning {
+        /// By the Mac's clock.
+        let date: Date
+        /// Whether a source saw it begin. If not, its first process began then, and the session no earlier.
+        let wasSeen: Bool
+    }
+
     let frame: FlowDayFrame
     let clock: DayClock
 
-    /// When a session began, by the Mac's clock, or `nil` where that is not known.
-    func start(of session: FlowSession) -> Date? {
-        guard !session.firstSeenIsStart else { return clock.shown(session.firstSeen) }
+    /// When a session began, or `nil` where that is not known.
+    func beginning(of session: FlowSession) -> Beginning? {
+        guard !session.firstSeenIsStart else {
+            return Beginning(date: clock.shown(session.firstSeen), wasSeen: true)
+        }
         let start = session.root.process.startDate
-        return isStart(clock.stored(start), of: session) ? start : nil
+        return isStart(clock.stored(start), of: session) ? Beginning(date: start, wasSeen: false) : nil
     }
 
     /// Whether a session began when its first process did.

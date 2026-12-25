@@ -107,15 +107,24 @@ struct DemoAttribution: Sendable {
     }
 
     /// The session starts whose root started from `start` through `end`, in time order (`inOrder`): an agent's or a
-    /// bot's that began before the day has none in it.
-    func sessionStarts(from start: Date, through end: Date) throws(DemoActivityRefusal) -> [SessionStart] {
+    /// bot's that began before the day has none in it. The sampler sees none of them start.
+    func sessionStarts(
+        from start: Date,
+        through end: Date,
+        by observer: DemoObserver
+    ) throws(DemoActivityRefusal) -> [SessionStart] {
         var starts: [SessionStart] = []
         for facts in facts.values where facts.session != nil {
             guard let root = facts.root, root.firstSeen >= start, root.firstSeen <= end else { continue }
             let project: Observed<ObservedString> = facts.actor.project.map { .known($0) } ?? .unknown(.notReported)
             let subject = try subject(of: facts.actor, at: root.firstSeen)
             do throws(InputRefusal) {
-                try starts.append(SessionStart(subject: subject, project: project, start: root.firstSeen))
+                try starts.append(SessionStart(
+                    subject: subject,
+                    project: project,
+                    start: root.firstSeen,
+                    isToTheSecond: observer == .everything
+                ))
             } catch {
                 throw .input(error)
             }
