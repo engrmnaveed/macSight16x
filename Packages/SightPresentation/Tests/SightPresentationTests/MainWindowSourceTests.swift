@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightUI
 import Testing
 
@@ -155,10 +156,8 @@ struct MainWindowSourceTests {
         return Set(code.matches(of: /\.init\b|[\p{L}_]\w*/).map { String($0.output) }).subtracting(plain)
     }
 
-    /// A file reaches only what it names. So the two files that run the Now page are held by all their names: what
-    /// another file has to open the stored day, to read a session or to write down when the person last looked would be
-    /// a new one, wherever and however it was written. Whoever adds a name here asks what it reaches.
-    @Test(arguments: [
+    /// The two files that run the Now page, each with every name it uses.
+    private static let reached = [
         ("NowFeeds.swift", """
         MainActor SightDemo SightPresentation
         NowFeeds wiring VitalsWiring board AttentionBoard agents DemoAgentsFeeds
@@ -174,13 +173,57 @@ struct MainWindowSourceTests {
         NowSection View body NowSectionView page tiles vitals window actions
         NowActions openActivity openAgents state MainWindowState select open agents
         """),
-    ])
+    ]
+
+    private static func words(_ names: String) -> Set<String> {
+        Set(names.split(whereSeparator: \.isWhitespace).map(String.init))
+    }
+
+    /// A file reaches only what it names. So the two files that run the Now page are held by all their names: what
+    /// another file has to open the stored day, to read a session or to write down when the person last looked would be
+    /// a new one, wherever and however it was written. Whoever adds a name here asks what it reaches.
+    @Test(arguments: reached)
     func `what runs the Now page reaches the feed and the window, and nothing else`(
         file: String, names: String
     ) throws {
-        let listed = Set(names.split(whereSeparator: \.isWhitespace).map(String.init))
+        let listed = Self.words(names)
         let used = try Self.names(in: file)
         #expect(used.subtracting(listed).sorted() == [], "new here")
         #expect(listed.subtracting(used).sorted() == [], "listed and not used")
+    }
+
+    /// A listed name could be given more to do by another file: a type extended, or a function, a value or a type of
+    /// that name outside any other. So here is every such declaration in the app that has a listed name. The four are
+    /// the app's own, each declared once, and the last is Settings' extension of SwiftUI's `View`.
+    @Test func `no other file of the app gives a listed name more to do`() throws {
+        let listed = Self.reached.reduce(into: Set<String>()) { $0.formUnion(Self.words($1.1)) }
+        let app = ActivityDemoTests.root.appending(path: "App")
+        let declaration = try Regex(
+            #"(?:^|[;}] *)(?:@?\w+ +)*(?:extension|func|let|var|typealias|class|struct|enum|actor|protocol) +(\w+)"#,
+            as: (Substring, Substring).self
+        ).anchorsMatchLineEndings()
+        let declared = try FileManager.default.subpathsOfDirectory(atPath: app.path)
+            .filter { $0.hasSuffix(".swift") }
+            .flatMap { file in
+                try String(contentsOf: app.appending(path: file), encoding: .utf8)
+                    .matches(of: declaration).map { String($0.output.1) }
+            }
+        #expect(declared.count > 50, "the declarations are found")
+        #expect(declared.filter(listed.contains).sorted() == [
+            "DemoAgentsFeeds", "NowFeeds", "NowSection", "NowSectionController", "View",
+        ])
+    }
+
+    /// When the person last looked is never stored. The window's controller has the person's defaults, which
+    /// `Scripts/check-imports.swift` lets few files name, and it closes the page: so here is every line of it that has
+    /// them. What it writes is which section was shown.
+    @Test func `the window's controller keeps the section shown, and nothing else`() throws {
+        #expect(try HoldWindowSourceTests.code(Self.controller).filter { $0.contains("efaults") } == [
+            "private let defaults: UserDefaults",
+            "defaults: UserDefaults = .standard,",
+            "self.defaults = defaults",
+            "let kept = isDemo ? nil : defaults.string(forKey: Self.sectionKey)",
+            "defaults.set(state.section.rawValue, forKey: Self.sectionKey)",
+        ])
     }
 }
