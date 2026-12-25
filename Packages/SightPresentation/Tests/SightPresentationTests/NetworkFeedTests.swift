@@ -262,9 +262,10 @@ struct NetworkFeedTests {
     /// Before the app has a source of connections the section says so, at once, in F4's words, and reads nothing.
     @Test func `with no source it is Unavailable at once and reads nothing`() async {
         let page = NetworkPage.unavailable(NetworkUnavailable(title: "Connections aren't visible yet."))
-        for feed in [
-            NetworkFeed(source: nil, context: ActivityDemoTests.context, now: { .now }), NetworkFeed.unavailable(),
-        ] {
+        let made = NetworkFeed(
+            source: nil, context: ActivityDemoTests.context, refresh: .everyMinute, now: { .now }
+        )
+        for feed in [made, NetworkFeed.unavailable()] {
             #expect(feed.page == page)
             feed.setShown(true)
             feed.refresh()

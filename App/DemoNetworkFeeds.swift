@@ -25,11 +25,9 @@ final class DemoNetworkFeeds {
     func makeFeed() -> NetworkFeed {
         let (clock, scenario) = (day.session.clock, day.session.scenario)
         return NetworkFeed(
-            source: day.reading.activity.map { activity in
-                let network = DemoNetwork(scenario: scenario, activity: activity)
-                return LedgerSource(names: network.names) { network.inputs(after: $0, at: $1) }
-            },
+            source: day.reading.activity.map { DemoDayTelling(scenario: scenario, activity: $0).source },
             context: day.reading.sentences,
+            refresh: .everyMinute,
             connectivity: connectivity,
             now: { clock.now }
         )

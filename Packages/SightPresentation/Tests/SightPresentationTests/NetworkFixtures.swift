@@ -14,30 +14,46 @@ import Testing
 /// The sample day as the Network feed's tests read it, and books made up from its connections.
 @MainActor
 enum NetworkDay {
-    static let now = ActivityDemoTests.scenario.now
+    nonisolated static let now = ActivityDemoTests.scenario.now
     nonisolated static let midnight = ActivityDemoTests.scenario.dayStart
 
     static func at(_ hour: Int, _ minute: Int, _ second: Int = 0) -> Date {
         midnight.addingTimeInterval(TimeInterval(hour * 3600 + minute * 60 + second))
     }
 
-    static func network() throws -> DemoNetwork {
-        try DemoNetwork(scenario: ActivityDemoTests.scenario, activity: ActivityDemoTests.activity())
+    static func network() throws -> DemoDayTelling {
+        try DemoDayTelling(scenario: ActivityDemoTests.scenario, activity: ActivityDemoTests.activity())
     }
 
-    /// A feed of a source, with the guide's words and a clock a test moves. The limit of a read never passes unless a
-    /// test gives `limit` and lets it through, so that no test depends on how long a read takes.
+    /// A feed of a source of these inputs, with the guide's words and a clock a test moves, that reads each minute.
     static func feed(
         context: SentenceContext = ActivityDemoTests.context,
         clock: ActivityFeedTests.Clock = .init(now),
         connectivity: ActivityConnectivity? = nil,
         limit: Gate? = nil,
-        names: Coverage? = nil,
+        coverage: DayCoverage = .names(.exact),
         _ inputs: @escaping @Sendable (LedgerPosition?, Date) async -> LedgerInputs
     ) -> NetworkFeed {
+        feed(
+            of: .giving(coverage: coverage, inputs), context: context, clock: clock, connectivity: connectivity,
+            limit: limit
+        )
+    }
+
+    /// A feed of a source. The limit of a read never passes unless a test gives `limit` and lets it through, so that no
+    /// test depends on how long a read takes.
+    static func feed(
+        of source: DaySource,
+        context: SentenceContext = ActivityDemoTests.context,
+        clock: ActivityFeedTests.Clock = .init(now),
+        refresh: DayRefresh = .everyMinute,
+        connectivity: ActivityConnectivity? = nil,
+        limit: Gate? = nil
+    ) -> NetworkFeed {
         NetworkFeed(
-            source: LedgerSource(names: names, inputs: inputs),
+            source: source,
             context: context,
+            refresh: refresh,
             connectivity: connectivity,
             now: { clock.now },
             waitForLimit: {
@@ -53,7 +69,7 @@ enum NetworkDay {
     static func keeper(
         _ inputs: @escaping @Sendable (LedgerPosition?, Date) async -> LedgerInputs
     ) -> LedgerKeeper {
-        LedgerKeeper(source: LedgerSource(names: nil, inputs: inputs), context: ActivityDemoTests.context)
+        LedgerKeeper(source: .giving(inputs), context: ActivityDemoTests.context)
     }
 
     /// The page the feed makes of the sample day at a moment, read once, and after "Show all" where that `isOpen`.
@@ -165,6 +181,13 @@ enum NetworkDay {
     /// What a page says of a service's amount, or `nil` when it lists none of that name.
     static func amount(_ name: String, in page: NetworkPage?) throws -> String? {
         try rows(page).first { NetworkRowMappingTests.drawn($0.title) == name }?.data.text
+    }
+}
+
+extension DemoDayTelling {
+    /// The connections of what it tells, which are all these tests need of it.
+    func inputs(after position: LedgerPosition?, at moment: Date) -> LedgerInputs {
+        tell(from: position, at: moment).inputs
     }
 }
 

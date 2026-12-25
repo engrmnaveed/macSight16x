@@ -15,18 +15,15 @@ import Testing
 @MainActor
 struct NetworkSamplesTests {
     /// The page of the sample day at 10:02 in the samples' own clock and numbers.
-    private static func page(of network: DemoNetwork) async throws -> NetworkPage {
-        try await page(names: network.names) { network.inputs(after: $0, at: $1) }
+    private static func page(of network: DemoDayTelling) async throws -> NetworkPage {
+        try await page(of: network.source)
     }
 
     /// The page of any source's day, in the same clock and numbers.
-    private static func page(
-        names: Coverage? = nil,
-        _ inputs: @escaping @Sendable (LedgerPosition?, Date) async -> LedgerInputs
-    ) async throws -> NetworkPage {
+    private static func page(of source: DaySource) async throws -> NetworkPage {
         let base = ActivityDemoTests.context
         let keeper = LedgerKeeper(
-            source: LedgerSource(names: names, inputs: inputs),
+            source: source,
             context: SentenceContext(
                 reserved: base.reserved, suffixes: base.suffixes, formatter: FixedRendering.formatter
             )
@@ -84,7 +81,7 @@ struct NetworkSamplesTests {
     /// The samples of the rows the sample day has none of are the card of a made-up day that has them.
     @Test func `the samples of every kind of row are the card the app makes of a day that has them`() async throws {
         let given = try LedgerInputs.onward(nil, mark: 1, NetworkCrowdedDay.inputs(), coverage: .sampled)
-        let made = try await NetworkDay.list(Self.page { given.read(through: $1) })
+        let made = try await NetworkDay.list(Self.page(of: .giving { given.read(through: $1) }))
         #expect(made.fold == NetworkSamples.crowdedFold && made.notListed == NetworkSamples.crowdedNotListed)
         let programs = try NetworkDay.programs(.list(made))
         try Self.expect(NetworkSamples.crowded, are: programs)

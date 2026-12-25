@@ -14,8 +14,8 @@ import Testing
 @MainActor
 struct NetworkProgramsTests {
     /// The sample day as the sampling provider alone would see it.
-    static func sampled() throws -> DemoNetwork {
-        try DemoNetwork(
+    static func sampled() throws -> DemoDayTelling {
+        try DemoDayTelling(
             scenario: ActivityDemoTests.scenario, activity: ActivityDemoTests.activity(seenBy: .sampler)
         )
     }

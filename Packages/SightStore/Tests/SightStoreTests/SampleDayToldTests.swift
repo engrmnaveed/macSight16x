@@ -115,7 +115,8 @@ struct SampleDayToldTests {
         #expect(told.rows.count > 20)
         #expect(try told == Self.network(sampleInputs, at: now))
         // How the day was looked at, and whose processes, which the page says over its list.
-        let sampled = DemoNetwork(scenario: LivedSampleDay.scenario, activity: sample).inputs(after: nil, at: now)
+        let demo = DemoDayTelling(scenario: LivedSampleDay.scenario, activity: sample)
+        let sampled = demo.tell(from: nil, at: now).inputs
         let telling = try #require(day.whole.telling)
         #expect(telling.inputs.coverage == sampled.coverage && sampled.coverage == .sampled)
         #expect(telling.inputs.isOwnProcessesOnly && sampled.isOwnProcessesOnly)
