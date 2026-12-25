@@ -15,7 +15,8 @@ import Synchronization
 ///   two looks is reported at the next. So a check that never returns stops later checks and costs one thread, and
 ///   nothing else waits behind it; that is why it needs no deadline of its own, as the vitals reader's does.
 /// - It does hold the first pass open for good (`FirstPass`), so it is noted in the log once `stuckAfter` looks have
-///   planned while it ran, with the program's path private.
+///   planned while it ran, with the program's path private. So does a process that every check finds gone and every
+///   look lists, and it is noted the same way once as many checks in a row have.
 /// - Its owner forgets the processes the provider's table lets go of (`forget(_:)`).
 public final class SigningQueue: SigningPlanner {
     /// Counts since the queue was made, for the provider's own measurements.
@@ -32,6 +33,8 @@ public final class SigningQueue: SigningPlanner {
         public var deferred = 0
         /// Checks that had not come back `stuckAfter` plans after they began, whether or not they did later.
         public var stuck = 0
+        /// Processes that `stuckAfter` checks in a row found gone, though a look had listed them before each.
+        public var goneButListed = 0
     }
 
     /// How many plans may be made while one check is under way before it is noted as one that does not come back:
@@ -48,6 +51,8 @@ public final class SigningQueue: SigningPlanner {
         /// Whether the process of the check under way was forgotten while it ran: its result is then dropped.
         var runningForgotten = false
         var isDraining = false
+        /// How many checks in a row found a process gone, of those not forgotten.
+        var goneInARow: [ProcessKey: Int] = [:]
         var counts = Counts()
 
         /// Notes that a plan was made, and returns the check under way if it has not come back by now, once.
@@ -57,6 +62,24 @@ public final class SigningQueue: SigningPlanner {
             guard plansWhileRunning == SigningQueue.stuckAfter else { return nil }
             counts.stuck += 1
             return running
+        }
+
+        /// Counts what a check found, and returns whether it was the last of `stuckAfter` in a row that found the
+        /// process gone.
+        mutating func count(_ result: Result<SignatureReading, ReadFailure>, of key: ProcessKey) -> Bool {
+            counts.checked += 1
+            switch result {
+            case .success: counts.signed += 1
+            case .failure(.gone):
+                counts.gone += 1
+                goneInARow[key, default: 0] += 1
+                guard goneInARow[key] == SigningQueue.stuckAfter else { return false }
+                counts.goneButListed += 1
+                return true
+            case .failure: counts.unreadable += 1
+            }
+            goneInARow[key] = nil
+            return false
         }
     }
 
@@ -107,6 +130,9 @@ public final class SigningQueue: SigningPlanner {
         let forgotten = Set(keys)
         state.withLock { state in
             state.book.forget(keys)
+            for key in keys {
+                state.goneInARow[key] = nil
+            }
             state.pending = state.pending[state.next...].filter { !forgotten.contains($0.key) }
             state.next = 0
             if let running = state.running, forgotten.contains(running.key) {
@@ -140,23 +166,25 @@ public final class SigningQueue: SigningPlanner {
     private func drain() {
         while let request = takeNext() {
             let result = reader.readSigning(of: request.key)
-            let plans = state.withLock { state in
+            let (plans, isGoneButListed) = state.withLock { state in
                 state.running = nil
+                let isGoneButListed = state.count(result, of: request.key)
                 if state.runningForgotten {
                     state.runningForgotten = false
+                    state.goneInARow[request.key] = nil
                 } else {
                     state.book.record(request, result)
                 }
-                state.counts.checked += 1
-                switch result {
-                case .success: state.counts.signed += 1
-                case .failure(.gone): state.counts.gone += 1
-                case .failure: state.counts.unreadable += 1
-                }
-                return state.plansWhileRunning
+                return (state.plansWhileRunning, isGoneButListed)
             }
             if plans >= Self.stuckAfter {
                 Self.log.notice("The signature check came back after \(plans, privacy: .public) looks")
+            }
+            if isGoneButListed {
+                Self.log.error("""
+                \(Self.stuckAfter, privacy: .public) signature checks in a row found a process gone that the looks go \
+                on listing, and none knows who signed it. It runs the program at \(request.path)
+                """)
             }
         }
     }
