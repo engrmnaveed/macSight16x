@@ -134,42 +134,6 @@ import SwiftUI
 
         /// The timeline of the sample lines at 1×, with the gap.
         static let timeline = ActivityTimeline(lines: lines, now: now, depth: .glance, gaps: gaps)
-
-        /// A line of a day of looks: who, and the words after the name. An address is words, as in every sentence:
-        /// no program chooses its text.
-        private static func looked(
-            _ id: UInt64, _ name: String, _ actor: ActivityLine.Actor, minutesAgo: Double, _ words: String
-        ) -> ActivityLine {
-            line(id, actor, minutesAgo: minutesAgo, [.name(name), .words(words)])
-        }
-
-        /// The sample day as a source that only looks at intervals sees it: addresses, counted for each program, and
-        /// what Sight may have missed said once.
-        static let looks = ActivityTimeline(
-            lines: [
-                looked(12, "Cursor", .agent, minutesAgo: 2, " is connected to 198.51.100.10."),
-                looked(11, "Claude Code", .agent, minutesAgo: 10, " is connected to 3 addresses."),
-                line(10, .agent, minutesAgo: 22, [
-                    .words("A tool "), .name("Claude Code"), .words(" ran ("), .name("curl"),
-                    .words(") was connected to 203.0.113.77."),
-                ]),
-                looked(9, "Codex", .agent, minutesAgo: 23, " was connected to 198.51.100.21."),
-                looked(8, "Claude Code", .agent, minutesAgo: 41, " was connected to a program on this Mac."),
-                looked(7, "Safari", .other, minutesAgo: 42, " was online."),
-                looked(6, "Claude Code", .agent, minutesAgo: 50, " was connected to 13 addresses."),
-                looked(5, "Cursor", .agent, minutesAgo: 74, " was connected to 6 addresses."),
-                looked(4, "OpenClaw", .bot, minutesAgo: 412, " was connected to 2 addresses."),
-            ],
-            now: now,
-            depth: .glance,
-            gaps: gaps,
-            notes: [
-                "Sight looks every 5 seconds, so short connections can be missed.",
-                "Sight can't see lookups on this Mac, so it has no names for these addresses.",
-            ],
-            covers: .yourProcesses,
-            mayHaveMissed: true
-        )
     }
 
     /// The Activity section's parts as the frames draw them, for previews, the frame checks and the reference images.
@@ -179,15 +143,16 @@ import SwiftUI
         static let first = WindowLayout.detailSize(window: WindowLayout.firstSize)
 
         /// The section in the content area, the part the app passes to the window, drawn whole, with a row of the table
-        /// selected or none.
+        /// selected or none, and with what is open in the timeline.
         static func content(
             _ page: ActivityPage?,
             depth: Depth = .glance,
             size: CGSize = first,
-            selection: ActivityLine.Identity? = nil
+            selection: ActivityLine.Identity? = nil,
+            opened: ActivityOpened = ActivityOpened()
         ) -> some View {
             WindowContentArea {
-                ActivitySectionView(page: page, selection: .constant(selection))
+                ActivitySectionView(page: page, selection: .constant(selection), initiallyOpened: opened)
             }
             .environment(\.sightDepth, depth)
             .environment(\.activityTimelineScrolls, false)
@@ -196,11 +161,13 @@ import SwiftUI
             .frameProbe("content")
         }
 
-        /// The timeline at its own height at a width, every line drawn.
-        static func whole(_ timeline: ActivityTimeline = ActivitySamples.timeline, width: CGFloat = first.width)
-            -> some View
-        {
-            ActivityTimelineView(timeline)
+        /// The timeline at its own height at a width, every line of its open hours drawn.
+        static func whole(
+            _ timeline: ActivityTimeline = ActivitySamples.timeline,
+            width: CGFloat = first.width,
+            opened: ActivityOpened = ActivityOpened()
+        ) -> some View {
+            ActivityTimelineView(timeline, filter: .all, opened: .constant(opened))
                 .environment(\.activityTimelineScrolls, false)
                 .frame(width: width)
                 .background(SightColor.surface0)
@@ -213,10 +180,6 @@ import SwiftUI
 
     #Preview("B3, dark") {
         WindowPreviewFrame(scheme: .dark) { ActivityPreviewContent.content(.timeline(ActivitySamples.timeline)) }
-    }
-
-    #Preview("A day of looks, light") {
-        WindowPreviewFrame(scheme: .light) { ActivityPreviewContent.content(.timeline(ActivitySamples.looks)) }
     }
 
     #Preview("F2, Unavailable") {

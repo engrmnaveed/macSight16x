@@ -18,6 +18,9 @@ enum JoinPhrase: WordsKey {
     case fourParts
     /// "Gmail, Telegram, and 3 other services": more than three. Proposal.
     case namesAndOthers
+    /// "Claude Code, Codex, Cursor, and 25 more": on the row of a closed hour, three programs of those in it, and how
+    /// many more there are. Proposal.
+    case threeNamesAndMore
     /// "Claude Code, through curl,": the actor and the one tool behind its connections, at 16× (B10).
     case throughTool
     /// "sync-helper, in another account on this Mac,": the actor of another account's connection, whose sentence says
@@ -49,6 +52,11 @@ enum JoinPhrase: WordsKey {
             LocalizedStringResource(
                 "\(first), \(second), and \(third) other services",
                 comment: "Two services named and a count of the rest (at least 2) in one sentence."
+            )
+        case .threeNamesAndMore:
+            LocalizedStringResource(
+                "\(first), \(second), \(third), and \(fourth) more",
+                comment: "Who was online in an hour, on its own row. Args: three programs, how many more (at least 1)."
             )
         case .throughTool:
             LocalizedStringResource(

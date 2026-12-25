@@ -62,6 +62,11 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
     /// The line's identity.
     public let id: Identity
 
+    /// Which line of the day it is, whatever joins it. A line that stands for several connections can take in one that
+    /// opened before its first, and `id` is then another; this stays, so that its row keeps its place and a line the
+    /// person opened stays open.
+    public let rowID: Identity
+
     /// Whose line it is, as the mark shows it.
     public let actor: Actor
 
@@ -73,6 +78,13 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
 
     /// The time the line shows.
     public let time: Date
+
+    /// Whether `time` is right to the second. Where Sight only looks at intervals a session's start is not, and then
+    /// the line says no age in seconds.
+    public let isToTheSecond: Bool
+
+    /// The addresses the line stands for, which it opens to, or `nil` for a line that names what it is about.
+    public let addresses: ActivityAddresses?
 
     /// What makes the line worth a look, or `nil`.
     public let notice: Notice?
@@ -96,6 +108,9 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
     ///     drawn in the notice's style (`ActivityLead`) only with a notice, and only when it is not empty, starts the
     ///     text and ends before the first name.
     ///   - notice: What makes the line worth a look, or `nil`.
+    ///   - rowID: Which line of the day it is, whatever joins it, or `nil` where that is `id`.
+    ///   - isToTheSecond: Whether `time` is right to the second.
+    ///   - addresses: The addresses the line stands for, or `nil`.
     public init(
         id: Identity,
         actor: Actor,
@@ -104,12 +119,18 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
         spoken: String,
         time: Date,
         lead: Range<Int>? = nil,
-        notice: Notice? = nil
+        notice: Notice? = nil,
+        rowID: Identity? = nil,
+        isToTheSecond: Bool = true,
+        addresses: ActivityAddresses? = nil
     ) {
         self.id = id
+        self.rowID = rowID ?? id
         self.actor = actor
         self.spoken = spoken
         self.time = time
+        self.isToTheSecond = isToTheSecond
+        self.addresses = addresses
         self.notice = notice
         let kept = Self.kept(names, scalarCount: text.unicodeScalars.count)
         let shown = notice.flatMap { notice in
@@ -165,9 +186,11 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
     }
 
     /// The time as the line shows it and VoiceOver reads it: "4 min ago" within the hour, the clock time before
-    /// (copy guide §7, `SightFormatter.timestamp`).
+    /// (copy guide §7, `SightFormatter.timestamp`). One that is not right to the second reads "Just now" for its whole
+    /// first minute, where the formatter would count its seconds.
     public func shownTime(now: Date, formatter: SightFormatter) -> String {
-        formatter.timestamp(time, now: now)
+        let isSeconds = (0 ..< 60).contains(now.timeIntervalSince(time))
+        return formatter.timestamp(isToTheSecond || !isSeconds ? time : now, now: now)
     }
 }
 

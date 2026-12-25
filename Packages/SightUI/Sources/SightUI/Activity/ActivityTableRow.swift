@@ -53,6 +53,9 @@ public struct ActivityTableRow: Sendable, Hashable, Identifiable {
     /// The time the row shows, as the timeline's line of the same burst shows it.
     public let time: Date
 
+    /// Whether `time` is right to the second. Where it is not, the Time column leaves the seconds out.
+    public let isToTheSecond: Bool
+
     /// What makes the row worth a look, which the chips filter by, as at 1×.
     public let notice: ActivityLine.Notice?
 
@@ -97,11 +100,13 @@ public struct ActivityTableRow: Sendable, Hashable, Identifiable {
         received: ActivityAmount,
         verdict: Verdict,
         verdictText: String,
-        detail: ActivityDetail
+        detail: ActivityDetail,
+        isToTheSecond: Bool = true
     ) {
         self.id = id
         self.actor = actor
         self.time = time
+        self.isToTheSecond = isToTheSecond
         self.notice = notice
         self.who = who
         self.what = what
@@ -121,9 +126,10 @@ public struct ActivityTableRow: Sendable, Hashable, Identifiable {
         verdict != .notAConnection
     }
 
-    /// The time as the Time column shows it, through the formatter: the clock time with its seconds ("10:01:12 AM").
+    /// The time as the Time column shows it, through the formatter: the clock time with its seconds ("10:01:12 AM"),
+    /// or without them where it is not right to the second ("9:12 AM").
     public func shownTime(formatter: SightFormatter) -> String {
-        formatter.clockTimeWithSeconds(time)
+        isToTheSecond ? formatter.clockTimeWithSeconds(time) : formatter.clockTime(time)
     }
 
     /// The day the row falls on, beneath its time, when it is not the day of `now` ("Yesterday", "Nov 29"), so that

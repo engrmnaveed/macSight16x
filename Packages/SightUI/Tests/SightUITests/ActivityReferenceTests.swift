@@ -8,7 +8,8 @@ import Testing
 
 /// The Activity section against reference images, in light and dark: B3's lines at 1× in the first window's content
 /// area, with their groups, chips, lead words and the gap's line; a day of looks, with what the page says once of what
-/// Sight may have missed (§13.8), which no frame draws; F2's Unavailable, Loading and Empty states; B4's table at 4×
+/// Sight may have missed (§13.8), also with a line open to its addresses, and a day told by hour with its past hours
+/// closed, none of which a frame draws; F2's Unavailable, Loading and Empty states; B4's table at 4×
 /// (views.md §13.10), with its header, cells, verdict chips and the gap's row, also with Increase Contrast; and B4's
 /// selected row with its detail strip (§13.11), at the first window and at the smallest, where the rows that
 /// fit above the strip are drawn, and a row with the strip's longest values at the smallest window, wrapped. This
@@ -22,7 +23,7 @@ struct ActivityReferenceTests {
         case "activity-unavailable": .unavailable
         case "activity-loading": nil
         case "activity-empty": .timeline(ActivityTimeline(lines: [], now: ActivitySamples.now, depth: .glance))
-        case "activity-1x-looks", "activity-1x-looks-minimum": .timeline(ActivitySamples.looks)
+        case _ where name.hasPrefix("activity-1x"): .timeline(glance(name))
         case "activity-4x", "activity-4x-contrast", "activity-4x-selected": .timeline(ActivityTableSamples.timeline)
         case "activity-4x-selected-minimum": .timeline(ActivityDetailStripTests.fewer)
         case "activity-4x-longest-minimum": .timeline(ActivityDetailStripTests.longestTimeline)
@@ -30,6 +31,15 @@ struct ActivityReferenceTests {
         case "activity-4x-events-minimum", "activity-4x-other-account-minimum":
             .timeline(ActivityEventRowViewTests.few)
         default: .timeline(ActivitySamples.timeline)
+        }
+    }
+
+    /// The timeline at 1× of a name: B3's sample day, a day of looks, or one of many lines.
+    private static func glance(_ name: String) -> ActivityTimeline {
+        switch name {
+        case _ where name.hasPrefix("activity-1x-looks"): ActivitySamples.looks
+        case _ where name.hasPrefix("activity-1x-hours"): ActivitySamples.longDay
+        default: ActivitySamples.timeline
         }
     }
 
@@ -46,18 +56,26 @@ struct ActivityReferenceTests {
         }
     }
 
+    /// What the reference of a name has open in the timeline: a line with its addresses, or what the clock opens.
+    static func opened(_ name: String) -> ActivityOpened {
+        name.hasSuffix("-open") ? ActivityOpened(lines: [ActivitySamples.openLine.rowID]) : ActivityOpened()
+    }
+
     static func render(_ name: String, scheme: ColorScheme) throws -> CGImage {
         let depth: Depth = name.hasPrefix("activity-4x") ? .detail : .glance
         let size = name.hasSuffix("-minimum") ? ActivityDetailStripTests.minimum : ActivityPreviewContent.first
         return try WindowCheck.image(
-            of: ActivityPreviewContent.content(page(name), depth: depth, size: size, selection: selection(name)),
+            of: ActivityPreviewContent.content(
+                page(name), depth: depth, size: size, selection: selection(name), opened: opened(name)
+            ),
             scheme: scheme,
             increasedContrast: name.hasSuffix("-contrast")
         )
     }
 
     nonisolated static let names = [
-        "activity-1x", "activity-1x-contrast", "activity-1x-looks", "activity-1x-looks-minimum",
+        "activity-1x", "activity-1x-contrast", "activity-1x-looks", "activity-1x-looks-open",
+        "activity-1x-looks-minimum", "activity-1x-hours", "activity-1x-hours-minimum",
         "activity-unavailable", "activity-loading", "activity-empty",
         "activity-4x", "activity-4x-contrast", "activity-4x-selected", "activity-4x-selected-minimum",
         "activity-4x-longest-minimum", "activity-4x-events", "activity-4x-events-minimum",

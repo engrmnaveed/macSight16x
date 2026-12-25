@@ -16,6 +16,10 @@ public struct ActivityTimeline: Sendable, Hashable {
     /// silence there never reads as "nothing happened" (views.md §13.8).
     public let gaps: [ActivityGapLine]
 
+    /// The programs whose lines stand in each hour of a day told by hour (`ActivityHours`), in words and by the hour's
+    /// first moment: "Claude Code, Codex, Cursor, and 25 more". Given at 1× alone.
+    public let programs: [Date: ActivityCellText]
+
     /// The moment the lines were read at, which each line's time is shown against ("4 min ago").
     public let now: Date
 
@@ -52,10 +56,12 @@ public struct ActivityTimeline: Sendable, Hashable {
         notes: [String] = [],
         covers: ProcessList.Scope? = nil,
         mayHaveMissed: Bool = false,
-        isOffline: Bool = false
+        isOffline: Bool = false,
+        programs: [Date: ActivityCellText] = [:]
     ) {
         self.lines = lines
         self.rows = rows
+        self.programs = programs
         self.gaps = gaps
         self.notes = notes
         self.covers = covers
@@ -166,17 +172,29 @@ enum ActivityEntry: Hashable, Identifiable {
 
     var id: Key {
         switch self {
-        case let .line(line): .line(line.id)
+        case let .line(line): .line(line.rowID)
         case let .gap(gap): .gap(gap.id)
         }
     }
 
+    /// The line, or `nil` for a gap.
+    var line: ActivityLine? {
+        if case let .line(line) = self {
+            return line
+        }
+        return nil
+    }
+
     /// Whether the entry is a line, which headers and chips count, rather than a gap, which they do not.
     var isLine: Bool {
-        if case .line = self {
-            return true
-        }
-        return false
+        line != nil
+    }
+
+    /// Whether the entry is drawn under a closed hour too: a gap, so that a closed hour never hides that Sight could
+    /// not see, and a line that is worth a look.
+    var staysInSight: Bool {
+        guard let line else { return true }
+        return line.notice != nil
     }
 
     /// The time the entry shows and is placed by.

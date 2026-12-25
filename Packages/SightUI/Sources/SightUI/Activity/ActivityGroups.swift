@@ -13,9 +13,18 @@ struct ActivityGroup: Hashable, Identifiable {
         case earlierToday
         /// A day before today, named as the formatter names it: "Yesterday", "Dec 9".
         case day(Date)
-        /// An hour of a day of more than `ActivityGroups.hourlyAbove` lines: "10:00 AM to now", "9:00 AM to 10:00
-        /// AM", and "Yesterday, 9:00 PM to 10:00 PM" on another day. `end` is `nil` for the hour that holds now.
+        /// An hour of a day of more than `ActivityHours.linesAbove` lines: "10:00 AM to now", "9:00 AM to 10:00 AM",
+        /// and "Yesterday, 9:00 PM to 10:00 PM" on another day. `end` is `nil` for the hour that holds now.
         case hour(start: Date, end: Date?, day: Date?)
+    }
+
+    /// Which group it is while the timeline is shown. An hour stays the same one when it has passed, though its title
+    /// is another then.
+    enum Key: Hashable {
+        case justNow
+        case earlierToday
+        case day(Date)
+        case hour(Date)
     }
 
     let title: Title
@@ -23,16 +32,47 @@ struct ActivityGroup: Hashable, Identifiable {
     /// The entries under the header, newest first.
     let entries: [ActivityEntry]
 
-    var id: Title {
-        title
+    /// The programs of an hour's lines, in words, which its header says while the hour is closed.
+    var programs: ActivityCellText?
+
+    var id: Key {
+        switch title {
+        case .justNow: .justNow
+        case .earlierToday: .earlierToday
+        case let .day(day): .day(day)
+        case let .hour(start, _, _): .hour(start)
+        }
+    }
+
+    /// The hour's first moment, or `nil` for a group that is not an hour.
+    var hour: Date? {
+        if case let .hour(start, _, _) = title {
+            return start
+        }
+        return nil
+    }
+
+    /// Whether it is the hour that holds now.
+    var isPresentHour: Bool {
+        if case .hour(_, nil, _) = title {
+            return true
+        }
+        return false
     }
 
     /// Whether the header shows its count as well as reading it (F2, Very much: an hour's header does).
     var showsCount: Bool {
-        if case .hour = title {
-            return true
-        }
-        return false
+        hour != nil
+    }
+
+    /// Whether the header closes the group: an hour with a line that a closed hour does not show.
+    var folds: Bool {
+        hour != nil && entries.contains { !$0.staysInSight }
+    }
+
+    /// The entries drawn under the header: all of them, or in a closed hour those that stay in sight.
+    func shown(isOpen: Bool) -> [ActivityEntry] {
+        isOpen || !folds ? entries : entries.filter(\.staysInSight)
     }
 
     /// The header's words.
@@ -72,12 +112,15 @@ enum ActivityGroups {
     /// How long "Just now" lasts: 10 minutes (ruling D9, a proposal for the owner).
     static let justNow: TimeInterval = 10 * 60
 
-    /// A day with more lines than this is grouped by hour (ruling D9; F2, Very much).
-    static let hourlyAbove = 200
-
     /// The groups of entries given newest first, seen from `now`, in the formatter's calendar. An entry dated after
-    /// now (a clock a little ahead) is today's, and just now.
-    static func make(_ entries: [ActivityEntry], now: Date, calendar: Calendar) -> [ActivityGroup] {
+    /// now (a clock a little ahead) is today's, and just now. `programs` are those of each hour's lines, in words, by
+    /// the hour's first moment.
+    static func make(
+        _ entries: [ActivityEntry],
+        now: Date,
+        calendar: Calendar,
+        programs: [Date: ActivityCellText] = [:]
+    ) -> [ActivityGroup] {
         let today = calendar.startOfDay(for: now)
         var days: [(day: Date, entries: [ActivityEntry])] = []
         for entry in entries {
@@ -89,8 +132,17 @@ enum ActivityGroups {
             }
         }
         return days.flatMap { day, entries in
-            if entries.count(where: \.isLine) > hourlyAbove {
-                return hours(entries, day: day == today ? nil : day, now: now, calendar: calendar)
+            if entries.count(where: \.isLine) > ActivityHours.linesAbove {
+                return hours(entries, now: now, calendar: calendar).map { hour, entries in
+                    let isPresent = day == today && now < hour.end
+                    return ActivityGroup(
+                        title: .hour(
+                            start: hour.start, end: isPresent ? nil : hour.end, day: day == today ? nil : day
+                        ),
+                        entries: entries,
+                        programs: programs[hour.start]
+                    )
+                }
             }
             guard day == today else {
                 return [ActivityGroup(title: .day(day), entries: entries)]
@@ -104,32 +156,21 @@ enum ActivityGroups {
         }
     }
 
-    /// A day's entries by hour; `day` is `nil` for today.
-    private static func hours(_ entries: [ActivityEntry], day: Date?, now: Date, calendar: Calendar)
-        -> [ActivityGroup]
-    {
-        var groups: [ActivityGroup] = []
-        var start: Date?
-        var current: [ActivityEntry] = []
-        func close() {
-            guard let start, !current.isEmpty else { return }
-            let end = calendar.date(byAdding: .hour, value: 1, to: start)
-            let isNow = day == nil && end.map { now < $0 } ?? true
-            groups.append(ActivityGroup(
-                title: .hour(start: start, end: isNow ? nil : end, day: day),
-                entries: current
-            ))
-        }
+    /// A day's entries by the hour of the clock they stand in, the newest first.
+    private static func hours(
+        _ entries: [ActivityEntry],
+        now: Date,
+        calendar: Calendar
+    ) -> [(hour: DateInterval, entries: [ActivityEntry])] {
+        var hours: [(hour: DateInterval, entries: [ActivityEntry])] = []
         for entry in entries {
-            let hour = calendar.dateInterval(of: .hour, for: min(entry.time, now))?.start ?? entry.time
-            if hour != start {
-                close()
-                start = hour
-                current = []
+            let hour = ActivityHours.hour(of: entry.time, now: now, calendar: calendar)
+            if hours.last?.hour.start == hour.start {
+                hours[hours.count - 1].entries.append(entry)
+            } else {
+                hours.append((hour, [entry]))
             }
-            current.append(entry)
         }
-        close()
-        return groups
+        return hours
     }
 }

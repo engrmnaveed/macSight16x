@@ -12,8 +12,8 @@ import SwiftUI
 ///
 /// While it is given `onRefresh`, which the app passes only while Activity can be seen, it asks the feed for a newer
 /// page once a minute, so the times and the lines that read against the time ("is talking to", "was last seen")
-/// move on. The chip chosen and the table's order are the section's own while it is on screen, and go back to All and
-/// the newest first when it is left. The row selected in the table is the window's (`selection`,
+/// move on. The chip chosen, what is open in the timeline and the table's order are the section's own while it is on
+/// screen, and go back to where they began when it is left. The row selected in the table is the window's (`selection`,
 /// `MainWindowState.activitySelection`), so that Escape clears it whatever holds the keyboard's focus.
 public struct ActivitySectionView: View {
     private let page: ActivityPage?
@@ -25,6 +25,7 @@ public struct ActivitySectionView: View {
     @Environment(\.sightFormatter) private var formatter
     @State private var filter = ActivityFilter.all
     @State private var sort = ActivitySort.newestFirst
+    @State private var opened: ActivityOpened
 
     /// How often the section asks for a newer page while it is shown: once a minute, as System does.
     static let refreshInterval = Duration.seconds(60)
@@ -37,9 +38,24 @@ public struct ActivitySectionView: View {
         isExplaining: Binding<Bool> = .constant(false),
         onRefresh: (@MainActor () -> Void)? = nil
     ) {
+        self.init(
+            page: page, selection: selection, isExplaining: isExplaining, initiallyOpened: ActivityOpened(),
+            onRefresh: onRefresh
+        )
+    }
+
+    /// Makes the section's content with lines and hours of the timeline open to begin with.
+    init(
+        page: ActivityPage?,
+        selection: Binding<ActivityLine.Identity?>,
+        isExplaining: Binding<Bool> = .constant(false),
+        initiallyOpened: ActivityOpened,
+        onRefresh: (@MainActor () -> Void)? = nil
+    ) {
         self.page = page
         _selection = selection
         _isExplaining = isExplaining
+        _opened = State(initialValue: initiallyOpened)
         self.onRefresh = onRefresh
     }
 
@@ -80,7 +96,7 @@ public struct ActivitySectionView: View {
                     }
                 default:
                     if case let .timeline(timeline) = page {
-                        ActivityTimelineView(timeline, filter: filter)
+                        ActivityTimelineView(timeline, filter: filter, opened: $opened)
                     }
                 }
             }

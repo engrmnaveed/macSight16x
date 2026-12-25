@@ -72,7 +72,7 @@ struct ActivitySampledDayTests {
         }
         // Once by its own words, since the pins ask the rule: where no name can be known an address stands alone.
         #expect(rows.first == Row("10:01", "Claude Code is connected to 198.51.100.10."))
-        // What a line for each burst would come to, beside these 39 and the three sessions' starts.
+        // What a line for each burst would come to, beside these 30 and the three sessions' starts.
         let inputs = try Demo.activity(seenBy: .sampler).inputs(through: Demo.scenario.now)
         #expect(BurstGrouper.group(inputs).count == 135)
     }
@@ -100,14 +100,9 @@ struct ActivitySampledDayTests {
     static let pinned = [
         Pin("10:01", "Claude Code is connected to", .ipv4(198, 51, 100, 10)),
         Pin("10:00", "Cursor is connected to", .ipv4(198, 51, 100, 10)),
-        Pin("09:50", "Cursor was connected to 2 addresses."),
-        Pin("09:40", "A tool Claude Code ran (curl) was connected to", .ipv4(203, 0, 113, 77)),
-        Pin("09:39", "Codex was connected to", .ipv4(198, 51, 100, 21)),
         Pin("09:30", "OpenClaw is connected to", .ipv4(198, 51, 100, 70)),
         Pin("09:21", "Claude Code was connected to a program on this Mac."),
-        Pin("09:21", "Codex was connected to", .ipv4(198, 51, 100, 21)),
-        Pin("09:20", "Safari was online."),
-        Pin("09:18", "A tool Claude Code ran (curl) was connected to", .ipv4(198, 51, 100, 40)),
+        Pin("09:18", "A tool Claude Code ran (curl) was connected to 2 addresses."),
         Pin("09:16", "A tool Claude Code ran (psql) was connected to a program on this Mac."),
         Pin("09:15", "Spotify was connected to", .ipv4(192, 0, 2, 23)),
         Pin("09:14", "A tool Claude Code ran (npm) was connected to", .ipv4(104, 16, 3, 35)),
@@ -118,28 +113,24 @@ struct ActivitySampledDayTests {
         Pin("09:05", "Slack was connected to", .ipv4(192, 0, 2, 20)),
         Pin("09:02", "Codex was connected to", .ipv4(198, 51, 100, 21)),
         Pin("09:02", "Mail was connected to", .ipv4(198, 51, 100, 60)),
-        Pin("08:48", "Cursor was connected to 6 addresses."),
+        Pin("09:00", "Cursor was connected to 5 addresses."),
+        Pin("09:00", "Safari was online."),
+        Pin("08:48", "Cursor was connected to 3 addresses."),
         Pin("08:47", "Cursor started in storefront-web."),
-        Pin("08:43", "Codex was connected to", .ipv4(198, 51, 100, 21)),
         Pin("08:41", "Xcode was connected to 3 addresses."),
         Pin("08:34", "aider was connected to", .ipv4(198, 51, 100, 10)),
-        Pin("08:30", "Mail was connected to", .ipv4(192, 0, 2, 21)),
         Pin("08:30", "OpenClaw was connected to", .ipv4(198, 51, 100, 60)),
         Pin("08:20", "Safari was online."),
         Pin("08:15", "Spotify was connected to", .ipv4(192, 0, 2, 22)),
         Pin("08:06", "Codex was connected to 4 addresses."),
         Pin("08:05", "Codex started in infra-scripts."),
         Pin("08:05", "Slack was connected to", .ipv4(192, 0, 2, 19)),
-        Pin("08:02", "Mail was connected to", .ipv4(198, 51, 100, 60)),
+        Pin("08:02", "Mail was connected to 2 addresses."),
         Pin("07:50", "OpenClaw was connected to", .ipv4(198, 51, 100, 60)),
         Pin("03:10", "OpenClaw was connected to 2 addresses."),
-        Pin("02:55", "OpenClaw was connected to", .ipv4(192, 0, 2, 17)),
-        Pin("02:30", "OpenClaw was connected to", .ipv4(192, 0, 2, 16)),
-        Pin("02:05", "OpenClaw was connected to", .ipv4(192, 0, 2, 15)),
-        Pin("01:40", "OpenClaw was connected to", .ipv4(192, 0, 2, 14)),
-        Pin("01:15", "OpenClaw was connected to", .ipv4(192, 0, 2, 13)),
-        Pin("00:50", "OpenClaw was connected to", .ipv4(192, 0, 2, 12)),
-        Pin("00:25", "OpenClaw was connected to", .ipv4(192, 0, 2, 11)),
+        Pin("02:05", "OpenClaw was connected to 3 addresses."),
+        Pin("01:15", "OpenClaw was connected to 2 addresses."),
+        Pin("00:25", "OpenClaw was connected to 2 addresses."),
     ]
 
     /// No line of such a day claims that anything was said over a connection, or who opened it.
@@ -168,9 +159,17 @@ struct ActivitySampledDayTests {
         #expect(kept.burstsWorded > 0)
     }
 
-    /// A line as compared: its identity, when it stands, and its words.
+    /// A line as compared: its identity, when it stands, its words, and its addresses with their times. Which row of
+    /// the page it is belongs to the feed that shows it.
     static func compared(_ timeline: ActivityTimeline) -> [String] {
-        timeline.lines.map { "\($0.id.rawValue) \($0.time.timeIntervalSince1970) \($0.spoken)" }
+        timeline.lines.map { line in
+            var parts = ["\(line.id.rawValue) \(line.time.timeIntervalSince1970) \(line.spoken)"]
+            for address in line.addresses?.listed ?? [] {
+                let last = address.last.map { "\($0.timeIntervalSince1970)" } ?? "now"
+                parts.append("\(address.text) \(address.first.timeIntervalSince1970) \(last)")
+            }
+            return parts.joined(separator: ", ")
+        }
     }
 
     /// The lines of what is over are not worded again while nothing joins them.

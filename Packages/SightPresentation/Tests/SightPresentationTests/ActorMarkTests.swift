@@ -85,10 +85,14 @@ struct ActorMarkTests {
             let read = SensitiveRead(subject: subject, thing: .awsCredentials, time: NetworkDay.at(9, 39))
             let start = try SessionStart(subject: subject, project: .unknown(.notReported), start: NetworkDay.at(9, 12))
             let id = ActivityLine.Identity(1)
-            let ofRead = ActivityTableRow(EventRow(read, context: context), id: id, time: read.time)
+            let ofRead = ActivityTableRow(
+                EventRow(read, context: context), id: id, time: read.time, isToTheSecond: true
+            )
             #expect(ofRead.who.spoken == given.name && ofRead.actor == given.mark)
             for verb in ConnectionVerb.allCases {
-                let ofStart = ActivityTableRow(EventRow(start, verb: verb, context: context), id: id, time: start.start)
+                let ofStart = ActivityTableRow(
+                    EventRow(start, verb: verb, context: context), id: id, time: start.start, isToTheSecond: false
+                )
                 #expect(ofStart.who.spoken == "helper" && ofStart.actor == .agent)
             }
         }

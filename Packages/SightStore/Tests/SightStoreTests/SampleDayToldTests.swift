@@ -100,11 +100,11 @@ struct SampleDayToldTests {
 
     // MARK: The pages
 
-    /// At each depth: the lines at 1×, where one can have several addresses, the rows at 4× and at 16×.
+    /// At each depth: the lines at 1×, one for a program in each hour, the rows at 4× and at 16×.
     @Test(arguments: Depth.allCases)
     func `the Activity page's lines read the same`(_ depth: Depth) {
         let told = Self.lines(day.whole.inputs, at: now, depth)
-        #expect(told.count > (depth == .glance ? 30 : 100))
+        #expect(told.count > (depth == .glance ? 25 : 100))
         #expect(told == Self.lines(sampleInputs, at: now, depth))
         // Sight only looked, so no line of the day says that anything was said.
         #expect(Self.verb(day.whole.inputs) == .connected)

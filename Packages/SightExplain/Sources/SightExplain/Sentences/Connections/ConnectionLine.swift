@@ -31,4 +31,7 @@ public struct ConnectionLine: Sendable, Hashable {
 
     /// What makes it worth a look, or `nil` when nothing does but its size, which the bursts carry.
     public let notice: Notice?
+
+    /// The addresses it counts, which the line opens to, or `nil` for a line that names what it is about.
+    public let addresses: ConnectionAddresses?
 }
