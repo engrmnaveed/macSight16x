@@ -126,8 +126,9 @@ TOOLS = {
     # The script that decides is the real one.
     "python3": 'case "$*" in "-I Scripts/spikes-unchanged "*) exec "$STUB_PYTHON" "$@" ;; esac\n',
 }
-# The scripts that are the real ones in the throwaway repositories.
-REAL = ["check", "spikes-unchanged"]
+# The scripts that are the real ones in the throwaway repositories. git-settings.sh is one that Scripts/check reads and
+# does not call: a stand-in for it would write down the arguments of Scripts/check.
+REAL = ["check", "git-settings.sh", "spikes-unchanged"]
 
 GIT_SETTINGS = """[user]
     name = Test
@@ -217,8 +218,8 @@ def workflow_problems(lines):
 
 
 class Sandbox:
-    """A folder with a made-up repository, `origin`, that holds the real Scripts/check and Scripts/spikes-unchanged and
-    a stand-in for every other script beside them, and with stand-ins for the tools."""
+    """A folder with a made-up repository, `origin`, that holds the real scripts of REAL and a stand-in for every other
+    one beside them, and with stand-ins for the tools."""
 
     def __init__(self, folder):
         self.folder = folder
