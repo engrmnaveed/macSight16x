@@ -24,7 +24,6 @@ struct PrivacyAndDataAccessibilityTests {
                 page,
                 question: nil,
                 browsers: BrowserListSamples.list,
-                heightLimit: .infinity,
                 actions: PrivacyAndDataActions(
                     deleting: PrivacyAndDataActions.Deleting(
                         ask: { [asked] in asked.log.append("delete?") },
