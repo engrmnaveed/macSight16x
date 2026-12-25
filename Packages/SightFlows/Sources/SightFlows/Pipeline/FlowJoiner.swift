@@ -70,7 +70,7 @@ struct FlowJoiner: Sendable {
         )
     }
 
-    /// What the store keeps of a process. The one place of the pipeline that says whose account it runs as.
+    /// What the store keeps of a process. The one place of the pipeline that says whose account it belongs to.
     func stored(_ record: ObservedProcess) throws(FlowValueRefusal) -> FlowProcess {
         try FlowProcess(record, personUserID: personUserID)
     }

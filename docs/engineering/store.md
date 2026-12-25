@@ -396,7 +396,7 @@ Indexes on `flow`: `first_seen`; `rev` (unique); `connection` where `end_time IS
 | `flow_run.name_sources` | bits: 1 the flow, 2 DNS answers, 4 TLS ClientHello; 8 to 128 reserved, one for each host source reserved in `flow.host_source` |
 | `actor.kind` | 0 app, 1 agent, 2 bot, 3 macOS, 4 possible agent, 5 program, 6 not known; each key kind names only the kinds that fit it (`ActorKind.fits`) |
 | `session.kind`, `session.rule` | 0 agent, 1 bot; 0 a code signature, 1 an executable's path |
-| `process.validity` and `session.root_validity`, `process.account` | 0 not checked, 1 invalid, 2 valid without Apple's anchor, 3 anchored to Apple; 0 the person's, 1 another account's |
+| `process.validity` and `session.root_validity`, `process.account` | 0 not checked, 1 invalid, 2 valid without Apple's anchor, 3 anchored to Apple; 0 the person's, 1 another person's login on this Mac (below) |
 | `flow.strength` | 0 observed, 1 remembered, 2 incomplete, 3 none |
 | `flow.join_flags` | bits: 1 provisional, 2 joined inside a process-stream gap, 4 joined after the wait ran out, 8 may have lost a session, 16 revised once |
 | `flow.tool` | 0 the subject itself, 1 named by the process row's name, 2 not known (with its reason) |
@@ -411,6 +411,8 @@ Indexes on `flow`: `first_seen`; `rev` (unique); `connection` where `end_time IS
 The large tables' codes leave room: `flow`, `flow_gap`, `flow_coverage` and `flow_hour` will hold millions of rows, and a CHECK can be widened only by rebuilding its table. A reserved code is accepted by the CHECK and written by nothing until a later piece defines it. So a store a later version wrote can hold one, with no migration that would keep this version from opening it. `SightFlows` refuses it as a value; what a reader then says of the row is in §15.7. A run's mask of name sources leaves the same room, so a run can list a later host source. Every other code list is exact.
 
 Classes 5 to 15 of `flow_hour` can only be classes with no service key: `service_key_for_service` ties a key to class 2 alone. That is accepted. The hour tier is ruled never to hold a host or an address, and a service is the one named destination it may keep; every other class says what kind of destination a connection had, not which one. A later class that needed a key of its own would need the table rebuilt.
+
+**Whose account a process belongs to** (`process.account`) is told by `AccountKind`, the one definition the product has for that ([policy-engine.md](policy-engine.md) §2). Code 1 is another person's login and nothing else. Of a process that runs as root, or under an account macOS runs a service under, the account is not known, with the reason "not covered" (1): it may be macOS's, the person's own by `sudo`, or another person's, and no provider says yet whose login it belongs to. Like every fact of a process, it is filled in once where it was not known for reason 1 or 2, and never changed after that (§15.7). Until this rule, code 1 stood for whatever was not the person's, macOS included, so nobody could be called another person by it. The meaning is fixed here before any release writes the column. That was free: no part of the app makes the store or the pipeline yet, so no file holds the older one. The columns, their CHECKs and their codes are as they were. After the first release such a change needs a migration.
 
 ### 15.4 What the database refuses, and what it cannot
 

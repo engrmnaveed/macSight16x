@@ -73,12 +73,17 @@ struct FlowJoinerTests {
         #expect(nobody.joinFlags == [])
     }
 
-    /// The one place that says whose account a stored process runs as.
+    /// The one place of the pipeline that says whose account a stored process belongs to. `FlowAccountTests` has the
+    /// rule by every kind of number.
     @Test func `a process is the person's own by its user ID`() throws {
         var record = MadeProcess(pid: 10).record(at: 0)
         #expect(try Self.joiner.stored(record).account == .known(.person))
-        record.ownerUserID = .known(0)
+        record.ownerUserID = .known(502)
         #expect(try Self.joiner.stored(record).account == .known(.another))
+        record.ownerUserID = .known(0)
+        #expect(try Self.joiner.stored(record).account == .unknown(.notCovered))
+        record.ownerUserID = .unknown(.notReported)
+        #expect(try Self.joiner.stored(record).account == .unknown(.notReported))
         record.ownerUserID = .unknown(.notCovered)
         #expect(try Self.joiner.stored(record).account == .unknown(.notCovered))
     }

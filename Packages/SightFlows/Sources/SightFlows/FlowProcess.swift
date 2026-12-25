@@ -3,14 +3,17 @@
 import SightActorsCore
 import SightCore
 
-/// Whose account a process runs as, as the store keeps it: never the account's number (`../decisions.md` #62 a).
+/// Whose account a process belongs to, as the store keeps it: never the account's number (`../decisions.md` #62 a).
+///
+/// Root and the accounts that macOS runs its services under are nobody's login, so of a process that runs as one of
+/// them the account is not known.
 public enum FlowAccount: Sendable, Hashable, CaseIterable, FlowCoded {
     /// The person's own account.
     case person
-    /// Another account on this Mac.
+    /// Another person's login on this Mac (`AccountKind.anotherLogin`).
     case another
 
-    /// 0 the person's, 1 another account's.
+    /// 0 the person's, 1 another login's.
     public var code: Int64 {
         switch self {
         case .person: 0
@@ -38,7 +41,7 @@ public struct FlowProcess: Sendable, Hashable {
     /// The process that started it, as first reported.
     public let parent: FlowFact<ProcessKey>
 
-    /// Whose account it runs as.
+    /// Whose account it belongs to.
     public let account: FlowFact<FlowAccount>
 
     /// Makes a process's stored facts, or refuses a process or a parent with a pid below zero.
@@ -68,15 +71,24 @@ public struct FlowProcess: Sendable, Hashable {
             name: FlowFact(record.name),
             signing: FlowFact(record.signing),
             parent: FlowFact(record.parent),
-            account: FlowFact(record.ownerUserID.map { FlowAccount(ownerUserID: $0, personUserID: personUserID) })
+            account: .told(by: record.ownerUserID, personUserID: personUserID)
         )
     }
 }
 
-extension FlowAccount {
-    /// Whose account a process with an owner runs as: the one place that says what an account's number means.
-    init(ownerUserID: UInt32, personUserID: UInt32) {
-        self = ownerUserID == personUserID ? .person : .another
+extension FlowFact<FlowAccount> {
+    /// Whose account a process with an owner belongs to: the one place that says what an account's number means to the
+    /// store.
+    ///
+    /// No provider says yet whose login a process belongs to. Of one that runs as root or under a service account that
+    /// is then not known: it may be macOS's, the person's by `sudo`, or another person's.
+    static func told(by owner: Observed<UInt32>, personUserID: UInt32) -> FlowFact<FlowAccount> {
+        switch AccountKind(userID: owner, login: .unknown(.notCovered), personUserID: personUserID) {
+        case .person: .known(.person)
+        case .anotherLogin: .known(.another)
+        case .system: .unknown(.notCovered)
+        case .notKnown: .unknown(UnknownCode(owner.unknownReason ?? .notReported))
+        }
     }
 }
 
