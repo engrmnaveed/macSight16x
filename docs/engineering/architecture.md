@@ -1226,9 +1226,15 @@ No pull and no job begins from then on. One that is under way is told to end bef
 2. The sessions.
 3. The sampler.
 4. A pull or a job that has not ended by now is waited for, so that the database is not closed under it.
-5. The database.
-6. The place of the copy that records is given back, at a quit. A removal keeps it until the process ends, so that no other copy begins to record meanwhile.
+5. The database. It says whether every connection to it was closed.
+6. The place of the copy that records is given back, at a quit. A removal keeps it until the process ends, so that no other copy begins to record meanwhile, and so does a quit whose database did not close.
 
 Whoever asks waits two seconds for a quit and ten for a removal, on one clock from the moment they ask. What is still under way then goes on until the process ends, and the next start finds what was stored, with a gap for the rest. Everything is ended once, however many ask, and each has its own limit: a quit during a removal is held no longer than another quit.
 
-A rebuild of the store's files that is owed ([store.md](store.md) §15.8) is tried in one of the three, the removal that keeps the record. A quit has no time for it and the next start does it. The answer says whether one is still owed, or that nobody can say.
+A rebuild of the store's files that is owed ([store.md](store.md) §15.8) is tried in one of the three, the removal that keeps the record. A quit has no time for it and the next start does it.
+
+**How it went** is one of three answers (`LiveStopped`), and only after the first may the files of the record be deleted ([store.md](store.md) §18):
+
+- *Everything ended,* the database closed, with whether a rebuild is still owed, or that nobody can say.
+- *The database stays open:* everything else ended, and a connection could not be closed. It stays open for as long as the copy runs.
+- *Out of time:* the limit was over first. Whoever asks and is then cancelled hears this at once, while the taking down goes on. Asked again, it says how it went.

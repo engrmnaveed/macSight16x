@@ -31,9 +31,21 @@ struct LiveWiringStopTests {
     func `everything ends in the start's order the other way round`(why: LiveStop) async {
         let parts = ScriptedParts()
         let wiring = await Self.running(parts)
-        #expect(await wiring.stop(why) == LiveStopped(isInTime: true, isRebuildOwed: false))
+        #expect(await wiring.stop(why) == .ended(isRebuildOwed: false))
         #expect(Self.stopping(parts) == Self.order)
         #expect(await wiring.standing == .over)
+    }
+
+    /// The files of the record may be deleted only once no connection to them is open (store.md §18). The next one who
+    /// asks is told the same: a connection that could not be closed stays open.
+    @Test(arguments: LiveStop.allCases)
+    func `a database that could not be closed is never answered as closed`(why: LiveStop) async {
+        let parts = ScriptedParts()
+        parts.refuse(.closeStore, with: .none)
+        let wiring = await Self.running(parts)
+        #expect(await wiring.stop(why) == .databaseStaysOpen)
+        #expect(await wiring.stop(.uninstallDeletingRecord) == .databaseStaysOpen)
+        #expect(Self.stopping(parts) == Self.order)
     }
 
     /// The pipeline ends while the sampler still looks: else the end of every run would be stored as time in which
@@ -93,7 +105,7 @@ struct LiveWiringStopTests {
     @Test func `a start that was stopped before it began asks for nothing`() async {
         let parts = ScriptedParts()
         let wiring = LiveWiring(parts: parts)
-        #expect(await wiring.stop(.quit) == LiveStopped(isInTime: true, isRebuildOwed: nil))
+        #expect(await wiring.stop(.quit) == .ended(isRebuildOwed: nil))
         await wiring.start()
         #expect(parts.asked == [])
         #expect(await wiring.standing == .over)
@@ -135,7 +147,7 @@ struct LiveWiringStopTests {
             await parts.reached(step)
             await parts.clock.somethingSleeps()
             parts.clock.pass(limit)
-            #expect(await stop.value == LiveStopped(isInTime: false, isRebuildOwed: nil), "\(step)")
+            #expect(await stop.value == .outOfTime, "\(step)")
             // It goes on for as long as the process does, and is not begun again.
             parts.letGo(step)
             #expect(await wiring.stop(why).isInTime, "\(step)")
@@ -169,7 +181,7 @@ struct LiveWiringStopTests {
         let stop = Task { await wiring.stop(.quit) }
         await parts.clock.somethingSleeps()
         parts.clock.pass(.seconds(2))
-        #expect(await stop.value.isInTime == false)
+        #expect(await stop.value == .outOfTime)
         parts.letGo(.openStore)
         await start.value
         #expect(await wiring.stop(.quit).isInTime)
@@ -189,9 +201,9 @@ struct LiveWiringStopTests {
             await Task.yield()
         }
         parts.clock.pass(.seconds(2))
-        #expect(await quit.value.isInTime == false)
+        #expect(await quit.value == .outOfTime)
         parts.letGo(.stopPipeline)
-        #expect(await removal.value == LiveStopped(isInTime: true, isRebuildOwed: false))
+        #expect(await removal.value == .ended(isRebuildOwed: false))
         #expect(parts.rebuilding == [true])
         #expect(Self.stopping(parts) == Self.order)
     }
@@ -210,17 +222,19 @@ struct LiveWiringStopTests {
             if isOwed {
                 parts.refuse(.stopPipeline, with: .none)
             }
-            #expect(await wiring.stop(why) == LiveStopped(isInTime: true, isRebuildOwed: isOwed))
+            #expect(await wiring.stop(why) == .ended(isRebuildOwed: isOwed))
             #expect(parts.rebuilding == [rebuilds])
         }
     }
 
     /// With real locks: whether another copy could begin to record, before the database is closed and after the stop.
+    /// Where it could not be closed, another copy would open it beside the connection that stays.
     @Test(arguments: [
-        (LiveStop.quit, true), (.uninstallKeepingRecord, false), (.uninstallDeletingRecord, false),
+        (LiveStop.quit, true, true), (.quit, false, false),
+        (.uninstallKeepingRecord, true, false), (.uninstallDeletingRecord, true, false),
     ])
     func `a quit gives the place back once the database is closed, and a removal keeps it`(
-        why: LiveStop, isFree: Bool
+        why: LiveStop, closes: Bool, isFree: Bool
     ) async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "sight-wiring-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -228,11 +242,14 @@ struct LiveWiringStopTests {
         let parts = ScriptedParts(place: { try OpenCopy(beside: database) })
         let wiring = await Self.running(parts)
         parts.hold(.closeStore)
+        if !closes {
+            parts.refuse(.closeStore, with: .none)
+        }
         let stop = Task { await wiring.stop(why) }
         await parts.reached(.closeStore)
         #expect(try OpenCopy(beside: database).mayRecord == false)
         parts.letGo(.closeStore)
-        #expect(await stop.value.isInTime)
+        #expect(await stop.value.isInTime == closes)
         #expect(try OpenCopy(beside: database).mayRecord == isFree)
         #expect(await wiring.standing == .over)
     }

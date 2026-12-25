@@ -10,6 +10,13 @@ extension LiveWiring where Parts == ScriptedParts {
     }
 }
 
+extension LiveStopped {
+    /// Whether everything had ended within the limit, the database closed.
+    var isInTime: Bool {
+        self != .databaseStaysOpen && self != .outOfTime
+    }
+}
+
 /// Parts of a live start that make nothing and look at nothing: they write down what they are asked, in the order in
 /// which they are asked it, and answer as the test says.
 ///
@@ -383,8 +390,8 @@ extension ScriptedParts: LiveParts {
         _ = await ask(.stopSampler)
     }
 
-    func closeStore(_: Made) async {
-        _ = await ask(.closeStore)
+    func closeStore(_: Made) async -> Bool {
+        await ask(.closeStore) == nil
     }
 
     func sleep(until moment: Duration) async throws {

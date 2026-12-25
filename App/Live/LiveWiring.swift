@@ -46,8 +46,8 @@ actor LiveWiring<Parts: LiveParts> {
     /// The latest change of the lists: the next one waits for it.
     private var latestChange: Task<Bool, Never>?
 
-    /// The one taking down, which says whether a rebuild is owed still, if there is somebody to ask.
-    private var ending: Task<Bool?, Never>?
+    /// The one taking down, which says how it went.
+    private var ending: Task<LiveStopped, Never>?
 
     /// What a start has come to have, in the order of its steps.
     struct Started {
@@ -193,21 +193,21 @@ actor LiveWiring<Parts: LiveParts> {
         // Whichever comes first says so. What takes down cannot be cancelled, and is not waited for after the limit.
         let (answers, answer) = AsyncStream<LiveStopped>.makeStream()
         Task {
-            await answer.yield(LiveStopped(isInTime: true, isRebuildOwed: ending.value))
+            await answer.yield(ending.value)
         }
         let limited = Task { [parts] in
             guard await (try? parts.sleep(until: limit)) != nil else { return }
-            answer.yield(LiveStopped(isInTime: false, isRebuildOwed: nil))
+            answer.yield(.outOfTime)
         }
         defer { limited.cancel() }
         for await stopped in answers {
             return stopped
         }
-        return LiveStopped(isInTime: false, isRebuildOwed: nil)
+        return .outOfTime
     }
 
-    /// Ends what was started, the last first, and says whether a rebuild of the store's files is owed still.
-    private func takeDown(_ why: LiveStop) async -> Bool? {
+    /// Ends what was started, the last first, and says how it went.
+    private func takeDown(_ why: LiveStop) async -> LiveStopped {
         // First of all: no pull and no job begins any more, and one that is under way gives up the step it is in, which
         // the pipeline's last writes would wait for. It is waited for only before the database is closed under it.
         minutes?.cancel()
@@ -226,12 +226,13 @@ actor LiveWiring<Parts: LiveParts> {
             await parts.stopSampler(sampler)
         }
         await minutes?.value
+        var isClosed = true
         if let store = started.store {
-            await parts.closeStore(store)
+            isClosed = await parts.closeStore(store)
         }
         // Last of all, and only once the database is closed: from then on another copy may open it.
-        started = Started(place: why.keepsPlace ? started.place : nil)
-        return isRebuildOwed
+        started = Started(place: why.keepsPlace || !isClosed ? started.place : nil)
+        return isClosed ? .ended(isRebuildOwed: isRebuildOwed) : .databaseStaysOpen
     }
 }
 
