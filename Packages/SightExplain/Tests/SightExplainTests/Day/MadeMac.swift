@@ -4,6 +4,7 @@ import Foundation
 import SightActorsCore
 @testable import SightActorsSessions
 import SightCore
+@testable import SightExplain
 import SightNet
 import Testing
 
@@ -125,6 +126,12 @@ struct MadeMac {
         seam.settle()
     }
 
+    /// Every process that ran before the first look has been asked for its signature, by a look at some time.
+    mutating func endFirstPass(at time: Double) {
+        seam.apply(.firstPassEnded(Clock.at(time - offset)))
+        seam.settle()
+    }
+
     /// No look was made for some time.
     mutating func gap(_ from: Double, _ to: Double) throws {
         try seam.apply(.gap(#require(ObservationGap(
@@ -138,6 +145,13 @@ struct MadeMac {
             let process = start(key(Int32(1000 + hour)), at: Double(hour * 3600))
             exit(process, at: Double(hour * 3600) + 5)
         }
+    }
+}
+
+extension DayTelling {
+    /// The sessions going on, for the person whose Mac it is.
+    func sessionsGoingOn(in snapshot: SessionSnapshot?) -> SessionsGoingOn {
+        sessionsGoingOn(in: snapshot, personUserID: MadeMac.person)
     }
 }
 
