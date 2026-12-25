@@ -12,9 +12,9 @@ import SightVitals
 ///
 /// **When it works.** Only while Now can be seen (`setShown(_:)`, from `SystemPresence.canBeSeen(_:)`, as every section
 /// follows it). It then claims the sources of its four tiles, reads them each second, and has the day read by the rules
-/// that Glance's agents have too (`ActorsReads`). Out of sight it claims nothing, reads nothing and keeps what it
-/// showed; closed (`close()`), it lets go of all of it. There is one clock, the second's: whether the day is to be read
-/// again is asked at each of its turns, and the view need not ask.
+/// that Glance's agents have too (`ActorsReads`). Out of sight it claims nothing, reads nothing and has what it showed
+/// for a minute more; closed (`close()`), it lets go of all of it. There is one clock, the second's: whether the day is
+/// to be read again is asked at each of its turns, and the view need not ask.
 ///
 /// **What it publishes.** `page` in one turn for each read: the status, the rows, the lines and the line under them are
 /// of one moment, so the status never says less or more than the rest. `vitals` apart from it, since they change each
@@ -31,26 +31,16 @@ public final class NowFeed {
     /// What makes the day be read again while Now stays in sight.
     public typealias Refresh = GlanceActorsFeed.Refresh
 
-    /// Where the day is read from, and what its words are made with.
-    public struct Source: Sendable {
-        let agents: AgentsSource
-        let activity: ActivityFeed
-        let context: SentenceContext
-
-        /// Pairs the agents' source with the window's own Activity feed, whose words the lines are taken from, and the
-        /// context of the words, whose reserved names come from the registry the source named its agents by.
-        public init(_ agents: AgentsSource, activity: ActivityFeed, context: SentenceContext) {
-            self.agents = agents
-            self.activity = activity
-            self.context = context
-        }
+    /// What a read of the day told, or what stands in its place.
+    private struct Told {
+        var header: GlanceActorsHeader?
+        var newestNotable: Date?
+        var content: NowPage.Content
     }
 
-    /// The status, and what stands between it and the vitals.
-    public private(set) var page: NowPage
-
-    /// The vitals along the bottom.
-    public private(set) var vitals: NowVitals
+    /// The page and the vitals published last.
+    private var lastPage: NowPage
+    private var lastVitals: NowVitals
 
     /// When the day is read, and which read counts.
     @ObservationIgnored let reads: ActorsReads<NowFeed>
@@ -67,14 +57,12 @@ public final class NowFeed {
 
     /// The heading of the kind of day that was read last, which the rows that load have too.
     @ObservationIgnored private var heading: NowActorsHeading
-    @ObservationIgnored private var content: NowPage.Content
-
-    // Of the read published last.
-    @ObservationIgnored private var header: GlanceActorsHeader?
-    @ObservationIgnored private var newestNotable: Date?
+    @ObservationIgnored private var told: Told
+    /// The numbers of the rows of the read published last.
     @ObservationIgnored private var identities = AgentsIdentities()
 
-    /// The network path as the vitals had it last.
+    /// The moment of the vitals published last, and the network path as they had it.
+    @ObservationIgnored private var vitalsMoment: Date
     @ObservationIgnored private var connectivity: NetworkConnectivity?
     /// What waits for the person now, or `nil` for nothing.
     @ObservationIgnored private var holds: StatusFacts.Holds?
@@ -133,12 +121,30 @@ public final class NowFeed {
         self.heading = heading
         self.waitForTurn = waitForTurn
         self.source = source
-        content = source == nil ? Self.notVisible : .loading(heading)
-        page = NowPage(status: nil, content: .loading(heading))
-        vitals = .notRead(at: now())
+        let moment = now()
+        told = Told(content: source == nil ? Self.notVisible : .loading(heading))
+        lastPage = NowPage(status: nil, content: .loading(heading))
+        lastVitals = .notRead(at: moment)
+        vitalsMoment = moment
         reads = ActorsReads(refresh: refresh, now: now, waitForLimit: waitForLimit, waitForCall: waitForCall)
         reads.page = self
-        page = made
+        lastPage = made
+    }
+
+    /// The status, and what stands between it and the vitals.
+    ///
+    /// The window can draw it a moment before it tells the feed that Now is back in sight. So out of sight, what is a
+    /// minute old is not there any more, and that first frame says only what is known then.
+    public var page: NowPage {
+        // Read whatever is given, so that a view that draws now hears of the next one.
+        let last = lastPage
+        return isAway ? made : last
+    }
+
+    /// The vitals along the bottom, by the same rule out of sight.
+    public var vitals: NowVitals {
+        let last = lastVitals
+        return isAway && areVitalsOld ? .notRead(at: now()) : last
     }
 
     /// Whether the status is known. While the day loads it is not, unless something waits for the person: that is said
@@ -148,12 +154,12 @@ public final class NowFeed {
     }
 }
 
-// MARK: - What the window and the source's side tell it
+// MARK: - What the window tells it
 
 public extension NowFeed {
     /// Whether Now can be seen (`SystemPresence.canBeSeen(_:)`).
     func setShown(_ shown: Bool) {
-        guard shown != (shownAt != nil) else { return }
+        guard shown == isAway else { return }
         if shown {
             show()
         } else {
@@ -171,27 +177,31 @@ public extension NowFeed {
         say()
     }
 
-    /// The day has new data. It may be called as often as there is, whatever the window shows (`ActorsReads`).
-    func dayHasNewData() {
-        reads.dayHasNewData()
-    }
-
     /// The window is closing: nothing more is read or claimed, and nothing of what was shown is kept.
     func close() {
         hide()
         reads.close()
         hasShown = false
+        letGoOfVitals()
         connectivity = nil
-        vitals = .notRead(at: now())
     }
 }
 
 // MARK: - In sight and out of it
 
 extension NowFeed {
+    /// Whether Now is out of sight.
+    private var isAway: Bool {
+        shownAt == nil
+    }
+
+    /// Whether the tiles are too old to be there as Now comes back, by the rule that the rows have.
+    private var areVitalsOld: Bool {
+        abs(now().timeIntervalSince(vitalsMoment)) >= ActorsReads<NowFeed>.interval
+    }
+
     private func show() {
-        let moment = now()
-        shownAt = moment
+        shownAt = now()
         askForSource()
         if !hasShown {
             hasShown = true
@@ -199,10 +209,13 @@ extension NowFeed {
                 reads.open()
             }
         }
-        // What the tiles said a minute ago and more is not said of now, as with the rows.
-        if abs(moment.timeIntervalSince(vitals.now)) >= ActorsReads<NowFeed>.interval {
-            vitals = .notRead(at: moment)
+        // Nothing is read in this turn, so what was said a minute ago and more would stand there until it is.
+        if areVitalsOld {
+            letGoOfVitals()
+            connectivity = nil
         }
+        reads.letGoOfWhatIsOld()
+        say()
         claim(AttentionBoard.Claim(sources: tileSources))
         takeTurns()
     }
@@ -226,14 +239,9 @@ extension NowFeed {
         self.source = nil
         wording = source().map { NowWording(source: $0) }
         if wording == nil {
-            content = Self.notVisible
+            told = Told(content: Self.notVisible)
         }
         say()
-    }
-
-    /// Returns after a second, or when its task is cancelled.
-    nonisolated static func waitForTurn() async {
-        try? await Task.sleep(for: .seconds(1))
     }
 
     /// Reads the vitals now, and again at each turn, until Now goes out of sight.
@@ -258,10 +266,7 @@ extension NowFeed {
         vitalsBuilt += 1
         tileSources = MeterSources.all.union([readings.fourthSource])
         claim(AttentionBoard.Claim(sources: tileSources))
-        let next = NowVitals(tiles: readings.tiles, now: readings.now)
-        if next != vitals {
-            vitals = next
-        }
+        publish(NowVitals(tiles: readings.tiles, now: readings.now))
         let wasOffline = isOffline
         connectivity = readings.connectivity
         reads.show(isChanged: isOffline != wasOffline)
@@ -270,6 +275,19 @@ extension NowFeed {
 
     private var isOffline: Bool {
         connectivity == .notConnected
+    }
+
+    /// Publishes the vitals where they changed.
+    private func publish(_ next: NowVitals) {
+        vitalsMoment = next.now
+        if next != lastVitals {
+            lastVitals = next
+        }
+    }
+
+    /// The tiles say that they were not read yet.
+    private func letGoOfVitals() {
+        publish(.notRead(at: now()))
     }
 
     private func claim(_ claim: AttentionBoard.Claim) {
@@ -282,8 +300,8 @@ extension NowFeed {
 extension NowFeed: HourHolder {
     /// The tiles go with the hour they were read from. In sight they are read again at once.
     func hourErased() {
-        vitals = .notRead(at: now())
-        if shownAt != nil {
+        letGoOfVitals()
+        if !isAway {
             takeTurns()
         }
     }
@@ -295,40 +313,38 @@ extension NowFeed {
     /// What stands in the place of the agents and the lines where no connection is read.
     private static let notVisible = NowPage.Content.unavailable(GlanceNotice.notVisibleYet.text.text)
 
-    /// The page by the last read, the network path as the vitals had it last and what waits for the person now.
+    /// The page by the last read, the network path as the vitals had it last and what waits for the person now. Out of
+    /// sight it goes by neither of the first two once they are a minute old.
     private var made: NowPage {
-        let isLoading = if case .loading = content {
-            true
-        } else {
-            false
-        }
+        let told = isAway && reads.isOld ? Told(content: .loading(heading)) : told
+        let isLoading = told.content == .loading(heading)
         // The words for what waits are made with the source's context, so with none there are none.
-        guard !isLoading || (holds != nil && wording != nil) else { return NowPage(status: nil, content: content) }
+        guard !isLoading || (holds != nil && wording != nil) else { return NowPage(status: nil, content: told.content) }
         return NowPage(
             status: GlanceStatus(
-                header,
+                told.header,
                 in: .window,
-                connectivity: connectivity,
+                connectivity: isAway && areVitalsOld ? nil : connectivity,
                 holds: holds,
-                newestNotable: newestNotable,
+                newestNotable: told.newestNotable,
                 now: now(),
                 context: wording?.source.context
             ),
-            content: content
+            content: told.content
         )
     }
 
     /// Publishes the page where it changed.
     private func say() {
         let next = made
-        guard next != page else { return }
-        page = next
+        guard next != lastPage else { return }
+        lastPage = next
         published += 1
     }
 
     /// Shows the words of a read in one turn.
     private func say(_ read: NowWording.Read) {
-        (header, newestNotable, content) = (read.header, read.newestNotable, read.content)
+        told = Told(header: read.header, newestNotable: read.newestNotable, content: read.content)
         if case let .listed(day) = read.content {
             heading = day.actors.heading.ofNow
         }
@@ -357,7 +373,7 @@ extension NowFeed: ActorsPage {
 
     func load() {
         guard wording != nil else { return }
-        (header, newestNotable, content) = (nil, nil, .loading(heading))
+        told = Told(content: .loading(heading))
         say()
     }
 
@@ -375,7 +391,7 @@ extension NowFeed: ActorsPage {
 
     func gaveUp() {
         NowLog.readDropped()
-        (header, newestNotable, content) = (nil, nil, .unavailable(GlanceNotice.notRead.text.text))
+        told = Told(content: .unavailable(GlanceNotice.notRead.text.text))
         say()
     }
 }

@@ -96,8 +96,10 @@ struct NowFeedReadTests {
         let taken = await stage.turns.taken
         stage.feed.setShown(true)
         #expect((stage.figures.first == "[not read yet]") == loads)
+        let first = loads ? NowPage(status: nil, content: .loading(.workingNow)) : page
+        #expect(stage.feed.page == first, "before anything is read")
         await stage.turns.waitUntilTaken(taken + 1)
-        #expect(stage.feed.page == (loads ? NowPage(status: nil, content: .loading(.workingNow)) : page))
+        #expect(stage.feed.page == first)
         #expect(stage.feed.reads.started == (loads ? 2 : 1))
         if loads {
             await gate.waitForArrivals(2)

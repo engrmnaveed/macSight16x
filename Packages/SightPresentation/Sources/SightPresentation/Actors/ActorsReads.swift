@@ -93,6 +93,19 @@ final class ActorsReads<Page: ActorsPage> {
         firstRead.begin { [weak self] in self?.readFirst() }
     }
 
+    /// Whether what was shown is too old to be there as the page comes back.
+    var isOld: Bool {
+        shownMoment.map { Self.isPast($0, by: Self.interval, at: now()) } ?? false
+    }
+
+    /// The page comes back, and reads something else before `show(isChanged:)`: what is too old loads from here on, so
+    /// that the first frame does not say it of now.
+    func letGoOfWhatIsOld() {
+        if isOld {
+            load()
+        }
+    }
+
     /// The page shows, or is built again while it does. It is read if it has to be, and this returns at once.
     /// `isChanged` is whether the network path was lost or found since the last time.
     func show(isChanged: Bool) {
@@ -100,13 +113,12 @@ final class ActorsReads<Page: ActorsPage> {
         isShown = true
         // While the first read waits, the Mac being offline is no reason to read before it.
         guard !firstRead.isAwaited else { return }
+        if isBack {
+            letGoOfWhatIsOld()
+        }
         let moment = now()
-        if let shownMoment {
-            if isBack, Self.isPast(shownMoment, by: Self.interval, at: moment) {
-                load()
-            } else if refresh == .whenTold, Self.isPast(shownMoment, by: Self.longestShown, at: moment) {
-                wordAgain(asOf: max(moment, shownMoment.addingTimeInterval(Self.longestShown)))
-            }
+        if let shownMoment, refresh == .whenTold, Self.isPast(shownMoment, by: Self.longestShown, at: moment) {
+            wordAgain(asOf: max(moment, shownMoment.addingTimeInterval(Self.longestShown)))
         }
         let isPast = asked.map {
             Self.isPast($0, by: Self.interval, at: moment) && (isBack || refresh == .everyMinute)

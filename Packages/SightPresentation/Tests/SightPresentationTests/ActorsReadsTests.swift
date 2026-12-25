@@ -57,6 +57,25 @@ struct ActorsReadsTests {
         #expect(page.told.last == "loads" && reads.started == 3)
     }
 
+    /// A page that reads something else first asks for this before it does, so that its first frame says nothing old.
+    @Test func `what is a minute old is let go of before anything is read`() async {
+        let (page, clock) = (NotingPage(), Clock(AgentsDay.now))
+        let reads = Self.reads(page, clock: clock)
+        reads.letGoOfWhatIsOld()
+        await Self.build(reads, clock, at: 0)
+        reads.hide()
+        clock.set(AgentsDay.now.addingTimeInterval(59))
+        #expect(!reads.isOld)
+        reads.letGoOfWhatIsOld()
+        #expect(page.told == ["read at 0"])
+        clock.set(AgentsDay.now.addingTimeInterval(60))
+        #expect(reads.isOld)
+        reads.letGoOfWhatIsOld()
+        #expect(page.told == ["read at 0", "loads"] && !reads.isOld)
+        await Self.build(reads, clock, at: 60)
+        #expect(page.told == ["read at 0", "loads", "read at 60"], "it loads once")
+    }
+
     @Test func `a page with a minute of its own is read by that alone, and by a change of the network`() async {
         let (page, clock) = (NotingPage(), Clock(AgentsDay.now))
         let reads = Self.reads(page, clock: clock, refresh: .everyMinute)
