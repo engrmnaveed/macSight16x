@@ -25,6 +25,9 @@ final class GlancePanel: NSPanel {
     /// Command-comma while the panel is key. Without it the key is left alone.
     var onOpenSettings: (() -> Void)?
 
+    /// Command-Q while the panel is key: it quits. Only a test puts something else here, since a quit would end it.
+    var onQuit: () -> Void = { NSApplication.shared.terminate(nil) }
+
     /// Tells whether a window is the menu bar item's, or a copy of it in another display's menu bar.
     var isItemWindow: ((NSWindow) -> Bool)?
 
@@ -74,10 +77,10 @@ final class GlancePanel: NSPanel {
         reportEscape(event?.type == .keyDown ? event : nil)
     }
 
-    /// Escape reaches the panel here when nothing inside it took the key.
+    /// Escape reaches the panel here when nothing inside it took the key. Caps Lock is no key that is held.
     override func keyDown(with event: NSEvent) {
         if event.charactersIgnoringModifiers == "\u{1B}",
-           event.modifierFlags.isDisjoint(with: .deviceIndependentFlagsMask)
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock).isEmpty
         {
             reportEscape(event)
         } else {
@@ -92,13 +95,13 @@ final class GlancePanel: NSPanel {
     }
 
     /// Command-Q quits and Command-comma opens Settings while the panel is key, though the app is not the active one,
-    /// whose own menus have these keys (a lead's rulings on M1-10 and M1-15). The item's menu stays the way that can be
-    /// seen.
+    /// whose own menus have these keys (a lead's rulings on M1-10 and M1-15). As in a menu, Caps Lock changes nothing.
+    /// The item's menu stays the way that can be seen.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) == .command {
             switch event.charactersIgnoringModifiers {
             case "q":
-                NSApplication.shared.terminate(nil)
+                onQuit()
                 return true
             case ",":
                 if let onOpenSettings {

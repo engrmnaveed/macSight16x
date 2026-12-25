@@ -175,9 +175,12 @@ What joins the parts lives in `App/`: Glance's controller and its panel, the win
 - an opening that no longer asks whether it is still wanted;
 - no word of the menu, of the Space or of the displays, and the meter's visibility turned round;
 - each of those four taken for a click on the item, which would open a closed Glance;
-- Command-comma that asks for Settings before Glance has closed, that is taken with other keys held or with no Settings to open, and that is joined to nothing.
+- Command-comma that asks for Settings before Glance has closed, that is taken with other keys held or with no Settings to open, and that is joined to nothing;
+- Escape, Command-Q and Command-comma that are lost while Caps Lock is on.
 
-`SightWindowTests` is the second (§17.4): Escape in a titled window closes nothing and makes no sound, by either way it comes and with Caps Lock on, while another key that nobody took is left to AppKit; Command-W closes it; and in the Settings window, made with all its tabs and never shown, Escape closes nothing from any tab. Tried and seen to fail: a window that closes on Escape, tabs that do, a button of a tab on that key, and Escape left to AppKit with Caps Lock on. Like all here, it does not show which keys macOS gives to a window in front.
+Command-Q would end the tests themselves, so a test puts a quit of its own in the panel first (`GlancePanel.onQuit`); `StatusItemSourceTests` holds that the app's is the real one.
+
+`SightWindowTests` is the second (§17.4): Escape in a titled window closes nothing and makes no sound, by either way it comes and with Caps Lock on, while another key that nobody took is left to AppKit; Command-W closes it, with Caps Lock on too, and not with other keys held; and in the Settings window, made with all its tabs and never shown, Escape closes nothing from any tab. Tried and seen to fail: a window that closes on Escape, tabs that do, a button of a tab on that key, and Escape left to AppKit and Command-W lost with Caps Lock on. Like all here, it does not show which keys macOS gives to a window in front.
 
 `HoldWindowSourceTests` still reads the hold prompt's code as text (§12.14). Most of what it holds is joins, twenty blocks of lines, and one of its tests holds what that code must never spell. Nothing here asks for any of it yet. Some of it could be asked here with nothing shown: that the prompt's window can be neither the key nor the main one, its properties, its role in the accessibility tree, and the level Glance takes under it.
 
@@ -4197,7 +4200,7 @@ Every copy of Sight carries two files in `Contents/Resources`, the repository's 
 
 - **Opening at login:** what macOS answers before Sight was ever added; whether it takes an app that is signed only to run on the Mac that built it; whether the answer after a change is already the new one; which copy opens when a Mac has two; whether the place macOS runs a downloaded app from counts as one that does not last; and whether macOS opens Sight at login with the switch off when it was running at the logout, as it can reopen any app.
 - Turned off in System Settings, and back in Sight, the row says so with no other step; "Open Login Items" opens the right page.
-- With Glance open, on the strip and in a dropdown, and another app the active one, Command-comma closes Glance and opens the one window in front, with the keyboard in it. The same with Settings open already, behind another app's window. "Settings…" in the item's menu opens it with Glance open too; the Dock icon and the menu bar stay until the last window closes. With Sight hidden and Settings open, "Settings…" brings the same window back.
+- With Glance open, on the strip and in a dropdown, and another app the active one, Command-comma closes Glance and opens the one window in front, with the keyboard in it. The same with Settings open already, behind another app's window. With Caps Lock on, Escape, Command-comma and Command-Q do the same in Glance as without it, and Command-W closes Settings. "Settings…" in the item's menu opens it with Glance open too; the Dock icon and the menu bar stay until the last window closes. With Sight hidden and Settings open, "Settings…" brings the same window back.
 - With Keyboard navigation on, Tab goes to the login switch and to "View licenses" too, each with a focus ring; the space bar uses each control of both tabs, and the login switch still has the focus after it.
 - With VoiceOver on, a change that macOS refuses is said, and Tab to the switch says its line.
 - The Dock icon with only Settings open brings Settings forward and opens nothing; with both windows open, the one that was in front stays there.
