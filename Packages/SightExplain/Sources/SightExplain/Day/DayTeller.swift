@@ -94,6 +94,11 @@ struct DayTeller {
         unreadRows + refused.count + unreadFrame
     }
 
+    /// How many connections there is room for among those it follows, and how many it follows.
+    var room: (has: Int, uses: Int) {
+        (followed.capacity, followed.count)
+    }
+
     /// The watermark that says how far the day was told, at a moment of the Mac's clock.
     func watermark(at now: Date) -> BurstGrouper.Input {
         .watermark(Watermark(
@@ -128,6 +133,9 @@ struct DayTeller {
             reached = latest
             done = done.filter { $0.value >= latest }
         }
+        // A part is told of whole but for the few that are open, and this telling is kept for as long as the page is
+        // there.
+        followed.giveBackRoom()
         return Told(inputs: inputs + [watermark(at: now)], isMore: !inputs.isEmpty)
     }
 

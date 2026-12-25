@@ -86,13 +86,17 @@ struct ActorsKeeperCostTests {
             return flow
         }
 
-        func reader() -> AgentsReader {
-            let days = StoredDays(
+        /// The telling of the day for one page, as Activity and Network each have one.
+        func days() -> StoredDays {
+            StoredDays(
                 store: fixture.store, sources: [.sampling],
                 names: DayNames(agents: [], browsers: BrowserList(bundlePaths: [], signatures: []))
             ) { _ in Made.time(0) }
-            return AgentsReader(
-                source: days.source { ObserverState(.observing, since: nil, processesNotRead: .known(0)) },
+        }
+
+        func reader() -> AgentsReader {
+            AgentsReader(
+                source: days().source { ObserverState(.observing, since: nil, processesNotRead: .known(0)) },
                 running: RunningSessions(nil, personUserID: 501)
             )
         }
@@ -140,5 +144,40 @@ struct ActorsKeeperCostTests {
             format: "| %d | %.2f MB | %.2f MB | %.0f ms | %.1f ms | %.1f ms |", connections, Double(held) / 1e6,
             Double(left) / 1e6, first.took, minute.took, nothing.took
         ))
+    }
+
+    /// Tells one page the day until it has all of it, and gives how far that is.
+    private static func tell(_ days: StoredDays, from start: LedgerPosition?, at second: Double) async throws
+        -> LedgerPosition
+    {
+        var position = start
+        while true {
+            let told = try await days.tell(from: position, at: Made.time(second)).inputs
+            position = told.position
+            guard told.hasMore else { return told.position }
+        }
+    }
+
+    /// What the telling itself keeps, without anything a page makes of it: after the day, and after a minute more.
+    @Test(arguments: [1000, 30000, 100_000])
+    func `what the telling of a day keeps for each page that has one`(connections: Int) async throws {
+        let day = try await Day()
+        try await day.write(0 ..< connections, from: 0, to: Day.end)
+        _ = try await Self.tell(day.days(), from: nil, at: Day.end)
+        let before = Self.heapInUse()
+        let days = day.days()
+        let position = try await Self.tell(days, from: nil, at: Day.end)
+        let held = Self.heapInUse() - before
+        try await day.write(connections ..< connections + 60, from: Day.end, to: Day.end + 60)
+        _ = try await Self.tell(days, from: position, at: Day.end + 60)
+        let later = Self.heapInUse() - before
+        if connections == 1000 {
+            print("| Connections | One page's telling | A minute later |")
+            print("|---|---|---|")
+        }
+        print(String(
+            format: "| %d | %.2f MB | %.2f MB |", connections, Double(held) / 1e6, Double(later) / 1e6
+        ))
+        withExtendedLifetime(days) {}
     }
 }
