@@ -121,7 +121,8 @@ enum ConnectionForm: Equatable {
             if burst.isTalking(at: watermark) {
                 return .talking
             }
-            let when = WhenPhrase.moment(burst.lastActivity, now: watermark.now, formatter: formatter)
+            // Never the last activity: that can be a look that found another of its connections gone.
+            let when = WhenPhrase.moment(burst.lastKnownOpen, now: watermark.now, formatter: formatter)
             return when.map { .lastSeen($0) } ?? .talked
         }
         guard case let .known(bytes) = burst.bytes,

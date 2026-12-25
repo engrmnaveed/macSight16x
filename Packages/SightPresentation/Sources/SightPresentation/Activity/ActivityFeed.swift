@@ -34,6 +34,9 @@ public final class ActivityFeed {
     @ObservationIgnored private var depth: Depth = .glance
     /// Whether Activity can be seen, as the window last said: the view ticks only while it can.
     public private(set) var isShown = false
+    /// How many times Activity came into sight. Each time, and only then, the page chooses anew how its days are told
+    /// (`ActivityDayForms`), by hour or not.
+    @ObservationIgnored private var showings = 0
     @ObservationIgnored private var isClosed = false
     @ObservationIgnored private var latest = 0
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -87,6 +90,7 @@ public final class ActivityFeed {
         guard shown != isShown else { return }
         isShown = shown
         if shown {
+            showings += 1
             read()
         }
     }
@@ -125,14 +129,16 @@ public final class ActivityFeed {
         guard let wording, !isClosed else { return }
         latest += 1
         let request = latest
-        let depth = depth
+        let (depth, showing) = (depth, showings)
         let moment = now()
         let previous = reading
         let connectivity = connectivity
         reading = Task { [weak self] in
             await previous?.value
             let isOffline = await connectivity?.isOffline(moment) ?? false
-            let result = await wording.read(through: moment, depth: depth, isOffline: isOffline)
+            let result = await wording.read(
+                through: moment, depth: depth, isOffline: isOffline, showing: showing
+            )
             self?.publish(result, request: request)
         }
     }

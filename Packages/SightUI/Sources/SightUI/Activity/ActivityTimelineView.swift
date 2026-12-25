@@ -42,12 +42,10 @@ public struct ActivityTimelineView: View {
     }
 
     public var body: some View {
-        let entries = timeline.entries(filter.inForce(timeline.counts))
-        let groups = ActivityGroups.make(
-            entries, now: timeline.now, calendar: formatter.calendar, programs: timeline.programs
-        )
+        let groups = timeline.groups(filter.inForce(timeline.counts), calendar: formatter.calendar)
         let chevrons = ActivityChevrons(
-            onRows: entries.contains { $0.line?.addresses != nil }, onHours: groups.contains(where: \.folds)
+            onRows: groups.contains { $0.entries.contains { $0.line?.addresses != nil } },
+            onHours: groups.contains(where: \.folds)
         )
         let isComplete = ActivityState.of(
             .timeline(timeline), depth: .glance, filter: filter, calendar: formatter.calendar

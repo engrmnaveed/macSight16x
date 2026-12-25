@@ -98,6 +98,66 @@ struct ConnectionAcrossGapTests {
         #expect(try Self.times(#require(lines.first), 2) == [660, 660], "one look has one time")
     }
 
+    /// A connection can change its program in the very record that ends it, found gone long after the last look that
+    /// saw it. For the program it came to there is only the moment of that record, so its times start and end there,
+    /// and never end before they start.
+    @Test func `a connection that changes its program as it ends has no last time before its first`() throws {
+        let place = try ConnectionSharingTests.place(1)
+        let moved = try LedgerSummarySampledTests.record(Subjects.registered("Claude Code"), place)
+        let codex = try Subjects.registered("Codex")
+        let other = try LedgerSummarySampledTests.record(codex, ConnectionSharingTests.place(2)).with {
+            ($0.firstSeen, $0.lastSeen, $0.end) = (Self.nine + 3480, Self.nine + 3490, Self.nine + 3495)
+        }
+        let inputs = try [
+            moved.with { ($0.firstSeen, $0.lastSeen, $0.end) = (Self.nine + 600, Self.nine + 900, nil) }.input,
+            Marks.gap(Self.nine + 900, Self.nine + 3300),
+            moved.with {
+                $0.subject = codex
+                ($0.firstSeen, $0.lastSeen, $0.end) = (Self.nine + 600, Self.nine + 900, Self.nine + 3300)
+            }.input,
+            other.open(at: Self.nine + 3480).input, other.input,
+            Marks.watermark(Self.nine + 3600),
+        ]
+        let lines = ConnectionTimeline.lines(
+            of: BurstGrouper.group(inputs), at: Marks.watermark(at: Self.nine + 3600), depth: .glance,
+            context: Words.context, verb: .connected
+        )
+        #expect(lines.map(\.sentence.text) == ["Codex was connected to 2 addresses."])
+        let line = try #require(lines.first)
+        #expect(Self.times(line, 1) == [3300, 3300] && Self.times(line, 2) == [3480, 3490])
+    }
+
+    // MARK: When something was last seen
+
+    /// Two connections to one place, both last seen at 9:05. Sight sees nothing until 9:55, finds one of them gone and
+    /// cannot read the other. That look saw neither of them open, so what they were last seen at is 9:05.
+    @Test func `what was last seen is told from the last look that saw it, never from one that found it gone`() throws {
+        let agent = try Subjects.registered("Claude Code")
+        let places = try [(ConnectionSharingTests.place(1), "connected to 198.51.100.1"), (.ofBrowser, "online")]
+        for (place, words) in places {
+            let seen = LedgerSummarySampledTests.record(agent, place).with {
+                ($0.firstSeen, $0.lastSeen, $0.end) = (Self.nine, Self.nine + 300, nil)
+            }
+            let other = seen.with { $0.id = ConnectionID() }
+            let inputs = try [
+                seen.input, other.input,
+                Marks.gap(Self.nine + 300, Self.nine + 3300),
+                other.with { $0.end = Self.nine + 3300 }.input,
+                Marks.watermark(Self.nine + 3600),
+            ]
+            let bursts = BurstGrouper.group(inputs)
+            #expect(bursts.count == 1 && bursts.first?.lastActivity == Clock.at(Self.nine + 3300))
+            let told = [Depth.glance, .detail].map { depth in
+                ConnectionTimeline.lines(
+                    of: bursts, at: Marks.watermark(at: Self.nine + 3600), depth: depth, context: Words.context,
+                    verb: .connected
+                ).map(\.sentence.text)
+            }
+            #expect(told[0] == ["Claude Code was last seen \(words) 55 min ago."])
+            #expect(told[1].count == 1 && told[1].allSatisfy { $0.hasSuffix(" 55 min ago") }, "\(told[1])")
+        }
+    }
+
     // MARK: Seeded days
 
     /// Two hours of looks every five seconds with three gaps, one of them no longer than three looks, and sixty

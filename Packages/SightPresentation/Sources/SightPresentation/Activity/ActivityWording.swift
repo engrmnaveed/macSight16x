@@ -22,7 +22,8 @@ import SightUI
 /// It is one row of the page while connections join it and leave it (`ActivityWording+Lines.swift`).
 ///
 /// **The hours of a long day** each have the programs of their lines in words, made again when one of an hour's lines
-/// is another's (`ActivityWording+Lines.swift`).
+/// is another's (`ActivityWording+Lines.swift`). Whether a day is told by hour is chosen once for each time the page is
+/// shown (`ActivityDayForms`).
 ///
 /// **What the day's sources cover** (`TimelineCoverage`) is added up as the changes come. It gives the verb every line
 /// is worded with, so a part worded with another is worded again, and what the page says once over its lines at 1×.
@@ -78,6 +79,11 @@ actor ActivityWording {
 
     /// The programs of the hours of a long day as worded last, by the hour's first moment.
     var hourPrograms: [Date: HourPrograms] = [:]
+
+    /// How each day is told, by hour or not, and which showing of the page that was chosen for
+    /// (`chooseForms(of:at:showing:)`): it stays while the page is shown.
+    var forms = ActivityDayForms()
+    var formsShowing = 0
 
     /// One read: the timeline, and how many bursts and events were worded for it.
     struct Read: Sendable {
@@ -182,8 +188,9 @@ actor ActivityWording {
         self.context = context
     }
 
-    /// The timeline at a moment, worded at a depth, with whether the Mac was offline then.
-    func read(through moment: Date, depth: Depth, isOffline: Bool = false) -> Read {
+    /// The timeline at a moment, worded at a depth, with whether the Mac was offline then. `showing` is another number
+    /// each time the page is shown.
+    func read(through moment: Date, depth: Depth, isOffline: Bool, showing: Int) -> Read {
         let day = group(source.inputs(moment))
         let watermark = watermark
             ?? Watermark(connections: .unknown(.notReported), processes: .unknown(.notReported), now: moment)
@@ -196,6 +203,9 @@ actor ActivityWording {
         // Newest first; at one time, the line whose first burst opened last first, as `ConnectionTimeline` orders, and
         // an event, whose identity is above every burst's, before any connection.
         let told = (worded.lines + events.lines).sorted { ($0.line.time, $0.line.id) > ($1.line.time, $1.line.id) }
+        if depth == .glance {
+            chooseForms(of: told, at: moment, showing: showing)
+        }
         let timeline = ActivityTimeline(
             lines: told.map(\.line),
             rows: (worded.rows + events.rows).sorted { ($0.time, $0.id) > ($1.time, $1.id) },
@@ -206,7 +216,8 @@ actor ActivityWording {
             covers: depth == .glance && source.isOwnProcessesOnly ? .yourProcesses : nil,
             mayHaveMissed: day.mayHaveMissed(by: moment),
             isOffline: isOffline,
-            programs: depth == .glance ? programs(of: told, at: moment) : [:]
+            programs: depth == .glance ? programs(of: told, at: moment) : [:],
+            forms: depth == .glance ? forms : ActivityDayForms()
         )
         return Read(timeline: timeline, worded: worded.count, eventsWorded: events.made)
     }
