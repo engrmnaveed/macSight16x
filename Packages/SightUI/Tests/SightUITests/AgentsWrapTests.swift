@@ -98,6 +98,30 @@ struct AgentsWrapTests {
         #expect(name.height <= TypeStyle.bodyStrong.lineHeight + 0.5)
     }
 
+    /// Why a browser's session counts no places is a sentence, longer than any figure: it stands under the count, whole
+    /// at every window, and the row is as tall as it needs.
+    @Test(arguments: windows)
+    func `why a row counts no places is whole under the count`(size: CGSize) throws {
+        let page = AgentsPage.list(AgentsSamples.listWithBrowsers)
+        let rects = WindowCheck.rects(of: AgentsPreviewContent.content(page, size: size))
+        let why = AgentsSamples.browserWhy.spoken
+        for (row, line) in [(1, 2), (2, 1)] {
+            let count = try #require(rects["row.\(row).middle.\(line - 1)"])
+            let drawn = try #require(rects["row.\(row).middle.\(line)"])
+            #expect(abs(drawn.minX - count.minX) <= 0.5 && abs(drawn.minY - count.maxY) <= 0.5)
+            #expect(drawn.height >= Self.height(of: why, .caption, width: drawn.width) - 0.5)
+            let middle = try #require(rects["row.\(row).middle"])
+            let whole = try #require(rects["row.\(row)"])
+            #expect(abs(whole.height - max(SightSize.sizeRow2, middle.height + 2 * AgentsLayout.rowVertical)) <= 0.5)
+        }
+        // The row over them has no such line, and stays as it was.
+        #expect(rects["row.0.middle.2"] == nil)
+        expectRect(rects, "row.0", height: 44)
+        let last = try #require(rects["row.2.middle.2"], "the exposure is under the reason")
+        let reason = try #require(rects["row.2.middle.1"])
+        #expect(abs(last.minY - reason.maxY) <= 0.5)
+    }
+
     @Test func `a row whose words fit is 44, as before`() {
         let rects = WindowCheck.rects(of: AgentsPreviewContent.content(.list(AgentsSamples.list)))
         for place in 0 ..< 3 {

@@ -6,10 +6,10 @@ import SwiftUI
 import Testing
 
 /// The Agents section against reference images, in light and dark: B6 at 10:02 in the first window, with Increase
-/// Contrast, at the smallest window, with every optional column and the Apps row open, and with a notice under the
-/// list; and F3's six states, Very much also with a filter that keeps nothing (views.md §5.2, §14.4). This guards
-/// against change only: the lead compares each reference with its frame (B6, F3) when it is recorded. See
-/// `ReferenceImages`.
+/// Contrast, at the smallest window, with every optional column and the Apps row open, with a notice under the list,
+/// and with an agent and a bot that Sight treats as browsers; and F3's six states, Very much also with a filter that
+/// keeps nothing (views.md §5.2, §14.4). This guards against change only: the lead compares each reference with its
+/// frame (B6, F3) when it is recorded. See `ReferenceImages`.
 @MainActor
 struct AgentsReferenceTests {
     /// What a reference shows: a page in a content area, with what the window can do and which rows are open.
@@ -41,6 +41,7 @@ struct AgentsReferenceTests {
             "agents-notice": Shot(page: .list(AgentsSamples.listWithNotice)),
             "agents-empty-notice": Shot(page: .list(AgentsSamples.emptyWithNotice)),
             "agents-no-match": Shot(page: .crowd(AgentsSamples.crowdNoMatch), actions: everything),
+            "agents-browsers": Shot(page: .list(AgentsSamples.listWithBrowsers), size: minimum),
         ]
     }
 
@@ -54,6 +55,7 @@ struct AgentsReferenceTests {
         "agents-b6", "agents-b6-contrast", "agents-b6-minimum", "agents-b6-full", "agents-b6-full-minimum",
         "agents-loading", "agents-empty", "agents-unavailable", "agents-unavailable-framed", "agents-very-little",
         "agents-very-much", "agents-offline", "agents-notice", "agents-no-match", "agents-empty-notice",
+        "agents-browsers",
     ]
 
     @Test(

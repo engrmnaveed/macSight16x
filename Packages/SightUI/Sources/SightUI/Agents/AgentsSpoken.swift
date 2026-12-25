@@ -12,7 +12,8 @@ import SwiftUI
 /// show.
 enum AgentsSpoken {
     /// An agent's or a bot's row, as one element: its name, its state, then the middle cell's lines (the project, the
-    /// totals, the exposure), then the scope's name and second line where the scope column is drawn.
+    /// totals, why they count no places, the exposure), then, where the scope column is drawn, the scope's name and
+    /// second line.
     static func row(_ row: AgentRow, showsScope: Bool) -> SpokenElement {
         var parts = [row.name.spoken]
         parts += [row.state].compactMap { $0?.spoken }

@@ -8,10 +8,12 @@ import SightUI
 /// and the words of each. It decides nothing about an agent: what runs, in which order and with which figures is
 /// `ListedRun`'s and `ActorsToday`'s, and every word is `SightExplain`'s.
 struct AgentsPageMaker {
-    /// A session going on, with its row's identity.
+    /// A session going on, with its row's identity, and whether Sight treats its program as a browser and so keeps none
+    /// of its places (`AgentsReading.isTreatedAsBrowser(_:)`).
     struct Row {
         let run: ListedRun
         let id: AgentRow.Identity
+        let isTreatedAsBrowser: Bool
     }
 
     /// A possible agent, with its row's identity.
@@ -195,7 +197,7 @@ struct AgentsPageMaker {
     // MARK: - A row
 
     private func row(_ row: Row) -> AgentRow {
-        AgentRow(row.run, id: row.id, now: now, context: context)
+        AgentRow(row.run, id: row.id, isTreatedAsBrowser: row.isTreatedAsBrowser, now: now, context: context)
     }
 
     private func row(_ program: Program) -> AgentRow {
