@@ -75,7 +75,13 @@ struct FarEndGate {
         }
     }
 
-    /// Says that the daily search found nothing.
+    /// The closing for a clearing that is still owed, or `nil`. Two searches for the same can be under way, so one that
+    /// finds nothing opens what was closed when it began, and nothing that another has closed since.
+    func turn(of clearing: Clearing) -> Turn? {
+        closed[clearing]?.turn
+    }
+
+    /// Says that nothing is stored any more that the daily search looks for.
     mutating func foundNoPrograms() {
         closed[.programs] = nil
     }

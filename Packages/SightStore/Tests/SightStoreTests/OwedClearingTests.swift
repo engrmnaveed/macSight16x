@@ -3,6 +3,7 @@
 import GRDB
 import SightFlows
 @testable import SightStore
+import Synchronization
 import Testing
 
 /// What is still owed for what was deleted, asked and done as one (store.md §18).
@@ -39,6 +40,16 @@ struct OwedClearingTests {
         #expect(try world.copiesOfTheAnswer() == 0)
     }
 
+    /// Names stay in the unused part of pages when rows are deleted. Only the rebuild clears those.
+    @Test(arguments: [OwedDebt.erase, .anotherOpener, .list, .dailySearch, .notLookedFor])
+    func `no copy of a name stays in the files`(debt: OwedDebt) async throws {
+        let world = try await OwedWorld()
+        try await world.owe(debt, connections: 1000)
+        #expect(try world.copiesOfTheHosts() > 0)
+        #expect(await world.store.finishClearing())
+        #expect(try world.copiesOfTheHosts() == 0)
+    }
+
     @Test func `all of them together are done in one go`() async throws {
         let world = try await OwedWorld()
         try await world.owe(.answer)
@@ -59,6 +70,20 @@ struct OwedClearingTests {
         #expect(await world.store.isClearingOwed())
         world.rebuilds.fail(nil)
         #expect(await world.store.finishClearing())
+    }
+
+    /// The rebuild comes after the clearing that owes it, and its own result counts.
+    @Test(arguments: [OwedDebt.list, .notLookedFor])
+    func `what is cleared and stays in the files is not done`(debt: OwedDebt) async throws {
+        let world = try await OwedWorld()
+        try await world.owe(debt)
+        world.rebuilds.fail(.SQLITE_IOERR)
+        #expect(await !world.store.finishClearing())
+        #expect(world.store.clearing == nil, "a read need not wait for the files")
+        #expect(await world.store.isClearingOwed())
+        world.rebuilds.fail(nil)
+        #expect(await world.store.finishClearing())
+        #expect(await !world.store.isClearingOwed())
     }
 
     /// A person deleted nothing, and a rebuild of a long history takes a minute.
@@ -119,6 +144,27 @@ struct OwedClearingTests {
         hold.letGo()
         #expect(await asking.value)
         try await erasing.value
+    }
+
+    /// It holds the writer, and nothing says beforehand what waits behind it.
+    @Test func `a rebuild for age alone is waited for, though it is not counted`() async throws {
+        let hold = Hold()
+        let fixture = try await FlowStoreFixture.make(clock: HandClock(), rebuild: hold.rebuild)
+        try await fixture.runDay(at: 35 * FlowStoreFixture.day)
+        let rebuilding = Task { await fixture.store.compact() }
+        #expect(await eventually { hold.isInside })
+        let isAnswered = Mutex(false)
+        let asking = Task {
+            defer { isAnswered.withLock { $0 = true } }
+            return await fixture.store.isClearingOwed()
+        }
+        // Time for an answer that does not wait.
+        try await Task.sleep(for: .milliseconds(50))
+        let isEarly = isAnswered.withLock { $0 }
+        #expect(!isEarly)
+        hold.letGo()
+        #expect(await !asking.value)
+        #expect(await rebuilding.value == .done)
     }
 
     /// The files are without what was deleted before. What a last connection leaves is the stop's to clear.
@@ -198,6 +244,27 @@ struct OwedClearingTests {
         #expect(await eventually { await fixture.store.compaction == .notOwed })
         #expect(hold.begun == 1)
         #expect(await !fixture.store.isClearingOwed())
+    }
+
+    /// It is cut off by nothing but the end of the app, and is whole or not there.
+    @Test(arguments: [OwedDebt.list, .dailySearch, .notLookedFor])
+    func `a clearing goes on when whoever asked for it is cancelled`(debt: OwedDebt) async throws {
+        let world = try await OwedWorld()
+        try await world.owe(debt)
+        let hold = Hold()
+        let holding = await Self.hold(hold, world.database)
+        let finishing = Task { await world.store.finishClearing() }
+        // Where nobody had looked yet, it closes the reads once it has found something.
+        #expect(await eventually { world.store.clearing == .underWay })
+        finishing.cancel()
+        #expect(await !finishing.value)
+        #expect(hold.isInside, "or it waited for the writer")
+        hold.letGo()
+        try await holding.value
+        #expect(await eventually { world.store.clearing != .underWay })
+        try #require(world.store.clearing == nil, "or it was cut off")
+        #expect(await eventually { await !world.store.isClearingOwed() })
+        #expect(try world.copiesOfTheHosts() == 0)
     }
 
     // MARK: - The stop

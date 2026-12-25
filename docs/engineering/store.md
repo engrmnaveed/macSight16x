@@ -592,7 +592,7 @@ A connection whose answer changed takes a new revision, so that a reader meets i
 
 **What clearing by program cannot find:**
 - A renamed copy whose signature was never read at that path. Its far ends go with the connection's record, by its age (§15.11).
-- What a copy whose signature was not read stores later on a day whose work is done. The next day's work clears it, or the next start.
+- What a copy whose signature was not read stores later on a day whose work is done. The next day's work clears it, or the next start. Before an uninstall that keeps the record, `finishClearing()` does (§18).
 - A program none of whose connections is still stored. The minutes of the actor it connected for go a day later at the latest. That actor's hours go on saying what kinds of place it reached, for up to a year, and never a host or an address.
 - A program that a process became by `exec` after it had connected as another. The store has only the first program it met there, by the process's number and start, so a list that grows by the second one clears neither. Its far ends are given, and go with the connection's record, by its age. Open.
 
@@ -1220,16 +1220,22 @@ The erase and the weekly deletion write on a connection of their own (`writeUnch
 
 | What can be owed | Where that is known | What pays it |
 |---|---|---|
-| The files are to be rebuilt without something that was cleared | The mark in the file (§15.8). One for age alone does not count | A compaction |
+| The files are to be rebuilt without something that was cleared | The mark in the file (§15.8), whoever left it there. One for age alone does not count | A compaction |
 | An answer that is gone is to be cleaned out | A mark of its own (§16) | The clean-up after an answer |
-| Where a browser connected is still to be cleared, after a change of the list or by what the daily search found | Only in the store that is open: every start clears by the whole list again, so the file has no mark for it | The clearing by the list that was named last |
+| Where a browser connected is still to be cleared, by a clearing that is under way or failed | Only in the store that is open: every start clears by the whole list again, so the file has no mark for it | The clearing by the list that was named last |
+| Where a browser connected is still to be cleared, and nobody has found it yet, as with a renamed copy whose signature was read only later | Nowhere, so the question looks for it as the daily search does (§15.8) | What the daily search does, which is to clear what it finds |
 
-- *"Nothing is owed" is said only where the store knows it.* Before the browsers are named, once the database is closed, or where a mark can't be read, the answer is that something may be.
-- *The question waits for an erase that has the writer or waits for it,* since that has deleted nothing yet for anybody who reads. So it also waits for a rebuild for age alone. Where it already knows of something it answers at once.
+- *"Nothing is owed" is said only where the store has looked.* Before the browsers are named, once the database is closed, or where a mark or the programs can't be read, the answer is that something may be.
+- *What it looks for has the limits of the daily search* (§15.8, "What clearing by program cannot find"). After an uninstall nothing goes by its age any more, so what the search can't find stays for as long as the file does. Nor does it find what another copy of Sight stored by another list of browsers, which is not kept from the file (§17).
+- *It takes as long as that search,* with a long history some seconds, each time it is asked. It only reads: the writer is free, and the pages go on.
+- *Ask once the app's own erase is over.* The question waits for an erase that has the writer or waits for it, since that has deleted nothing yet for anybody who reads. So it also waits for a rebuild for age alone. An erase that was called for and has not come to the writer yet it can't see: the pipeline first ends its reading, and the store knows nothing of that. It does not refuse to answer then, and "nothing" is true at that moment, but no word about the erase.
+- *Where it already knows of something it answers at once.*
 - *What comes to be owed while the call is at work is not part of its answer.* A connection can turn out to be a browser's at any moment. So whoever stops Sight afterwards asks once more, after the last writes and before the database is closed.
-- *A cancel ends the waiting, soon, and not the work.* The answer is then `false`. The rebuild goes on, since the tables are clear by then and only it clears the files; what does not get done stays owed. After a quit was announced, `finishClearing()` rebuilds only if that quit asked for it.
+- *A cancel ends the waiting, soon, and not the work.* The answer is then `false`. A clearing goes on, and so does the rebuild, since the tables are clear by then and only it clears the files; what does not get done stays owed. After a quit was announced, `finishClearing()` rebuilds only if that quit asked for it.
 - *A clearing that is tried again belongs to the closing that is there* (`FarEndGate.tryAgain()`). With one of its own it could fail after the pipeline's try was through, and nobody would open the reads again.
+- *What the call found itself and could not clear, the daily work tries again* at its next call, though its own search was done that day. The reads are shut until then.
+- *The two can search at once.* The one that finds nothing opens the reads only where they were shut when it began, and not what the other has shut since.
 
-`OwedClearingTests` holds each of these.
+`OwedClearingTests`, `OwedSearchTests` and `FarEndGateTests` hold these.
 
 **What it does not do.** What is deleted inside the file is overwritten (§15.8); a file that is deleted is not, and FileVault is what protects what the disk still holds. A backup, and a copy, a second hard link or a moved file that somebody made of the record, are theirs and stay.
