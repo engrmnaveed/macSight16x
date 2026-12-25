@@ -4,7 +4,6 @@ import AppKit
 import SightExplain
 import SightPresentation
 import SightUI
-import SwiftUI
 
 /// The sections' ways to make their feeds, one field a section: a section that joins the window adds a field here and
 /// one line where `AppDelegate` makes the window's controller.
@@ -24,8 +23,9 @@ struct SectionFeedMakers {
 /// Opens and closes the main window (docs/engineering/views.md §7, architecture.md §7).
 ///
 /// One titled, resizable window with full-size content, made when it first opens and released when it closes, so the
-/// app holds nothing of it while closed (NFR-2). Its content is `MainWindowView` in a hosting controller that bridges
-/// the SwiftUI toolbar items and title into the window's own toolbar and title. It never opens at launch; it opens from
+/// app holds nothing of it while closed (NFR-2). Its content is `MainWindowContent` in a hosting controller that
+/// bridges the SwiftUI toolbar items and title into the window's own toolbar and title (`MainWindow`), and where it
+/// stands on the screen is set and kept here. It never opens at launch; it opens from
 /// Glance's "Open 16x Sight" and "Open System" (`WindowEntry`), the item's menu, and the app being opened again while
 /// it runs. While it is open Sight is a regular app, with a Dock icon and a menu bar, and when the last of its windows
 /// closes it goes back to the menu bar only (`OpenWindows`). Command-W closes it and never quits the app
@@ -185,50 +185,18 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     // MARK: Making the window
 
     private func makeWindow() -> MainWindow {
-        let feed = system.feedForNewWindow()
+        let systemFeed = system.feedForNewWindow()
+        // Now's lines are those of the window's own Activity.
         let activityFeed = activity.feedForNewWindow()
-        let nowFeed = now.feedForNewWindow(beside: activityFeed)
-        let agentsFeed = agents.feedForNewWindow()
-        let networkFeed = network.feedForNewWindow()
-        // System shows its overview (B16), or the CPU detail (B17) opened from its CPU panel; Now its page (B1), whose
-        // agents and lines are the Unavailable state with no source of connections (F1); Activity its timeline (B3),
-        // or the Unavailable state with no source of connections (F2); Agents its list (B6), or the Unavailable state
-        // with no source of sessions (F3); Network the day's destinations (B9), or the Unavailable state (F4).
-        let root = MainWindowView(state: state, subtitle: subtitle) { [state] section in
-            switch section {
-            case .system: SystemSection(feed: feed, state: state)
-            case .now: NowSection(feed: nowFeed, state: state)
-            case .activity: ActivitySection(feed: activityFeed, state: state)
-            case .agents: AgentsSection(feed: agentsFeed)
-            case .network: NetworkSection(feed: networkFeed)
-            default: SectionPlaceholder()
-            }
-        }
-        let hosting = NSHostingController(rootView: root)
-        // The window's size is set here and kept by AppKit, not taken from the content.
-        hosting.sizingOptions = []
-        // SwiftUI's toolbar items and title become the window's own (views.md §7, **Verify**).
-        hosting.sceneBridgingOptions = [.toolbars, .title]
-
-        let window = MainWindow(
-            contentRect: NSRect(origin: .zero, size: WindowLayout.firstSize),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-            backing: .buffered,
-            defer: true
+        let feeds = MainWindowFeeds(
+            system: systemFeed,
+            now: now.feedForNewWindow(beside: activityFeed),
+            activity: activityFeed,
+            agents: agents.feedForNewWindow(),
+            network: network.feedForNewWindow()
         )
-        window.contentViewController = hosting
-        // Escape goes back from a detail page, or closes Activity's detail strip, whatever in the window holds the
-        // keyboard's focus (views.md §11.6, §13.11).
-        window.onEscape = { [state] in state.goBackOnEscape() }
-        window.contentMinSize = WindowLayout.minimumSize
-        window.toolbarStyle = .unified
-        // Sight draws the title and subtitle in the toolbar in its own type; the window keeps them for the Window menu
-        // and VoiceOver. SwiftUI keeps them current from here on.
-        window.title = state.title
-        window.subtitle = subtitle ?? ""
-        window.titleVisibility = .hidden
-        // The toolbar's hairline is the content area's own, in `line`.
-        window.titlebarSeparatorStyle = .none
+        let content = MainWindowContent(state: state, subtitle: subtitle, feeds: feeds)
+        let window = MainWindow.make(showing: content, state: state, subtitle: subtitle)
         window.delegate = self
         place(window)
         return window
@@ -243,17 +211,5 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             window.center()
         }
         window.setFrameAutosaveName(Self.frameName)
-    }
-}
-
-/// The main window: answers Escape itself, so the key works whatever in the window holds the keyboard's focus.
-private final class MainWindow: SightWindow {
-    /// Called for Escape that nothing in the window took; says whether it did anything.
-    var onEscape: (@MainActor () -> Bool)?
-
-    /// AppKit sends this for Escape, and for Command-period, once no view in the window has taken the key: to the
-    /// first responder, then up the responder chain to the window. With nowhere to go back to, nothing happens.
-    override func cancelOperation(_: Any?) {
-        _ = onEscape?()
     }
 }

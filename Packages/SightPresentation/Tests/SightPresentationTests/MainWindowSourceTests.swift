@@ -26,6 +26,13 @@ struct MainWindowSourceTests {
         ])
     }
 
+    /// AppKit keeps a window's place in the person's defaults under a name it is given. The tests of the app make the
+    /// window (`MainWindow.make`) and never its controller, so they keep nothing there.
+    @Test(arguments: ["AutosaveName", "saveFrame", "setFrameUsingName"])
+    func `only its controller has the window's place kept`(text: String) throws {
+        #expect(try App.files(with: text) == ["MainWindowController.swift"])
+    }
+
     @Test func `the window's controller is told the day the app runs on`() throws {
         #expect(try App.holds([
             "let mainWindow = MainWindowController(",
@@ -38,11 +45,11 @@ struct MainWindowSourceTests {
     /// The sections of the sidebar in the order the controller has them, each with the view that is its page. System's
     /// comes first: its controller is told by nobody, and tells the others what can be seen.
     private static let pages: [(section: MainSection, view: String)] = [
-        (.system, "SystemSection(feed: feed, state: state)"),
-        (.now, "NowSection(feed: nowFeed, state: state)"),
-        (.activity, "ActivitySection(feed: activityFeed, state: state)"),
-        (.agents, "AgentsSection(feed: agentsFeed)"),
-        (.network, "NetworkSection(feed: networkFeed)"),
+        (.system, "SystemSection(feed: feeds.system, state: state)"),
+        (.now, "NowSection(feed: feeds.now, state: state)"),
+        (.activity, "ActivitySection(feed: feeds.activity, state: state)"),
+        (.agents, "AgentsSection(feed: feeds.agents)"),
+        (.network, "NetworkSection(feed: feeds.network)"),
     ]
 
     private static let names = pages.map(\.section.rawValue)
@@ -53,15 +60,21 @@ struct MainWindowSourceTests {
         #expect(try App.holds(
             ["switch section {"] + Self.pages.map { "case .\($0.section.rawValue): \($0.view)" }
                 + ["default: SectionPlaceholder()", "}"],
-            in: Self.controller
+            in: "MainWindow.swift"
         ))
         // Now's lines are those of the window's own Activity, which is made first.
         #expect(try App.holds([
-            "let feed = system.feedForNewWindow()",
+            "let systemFeed = system.feedForNewWindow()",
             "let activityFeed = activity.feedForNewWindow()",
-            "let nowFeed = now.feedForNewWindow(beside: activityFeed)",
-            "let agentsFeed = agents.feedForNewWindow()",
-            "let networkFeed = network.feedForNewWindow()",
+            "let feeds = MainWindowFeeds(",
+            "system: systemFeed,",
+            "now: now.feedForNewWindow(beside: activityFeed),",
+            "activity: activityFeed,",
+            "agents: agents.feedForNewWindow(),",
+            "network: network.feedForNewWindow()",
+            ")",
+            "let content = MainWindowContent(state: state, subtitle: subtitle, feeds: feeds)",
+            "let window = MainWindow.make(showing: content, state: state, subtitle: subtitle)",
         ], in: Self.controller))
     }
 
