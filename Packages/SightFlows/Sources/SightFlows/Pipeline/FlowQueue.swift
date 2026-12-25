@@ -53,6 +53,12 @@ enum FlowItem: Sendable, Hashable {
         return !revision.keepsFarEnd
     }
 
+    /// Whether what is stored of a session goes by it.
+    var takesBackSession: Bool {
+        guard case .sessionNotKept = self else { return false }
+        return true
+    }
+
     /// The same item with nothing in it of where its connection goes.
     func farEndNotKept() -> FlowItem {
         guard case let .change(change, owner) = self else { return self }
@@ -133,13 +139,14 @@ struct FlowQueue: Sendable {
         items.append(item)
     }
 
-    /// Takes the next batch's items, which stay until `finish`. The last far end a batch may take back ends it.
+    /// Takes the next batch's items, which stay until `finish`. The last far end a batch may take back ends it, and so
+    /// does a session that is taken back.
     mutating func take() -> ArraySlice<FlowItem> {
         inFlight = min(next, items.count)
         var takenBack = 0
-        for index in 0 ..< inFlight where items[index].takesBackFarEnd {
-            takenBack += 1
-            if takenBack == clearings {
+        for index in 0 ..< inFlight {
+            takenBack += items[index].takesBackFarEnd ? 1 : 0
+            if takenBack == clearings || items[index].takesBackSession {
                 inFlight = index + 1
                 break
             }

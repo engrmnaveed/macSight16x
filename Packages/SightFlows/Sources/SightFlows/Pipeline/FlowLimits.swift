@@ -38,6 +38,9 @@ struct FlowLimits: Sendable, Hashable {
     /// For each the store looks through what it has of the process and works the place out again, so what one costs
     /// grows with what is stored of both. At the most the pipeline remembers of one program, a full batch of them would
     /// hold every other write for seconds (store.md §15.9).
+    ///
+    /// A session that is taken back ends a transaction by itself: where nothing names it, the store and SQLite look
+    /// through three whole tables for what may.
     var clearings = 100
 
     /// How often what waits is written, and the providers are asked for their counts.

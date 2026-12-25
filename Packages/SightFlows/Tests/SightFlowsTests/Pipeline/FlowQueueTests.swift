@@ -118,21 +118,37 @@ struct FlowQueueTests {
     @Test func `a batch ends with the last far end it may take back`() throws {
         let back = try (1 ... 5).map { try Waiting($0).takenBack }
         let kept = try (6 ... 9).map { try Waiting($0, keepsFarEnd: true).takenBack }
+        #expect(Self.sizes([
+            kept[0], back[0], kept[1], back[1], back[2], back[3], kept[2], back[4], kept[3],
+        ]) == [4, 2, 3])
+    }
+
+    /// For a session that nothing names the store looks through whole tables, so one is taken back in a batch.
+    @Test func `a batch ends with a session that is taken back`() throws {
+        let back = try (1 ... 3).map { try Waiting($0).takenBack }
+        let kept = try (6 ... 9).map { try Waiting($0, keepsFarEnd: true).takenBack }
+        let others = (20 ... 22).map { FlowItem.sessionNotKept(MadeSession.root($0)) }
+        #expect(Self.sizes([
+            kept[0], back[0], others[0], others[1], back[1], kept[1], back[2], kept[2], others[2], kept[3],
+        ]) == [3, 1, 3, 2, 1])
+    }
+
+    /// How many of some items each batch takes, which are written in their order. Six are the most, and two far ends.
+    private static func sizes(_ items: [FlowItem]) -> [Int] {
         var queue = FlowQueue(limit: 100, batch: 6, clearings: 2)
-        for item in [kept[0], back[0], kept[1], back[1], back[2], back[3], kept[2], back[4], kept[3]] {
+        for item in items {
             queue.append(item)
         }
         var sizes: [Int] = []
         var written: [FlowItem] = []
-        let all = queue.items
         while !queue.items.isEmpty {
             let batch = Array(queue.take())
             sizes.append(batch.count)
             written += batch
             queue.finishWritten()
         }
-        #expect(sizes == [4, 2, 3])
-        #expect(written == all)
+        #expect(written == items)
+        return sizes
     }
 
     /// Whether each change that waits says where its connection goes.

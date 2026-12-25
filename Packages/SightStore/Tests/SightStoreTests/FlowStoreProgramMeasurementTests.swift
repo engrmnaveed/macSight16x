@@ -70,6 +70,21 @@ struct FlowStoreProgramMeasurementTests {
         }
     }
 
+    /// Nothing names them, so that what may is searched to its end. The pipeline has one of them taken back in a batch.
+    @Test(.timeLimit(.minutes(60)))
+    func `sessions found to run in another login, with thirty days stored`() async throws {
+        let flows = try await Self.history(1, .apps)
+        let store = FlowStore(database: flows.database, clock: HandClock())
+        try await store.scrubFarEnds(of: Self.nobody)
+        for count in [1, 1, 1, 20] {
+            let roots = (0 ..< Int32(count)).map { Made.root(90000 + $0, agent: "their-agent") }
+            try await store.write(FlowBatch(sessions: roots.map { try MadeSession(root: $0).session() }))
+            var hold = Spending()
+            try await hold.measure { try await store.write(FlowBatch(sessionsNotKept: roots)) }
+            StoreMeasurementTests.report("taken back in one batch, \(count): \(hold); load \(Spending.load)")
+        }
+    }
+
     /// The programs of one in so many of the sessions.
     private static func agents(each step: Int) -> BrowserList {
         BrowserList(bundlePaths: [], signatures: stride(from: 0, to: 50, by: step).map {
