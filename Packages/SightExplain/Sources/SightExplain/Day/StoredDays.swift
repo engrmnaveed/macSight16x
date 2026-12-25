@@ -89,6 +89,11 @@ public actor StoredDays {
         return nothingRead(at: moment, because: .notReadable)
     }
 
+    /// The room for open connections in each telling the page can go on from, the latest last (`DayTeller.room`).
+    var room: [(has: Int, uses: Int)] {
+        kept.map(\.teller.room)
+    }
+
     /// The source a page reads, with the state of what gives the store its connections.
     public nonisolated func source(state: @escaping @Sendable () async -> ObserverState) -> DaySource {
         DaySource(
