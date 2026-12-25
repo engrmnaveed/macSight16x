@@ -1,6 +1,6 @@
 # The help pages
 
-What 16x Sight says in its help (M6-04), word for word. The pages are part of the app, so reading them needs no network. The words are proposals for the copy guide. The window that shows them is not built yet.
+What 16x Sight says in its help (M6-04), word for word. The pages are part of the app, so reading them needs no network. The words are proposals for the copy guide. The window that shows them is built, and nothing in the app opens it yet.
 
 The second part of this document is what the code has: `HelpDocumentTests` compares the two, so a sentence is changed in the code and here together. How the pages are made, and where each number in them comes from, is in [views.md](../engineering/views.md) §21.
 
@@ -351,6 +351,10 @@ If the app is gone already, you can delete these yourself. The first is what Sig
 ### Under the list of pages
 
 16x Sight is free and open source. It's made and maintained by Muhammad Naveed and affiliated with 16xBrains.
+
+### What VoiceOver calls the list
+
+Pages
 
 ### Said only without a part
 

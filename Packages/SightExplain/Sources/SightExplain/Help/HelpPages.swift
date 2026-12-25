@@ -15,6 +15,9 @@ public struct HelpPages: Sendable, Hashable {
     /// The window's name, and that of the menus' lines that open it.
     public static let title = Words.title
 
+    /// What VoiceOver calls the list of pages.
+    public static let listName = Words.listName
+
     /// What stands over the list of pages.
     public let introduction: [String]
 
@@ -63,7 +66,7 @@ public struct HelpPage: Sendable, Hashable, Identifiable {
     /// Its title.
     public let title: String
 
-    /// What it is about, for the list of pages.
+    /// What it is about: the line under its title.
     public let summary: String
 
     /// What it says. Never empty.
@@ -102,7 +105,7 @@ public extension HelpPage.Subject {
         }
     }
 
-    /// What the page is about, for the list of pages. It is true of every copy of Sight.
+    /// What the page is about, for the line under its title. It is true of every copy of Sight.
     internal var summary: String {
         switch self {
         case .shows: Words.showsSummary
@@ -151,12 +154,13 @@ public enum HelpBlock: Sendable, Hashable {
     }
 }
 
-/// The words over and under the list, and each page's title and line in it.
+/// The words over and under the list, and each page's title with the line under it.
 private enum Words {
     static let title = String(
         localized: "\(SightProduct.name) Help",
         comment: "Menu item that opens the help pages, and their window's name. The argument is the product name."
     )
+    static let listName = String(localized: "Pages", comment: "Help: VoiceOver name of the list of pages at the side.")
     static let what = String(
         localized: "What Sight shows, what it can't, and what leaves this Mac.",
         comment: "Help: over the list of pages."
@@ -200,34 +204,34 @@ private enum Words {
         comment: "Help: title of the page about uninstalling the app."
     )
 
-    // MARK: The lines in the list
+    // MARK: The lines under the titles
 
     static let showsSummary = String(
         localized: "The menu bar, Glance and the window, part by part.",
-        comment: "Help: the list's line under “What Sight shows”."
+        comment: "Help: the line under the title “What Sight shows”."
     )
     static let meterSummary = String(
         localized: "What the rows and their cells mean.",
-        comment: "Help: the list's line under “Reading the meter”."
+        comment: "Help: the line under the title “Reading the meter”."
     )
     static let limitsSummary = String(
         localized: "What a look at this Mac leaves out.",
-        comment: "Help: the list's line under “What Sight can't see”."
+        comment: "Help: the line under the title “What Sight can't see”."
     )
     static let programsSummary = String(
         localized: "Why seeing is not the same as stopping.",
-        comment: "Help: the list's line under “What a program can still do”."
+        comment: "Help: the line under the title “What a program can still do”."
     )
     static let leavesSummary = String(
         localized: "What Sight asks of other computers, and what it never sends.",
-        comment: "Help: the list's line under “What leaves this Mac”."
+        comment: "Help: the line under the title “What leaves this Mac”."
     )
     static let keepsSummary = String(
         localized: "What is stored, where, and for how long.",
-        comment: "Help: the list's line under “What Sight keeps”."
+        comment: "Help: the line under the title “What Sight keeps”."
     )
     static let removingSummary = String(
         localized: "What goes, what stays, and where it is.",
-        comment: "Help: the list's line under “Removing Sight”."
+        comment: "Help: the line under the title “Removing Sight”."
     )
 }
