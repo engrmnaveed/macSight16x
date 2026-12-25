@@ -50,9 +50,21 @@ public struct WhatLeaves: Sendable, Hashable {
         }
     }
 
+    /// The request that fetches an update.
+    static let download = Item(title: Words.updateTitle, text: Words.update)
+
+    /// What closes the list of a copy that checks, and of one that asks for nothing.
+    static let nothingElse = Words.nothingElse, nothing = Words.nothing
+
+    /// That what Sight records is never sent.
+    static let recordStays = Words.recordStays
+
+    /// Why a copy that a person built asks for nothing.
+    static let builtFromSource = Words.builtFromSource
+
     private init(check: Item) {
         self.init(
-            items: [check, Item(title: Words.updateTitle, text: Words.update)],
+            items: [check, Self.download],
             ending: Words.nothingElse,
             note: Words.recordStays
         )
