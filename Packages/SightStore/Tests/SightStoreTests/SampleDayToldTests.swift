@@ -30,13 +30,11 @@ struct SampleDayToldTests {
         sampleInputs = sample.inputs(through: LivedSampleDay.scenario.now)
     }
 
-    /// The words of the pages, as the copy guide's examples write them.
-    private static let context = SentenceContext(
-        reserved: LivedSampleDay.registry.map(ReservedNames.init(registry:)) ?? .withoutRegistry,
-        suffixes: MadeServices.suffixes,
-        formatter: SightFormatter(
-            locale: Locale(identifier: "en_GB"), calendar: Calendar(identifier: .gregorian), timeZone: .gmt
-        )
+    /// What the pages say of the day.
+    private static let pages = PageWords(
+        dayStart: LivedSampleDay.scenario.dayStart,
+        mark: DemoActivity.watermark(at: LivedSampleDay.scenario.now),
+        source: .sampling
     )
 
     // MARK: The inputs
@@ -103,17 +101,17 @@ struct SampleDayToldTests {
     /// At each depth: the lines at 1×, one for a program in each hour, the rows at 4× and at 16×.
     @Test(arguments: Depth.allCases)
     func `the Activity page's lines read the same`(_ depth: Depth) {
-        let told = Self.lines(day.whole.inputs, at: now, depth)
+        let told = Self.pages.lines(day.whole.inputs, depth)
         #expect(told.count > (depth == .glance ? 25 : 100))
-        #expect(told == Self.lines(sampleInputs, at: now, depth))
+        #expect(told == Self.pages.lines(sampleInputs, depth))
         // Sight only looked, so no line of the day says that anything was said.
-        #expect(Self.verb(day.whole.inputs) == .connected)
+        #expect(PageWords.verb(day.whole.inputs) == .connected)
     }
 
     @Test func `the Network page's rows and sentences read the same`() throws {
-        let told = try Self.network(day.whole.inputs, at: now)
+        let told = try Self.pages.network(day.whole.inputs)
         #expect(told.rows.count > 20)
-        #expect(try told == Self.network(sampleInputs, at: now))
+        #expect(try told == Self.pages.network(sampleInputs))
         // How the day was looked at, and whose processes, which the page says over its list.
         let demo = DemoDayTelling(scenario: LivedSampleDay.scenario, activity: sample)
         let sampled = demo.tell(from: nil, at: now).inputs
@@ -125,8 +123,8 @@ struct SampleDayToldTests {
     /// A day of addresses alone is listed by program. One that may be an agent stands before the other programs in demo
     /// mode, and here among them.
     @Test func `the Network page's programs read the same`() {
-        let told = Self.programs(day.whole.inputs, at: now)
-        let sampled = Self.programs(sampleInputs, at: now)
+        let told = Self.pages.programs(day.whole.inputs)
+        let sampled = Self.pages.programs(sampleInputs)
         #expect(told.count > 5)
         #expect(told.map(\.text).sorted() == sampled.map(\.text).sorted())
         let others = Set(sampled.filter { $0.kind != .possibleAgent }.map(\.text))
@@ -165,9 +163,9 @@ struct SampleDayToldTests {
         #expect(Self.latest(day.along.inputs) == Self.latest(day.whole.inputs))
         #expect(Self.gaps(day.along.inputs) == Self.gaps(day.whole.inputs))
         for depth in Depth.allCases {
-            #expect(Self.lines(day.along.inputs, at: now, depth) == Self.lines(day.whole.inputs, at: now, depth))
+            #expect(Self.pages.lines(day.along.inputs, depth) == Self.pages.lines(day.whole.inputs, depth))
         }
-        #expect(try Self.network(day.along.inputs, at: now) == Self.network(day.whole.inputs, at: now))
+        #expect(try Self.pages.network(day.along.inputs) == Self.pages.network(day.whole.inputs))
         #expect(Self.actors(day.along.inputs, at: now) == Self.actors(day.whole.inputs, at: now))
     }
 
@@ -227,75 +225,6 @@ private extension SampleDayToldTests {
             firstContact: record.firstContact, verdict: record.verdict, reason: record.reason, hold: record.hold,
             coverage: record.coverage, interval: record.interval
         )
-    }
-
-    /// The timeline's lines, newest first, as the page shows them and as it reads them aloud.
-    static func lines(_ inputs: [BurstGrouper.Input], at now: Date, _ depth: Depth) -> [String] {
-        ConnectionTimeline.lines(
-            of: BurstGrouper.group(inputs), at: DemoActivity.watermark(at: now), depth: depth, context: context,
-            verb: verb(inputs)
-        ).map { line in
-            let texts = [SentenceReading.Kind.styled, .plain].map { line.sentence.reading($0).text }
-            return ([context.formatter.clockTime(line.time)] + texts).joined(separator: " | ")
-        }
-    }
-
-    /// The verb the page takes for the day, by what the day's sources cover.
-    static func verb(_ inputs: [BurstGrouper.Input]) -> ConnectionVerb {
-        var coverage = TimelineCoverage()
-        for input in inputs {
-            switch input {
-            case let .connection(record): coverage.count(record)
-            case let .lookedOnly(stretch): coverage.count(stretch)
-            case .gap, .watermark: break
-            }
-        }
-        return coverage.verb
-    }
-
-    /// The destinations list in words: its sentences, then each row's cells.
-    struct Network: Equatable {
-        let sentences: [String?]
-        let rows: [String]
-    }
-
-    static func network(_ inputs: [BurstGrouper.Input], at now: Date) throws -> Network {
-        let day = ledger(inputs, at: now)
-        let source = ProviderCapabilities.sampling.coverage.existence
-        let summary = try #require(LedgerSummary(day, source: source, beganAtErase: false, context: context))
-        let sentences = [summary.headline, summary.stopped, summary.closing] + summary.notes
-        let rows = LedgerFold(day, isOpen: true, context: context).all.map { entry in
-            let row = DestinationRow(entry, context: context)
-            return [
-                row.group.title, row.title.sentence.text, row.detail?.sentence.text ?? "-", row.users.text.text,
-                row.data.text, row.firstSeen.text, row.status.text, "\(entry.connections)",
-            ].joined(separator: " | ")
-        }
-        return Network(sentences: sentences.map { $0?.text }, rows: rows)
-    }
-
-    private static func ledger(_ inputs: [BurstGrouper.Input], at now: Date) -> LedgerDay {
-        var ledger = DestinationLedger(start: LivedSampleDay.scenario.dayStart)
-        ledger.apply(inputs)
-        return ledger.day(at: now)
-    }
-
-    /// The programs list in words: each program's row, and the one for what never left this Mac.
-    static func programs(_ inputs: [BurstGrouper.Input], at now: Date) -> [(kind: Subject.Kind?, text: String)] {
-        let day = ledger(inputs, at: now)
-        let programs = LedgerByProgram(day)
-        var rows: [(kind: Subject.Kind?, text: String)] = []
-        for program in ProgramFold(programs, isOpen: true, context: context).shown {
-            let row = ProgramRow(program, of: day, context: context)
-            let counts = [row.title, row.moreWhenClosed, row.moreWhenOpened].map { $0?.text ?? "-" }
-            let lines = row.lines.map { [$0.place.sentence.text, $0.network?.text ?? "-"].joined(separator: ", ") }
-            let words = [row.name.text] + counts + lines + row.notes.map(\.text) + [row.lastSeen]
-            rows.append((row.kind, words.joined(separator: " | ")))
-        }
-        if let thisMac = ThisMacRow(programs, of: day, context: context) {
-            rows.append((nil, [thisMac.sentence.text, thisMac.lastSeen].joined(separator: " | ")))
-        }
-        return rows
     }
 
     /// An actor of the day by its name, with its figures.
