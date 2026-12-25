@@ -70,6 +70,7 @@ extension ConnectionTimeline {
             sentence: wording.sentence(form, depth: .glance),
             bursts: bursts.map(\.id),
             notice: nil,
+            isGoingOn: form == .flowing(.talking),
             addresses: ConnectionAddresses(of: bursts, areOpen: form == .flowing(.talking), context: context)
         )
     }

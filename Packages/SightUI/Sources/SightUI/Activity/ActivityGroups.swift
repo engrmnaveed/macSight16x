@@ -60,6 +60,11 @@ struct ActivityGroup: Hashable, Identifiable {
         return false
     }
 
+    /// How many of its lines tell of what is connected now.
+    var goingOnCount: Int {
+        entries.count { $0.line?.isGoingOn == true }
+    }
+
     /// Whether the header shows its count as well as reading it (F2, Very much: an hour's header does).
     var showsCount: Bool {
         hour != nil

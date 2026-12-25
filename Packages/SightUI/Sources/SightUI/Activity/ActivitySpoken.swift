@@ -44,7 +44,8 @@ enum ActivitySpoken {
 
     /// A group's header, a heading: its words, then how many lines it holds ("Just now", "2 events"). An hour that
     /// folds says whether it is open, and while it is closed whose lines it holds: "8:00 PM to 9:00 PM. Claude Code,
-    /// Codex, Cursor, and 25 more.", "76 events, Collapsed".
+    /// Codex, Cursor, and 25 more.", "76 events, Collapsed". A past hour in which something is still connected starts
+    /// open where the others are closed, so it says why: "76 events, 1 still connected, Expanded".
     static func header(
         _ group: ActivityGroup,
         now: Date,
@@ -52,12 +53,15 @@ enum ActivitySpoken {
         isOpen: Bool = true
     ) -> SpokenElement {
         let heading = group.heading(now: now, formatter: formatter)
-        let count = group.count(formatter: formatter)
-        guard group.folds else { return SpokenElement(label: heading, value: count) }
+        var counts = [group.count(formatter: formatter)]
+        if group.hour != nil, !group.isPresentHour, group.goingOnCount > 0 {
+            counts.append(ActivityText.stillConnected(formatter.count(group.goingOnCount)))
+        }
+        guard group.folds else { return SpokenElement(label: heading, value: VitalsText.listing(counts)) }
         let programs = isOpen ? nil : group.programs?.spoken
         return SpokenElement(
             label: programs.map { VitalsText.sentences([heading, $0]) } ?? heading,
-            value: VitalsText.listing([count, state(isOpen: isOpen)])
+            value: VitalsText.listing(counts + [state(isOpen: isOpen)])
         )
     }
 

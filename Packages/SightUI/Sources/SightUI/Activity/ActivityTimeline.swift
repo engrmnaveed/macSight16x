@@ -191,10 +191,10 @@ enum ActivityEntry: Hashable, Identifiable {
     }
 
     /// Whether the entry is drawn under a closed hour too: a gap, so that a closed hour never hides that Sight could
-    /// not see, and a line that is worth a look.
+    /// not see, a line that is worth a look, and one that tells of what is still connected.
     var staysInSight: Bool {
         guard let line else { return true }
-        return line.notice != nil
+        return line.notice != nil || line.isGoingOn
     }
 
     /// The time the entry shows and is placed by.

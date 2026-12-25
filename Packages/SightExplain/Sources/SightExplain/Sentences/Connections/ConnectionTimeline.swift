@@ -64,6 +64,7 @@ public enum ConnectionTimeline {
                 sentence: wording.sentence(form, depth: depth),
                 bursts: [burst.id],
                 notice: notice(form),
+                isGoingOn: form == .flowing(.talking),
                 addresses: nil
             ))
         }
@@ -149,6 +150,7 @@ public enum ConnectionTimeline {
             sentence: wording.sentence(.flowing(.talked), depth: .glance),
             bursts: run.map(\.id),
             notice: nil,
+            isGoingOn: false,
             addresses: nil
         )
     }

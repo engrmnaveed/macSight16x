@@ -43,4 +43,29 @@ extension ActivitySpokenTests {
         #expect(ActivitySpoken.header(unnamed, now: Self.now, formatter: Self.formatter, isOpen: false).label
             == "8:00\u{202F}AM to 9:00\u{202F}AM")
     }
+
+    /// A past hour in which something is still connected starts open where the others are closed, and says why. The
+    /// present hour is open whatever is connected, and says only its count.
+    @Test func `a past hour says how much is still connected in it`() throws {
+        let timeline = ActivitySamples.longDay
+        let groups = ActivityGroups.make(
+            timeline.entries(.all), now: Self.now, calendar: Self.formatter.calendar, programs: timeline.programs
+        )
+        let past = try #require(groups.first { $0.hour == ActivitySamples.hour(6) })
+        #expect(ActivitySpoken.header(past, now: Self.now, formatter: Self.formatter, isOpen: true) == SpokenElement(
+            label: "6:00\u{202F}AM to 7:00\u{202F}AM", value: "24 events, 1 still connected, Expanded"
+        ))
+        #expect(ActivitySpoken.header(past, now: Self.now, formatter: Self.formatter, isOpen: false) == SpokenElement(
+            label: "6:00\u{202F}AM to 7:00\u{202F}AM. Claude Code, Codex, Cursor, and 7 more.",
+            value: "24 events, 1 still connected, Collapsed"
+        ))
+        #expect(groups[0].goingOnCount == 3)
+        #expect(ActivitySpoken.header(groups[0], now: Self.now, formatter: Self.formatter, isOpen: true)
+            == SpokenElement(label: "10:00\u{202F}AM to now", value: "4 events, Expanded"))
+        // An hour with nothing to put away has no state to say.
+        let alone = ActivityGroup(title: past.title, entries: past.entries.filter(\.staysInSight))
+        #expect(ActivitySpoken.header(alone, now: Self.now, formatter: Self.formatter) == SpokenElement(
+            label: "6:00\u{202F}AM to 7:00\u{202F}AM", value: "1 event, 1 still connected"
+        ))
+    }
 }

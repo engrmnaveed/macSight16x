@@ -17,6 +17,7 @@ extension ActivityLine {
         notice: ConnectionLine.Notice?,
         rowID: Identity? = nil,
         isToTheSecond: Bool = true,
+        isGoingOn: Bool = false,
         addresses: ActivityAddresses? = nil
     ) {
         let styled = sentence.reading(.styled)
@@ -31,6 +32,7 @@ extension ActivityLine {
             notice: notice.map(Notice.init),
             rowID: rowID,
             isToTheSecond: isToTheSecond,
+            isGoingOn: isGoingOn,
             addresses: addresses
         )
     }
