@@ -27,11 +27,16 @@ public struct SigningRequest: Sendable, Hashable {
 
     public var priority: SigningPriority
 
+    /// The nearest process above it that the same look asks for and the stream has told no signature of, or `nil` if
+    /// there is none: that one is checked first (`SigningBook`).
+    public var above: ProcessKey?
+
     /// Makes a request.
-    public init(key: ProcessKey, path: ObservedString, priority: SigningPriority) {
+    public init(key: ProcessKey, path: ObservedString, priority: SigningPriority, above: ProcessKey? = nil) {
         self.key = key
         self.path = path
         self.priority = priority
+        self.above = above
     }
 }
 
@@ -83,7 +88,7 @@ public struct SigningBudget: Sendable, Hashable {
 
 /// What one look's plan asks the signing queue to check, and how many wanted checks it left for a later look.
 public struct SigningPlan: Sendable, Hashable {
-    /// The checks to make, most urgent first.
+    /// The checks to make, in this order: most urgent first, each after those it waits for (`SigningRequest.above`).
     public var checks: [SigningRequest]
 
     /// How many processes wanted a check that the budget left for a later look.
@@ -109,6 +114,12 @@ public struct SigningPlan: Sendable, Hashable {
 /// Each plan is cut to the look's budget, most urgent first and first checks before retries among equals, with a share
 /// kept for the holders of sockets and their ancestors (`SigningBudget.holders`), and within it one for the ancestors
 /// alone (`SigningBudget.ancestors`).
+///
+/// **No check is planned before that of a process above it.** One that wants a check itself comes first, in the place
+/// and from the share of the one below that needs it, or neither is planned. The session engine finds an agent when its
+/// signature is told, and one that was told before the agent above it has begun a session of its own by then, which
+/// nothing takes back (actors-and-agents §4). One above whose check failed is waited for no longer until it is due
+/// again.
 public struct SigningBook: Sendable, Equatable {
     /// The signatures read, by process.
     public private(set) var signatures: [ProcessKey: SignatureReading] = [:]
@@ -146,7 +157,8 @@ public struct SigningBook: Sendable, Equatable {
     /// Makes an empty book.
     public init() {}
 
-    /// Takes in what a look wants, and returns the checks to make, most urgent first, within the budget.
+    /// Takes in what a look wants, and returns the checks to make, most urgent first, within the budget, and none
+    /// before that of a process above it.
     ///
     /// A signature or a failure noted for another path than the request's is dropped: the program changed. A process
     /// whose signature is known for the request's path needs no check, nor one whose check of that path failed until
@@ -172,7 +184,10 @@ public struct SigningBook: Sendable, Equatable {
             }
             wanted.append(Wanted(request: request, isRetry: isRetry))
         }
-        let checks = Self.cut(wanted, to: budget)
+        let above = wanted.isEmpty ? [:] : requests.reduce(into: [ProcessKey: ProcessKey]()) { above, request in
+            above[request.key] = request.above
+        }
+        let checks = Self.cut(wanted, above: above, to: budget)
         return SigningPlan(checks: checks, deferred: wanted.count - checks.count)
     }
 
@@ -185,36 +200,85 @@ public struct SigningBook: Sendable, Equatable {
     /// The checks a budget allows of what is wanted, most urgent first and first checks before retries among equals:
     /// the holders of sockets and their ancestors keep their share of the total, as far as they want it, and within it
     /// the ancestors keep theirs, which the holders cannot take; the focus takes the rest of the total first; and the
-    /// rest is cut to its own figure.
-    static func cut(_ wanted: [Wanted], to budget: SigningBudget) -> [SigningRequest] {
+    /// rest is cut to its own figure. `above` gives the process each request names above it, of those that want a check
+    /// and those that do not: what one waits for is taken right before it and counts as the one that waits does, and
+    /// one whose line does not fit is left for a later look.
+    static func cut(
+        _ wanted: [Wanted],
+        above: [ProcessKey: ProcessKey],
+        to budget: SigningBudget
+    ) -> [SigningRequest] {
         // Most urgent first; first checks before retries; among equals, in the order the look listed them.
         let ordered = wanted.enumerated().sorted { lhs, rhs in
             let left = (lhs.element.request.priority, lhs.element.isRetry ? 1 : 0, lhs.offset)
             let right = (rhs.element.request.priority, rhs.element.isRetry ? 1 : 0, rhs.offset)
             return left < right
         }.map(\.element.request)
-        let ancestors = ordered.count { $0.priority == .ancestorOfHolder }
-        let holders = ancestors + ordered.count { $0.priority == .holdsSocket }
-        // Requests come most urgent first, so when one is weighed the checks taken are all of its priority or above.
-        let focusRoom = budget.total - min(budget.holders, holders)
-        let holderRoom = budget.total - min(budget.ancestors, ancestors)
-        var checks: [SigningRequest] = []
-        var rest = 0
-        for request in ordered where checks.count < budget.total {
-            switch request.priority {
-            case .focus:
-                guard checks.count < focusRoom else { continue }
-            case .holdsSocket:
-                guard checks.count < holderRoom else { continue }
-            case .ancestorOfHolder:
-                break
-            case .rest:
-                guard rest < budget.rest else { continue }
-                rest += 1
+        var cut = Cut(budget: budget, waiting: ordered)
+        // Room is asked for before each line is walked, so no more lines are walked than checks are made.
+        for request in ordered where cut.hasRoom(for: request.priority) {
+            for next in cut.line(to: request, above: above) {
+                guard cut.hasRoom(for: request.priority) else { break }
+                cut.take(next, as: request.priority)
             }
+        }
+        return cut.checks
+    }
+
+    /// The checks a budget allows, while they are taken one by one.
+    private struct Cut {
+        let budget: SigningBudget
+        var checks: [SigningRequest] = []
+        /// What wants a check and has not been taken.
+        private var waiting: [ProcessKey: SigningRequest]
+        /// How many of those hold a socket, and how many are above one that does.
+        private var holders: Int
+        private var ancestors: Int
+        /// How many were taken for processes wanted for no other reason.
+        private var rest = 0
+
+        init(budget: SigningBudget, waiting ordered: [SigningRequest]) {
+            self.budget = budget
+            waiting = Dictionary(ordered.map { ($0.key, $0) }) { first, _ in first }
+            holders = ordered.count { $0.priority == .holdsSocket }
+            ancestors = ordered.count { $0.priority == .ancestorOfHolder }
+        }
+
+        /// The request and those above it that still wait, the highest first; none if it was taken for another.
+        /// Whatever lies above one that was taken was taken before it. A loop ends at the first one met again.
+        func line(to request: SigningRequest, above: [ProcessKey: ProcessKey]) -> [SigningRequest] {
+            guard waiting[request.key] != nil else { return [] }
+            var line = [request]
+            var met: Set<ProcessKey> = [request.key]
+            var current = above[request.key]
+            while let key = current, met.insert(key).inserted {
+                if let next = waiting[key] {
+                    line.append(next)
+                }
+                current = above[key]
+            }
+            return line.reversed()
+        }
+
+        /// Whether one more check may be made for a process of this priority. Those weighed before it were of its
+        /// priority or above, so what the shares keep back is for those less urgent that still wait.
+        func hasRoom(for priority: SigningPriority) -> Bool {
+            switch priority {
+            case .focus: checks.count < budget.total - min(budget.holders, holders + ancestors)
+            case .holdsSocket: checks.count < budget.total - min(budget.ancestors, ancestors)
+            case .ancestorOfHolder: checks.count < budget.total
+            case .rest: checks.count < budget.total && rest < budget.rest
+            }
+        }
+
+        /// Takes a check, for a process of this priority.
+        mutating func take(_ request: SigningRequest, as priority: SigningPriority) {
+            waiting[request.key] = nil
+            holders -= request.priority == .holdsSocket ? 1 : 0
+            ancestors -= request.priority == .ancestorOfHolder ? 1 : 0
+            rest += priority == .rest ? 1 : 0
             checks.append(request)
         }
-        return checks
     }
 
     /// Notes what a check found. A process that was gone, or whose program changed while it was read, is left to be
