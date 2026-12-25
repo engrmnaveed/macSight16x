@@ -48,7 +48,8 @@ final class MainWindow: SightWindow {
     private var onEscape: (@MainActor () -> Bool)?
 
     /// How small the window can be made, with its toolbar in it: never less than `WindowLayout.minimumSize`. SwiftUI
-    /// sets it to nothing each time it lays the content out, so the window takes no smaller one, whoever sets it.
+    /// sets it to nothing as it first lays the content out, and again later, so the window takes no smaller one,
+    /// whoever sets it.
     override var contentMinSize: NSSize {
         get { super.contentMinSize }
         set {

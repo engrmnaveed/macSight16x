@@ -30,6 +30,16 @@ struct MainWindowRoomTests {
         #expect(area == CGRect(x: area.minX, y: 0, width: size.width - area.minX, height: size.height))
     }
 
+    /// Not in the middle of its room, where a page with little on it would be without the area's alignment.
+    @Test func `a page smaller than its room stands at the top left of it`() throws {
+        let page = WindowPage(section: .system, name: "small") {
+            Color.clear.frame(width: 100, height: 60).frameProbe("page")
+        }
+        let rects = WindowCheck.hostedRects(of: page.window, size: WindowLayout.minimumSize)
+        let (area, small) = try (#require(rects["detail"]), #require(rects["page"]))
+        #expect(small == CGRect(x: area.minX, y: 0, width: 100, height: 60))
+    }
+
     /// What the split view asks before it lays anything out, at no width, and what it might ask at the page's own.
     @Test(arguments: WindowPage.all)
     func `a page asks the window for no height`(page: WindowPage) {
