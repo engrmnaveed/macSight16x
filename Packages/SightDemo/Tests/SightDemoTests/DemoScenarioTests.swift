@@ -244,6 +244,15 @@ struct DemoScenarioTests {
         }
     }
 
+    /// The Now page has five lines since the last look (B1), and the held upload is not one of them: it was answered
+    /// before that.
+    @Test func `the last look is after the hold was answered, and more began since than the Now page shows`() throws {
+        #expect(Day.clockText(Self.scenario.lastLook) == "09:43")
+        let held = try #require(Self.connections(of: "Claude Code", to: nil, startingAt: Day.at(9, 40)).first)
+        #expect(try #require(held.end).time < Self.scenario.lastLook)
+        #expect(Self.scenario.connections.count { $0.firstSeen > Self.scenario.lastLook } > 5)
+    }
+
     @Test func `this Mac's address is the one in the packet list sample`() {
         let local = Set(Self.scenario.connections.compactMap { connection -> [UInt8]? in
             guard case let .known(endpoint) = connection.local else { return nil }
