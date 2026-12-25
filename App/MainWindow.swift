@@ -47,6 +47,18 @@ final class MainWindow: SightWindow {
     /// Called for Escape that nothing in the window took; says whether it did anything.
     private var onEscape: (@MainActor () -> Bool)?
 
+    /// How small the window can be made, with its toolbar in it: never less than `WindowLayout.minimumSize`. SwiftUI
+    /// sets it to nothing each time it lays the content out, so the window takes no smaller one, whoever sets it.
+    override var contentMinSize: NSSize {
+        get { super.contentMinSize }
+        set {
+            let least = WindowLayout.minimumSize
+            super.contentMinSize = NSSize(
+                width: max(newValue.width, least.width), height: max(newValue.height, least.height)
+            )
+        }
+    }
+
     /// Makes the window over its content at the first size, not yet placed or shown.
     static func make(
         showing content: some View, state: MainWindowState, subtitle: String?

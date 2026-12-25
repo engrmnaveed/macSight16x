@@ -120,6 +120,18 @@ final class WindowOnTheSampleDay {
 
     private struct NoDay: Error {}
 
+    /// How small a person can make the window.
+    var leastSize: CGSize {
+        window.contentMinSize
+    }
+
+    /// Gives the window a size, and returns the one it has once it is laid out.
+    func size(whenGiven size: CGSize) -> CGSize? {
+        window.setContentSize(size)
+        settle()
+        return window.contentView?.frame.size
+    }
+
     /// The room under the title strip, beside the sidebar too.
     var underTheTitle: CGRect {
         fromTheTop(window.contentLayoutRect)
