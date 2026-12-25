@@ -149,9 +149,10 @@ struct SessionReadFromTheTopTests {
 
     /// A shell that came to run the agent after its child, the same agent, had begun: the child was there before, so it
     /// has a session of its own. Read from the top once both run, it is taken for one started by the agent above: one
-    /// session, where two are meant (a stated limit of the correction).
+    /// session, where two are meant (a stated limit). The stream told when the shell came to run it, but the reading of
+    /// the child's own signature asks where the child is then, and not where it was when it began.
     @Test(arguments: [false, true])
-    func `the order does not tell when a process above began to run the agent`(isRead: Bool) {
+    func `an agent read late is asked where it is then, not where it was as it began`(isRead: Bool) {
         func program(_ program: EngineProgram) -> EngineProgram {
             isRead ? program : program.unread
         }
@@ -168,6 +169,39 @@ struct SessionReadFromTheTopTests {
             engine.run(world, from: &applied)
         }
         #expect(Set(engine.sessions.keys.map(\.process)) == (isRead ? [shell, child] : [shell]))
+    }
+
+    /// An agent inside another kind's session is a plain member of that one until its own signature is told, which from
+    /// the top is after the outer one's. Two things said of them then are not as if both had been known from the start,
+    /// and stay so (known issues; actors-and-agents §4, "Members"): the inner session says that it replaced the outer
+    /// one, though its process never ran anything else, and the outer one counts that process among those that joined.
+    @Test func `an agent inside another one's session never replaced it, nor joined it`() throws {
+        let family = Family(name: "one inside another", members: [
+            (.terminal, nil), (.shell, 0), (.otherAgent, 1), (.shell, 2), (.agent, 3), (.curl, 4),
+        ])
+        let known = Run(family, isRead: true)
+        var run = Run(family, isRead: false)
+        for index in family.members.indices {
+            run.read([index], of: family)
+        }
+        #expect(run.roots == known.roots && run.roots == [run.keys[2], run.keys[4]])
+        func sessions(_ run: Run) throws -> (outer: AgentSession, inner: AgentSession) {
+            try (
+                #require(run.engine.session(run.keys[2], EngineRegistry.otherAgent)),
+                #require(run.engine.session(run.keys[4]))
+            )
+        }
+        let (outer, inner) = try sessions(run)
+        let (outerKnown, innerKnown) = try sessions(known)
+        #expect(inner.chain == innerKnown.chain && inner.bounds == [outer.root] && inner.boundsAreKnown)
+        #expect(outer.counts.membersRunning == 1 && inner.counts == innerKnown.counts)
+        #expect(innerKnown.replaced == nil && outerKnown.counts.joined == 1)
+        withKnownIssue("A session begun by a late reading takes the one its process was told in for one it left.") {
+            #expect(inner.replaced == nil)
+        }
+        withKnownIssue("One found to have been in a session of its own still counts as having joined the other.") {
+            #expect(outer.counts.joined == outerKnown.counts.joined)
+        }
     }
 
     /// What the promise is worth: read one at a time in any order, the lower agent has a session of its own whenever it
