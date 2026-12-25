@@ -77,11 +77,9 @@ final class GlancePanel: NSPanel {
         reportEscape(event?.type == .keyDown ? event : nil)
     }
 
-    /// Escape reaches the panel here when nothing inside it took the key. Caps Lock is no key that is held.
+    /// Escape reaches the panel here when nothing inside it took the key.
     override func keyDown(with event: NSEvent) {
-        if event.charactersIgnoringModifiers == "\u{1B}",
-           event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock).isEmpty
-        {
+        if event.charactersIgnoringModifiers == "\u{1B}", event.heldKeys.isEmpty {
             reportEscape(event)
         } else {
             super.keyDown(with: event)
@@ -95,22 +93,20 @@ final class GlancePanel: NSPanel {
     }
 
     /// Command-Q quits and Command-comma opens Settings while the panel is key, though the app is not the active one,
-    /// whose own menus have these keys (a lead's rulings on M1-10 and M1-15). As in a menu, Caps Lock changes nothing.
-    /// The item's menu stays the way that can be seen.
+    /// whose own menus have these keys (a lead's rulings on M1-10 and M1-15). The item's menu stays the way that can be
+    /// seen.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) == .command {
-            switch event.charactersIgnoringModifiers {
-            case "q":
-                onQuit()
+        switch event.keyWithCommand {
+        case "q":
+            onQuit()
+            return true
+        case ",":
+            if let onOpenSettings {
+                onOpenSettings()
                 return true
-            case ",":
-                if let onOpenSettings {
-                    onOpenSettings()
-                    return true
-                }
-            default:
-                break
             }
+        default:
+            break
         }
         return super.performKeyEquivalent(with: event)
     }

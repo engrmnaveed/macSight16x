@@ -87,12 +87,13 @@ final class GlanceOnTheSampleDay {
         }
     }
 
-    /// Clicks the item while Glance is closed: it is then open on the strip.
+    /// Clicks the item while Glance is closed: it is then open on the strip. What quits the app is taken out of the
+    /// panel at once, and counted instead: it would end what runs the tests.
     func open() async throws {
         item.onPrimaryClick?()
         await settle()
         try #require(standing == .open(.strip))
-        try #require(hasPanel == true)
+        try panel.onQuit = { [weak self] in self?.quits += 1 }
     }
 
     /// Presses a tile of the strip: its dropdown then stands in the strip's place.
@@ -114,39 +115,34 @@ final class GlanceOnTheSampleDay {
         case key
         /// The same with Caps Lock on.
         case keyWithCapsLock
+        /// The same with the Globe key held.
+        case keyWithGlobe
         /// An assistive app asks the panel to cancel, with no key behind it.
         case cancel
     }
 
     /// Gives the panel Escape, a new press each time.
     func escape(by way: Escape) throws {
-        guard way != .cancel else { return try panel.cancelOperation(nil) }
-        try panel.keyDown(with: key("\u{1B}", code: 53, held: way == .keyWithCapsLock ? .capsLock : []))
+        switch way {
+        case .key: try panel.keyDown(with: event(.escape, held: []))
+        case .keyWithCapsLock: try panel.keyDown(with: event(.escape, held: .capsLock))
+        case .keyWithGlobe: try panel.keyDown(with: event(.escape, held: .function))
+        case .cancel: try panel.cancelOperation(nil)
+        }
     }
 
-    /// Gives the panel a comma with these keys held, as macOS offers a key with Command to the window that has the
+    /// Gives the panel a key with these keys held, as macOS offers a key with Command to the window that has the
     /// keyboard, and says whether the panel took it.
-    func pressComma(with held: NSEvent.ModifierFlags) throws -> Bool {
-        try panel.performKeyEquivalent(with: key(",", code: 43, held: held))
+    func press(_ key: PressedKey, held: NSEvent.ModifierFlags) throws -> Bool {
+        try panel.performKeyEquivalent(with: event(key, held: held))
     }
 
-    /// Gives the panel a Q with these keys held, in the same way, and says whether it would have quit. The quit itself
-    /// is taken out first: it would end what runs the tests.
-    func pressQ(with held: NSEvent.ModifierFlags) throws -> Bool {
-        var hasQuit = false
-        try panel.onQuit = { hasQuit = true }
-        let isTaken = try panel.performKeyEquivalent(with: key("q", code: 12, held: held))
-        #expect(isTaken == hasQuit)
-        return hasQuit
-    }
+    /// How often the panel would have quit the app since it was opened.
+    private(set) var quits = 0
 
-    /// A new press of a key. With Caps Lock on, macOS gives the small letter here too.
-    private func key(_ text: String, code: UInt16, held: NSEvent.ModifierFlags) throws -> NSEvent {
+    private func event(_ key: PressedKey, held: NSEvent.ModifierFlags) throws -> NSEvent {
         presses += 1
-        return try #require(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: held, timestamp: presses, windowNumber: 0, context: nil,
-            characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code
-        ))
+        return try key.event(held: held, at: presses)
     }
 
     private var presses: TimeInterval = 0

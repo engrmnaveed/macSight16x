@@ -106,11 +106,12 @@ struct StatusItemSourceTests {
     }
 
     /// Glance's panel takes Command-Q itself. The app's own tests press it with a quit of their own in this place: the
-    /// real one would end them. Here, that it is the real one, and that nothing in the app puts another there.
+    /// real one would end them. Here, that it is the real one and that nothing in the app puts another there: no other
+    /// line has its name, however it would be written.
     @Test func `a quit asked for in Glance is the app's quit`() throws {
-        #expect(try HoldWindowSourceTests.code("GlancePanel.swift").contains(
-            "var onQuit: () -> Void = { NSApplication.shared.terminate(nil) }"
-        ))
-        #expect(try SettingsWindowSourceTests.files(with: "onQuit = ").isEmpty)
+        #expect(try SettingsWindowSourceTests.lines { $0.contains("onQuit") } == [
+            "GlancePanel.swift: var onQuit: () -> Void = { NSApplication.shared.terminate(nil) }",
+            "GlancePanel.swift: onQuit()",
+        ])
     }
 }

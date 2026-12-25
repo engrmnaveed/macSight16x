@@ -161,30 +161,42 @@ struct GlanceControllerTests {
 
     // MARK: - The keys with Command
 
-    /// Command alone, and with Caps Lock on: the same press to a person.
-    private nonisolated static let command: [NSEvent.ModifierFlags] = [.command, [.command, .capsLock]]
-
-    /// What is not Command alone, with Caps Lock on too.
-    private nonisolated static let otherKeys: [NSEvent.ModifierFlags] = [
-        [], .capsLock, .shift, .control, [.command, .option], [.command, .shift], [.command, .control],
-        [.command, .shift, .capsLock],
-    ]
-
-    @Test(arguments: command)
+    @Test(arguments: PressedKey.command)
     func `the Q key with Command quits`(held: NSEvent.ModifierFlags) async throws {
         let glance = GlanceOnTheSampleDay()
         try await glance.open()
-        #expect(try glance.pressQ(with: held) == true)
+        #expect(try glance.press(.letterQ, held: held) == true)
+        #expect(glance.quits == 1)
     }
 
-    @Test(arguments: otherKeys)
+    @Test(arguments: PressedKey.notCommandAlone)
     func `the Q key with other keys does not quit`(held: NSEvent.ModifierFlags) async throws {
         let glance = GlanceOnTheSampleDay()
         try await glance.open()
-        #expect(try glance.pressQ(with: held) == false)
+        #expect(try glance.press(.letterQ, held: held) == false)
+        #expect(glance.quits == 0)
     }
 
-    @Test(arguments: [nil, GlanceVitalsTile.Kind.cpu], command)
+    /// The key goes by what the layout gives with Command, as in a menu: in a layout that is not Latin the same key by
+    /// itself gives another letter, and many give the capital while Caps Lock is on.
+    @Test func `in another layout the key is the one that gives the letter with Command`() async throws {
+        let glance = GlanceOnTheSampleDay()
+        var opened = 0
+        glance.controller.onOpenSettings = { opened += 1 }
+        try await glance.open()
+        #expect(try glance.press(PressedKey("q", bare: "й", code: 12), held: .command) == true)
+        #expect(try glance.press(PressedKey("Q", bare: "q", code: 12), held: [.command, .capsLock]) == true)
+        #expect(glance.quits == 2)
+        // "Dvorak – QWERTY ⌘": X by the letter with Command, Q by itself; and W, which is the comma by itself.
+        #expect(try glance.press(PressedKey("x", bare: "q", code: 7), held: .command) == false)
+        #expect(try glance.press(PressedKey("w", bare: ",", code: 13), held: .command) == false)
+        #expect(glance.quits == 2)
+        #expect(opened == 0)
+        #expect(try glance.press(PressedKey(",", bare: "б", code: 43), held: .command) == true)
+        #expect(opened == 1)
+    }
+
+    @Test(arguments: [nil, GlanceVitalsTile.Kind.cpu], PressedKey.command)
     func `the comma with Command closes Glance first, then opens Settings`(
         from tile: GlanceVitalsTile.Kind?, held: NSEvent.ModifierFlags
     ) async throws {
@@ -198,24 +210,24 @@ struct GlanceControllerTests {
         if let tile {
             try await glance.press(tile)
         }
-        #expect(try glance.pressComma(with: held) == true)
+        #expect(try glance.press(.comma, held: held) == true)
         #expect(opened == 1)
         #expect(glance.standing == .closed)
     }
 
-    @Test(arguments: otherKeys)
+    @Test(arguments: PressedKey.notCommandAlone)
     func `a comma with other keys is left alone`(held: NSEvent.ModifierFlags) async throws {
         let glance = GlanceOnTheSampleDay()
         glance.controller.onOpenSettings = { Issue.record("Settings was opened") }
         try await glance.open()
-        #expect(try glance.pressComma(with: held) == false)
+        #expect(try glance.press(.comma, held: held) == false)
         #expect(glance.standing == .open(.strip))
     }
 
     @Test func `with no Settings to open, Command-comma is left alone`() async throws {
         let glance = GlanceOnTheSampleDay()
         try await glance.open()
-        #expect(try glance.pressComma(with: .command) == false)
+        #expect(try glance.press(.comma, held: .command) == false)
         #expect(glance.standing == .open(.strip))
     }
 
