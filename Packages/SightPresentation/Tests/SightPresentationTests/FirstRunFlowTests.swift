@@ -6,6 +6,7 @@ import Testing
 
 /// When the first run's window opens, what a person can do in it, what is kept, and when the updater may start
 /// (M1-16). The app only reports events and does what is returned.
+@Suite(.hangCeiling)
 struct FirstRunFlowTests {
     typealias Event = FirstRunFlow.Event
     typealias Action = FirstRunFlow.Action

@@ -8,6 +8,7 @@ import Testing
 
 /// The picture is worked out once per sampler wakeup, not once per source: the samples of one wakeup are dated
 /// within microseconds of each other, and a wakeup is complete once every available meter source has answered.
+@Suite(.hangCeiling)
 struct MeterWakeupsTests {
     typealias Fix = Meter
 

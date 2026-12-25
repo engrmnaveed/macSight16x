@@ -6,6 +6,7 @@ import Testing
 
 /// What a value in the user's defaults is read as. The values are made here: nothing is written to any defaults, since
 /// that would leave a preferences file behind, even for a suite of a test's own.
+@Suite(.hangCeiling)
 struct SettingsStorageTests {
     @Test func `a text, a list of texts and a whole number are read`() {
         #expect(SettingValue(propertyList: "dark") == .text("dark"))

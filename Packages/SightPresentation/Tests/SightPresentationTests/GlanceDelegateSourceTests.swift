@@ -7,6 +7,7 @@ import Testing
 /// What the app's delegate gives Glance to read its agents from, and whom it tells that nothing can be seen, read from
 /// its source (docs/engineering/views.md §16.3, §6.4). The tests of the app's own code hold what Glance does with
 /// both, and leave out the delegate, which starts everything (§5.5).
+@Suite(.hangCeiling)
 struct GlanceDelegateSourceTests {
     private typealias App = SettingsWindowSourceTests
 

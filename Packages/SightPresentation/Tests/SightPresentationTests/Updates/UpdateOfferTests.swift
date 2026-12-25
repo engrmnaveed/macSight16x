@@ -6,6 +6,7 @@ import Testing
 
 /// A press on an offer that nobody can have read. "Try again" and "Update and reopen" are both on Return: held, or
 /// pressed twice, it must not begin an update the moment there is one.
+@Suite(.hangCeiling)
 struct UpdateOfferTests {
     private typealias Fixture = UpdateFixtures
 

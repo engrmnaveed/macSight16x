@@ -34,6 +34,7 @@ final class ScriptedStorage: SettingsStorage {
 }
 
 /// Where each choice of the Settings window is kept, and what it is when nothing is (docs/engineering/views.md §17.1).
+@Suite(.hangCeiling)
 @MainActor
 struct AppSettingsTests {
     // MARK: What is read

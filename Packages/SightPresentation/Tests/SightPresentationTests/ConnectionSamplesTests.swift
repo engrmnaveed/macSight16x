@@ -11,6 +11,7 @@ import Testing
 /// §15.8), against what the app makes of such a connection, as whole values: every word, every reading, every name's
 /// place, type, mark and "?". So a sample cannot say what the inspector does not, and a fault in the mapping shows in
 /// every state it touches.
+@Suite(.hangCeiling)
 @MainActor
 struct ConnectionSamplesTests {
     /// A state of the pane, by its name in `ConnectionSamples.states`, and the content the app words for it.

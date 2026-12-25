@@ -8,6 +8,7 @@ import Testing
 
 /// From readings to the meter's picture: the rows of design-system §3, a row with no value unlit, and the damping
 /// of spike S5 §6.2.
+@Suite(.hangCeiling)
 struct MeterQuantizerTests {
     typealias Fix = Meter
 

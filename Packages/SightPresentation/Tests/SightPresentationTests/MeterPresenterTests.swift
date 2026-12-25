@@ -27,6 +27,7 @@ final class CountingDisplay: MeterDisplay {
 
 /// Spike S5 §6 and §10: every update of the status item costs a full redraw, whatever the picture, so the item is
 /// touched only when what it shows changes. A counting display stands in for it.
+@Suite(.hangCeiling)
 @MainActor
 struct MeterPresenterTests {
     typealias Fix = Meter

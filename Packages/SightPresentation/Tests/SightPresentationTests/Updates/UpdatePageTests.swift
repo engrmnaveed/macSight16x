@@ -10,6 +10,7 @@ import Testing
 /// What the update window and Glance draw of the model (docs/engineering/views.md §19.5, §19.6), as whole values. The
 /// samples that the previews and the reference images draw are held to it, so a picture never says what the window
 /// does not.
+@Suite(.hangCeiling)
 struct UpdatePageTests {
     private typealias Fixture = UpdateFixtures
 

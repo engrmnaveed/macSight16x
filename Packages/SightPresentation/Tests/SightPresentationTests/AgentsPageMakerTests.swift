@@ -10,6 +10,7 @@ import Testing
 
 /// Which of F3's states the Agents page is, and what each says (views.md §14.5): nothing to list, what could not be
 /// read, the rows a long list does not draw, and the crowded form.
+@Suite(.hangCeiling)
 @MainActor
 struct AgentsPageMakerTests {
     nonisolated static let noBots = "Sight's list of agents has no bots yet, so it recognizes none."

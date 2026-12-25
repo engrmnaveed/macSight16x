@@ -9,6 +9,7 @@ import Testing
 
 /// The menu bar's meter with what a person chose for it (E2, BAR-4; docs/engineering/views.md §17.7): its rows and
 /// their order are shown at once, and at five seconds the meter asks for nothing to be read faster.
+@Suite(.hangCeiling)
 @MainActor
 struct MeterChoiceTests {
     typealias Fix = Meter

@@ -6,6 +6,7 @@ import Testing
 
 /// When VoiceOver says what became of "Check now" in Settings (docs/engineering/views.md §19.7). Only the row's words
 /// change there, and nothing moves the focus to them. `UpdateModelOrderTests` holds the rule over every order there is.
+@Suite(.hangCeiling)
 struct UpdateSaidAnswerTests {
     private typealias Fixture = UpdateFixtures
 

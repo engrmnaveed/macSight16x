@@ -10,6 +10,7 @@ import Testing
 
 /// The samples a session's page is drawn and read from, against the pages the app makes of the same sample day, so
 /// that a picture or a pinned reading cannot show what the app does not say (views.md §14.8, §14.11).
+@Suite(.hangCeiling)
 @MainActor
 struct SessionSamplesTests {
     typealias Day = SessionPageDay

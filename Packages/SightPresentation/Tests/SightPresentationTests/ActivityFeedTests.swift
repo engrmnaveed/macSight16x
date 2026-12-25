@@ -20,6 +20,7 @@ import Testing
 /// named as observed, which changes no rule held here. The sample day has one joined line at 1×, OpenClaw's 03:10 check
 /// of Gmail and Telegram (P3), so the whole day read here holds a join too; `ActivityRunTests` holds the rest of the
 /// joins, and `ActivityDemoTests` the day as the guide prints it.
+@Suite(.hangCeiling)
 @MainActor
 struct ActivityFeedTests {
     nonisolated static let formatter = SightFormatter(

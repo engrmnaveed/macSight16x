@@ -12,6 +12,7 @@ import Testing
 /// `connectionActor`'s reading, so a subject that does not act is named as the 1× sentence names it; each name is one
 /// run at the reading's own place, no character of the words around it is drawn as a name, and VoiceOver gets the
 /// plain reading.
+@Suite(.hangCeiling)
 @MainActor
 struct ActivityTableNameTests {
     typealias Base = ActivityFeedTests

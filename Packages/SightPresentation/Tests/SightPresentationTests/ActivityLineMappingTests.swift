@@ -10,6 +10,7 @@ import Testing
 /// A sentence's two readings mapped into the line the view draws (views.md §12.3 and §13.5; checks 1 and 3 of M2-11's
 /// plan), over the hostile names the reviews of M2-10 and M2-25 found: the drawn text is the styled reading, each of
 /// its names exactly one run in the name's style at the reading's own place, and VoiceOver gets the plain reading.
+@Suite(.hangCeiling)
 struct ActivityLineMappingTests {
     /// The names the reviews found, each one that would read as the sentence's own words if it were not set apart.
     static let hostile = [

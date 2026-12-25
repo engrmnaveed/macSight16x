@@ -9,7 +9,7 @@ import Testing
 ///
 /// One at a time: a test that runs the loop would do what another has asked of it, from inside its own task.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .hangCeiling)
 struct StatusItemPressesTests {
     /// Counts what is asked of the app, and the run loop's turns.
     @MainActor

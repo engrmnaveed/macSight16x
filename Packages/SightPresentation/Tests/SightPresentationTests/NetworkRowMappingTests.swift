@@ -10,6 +10,7 @@ import Testing
 
 /// How a place's words become the card's row (views.md §15.4): each part one to one, with nothing worded, counted or
 /// dropped on the way.
+@Suite(.hangCeiling)
 @MainActor
 struct NetworkRowMappingTests {
     /// The sample day at 10:02 as the ledger has it.

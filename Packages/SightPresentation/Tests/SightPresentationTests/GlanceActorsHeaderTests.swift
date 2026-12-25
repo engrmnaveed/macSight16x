@@ -10,6 +10,7 @@ import Testing
 
 /// What Glance's header says of a day (copy guide §4; views.md §16.3): which kind of day it is, how many agents it
 /// counts, and what it never says.
+@Suite(.hangCeiling)
 @MainActor
 struct GlanceActorsHeaderTests {
     static func status(

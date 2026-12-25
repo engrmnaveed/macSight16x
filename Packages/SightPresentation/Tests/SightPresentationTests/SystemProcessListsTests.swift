@@ -9,6 +9,7 @@ import Testing
 
 /// System's lists from one per-process pass (B16): each panel's top three, the table's top five by CPU with their
 /// processes, CPU as a share of the Mac's, and what each list covers. An unknown figure is never zero.
+@Suite(.hangCeiling)
 struct SystemProcessListsTests {
     typealias Snap = SystemSnapshots
 

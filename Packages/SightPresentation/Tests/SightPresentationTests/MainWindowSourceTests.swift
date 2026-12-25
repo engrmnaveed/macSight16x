@@ -9,6 +9,7 @@ import Testing
 /// A live day offers fewer depths than the sample day (M6-05), and what decides it is one word on the way from the
 /// app's start to the window's state. No test of the app makes the window's controller, since it takes the person's own
 /// defaults by itself (§5.5), so these hold the two lines that hand the word on.
+@Suite(.hangCeiling)
 struct MainWindowSourceTests {
     private typealias App = SettingsWindowSourceTests
 

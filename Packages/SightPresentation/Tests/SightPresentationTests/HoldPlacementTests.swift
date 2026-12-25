@@ -6,6 +6,7 @@ import Testing
 
 /// Where the hold prompt's panel stands (`docs/engineering/views.md` §12.12), on the displays `GlancePlacementTests`
 /// has.
+@Suite(.hangCeiling)
 struct HoldPlacementTests {
     static let main = GlancePlacementTests.main
     static let second = GlancePlacementTests.second

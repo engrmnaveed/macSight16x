@@ -6,6 +6,7 @@ import SightExplain
 import Testing
 
 /// Goes through every state the model can come to, by every order of events, and holds the rules in each.
+@Suite(.hangCeiling)
 struct UpdateModelOrderTests {
     private typealias Fixture = UpdateFixtures
 

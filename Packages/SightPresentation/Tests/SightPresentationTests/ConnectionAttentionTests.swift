@@ -23,6 +23,7 @@ actor ToldOfConnections {
 
 /// Whether connections are looked at often (docs/engineering/views.md §11.1): while a page of the main window that
 /// shows them can be seen, and never for Glance, the menu bar or System; told apart from the vitals, which never wait.
+@Suite(.hangCeiling)
 @MainActor
 struct ConnectionAttentionTests {
     typealias Claim = AttentionBoard.Claim
@@ -168,7 +169,7 @@ struct ConnectionAttentionTests {
     }
 
     /// While it is being told, only the latest of what changed is told next.
-    @Test(.hangCeiling) func `a slow listener is told one change at a time, the latest`() async {
+    @Test func `a slow listener is told one change at a time, the latest`() async {
         let board = await AttentionBoardTests.board().board
         let gate = Gate()
         let listener = ToldOfConnections(heldAt: gate)
@@ -186,9 +187,7 @@ struct ConnectionAttentionTests {
         #expect(await listener.told == [true, false])
     }
 
-    @Test(.hangCeiling) func `a listener that does not answer holds up neither the vitals nor the next`()
-        async
-    {
+    @Test func `a listener that does not answer holds up neither the vitals nor the next`() async {
         let fixture = await AttentionBoardTests.board()
         let board = fixture.board
         let gate = Gate()

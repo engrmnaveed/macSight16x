@@ -21,6 +21,7 @@ import Testing
 /// Three of the guide's rows are not connections: the 09:39 read of the credentials file, and the session starts at
 /// 09:12 and 08:47. Each is a line like the rest (views.md §13.13), in the guide's words, and Codex's start at 08:05,
 /// which the guide does not print, is among the pinned lines.
+@Suite(.hangCeiling)
 @MainActor
 struct ActivityDemoTests {
     // MARK: - The sample day, read as the app reads it

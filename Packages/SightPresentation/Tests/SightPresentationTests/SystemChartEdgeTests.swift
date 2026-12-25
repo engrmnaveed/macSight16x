@@ -150,6 +150,7 @@ struct EdgeWorld: CustomStringConvertible {
 /// The hour's line between two workings-out against working it out again, at the window's left edge too (ruling Z3):
 /// a working-out takes the tail from where it begins and the store from the minute before the window's, so nothing the
 /// last working-out held before those may reach the line.
+@Suite(.hangCeiling)
 struct SystemChartEdgeTests {
     /// The lines a series draws over the hour ending at a time.
     static func lines(_ series: VitalSeries, unit: VitalUnit, endingAt now: Date) -> [[String]] {

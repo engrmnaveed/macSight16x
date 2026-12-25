@@ -8,6 +8,7 @@ import Testing
 /// Where Glance opens (docs/engineering/views.md §6.4): 6 pt under the item's button, centered on it, inside the
 /// visible frame of the screen the click came from. Screen coordinates as AppKit gives them: origin at the bottom
 /// left of the main display, y up.
+@Suite(.hangCeiling)
 struct GlancePlacementTests {
     /// A 1440 × 900 display with a 24 pt menu bar.
     static let main = GlanceScreen(frame: CGRect(x: 0, y: 0, width: 1440, height: 900), visibleFrame: CGRect(

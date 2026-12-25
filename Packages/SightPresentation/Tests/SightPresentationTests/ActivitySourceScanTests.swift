@@ -6,6 +6,7 @@ import Testing
 /// The Activity, Agents and Network feeds' sources never search a sentence's text (views.md §12.3; check 1 of M2-11's
 /// plan): a name's place comes from the reading. A scan holds the spellings it lists, not every way to break the rule;
 /// review holds the rest.
+@Suite(.hangCeiling)
 struct ActivitySourceScanTests {
     /// The folders of `SightPresentation`'s sources.
     static let sources = URL(filePath: #filePath)

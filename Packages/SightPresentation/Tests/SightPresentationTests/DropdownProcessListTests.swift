@@ -11,6 +11,7 @@ import Testing
 /// processes and how many more, the counts of what could not be ranked or read, whose processes, and for CPU alone
 /// what no listed process accounts for; what each dropdown ranks by, and the network, which has no list; the lists'
 /// age rule.
+@Suite(.hangCeiling)
 @MainActor
 struct DropdownProcessListTests {
     static let now = History.base

@@ -7,6 +7,7 @@ import Testing
 
 /// The model joined with an updater and the app: what is made, in which order things are carried out, and what each
 /// press does. The updater here is made up, and so are the window and the page (`UpdateCopy`).
+@Suite(.hangCeiling)
 @MainActor
 struct AppUpdatesTests {
     private typealias Fixture = UpdateFixtures

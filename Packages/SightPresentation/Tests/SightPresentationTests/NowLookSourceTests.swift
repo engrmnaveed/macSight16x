@@ -6,6 +6,7 @@ import Testing
 /// When a person last looked at the Now page is held in memory only, never stored and never logged at any level
 /// (views.md §16.4): the rule `NowSourceTests` holds for the page's views, over what feeds them. A scan holds the
 /// spellings it lists, one code line at a time, and review holds the rest.
+@Suite(.hangCeiling)
 struct NowLookSourceTests {
     /// What would keep it beyond the value it came in: a setting, a file, a store, the state the system restores or
     /// hands to another device, the keychain, a form it could be written in, or a variable that the whole process

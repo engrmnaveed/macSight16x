@@ -8,6 +8,7 @@ import Testing
 
 /// What the hold prompt's panel does once an answer was given: one that is taken, one that came too late and one that
 /// could not be carried out (`HoldPanel`, `docs/engineering/views.md` §12.12).
+@Suite(.hangCeiling)
 struct HoldPanelAnswerTests {
     static func answer(_ choice: HoldChoice, _ bench: inout PanelBench) throws -> PromptAnswer {
         if choice == .addToScope {

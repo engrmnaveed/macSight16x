@@ -6,6 +6,7 @@ import Testing
 
 /// One press of Escape does one thing (docs/engineering/views.md §6.11): the key held down repeats, and AppKit may
 /// offer one press to the panel by more than one way, and neither may go back and then close Glance as well.
+@Suite(.hangCeiling)
 struct EscapePressesTests {
     /// Which of a run of offers count as a new press.
     private static func counted(_ offers: [(time: TimeInterval?, isRepeat: Bool)]) -> [Bool] {

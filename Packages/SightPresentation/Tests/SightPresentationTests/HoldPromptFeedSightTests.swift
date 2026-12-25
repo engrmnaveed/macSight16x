@@ -11,6 +11,7 @@ import Testing
 
 /// What macOS tells of the hold prompt's window reaches the rules about clicks (`HoldPromptFeed`, `HoldSight`,
 /// `HoldPanel`), and what VoiceOver says and when.
+@Suite(.hangCeiling)
 @MainActor
 struct HoldPromptFeedSightTests {
     static let moved = "This may have moved or been hidden. Keep it stopped, or wait a second."

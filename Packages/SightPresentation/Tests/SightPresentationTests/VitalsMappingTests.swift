@@ -8,6 +8,7 @@ import SightVitals
 import Testing
 
 /// From the sampler's words to the views' (docs/engineering/views.md §1).
+@Suite(.hangCeiling)
 struct VitalsMappingTests {
     typealias Fix = Meter
 

@@ -10,6 +10,7 @@ import Testing
 /// Glance's fourth tile (docs/engineering/views.md §1, §6.4): the battery, or, on a Mac without one, the free space of
 /// the startup volume as Finder shows it, with a line of that space as a share of the volume. Glance asks for its
 /// source to be watched, beside those of the three tiles before it.
+@Suite(.hangCeiling)
 @MainActor
 struct GlanceFourthTileTests {
     typealias Fix = Meter

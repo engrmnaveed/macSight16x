@@ -6,6 +6,7 @@ import SightUI
 import Testing
 
 /// What the first run (M1-16) rests on elsewhere in the product, read from its sources (`ProductSources`).
+@Suite(.hangCeiling)
 struct FirstRunKeySourceTests {
     /// The files outside `FirstRunFlow` that may name the key: the app's one place that reads it at a start and does
     /// what the flow returns. There is none yet; the ticket's third piece, the window, names its file here.

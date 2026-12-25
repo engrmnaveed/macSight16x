@@ -12,6 +12,7 @@ import Testing
 /// processes of one agent reading the same file at the same instant): two events are two rows, each selected alone, and
 /// the keys move through both (views.md §13.12; the review's finding F1). An event's identity follows what it is, not
 /// where the source listed it.
+@Suite(.hangCeiling)
 @MainActor
 struct ActivityEventIdentityTests {
     typealias Demo = ActivityDemoTests

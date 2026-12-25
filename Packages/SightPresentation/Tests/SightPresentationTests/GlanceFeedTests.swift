@@ -11,6 +11,7 @@ import Testing
 /// Glance's model from a provider (docs/engineering/views.md §6.4): each tile's value, trend and availability from
 /// points and gaps, the fourth tile's choice, how long a reading stands for now after Glance opens, the status lines,
 /// the header's meter, and what is watched while Glance is open.
+@Suite(.hangCeiling)
 @MainActor
 struct GlanceFeedTests {
     typealias Fix = Meter

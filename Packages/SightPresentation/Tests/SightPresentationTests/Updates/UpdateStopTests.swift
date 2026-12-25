@@ -7,6 +7,7 @@ import Testing
 
 /// What an uninstall asks of updates (M6-03), a stage each: end what is under way, begin nothing, and save nothing that
 /// the next start reads, since an uninstall can stop halfway.
+@Suite(.hangCeiling)
 struct UpdateStopTests {
     private typealias Fixture = UpdateFixtures
 

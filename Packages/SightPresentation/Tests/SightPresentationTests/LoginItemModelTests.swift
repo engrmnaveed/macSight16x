@@ -6,6 +6,7 @@ import Testing
 
 /// The row "Open 16x Sight at login" (E1): it says what macOS says, never what was only asked for
 /// (docs/engineering/views.md §17.2).
+@Suite(.hangCeiling)
 @MainActor
 struct LoginItemModelTests {
     typealias Row = LoginItemRow

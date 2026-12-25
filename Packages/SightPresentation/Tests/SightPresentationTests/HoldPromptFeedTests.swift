@@ -10,6 +10,7 @@ import SightUI
 import Testing
 
 /// What the hold prompt's window draws and when it comes and goes (`HoldPromptFeed`; views.md §12.14).
+@Suite(.hangCeiling)
 @MainActor
 struct HoldPromptFeedTests {
     // MARK: A hold comes and goes

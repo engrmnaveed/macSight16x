@@ -8,6 +8,7 @@ import Testing
 
 /// The System feed's fixture: the hour made once for every world is the hour a world would record, so the suites that
 /// take it test what they tested when each world recorded its own (M1-33).
+@Suite(.hangCeiling)
 @MainActor
 struct SystemFixturesTests {
     @Test func `the hour made once is the hour recorded sample by sample`() async {

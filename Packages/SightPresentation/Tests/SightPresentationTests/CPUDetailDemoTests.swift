@@ -11,6 +11,7 @@ import Testing
 /// The CPU detail in demo mode through the app's own wiring (docs/engineering/views.md §11.7): the copy guide's CPU at
 /// 10:02 in every range (A7a's figures), from the sample hour, demo mode's thirty days of history with their one
 /// absence, and its per-process figures at 10:02; demo mode reads nothing of this Mac.
+@Suite(.hangCeiling)
 @MainActor
 struct CPUDetailDemoTests {
     /// Demo mode's feed, as the app wires it, with the CPU detail shown at a range.

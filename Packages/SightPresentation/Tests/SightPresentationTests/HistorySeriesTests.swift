@@ -9,6 +9,7 @@ import Testing
 
 /// From the store's buckets and the sampler's tail to the series a chart takes (M1-13 plan §3), one kind of bucket and
 /// one order of them at a time. Times are seconds from 10:00; now is 10:02:20 (140) unless a case says otherwise.
+@Suite(.hangCeiling)
 struct HistorySeriesTests {
     typealias Fix = History
     typealias Point = History.Point

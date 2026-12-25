@@ -11,6 +11,7 @@ import Testing
 /// System's overview in demo mode through the app's own wiring (docs/engineering/views.md §11.7): the copy guide's
 /// sample vitals at 10:02 in every range, from the sample hour, demo mode's thirty days of history with their one
 /// absence, and its per-process figures at 10:02 (architecture §15.1); demo mode reads nothing of this Mac.
+@Suite(.hangCeiling)
 @MainActor
 struct SystemDemoTests {
     struct Shown {

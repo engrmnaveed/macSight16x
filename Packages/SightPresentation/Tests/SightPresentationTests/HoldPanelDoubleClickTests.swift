@@ -9,6 +9,7 @@ import Testing
 /// The second click of a double click on the hold prompt (`HoldPanel`, `docs/engineering/views.md` §12.12). Each press
 /// that counts puts something else under the pointer: the next hold, the step for the scope, or the answers again. What
 /// comes there waits a second whatever it does, an answer that stops something too, so that nothing is answered unread.
+@Suite(.hangCeiling)
 struct HoldPanelDoubleClickTests {
     /// Presses each control that can come under the pointer, now and at the last moment before its second is over, then
     /// once it is.

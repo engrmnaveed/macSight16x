@@ -7,6 +7,7 @@ import Testing
 /// is a regular app, with a Dock icon, a place in Command-Tab and a menu bar (M2-11's Command-+ and Command-− need
 /// one); when the last one closes it goes back to living in the menu bar only. The owner may still change this (the
 /// plan's O2); the rule lives in this one type.
+@Suite(.hangCeiling)
 struct WindowPresenceTests {
     typealias Event = WindowPresence.Event
 

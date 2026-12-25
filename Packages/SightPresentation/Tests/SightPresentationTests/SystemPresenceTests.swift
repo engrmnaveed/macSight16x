@@ -8,6 +8,7 @@ import Testing
 
 /// When a page of the System section can be seen, and what it claims (M1-13 plan §4): each thing that hides the
 /// window releases the claim, and showing it again claims again.
+@Suite(.hangCeiling)
 struct SystemPresenceTests {
     static let open = SystemPresence(windowIsOpen: true)
 

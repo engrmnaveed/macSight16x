@@ -11,6 +11,7 @@ import Testing
 /// §12.13), against what the app draws of such a hold (`HoldPromptContent.init(_:)`), as whole values: every word,
 /// every reading, every name's place, and every type. So a sample cannot say what the prompt does not, and the room the
 /// view keeps is measured on the words it is given.
+@Suite(.hangCeiling)
 struct HoldSamplesTests {
     struct Sample: Sendable, CustomTestStringConvertible {
         let testDescription: String

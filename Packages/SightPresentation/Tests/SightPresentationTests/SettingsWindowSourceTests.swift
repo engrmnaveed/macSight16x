@@ -9,6 +9,7 @@ import Testing
 /// app's windows or its way to the login items, and no test may add a login item to the Mac it runs on. So these tests
 /// hold what has one place, what demo mode is not given, and what is never saved. They do not show that macOS does as
 /// it is told: a person does (views.md §17.8).
+@Suite(.hangCeiling)
 struct SettingsWindowSourceTests {
     /// Every Swift file of the app, by its name, with its lines of code.
     private static func sources() throws -> [(file: String, code: [String])] {
