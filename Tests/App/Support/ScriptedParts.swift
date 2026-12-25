@@ -30,8 +30,8 @@ final class ScriptedParts: Sendable {
         case takePlace, readLists, openStore, startFlowTime, startSampler, startSessions, startPipeline, readDays
         case waitUntilOpen
         case stopPipeline, stopSessions, stopSampler, closeStore
-        /// The pipeline and the sessions are given other lists.
-        case changeLists
+        /// The pipeline and the sessions are given other lists, and may write nothing of what connects until they are.
+        case changeLists, holdWriting, goOnWriting
         /// The loop of the minutes begins; what a minute then asks for; and the pages are told of new data.
         case pullEachMinute, writeWhatWaits, runJobs, tellPages
         /// The loop of the minutes is told to end.
@@ -74,11 +74,13 @@ final class ScriptedParts: Sendable {
         var openingLimit: Duration?
         var changedTo: [Int] = []
         var daysReadBy: [Int] = []
+        var toldOfHold: [LiveHold?] = []
         var madeFrom: [Step] = []
         var rebuilding: [Bool] = []
         fileprivate var refusals: [Step: Refusal] = [:]
         fileprivate var held: Set<Step> = []
-        fileprivate var standingAt: [Step: [CheckedContinuation<Void, Never>]] = [:]
+        /// The calls of a step that stand there, each by what lets it go on.
+        fileprivate var standingAt: [Step: [@Sendable () -> Void]] = [:]
         fileprivate var waiting: [Waiter] = []
         fileprivate var minutesBegun = 0
         fileprivate var minutesUnderWay: [Int: CheckedContinuation<Void, Never>] = [:]
@@ -127,14 +129,19 @@ final class ScriptedParts: Sendable {
         state.withLock { _ = $0.held.insert(step) }
     }
 
+    /// Has the calls of a step that come from now on come back again. Those that stand there still do not.
+    func holdNoMore(_ step: Step) {
+        state.withLock { _ = $0.held.remove(step) }
+    }
+
     /// Lets a step go that was held, and each call of it that stands there.
     func letGo(_ step: Step) {
         let standing = state.withLock { state in
             state.held.remove(step)
             return state.standingAt.removeValue(forKey: step) ?? []
         }
-        for call in standing {
-            call.resume()
+        for goOn in standing {
+            goOn()
         }
     }
 
@@ -161,13 +168,16 @@ final class ScriptedParts: Sendable {
 
     /// The test has run out its time (`GivesUpWithItsTime`). From then on nobody waits here for anything.
     func giveUp() {
-        let calls = state.withLock { state in
+        let (calls, standing) = state.withLock { state in
             state.isGivenUp = true
             defer { (state.waiting, state.standingAt, state.minutesUnderWay) = ([], [:], [:]) }
-            return state.waiting.map(\.call) + state.standingAt.values.joined() + state.minutesUnderWay.values
+            return (state.waiting.map(\.call) + state.minutesUnderWay.values, state.standingAt.values.flatMap(\.self))
         }
         for call in calls {
             call.resume()
+        }
+        for goOn in standing {
+            goOn()
         }
         clock.giveUp()
         pageHold.letGo()
@@ -212,10 +222,16 @@ final class ScriptedParts: Sendable {
     /// The pages: that they are told is written down with what the parts are asked. While they are held they keep the
     /// main actor, as pages that hang do.
     var pages: LivePages {
-        LivePages(dayHasNewData: { [self] in
+        LivePages(dayHasNewData: { [self] hold in
+            state.withLock { $0.toldOfHold.append(hold) }
             note(.tellPages)
             pageHold.pass()
         })
+    }
+
+    /// Each time the pages were told, why nothing of what connects was being stored.
+    var toldOfHold: [LiveHold?] {
+        state.withLock { $0.toldOfHold }
     }
 
     /// When the app started, as the store's time was told.
@@ -261,42 +277,56 @@ final class ScriptedParts: Sendable {
 
     /// Writes a step down, and wakes who waits for it.
     func note(_ step: Step) {
-        let reached = state.withLock { state in
-            state.asked.append(step)
-            let count = state.asked.count { $0 == step }
-            let reached = state.waiting.filter { $0.step == step && $0.times <= count }.map(\.call)
-            state.waiting.removeAll { $0.step == step && $0.times <= count }
-            return reached
-        }
-        for waiter in reached {
+        for waiter in state.withLock({ $0.note(step).reached }) {
             waiter.resume()
         }
     }
 
     /// Writes a step down, stands there while it is held, and says how it refuses, if it does.
     func ask(_ step: Step) async -> Refusal? {
-        note(step)
-        await withCheckedContinuation { call in
-            let isHeld = state.withLock { state in
-                guard !state.isGivenUp, state.held.contains(step) else { return false }
-                state.standingAt[step, default: []].append(call)
-                return true
-            }
-            if !isHeld {
-                call.resume()
-            }
-        }
+        _ = await stand(at: step)
         return state.withLock { $0.refusals[step] }
     }
 
     /// The same for a step that has something to give, or throws.
     func make(_ step: Step, _ value: () async throws -> any Sendable = { "made" }) async throws -> Made? {
-        let refusal = await ask(step)
-        let number = state.withLock { $0.asked.count { $0 == step } }
-        return switch refusal {
+        let number = await stand(at: step)
+        return switch state.withLock({ $0.refusals[step] }) {
         case .none?: nil
         case .error?: throw Failed()
         case nil: try await Made(step: step, number: number, holding: value())
         }
+    }
+
+    /// Writes a step down, stands there while it is held, and says which time it was asked. The first two are one act:
+    /// a test that has seen the step asked for finds it standing there.
+    private func stand(at step: Step) async -> Int {
+        await withCheckedContinuation { (call: CheckedContinuation<Int, Never>) in
+            let (number, reached, isHeld) = state.withLock { state in
+                let (number, reached) = state.note(step)
+                let isHeld = !state.isGivenUp && state.held.contains(step)
+                if isHeld {
+                    state.standingAt[step, default: []].append { call.resume(returning: number) }
+                }
+                return (number, reached, isHeld)
+            }
+            for waiter in reached {
+                waiter.resume()
+            }
+            if !isHeld {
+                call.resume(returning: number)
+            }
+        }
+    }
+}
+
+private extension ScriptedParts.State {
+    /// Writes a step down. Gives which time it was asked, and who has waited for that.
+    mutating func note(_ step: ScriptedParts.Step) -> (number: Int, reached: [CheckedContinuation<Void, Never>]) {
+        asked.append(step)
+        let number = asked.count { $0 == step }
+        let reached = waiting.filter { $0.step == step && $0.times <= number }.map(\.call)
+        waiting.removeAll { $0.step == step && $0.times <= number }
+        return (number, reached)
     }
 }

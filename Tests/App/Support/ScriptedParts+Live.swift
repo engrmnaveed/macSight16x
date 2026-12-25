@@ -61,6 +61,14 @@ extension ScriptedParts: LiveParts {
         _ = await ask(.readDays)
     }
 
+    func holdWriting() {
+        note(.holdWriting)
+    }
+
+    func goOnWriting() {
+        note(.goOnWriting)
+    }
+
     func change(_: Made, _: Made, to lists: Made) async -> Bool {
         state.withLock { $0.changedTo.append(lists.number) }
         return await ask(.changeLists) == nil
