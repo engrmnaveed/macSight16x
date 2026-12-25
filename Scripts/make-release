@@ -920,11 +920,13 @@ def the_build(source, checkout, xcodegen, libraries, work, tools):
     started = time.monotonic()
     # Both folders for the packages are new and this run's own, so that no copy that lay on this Mac is built, fetched or
     # unpacked earlier. The commit is the one that was found in step 1, not what a tool finds: seven characters, as the
-    # About panel shows it.
+    # About panel shows it. Xcode goes by the pins the commit records, as in every script that builds the project, and
+    # stops where they do not fit the manifests.
     status, _, said = tools.run(
         [XCODEBUILD, "-project", PROJECT, "-scheme", "Sight", "-configuration", "Release",
          "-destination", "generic/platform=macOS", "-derivedDataPath", derived,
-         "-packageCachePath", os.path.join(work, "package-cache"), "-archivePath", archive, "archive",
+         "-packageCachePath", os.path.join(work, "package-cache"), "-onlyUsePackageVersionsFromResolvedFile",
+         "-archivePath", archive, "archive",
          "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "SIGHT_BUILD_COMMIT=" + source.commit[:7], "SIGHT_BUILD_MODIFIED=",
          *source.switches],
         minutes=BUILD, cwd=checkout.folder)
