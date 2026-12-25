@@ -8,6 +8,11 @@ public enum SettingsLayout {
     /// The window's width (`.setwin`: 680 px). Its height is the open tab's own.
     public static let width: CGFloat = 680
 
+    /// The most height a tab takes before it scrolls (docs/engineering/views.md §20.7). No frame has a tab this high.
+    /// It is what a display of 1440 × 900 leaves under the menu bar and above the Dock, less the window's title and
+    /// tabs. A display with less room gives less.
+    public static let tallestTab: CGFloat = 700
+
     /// Around a tab's sections (E1: 16 above, 24 at the sides, 20 below).
     static let contentInsets = EdgeInsets(
         top: SightSpacing.space4,

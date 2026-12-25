@@ -28,6 +28,17 @@ enum WindowCheck {
         return box.rects
     }
 
+    /// The rectangles of the named parts as a window lays them out, in a room of `size` from its top. What scrolls is
+    /// there too, where it stands before anybody scrolls, which an image leaves out.
+    static func hostedRects(of view: some View, size: CGSize) -> [String: CGRect] {
+        let box = WindowRectBox()
+        let probed = view
+            .coordinateSpace(.named(FrameProbe.space))
+            .environment(\.frameProbesEnabled, true)
+            .onPreferenceChange(FrameProbe.Key.self) { box.set($0) }
+        return withExtendedLifetime(AccessibilityTree(probed, size: size)) { box.rects }
+    }
+
     /// The part drawn at 2×.
     static func image(
         of view: some View,

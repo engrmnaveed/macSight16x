@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SwiftUI
+
+/// What the tab for privacy and data asks of the app.
+public struct PrivacyAndDataActions {
+    var askToDelete: @MainActor () -> Void
+
+    /// Makes the actions: the button that asks whether to delete everything.
+    public init(askToDelete: @escaping @MainActor () -> Void) {
+        self.askToDelete = askToDelete
+    }
+}
+
+/// The tab of Settings for privacy and data (E5): how long each thing is kept, deleting what was recorded, the apps
+/// treated as browsers, and what leaves this Mac.
+///
+/// It is as high as what is in it until a limit, and past that it scrolls, its last line with the rest, as a pane of
+/// System Settings does.
+public struct PrivacyAndDataView: View {
+    private let page: PrivacyAndDataPage
+    private let heightLimit: CGFloat
+    private let actions: PrivacyAndDataActions
+
+    /// Makes the tab.
+    ///
+    /// - Parameters:
+    ///   - page: What it shows.
+    ///   - heightLimit: The most height it takes: `SettingsLayout.tallestTab`, or less on a display with less room.
+    ///   - actions: What it asks of the app.
+    public init(
+        _ page: PrivacyAndDataPage,
+        heightLimit: CGFloat = SettingsLayout.tallestTab,
+        actions: PrivacyAndDataActions
+    ) {
+        self.page = page
+        self.heightLimit = heightLimit
+        self.actions = actions
+    }
+
+    public var body: some View {
+        SettingsPage(heightLimit: heightLimit) {
+            keeping
+            SettingsSection(title: page.yourData.title, probe: "data") {
+                SettingsActRow(act: page.yourData, deletes: true, probe: "delete", press: actions.askToDelete)
+            }
+            SettingsSection(title: page.browsers.title, probe: "browsers") {
+                SettingsActRow(act: page.browsers, probe: "list") {}
+            }
+            requests
+            SettingsNote(text: page.footer, probe: "footer")
+        }
+    }
+
+    private var keeping: some View {
+        SettingsSection(title: page.keeping.title, note: page.keeping.note, probe: "keeping") {
+            facts(page.keeping.times, probe: "keeping")
+        }
+    }
+
+    private var requests: some View {
+        SettingsSection(title: page.requests.title, probe: "leaves") {
+            facts(page.requests.items, probe: "leaves")
+            SettingsEndingRow(ending: page.requests.ending, note: page.requests.note, probe: "leaves.ending")
+                .overlay(alignment: .top) {
+                    if !page.requests.items.isEmpty {
+                        HairlineDivider()
+                    }
+                }
+        }
+    }
+
+    private func facts(_ facts: [PrivacyAndDataPage.Fact], probe: String) -> some View {
+        ForEach(facts.indices, id: \.self) { index in
+            SettingsRow(title: facts[index].title, caption: facts[index].text, probe: "\(probe).\(index)") {}
+                .overlay(alignment: .top) {
+                    if index > 0 {
+                        HairlineDivider()
+                    }
+                }
+        }
+    }
+}
+
+/// A row that says what it is for and how it stands, with the button that does it. The Tab key leads to the button
+/// alone, so that says both as well.
+private struct SettingsActRow: View {
+    let act: PrivacyAndDataPage.Act
+    /// Whether what it does is to delete, which the button's glyph and color say too (E5).
+    var deletes = false
+    let probe: String
+    let press: @MainActor () -> Void
+
+    var body: some View {
+        SettingsRow(title: act.name, caption: act.caption, status: act.status, probe: probe) {
+            Button(action: press) {
+                if deletes {
+                    DeletingLabel(title: act.button, probe: probe)
+                } else {
+                    Text(verbatim: act.button)
+                        .frameProbe(probe + ".label")
+                }
+            }
+            .buttonStyle(.sightPlain)
+            .fixedSize()
+            .disabled(!act.isEnabled)
+            .opacity(act.isEnabled ? 1 : WindowLayout.disabledSegmentOpacity)
+            .accessibilityHint([act.status, act.caption].compactMap(\.self).joined(separator: " "))
+            .frameProbe(probe + ".button")
+        }
+    }
+}
+
+/// The label of a button that deletes: an octagon and the words, both in `danger` (E5: `.g.stop`).
+struct DeletingLabel: View {
+    let title: String
+    /// What the frame checks call the button.
+    let probe: String
+
+    var body: some View {
+        HStack(spacing: SightSpacing.space1) {
+            Image(systemName: ActivityLead.symbol(.stopped))
+                .accessibilityHidden(true)
+                .frameProbe(probe + ".glyph")
+            Text(verbatim: title)
+                .frameProbe(probe + ".label")
+        }
+        .foregroundStyle(SightColor.danger)
+    }
+}
+
+/// The row that closes a list: that there is nothing else, and a line under it if it has one (E5: `.t-strong`).
+private struct SettingsEndingRow: View {
+    let ending: String
+    let note: String?
+    let probe: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: ending)
+                .sightType(.bodyStrong)
+                .foregroundStyle(SightColor.ink)
+                .frameProbe(probe + ".name")
+            if let note {
+                Text(verbatim: note)
+                    .sightType(.caption)
+                    .foregroundStyle(SightColor.ink2)
+                    .frameProbe(probe + ".note")
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityLabel(ending)
+        .accessibilityValue(note ?? "")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(SettingsLayout.rowInsets)
+        .frame(minHeight: SettingsLayout.rowHeight)
+        .frameProbe(probe)
+    }
+}
