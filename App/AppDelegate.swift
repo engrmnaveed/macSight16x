@@ -3,6 +3,7 @@
 import AppKit
 import SightDemo
 import SightPresentation
+import SightUI
 import SightVitals
 
 /// Puts the menu bar meter, Glance and the main window's controller in place once the app has finished launching,
@@ -73,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // fed from the same provider, the history the store publishes and the per-process sampler, which runs only
         // while the window or Glance is open, and claims on the same board.
         let mainWindow = MainWindowController(
-            isDemo: wiring.isDemo, handle: windowHandle, windows: shared.windows,
+            isDemo: wiring.isDemo, day: WindowDay(sample: day), handle: windowHandle, windows: shared.windows,
             feeds: Self.sectionFeeds(day, agents, wiring, board)
         )
         glance.onOpenWindow = { [weak mainWindow] in mainWindow?.show($0) }

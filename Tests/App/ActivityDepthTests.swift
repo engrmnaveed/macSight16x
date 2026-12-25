@@ -12,15 +12,15 @@ import Testing
 /// told of the day differs.
 @MainActor
 struct ActivityDepthTests {
-    @Test(arguments: [(isDemo: false, depth: Depth.glance), (isDemo: true, depth: .detail)])
-    func `asked for more detail, a live day stays at 1× and the sample day goes to 4×`(
-        isDemo: Bool, depth: Depth
+    @Test(arguments: [(WindowDay.ofLooks, Depth.glance), (.seenInFull, .detail)])
+    func `asked for more detail, a day of looks stays at 1× and one seen in full goes to 4×`(
+        shown: WindowDay, depth: Depth
     ) async throws {
         let session = DemoSession(scenario: DemoScenario(now: DemoScenario.sampleNow(in: .gmt)))
         session.start()
         let day = DemoDay(session: session, observer: .sampler, files: GlanceOnTheSampleDay.files)
         let feeds = DemoActivityFeeds(day: day, vitals: session.vitals)
-        let state = MainWindowState(section: .activity, isDemo: isDemo)
+        let state = MainWindowState(section: .activity, day: shown)
         let controller = ActivitySectionController(state: state) { feeds.makeFeed() }
         let feed = controller.feedForNewWindow()
         let presence = SystemPresence(windowIsOpen: true)
@@ -32,8 +32,8 @@ struct ActivityDepthTests {
         controller.presenceChanged(presence)
         let timeline = try await Self.timeline(of: feed)
         #expect(timeline.depth == depth)
-        #expect(timeline.lines.isEmpty == isDemo)
-        #expect(timeline.rows.isEmpty != isDemo)
+        #expect(timeline.lines.isEmpty == (depth == .detail))
+        #expect(timeline.rows.isEmpty == (depth == .glance))
         controller.windowClosing()
     }
 

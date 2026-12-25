@@ -2,12 +2,14 @@
 
 import CoreGraphics
 import SightCore
+import SightDemo
 @testable import SightUI
 import Testing
 
 /// The main window as the app makes it, over the sample day as the sampling provider sees it, which is longer than the
-/// window (docs/engineering/views.md §5.5): what stands under its title, beside its sections, and how far a page
-/// scrolls. `MainWindowRoomTests` in `SightUI` holds the same of every page in each of its states, without the title.
+/// window, and over the day seen in full, whose toolbar and depths differ (docs/engineering/views.md §5.5): what stands
+/// under its title, beside its sections, and how far a page scrolls. `MainWindowRoomTests` in `SightUI` holds the same
+/// of every page in each of its states, without the title.
 ///
 /// The window is never shown. What a person sees and reaches in it is theirs to look at (views.md §7.8).
 @Suite(.timeLimit(.minutes(30)))
@@ -15,15 +17,17 @@ import Testing
 struct MainWindowTests {
     private nonisolated static let sizes = [WindowLayout.firstSize, WindowLayout.minimumSize]
 
-    /// Each section at 1×, Activity at 4×, and Activity at 1× again: the page must not stay as another one left it.
-    @Test(arguments: sizes)
-    func `each page stands under the title and beside the sidebar's rows`(size: CGSize) async throws {
-        let shown = WindowOnTheSampleDay(size: size)
+    /// Each section at 1×, and on a day seen in full, the one that offers it, Activity at 4× and at 1× again: the page
+    /// must not stay as another one left it. On that day alone the toolbar has a depth dial in Activity (§7.9).
+    @Test(arguments: sizes, [DemoObserver.sampler, .everything])
+    func `each page stands under the title and beside the sidebar's rows`(
+        size: CGSize, observer: DemoObserver
+    ) async throws {
+        let shown = WindowOnTheSampleDay(size: size, seenBy: observer)
         defer { shown.close() }
         let sections = shown.state.sections
-        let pages: [(section: MainSection, depth: Depth)] = sections.map { ($0, .glance) }
-            + [(.activity, .detail), (.activity, .glance)]
-        for page in pages {
+        let deeper: [(section: MainSection, depth: Depth)] = [(.activity, .detail), (.activity, .glance)]
+        for page in sections.map({ ($0, .glance) }) + (observer == .everything ? deeper : []) {
             await shown.show(page.section, at: page.depth)
             let note = Comment(rawValue: "\(page.section) at \(page.depth)")
             let room = shown.underTheTitle

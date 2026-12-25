@@ -9,26 +9,30 @@ import SightExplain
 import SwiftUI
 import Testing
 
-/// The main window as the app makes it in demo mode, over the sample day as the sampling provider sees it: the one kind
-/// of day that version 1.0 has. It is never shown, and it is given no place, so nothing is read from the person's
-/// defaults or kept there.
+/// The main window as the app makes it in demo mode, over the sample day as one observer saw it: the sampling provider,
+/// unless a test says otherwise, since its day is the one kind that version 1.0 has. It is never shown, and it is given
+/// no place, so nothing is read from the person's defaults or kept there.
 ///
 /// Places are given from the window's top left.
 @MainActor
 final class WindowOnTheSampleDay {
-    let state = MainWindowState(section: .system, isDemo: true)
+    let state: MainWindowState
     let window: MainWindow
     private let feeds: MainWindowFeeds
     private let report = Report()
     /// Holds what the feeds read, and what makes them.
-    private let glance = GlanceOnTheSampleDay(seenBy: .sampler)
+    private let glance: GlanceOnTheSampleDay
 
     /// Takes where the named parts of the page stand, as they are laid out.
     private final class Report {
         var parts: [String: CGRect] = [:]
     }
 
-    init(size: CGSize) {
+    init(size: CGSize, seenBy observer: DemoObserver = .sampler) {
+        let glance = GlanceOnTheSampleDay(seenBy: observer)
+        self.glance = glance
+        let state = MainWindowState(section: .system, day: WindowDay(sample: glance.day))
+        self.state = state
         let vitals = glance.day.session.vitals
         let activity = DemoActivityFeeds(day: glance.day, vitals: vitals).makeFeed()
         feeds = MainWindowFeeds(
@@ -51,10 +55,12 @@ final class WindowOnTheSampleDay {
     }
 
     /// Chooses a section and a depth, and returns once the section's page has been read and laid out. The feeds are
-    /// told what the sections' controllers tell them.
+    /// told what the sections' controllers tell them. A depth that the window does not offer on its day fails the test:
+    /// the page would stand at another one.
     func show(_ section: MainSection, at depth: Depth = .glance) async {
         state.select(section)
         state.setDepth(depth)
+        #expect(state.depth(of: section) == depth, "\(section) is not offered at \(depth)")
         feeds.activity.setDepth(state.depth(of: .activity))
         feeds.activity.setShown(section == .activity)
         feeds.agents.setShown(section == .agents)

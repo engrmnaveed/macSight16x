@@ -17,12 +17,12 @@ struct MainWindowSourceTests {
 
     // MARK: Which day
 
-    /// A live day offers fewer depths than the sample day (M6-05), and what decides it is one word on the way from the
-    /// app's start to the window's state.
+    /// A live day offers fewer depths than the sample day seen in full (M6-05), and what decides it is one value on the
+    /// way from the app's start to the window's state (`WindowDay`, which `WindowDayTests` in `Tests/App` holds).
     @Test func `the app makes the window's state in one place, and says there which day it shows`() throws {
         #expect(try App.lines { $0.contains("MainWindowState(") } == [
             "MainWindowController.swift: "
-                + "let state = MainWindowState(section: MainSection.restored(kept), isDemo: isDemo)",
+                + "let state = MainWindowState(section: MainSection.restored(kept), day: day)",
         ])
     }
 
@@ -35,8 +35,11 @@ struct MainWindowSourceTests {
 
     @Test func `the window's controller is told the day the app runs on`() throws {
         #expect(try App.holds([
+            "let day = demo.map { DemoDay(session: $0, observer: DemoMode.observer(in: arguments)) }",
+        ], in: "AppDelegate.swift"))
+        #expect(try App.holds([
             "let mainWindow = MainWindowController(",
-            "isDemo: wiring.isDemo, handle: windowHandle, windows: shared.windows,",
+            "isDemo: wiring.isDemo, day: WindowDay(sample: day), handle: windowHandle, windows: shared.windows,",
         ], in: "AppDelegate.swift"))
     }
 

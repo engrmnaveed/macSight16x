@@ -92,8 +92,8 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
     /// reads the same at every depth, until something of it is built deeper; every other section offers all three, and
     /// System's 16× adds the PID on process rows (B17; a lead's ruling on M1-13).
     ///
-    /// These are the depths that are built, and demo mode offers them all. What the window offers depends on its day
-    /// too (`depths(isDemo:)`).
+    /// These are the depths that are built, and a day seen in full offers them all. What the window offers depends on
+    /// its day too (`depths(on:)`).
     var depths: [Depth] {
         switch self {
         case .now: [.glance]
@@ -106,12 +106,13 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
         }
     }
 
-    /// The depths the section offers on the day the window shows: in demo mode those that are built, and on a live day
-    /// 1× alone in Now, Activity, Agents, a session's page with it, and Network. Their deeper depths come to a live day
-    /// with version 1.1 (docs/planning/backlog.md, M6-05), and whoever brings one there changes its line here: that a
-    /// depth is built does not offer it on a live day. System shows this Mac's own numbers and keeps its three.
-    func depths(isDemo: Bool) -> [Depth] {
-        guard !isDemo else { return depths }
+    /// The depths the section offers on the day the window shows: on one seen in full those that are built, and on a
+    /// day of looks, as every live one is in version 1.0, 1× alone in Now, Activity, Agents, a session's page with it,
+    /// and Network. Their deeper depths come to a live day with version 1.1 (docs/planning/backlog.md, M6-05). Whoever
+    /// brings one to a day of looks changes its line here: that a depth is built does not offer it there. System shows
+    /// this Mac's own numbers and keeps its three.
+    func depths(on day: WindowDay) -> [Depth] {
+        guard day == .ofLooks else { return depths }
         return switch self {
         case .now: [.glance]
         case .activity: [.glance]

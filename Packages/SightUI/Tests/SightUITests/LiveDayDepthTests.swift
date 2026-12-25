@@ -7,7 +7,8 @@ import Testing
 
 /// The depths a window of a live day offers (docs/engineering/views.md §7.9; M6-05): 1× alone in Now, Activity, Agents,
 /// a session's page with it, and Network, with no dial in the toolbar and nothing for the View menu's two items to do.
-/// System keeps its three. What the sample day offers is in `MainSectionTests` and `MainWindowStateTests`.
+/// System keeps its three. A live day is a day of looks (`WindowDay`), and so is the sample day with `--demo-sampled`.
+/// What the sample day offers when it is seen in full is in `MainSectionTests` and `MainWindowStateTests`.
 @MainActor
 struct LiveDayDepthTests {
     /// The sections that offer 1× alone on a live day.
@@ -15,7 +16,7 @@ struct LiveDayDepthTests {
 
     /// A live window's state, which may select every section, built or not.
     static func live(_ section: MainSection) -> MainWindowState {
-        MainWindowState(section: section, sections: MainSection.allCases, isDemo: false)
+        MainWindowState(section: section, sections: MainSection.allCases, day: .ofLooks)
     }
 
     // MARK: What is offered
@@ -31,16 +32,16 @@ struct LiveDayDepthTests {
         (.system, Depth.allCases),
     ])
     func `each section's depths on a live day`(section: MainSection, depths: [Depth]) {
-        #expect(section.depths(isDemo: false) == depths)
+        #expect(section.depths(on: .ofLooks) == depths)
         #expect(Self.live(section).offeredDepths == depths)
     }
 
-    /// Demo mode shows what is built, so a live day never offers a depth that the sample day does not.
+    /// A day seen in full shows what is built, so a live day never offers a depth that such a day does not.
     @Test(arguments: MainSection.allCases)
-    func `the sample day offers what is built, and a live day no more than that`(section: MainSection) {
-        #expect(section.depths(isDemo: true) == section.depths)
+    func `a day seen in full offers what is built, and a live day no more than that`(section: MainSection) {
+        #expect(section.depths(on: .seenInFull) == section.depths)
         #expect(MainWindowState(section: section, sections: MainSection.allCases).offeredDepths == section.depths)
-        #expect(Set(section.depths(isDemo: false)).isSubset(of: section.depths))
+        #expect(Set(section.depths(on: .ofLooks)).isSubset(of: section.depths))
     }
 
     // MARK: What can be done
@@ -92,7 +93,7 @@ struct LiveDayDepthTests {
 
     @Test(arguments: MainSection.built)
     func `a live window's toolbar holds the dial in System alone`(section: MainSection) {
-        let toolbar = MainWindowToolbar(state: MainWindowState(section: section, isDemo: false), subtitle: nil).body
+        let toolbar = MainWindowToolbar(state: MainWindowState(section: section, day: .ofLooks), subtitle: nil).body
         #expect(MainWindowToolbarTests.holds(toolbar, "DepthDial") == (section == .system))
         #expect(MainWindowToolbarTests.holds(toolbar, "SystemRangeControl") == (section == .system))
         #expect(MainWindowToolbarTests.holds(toolbar, "WindowTitle"))

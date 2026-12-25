@@ -47,7 +47,7 @@ struct NowFirstFrameTests {
 
     /// What the window draws of the feed in this turn.
     private static func drawn(_ feed: NowFeed) -> [String: CGRect] {
-        NowInTheWindow.drawn(NowSection(feed: feed, state: MainWindowState(section: .now, isDemo: true)))
+        NowInTheWindow.drawn(NowSection(feed: feed, state: MainWindowState(section: .now, day: .seenInFull)))
     }
 
     /// An hour later the page loads: no sentence, no row and no line, and tiles that were not read. It does so in a
