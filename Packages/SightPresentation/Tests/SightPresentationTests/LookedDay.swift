@@ -80,12 +80,16 @@ struct LookedDay {
     }
 
     /// A connection to 198.51.100.`place` as looks give it: first and last seen at minutes of the day, and over or not.
+    /// One that is over was found gone at the next look.
     static func connection(
-        _ id: ConnectionID,
-        of subject: Subject,
-        to place: UInt8,
-        seen: ClosedRange<Double>,
-        isOver: Bool
+        _ id: ConnectionID, of subject: Subject, to place: UInt8, seen: ClosedRange<Double>, isOver: Bool
+    ) throws -> BurstGrouper.Input {
+        try connection(id, of: subject, to: place, seen: seen, goneAt: isOver ? seen.upperBound + 5.0 / 60 : nil)
+    }
+
+    /// The same, found gone at a minute of the day, or not over.
+    static func connection(
+        _ id: ConnectionID, of subject: Subject, to place: UInt8, seen: ClosedRange<Double>, goneAt gone: Double?
     ) throws -> BurstGrouper.Input {
         let address = InternetAddress.ipv4(198, 51, 100, place)
         return try .connection(ConnectionActivity(
@@ -101,7 +105,7 @@ struct LookedDay {
             firstSeen: moment(seen.lowerBound),
             firstSeenIsStart: false,
             lastSeen: moment(seen.upperBound),
-            end: isOver ? ConnectionEnd(time: moment(seen.upperBound).addingTimeInterval(5), isExact: false) : nil,
+            end: gone.map { ConnectionEnd(time: moment($0), isExact: false) },
             firstContact: ConnectionActivity.FirstContact(
                 forActor: .unknown(.notCovered), forMac: .unknown(.notCovered)
             ),

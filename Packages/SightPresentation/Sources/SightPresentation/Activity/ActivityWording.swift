@@ -10,7 +10,8 @@ import SightUI
 /// **Grouping.** One grouper for the feed's life: each read applies only the changes not applied before
 /// (`BurstGrouper.apply`), then the watermark, and keeps the bursts that closed; the bursts still open come from the
 /// grouper each time. The gaps of the connection stream among the inputs become lines of their own
-/// (`ActivityGapLine`) once they have ended, each made once while its words read the same (`GapWords`).
+/// (`ActivityGapLine`) once they have ended, each made once while its words read the same (`GapWords`), but at 1× on a
+/// day of looks for the short ones, which part no line and tell a person nothing (`ConnectionTimeline.gapsToTell`).
 ///
 /// **Wording, once per burst.** The bursts are split into runs that one line can never join across: a subject's bursts
 /// (its actor and session) in the order of their first sightings, a run going on while a burst's first sighting is no
@@ -200,7 +201,7 @@ actor ActivityWording {
             rows: (worded.rows + events.rows).sorted { ($0.time, $0.id) > ($1.time, $1.id) },
             now: moment,
             depth: depth,
-            gaps: gapLines(day.gaps, through: moment),
+            gaps: gapLines(day.gaps, through: moment, with: words),
             notes: depth == .glance ? day.coverage.notes(of: day.bursts, context: context) : [],
             covers: depth == .glance && source.isOwnProcessesOnly ? .yourProcesses : nil,
             mayHaveMissed: day.mayHaveMissed(by: moment),
@@ -288,12 +289,14 @@ actor ActivityWording {
 
     /// The lines of the gaps that ended by `moment`, newest first, each made once while its words would read the same
     /// (`GapWords`). A gap that ends after `moment` is not drawn yet: its line is worded in the past, and placed at its
-    /// end, which would sit ahead of now.
-    private func gapLines(_ gaps: [StreamGap], through moment: Date) -> [ActivityGapLine] {
+    /// end, which would sit ahead of now. At 1× only those that tell a person something have a line
+    /// (the rule is `ConnectionTimeline.gapsToTell`).
+    private func gapLines(_ gaps: [StreamGap], through moment: Date, with read: Words) -> [ActivityGapLine] {
+        let told = read.depth == .glance ? ConnectionTimeline.gapsToTell(gaps, verb: read.verb) : gaps
         let words = GapWords(at: moment, formatter: context.formatter)
         let kept = words == gapWords ? gapLines : [:]
         var made: [StreamGap: ActivityGapLine] = [:]
-        for gap in gaps where gap.to <= moment {
+        for gap in told where gap.to <= moment {
             made[gap] = kept[gap] ?? ActivityGapLine(
                 from: gap.from, to: gap.to, reason: gap.reason, now: moment, formatter: context.formatter
             )

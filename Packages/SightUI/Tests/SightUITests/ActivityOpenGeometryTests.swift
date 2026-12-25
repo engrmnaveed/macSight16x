@@ -120,33 +120,25 @@ struct ActivityOpenGeometryTests {
             let count = try #require(rects["group.\(place).count"])
             #expect(abs(count.maxX - (header.maxX - 16)) <= 0.5)
             #expect(rects["group.\(place).chevron"] != nil)
-            // The present hour, and 6 AM's, in which something is still connected.
-            let isOpen = place == 0 || place == 4
-            #expect((rects["group.\(place).programs"] == nil) == isOpen, "\(place)")
-            if !isOpen {
+            // The present hour alone is open, though something is still connected in 6 AM's.
+            #expect((rects["group.\(place).programs"] == nil) == (place == 0), "\(place)")
+            if place > 0 {
                 expectRect(rects, "group.\(place).programs", left: header.minX + 40 + 128 + 12)
             }
         }
     }
 
-    /// The present hour's four lines, the 24 of the hour in which something is still connected, and under the closed
-    /// hours the gap's line alone. With that hour closed by hand too, a day of 233 lines is no taller than eleven
-    /// headers and six rows.
+    /// The present hour's four lines, and under the closed hours the gap's line and the one of what is still connected:
+    /// a day of 233 lines is no taller than eleven headers and six rows.
     @Test func `closed hours leave their headers, the gap's line and what is still connected`() throws {
         func rows(_ rects: [String: CGRect]) -> Int {
             rects.keys.count { $0.hasPrefix("row.") && $0.hasSuffix(".line") }
         }
         let rects = Self.rects(ActivitySamples.longDay)
-        #expect(rows(rects) == 4 + 24 + 1)
-        expectRect(rects, "card", height: 11 * 28 + 10 + 29 * 37)
-        let six = [ActivitySamples.hour(6): false]
-        let closed = Self.rects(ActivitySamples.longDay, opened: ActivityOpened(hours: six))
-        #expect(rows(closed) == 4 + 1 + 1)
-        expectRect(closed, "card", height: 11 * 28 + 10 + 6 * 37)
+        #expect(rows(rects) == 4 + 1 + 1)
+        expectRect(rects, "card", height: 11 * 28 + 10 + 6 * 37)
         let hours = [ActivitySamples.hour(9): true, ActivitySamples.hour(10): false]
-        let open = Self.rects(
-            ActivitySamples.longDay, opened: ActivityOpened(hours: hours.merging(six) { hour, _ in hour })
-        )
+        let open = Self.rects(ActivitySamples.longDay, opened: ActivityOpened(hours: hours))
         #expect(rows(open) == 3 + 24 + 1 + 1)
         #expect(open["group.0.programs"] != nil && open["group.1.programs"] == nil)
         let (header, first) = try (#require(open["group.1"]), #require(open["row.4.line"]))

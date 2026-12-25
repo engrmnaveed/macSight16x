@@ -39,6 +39,7 @@ struct ReferenceGrouper {
         var placed: [ConnectionID: Joining] = [:]
         var joinings: [Joining] = []
         var activity: Date
+        var lastOpen: Date
         var quietFrom: Date
         var gapInside = false
         var seal: Burst.Seal?
@@ -277,6 +278,7 @@ struct ReferenceGrouper {
     mutating func note(_ record: ConnectionActivity, in index: Int) {
         let activity = Self.moment(.connection(record)) ?? record.lastSeen
         items[index].activity = max(items[index].activity, activity)
+        items[index].lastOpen = max(items[index].lastOpen, Self.lastOpen(record))
         items[index].quietFrom = max(items[index].quietFrom, activity)
         items[index].subjects.append(record.subject)
         if let hold = record.hold, hold.id == items[index].hold?.id {

@@ -87,6 +87,7 @@ enum Bursts {
             firstSighting: Burst.Sighting(time: first, isStart: true),
             newestSighting: Burst.Sighting(time: newest ?? first, isStart: true),
             lastActivity: lastActivity ?? first.addingTimeInterval(5),
+            lastKnownOpen: lastActivity ?? first.addingTimeInterval(5),
             openConnections: open,
             talking: talking,
             firstContact: Burst.FirstContacts(forActor: firstContact, forMac: firstContact),

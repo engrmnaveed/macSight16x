@@ -51,6 +51,7 @@ private extension Burst {
             firstSighting: firstSighting,
             newestSighting: newestSighting,
             lastActivity: lastActivity,
+            lastKnownOpen: lastKnownOpen,
             openConnections: openConnections,
             talking: talking,
             firstContact: FirstContacts(forActor: .unknown(.notReported), forMac: .unknown(.notReported)),

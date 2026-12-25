@@ -98,6 +98,43 @@ extension ConnectionSharingTests {
         #expect(try Self.groups(between, in: "UTC", gaps: gaps) == [[1], [2], [3]])
     }
 
+    // MARK: Which gaps have a line of their own
+
+    /// The seconds after the start at which each gap told starts, in order.
+    private static func told(_ gaps: [StreamGap], verb: ConnectionVerb = .connected) -> [Double] {
+        ConnectionTimeline.gapsToTell(gaps, verb: verb).map { $0.from.timeIntervalSince(start) }.sorted()
+    }
+
+    /// A gap that ends no line tells a person nothing: the page says once that short connections can be missed.
+    @Test func `a gap no longer than three looks has no line of its own, however many there are`() throws {
+        for (seconds, isTold) in [(0.0, false), (7, false), (15, false), (15.5, true), (600, true)] {
+            for reason in Marks.reasons {
+                #expect(try Self.told([Self.gap(900, 900 + seconds, reason)]) == (isTold ? [900] : []), "\(seconds)")
+            }
+        }
+        let late = try (0 ..< 40).map { try Self.gap(900 + Double($0) * 7, 907 + Double($0) * 7) }
+        #expect(try Self.told(late + [Self.gap(2000, 2600), Self.gap(3000, 3015)]) == [2000])
+    }
+
+    /// A short gap beside a long one, with no look between them, is of the same time, which the long one tells. Where
+    /// none of them is long and the time is, they tell it: it ends a line, and the page says why.
+    @Test func `a short gap is told only where it ends a line with no long one beside it`() throws {
+        let night = try Self.gap(-3600, 900, .known(.notRunning))
+        let start = try Self.gap(900, 908, .known(.notLooking))
+        #expect(Self.told([start, night]) == [-3600])
+        let quit = try Self.gap(890, 900, .known(.notRunning))
+        #expect(Self.told([start, quit]) == [890, 900])
+        #expect(try Self.told([quit, Self.gap(900, 905, .known(.notLooking))]).isEmpty, "15 seconds in all")
+    }
+
+    /// Where a source sees each connection as it is made, the page does not say that short ones can be missed, so
+    /// every gap says so for itself.
+    @Test func `on a day that is not of looks alone every gap has its line`() throws {
+        let gaps = try [Self.gap(900, 907), Self.gap(1200, 1800), Self.gap(907, 915, .known(.notLooking))]
+        #expect(Self.told(gaps, verb: .talking) == [900, 907, 1200])
+        #expect(Self.told(gaps) == [1200])
+    }
+
     /// What is open now is open whenever it was first seen.
     @Test func `what is open now is one line whatever came between`() throws {
         let bursts = try Self.bursts([60, 1800, 4200], open: true)

@@ -41,6 +41,7 @@ struct BurstState: Sendable {
     var earliest: SightingMark
     var newest: SightingMark
     var lastActivity: Date
+    var lastKnownOpen: Date
 
     /// When the burst's quiet starts: its last activity, or for a held line the end of a later gap inside it, since
     /// quiet is counted only while the stream observes.
@@ -73,6 +74,7 @@ struct BurstState: Sendable {
         earliest = share.sighting
         newest = share.sighting
         lastActivity = record.latestActivity
+        lastKnownOpen = record.lastKnownOpen
         quietFrom = lastActivity
     }
 
@@ -132,6 +134,7 @@ struct BurstState: Sendable {
     /// the hold's outcome.
     mutating func note(_ record: ConnectionActivity) {
         lastActivity = max(lastActivity, record.latestActivity)
+        lastKnownOpen = max(lastKnownOpen, record.lastKnownOpen)
         quietFrom = max(quietFrom, record.latestActivity)
         subject.note(record.subject)
         if case let .held(id) = key.line, let hold = record.hold, hold.id == id {

@@ -4,12 +4,12 @@ import Foundation
 import SightCore
 
 /// What is open in the timeline (views.md §13.8): the lines the person opened to their addresses, and the hours of a
-/// long day. To begin with no line is open, the present hour is, and so is a past hour in which something is still
-/// connected. The other past hours are closed.
+/// long day. To begin with no line is open, the present hour is and past hours are not, whatever is still connected:
+/// that line stays in sight under a closed hour (`ActivityEntry.staysInSight`).
 ///
-/// An hour the person neither opened nor closed goes by the clock and by what is connected, and it closes only when
-/// the clock's hour turns, so that the lines a person is reading do not close under them. The section keeps this while
-/// it is on screen, as it keeps the chip chosen.
+/// An hour the person neither opened nor closed goes by the clock, and it closes only when the clock's hour turns, so
+/// that the lines a person is reading do not close under them. The section keeps this while it is on screen, as it
+/// keeps the chip chosen.
 struct ActivityOpened: Hashable {
     /// The lines that are open, by what stays while connections join them.
     private var lines: Set<ActivityLine.Identity>
@@ -19,9 +19,6 @@ struct ActivityOpened: Hashable {
 
     /// The hour that was the present one before this one, if the clock moved on while the timeline was shown.
     private var lastPassed: Date?
-
-    /// The hours that something was still connected in since the clock's hour last turned, and may not be any more.
-    private var wentOn: Set<Date> = []
 
     /// Nothing opened or closed yet, or with lines open and hours open or closed to begin with.
     init(lines: Set<ActivityLine.Identity> = [], hours: [Date: Bool] = [:]) {
@@ -37,8 +34,7 @@ struct ActivityOpened: Hashable {
     /// Whether all of a group's entries are drawn. A group that does not fold is always open.
     func isOpen(_ group: ActivityGroup) -> Bool {
         guard group.folds, let hour = group.hour else { return true }
-        return hours[hour]
-            ?? (group.isPresentHour || group.goingOnCount > 0 || hour == lastPassed || wentOn.contains(hour))
+        return hours[hour] ?? (group.isPresentHour || hour == lastPassed)
     }
 
     /// Opens a line, or closes it.
@@ -56,15 +52,8 @@ struct ActivityOpened: Hashable {
 
     /// Leaves the hour that was the present one open when the clock moves on to the next, so that the lines a person is
     /// reading do not close under them. Only the last such hour is: a timeline left on screen all day does not end with
-    /// every hour open. An hour in which nothing is connected any more closes now.
+    /// every hour open.
     mutating func moveOn(from hour: Date) {
         lastPassed = hour
-        wentOn = []
-    }
-
-    /// Leaves hours open in which something was still connected, where it is over or its line stands in another hour
-    /// now: a program with one connection open all day and short ones besides has its line go to and fro.
-    mutating func stayOpen(_ hours: Set<Date>) {
-        wentOn.formUnion(hours)
     }
 }
