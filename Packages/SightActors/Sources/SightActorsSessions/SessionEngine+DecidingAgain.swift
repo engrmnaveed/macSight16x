@@ -43,6 +43,7 @@ extension SessionEngine {
         // Asked before anything is corrected: a small memory lets go of some of them for what the others come into.
         let resting = resting(on: read)
         let kept = sessionsKept(for: resting)
+        let unseen = begunUnseen(in: kept.values, inside: session)
         for key in resting {
             guard let held = tracked[key], let own = notes[key] else { continue }
             // If not by parent links, it rests on the program by the process responsible alone.
@@ -66,7 +67,7 @@ extension SessionEngine {
                 }
                 continue
             }
-            way.staysInOwn = hasBegunUnseen(key, inside: session)
+            way.staysInOwn = unseen.contains(key)
             ways[key] = way
             // Nothing is new of one that came into the session after the process whose program was read had.
             guard found.isOpen || kept[key] != session else { continue }
