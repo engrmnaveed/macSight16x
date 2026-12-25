@@ -105,6 +105,38 @@ struct ActorsLedgerPropertyTests {
         }
     }
 
+    /// A session can turn out to be a browser's at any moment of the day. From then on the ledger kept over it is the
+    /// one that was given no place of it from the start, in everything it holds and not only in what it says.
+    @Test func `a ledger kept while a session turns out to be a browser's is the one that always knew it`() throws {
+        var hadPlaces = 0
+        for offset in 0 ..< BurstGrouperPropertyTests.count {
+            let seed = BurstGrouperPropertyTests.firstSeed &+ UInt64(offset)
+            let day = try GeneratedDay(seed: seed)
+            var random = SplitMix(seed: ~seed)
+            guard let browser = Self.sessions(of: day.calls.flatMap(\.self)).randomElement(using: &random) else {
+                continue
+            }
+            // After as many calls as this it is known. After the last one, an answer that brings nothing new says it.
+            let turn = Int.random(in: 0 ... day.calls.count, using: &random)
+            var kept = ActorsLedger(dayStart: Clock.at(day.start))
+            var known = kept
+            for (number, call) in (day.calls + [[]]).enumerated() {
+                hadPlaces += number == turn && kept.inputs(of: browser).contains { input in
+                    input.record.map { $0.subject == browser && $0.destination.naming != .notKept } ?? false
+                } ? 1 : 0
+                kept.apply(call, treatedAsBrowsers: number == turn ? [browser] : [])
+                known.apply(call, treatedAsBrowsers: [browser])
+                guard number < turn || kept == known else {
+                    Issue.record("seed \(seed): known after \(turn) calls, not the same after \(number)")
+                    return
+                }
+            }
+        }
+        if BurstGrouperPropertyTests.count >= 100 {
+            #expect(hadPlaces > 20)
+        }
+    }
+
     /// The sessions that connections were made in, each once.
     static func sessions(of inputs: [BurstGrouper.Input]) -> [Subject] {
         var seen: Set<BurstKey.Subject> = []

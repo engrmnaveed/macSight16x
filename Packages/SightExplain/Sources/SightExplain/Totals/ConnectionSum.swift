@@ -73,6 +73,13 @@ struct ConnectionSum: Equatable {
         existence = existence.weaker(other.existence)
     }
 
+    /// Lets go of where they went, and of which places were new: the sum of the same connections had none said where
+    /// (`ConnectionActivity.placeNotKept`).
+    mutating func forgetPlaces() {
+        (named, addresses) = ([:], [])
+        (notKept, ofBrowser) = (connections, 0)
+    }
+
     /// The same connections where others may have been missed, so that each figure is the least it can be. With
     /// `missed` false it is as it was.
     func missingSome(_ missed: Bool) -> ConnectionSum {

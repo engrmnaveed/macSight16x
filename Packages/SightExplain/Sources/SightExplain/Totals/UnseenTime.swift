@@ -7,7 +7,7 @@ import SightNet
 /// When Sight could have missed a connection, as a day's inputs say, in whatever order they come and whether in the
 /// day or not. What it makes of a total is `CoveredTime`'s to say. The ledger keeps the same as its inputs come, up to
 /// a limit (`LedgerCoverage`).
-struct UnseenTime: Sendable {
+struct UnseenTime: Sendable, Equatable {
     /// The gaps in the connection stream.
     private(set) var gaps: [StreamGap] = []
 

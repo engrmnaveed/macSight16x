@@ -13,7 +13,10 @@ import SightNet
 ///   others say nothing that these do not.
 /// - Of an open connection that has been no session's so far, those that a day's ledger counts by, since it may yet be
 ///   one's: mostly the first and the last (`RecordsThatCount`). Such a connection is let go once it has ended.
-struct SessionRecords {
+///
+/// **Of a connection whose latest record does not keep where it went, no earlier one says it here,** whosever it was
+/// then: it went to the one place all along (`LedgerConnection` has the same rule).
+struct SessionRecords: Equatable {
     /// When the day began.
     private let dayStart: Date
 
@@ -56,11 +59,29 @@ struct SessionRecords {
         if record.subject.session != nil, !known.contains(where: { BurstKey.Subject($0.subject) == user }) {
             connections[user, default: []].append(record.id)
         }
+        Self.add(record, to: &known)
+        records[record.id] = known
+    }
+
+    /// Adds a record after those held of its connection, in place of the last if that says nothing the others do not.
+    private static func add(_ record: ConnectionActivity, to known: inout [ConnectionActivity]) {
+        if record.takesPlace(from: known) {
+            known = known.reduce(into: []) { add($1.placeNotKept, to: &$0) }
+        }
         if known.count > 1, known.suffix(2).allSatisfy({ $0.seen(at: record.lastSeen) == record }) {
             known.removeLast()
         }
         known.append(record)
-        records[record.id] = known
+    }
+
+    /// Lets go of every place in this session's records. Some may then say no more than those beside them, and go.
+    mutating func forgetPlaces(of session: BurstKey.Subject) {
+        for id in connections[session] ?? [] {
+            records[id] = records[id]?.reduce(into: []) { held, record in
+                let isOwn = BurstKey.Subject(record.subject) == session
+                Self.add(isOwn ? record.placeNotKept : record, to: &held)
+            }
+        }
     }
 
     /// The records of the connections that were this session's by one of them. Those of one connection stand in the
@@ -75,9 +96,11 @@ struct SessionRecords {
 /// With each new record, the one before it goes if the connection is the same without it (`LedgerConnection`). Of one
 /// that only carries more, the first and the last stay. A record that says something no later one does stays too, as
 /// what it had carried when the day began, or a far end that was not repeated.
-private struct RecordsThatCount {
+private struct RecordsThatCount: Equatable {
     private(set) var records: [ConnectionActivity]
 
+    /// When the day began.
+    private let dayStart: Date
     /// The connection by all its records.
     private var whole: LedgerConnection
     /// The connection by the records kept but the last, or `nil` with one alone.
@@ -85,10 +108,16 @@ private struct RecordsThatCount {
 
     init(_ record: ConnectionActivity, dayStart: Date) {
         records = [record]
+        self.dayStart = dayStart
         whole = LedgerConnection(record, start: dayStart)
     }
 
     mutating func note(_ record: ConnectionActivity) {
+        if record.takesPlace(from: records) {
+            let earlier = records.map(\.placeNotKept)
+            self = RecordsThatCount(earlier[0], dayStart: dayStart)
+            earlier.dropFirst().forEach { note($0) }
+        }
         var next = whole
         next.note(record)
         var without = butTheLast
@@ -104,6 +133,11 @@ private struct RecordsThatCount {
 }
 
 private extension ConnectionActivity {
+    /// Whether it does not keep where its connection went, and one of these earlier records of it does.
+    func takesPlace(from earlier: [ConnectionActivity]) -> Bool {
+        destination.naming == .notKept && earlier.contains { $0.destination.naming != .notKept }
+    }
+
     /// The same record of a connection last seen at another moment.
     func seen(at moment: Date) -> ConnectionActivity {
         ConnectionActivity(self, lastSeen: moment)
