@@ -160,8 +160,7 @@ enum LiveStanding: Sendable, Equatable, CaseIterable {
     /// The pipeline did not open its runs in time. It goes on trying; until it has, no connection is stored, and the
     /// store's time follows no correction of the clock of more than two seconds, the vitals' too.
     case pipelineNotOpen
-    /// It was asked to stop. Nothing is started from then on, and what was started is ended. (Not "stopped": the
-    /// updates have an event of that name, and `UpdateTellingSourceTests` goes by the names.)
+    /// It was asked to stop. Nothing is started from then on, and what was started is ended.
     case over
 }
 
