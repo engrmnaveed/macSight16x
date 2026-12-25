@@ -197,8 +197,8 @@ struct HelpPagesTests {
     @Test func `on a live day only System has more than one level of detail`() throws {
         #expect(try Self.texts(.shows).contains { $0.hasSuffix("The other sections have one level of detail.") })
         for section in [MainSection.now, .activity, .agents, .network] {
-            #expect(section.depths(isDemo: false).count == 1, "\(section.title)")
+            #expect(section.depths(on: .ofLooks).count == 1, "\(section.title)")
         }
-        #expect(MainSection.system.depths(isDemo: false).count > 1)
+        #expect(MainSection.system.depths(on: .ofLooks).count > 1)
     }
 }
