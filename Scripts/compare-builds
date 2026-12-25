@@ -11,7 +11,8 @@ one of three answers:
 
   - equal, byte for byte;
   - equal but for a named part, one of those below;
-  - different, or in only one of the two. Of an asset catalog it also says why, or that it could not be decided.
+  - different, or in only one of the two. Of an asset catalog and of AppIcon.icns it also says why, or that it could not be
+    decided.
 
 It also takes two single asset catalogs, whose names end with .car.
 
@@ -54,6 +55,13 @@ The tool is macOS's, and two versions of it may say two things of one file. So t
 list, beside the SHA-256 of what it said. When two catalogs differ and two versions of the tool answered, this script
 does not decide: it says so, and ends with 1 as for a difference. On one Mac, one tool answers for both files: compare the
 two catalogs there.
+
+On two machines the compiler can draw the icon's pictures a step of a color apart in a few pixels, from one commit and with
+one Xcode (releasing.md §3). This script cannot tell such a pixel from one that somebody changed. So the icon's catalog and
+AppIcon.icns, which holds such pictures too, are then different, and a person has to say why (releasing.md §2). Of two
+catalogs that it has itself, this script says which of the pictures differ, when nothing else does in what the tool lists.
+It goes by the digest that the tool gives of each picture together with its name, and does not look at the pixels. A list
+holds no such digest, so of a list it only says where to read on.
 
 The list has a line for each file and each link, in the order of their paths: the SHA-256 of the file, the SHA-256 with
 the named part left out (the first one again when nothing was), its size, what it is (file, executable or link; of a
@@ -110,6 +118,14 @@ MORE = {
     "order": "more than the order of the appearances' names differs",
     "icon": "more than the parts left out of the icon's catalog differs",
 }
+# What is said of the icon's two files when this script cannot say which pictures differ.
+REDRAWN = "Between two machines, pictures that Apple's compiler drew can differ: docs/engineering/releasing.md, part 2"
+# The second of them: the icon in the older format, whose pictures Apple's compiler draws too.
+ICNS = "AppIcon.icns"
+# How assetutil names the kind of the pictures that the compiler drew of the icon, and what in its entry on one of them
+# comes from the picture itself.
+DRAWN = "Icon Image"
+CONTENTS = dict.fromkeys(("SHA1Digest", "SizeOnDisk"))
 
 # What Apple's compiler makes anew each time it compiles the app's icon, by its whole shape. Measured with this version of
 # Xcode on 24 December 2026, over ten compilations and two builds of the app (docs/engineering/releasing.md §3). A release
@@ -203,8 +219,8 @@ def page_digests(data, start):
 
 
 def apples_listing(data):
-    """What Apple's tool says of an asset catalog: the version of the tool, and the SHA-256 of every word of it. None when
-    it does not list one, or does not give its version."""
+    """What Apple's tool says of an asset catalog: the version of the tool, the SHA-256 of every word of it, and its
+    entries. None when it does not list one, or does not give its version."""
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "Assets.car")
         with open(path, "wb") as handle:
@@ -220,7 +236,31 @@ def apples_listing(data):
         except (OSError, ValueError, LookupError, TypeError, subprocess.TimeoutExpired):
             return None
     listed = result.returncode == 0 and len(listing) > 1 and re.fullmatch(r"[0-9.]{1,20}", version)
-    return (version, hashlib.sha256(result.stdout).hexdigest()) if listed else None
+    return (version, hashlib.sha256(result.stdout).hexdigest(), listing) if listed else None
+
+
+def redrawn(one, other):
+    """Which of the pictures that the compiler drew of the icon differ, in words, when nothing else does in the entries
+    that Apple's tool gave of two catalogs. None in every other case. It takes nothing but numbers from the entries: they
+    also hold words out of a file that may come from anywhere."""
+    pictures, sizes = 0, []
+    try:
+        if len(one) != len(other):
+            return None
+        for first, second in zip(one, other):
+            pictures += first.get("AssetType") == DRAWN
+            if first != second:
+                if first["AssetType"] != DRAWN or {**first, **CONTENTS} != {**second, **CONTENTS} \
+                        or type(first["PixelWidth"]) is not int:
+                    return None
+                sizes.append(str(first["PixelWidth"]))
+    except (AttributeError, KeyError, TypeError):
+        return None
+    if not sizes:
+        return None
+    *most, last = sizes
+    return "{} of the {} pictures that the compiler drew {}, at {} pixels; everything else that assetutil lists is alike".format(
+        len(sizes), pictures, "differ" if most else "differs", "{} and {}".format(", ".join(most), last) if most else last)
 
 
 def in_index_order(data):
@@ -311,7 +351,8 @@ def without_macos(data):
 
 class Row:
     """What the list says of one file: its SHA-256, the one of what is compared, its size, what it is, the name of the
-    part left out or a dash, and of an asset catalog what Apple's tool said: its version and a SHA-256."""
+    part left out or a dash, and of an asset catalog what Apple's tool said: its version, a SHA-256, and the entries, which
+    a list does not hold."""
 
     def __init__(self, whole, kept, size, kind, part, said=None):
         self.whole, self.kept, self.size, self.kind, self.part, self.said = whole, kept, size, kind, part, said
@@ -337,7 +378,9 @@ class Row:
         """Why this file and another build's are different, or None when they are equal but for the named part."""
         if self.part == other.part and self.part in MORE:
             if self.kept != other.kept:
-                return MORE[self.part]
+                if self.part == "icon" and None in (self.said[2], other.said[2]):
+                    return "{}. {}".format(MORE["icon"], REDRAWN)
+                return redrawn(self.said[2], other.said[2]) or MORE[self.part]
             if self.said[0] != other.said[0]:
                 return ("not decided. Apple's assetutil is of version {} on one Mac and {} on the other, and may say two "
                         "things of one file. Compare the two files on one Mac".format(self.said[0], other.said[0]))
@@ -347,6 +390,8 @@ class Row:
             return "only one of the two holds the icon's pictures"
         elif path.endswith(".car") and "link" not in (self.kind, other.kind):
             return "not laid out as this script expects, or not listed by Apple's assetutil"
+        elif os.path.basename(path) == ICNS and self.kind == other.kind == "file":
+            return "its bytes differ. " + REDRAWN
         equal = self.part != "-" and (self.kept, self.kind, self.part) == (other.kept, other.kind, other.part)
         return None if equal else ""
 
@@ -384,7 +429,7 @@ def total(rows):
     said of it. After it stands the version of that tool, if it was asked, since it takes part."""
     digest = hashlib.sha256()
     for path, row in sorted(rows.items()):
-        said = " ".join(row.said) if row.said else "-"
+        said = " ".join(row.said[:2]) if row.said else "-"
         digest.update("{}  {}  {}  {}\n".format(row.kept, row.kind, said, path).encode("utf-8"))
     versions = {row.said[0] for row in rows.values() if row.said}
     return " with assetutil ".join([digest.hexdigest(), *sorted(versions)])
@@ -419,7 +464,7 @@ def rows_of_list(path):
         for line in lines[1:-2 if noted else -1]:
             said = SAID_ROW.match(line)
             if said and last and last.part in MORE and not last.said:
-                last.said = said.groups()
+                last.said = (*said.groups(), None)
                 continue
             match = ROW.match(line)
             if not match or match.group(6) in rows or not match.group(6).isprintable():
