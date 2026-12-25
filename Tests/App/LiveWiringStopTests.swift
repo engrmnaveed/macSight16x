@@ -6,7 +6,7 @@ import Testing
 
 /// How what a live start has begun is taken down again, from its end and from its middle, and how long whoever asks
 /// waits for it (docs/engineering/architecture.md §17).
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(5)), .givesUpWithItsTime)
 struct LiveWiringStopTests {
     private typealias Step = ScriptedParts.Step
 
@@ -196,9 +196,7 @@ struct LiveWiringStopTests {
         await parts.clock.somethingSleeps()
         parts.clock.pass(.seconds(1))
         let quit = Task { await wiring.stop(.quit) }
-        while parts.clock.sleeping < 2 {
-            await Task.yield()
-        }
+        await parts.clock.somethingSleeps(times: 2)
         parts.clock.pass(.seconds(2))
         #expect(await quit.value == .outOfTime)
         parts.letGo(.stopPipeline)

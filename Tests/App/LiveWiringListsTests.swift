@@ -8,7 +8,7 @@ import Testing
 ///
 /// Without a list nobody can tell a browser, so nothing looks. The vitals need none, and whatever the reading of the
 /// lists does, they are stored.
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(5)), .givesUpWithItsTime)
 struct LiveWiringListsTests {
     private typealias Step = ScriptedParts.Step
 

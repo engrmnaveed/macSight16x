@@ -4,7 +4,7 @@ import Testing
 
 /// When the pages are told that there may be something new, beside each minute, and by which lists they are read
 /// (docs/engineering/architecture.md §17).
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(5)), .givesUpWithItsTime)
 struct LiveWiringPagesTests {
     private typealias Step = ScriptedParts.Step
 

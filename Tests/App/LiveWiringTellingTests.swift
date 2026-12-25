@@ -5,7 +5,7 @@ import Testing
 
 /// The telling of the pages where the main actor is busy or a page does not come back
 /// (docs/engineering/architecture.md §17.3).
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(5)), .givesUpWithItsTime)
 struct LiveWiringTellingTests {
     private static func running(_ parts: ScriptedParts) async -> LiveWiring<ScriptedParts> {
         parts.know(Date(timeIntervalSince1970: 1_766_664_000))

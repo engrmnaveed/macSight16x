@@ -11,11 +11,18 @@ final class ScriptedClock: Sendable {
         let call: CheckedContinuation<Bool, Never>
     }
 
+    /// A test that waits until so many wait for the clock.
+    private struct Watcher {
+        let count: Int
+        let call: CheckedContinuation<Void, Never>
+    }
+
     private struct State {
         var now = Duration.zero
         var sleepers: [Int: Sleeper] = [:]
         var sleepersMade = 0
-        var waitingForSleepers: [CheckedContinuation<Void, Never>] = []
+        var watchers: [Watcher] = []
+        var isGivenUp = false
     }
 
     private let state = Mutex(State())
@@ -23,11 +30,6 @@ final class ScriptedClock: Sendable {
     /// The moment it stands at.
     var now: Duration {
         state.withLock { $0.now }
-    }
-
-    /// How many wait for it now.
-    var sleeping: Int {
-        state.withLock { $0.sleepers.count }
     }
 
     /// Moves it on, and ends each wait whose moment has come.
@@ -45,25 +47,15 @@ final class ScriptedClock: Sendable {
         }
     }
 
-    /// Comes back once something waits for it, or where the test is cancelled, as one over its time limit is.
-    func somethingSleeps() async {
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { call in
-                let isThere = state.withLock { state in
-                    guard state.sleepers.isEmpty, !Task.isCancelled else { return true }
-                    state.waitingForSleepers.append(call)
-                    return false
-                }
-                if isThere {
-                    call.resume()
-                }
+    /// Comes back once something waits for it, or so many do at the same time.
+    func somethingSleeps(times count: Int = 1) async {
+        await withCheckedContinuation { call in
+            let isThere = state.withLock { state in
+                guard !state.isGivenUp, state.sleepers.count < count else { return true }
+                state.watchers.append(Watcher(count: count, call: call))
+                return false
             }
-        } onCancel: {
-            let waiting = state.withLock { state in
-                defer { state.waitingForSleepers = [] }
-                return state.waitingForSleepers
-            }
-            for call in waiting {
+            if isThere {
                 call.resume()
             }
         }
@@ -85,17 +77,33 @@ final class ScriptedClock: Sendable {
 
     private func fallAsleep(until moment: Duration, token: Int, call: CheckedContinuation<Bool, Never>) {
         // Read once: a task that is cancelled after this finds its sleeper there, and wakes it.
-        let (isAsleep, waiting) = state.withLock { state in
-            guard state.now < moment, !Task.isCancelled else { return (false, [CheckedContinuation<Void, Never>]()) }
+        let (isAsleep, seen) = state.withLock { state in
+            guard state.now < moment, !state.isGivenUp, !Task.isCancelled else { return (false, [Watcher]()) }
             state.sleepers[token] = Sleeper(until: moment, call: call)
-            defer { state.waitingForSleepers = [] }
-            return (true, state.waitingForSleepers)
+            let count = state.sleepers.count
+            defer { state.watchers.removeAll { $0.count <= count } }
+            return (true, state.watchers.filter { $0.count <= count })
         }
-        for waiter in waiting {
-            waiter.resume()
+        for watcher in seen {
+            watcher.call.resume()
         }
         if !isAsleep {
             call.resume(returning: !Task.isCancelled)
+        }
+    }
+
+    /// The test has run out its time. The moment of every wait has come now, and of every later one at once.
+    func giveUp() {
+        let (sleepers, watchers) = state.withLock { state in
+            state.isGivenUp = true
+            defer { (state.sleepers, state.watchers) = ([:], []) }
+            return (state.sleepers.values.map(\.call), state.watchers.map(\.call))
+        }
+        for call in sleepers {
+            call.resume(returning: true)
+        }
+        for call in watchers {
+            call.resume()
         }
     }
 }

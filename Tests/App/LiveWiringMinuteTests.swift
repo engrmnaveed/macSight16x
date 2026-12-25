@@ -5,7 +5,7 @@ import Testing
 
 /// When the vitals' pulls may begin, and what is done after each (docs/engineering/architecture.md §17). No test waits
 /// for a minute: the test says when a pull is over.
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.timeLimit(.minutes(5)), .givesUpWithItsTime)
 struct LiveWiringMinuteTests {
     private static let noon = Date(timeIntervalSince1970: 1_766_664_000)
 
