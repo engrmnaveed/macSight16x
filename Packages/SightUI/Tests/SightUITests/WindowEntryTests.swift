@@ -12,6 +12,7 @@ struct WindowEntryTests {
     private static let closedAtSystem = WindowPlace(section: .system, systemRoute: .overview)
     private static let closedAtActivity = WindowPlace(section: .activity, systemRoute: .overview)
     private static let atActivity = WindowPlace(section: .activity, systemRoute: .overview)
+    private static let atNow = WindowPlace(section: .now, systemRoute: .overview)
     private static let atAgents = WindowPlace(section: .agents, systemRoute: .overview)
     private static let atNetwork = WindowPlace(section: .network, systemRoute: .overview)
     private static let atOverview = WindowPlace(section: .system, systemRoute: .overview)
@@ -32,6 +33,7 @@ struct WindowEntryTests {
         Row(name: "app, closed, last at System", entry: .app, start: closedAtSystem, result: closedAtSystem),
         Row(name: "app, closed, last at Activity", entry: .app, start: closedAtActivity, result: closedAtActivity),
         Row(name: "app, open at Activity", entry: .app, start: atActivity, result: atActivity),
+        Row(name: "app, at Now, open or closed", entry: .app, start: atNow, result: atNow),
         Row(name: "app, at Agents, open or closed", entry: .app, start: atAgents, result: atAgents),
         Row(name: "app, at Network, open or closed", entry: .app, start: atNetwork, result: atNetwork),
         Row(name: "app, open at the overview", entry: .app, start: atOverview, result: atOverview),
@@ -40,6 +42,7 @@ struct WindowEntryTests {
         Row(name: "overview, closed, last System", entry: toOverview, start: closedAtSystem, result: atOverview),
         Row(name: "overview, closed, last Activity", entry: toOverview, start: closedAtActivity, result: atOverview),
         Row(name: "overview, open at Activity", entry: toOverview, start: atActivity, result: atOverview),
+        Row(name: "overview, at Now", entry: toOverview, start: atNow, result: atOverview),
         Row(name: "overview, at Agents", entry: toOverview, start: atAgents, result: atOverview),
         Row(name: "overview, at Network", entry: toOverview, start: atNetwork, result: atOverview),
         Row(name: "overview, open at the overview", entry: toOverview, start: atOverview, result: atOverview),
@@ -48,6 +51,7 @@ struct WindowEntryTests {
         Row(name: "CPU, closed, last at System", entry: .system(.cpu), start: closedAtSystem, result: atCPU),
         Row(name: "CPU, closed, last at Activity", entry: .system(.cpu), start: closedAtActivity, result: atCPU),
         Row(name: "CPU, open at Activity", entry: .system(.cpu), start: atActivity, result: atCPU),
+        Row(name: "CPU, at Now", entry: .system(.cpu), start: atNow, result: atCPU),
         Row(name: "CPU, at Agents", entry: .system(.cpu), start: atAgents, result: atCPU),
         Row(name: "CPU, at Network", entry: .system(.cpu), start: atNetwork, result: atCPU),
         Row(name: "CPU, open at the overview", entry: .system(.cpu), start: atOverview, result: atCPU),
@@ -55,6 +59,7 @@ struct WindowEntryTests {
         // "11 more services in Agents": the Agents section, wherever the window is. System keeps its page.
         Row(name: "Agents, closed, last at System", entry: .agents, start: closedAtSystem, result: atAgents),
         Row(name: "Agents, open at Activity", entry: .agents, start: atActivity, result: atAgents),
+        Row(name: "Agents, at Now", entry: .agents, start: atNow, result: atAgents),
         Row(name: "Agents, at Agents", entry: .agents, start: atAgents, result: atAgents),
         Row(name: "Agents, at Network", entry: .agents, start: atNetwork, result: atAgents),
         Row(

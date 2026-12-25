@@ -17,7 +17,7 @@ struct MainWindowStateTests {
 
     // MARK: Starting
 
-    /// A new state opens on System, though Activity is built and comes first in the frames' order: Activity has no
+    /// A new state opens on System, though Now is built and comes first in the frames' order: Now and Activity have no
     /// live source of connections yet (the lead's ruling on M2-11's review).
     @Test func `a new state is System's overview at 1× and 1 h`() {
         let state = MainWindowState()
@@ -25,13 +25,14 @@ struct MainWindowStateTests {
         #expect(state.depth == .glance)
         #expect(state.systemRange == .hour)
         #expect(state.systemRoute == .overview)
-        #expect(state.sections == [.activity, .agents, .network, .system])
+        #expect(state.sections == [.now, .activity, .agents, .network, .system])
         #expect(state.title == "System")
         #expect(state.backTitle == nil)
     }
 
     @Test func `a kept section is used only when it is built`() {
         #expect(MainWindowState(section: .system).section == .system)
+        #expect(MainWindowState(section: .now).section == .now)
         #expect(MainWindowState(section: .activity).section == .activity)
         #expect(MainWindowState(section: .agents).section == .agents)
         #expect(MainWindowState(section: .network).section == .network)
@@ -100,7 +101,7 @@ struct MainWindowStateTests {
         state.select(.access)
         #expect(state.canDeepen)
         #expect(!state.canShallow)
-        for section in [MainSection.agents, .network] {
+        for section in [MainSection.now, .agents, .network] {
             state.select(section)
             #expect(!state.canDeepen, "\(section) offers 1× alone")
             #expect(!state.canShallow)

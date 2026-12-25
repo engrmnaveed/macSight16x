@@ -30,7 +30,7 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
     /// Whether the section is built in this version, and so offered.
     public var isBuilt: Bool {
         switch self {
-        case .now: false
+        case .now: true
         case .activity: true
         case .agents: true
         case .network: true
@@ -45,7 +45,7 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
         allCases.filter(\.isBuilt)
     }
 
-    /// The section the window opens on when none was kept: System while Activity, Agents and Network have no live
+    /// The section the window opens on when none was kept: System while Now, Activity, Agents and Network have no live
     /// source (the lead's ruling on M2-11's review: live mode would otherwise open on "Connections aren't visible
     /// yet."), otherwise the first built one.
     public static var opening: MainSection {
@@ -88,14 +88,15 @@ public enum MainSection: String, CaseIterable, Sendable, Codable, Hashable, Iden
     /// 16× (the lead's ruling on M2-11's review: a depth that shows a blank area is something shown that does nothing);
     /// Agents offers 1× alone, since its list reads the same at every depth (ruling Q18 on M2-12), until the piece that
     /// builds a session's page at 4× (B8); Network offers 1× alone (the lead's ruling on M2-13), until the pieces that
-    /// open a row in its place at 4× (B9) and show the inspector at 16× (B10); every other section offers all three,
-    /// and System's 16× adds the PID on process rows (B17; a lead's ruling on M1-13).
+    /// open a row in its place at 4× (B9) and show the inspector at 16× (B10); Now offers 1× alone, since its page
+    /// reads the same at every depth, until something of it is built deeper; every other section offers all three, and
+    /// System's 16× adds the PID on process rows (B17; a lead's ruling on M1-13).
     ///
     /// These are the depths that are built, and demo mode offers them all. What the window offers depends on its day
     /// too (`depths(isDemo:)`).
     var depths: [Depth] {
         switch self {
-        case .now: Depth.allCases
+        case .now: [.glance]
         case .activity: [.glance, .detail]
         case .agents: [.glance]
         case .network: [.glance]

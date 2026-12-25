@@ -33,11 +33,13 @@ struct MainWindowToolbarTests {
         #expect(Self.holds(toolbar, "WindowTitle"), "\(section)")
     }
 
-    /// Activity offers 1× and 4× (views.md §13.10), so its toolbar holds the dial, as System's does. Agents (§14.7) and
-    /// Network (§15.6) offer 1× alone, so their toolbars hold none: a control with one choice is not a control.
-    @Test func `a depth dial in Activity's toolbar and in System's, and none in Agents' and Network's`() {
+    /// Activity offers 1× and 4× (views.md §13.10), so its toolbar holds the dial, as System's does. Now (§16.6),
+    /// Agents (§14.7) and Network (§15.6) offer 1× alone, so their toolbars hold none: a control with one choice is not
+    /// a control.
+    @Test func `a depth dial in Activity's toolbar and in System's, and none in Now's, Agents' and Network's`() {
         #expect(Self.holds(Self.toolbar(in: .activity), "DepthDial"))
         #expect(Self.holds(Self.toolbar(in: .system), "DepthDial"))
+        #expect(!Self.holds(Self.toolbar(in: .now), "DepthDial"))
         #expect(!Self.holds(Self.toolbar(in: .agents), "DepthDial"))
         #expect(!Self.holds(Self.toolbar(in: .network), "DepthDial"))
     }

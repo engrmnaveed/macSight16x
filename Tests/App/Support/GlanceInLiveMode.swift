@@ -14,8 +14,9 @@ final class GlanceInLiveMode {
     let controller: GlanceController
     /// What is told of what Glance shows. The app's delegate keeps it and the presenter: Glance itself keeps neither.
     let board: AttentionBoard
+    /// What the feeds of the app are made from. The Now section's are made from the same one (`NowInTheWindow`).
+    let wiring: VitalsWiring
     private let presenter: MeterPresenter<ItemInNoBar>
-    private let wiring: VitalsWiring
 
     init() {
         wiring = VitalsWiring(

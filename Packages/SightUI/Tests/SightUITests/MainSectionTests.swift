@@ -17,9 +17,9 @@ struct MainSectionTests {
 
     /// M1-13 builds System; each later ticket flips its own section (Now M2-14, Activity M2-11, Agents M2-12,
     /// Network M2-13, Scopes M3, Access M5).
-    @Test func `only Activity, Agents, Network and System are built`() {
-        #expect(MainSection.allCases.filter(\.isBuilt) == [.activity, .agents, .network, .system])
-        #expect(MainSection.built == [.activity, .agents, .network, .system])
+    @Test func `only Now, Activity, Agents, Network and System are built`() {
+        #expect(MainSection.allCases.filter(\.isBuilt) == [.now, .activity, .agents, .network, .system])
+        #expect(MainSection.built == [.now, .activity, .agents, .network, .system])
     }
 
     /// The built sections keep the frames' order, so a section built later takes its own place in the sidebar.
@@ -29,8 +29,8 @@ struct MainSectionTests {
         #expect(positions == positions.sorted())
     }
 
-    /// The window opens on System when none was kept, though Activity comes first in the frames' order: Activity has
-    /// no live source of connections yet (the lead's ruling on M2-11's review).
+    /// The window opens on System when none was kept, though Now comes first in the frames' order: neither Now nor
+    /// Activity has a live source of connections yet (the lead's ruling on M2-11's review).
     @Test func `the window opens on System`() {
         #expect(MainSection.opening == .system)
     }
@@ -39,11 +39,11 @@ struct MainSectionTests {
     /// section not built in this version or a value that is no section, opens the one the window opens on.
     @Test(arguments: [
         ("system", MainSection.system),
+        ("now", .now),
         ("activity", .activity),
         ("agents", .agents),
         ("network", .network),
         ("access", .system),
-        ("now", .system),
         ("scopes", .system),
         ("System", .system),
         ("", .system),
@@ -68,16 +68,18 @@ struct MainSectionTests {
     ///
     /// Activity offers 1× and 4× until its 16× is built (the lead's ruling on M2-11's review), and Agents 1× alone,
     /// since its list reads the same at every depth (ruling Q18 on M2-12), until a session's page is built at 4×; so
-    /// does Network (the lead's ruling on M2-13), until what stands deeper is built; every other section offers all
-    /// three depths (System: a lead's ruling on M1-13, where 16× adds the PID).
-    @Test func `the Activity section offers 1× and 4×, Agents and Network 1×, and every other all three depths`() {
+    /// do Network (the lead's ruling on M2-13) and Now, until what stands deeper is built; every other section offers
+    /// all three depths (System: a lead's ruling on M1-13, where 16× adds the PID).
+    @Test func `the Activity section offers 1× and 4×, Now, Agents and Network 1×, and every other all three`() {
         #expect(MainSection.activity.depths == [.glance, .detail])
         #expect(Self.help(in: .activity) == ActivityText.depthNotYet)
+        #expect(MainSection.now.depths == [.glance])
+        #expect(Self.help(in: .now) == WindowText.depthNotYet(in: "Now"))
         #expect(MainSection.agents.depths == [.glance])
         #expect(Self.help(in: .agents) == WindowText.depthNotYetAgents)
         #expect(MainSection.network.depths == [.glance])
         #expect(Self.help(in: .network) == WindowText.depthNotYetNetwork)
-        for section in MainSection.allCases where ![.activity, .agents, .network].contains(section) {
+        for section in MainSection.allCases where ![.now, .activity, .agents, .network].contains(section) {
             #expect(section.depths == Depth.allCases, "\(section)")
             #expect(Self.help(in: section) == nil, "\(section)")
         }
@@ -91,7 +93,7 @@ struct MainSectionTests {
     /// Every section's built state and depths, pinned one section a line, so that a section's own ticket flips its own
     /// line and a reshaping of the switches changes no value (M2-12's S0).
     @Test(arguments: [
-        (MainSection.now, false, Depth.allCases),
+        (MainSection.now, true, [Depth.glance]),
         (.activity, true, [.glance, .detail]),
         (.agents, true, [.glance]),
         (.network, true, [.glance]),
@@ -130,16 +132,16 @@ struct MainSectionTests {
             #expect(!MainSection.built.contains(section), "\(section)")
             #expect(MainSection.restored(section.rawValue) == MainSection.opening, "\(section)")
         }
-        #expect(MainSection.built == [.activity, .agents, .network, .system])
+        #expect(MainSection.built == [.now, .activity, .agents, .network, .system])
     }
 
     /// The toolbar shows the depth dial wherever the section offers more than one depth: on the sample day in every
-    /// section but Agents and Network, which offer 1× alone. A live day's is in `LiveDayDepthTests`.
+    /// section but Now, Agents and Network, which offer 1× alone. A live day's is in `LiveDayDepthTests`.
     @MainActor
-    @Test func `the sample day has the depth dial in every section but Agents and Network`() {
+    @Test func `the sample day has the depth dial in every section but Now, Agents and Network`() {
         for section in MainSection.allCases {
             let state = MainWindowState(section: section, sections: MainSection.allCases)
-            #expect(state.showsDepthDial == ![.agents, .network].contains(section), "\(section)")
+            #expect(state.showsDepthDial == ![.now, .agents, .network].contains(section), "\(section)")
         }
     }
 

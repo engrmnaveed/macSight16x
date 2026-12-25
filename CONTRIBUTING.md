@@ -4,7 +4,7 @@ Thank you for looking. 16x Sight is an open-source macOS menu bar app that shows
 
 ## Where the project stands
 
-The first version, 1.0, is being built, and there has been no release. The repository holds the plan and the design (the vision, the requirements, the architecture and the approved screens) and the code built so far. The app shows the menu bar meter, Glance (the panel that opens from it) with its dropdowns, and the main window's System section, with vitals read from the Mac or, with `--demo`, from built-in sample data. In demo mode the window also has the Activity, Agents and Network pages of a sample day. The app does not show the connections of your own Mac yet. What each version is planned to hold is in [the roadmap](docs/planning/roadmap.md).
+The first version, 1.0, is being built, and there has been no release. The repository holds the plan and the design (the vision, the requirements, the architecture and the approved screens) and the code built so far. The app shows the menu bar meter, Glance (the panel that opens from it) with its dropdowns, and the main window's System section, with vitals read from the Mac or, with `--demo`, from built-in sample data. In demo mode the window also has the Now, Activity, Agents and Network pages of a sample day. The app does not show the connections of your own Mac yet. What each version is planned to hold is in [the roadmap](docs/planning/roadmap.md).
 
 ## What you can do today
 
@@ -141,7 +141,7 @@ To build the app and know which commit a build came from, run `Scripts/build-app
 
 To build the app of a commit on `main` the way a release is built, but without a signature, and to compare it with somebody else's build file by file, see [releasing.md](docs/engineering/releasing.md).
 
-The app starts in demo mode when it is launched with the argument `--demo` ([architecture §15.1](docs/engineering/architecture.md)). Demo mode supplies built-in sample vitals, connections and processes, with no extension, helper or permission. The meter, Glance and the window's System section show the sample vitals, and Glance, Activity, Agents and Network show the sample day's agents and connections. The menu, and the main window's subtitle, say the app is in demo mode. The sample Mac is a laptop; add `--demo-no-battery` after `--demo` for the same sample day on a Mac without a battery, where Glance shows the disk in the battery's place. Add `--demo-hold` for the sample day at 09:40:13, with the prompt about its one held connection on screen for 24 seconds; nothing real is held. Add `--demo-sampled` for the same day as Sight sees it without a network extension: the addresses that the sample person's own programs reached, with no names and no amounts.
+The app starts in demo mode when it is launched with the argument `--demo` ([architecture §15.1](docs/engineering/architecture.md)). Demo mode supplies built-in sample vitals, connections and processes, with no extension, helper or permission. The meter, Glance and the window's Now and System sections show the sample vitals, and Glance, Now, Activity, Agents and Network show the sample day's agents and connections. The menu, and the main window's subtitle, say the app is in demo mode. The sample Mac is a laptop; add `--demo-no-battery` after `--demo` for the same sample day on a Mac without a battery, where Glance shows the disk in the battery's place. Add `--demo-hold` for the sample day at 09:40:13, with the prompt about its one held connection on screen for 24 seconds; nothing real is held. Add `--demo-sampled` for the same day as Sight sees it without a network extension: the addresses that the sample person's own programs reached, with no names and no amounts.
 
 ### Signing
 
@@ -161,7 +161,7 @@ Only a build asked for signing on the command line (`SIGHT_SIGN=YES`, which `--s
 
 Planned, and not built yet:
 
-- The connections of your own Mac in Activity, Agents and Network, which 1.0 is planned to show with no extension and no developer account.
+- The connections of your own Mac in Now, Activity, Agents and Network, which 1.0 is planned to show with no extension and no developer account.
 - Running the network filter needs a paid Apple developer account, for the Network Extension capability.
 - The Endpoint Security extension needs an entitlement that Apple grants to a developer team on request.
 

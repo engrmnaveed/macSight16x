@@ -3,9 +3,12 @@
 import Foundation
 import Testing
 
+// Reads: App
+
 /// When a person last looked at the Now page is held in memory only, never stored and never logged at any level
-/// (views.md §16.4): the rule `NowSourceTests` holds for the page's views, over every file here that knows of the last
-/// look, wherever it stands. A scan holds the spellings it lists, one code line at a time, and review holds the rest.
+/// (views.md §16.4): the rule `NowSourceTests` holds for the page's views, over every file here and in the app that
+/// knows of the last look, wherever it stands. A scan holds the spellings it lists, one code line at a time, and review
+/// holds the rest.
 @Suite(.hangCeiling)
 struct NowLookSourceTests {
     /// What would keep it beyond the value it came in: a setting, a file, a store, the state the system restores or
@@ -84,5 +87,15 @@ struct NowLookSourceTests {
             "Activity/ActivityFeed+Now.swift", "Activity/ActivityWording+Now.swift",
         ]))
         #expect(paths.contains("Now/NowLog.swift") && !found.contains("Now/NowLog.swift"))
+    }
+
+    /// The app keeps it for the run, in the maker of the page's feeds. It has the settings and the store at hand.
+    @Test func `one file of the app knows when a person last looked, and neither keeps it nor logs it`() throws {
+        typealias App = SettingsWindowSourceTests
+        #expect(try App.files(with: "NowLastLook") == ["NowFeeds.swift"])
+        #expect(try App.files(with: "lastLook") == ["NowFeeds.swift"])
+        for line in try HoldWindowSourceTests.code("NowFeeds.swift") {
+            #expect(!Self.breaks(line), "\(line)")
+        }
     }
 }

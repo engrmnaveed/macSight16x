@@ -20,12 +20,20 @@ final class GlanceOnTheSampleDay {
     let agents: DemoAgentsFeeds
     /// What is told of what Glance shows. The app's delegate keeps it and the presenter: Glance itself keeps neither.
     let board: AttentionBoard
+    /// What the feeds of the app are made from. The Now section's are made from the same one (`NowInTheWindow`).
+    let wiring: VitalsWiring
     private let presenter: MeterPresenter<ItemInNoBar>
-    private let wiring: VitalsWiring
 
-    init(seenBy observer: DemoObserver = .everything) {
-        let session = DemoSession(scenario: DemoScenario(now: DemoScenario.sampleNow(in: .gmt)))
-        session.start()
+    /// The day as one observer saw it, at 10:02, or at 09:40:13 while its one connection is held.
+    init(seenBy observer: DemoObserver = .everything, atTheHold: Bool = false) {
+        // In this Mac's time zone, as the app makes it: its sentences are worded there too, and a day of another zone's
+        // could reach past midnight.
+        let session = DemoSession(scenario: DemoScenario(now: DemoScenario.sampleNow(in: .current)))
+        if atTheHold {
+            session.startAtHold()
+        } else {
+            session.start()
+        }
         day = DemoDay(session: session, observer: observer, files: Self.files)
         wiring = VitalsWiring(
             demo: DemoVitalsInput(
