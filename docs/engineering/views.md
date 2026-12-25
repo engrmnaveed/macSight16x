@@ -199,6 +199,16 @@ Command-Q would end the tests themselves, so a test puts a quit of its own in th
 
 From the source, in `SightPresentation`: a delegate that hands Glance nothing, that makes the Agents section a source of its own, or that does not tell Glance when nothing can be seen.
 
+`NowSectionTests` holds the Now section of the main window (§16.6). `NowInTheWindow` joins its controller, what makes its feeds and the window's own Activity as the app does, with no window: `MainWindowController` may not be made here, so the test says what the window would. The sample day it reads is `GlanceOnTheSampleDay`'s, which is made in the time zone of the Mac that runs it, as the app makes it, and a test writes the times and numbers it expects with the day's own formatter. These breaks were tried, and each failed a test:
+
+- tiles that are not handed to the view, lines taken from another Activity than the window's, and the two controls changed round;
+- a last look for each window, and demo mode's not kept at its time;
+- a hold prompt that an open page is not told of, and one that a page opened beside it is not told of;
+- a page that goes on reading while Activity is shown, and a closed window whose feed is not stopped;
+- a day of looks made as one on which every connection is told of, and live mode given a way to a source.
+
+From the source, in `SightPresentation`: a window's controller that does not tell Now what can be seen, that does not close it, or that shows the empty page for it; a delegate that tells only Glance of the prompt; a second place that gives the page a source; and the last look written to the log.
+
 `HoldWindowSourceTests` still reads the hold prompt's code as text (§12.14). Most of what it holds is joins, twenty blocks of lines, and one of its tests holds what that code must never spell. Nothing here asks for any of it yet. Some of it could be asked here with nothing shown: that the prompt's window can be neither the key nor the main one, its properties, its role in the accessibility tree, and the level Glance takes under it.
 
 ## 6. Where the build departs from the frames
@@ -4192,7 +4202,7 @@ Now is in the sidebar, before Activity, as the frames have it: in demo mode over
 
 **How it joins** (§11.6 has the pattern):
 
-- **One day.** `NowFeeds` (`App/`) is given the `DemoAgentsFeeds` that the Agents section and Glance have. So the rows here, the list and the rows in Glance are of one day, and a row has one number in all three. The lines are those of the window's own Activity: `MainWindowController` makes Activity's feed first and hands it over.
+- **One day.** `NowFeeds` (`App/`) is given the `DemoAgentsFeeds` that the Agents section and Glance have. So the rows here, the list and the rows in Glance are of one day. The lines are those of the window's own Activity: `MainWindowController` makes Activity's feed first and hands it over.
 - **Only while it can be seen.** `NowSectionController` makes the feed with the window, passes on what System's controller hears (`SystemPresence.canBeSeen(.now)`), and closes the feed and lets it go with the window. While Now is not selected, or the window is minimized, covered or closed, or the app hidden, nothing of it is read or worded, no timer runs, and none of its sources is claimed.
 - **The last look outlasts the window.** `NowFeeds` makes one `NowLastLook` for the run, and every feed is given it. In demo mode it stays at 09:43. It is in memory only, and `NowLookSourceTests` holds that no other file of the app knows of it.
 - **The hold prompt.** The app tells Glance and the main window of it in the turn its window comes or goes, so neither header says that all is quiet beside it. The section keeps that it stands, for a window that opens later, and that one says "One thing needs you now." in its first frame. The rows and lines wait for their read.
@@ -4206,7 +4216,7 @@ Now is in the sidebar, before Activity, as the frames have it: in demo mode over
 
 **Words proposed:** none of its own. "Connections aren't visible yet." is on screen in Now for the first time, over vitals.
 
-**Tests.** `NowSectionTests` (`Tests/App`, §5.5) has the section's own code: the page the window is given, in demo mode, on a day of looks, at the hold and in live mode; when it reads and what it claims; one feed after another; the run's one last look; the hold prompt, with the page in sight and before a window is made; and where the controls lead. `MainSectionTests`, `MainWindowStateTests`, `WindowEntryTests` and `MainWindowToolbarTests` in `SightUI`: the section offered, kept and restored, its one depth, every entry point from it, and no dial. From the source, in `SightPresentation`: `MainWindowSourceTests` (the window's lines for each section, and that only the sample day feeds this one) and `HoldWindowSourceTests` (both headers told of the prompt).
+**Tests.** `NowSectionTests` (`Tests/App`, §5.5) has the section's own code: the page the window is given, in demo mode, on a day of looks, at the hold and in live mode; when it reads and what it claims; one feed after another; the run's one last look; the hold prompt, with the page in sight and before a window is made; and where the controls lead. `MainSectionTests`, `MainWindowStateTests`, `WindowEntryTests` and `MainWindowToolbarTests` in `SightUI`: the section offered, kept and restored, its one depth, every entry point from it, and no dial. From the source, in `SightPresentation`: `MainWindowSourceTests` (the window's lines for each section, and that only the sample day feeds this one) and `HoldWindowSourceTests` (both headers told of the prompt). The rules broken once to see each test fail are in §5.5.
 
 **Verify**, with a person at a Mac (`--demo`, but for the last three). The tests show nothing on a screen:
 
