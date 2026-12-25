@@ -3,7 +3,8 @@
 import SwiftUI
 
 /// An agent's or a bot's row in Glance (A3 §3), at least `size-row-2` high: its tile, its name with its project beside
-/// it, what it is doing under them, and a button that opens the places it reached the most in place.
+/// it, what it is doing under them, and a button that opens the places it reached the most in place. A click anywhere
+/// in the row does what the button does; one on a place under it does nothing.
 ///
 /// The name and the project share one line, cut at its end, with both whole in the help tag. What it is doing can hold
 /// a figure or an address, so it wraps and is never cut, and the row grows. The words are one element for VoiceOver and
@@ -16,10 +17,11 @@ struct GlanceActorRowView: View {
     let actions: GlanceActorActions
 
     var body: some View {
+        let toggle = actions.toggle(row)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: GlanceActorsLayout.rowGap) {
                 words
-                if let toggle = actions.toggle(row), let opens = row.opens {
+                if let toggle, let opens = row.opens {
                     GlanceDisclosureButton(
                         isOpen: places != nil,
                         words: GlanceSpoken.disclosure(opens, isOpen: places != nil),
@@ -30,6 +32,7 @@ struct GlanceActorRowView: View {
             }
             .padding(.horizontal, GlanceActorsLayout.rowPadding)
             .frame(maxWidth: .infinity, minHeight: SightSize.sizeRow2)
+            .rowClick("row.\(place)", press: toggle)
             .frameProbe("row.\(place)")
             if let places {
                 GlancePlacesView(places: places, openAgents: actions.openAgents)
@@ -42,7 +45,7 @@ struct GlanceActorRowView: View {
 
     private var words: some View {
         HStack(spacing: GlanceActorsLayout.rowGap) {
-            AgentTile(kind: row.kind.tile)
+            GlanceActorTile(kind: row.kind.tile)
                 .frameProbe("row.\(place).tile")
             VStack(alignment: .leading, spacing: 0) {
                 Text(Self.title(row))
@@ -80,6 +83,17 @@ struct GlanceActorRowView: View {
         line.append(AttributedString(" "))
         line.append(rest)
         return line
+    }
+}
+
+/// The tile of a row, its badge cut out in the color the row has: its tint, while the row is under the pointer.
+private struct GlanceActorTile: View {
+    let kind: AgentTile.Kind
+
+    @Environment(\.isOnTint) private var isOnTint
+
+    var body: some View {
+        AgentTile(kind: kind, under: isOnTint ? SightColor.surface3 : SightColor.surface1)
     }
 }
 

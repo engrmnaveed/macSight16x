@@ -9,7 +9,9 @@ import Testing
 struct DropdownReferenceTests {
     @Test(
         .enabled(if: ReferenceImages.runs, Comment(rawValue: ReferenceImages.skipReason)),
-        arguments: ["dropdown-cpu", "dropdown-cpu-states", "dropdown-memory", "dropdown-memory-states"],
+        arguments: [
+            "dropdown-cpu", "dropdown-cpu-pointed", "dropdown-cpu-states", "dropdown-memory", "dropdown-memory-states",
+        ],
         [ColorScheme.light, .dark]
     )
     func `the view still draws its reference`(name: String, scheme: ColorScheme) throws {

@@ -20,13 +20,13 @@ struct GlanceActorsSourceTests {
 
     static let rules: [AgentsSourceTests.Rule] = [
         AgentsSourceTests.Rule(
-            name: "nothing under the pointer and no dragging, which are not built",
+            name: "no gesture of its own: a row takes a click through `rowClick`, and nothing is dragged",
             breaks: { line in
                 ["DragGesture", ".gesture(", "onHover", "onContinuousHover", ".onTapGesture"]
                     .contains { line.contains($0) }
             },
             fires: [".onHover { isHovered = $0 }", ".onTapGesture(perform: open)"],
-            quiet: ["Button(action: press) {", "let gesture = 1"]
+            quiet: ["Button(action: press) {", "let gesture = 1", ".rowClick(\"online.row\", press: toggle)"]
         ),
         AgentsSourceTests.Rule(
             name: "no word of turning on, pausing, protecting or reviewing",

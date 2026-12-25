@@ -20,8 +20,8 @@ struct NowReferenceTests {
 
     nonisolated static let names = [
         "now-b1", "now-b1-contrast", "now-b1-minimum", "now-first-look", "now-first-look-minimum", "now-loading",
-        "now-empty", "now-unavailable", "now-no-agents", "now-no-lines", "now-offline", "now-much", "now-sampled",
-        "now-sampled-minimum", "now-behind",
+        "now-empty", "now-unavailable", "now-no-agents", "now-no-lines", "now-offline", "now-much", "now-much-pointed",
+        "now-sampled", "now-sampled-minimum", "now-behind",
     ]
 
     @Test func `every state has its reference`() {

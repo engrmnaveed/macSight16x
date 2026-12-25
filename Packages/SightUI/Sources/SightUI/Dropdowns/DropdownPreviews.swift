@@ -12,6 +12,11 @@ import SwiftUI
             CPUDropdownView(DropdownSamples.cpu, open: DropdownSamples.cpuOpen, onBack: {}, onOpenSystem: {})
         }
 
+        /// A7a with the pointer over the row of an open app.
+        static func cpuPointed() -> some View {
+            cpu().environment(\.rowUnderPointer, "topUsers.row.0")
+        }
+
         /// A7a's states without a value.
         static func cpuStates() -> some View {
             CPUDropdownView(DropdownSamples.cpuStates, onBack: {}, onOpenSystem: {})

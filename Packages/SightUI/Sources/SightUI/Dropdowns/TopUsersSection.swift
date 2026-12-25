@@ -78,8 +78,8 @@ struct TopUsersSection: View, Equatable {
                 .accessibilityLabel(DropdownText.topUsers)
                 .accessibilityValue(VitalsText.unavailableSpoken(nil))
             case let .known(list):
-                ForEach(list.rows) { item in
-                    userRow(item, measure: list.measure)
+                ForEach(Array(list.rows.enumerated()), id: \.element.id) { place, item in
+                    userRow(item, place: place, measure: list.measure)
                     if open.contains(item.id) {
                         ForEach(item.members) { member in
                             memberRow(member, measure: list.measure)
@@ -110,8 +110,10 @@ struct TopUsersSection: View, Equatable {
             .frame(minHeight: SightSize.sizeRowCompact)
     }
 
-    /// An app or lone process: its glyph, name, bar, figure and, for an app, the button that opens it.
-    private func userRow(_ item: ProcessList.Row, measure: ProcessList.Measure) -> some View {
+    /// An app or lone process: its glyph, name, bar, figure and, for an app, the button that opens it. A click anywhere
+    /// in an app's row does what its button does; one on a process under it does nothing.
+    private func userRow(_ item: ProcessList.Row, place: Int, measure: ProcessList.Measure) -> some View {
+        let toggle = toggle(item)
         let name = ProcessList.shownName(item.name)
         let figure = measure.readout(.known(item.figure), formatter: formatter)
         let bar = RowBar(figure: item.figure, whole: whole, unit: measure.unit)
@@ -138,29 +140,37 @@ struct TopUsersSection: View, Equatable {
                         }
                     }
                     .frame(width: DropdownLayout.rowBarWidth)
+                    .frameProbe("topUsers.row.\(place).bar")
                 }
                 ReadoutText(readout: figure, style: .data)
                     .frame(minWidth: DropdownLayout.figureWidth, alignment: .trailing)
             }
             .accessibilityElement(children: .ignore)
             .spoken(DropdownSpoken.row(item, measure: measure, whole: whole, formatter: formatter))
-            openButton(item, name: name)
+            openButton(isOpen: open.contains(item.id), name: name, press: toggle)
         }
+        .rowClick("topUsers.row.\(place)", shape: .band, press: toggle)
         .topHairline()
+        .frameProbe("topUsers.row.\(place)")
+    }
+
+    /// Opens an app's row, or closes it. `nil` for a row with nothing to open.
+    private func toggle(_ item: ProcessList.Row) -> (@MainActor () -> Void)? {
+        guard item.canOpen else { return nil }
+        return {
+            if open.contains(item.id) {
+                open.remove(item.id)
+            } else {
+                open.insert(item.id)
+            }
+        }
     }
 
     /// The chevron that opens or closes an app's row, or its empty column for a row with nothing to open.
     @ViewBuilder
-    private func openButton(_ item: ProcessList.Row, name: String) -> some View {
-        if item.canOpen {
-            let isOpen = open.contains(item.id)
-            Button {
-                if isOpen {
-                    open.remove(item.id)
-                } else {
-                    open.insert(item.id)
-                }
-            } label: {
+    private func openButton(isOpen: Bool, name: String, press: (@MainActor () -> Void)?) -> some View {
+        if let press {
+            Button(action: press) {
                 Image(systemName: isOpen ? "chevron.up" : "chevron.down")
                     .font(TypeStyle.caption.font)
             }

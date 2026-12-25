@@ -3,7 +3,8 @@
 import SwiftUI
 
 /// The line for what else is online (A3 §4), at least `size-row` high, and under it, while it is open, the programs it
-/// counts. A line that names all it counts has no button.
+/// counts. Its button opens them, and so does a click anywhere in the line. A line that names all it counts has no
+/// button.
 struct GlanceOnlineView: View {
     let online: GlanceOnline
     let isOpen: Bool
@@ -26,6 +27,7 @@ struct GlanceOnlineView: View {
             .padding(.vertical, SightSpacing.space1)
             .padding(.horizontal, GlanceActorsLayout.rowPadding)
             .frame(maxWidth: .infinity, minHeight: SightSize.sizeRow)
+            .rowClick("online.row", press: toggle)
             .frameProbe("online.row")
             if isOpen {
                 programs

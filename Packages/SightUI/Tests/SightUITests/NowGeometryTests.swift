@@ -129,7 +129,7 @@ struct NowGeometryTests {
             var narrow = shot
             narrow.size = NowPreviewContent.minimum
             let height = try #require(WindowCheck.rects(of: NowPreviewContent.whole(narrow))["content"]).height
-            #expect((height <= NowPreviewContent.minimum.height) == (name != "now-much"), "\(name) is \(height)")
+            #expect((height <= NowPreviewContent.minimum.height) == !name.hasPrefix("now-much"), "\(name) is \(height)")
         }
     }
 
