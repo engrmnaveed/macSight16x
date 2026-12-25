@@ -4128,9 +4128,11 @@ B1 in the window's content area: the status in large type, the agents that run b
 |---|---|---|---|
 | The vitals | read each second, their four sources claimed | not read, nothing claimed | the tiles say that they were not read yet |
 | The day | read by the rules that Glance has too (`ActorsReads`, §16.3) | not read | nothing of it is kept |
-| What was shown | | kept; a minute later it loads anew, and so do the tiles | let go of |
+| What was shown | | there for a minute; after that the page loads and the tiles say that they were not read yet | let go of |
 | The last look | the one before counts | ended (§16.4) | ended |
 | What was grouped for the lines since the look | kept from read to read | let go of | let go of |
+
+**The first frame after coming back says only what is known then.** It is drawn before the vitals or the day are read again, so what was said a minute ago and more must be gone by that frame: the status, the rows and the lines, the figures, and that the Mac is offline. What waits for the person is known all the time and stands. The frame can be drawn on either side of the feed being told: System's controller hears that a section was selected in a task of its own (`SystemSectionController.observeState`), and the window may draw the section before that. So `NowFeed.page` and `NowFeed.vitals` go by this rule while the feed still counts as out of sight, and `setShown(true)` then lets go of the old values. **Verify** on a screen: a window that was covered or minimized may show its last picture for the moment until macOS says that it can be seen, and the feed has no say in that.
 
 **One clock.** The second's turn reads the vitals, and then asks whether the day is to be read again. So the feed needs nobody to ask it for a newer page, and whoever shows the page gives `NowSectionView` no `onRefresh`: two clocks would each have a minute of their own. Told of new data (`whenTold`), it goes by the calls, as Glance does, and what is three minutes old is worded again as a day read too short a way.
 
@@ -4159,9 +4161,10 @@ B1 in the window's content area: the status in large type, the agents that run b
 
 - It is the first read's own work over the same connections, so it costs about the same again. Each later read with that look took up to 0.3 s more at 30,000 and up to 1.6 s more at 100,000.
 - With a look an hour before, at 30,000 connections, no difference could be told from the load.
-- The time is spent once for each look. **The memory is the larger point:** it doubles for as long as the look counts and the page is in sight. That is why the group is let go of when the page goes. Where the look still counts after that, since no read was shown, it is made once more.
+- **The time** is spent once for each look, as long as the read ends within its limit of ten seconds (`AgentsFeed.readLimit`). A read that takes longer is dropped, and nothing that it grouped since the look is kept. So the read a minute later begins that group again, takes as long and is dropped too. The page says "Sight couldn't read today's connections." for as long as it stays in sight with that look, and the work is done again each minute. In the table's last row the look's group alone takes about that limit or twice as long. The day's own group is kept by a dropped read, so with no look a later read can still end in time.
+- **The memory** doubles for as long as the look counts and the page is in sight. That is why the group is let go of when the page goes. Where the look still counts after that, since no read was shown, it is made once more.
 
-> **Before a live source feeds this page, the lines since the look have to be bounded** (the lead's gate on M2-14). A menu bar app may not keep a day twice because somebody looked at Now just after midnight. Demo mode's sample day is small, so nobody meets this today. Whoever gives `makeNowFeed` a source in live mode does this first, and has the way it is done ruled on.
+> **Before a live source feeds this page, the lines since the look have to be bounded, in memory and in time** (the lead's gate on M2-14). In memory: a menu bar app may not keep a day twice because somebody looked at Now just after midnight. In time: a read that cannot end within its limit must not begin again each minute for good. A bound on one alone is not enough. Demo mode's sample day is small, so nobody meets either today. Whoever gives `makeNowFeed` a source in live mode does this first, and has the way it is done ruled on.
 
 **What stands under the lines.** One line, of two parts at most and in this order: how far the connections were read, where that is more than two minutes back, and "Sight looks every 5 seconds, so short connections can be missed." on a day of looks (`Sentence.nowNotice`). The second is said of the lines, so with no line it is not said. That Sight has no names for the addresses is said on Activity's page alone.
 
@@ -4169,7 +4172,7 @@ B1 in the window's content area: the status in large type, the agents that run b
 
 **With nothing to list:** a day on which Sight would have been told and nothing was online has F1's "Nothing yet." But a session that began and ended with nothing online has a line in Activity, and then the lines stand and that sentence does not. On a day of looks with nothing seen the status and the vitals stand alone, since a look can miss what was online.
 
-**Tests.** `NowFeedTests` (each kind of day as a person reads it: B1's, the same day only looked at, offline, behind, nothing yet, never read, and live mode), `NowFeedReadTests` (when it reads, claims and publishes, what is kept out of sight, the hold prompt, the limit, the hour erased), `NowFeedLookTests` (which read is a look, in one window and in the next, and what goes with the page), `NowActivityTests` and `NowActivityReadTests` (the lines since the look, asked of each connection; one day's words for both pages; nothing that Activity shows changes), `NowBrowserTests` (no row, line or spoken sentence names a place of a session that Sight treats as a browser), `VitalsWiringNowTests` (demo mode's page at 10:02 as the app makes it, its claims, the hour erased), `ActorsReadsTests` (the shared rules).
+**Tests.** `NowFeedTests` (each kind of day as a person reads it: B1's, the same day only looked at, offline, behind, nothing yet, never read, and live mode), `NowFeedReadTests` (when it reads, claims and publishes, what is kept out of sight, the hold prompt, the limit, the hour erased), `NowFeedReturnTests` (what the first frame after coming back is drawn from, before the feed is told and in the turn it is), `NowFeedLookTests` (which read is a look and how far it goes, in one window and in the next, and what goes with the page), `NowActivityTests` and `NowActivityReadTests` (the lines since the look, asked of each connection; one day's words for both pages; nothing that Activity shows changes), `NowBrowserTests` (no row, line or spoken sentence names a place of a session that Sight treats as a browser), `VitalsWiringNowTests` (demo mode's page at 10:02 as the app makes it, its claims, the hour erased), `ActorsReadsTests` (the shared rules).
 
 **Rules broken once, and the tests that caught them** (each change undone):
 
@@ -4182,6 +4185,10 @@ B1 in the window's content area: the status in large type, the agents that run b
 - A day worded again counted as a look (`NowFeedLookTests`).
 - The header waiting for the read while the hold prompt stands, the claims kept out of sight, old tiles shown a minute later, vitals of before the page went shown after it, and the rows' numbers given anew at each read (`NowFeedReadTests`).
 - The tiles kept by a closed window (`NowFeedReadTests`, once they had a reading to keep), and not read again after the hour was erased (`NowFeedReadTests`).
+- In the first frame after an hour away: the old page, the old figures and the old "This Mac is offline.", each before the feed is told and in the turn it is; and a view that drew that frame hearing of no later one (`NowFeedReturnTests`).
+- The last look taken as the moment of the read, and not as how far the connections had been read (`NowFeedLookTests`).
+- The sessions found to be a browser's replaced by those of the last day read, and not added up (`TimelineBrowsersTests`, in `SightExplain`).
+- One read more than a test expects. A test that waits for it now fails at its suite's time limit and the run ends. Before, the run stood still (`Gate`, `GateTests`).
 
 ## 17. Settings (M1-15)
 
