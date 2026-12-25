@@ -155,14 +155,17 @@ extension SessionEngine {
     mutating func noteReading(_ record: ObservedProcess, _ item: News, wasKept: Bool, kept: SessionRoot?) {
         let key = record.key
         guard let held = tracked[key] else { return }
-        // Its walks remembered what they went past, also when nothing is new in its own answer.
-        let above = noteWayUp(from: table.parentFollowed(from: record))
-        // The resolver asks no process as the one responsible that the table does not hold.
-        let responsible = table.responsibleFollowed(from: record).flatMap { table.process($0)?.key }
-        let asked = held.isRemembered ? nil : noteWayUp(from: responsible)
         let session = held.answer.session
         let runsTheAgent = session.map { runsAgent(record, of: $0) } ?? false
         let before = notes[key] ?? Notes(rememberedIn: wasKept ? 0 : nil, isKnownAgent: runsTheAgent)
+        // An answer worked out again that the memory does not keep stays of the moment it was asked in, and so does
+        // what its walks go past.
+        let asOf = item.isCorrection && !held.isRemembered ? before.openIn ?? moments : moments
+        // Its walks remembered what they went past, also when nothing is new in its own answer.
+        let above = noteWayUp(from: table.parentFollowed(from: record), asOf: asOf)
+        // The resolver asks no process as the one responsible that the table does not hold.
+        let responsible = table.responsibleFollowed(from: record).flatMap { table.process($0)?.key }
+        let asked = held.isRemembered ? nil : noteWayUp(from: responsible, asOf: asOf)
         var now = before
         now.runs(anAgent: runsTheAgent, isAnother: item.ranAnother, in: moments)
         now.isToCome = Self.isStillToRead(record)
@@ -176,9 +179,11 @@ extension SessionEngine {
                 // Its own session began with the program that shows it, also if that is read only now.
                 let isOwn = session?.process == key
                 let began = isOwn && before.isToCome && !item.ranAnother ? before.beganWithProgram : nil
-                now.cameIntoSession(in: began ?? moments, isOwn: isOwn)
+                // One that a correction began did so as its process came into the session that it was found to be in.
+                let corrected = isOwn && item.isCorrection ? before.beganItsOwn(running: now.programSince) : nil
+                now.cameIntoSession(in: began ?? corrected ?? moments, isOwn: isOwn)
             } else if above != nil || before.restsOn == nil {
-                now.foundNone(in: moments)
+                now.foundNone(in: asOf)
             } else {
                 now.foundNoneFromHere()
             }
@@ -220,8 +225,9 @@ extension SessionEngine {
     /// the table let go of a process above it since, or the way is longer than a walk goes.
     ///
     /// On the way it notes since when the memory keeps a session for each, and of each it keeps none for that it was
-    /// passed, and what it rests on: a process above may run another program since that one was last asked about.
-    private mutating func noteWayUp(from first: ProcessKey?) -> ProcessKey? {
+    /// passed in the moment the walk is of, and what it rests on: a process above may run another program since that
+    /// one was last asked about.
+    private mutating func noteWayUp(from first: ProcessKey?, asOf moment: Int) -> ProcessKey? {
         guard !notes.isEmpty else {
             noteKept(from: first)
             return nil
@@ -247,7 +253,7 @@ extension SessionEngine {
                 one.restsOn = nearest ?? one.restsOn
                 put(one, for: key)
             } else if !isKept, nearest != nil {
-                one.wasPassed(in: moments)
+                one.wasPassed(in: moment)
                 one.restsOn = nearest
                 put(one, for: key)
             }

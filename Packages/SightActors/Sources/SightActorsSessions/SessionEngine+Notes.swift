@@ -99,9 +99,10 @@ extension SessionEngine {
             openIn = latest
         }
 
-        /// Notes that a walk from below went past it in this moment and found none.
+        /// Notes that a walk from below went past it in this moment and found none. A later one may have too: this one
+        /// is of an earlier moment if an answer is worked out again.
         mutating func wasPassed(in moment: Int) {
-            passedIn = moment
+            passedIn = max(passedIn ?? moment, moment)
         }
 
         /// Notes that the memory keeps a session for the process since this moment, and whether that is its own: then
