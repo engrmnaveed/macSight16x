@@ -7,6 +7,10 @@ import SightUI
 
 /// What the Now page takes of Activity's day at one moment (docs/engineering/views.md §16.5).
 struct NowActivity: Sendable {
+    /// Why the day cannot be told, as Activity's page says it, or `nil` when it was told. With it nothing else is
+    /// known: no line here does not mean that nothing happened.
+    let notice: LedgerNotice?
+
     /// The newest lines of today, as Activity words them, or `nil` with none.
     let lines: NowLines?
 
@@ -22,6 +26,28 @@ struct NowActivity: Sendable {
 
     /// How many bursts were worded for it: for tests and measurement.
     let worded: Int
+
+    /// What was told of the day.
+    init(
+        lines: NowLines?, newestNotable: Date?, looking: Sentence?, connectionsReadThrough: Observed<Date>, worded: Int
+    ) {
+        notice = nil
+        self.lines = lines
+        self.newestNotable = newestNotable
+        self.looking = looking
+        self.connectionsReadThrough = connectionsReadThrough
+        self.worded = worded
+    }
+
+    /// A day that cannot be told.
+    init(_ notice: LedgerNotice) {
+        self.notice = notice
+        lines = nil
+        newestNotable = nil
+        looking = nil
+        connectionsReadThrough = .unknown(.notReported)
+        worded = 0
+    }
 }
 
 extension NowActivity: PlaceholderPrinting {

@@ -29,8 +29,9 @@ extension ActivityWording {
         /// What the sources of its connections cover.
         private(set) var coverage = TimelineCoverage()
 
-        /// The programs of its connections that Sight knows to be browsers.
-        private var browsers = TimelineBrowsers()
+        /// The programs of its connections that Sight knows to be browsers, and the sessions that the Now page said are
+        /// treated as one.
+        private(set) var browsers: TimelineBrowsers
 
         private var watermark: Watermark?
 
@@ -38,9 +39,18 @@ extension ActivityWording {
         /// read, and of no connection: what the page says beside its lines is read from it.
         private var ledger: DestinationLedger
 
-        init(_ book: LedgerBook) {
+        /// Begins a book. `browsers` are those of the book before: its programs are counted from the first again, and
+        /// its sessions stay, since no connection of the new one says them.
+        init(_ book: LedgerBook, after browsers: TimelineBrowsers = TimelineBrowsers()) {
             start = book.start
             ledger = DestinationLedger(start: book.start)
+            self.browsers = browsers
+            self.browsers.beginAgain()
+        }
+
+        /// Counts the sessions that the agents' day treats as a browser's, beside those counted before.
+        mutating func count(of agents: ActorsLedger) {
+            browsers.count(of: agents)
         }
 
         /// Counts what the book has gained, and whether some of what is stored of it could not be read.
@@ -69,15 +79,15 @@ extension ActivityWording {
             ledger.apply(ofTheDay)
         }
 
-        /// Bursts of the book, with no place of a browser's.
-        func withoutPlaces(_ bursts: [Burst]) -> [Burst] {
-            browsers.withoutPlaces(bursts)
-        }
-
-        /// How far the streams were read, by the last word of it, or at a moment that nothing says.
-        func watermark(at moment: Date) -> Watermark {
-            watermark ?? Watermark(
-                connections: .unknown(.notReported), processes: .unknown(.notReported), now: moment
+        /// What a read of the book is worded with at a depth: how far the streams were read, by the last word of it or
+        /// at a moment that nothing says, and the verb that its sources allow.
+        func words(at moment: Date, depth: Depth) -> Words {
+            Words(
+                watermark: watermark ?? Watermark(
+                    connections: .unknown(.notReported), processes: .unknown(.notReported), now: moment
+                ),
+                depth: depth,
+                verb: coverage.verb
             )
         }
 
@@ -99,12 +109,14 @@ extension ActivityWording {
 
     /// Begins a book with nothing of the one before. A day that the store begins again, as when a browser is named,
     /// keeps its form, which does not change under the person's eyes (`ActivityDayForms`); one that began at another
-    /// time, as at an erase, is another day.
+    /// time, as at an erase, is another day. The sessions treated as a browser's stay known too: only the Now page says
+    /// them, and it may not be read again for a while.
     func open(_ book: LedgerBook) {
         let forms = self.book?.start == book.start ? forms : ActivityDayForms()
+        let next = Told(book, after: self.book?.browsers ?? TimelineBrowsers())
         letGo()
         self.forms = forms
-        self.book = Told(book)
+        self.book = next
     }
 
     func apply(_ told: DayTelling) {
@@ -113,10 +125,11 @@ extension ActivityWording {
         book?.count(inputs, hasUnreadable: told.unreadable > 0)
     }
 
-    /// Lets go of the bursts, the gaps, the events and all that was worded of them. The numbers go on, so none is given
-    /// twice.
+    /// Lets go of the bursts, the gaps, the events and all that was worded of them, and of what came since the person
+    /// looked. The numbers go on, so none is given twice.
     func letGo() {
         whole.letGo()
+        sinceLook = nil
         book = nil
         gapLines = [:]
         gapWords = nil
@@ -128,7 +141,7 @@ extension ActivityWording {
 
     /// Whether nothing of any day is kept: no burst, no gap, no event and no word. For tests.
     var keepsNothing: Bool {
-        standing == nil && whole.isEmpty && book == nil && gapLines.isEmpty && eventIdentities.isEmpty
-            && eventRows.isEmpty && hourPrograms.isEmpty && forms == ActivityDayForms()
+        standing == nil && whole.isEmpty && sinceLook == nil && book == nil && gapLines.isEmpty
+            && eventIdentities.isEmpty && eventRows.isEmpty && hourPrograms.isEmpty && forms == ActivityDayForms()
     }
 }

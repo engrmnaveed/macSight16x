@@ -11,33 +11,61 @@ import SightUI
 /// **What is newer is asked of each connection, before any are joined.** A line can stand for connections from before
 /// the look and after it: "Claude Code was connected to 13 addresses.", of which two are new. Under "Since you last
 /// looked" the whole line would say eleven too many, at a time from before the look, and left out it would tell the
-/// person nothing of the two. So the connections first seen after the look are grouped by themselves, and joined and
-/// worded by the day's own functions: "Claude Code was connected to 2 addresses.", at the first of the two.
+/// person nothing of the two. So the connections first seen after the look are grouped by themselves
+/// (`ActivitySinceLook`), and joined and worded by the day's own functions: "Claude Code was connected to 2
+/// addresses.", at the first of the two.
 ///
 /// What the day knows as a whole goes for them too: the verb its sources allow, which programs are browsers, and the
 /// stretches in which Sight could not see.
 extension ActivityWording {
     /// The newest lines of the day at a moment, under the heading that is true of them, with what else the Now page
-    /// takes of that read. `lastLook` is when the person last looked, or `nil` where that is not known. `agents` is the
-    /// agents' day that the page has beside the lines: a session that it treats as a browser's has no place here
-    /// either, from then on on both pages, also while the source still has some.
+    /// takes of that read, or why the day cannot be told. `lastLook` is when the person last looked, or `nil` where
+    /// that is not known. `agents` is the agents' day that the page has beside the lines: a session that it treats as
+    /// a browser's has no place here either, from then on on both pages, also while the source still has some.
+    /// `source` tells the day to the lines since the look, and `day` is which of the feed's days it is asked for.
     ///
     /// It leaves how Activity's own page is told as it is: which form its days have is chosen as that page shows.
-    func forNow(through moment: Date, lastLook: Date?, agents: ActorsLedger) -> NowActivity {
-        browsers.count(of: agents)
-        let inputs = Inputs(source.inputs(moment))
-        let day = group(inputs)
-        let words = words(of: day, at: moment, depth: .glance)
-        let events = events(
-            through: moment, depth: .glance, starts: source.sessionStarts(moment), verb: words.verb
-        ).lines
-        let gaps = gapLines(day.gaps, through: moment, with: words)
-        let worded = whole.word(day, with: words)
+    func forNow(
+        through moment: Date, lastLook: Date?, agents: ActorsLedger, since source: DaySource, of day: Int = 0
+    ) async -> NowActivity {
+        do throws(DayNotTold) {
+            guard begin(day) else { throw DayNotTold(notice: .notRead) }
+            let standing = try await stand(at: moment, context.formatter)
+            return try await newest(standing, lastLook: lastLook, agents: agents, since: source)
+        } catch {
+            return NowActivity(error.notice)
+        }
+    }
+
+    /// Lets go of what was grouped and worded for the lines since the last look. On a long day it is as large as the
+    /// day's own, and it is of use only while the page is in sight: the look ends there, and the next one has others.
+    /// Where it does not end, since no read was shown, they are made once more.
+    func letGoOfNewer() {
+        sinceLook = nil
+    }
+
+    private func newest(
+        _ standing: DayStanding, lastLook: Date?, agents: ActorsLedger, since source: DaySource
+    ) async throws(DayNotTold) -> NowActivity {
+        book?.count(of: agents)
+        guard let book else { throw DayNotTold(notice: .notRead) }
+        let moment = standing.moment
+        let words = book.words(at: moment, depth: .glance)
+        let events = events(through: moment, depth: .glance, starts: standing.begun, verb: words.verb).lines
+        let gaps = gapLines(book.gaps, through: moment, with: words)
+        let worded = whole.word(book.browsers.withoutPlaces(whole.bursts), gaps: book.gaps, with: words)
         let told = Self.newestFirst(worded.lines + events)
-        let newer = newer(than: lastLook, of: inputs, in: day, with: words)
         let calendar = context.formatter.calendar
-        let since = lastLook.flatMap { look in
-            NowLines(
+        var (since, count): (NowLines?, Int) = (nil, worded.count)
+        if let keeper = keeper(of: lastLook, toldBy: source) {
+            let (day, look) = (day, keeper.look)
+            let newer = try await keeper.lines(at: moment, without: book.browsers)
+            // While it waited, the day may have begun again, as at an erase: then all of this is of the one before.
+            guard day == self.day, self.standing?.position.book == standing.position.book else {
+                throw DayNotTold(notice: .notRead)
+            }
+            count += newer.count
+            since = NowLines(
                 Self.timeline(
                     newer.lines + events.filter { $0.line.time > look }, gaps.filter { $0.time > look }, at: moment
                 ),
@@ -48,37 +76,22 @@ extension ActivityWording {
         return NowActivity(
             lines: since ?? NowLines(Self.timeline(told, gaps, at: moment), lastLook: nil, calendar: calendar),
             newestNotable: told.first { $0.line.notice != nil }?.line.time,
-            looking: day.coverage.looking(source: nil, context: context),
+            looking: book.coverage.looking(source: standing.existence, context: context),
             connectionsReadThrough: words.watermark.observedThrough(.connections),
-            worded: worded.count + newer.count
+            worded: count
         )
     }
 
-    /// Lets go of what was grouped and worded for the lines since the last look. On a long day it is as large as the
-    /// day's own, and it is of use only while the page is in sight: the look ends there, and the next one has others.
-    /// Where it does not end, since no read was shown, they are made once more.
-    func letGoOfNewer() {
-        sinceLook = nil
-    }
-
-    /// The lines of the connections first seen after the look, each worded once. They are kept while the look is the
-    /// same and the page is in sight.
-    private func newer(than look: Date?, of inputs: Inputs, in day: Day, with words: Words) -> Worded {
-        guard let look else {
-            sinceLook = nil
-            return Worded()
+    /// What keeps the lines since a look: the one there is while the look is the same and the page in sight, or a new
+    /// one. With no look there is none.
+    ///
+    /// The page can go while its read is made, and nothing would let go of one that was kept after that. So none is
+    /// put by once the day was told, which a read that is dropped does not come to.
+    private func keeper(of look: Date?, toldBy source: DaySource) -> ActivitySinceLook? {
+        if sinceLook?.look != look {
+            sinceLook = look.map { ActivitySinceLook($0, source: source, context: context) }
         }
-        var newer = sinceLook.flatMap { $0.firstSeenAfter == look ? $0 : nil }
-            ?? Connections(firstSeenAfter: look, context: context)
-        // Held once, so that what is kept of it is changed in place.
-        sinceLook = nil
-        newer.apply(inputs)
-        let worded = newer.word(
-            Day(bursts: browsers.withoutPlaces(newer.bursts), gaps: day.gaps, coverage: day.coverage), with: words
-        )
-        // The page can go while its read is made. Nothing would let go of these then.
-        sinceLook = Task.isCancelled ? nil : newer
-        return worded
+        return sinceLook
     }
 
     /// Lines and gaps as a timeline at 1×, which is what the page picks from.

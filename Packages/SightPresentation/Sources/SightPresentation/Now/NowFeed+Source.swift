@@ -7,13 +7,19 @@ public extension NowFeed {
     struct Source: Sendable {
         let agents: AgentsSource
         let activity: ActivityFeed
+        let sinceLook: DaySource
         let context: SentenceContext
 
         /// Pairs the agents' source with the window's own Activity feed, whose words the lines are taken from, and the
         /// context of the words, whose reserved names come from the registry the source named its agents by.
-        public init(_ agents: AgentsSource, activity: ActivityFeed, context: SentenceContext) {
+        ///
+        /// `sinceLook` tells the day to the lines since the person last looked, apart from Activity's own
+        /// (`ActivitySinceLook`). A source that keeps where one page stands, as a stored day does, is given here as one
+        /// more of its own and never as Activity's, or each of the two would be told what the other had asked for.
+        public init(_ agents: AgentsSource, activity: ActivityFeed, sinceLook: DaySource, context: SentenceContext) {
             self.agents = agents
             self.activity = activity
+            self.sinceLook = sinceLook
             self.context = context
         }
     }
