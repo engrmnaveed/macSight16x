@@ -54,6 +54,7 @@ sys.exit(code)
 answers = {}
 PROGRAM = "Contents/MacOS/Made Up"
 CATALOG = "Contents/Resources/Assets.car"
+ICNS = "Contents/Resources/AppIcon.icns"
 SETTINGS = "Contents/Info.plist"
 PLAIN = "Contents/Resources/list.dat"
 LINK = "Contents/Current"
@@ -61,6 +62,8 @@ NAMES = (b"Dark", b"HighContrast", b"System")
 # The pictures that Apple's compiler renders of an icon, and what it wrote into their names in two runs. The number in the
 # middle is a process's, and has one digit to five.
 SIZES = (16, 32, 64, 128, 256, 512, 1024)
+# How many pixels wide each of them is, by what Apple's tool lists: all but the last are for a Retina display.
+WIDTHS = (32, 64, 128, 256, 512, 1024, 1024)
 RUN = "0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9-97531-0123456789ABCDEF"
 RERUN = "F9E8D7C6-B5A4-9382-7160-5F4E3D2C1B0A-301-FEDCBA9876543210"
 # What the script and Apple's compiler are started with: these names of this process's own surroundings, and no other.
@@ -103,11 +106,22 @@ def program(identifier=b"\x11" * 16, code=b"code" * 2000, after=b"", magic=0xFEE
     return whole + signature(whole) + after
 
 
-def listing(stands_for=(1, 6, 0), names=NAMES, colors=b"colors" * 10, version=1011.4, **more):
-    """What the stand-in says of a catalog: nothing of the order in it, as the real tool, and its own version."""
+def listing(stands_for=(1, 6, 0), names=NAMES, colors=b"colors" * 10, version=1011.4, drawn=(), **more):
+    """What the stand-in says of a catalog: nothing of the order in it, as the real tool, and its own version. `drawn` is
+    what it says of the icon's pictures."""
     said = {name.decode(): number for name, number in zip(names, stands_for)}
     return json.dumps([{"Appearances": said, "DumpToolVersion": version, "Timestamp": "DATE", **more},
-                       {"SHA1Digest": hashlib.sha1(colors).hexdigest()}], sort_keys=True)
+                       {"AssetType": "Color", "SHA1Digest": hashlib.sha1(colors).hexdigest()}, *drawn], sort_keys=True)
+
+
+def pictures(*others, widths=WIDTHS, **more):
+    """What Apple's tool lists of the seven pictures its compiler drew of an icon. Those at the places in `others` have
+    another digest, and one byte more on the disk, and `more` besides."""
+    entries = [{"AssetType": "Icon Image", "Name": "AppIcon", "PixelWidth": width, "SHA1Digest": "a digest",
+                "SizeOnDisk": 330} for width in widths]
+    for place in others:
+        entries[place] = {**entries[place], "SHA1Digest": "another digest", "SizeOnDisk": 331, **more}
+    return entries
 
 
 def catalog(order=(0, 1, 2), stands_for=(1, 6, 0), names=NAMES, colors=b"colors" * 10, before=0, answer=None):
@@ -214,10 +228,12 @@ def with_stand_in(folder, edits, there):
     return os.path.join(folder, "tool/compare-builds")
 
 
-def problems_of(answer, path, change, first=None, there=True, edits=(), why="", also=()):
+def problems_of(answer, path, change, first=None, there=True, edits=(), why="", also=(), of_lists=None):
     """What a case finds wrong. `change` is made to the second app, and `first` to the first. `answer` is what must be
-    said of the file at `path`: None when it is equal, the words for a named part, or "different", with its `why`. `also`
-    is what the comparison must say besides."""
+    said of the file at `path`: None when it is equal, the words for a named part, or "different", with its `why`, or with
+    no reason at all when that is None. `also` is what the comparison must say besides. Of two lists, and of an app and a
+    list, it must say the same, but with `of_lists` in the place of `why` when that is given: a list does not hold what
+    Apple's tool said, only a digest of it."""
     with tempfile.TemporaryDirectory() as folder:
         one, other = make_app(os.path.join(folder, "one")), make_app(os.path.join(folder, "other"))
         change(other)
@@ -228,21 +244,25 @@ def problems_of(answer, path, change, first=None, there=True, edits=(), why="", 
         lists = [listed(one, script), listed(other, script)]
         for number, text in enumerate(lists):
             write(folder, "list-{}".format(number), text.encode())
-        by_list = run(os.path.join(folder, "list-0"), os.path.join(folder, "list-1"), script=script)
+        by_list = [run(first_one, os.path.join(folder, "list-1"), script=script)
+                   for first_one in [os.path.join(folder, "list-0")] + ([one] if of_lists else [])]
     problems = []
     if code != (1 if answer == "different" else 0):
         problems.append("exit {}".format(code))
     lines = [line for line in said.splitlines() if path in line]
     if answer is None and lines:
         problems.append("said something of a file that is equal")
-    if answer is not None and (len(lines) != 1 or not lines[0].startswith(answer) or why not in lines[0]):
+    if answer is not None and (len(lines) != 1 or not lines[0].startswith(answer) or (
+            why not in lines[0] if why is not None else not lines[0].endswith(path))):
         problems.append("did not say so of the file, and of it alone")
     if not all(words in said for words in also) or bool(also) != ("Not compared" in said):
         problems.append("did not say what was not compared, or said it of what was")
     if re.search(r"\bsame\b|identical", said):
         problems.append("called something the same")
-    if by_list != (code, said):
-        problems.append("the lists do not give the answer that the apps do")
+    # The whole reason, so that nothing stands behind it.
+    of_a_list = said.replace("({})".format(why), "({})".format(of_lists)) if of_lists else said
+    if any(answered != (code, of_a_list) for answered in by_list) or bool(of_lists) != (of_a_list != said):
+        problems.append("the lists do not give the answer that they must")
     if (total(lists[0]) == total(lists[1])) != (code == 0):
         problems.append("the last line of the lists says otherwise")
     if "Traceback" in said:
@@ -371,13 +391,15 @@ def the_real_icon(equal, says):
     more, layout = "different: Assets.car (more than", "different: Assets.car (not laid out as this script expects"
     # The three small pictures lie packed in one block. Beside the name of each stands only where it lies in there.
     packed = other.index(b"ZZZZPackedAsset-")
-    bits = [("the block that holds the pictures of 16, 32 and 64", packed + 600)]
-    for size in SIZES:
+    redrawn = ("different: Assets.car (1 of the 7 pictures that the compiler drew differs, at {} pixels; everything else that "
+               "assetutil lists is alike)")
+    bits = [("the block that holds the pictures of 16, 32 and 64", packed + 600, more)]
+    for size, width in zip(SIZES, WIDTHS):
         field = other.index("AppIcon{0}x{0}_".format(size).encode())
-        bits.append(("where the picture of {} lies in that block".format(size), field + 250) if size < 128 else
-                    ("the picture of {}".format(size), field + 600))
-    for where, at in bits:
-        answers_with("a bit of " + where, one, set_byte(other, at, other[at] ^ 1), 1, more)
+        bits.append(("where the picture of {} lies in that block".format(size), field + 250, more) if size < 128 else
+                    ("the picture of {}".format(size), field + 600, redrawn.format(width)))
+    for where, at, answer in bits:
+        answers_with("a bit of " + where, one, set_byte(other, at, other[at] ^ 1), 1, answer)
     for what, changed in (
             ("another size in a picture's name", other.replace(b"AppIcon16x16_", b"AppIcon17x17_")),
             ("another look in a picture's name", other.replace(b"AppIcon16x16_NSAppearanceNameSystem_",
@@ -386,7 +408,8 @@ def the_real_icon(equal, says):
             ("a third value of the one byte", set_byte(other, entry.start(1), 0xDD)),
             ("another number beside the one byte", set_byte(other, entry.start(1) + 4, other[entry.start(1) + 4] ^ 1))):
         answers_with(what, one, changed, 1, layout)
-    answers_with("a byte after a picture's name", one, set_byte(other, name.start() + 127, 1), 1, more)
+    # Apple's tool gives one digest for a picture and its name.
+    answers_with("a byte after a picture's name", one, set_byte(other, name.start() + 127, 1), 1, redrawn.format(WIDTHS[0]))
     answers_with("the icon's own name", one, other.replace(b"AppIcon\0", b"AppIcom\0", 1), 1, more)
     for what, change in (("a mark of one unit in the drawing", one_unit_more), ("the dark color", one_step_in("dark")),
                          ("the tinted color", one_step_in("tinted")), ("the opacity", another(less_opaque)),
@@ -455,6 +478,9 @@ def main():
 
     print("In the icon's catalog too, right beside what is left out:")
     more_differs, layout = "more than the parts left out of the icon's catalog differs", "not laid out as this script expects"
+    elsewhere = (". Between two machines, pictures that Apple's compiler drew can differ: docs/engineering/releasing.md, "
+                 "part 2")
+    from_lists = more_differs + elsewhere
 
     def planted(**how):
         return put(CATALOG, icons((2, 0, 1), RERUN, **how))
@@ -478,7 +504,48 @@ def main():
             ("a third value of the one byte", third, layout), ("another number beside the one byte", beside, layout),
             ("the one byte's entry a second time", planted(more=icon()[-22:]), layout),
             ("the colors in its place", put(CATALOG, catalog()), "only one of the two holds the icon's pictures")):
-        case(name, "different", change=change, why=why, **its)
+        case(name, "different", change=change, why=why, of_lists=from_lists if why == more_differs else None, **its)
+
+    print("Of the pictures that Apple's compiler drew, which ones differ, by what Apple's tool lists of two files:")
+
+    def redrawn(number, first, second, **how):
+        """The icon compiled again with another picture, of which the tool lists this in the two builds. The number keeps
+        the files of each case apart, since answers go by content."""
+        kept = b"drawn " + str(number).encode()
+        return {"first": put(CATALOG, icons(more=kept, answer=(0, listing(drawn=first)))), "path": CATALOG,
+                "change": put(CATALOG, icons((2, 0, 1), RERUN, picture=b"pictore", more=kept, answer=(0, listing(
+                    drawn=second, **how))))}
+
+    alike = "; everything else that assetutil lists is alike"
+    three = redrawn(1, pictures(), pictures(4, 5, 6))
+    three_differ = "3 of the 7 pictures that the compiler drew differ, at 512, 1024 and 1024 pixels" + alike
+    one_differs = "1 of the 7 pictures that the compiler drew differs, at 512 pixels" + alike
+    two_differ = "2 of the 7 pictures that the compiler drew differ, at 32 and 1024 pixels" + alike
+    a_color = redrawn(4, pictures(), pictures(4), colors=b"colour")
+    another_name = redrawn(5, pictures(), pictures(4, Name="AppIcom"))
+    # The small pictures also lie packed in one block, of which the tool lists a digest of its own.
+    packed = {"AssetType": "PackedImage", "PixelWidth": 198, "SHA1Digest": "a digest"}
+    in_a_pack = redrawn(6, [*pictures(), packed], [*pictures(4), {**packed, "SHA1Digest": "another digest"}])
+    fewer = redrawn(7, pictures(), pictures(4)[:6])
+    words = redrawn(8, pictures(widths=("<b>",) * 7), pictures(4, widths=("<b>",) * 7))
+    for name, how, why in (
+            ("three of them", three, three_differ), ("one of them", redrawn(2, pictures(), pictures(4)), one_differs),
+            ("two of them", redrawn(3, pictures(), pictures(0, 6)), two_differ),
+            ("one of them, and a color", a_color, more_differs),
+            ("one of them, which has another name too", another_name, more_differs),
+            ("one of them, and the block of packed pictures", in_a_pack, more_differs),
+            ("one of them, and one is missing", fewer, more_differs),
+            ("one of them, whose size is no number", words, more_differs),
+            ("none of them, by the list, though other bytes of the file differ", redrawn(9, pictures(), pictures()),
+             more_differs)):
+        case(name, "different", why=why, of_lists=from_lists, **how)
+    case("the icon in the older format", "different", ICNS, put(ICNS, b"icnt"), first=put(ICNS, b"icns"),
+         why="its bytes differ" + elsewhere)
+    renamed = ICNS.replace("AppIcon", "NoAppIcon")
+    case("another file, whose name ends as that one's does", "different", renamed, put(renamed, b"icnt"),
+         first=put(renamed, b"icns"), why=None)
+    case("the icon in the older format, as a file one can run", "different", ICNS, put(ICNS, b"icnt", True),
+         first=put(ICNS, b"icns"), why=None)
 
     print("Apple's tool is the judge of a catalog, and what cannot be read is never the same:")
     another = put(CATALOG, catalog(order=(2, 0, 1)))
@@ -528,8 +595,8 @@ def main():
 
     print("The script, broken in one place at a time:")
     reads = "kept = in_index_order(rest)"
-    broken("the tool not asked", "said = apples_listing(asked) if", 'said = ("1", "0") if', "different", more)
-    broken("the tool not asked of the icon's", "said = apples_listing(asked) if", 'said = ("1", "0") if', "different",
+    broken("the tool not asked", "said = apples_listing(asked) if", 'said = ("1", "0", None) if', "different", more)
+    broken("the tool not asked of the icon's", "said = apples_listing(asked) if", 'said = ("1", "0", None) if', "different",
            change=listed_otherwise, **its_else)
     broken("the tool alone asked", reads, 'kept = in_index_order(rest) and b"-"', "different", silent)
     broken("the tool alone asked of the icon's", reads, 'kept = in_index_order(rest) and b"-"', "different", change=unsaid,
@@ -545,7 +612,7 @@ def main():
     broken("the one byte's entry let through twice", "len(ICON_ENTRY.findall(data)) != 1", "False", "different",
            change=planted(more=icon()[-22:]), why=layout, **its)
     broken("what was not compared not said", "print(NOT_COMPARED_OF_ICON)", "pass", anew, change=again, also=says, **its)
-    broken("no answer let through", "            return None\n    listed = ", '            return "1", "0"\n    listed = ',
+    broken("no answer let through", "            return None\n    listed = ", '            return "1", "0", None\n    listed = ',
            "different", **answered(1, ""))
     broken("an error let through", "result.returncode == 0 and ", "", "different", **answered(1, listing()))
     broken("a list of the file alone let through", "len(listing) > 1", "True", "different", **answered(0, alone))
@@ -555,6 +622,24 @@ def main():
     broken("what the tool said not compared", "if self.said[1] != other.said[1]:", "if False:", "different", more)
     broken("two versions of the tool not told apart", "if self.said[0] != other.said[0]:", "if False:", "different", newer,
            why=undecided)
+    in_more = {"why": more_differs, "of_lists": from_lists}
+    for name, old, new, how in (
+            ("which pictures differ never said", "redrawn(self.said[2], other.said[2]) or ", "",
+             {**three, "why": three_differ, "of_lists": from_lists}),
+            ("the reason of two files given of two lists", 'self.part == "icon" and None in', "() and None in",
+             {**three, "why": three_differ, "of_lists": from_lists}),
+            ("more than its contents let through in a picture", "{**first, **CONTENTS} != {**second, **CONTENTS}", "False",
+             {**another_name, **in_more}),
+            ("a block of pictures taken for one", 'first["AssetType"] != DRAWN or ', "", {**in_a_pack, **in_more}),
+            ("a picture that is missing not noticed", "if len(one) != len(other):", "if False:", {**fewer, **in_more}),
+            ("words out of the file given on", 'or type(first["PixelWidth"]) is not int', "", {**words, **in_more}),
+            ("the icon in the older format given no reason", "os.path.basename(path) == ICNS and", "False and",
+             {"first": put(ICNS, b"icns"), "change": put(ICNS, b"icnt"), "path": ICNS, "why": "its bytes differ" + elsewhere}),
+            ("its reason given of any file whose name ends so", "os.path.basename(path) == ICNS", "path.endswith(ICNS)",
+             {"first": put(renamed, b"icns"), "change": put(renamed, b"icnt"), "path": renamed, "why": None}),
+            ("its reason given of a file one can run", ' and self.kind == other.kind == "file"', "",
+             {"first": put(ICNS, b"icns"), "change": put(ICNS, b"icnt", True), "path": ICNS, "why": None})):
+        broken(name, old, new, "different", **how)
     broken("the digests in a signature not looked at", " or data[first:first + len(right)] != right", "", "different",
            undigested, path=PROGRAM)
     broken("the whole signature left out", "kept = bytearray(data)\n    kept[pages[0]:pages[1]]",

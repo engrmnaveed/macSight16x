@@ -82,7 +82,7 @@ The last line of a list, `# To compare:`, is one SHA-256 over everything that is
 **GitHub's build, to compare with.** When a tag that begins with a v is pushed, the workflow "Build to compare with" (`.github/workflows/build-to-compare.yml`) has one of GitHub's machines build the app by the same command, `Scripts/make-release --unsigned`. It does so too when `main` gets a change to `Scripts/make-release`, to one of four scripts that it runs (`check-app-packages`, `check-release-app`, `check-update-key.swift`, `compare-builds`), to `project.yml`, or to the workflow itself. And a maintainer can start it by hand. The page of such a run shows the facts of the build and the list. For download there is `to-compare`, kept for 90 days:
 
 - `unsigned-files.txt`, the list, and `facts.txt`, with the tag, the commit and the versions of the tools;
-- `catalogs/`, with each `Assets.car` at the path it has in the app, for the case below that only one Mac can decide.
+- `catalogs/`, with each `Assets.car` and the icon's `AppIcon.icns` at the path they have in the app, for the two cases below that need the files themselves.
 
 There is no app in it, on purpose: people would take it for a release.
 
@@ -131,15 +131,27 @@ Of two catalogs that are different, the script says which case it met:
 
 | What it says | What it means |
 |---|---|
-| more than the order of the appearances' names differs, or more than the parts left out of the icon's catalog | The bytes that differ lie elsewhere too |
+| more than the order of the appearances' names differs, or more than the parts left out of the icon's catalog | The bytes that differ lie elsewhere too. Of the icon's catalog in a list, the script cannot say more, and points here: it may be the case after this one |
+| 3 of the 7 pictures that the compiler drew differ, at 512, 1024 and 1024 pixels; everything else that assetutil lists is alike (or other numbers) | Said of the icon's catalog alone, and only when the script has both files. It goes by the digest that `assetutil` gives of each picture together with its name. So it does not show in how many pixels they differ, or that it is in the pixels at all |
 | Apple's `assetutil` does not list the two alike | A color or a picture differs, or something else that the tool names |
 | not laid out as this script expects, or not listed by Apple's `assetutil` | One of the two could not be judged, as after a change of Xcode |
 | only one of the two holds the icon's pictures | One is the icon's catalog and the other is not |
 | not decided: `assetutil` is of one version on one Mac and of another on the other | `assetutil` is a part of macOS, and two versions of it may say two things of one file. So their answers are not compared |
 
-**To decide the last case, compare the two files on one Mac,** where one tool answers for both. `python3 -I Scripts/compare-builds ONE.car OTHER.car` takes the two files alone. The one of your own build is in the app the script made. GitHub's is in `catalogs/`, at the path it has in the app. First hold the SHA-256 of the file you downloaded to the first column of GitHub's list, so that you compare the file the list speaks of.
+**To decide the last case, and to learn which of the icon's pictures differ, compare the two files on one Mac,** where one tool answers for both. `python3 -I Scripts/compare-builds ONE.car OTHER.car` takes the two files alone. The one of your own build is in the app the script made. GitHub's is in `catalogs/`, at the path it has in the app. First hold the SHA-256 of the file you downloaded to the first column of GitHub's list, so that you compare the file the list speaks of.
 
 **A file that is different needs a person's reason, in writing.** No version is published while one is without ([decisions](../decisions.md) #182). That the two Macs have different versions of macOS is not a reason by itself: it says why the script could not decide, and nothing of what the files hold. The reason names the file, what was compared on one Mac, and what differs.
+
+**The icon's two files can be different between two machines, and nothing need be wrong.** They are `Contents/Resources/Assets.car` and `Contents/Resources/AppIcon.icns`. Apple's compiler draws the icon in several sizes while the app is built, and on another machine a few pixels can come out one step of a color apart (§3). The comparison cannot tell such a pixel from one that somebody changed. So it says **different**, and ends with 1. When it cannot say which pictures differ, it points to this part of this page.
+
+**Every other file was equal, or equal but for a named part, on the two machines we compared:** the program, the libraries, the license and the notices, the data and the settings. If one of those is different in your comparison and both builds used the same Xcode, please tell us. For the colors' catalog, compare the two files on one Mac first (above).
+
+**Before a version is published, the reason for the icon's two files is written anew,** from two things:
+
+- **What `assetutil` lists of the two catalogs on one Mac:** which pictures differ, and that everything else it lists is alike. If more than such pictures differs, it is another case, and needs another reason. `assetutil` does not read `AppIcon.icns`, so of that file there is only the second thing.
+- **A person looking at both icons as macOS draws them.** GitHub's two files go into a copy of the app of one's own build, in the place of its own, as in the trial of December 24 (§3). No app has to be opened for that.
+
+The reason gives no count of pixels: nothing in this repository measures one, and nobody can be expected to see one step of a color in a few of them. A reason from an earlier version is not used again.
 
 **What a comparison shows, and what not.** When nothing is different, the files that two machines made from one commit are equal but for the parts named, and no more than that may be said of them. It does not show that the sources are good, and it says nothing about what is added afterwards: the signature, Apple's ticket and the disk image. It does not look at a file's permissions beyond whether its owner can run it, nor at extended attributes or empty folders. It is not what is called a reproducible build, in which the two would be equal byte for byte.
 
@@ -178,9 +190,11 @@ A second trial on the same day, made anew by whoever reviewed the first, says mo
 | The three `Info.plist` that Xcode writes | Equal but for `macos` |
 | The colors' `Assets.car` | Not decided from the two lists, since `assetutil` was 1010 on one machine and 1011.4 on the other. With both files on one Mac: equal but for `order` |
 | The icon's `Assets.car` | **Different.** The file consists of 95 blocks. Without what `icon` leaves out, 91 are equal, one holds the order of the appearances' names, and three hold pictures that Apple's compiler drew: the icon at 512 pixels, and twice at 1,024. In the first, one of 262,144 pixels differs, and in the other two 7 of 1,048,576, each by one of 256 steps of a color. The layered icon and the smaller pictures are equal |
-| `AppIcon.icns` | **Different.** GitHub's is two bytes longer. In what it differs is not known, since GitHub's build does not offer that file |
+| `AppIcon.icns` | **Different.** GitHub's is two bytes longer. In what it differs is not known, since GitHub's build did not offer that file then |
 
-So the icon's two files can be different between two machines although the sources and Xcode are the same. On the one Mac, seven compilations of this icon gave the same pictures and the same `AppIcon.icns` each time. What makes the difference is not established: the two machines have neither the same macOS nor, as far as we know, the same graphics hardware. We found no option of the compiler that leaves these pictures out.
+With both of the icon's catalogs on one Mac, `Scripts/compare-builds` says: "3 of the 7 pictures that the compiler drew differ, at 512, 1024 and 1024 pixels; everything else that assetutil lists is alike". The blocks and the pixels were counted once, on that day, by a one-off script that is not part of this repository. It read a layout that Apple does not document.
+
+So the icon's two files can be different between two machines although the sources and Xcode are the same. On the one Mac, seven compilations of this icon gave the same pictures and the same `AppIcon.icns` each time. Whether GitHub's machine repeats itself was not known on that day. What makes the difference is not established: the two machines have neither the same macOS nor, as far as we know, the same graphics hardware. We found no option of the compiler that leaves these pictures out.
 
 ## 4. What a release's app must be
 

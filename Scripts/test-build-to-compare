@@ -15,9 +15,9 @@ there are, and what each offers for download.
 
 By running its three steps of our own, taken out of the file as they stand, in a clone of a made-up repository: with the
 real Scripts/make-release and the stand-ins of its own test for every tool but git. What is offered must be the list, the
-facts and the compiled catalogs, byte for byte those of the app that was built, and nothing else of that app. The run's page
-must have the list and the facts, and nothing else either. Of a failed run it must be the log alone. And nothing that stands
-in the environment of the steps may be shown.
+facts, the compiled catalogs and AppIcon.icns, byte for byte those of the app that was built, and nothing else of that app.
+The run's page must have the list and the facts, and nothing else either. Of a failed run it must be the log alone. And
+nothing that stands in the environment of the steps may be shown.
 
 Then the file is broken in one place at a time, and one of these must notice each.
 
@@ -115,7 +115,11 @@ docs/engineering/releasing.md says in its second part how to compare.
 WORD = "a word that no tool may get"
 
 ICON, COLORS = "Contents/Resources/Assets.car", "Contents/Resources/Made_Up.bundle/Contents/Resources/Assets.car"
-PRODUCTS = {**RELEASE["APP"], "Made Up.app/" + ICON: "the icon", "Made Up.app/" + COLORS: "the colors"}
+ICNS = "Contents/Resources/AppIcon.icns"
+# What is offered of the app, and nothing else is.
+OFFERED = (ICON, COLORS, ICNS)
+PRODUCTS = {**RELEASE["APP"], "Made Up.app/" + ICON: "the icon", "Made Up.app/" + COLORS: "the colors",
+            "Made Up.app/" + ICNS: "the icon in the older format"}
 
 
 def code_of(text):
@@ -238,15 +242,15 @@ def run_problems(text, says, listed_as="v1.0.0", **how):
         if run.kept != 0 or run.put_aside("failed"):
             found.append("the log of a build that went through is put aside, or the step for it fails")
         offered = run.put_aside()
-        if sorted(offered) != sorted(["facts.txt", "unsigned-files.txt", "catalogs/" + ICON, "catalogs/" + COLORS]):
+        if sorted(offered) != sorted(["facts.txt", "unsigned-files.txt", *("catalogs/" + path for path in OFFERED)]):
             return [*found, "it offers {}".format(", ".join(sorted(offered)) or "nothing")]
         facts, listed = offered["facts.txt"].decode(), offered["unsigned-files.txt"].decode()
         if "Tag: {}\nCommit: {}\n".format(listed_as, run.commit) not in facts:
             found.append("the facts are of another build")
-        # Whoever downloads a catalog holds its SHA-256 to the first column of the list, by its path in the app.
+        # Whoever downloads one of these holds its SHA-256 to the first column of the list, by its path in the app.
         rows = {row[5].partition("/")[2]: row[0] for row in (line.split("  ", 5) for line in listed.splitlines())
                 if len(row) == 6 and not row[0].startswith("#") and row[0]}
-        found += ["{} is not the one of the list".format(path) for path in (ICON, COLORS)
+        found += ["{} is not the one of the list".format(path) for path in OFFERED
                   if rows.get(path) != hashlib.sha256(offered["catalogs/" + path]).hexdigest()]
         return found + ([] if run.on_the_page() == PAGE.format(facts, listed) else [
             "the page is not the three lines, the facts and the list, and nothing else"])
@@ -348,6 +352,8 @@ def broken():
         ("the app put aside too", ('          offered="$RUNNER_TEMP/offered"\n          mkdir "$offered"\n',
                                    '          offered="$RUNNER_TEMP/offered"\n          mkdir "$offered"\n' + adds_app), tag),
         ("the catalogs left out", ("-name Assets.car", "-name None.car"), tag),
+        ("the icon in the older format left out", ("-name AppIcon.icns", "-name None.icns"), tag),
+        ("everything else of the app offered too", (r"\( -name Assets.car", r"\( -name '*' -o -name Assets.car"), tag),
         ("the list not on the page", (' "$offered/unsigned-files.txt"\n', ' /dev/null\n'), tag),
         ("the environment on the page", ('          } >>"$GITHUB_STEP_SUMMARY"\n',
                                          '          } >>"$GITHUB_STEP_SUMMARY"\n          env >>"$GITHUB_STEP_SUMMARY"\n'), tag),
