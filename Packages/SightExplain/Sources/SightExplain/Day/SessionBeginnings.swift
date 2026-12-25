@@ -9,11 +9,13 @@ import SightFlows
 /// session's first process at one look, and knows it for an agent once its signature has come. When that process began
 /// is the kernel's word. It is when the session began only if the process had hardly time to run anything else before,
 /// as a shell does that turns into the agent hours later. So it is taken only where the session was found before the
-/// wait for a signature was over: counted from the start, or from the end of a gap that the start lies in.
+/// wait for a signature was over: counted from the start, or from the end of a gap that the start lies in and that a
+/// look came before.
 struct SessionBeginnings {
     /// By how many seconds the kernel's clock and that of the looks may have come apart unnoticed: as much as the day's
-    /// clock takes for no difference. Each limit is drawn in by as much, so that up to there a start can only go
-    /// untold, and none is told that lies past a limit.
+    /// clock takes for no difference. The two limits on what a process may have run before are drawn in by as much, so
+    /// that up to there a start can only go untold. The one on a start after the sighting is let out by it: on clocks
+    /// that differ by no more, no process truly began after it was found.
     static let play = DayClock.least
 
     let frame: FlowDayFrame
@@ -32,13 +34,15 @@ struct SessionBeginnings {
         let run = frame.runs.last { record in
             record.run.hasLooks && record.run.started <= found && record.progress.ended.map { found <= $0 } ?? true
         }
-        // What ran before the first look may have run anything, and one that began after it was found has another
+        // What ran before the source was read may have run anything, and one that began after it was found has another
         // clock's time.
         guard let run, start > run.run.started + Self.play, start <= found + Self.play else { return false }
         let wait = FlowPipeline.signatureWait / .seconds(1)
         return found.timeIntervalSince(start) <= wait - Self.play || frame.gaps.contains { gap in
-            // The gap's end and the sighting are of one clock. One that began after the gap was found sooner still.
-            gap.source == run.run.source && gap.stream == .processes
+            // The first look can come long after the run began, and a gap goes up to it then. No look came before that
+            // one, which would have found the process.
+            gap.source == run.run.source && gap.stream == .processes && gap.from > run.run.started
+                // The gap's end and the sighting are of one clock. One that began after the gap was found sooner still.
                 && gap.from + Self.play <= start && found.timeIntervalSince(gap.to) <= wait
         }
     }
