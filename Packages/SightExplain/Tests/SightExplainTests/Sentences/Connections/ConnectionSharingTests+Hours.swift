@@ -7,7 +7,7 @@ import SightNet
 import Testing
 
 /// The time one line of a day of addresses covers (`ConnectionTimeline.sharing`): an hour of the clock, as the person's
-/// clock shows it, and never a time in which Sight could not see.
+/// clock shows it.
 extension ConnectionSharingTests {
     /// Whole hours apart from the start, 9 AM: what was first seen from an hour's first moment up to the next hour's.
     @Test func `what a program was connected to in an hour of the clock is one line, at its first moment`() throws {
@@ -59,7 +59,7 @@ extension ConnectionSharingTests {
     // MARK: Whose clock
 
     /// The groups of a day's bursts by the clock of a time zone, each as the serials of its bursts, the oldest first.
-    private static func groups(_ bursts: [Burst], in zone: String, gaps: [StreamGap] = []) throws -> [[UInt64]] {
+    static func groups(_ bursts: [Burst], in zone: String, gaps: [StreamGap] = []) throws -> [[UInt64]] {
         let context = try SentenceContext(
             reserved: Words.context.reserved,
             suffixes: Words.context.suffixes,
@@ -97,44 +97,6 @@ extension ConnectionSharingTests {
             try Self.seen(UInt64(place + 1), by: agent, at: first + minute, to: Self.place(UInt8(place + 1)))
         }
         #expect(try Self.groups(bursts, in: "America/New_York") == [[1], [2, 3], [4, 5], [6]])
-    }
-
-    // MARK: Where Sight could not see
-
-    private static func gap(
-        _ from: Double, _ to: Double, _ reason: Observed<GapReason> = .known(.notRunning)
-    ) throws -> StreamGap {
-        try #require(StreamGap(
-            stream: .connections, from: start.addingTimeInterval(from * 60), to: start.addingTimeInterval(to * 60),
-            reason: reason
-        ))
-    }
-
-    /// A line that went on over a gap would say of a time nobody looked that a program was connected in it.
-    /// It is so whether or not Sight knows why it could not look.
-    @Test func `a line ends where Sight could not see`() throws {
-        let agent = try Subjects.registered("Claude Code")
-        let bursts = try [1.0, 9, 21, 39, 50].enumerated().map { place, minute in
-            try Self.seen(UInt64(place + 1), by: agent, at: minute, to: Self.place(UInt8(place + 1)))
-        }
-        let gaps = try [Self.gap(10, 20), Self.gap(40, 45, .unknown(.notReported))]
-        #expect(try Self.groups(bursts, in: "UTC") == [[1, 2, 3, 4, 5]])
-        #expect(try Self.groups(bursts, in: "UTC", gaps: gaps) == [[1, 2], [3, 4], [5]])
-        #expect(try Self.groups(bursts, in: "UTC", gaps: gaps.reversed()) == [[1, 2], [3, 4], [5]])
-        #expect(
-            try Self.groups(bursts, in: "UTC", gaps: [Self.gap(-30, -20), Self.gap(70, 80)])
-                == [[1, 2, 3, 4, 5]],
-            "a gap before or after them parts nothing"
-        )
-    }
-
-    /// What is open now is open whenever it was first seen.
-    @Test func `what is open now is one line whatever came between`() throws {
-        let agent = try Subjects.registered("Claude Code")
-        let bursts = try [1.0, 30, 70].enumerated().map { place, minute in
-            try Self.seen(UInt64(place + 1), by: agent, at: minute, to: Self.place(UInt8(place + 1)), open: true)
-        }
-        #expect(try Self.groups(bursts, in: "UTC", gaps: [Self.gap(10, 20)]) == [[1, 2, 3]])
     }
 
     // MARK: Which line it is

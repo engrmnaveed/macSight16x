@@ -18,7 +18,7 @@ struct LineShare: Sendable, Hashable {
     /// How the connections stand.
     enum State: Sendable, Hashable {
         /// Over, and first seen in the hour of the clock that starts at `hour`, after the gap that began at `gap`, or
-        /// before any.
+        /// before any that ends a line (`partings(by:)`).
         case over(hour: Date, gap: Date?)
         case open
         /// Open and not seen lately, with when as the line says it.
@@ -44,8 +44,8 @@ struct LineShareReader {
     private let context: SentenceContext
     private let verb: ConnectionVerb
 
-    /// When each gap of the day began, the earliest first.
-    private let gaps: [Date]
+    /// When each gap of the day that ends a line began, the earliest first.
+    private let partings: [Date]
 
     /// The hour of the burst read last, which the next is nearly always in too: a day has tens of thousands of bursts,
     /// given in the order they opened, and a calendar is slow to ask.
@@ -55,7 +55,7 @@ struct LineShareReader {
         self.watermark = watermark
         self.context = context
         self.verb = verb
-        self.gaps = gaps.map(\.from).sorted()
+        partings = LineShare.partings(by: gaps)
     }
 
     /// What a burst shares, or `nil` for one that has a line of its own. The place is asked first, since on a day with
@@ -83,11 +83,12 @@ struct LineShareReader {
         return LineShare(who: ConnectionTimeline.Who(burst.subject, tool: tool), place: place, state: state)
     }
 
+    /// A gap starts at a look, and what that look found was first seen at that moment: before the gap, not after it.
     private mutating func over(since first: Date) -> LineShare.State {
         let known = hour.flatMap { $0.start <= first && first < $0.end ? $0 : nil }
         let hour = known ?? context.formatter.calendar.clockHour(holding: first)
         self.hour = hour
-        return .over(hour: hour.start, gap: gaps.last { $0 <= first })
+        return .over(hour: hour.start, gap: partings.last { $0 < first })
     }
 }
 

@@ -11,8 +11,9 @@ import SightNet
 /// one line stands for what one program, in one session and by one tool, was connected to:
 ///
 /// - **Connections that are over**: those first seen in one hour of the clock, as the person's own clock shows it. The
-///   line stands at its first moment, so it is always of the hour it stands under. It ends where Sight could not see:
-///   one that went on over a gap would say of a time nobody looked that the program was connected in it.
+///   line stands at its first moment, so it is always of the hour it stands under. It ends where nobody looked for
+///   longer than three looks (`LineShare.partings(by:)`): one that went on would say of that time that the program was
+///   connected in it.
 /// - **Connections still open**: all the program has open now, however long ago the first began. The line stands at the
 ///   newest. Those Sight has not seen lately share one where it says the same of when.
 ///
