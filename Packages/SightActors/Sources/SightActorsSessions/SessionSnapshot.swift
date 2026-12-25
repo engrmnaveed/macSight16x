@@ -27,6 +27,16 @@ public struct SessionSnapshot: Sendable, Hashable {
     /// ended. `nil` while observing.
     public let notObservedSince: Date?
 
+    /// Whether the first pass over the signatures is over (`ProcessEvent.firstPassEnded`) and the moment it ended at
+    /// is settled, so that every agent it found is in here. An agent is known by its signature: until then one may run
+    /// that nobody can know as one yet, and no session in here does not mean that none runs. It is `false` before the
+    /// stream has said so, and again from the moment observing stops, or everything is forgotten, until the next
+    /// stream says it.
+    ///
+    /// A process that starts later is asked who signed it in its turn, so an agent that just started can still be
+    /// missing for some looks while this is `true`.
+    public let firstPassEnded: Bool
+
     /// What the engine and the seam let go of, and what broke their contracts.
     public let counts: SessionCounts
 
@@ -37,6 +47,7 @@ public struct SessionSnapshot: Sendable, Hashable {
         latest: Date?,
         observedThrough: Date?,
         notObservedSince: Date?,
+        firstPassEnded: Bool = false,
         counts: SessionCounts
     ) {
         self.sessions = sessions
@@ -44,6 +55,7 @@ public struct SessionSnapshot: Sendable, Hashable {
         self.latest = latest
         self.observedThrough = observedThrough
         self.notObservedSince = notObservedSince
+        self.firstPassEnded = firstPassEnded
         self.counts = counts
     }
 

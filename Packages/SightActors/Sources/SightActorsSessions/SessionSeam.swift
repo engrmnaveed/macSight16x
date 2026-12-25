@@ -150,6 +150,7 @@ extension SessionSeam {
         heldGaps = []
         resubscriptions += 1
         engine.beginOpening(after: reason)
+        publisher.noteFirstPass(isOver: engine.isFirstPassOver)
     }
 
     /// A gap outside a run: what the moment before it settled is published first, at that moment. A gap that starts a
@@ -188,17 +189,20 @@ extension SessionSeam {
         if let from = started.from, let to = engine.table.latest {
             resumed = ObservationGap(from: min(from, to), to: to, reason: started.reason)
         }
-        updateFocus(everythingResolved: true)
+        takeStock(everythingResolved: true)
         publish(publisher.step(engine.sessions, at: engine.table.latest, after: resumed))
     }
 
-    private mutating func updateFocus(everythingResolved: Bool) {
+    /// Before what changed is published: which processes to watch now, and whether the first pass over the signatures
+    /// is over with the sessions about to be told.
+    private mutating func takeStock(everythingResolved: Bool) {
         let answeredAgain = engine.takeAnsweredAgain()
         focus.update(from: engine, answeredAgain: answeredAgain, everythingResolved: everythingResolved)
+        publisher.noteFirstPass(isOver: engine.isFirstPassOver)
     }
 
     private mutating func publishStep(everythingResolved: Bool) {
-        updateFocus(everythingResolved: everythingResolved)
+        takeStock(everythingResolved: everythingResolved)
         publish(publisher.step(engine.sessions, at: engine.table.latest))
     }
 
@@ -210,7 +214,7 @@ extension SessionSeam {
     /// false. Gaps of another reason inside the resync, which the provider's contract rules out, are covered by one
     /// gap that starts a resync.
     private mutating func publishResync() {
-        updateFocus(everythingResolved: true)
+        takeStock(everythingResolved: true)
         var gaps = heldGaps
         heldGaps = []
         if let first = gaps.first, let last = gaps.last {
@@ -300,6 +304,7 @@ extension SessionSeam {
             latest: publisher.latest,
             observedThrough: publisher.observedThrough,
             notObservedSince: publisher.notObservedSince,
+            firstPassEnded: publisher.isFirstPassOver,
             counts: counts
         )
     }

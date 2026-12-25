@@ -28,12 +28,14 @@ public extension SessionEngine {
     /// past that is not held, so a process only they restated reads as left out of the opening.
     ///
     /// It settles the moment under way first, so call it only when no event of that moment can still come. An opening
-    /// that has not reached its marker is taken as far as it went.
+    /// that has not reached its marker is taken as far as it went. That the first pass over the signatures is over is
+    /// for the new stream to say again (`isFirstPassOver`).
     mutating func beginOpening(after reason: GapReason) {
         if run == .opening {
             finishRun()
         }
         settle()
+        firstPass = .notTold
         heldOpening = []
         reopeningWaits = false
         run = .reopening(reason)

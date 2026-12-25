@@ -49,7 +49,7 @@ struct SessionServiceForgettingTests {
             await harness.provider.waitForHeldAttention()
             return harness
         }
-        await harness.send([.resynchronized])
+        await harness.send([.resynchronized, .firstPassEnded(harness.world.time)])
         await harness.goQuiet()
         harness.world.tick()
         harness.world.exit(ended)
@@ -109,6 +109,8 @@ struct SessionServiceForgettingTests {
         for index in 0 ..< 3 {
             await harness.goOn(index)
             await fresh.goOn(index)
+            // Only the new stream says that the first pass is over, whatever the one before it said.
+            #expect(await harness.service.snapshot().firstPassEnded == (index > 0), "after step \(index)")
             #expect(await says(harness) == says(fresh), "after step \(index)")
             #expect(harness.provider.attentions.last == fresh.provider.attentions.last)
         }
@@ -240,8 +242,9 @@ struct SessionServiceForgettingTests {
 }
 
 private extension SessionServiceTests.Harness {
-    /// What the world does once the service began again, step by step: the opening of the new stream, an agent that
-    /// starts and one of the first agent's tools that ends, and an agent of its own that runs a while later.
+    /// What the world does once the service began again, step by step: the opening of the new stream; an agent that
+    /// starts and one of the first agent's tools that ends, and with them the first pass over the signatures; and an
+    /// agent of its own that runs a while later.
     mutating func goOn(_ step: Int) async {
         let pids = Dictionary(world.records.keys.map { ($0.pid, $0) }) { _, latest in latest }
         switch step {
@@ -252,7 +255,7 @@ private extension SessionServiceTests.Harness {
             world.tick()
             world.start(720, .agent, startedAt: 2_000_000)
             pids[701].map { world.exit($0) }
-            await send()
+            await send([.firstPassEnded(world.time)])
         default:
             world.tick(40)
             pids[720].map { world.chdir($0, "/Users/example/dev/storefront") }
