@@ -56,10 +56,15 @@ struct ActorsLedgerTests {
 
     // MARK: The records of a session
 
-    /// An open connection that a source looks at for hours says the same each time but for how late it was seen.
-    @Test func `of looks that say the same, the first and the last are held`() throws {
+    /// An open connection that a source looks at for hours says the same each time but for how late it was seen. How
+    /// often the source looks is in each of its records.
+    @Test(arguments: [nil, Duration.seconds(5)])
+    func `of looks that say the same, the first and the last are held`(interval: Duration?) throws {
         let agent = try Actors.agent(ActorID(), session: SessionID())
-        var record = try Record(agent, Places.service("svc-a"))
+        var record = try Record(agent, Places.service("svc-a")).with {
+            $0.interval = interval
+            $0.coverage = Record.coverage(existence: interval == nil ? .exact : .sampled)
+        }
         var ledger = ActorsLedger(dayStart: Clock.start)
         for time in stride(from: 10.0, through: 3600, by: 60) {
             try ledger.apply([record.open(at: time).input], treatedAsBrowsers: [])
