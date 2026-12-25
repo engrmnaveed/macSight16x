@@ -10,7 +10,7 @@ import Testing
 /// the seed that makes it; `SIGHT_FUZZ_SEED` and `SIGHT_FUZZ_COUNT` choose the streams, as for the engine's tests.
 @Suite("Session seam told that the first pass is over, on random streams", .hangCeiling)
 struct SessionFirstPassPropertyTests {
-    /// Over the engine's streams, and over others in which four programs in ten are read late.
+    /// Over the engine's streams, and over others in which many programs are read late.
     @Test(arguments: [false, true])
     func `it changes nothing but what the snapshot says of it, once its moment is settled`(areReadLate: Bool) async {
         let histories = areReadLate ? SessionEnginePropertyTests.lateHistories : SessionEnginePropertyTests.histories
