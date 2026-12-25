@@ -187,6 +187,23 @@ struct SessionServiceForgettingTests {
         await service.stop()
     }
 
+    /// The quiet time passed while the service was away from the stream, so a settle is due once it is back. Told to
+    /// forget before that, it has nothing of the new stream to settle.
+    @Test func `a settle that was due is not due on the new stream`() async {
+        let harness = await Self.harness(.sendingAttention)
+        let service = harness.service
+        await harness.clock.waitForSleepers(1)
+        harness.clock.advance(by: SessionServiceTests.timing.quietAfter)
+        await service.waitUntilQuietWakes(1)
+        await forget(harness)
+        await harness.provider.waitForSubscriptions(2)
+        await harness.provider.waitUntilAsked()
+        #expect(await !service.waitsForQuiet)
+        #expect(await service.quietSettles == 0)
+        harness.provider.releaseAttention()
+        await service.stop()
+    }
+
     @Test func `one that was stopped forgets, and reads nothing`() async {
         let harness = await Self.harness(.nothing)
         await harness.service.stop()
@@ -231,6 +248,10 @@ struct SessionServiceForgettingTests {
         let opening = world.events.openingAfter()
         provider.send(opening, on: 1)
         await service.waitUntilTaken(taken + opening.count)
+        // Back at the stream first: a quiet time that passes while it sends attention starts over, and none comes.
+        while await !service.isParked, !Task.isCancelled {
+            await Task.yield()
+        }
         await clock.waitForSleepers(1)
         clock.advance(by: SessionServiceTests.timing.quietAfter)
         await service.waitUntilQuietSettles(1)
