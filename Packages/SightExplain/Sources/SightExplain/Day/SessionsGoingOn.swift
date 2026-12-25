@@ -27,21 +27,26 @@ public struct SessionsGoingOn: Sendable {
     /// of them. While there is one, it is not true that no agent runs. Zero too where the sessions are not known.
     public let inOtherAccounts: Int
 
+    /// Whether every program that ran before Sight's first look has been asked who signed it. An agent is known by
+    /// that, so until then one may run that is in none of the above. It is `false` for some time after each start, and
+    /// wherever the sessions are not known.
+    ///
+    /// When it turns `true` no session changes, so the engine sends no event: ask for its snapshot again
+    /// (`SessionSnapshot.changeCount` rises).
+    public let firstPassEnded: Bool
+
     /// Whether Sight has looked and found no session that goes on, in the person's account or in another's. Only then
     /// may a page say so.
-    ///
-    /// For some minutes after a start it is also true while an agent runs that ran before Sight did: its signature may
-    /// not be read yet. No page may say it before the provider tells when that is over (store.md §15.12).
     public var isNone: Bool {
         guard case let .known(sessions) = sessions else { return false }
-        return sessions.isEmpty && notStored == 0 && inOtherAccounts == 0
+        return firstPassEnded && sessions.isEmpty && notStored == 0 && inOtherAccounts == 0
     }
 }
 
 private extension SessionsGoingOn {
     /// Those of which nothing is known, and why.
     init(notKnown reason: UnknownReason) {
-        self.init(sessions: .unknown(reason), notStored: 0, inOtherAccounts: 0)
+        self.init(sessions: .unknown(reason), notStored: 0, inOtherAccounts: 0, firstPassEnded: false)
     }
 }
 
@@ -77,7 +82,8 @@ public extension DayTelling {
         return SessionsGoingOn(
             sessions: .known(given),
             notStored: running.count - given.count,
-            inOtherAccounts: snapshot.goingOnInAnotherLogin(personUserID: personUserID)
+            inOtherAccounts: snapshot.goingOnInAnotherLogin(personUserID: personUserID),
+            firstPassEnded: snapshot.firstPassEnded
         )
     }
 
