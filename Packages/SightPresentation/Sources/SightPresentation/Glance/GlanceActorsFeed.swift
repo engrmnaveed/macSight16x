@@ -32,7 +32,17 @@ public final class GlanceActorsFeed {
     @ObservationIgnored var onRead: (() -> Void)?
 
     /// What waits for the person now, or `nil` for nothing. The header says it before anything else.
-    @ObservationIgnored var holds: StatusFacts.Holds?
+    var holds: StatusFacts.Holds?
+
+    /// Whether the header has its sentence. While the agents load it has none, unless something waits for the person:
+    /// that is said first and rests on no read, so it never waits for one.
+    public var isStatusKnown: Bool {
+        if case .loading = actors {
+            holds != nil
+        } else {
+            true
+        }
+    }
 
     /// When the day is read, and which read counts.
     @ObservationIgnored let reads: ActorsReads<GlanceActorsFeed>

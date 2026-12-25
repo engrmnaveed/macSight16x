@@ -4,9 +4,9 @@ import Testing
 
 // Reads: App
 
-/// What the app's delegate gives Glance to read its agents from, read from its source (docs/engineering/views.md
-/// §16.3). The tests of the app's own code hold what Glance does with it, and leave out the delegate, which starts
-/// everything (§5.5).
+/// What the app's delegate gives Glance to read its agents from, and whom it tells that nothing can be seen, read from
+/// its source (docs/engineering/views.md §16.3, §6.4). The tests of the app's own code hold what Glance does with
+/// both, and leave out the delegate, which starts everything (§5.5).
 struct GlanceDelegateSourceTests {
     private typealias App = SettingsWindowSourceTests
 
@@ -24,6 +24,42 @@ struct GlanceDelegateSourceTests {
             ],
             ["feeds: Self.sectionFeeds(day, agents, wiring, board)"],
             ["agents: { agents?.makeFeed() ?? .unavailable() },"],
+        ] {
+            #expect(try App.holds(lines, in: "AppDelegate.swift"), "\(lines[0])")
+        }
+    }
+
+    /// Whoever is left out goes on as if it could be seen while the displays sleep: Glance would stay open, the meter
+    /// be drawn, and the samplers read for nobody. The watch is told of by what the delegate holds, so it is made after
+    /// all of it, and before anything starts.
+    @Test func `all that shows something is told when none of it can be seen`() throws {
+        for lines in [
+            [
+                "private func watchWorkspace() -> WorkspaceWatch {",
+                "WorkspaceWatch(",
+                "visibilityChanged: { [weak self] in",
+                "self?.board?.setVisibility($0)",
+                "self?.feed?.setVisibility($0)",
+                "self?.glance?.meterVisibilityChanged($0)",
+                "self?.mainWindow?.visibilityChanged($0)",
+                "self?.holdPrompt?.visibilityChanged($0)",
+                "},",
+                "increasedContrastChanged: { [weak self] in self?.presenter?.setIncreasedContrast($0) }",
+                ")",
+                "}",
+            ],
+            [
+                "self.glance = glance",
+                "statusItemController = controller",
+                "self.presenter = presenter",
+                "self.feed = feed",
+                "self.wiring = wiring",
+                "self.board = board",
+                "self.holdPrompt = holdPrompt",
+                "workspaceWatch = watchWorkspace()",
+                "wiring.start()",
+            ],
+            ["self.mainWindow = mainWindow"],
         ] {
             #expect(try App.holds(lines, in: "AppDelegate.swift"), "\(lines[0])")
         }

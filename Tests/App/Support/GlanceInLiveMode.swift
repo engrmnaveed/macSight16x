@@ -12,6 +12,9 @@ import Testing
 final class GlanceInLiveMode {
     let item = ItemInNoBar()
     let controller: GlanceController
+    /// What is told of what Glance shows. The app's delegate keeps it and the presenter: Glance itself keeps neither.
+    let board: AttentionBoard
+    private let presenter: MeterPresenter<ItemInNoBar>
     private let wiring: VitalsWiring
 
     init() {
@@ -21,12 +24,10 @@ final class GlanceInLiveMode {
             makeLiveProcesses: { nil },
             storeSession: { _, _ in Issue.record("a wiring that never started opened the store") }
         )
+        presenter = MeterPresenter(display: item, isDemo: false, increasedContrast: false)
+        board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
         controller = GlanceController(
-            wiring: wiring,
-            presenter: MeterPresenter(display: item, isDemo: false, increasedContrast: false),
-            board: AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now),
-            agents: nil,
-            statusItem: item
+            wiring: wiring, presenter: presenter, board: board, agents: nil, statusItem: item
         )
     }
 

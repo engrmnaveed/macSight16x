@@ -121,20 +121,25 @@ struct GlanceActorsViewTests {
     }
 
     /// While nothing is known the header waits with the rows, but never beside something that needs the person: its
-    /// sentence says so then, and is known.
+    /// sentence says so then, and is known. That is while its card is there, and while the caller says so, as it does
+    /// beside the hold prompt.
     @Test func `the header waits only while nothing is known and nothing needs the person`() {
-        let shows = { (actors: GlanceActors?, card: Text?) in
+        let shows = { (actors: GlanceActors?, isKnown: Bool, card: Text?) in
             let glance = GlanceView(
-                Self.strip, actors: actors, needsYou: card, heightLimit: .infinity, actions: GlanceViewTests.actions
+                Self.strip, actors: actors, isStatusKnown: isKnown, needsYou: card, heightLimit: .infinity,
+                actions: GlanceViewTests.actions
             )
-            return GlanceChromeTests.rects(of: glance, scheme: .light)["header.sentence"] != nil
+            let rects = GlanceChromeTests.rects(of: glance, scheme: .light)
+            #expect((rects["header.sentence"] == nil) == (rects["skeleton.status"] != nil))
+            return rects["header.sentence"] != nil
         }
         for heading in GlanceActorsHeading.allCases {
-            #expect(!shows(.loading(heading), nil))
-            #expect(shows(.loading(heading), Text(verbatim: "Card")))
+            #expect(!shows(.loading(heading), false, nil))
+            #expect(shows(.loading(heading), true, nil))
+            #expect(shows(.loading(heading), false, Text(verbatim: "Card")))
         }
         for actors in [nil, Self.samples.empty, Self.samples.unavailable, Self.samples.behind] {
-            #expect(shows(actors, nil))
+            #expect(shows(actors, false, nil))
         }
     }
 

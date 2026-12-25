@@ -267,8 +267,8 @@ struct GlanceRootView: View {
         GlanceHanger(onHeightChange: { _ in onHeightChange() }, content: {
             if let content = feed.content {
                 GlanceView(
-                    content, actors: feed.agents.actors, update: updates?.model.glanceUpdate,
-                    heightLimit: heightLimit, actions: actions
+                    content, actors: feed.agents.actors, isStatusKnown: feed.agents.isStatusKnown,
+                    update: updates?.model.glanceUpdate, heightLimit: heightLimit, actions: actions
                 )
                 .id(opening)
             }

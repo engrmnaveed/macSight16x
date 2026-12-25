@@ -11,6 +11,7 @@ import SwiftUI
 public struct GlanceView<NeedsYou: View>: View {
     private let content: GlanceContent
     private let actors: GlanceActors?
+    private let isStatusKnown: Bool
     private let needsYou: NeedsYou?
     private let update: GlanceUpdate?
     private let heightLimit: CGFloat
@@ -22,6 +23,8 @@ public struct GlanceView<NeedsYou: View>: View {
     /// - Parameters:
     ///   - content: The strip or the dropdown to show.
     ///   - actors: What stands under the strip, or `nil` for nothing.
+    ///   - isStatusKnown: Whether the header's sentence is known though the agents still load, as while the hold prompt
+    ///     stands. Otherwise the header waits with them.
     ///   - needsYou: What needs the person now (A4), or `nil` for nothing. It stands under the header and above the
     ///     strip, as wide as Glance's content, with a line under it; it brings its own padding and may change its
     ///     height. Opening Glance leaves the focus on the first tile, never in it.
@@ -32,6 +35,7 @@ public struct GlanceView<NeedsYou: View>: View {
     public init(
         _ content: GlanceContent,
         actors: GlanceActors? = nil,
+        isStatusKnown: Bool = false,
         needsYou: NeedsYou?,
         update: GlanceUpdate? = nil,
         heightLimit: CGFloat = GlanceWindow.maximumHeight,
@@ -39,6 +43,7 @@ public struct GlanceView<NeedsYou: View>: View {
     ) {
         self.content = content
         self.actors = actors
+        self.isStatusKnown = isStatusKnown
         self.needsYou = needsYou
         self.update = update
         self.heightLimit = heightLimit
@@ -52,7 +57,7 @@ public struct GlanceView<NeedsYou: View>: View {
                 GlanceVitalsView(
                     model: model,
                     // The header never contradicts what needs the person: with something there, its sentence is known.
-                    waitsForStatus: actors?.isLoading == true && needsYou == nil,
+                    waitsForStatus: actors?.isLoading == true && !isStatusKnown && needsYou == nil,
                     tileActions: actions.tileActions(returnsTo: lastTile, remember: { lastTile = $0 }),
                     onOpenApp: actions.openApp,
                     accessory: EmptyView(),
@@ -83,10 +88,14 @@ public extension GlanceView where NeedsYou == EmptyView {
     init(
         _ content: GlanceContent,
         actors: GlanceActors? = nil,
+        isStatusKnown: Bool = false,
         update: GlanceUpdate? = nil,
         heightLimit: CGFloat = GlanceWindow.maximumHeight,
         actions: GlanceActions
     ) {
-        self.init(content, actors: actors, needsYou: nil, update: update, heightLimit: heightLimit, actions: actions)
+        self.init(
+            content, actors: actors, isStatusKnown: isStatusKnown, needsYou: nil, update: update,
+            heightLimit: heightLimit, actions: actions
+        )
     }
 }
