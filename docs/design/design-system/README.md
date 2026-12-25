@@ -23,7 +23,7 @@ The brand book for 16x Sight. Tokens live beside this file in `tokens.json`, alr
 - Wordmark: `16x` in the mono family at weight 500, `Sight` in the sans family at weight 600, same size, baseline aligned, a thin space between. On a single line only.
 - In interface text the short name is **Sight**, without "the": "Sight held this connection."
 - Four related words are available for describing what the product does, in help and marketing text: *oversight* (the person's own watch over their software), *insight* (understanding what you see), *hindsight* (going back over what happened), *foresight* (noticing early) and *in plain sight* (the promise). They are not feature names. "Oversight" in particular is never used as a name: another Mac security tool is called OverSight. Sections of the app keep plain names: Now, Activity, Agents, Network, Access, Scopes, System.
-- There is no supplied logo artwork yet. Until there is, use the wordmark in plain type and the 16-cell mark below. Do not invent a logo.
+- The app's icon is the 16-cell mark, in ink on paper (section 3; `../../decisions.md` #189). There is no other logo artwork: elsewhere use the wordmark in plain type and the mark. Do not invent a logo.
 
 ## 3. The 16-cell mark
 
