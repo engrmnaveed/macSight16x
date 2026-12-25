@@ -238,7 +238,16 @@ struct SettingsWindowSourceTests {
         #expect(try Self.files(with: "func cancelOperation(") == [
             "GlancePanel.swift", "MainWindow.swift", "SightWindow.swift",
         ])
-        #expect(try Self.files(with: "func keyDown(") == ["GlancePanel.swift", "SightWindow.swift"])
+        #expect(try Self.files(with: "func keyDown(") == ["GlancePanel.swift", "HelpWindow.swift", "SightWindow.swift"])
+        // The help's window scrolls its page by some keys, and leaves all others to what is above, Escape among them
+        // (`HelpWindowTests`, in `Tests/App`).
+        #expect(try Self.holds([
+            "override func keyDown(with event: NSEvent) {",
+            "if !scrolls(by: event) {",
+            "super.keyDown(with: event)",
+            "}",
+            "}",
+        ], in: "HelpWindow.swift"))
     }
 
     /// SwiftUI has ways of its own to the key, and they run only while the keyboard's focus is on the view that has
