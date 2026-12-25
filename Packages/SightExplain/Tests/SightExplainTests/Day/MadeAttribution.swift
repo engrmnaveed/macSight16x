@@ -70,6 +70,7 @@ extension FlowAttribution {
 
     static func made(
         _ maker: MadeDay.Maker,
+        account: FlowFact<FlowAccount> = .known(.person),
         strength: AttributionStrength = .observed,
         joinFlags: JoinFlags = []
     ) throws -> FlowAttribution {
@@ -81,7 +82,7 @@ extension FlowAttribution {
                 name: .known(ObservedString("example")),
                 signing: maker.signing,
                 parent: .unknown(.notReported),
-                account: .known(.person)
+                account: account
             ),
             actor: maker.actor,
             rootProgram: maker.session.map {

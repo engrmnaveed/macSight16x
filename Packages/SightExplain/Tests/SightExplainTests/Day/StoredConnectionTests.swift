@@ -224,7 +224,7 @@ struct StoredConnectionTests {
             attribution: FlowAttribution.made(.program(1), joinFlags: flags), destination: row.record.destination,
             firstContact: row.record.firstContact
         )
-        #expect(try Subject.stored(record, names: .made).basis.strength == strength)
+        #expect(try Subject.stored(record, account: .person, names: .made).basis.strength == strength)
     }
 
     // MARK: - Until when it was open

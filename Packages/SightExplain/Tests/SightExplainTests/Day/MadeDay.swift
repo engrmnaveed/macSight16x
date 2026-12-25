@@ -142,20 +142,21 @@ struct MadeDay: Sendable {
         let flow = try record(of: run).run
         let made = try facts.made(Self.id(number), source: flow.source, hasLooks: flow.hasLooks, at: time)
         let isKept = !made.isFarEndNotKept
-        try put(made, FlowAttribution.made(maker), FlowFirstContact(
+        try put(made, FlowAttribution.made(maker, account: facts.account), FlowFirstContact(
             forActor: isKept ? .known(true) : .unknown(.notKept), forMac: isKept ? .known(false) : .unknown(.notKept)
         ), in: run)
     }
 
-    /// Changes a connection's row, in all but its number.
+    /// Changes a connection's row, in all but its number. With a maker, whose account that one runs as is told too.
     mutating func change(
         _ number: Int,
         by maker: Maker? = nil,
+        account: FlowFact<FlowAccount> = .known(.person),
         _ change: (FlowFacts) throws -> FlowFacts = { $0 }
     ) throws {
         guard let row = rows[Self.id(number)] else { throw Missing() }
         let facts = try change(row.record.facts)
-        let attribution = try maker.map { try FlowAttribution.made($0) } ?? row.record.attribution
+        let attribution = try maker.map { try FlowAttribution.made($0, account: account) } ?? row.record.attribution
         let firstContact = try facts.isFarEndNotKept
             ? FlowFirstContact(forActor: .unknown(.notKept), forMac: .unknown(.notKept)) : row.record.firstContact
         try put(facts, attribution, firstContact, in: row.record.run)
@@ -255,6 +256,8 @@ struct MadeFacts: Sendable {
     var bytes: FlowFact<ByteCounts>?
     var firstSeenIsStart: Bool?
     var isFarEndKept = true
+    /// Whose account the process that made it runs as.
+    var account: FlowFact<FlowAccount> = .known(.person)
 
     /// One of some addresses, by number.
     static func address(_ number: Int, port: UInt16 = 443) -> MadeFacts {

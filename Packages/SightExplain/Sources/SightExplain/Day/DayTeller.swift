@@ -202,8 +202,7 @@ private extension DayTeller {
         guard let run = runs[record.run]?.run, let stored = StoredConnection(record, of: run, names: names) else {
             return refuse(id)
         }
-        // Where a browser connected was told of and may not be any more: what was told has to go.
-        if let known, known.hasBegun, stored.facts.isFarEndNotKept, !known.stored.facts.isFarEndNotKept {
+        if let known, known.hasBegun, stored.takesBack(known.stored) {
             return false
         }
         followed[id, default: Followed(stored: stored)].stored = stored

@@ -147,6 +147,14 @@ struct ToldPage {
         self.days = days
     }
 
+    /// The connections it was told of, each as often as it was.
+    var connections: [ConnectionActivity] {
+        inputs.compactMap { input in
+            guard case let .connection(record) = input else { return nil }
+            return record
+        }
+    }
+
     mutating func read(at moment: Date) async throws {
         let before = books
         while true {

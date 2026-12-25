@@ -11,14 +11,19 @@ extension Destination {
     ///
     /// A far end that was not kept reads as a browser's only where Sight knows that a listed browser connected. This
     /// Mac reads as this Mac whatever name came with the address, by the port the store knows it by. Only a name tied
-    /// to the address names a place; one that the program gave goes beside it as a claim.
-    static func stored(_ record: FlowRecord, names: DayNames) throws(InputRefusal) -> Destination? {
+    /// to the address names a place; one that the program gave goes beside it as a claim. Another account's connection
+    /// has no name, whatever is stored with it (`../decisions.md` #62 a).
+    static func stored(
+        _ record: FlowRecord,
+        account: Subject.Account,
+        names: DayNames
+    ) throws(InputRefusal) -> Destination? {
         let facts = record.facts
         guard !facts.isFarEndNotKept else {
             return names.browsers.isKnownBrowser(record.attribution) ? .ofBrowser : .notKept
         }
         guard case let .known(remote) = facts.remote else { return nil }
-        let given = try GivenName(facts.hostName)
+        let given = try GivenName(account == .person ? facts.hostName : .unknown(.notReported))
         guard let port = record.destination.portOfThisMac else {
             return try elsewhere(remote.address, given, names: names)
         }

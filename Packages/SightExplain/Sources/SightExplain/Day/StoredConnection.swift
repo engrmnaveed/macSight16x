@@ -51,10 +51,11 @@ struct StoredConnection {
     /// anything is made of it (`../decisions.md` #98). Nothing after this knows that the store has the place still.
     init?(_ stored: FlowRecord, of run: FlowRun, names: DayNames) {
         let isToClear = !stored.facts.isFarEndNotKept && names.browsers.clearsFarEnd(of: stored.attribution)
+        let account = stored.account(in: run)
         guard let record = isToClear ? try? stored.farEndNotKept() : stored,
               run.allows(record.facts),
-              let subject = try? Subject.stored(record, names: names),
-              let destination = try? Destination.stored(record, names: names),
+              let subject = try? Subject.stored(record, account: account, names: names),
+              let destination = try? Destination.stored(record, account: account, names: names),
               let firstContact = try? ConnectionActivity.FirstContact.stored(record, of: run)
         else { return nil }
         facts = record.facts
@@ -65,6 +66,13 @@ struct StoredConnection {
         self.destination = destination
         self.firstContact = firstContact
         tool = ConnectionActivity.Tool(record.attribution)
+    }
+
+    /// Whether what an earlier record told of it has to go: where a browser connected, or the name of one that is found
+    /// to be another account's.
+    func takesBack(_ told: StoredConnection) -> Bool {
+        facts.isFarEndNotKept && !told.facts.isFarEndNotKept
+            || subject.account == .another && told.subject.account == .person
     }
 
     /// Whether it is over.

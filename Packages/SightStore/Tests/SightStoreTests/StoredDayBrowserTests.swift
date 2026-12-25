@@ -83,7 +83,7 @@ struct StoredDayBrowserTests {
         let fixture = try await Self.fixture(Self.nobody)
         let flow = try MadeFlow.seen(1, at: 5, to: 1, joining.attribution())
         try await fixture.write((state.isOver ? flow.ended(at: 9) : flow).opened(fixture.looks))
-        try await Self.look(fixture, at: 60)
+        try await fixture.look(at: 60)
         var before = Self.page(of: fixture, Self.nobody)
         try await before.read(at: Made.time(60))
         #expect(before.remotes == Array(repeating: .known(Made.address(1)), count: 2))
@@ -106,7 +106,7 @@ struct StoredDayBrowserTests {
         try await fixture.write((isOver ? first.ended(at: 9) : first).opened(fixture.looks))
         let second = try MadeFlow.seen(2, at: 20, to: 2, copy.attribution(.copy))
         try await fixture.write(second.opened(fixture.looks, farEndNotKept: true))
-        try await Self.look(fixture, at: 60)
+        try await fixture.look(at: 60)
         #expect(try await fixture.records().map(\.facts.isFarEndNotKept) == [false, true])
 
         var page = Self.page(of: fixture, MadeProgram.browsers)
@@ -121,14 +121,14 @@ struct StoredDayBrowserTests {
         let fixture = try await Self.fixture(MadeProgram.browsers)
         let first = try MadeFlow.seen(1, at: 5, to: 1, copy.attribution(.copyUnread))
         try await fixture.write(first.opened(fixture.looks))
-        try await Self.look(fixture, at: 15)
+        try await fixture.look(at: 15)
         var page = Self.page(of: fixture, MadeProgram.browsers)
         try await page.read(at: Made.time(15))
         #expect(page.remotes.last == .known(Made.address(1)))
 
         let second = try MadeFlow.seen(2, at: 20, to: 2, copy.attribution(.copy))
         try await fixture.write(second.opened(fixture.looks, farEndNotKept: true))
-        try await Self.look(fixture, at: 60)
+        try await fixture.look(at: 60)
         try await page.read(at: Made.time(60))
         #expect(page.books == 1 && page.remotes.contains(.known(Made.address(1))))
 
@@ -160,7 +160,7 @@ struct StoredDayBrowserTests {
         )
         let agent = try Made.agent(process: process, kind: kind, registryName: ObservedString("Example Agent"))
         try await fixture.write(MadeFlow.seen(1, at: 5, to: 1, agent).opened(fixture.looks))
-        try await Self.look(fixture, at: 60)
+        try await fixture.look(at: 60)
         try await fixture.store.scrubFarEnds(of: MadeProgram.browsers)
 
         var page = Self.page(of: fixture, MadeProgram.browsers)
@@ -179,19 +179,6 @@ struct StoredDayBrowserTests {
         let fixture = try await FlowStoreFixture.make()
         try await fixture.store.scrubFarEnds(of: browsers)
         return fixture
-    }
-
-    /// The runs were read through a moment.
-    private static func look(_ fixture: FlowStoreFixture, at second: Double) async throws {
-        let time = Made.time(second)
-        try await fixture.store.write(FlowBatch(runs: [
-            FlowRunProgress(
-                run: fixture.looks, of: FlowStoreFixture.looksRun, readThrough: time, latestLook: time, ended: nil
-            ),
-            FlowRunProgress(
-                run: fixture.exact, of: FlowStoreFixture.exactRun, readThrough: time, latestLook: nil, ended: nil
-            ),
-        ]))
     }
 
     private static func page(of fixture: FlowStoreFixture, _ browsers: BrowserList) -> ToldPage {
@@ -214,15 +201,7 @@ struct StoredDayBrowserTests {
 }
 
 private extension ToldPage {
-    /// The connections it was told of, each as often as it was.
-    var connections: [ConnectionActivity] {
-        inputs.compactMap { input in
-            guard case let .connection(record) = input else { return nil }
-            return record
-        }
-    }
-
-    /// The far end of each.
+    /// The far end of each connection it was told of.
     var remotes: [Observed<Endpoint>] {
         connections.map(\.remote)
     }
