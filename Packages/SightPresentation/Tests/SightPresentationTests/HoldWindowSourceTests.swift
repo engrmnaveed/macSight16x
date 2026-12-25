@@ -227,11 +227,12 @@ extension HoldWindowSourceTests {
     """)
 
     private static let delegate = Wiring("the app tells it so, and Glance where it stands", "AppDelegate.swift", """
-        holdPrompt?.visibilityChanged($0)
+        self?.holdPrompt?.visibilityChanged($0)
 
         holdPrompt?.onStanding = { [weak glance] in glance?.holdPromptStands(at: $0) }
 
         self.holdPrompt = holdPrompt
+        workspaceWatch = watchWorkspace()
     """)
 
     // MARK: What the person's second starts at, and what a click is judged by

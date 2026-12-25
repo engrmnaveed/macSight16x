@@ -80,17 +80,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow = Self.settingsWindow(shared, updates, wiring, from: controller, glance)
         let holdPrompt = DemoMode.showsHold(in: arguments) ? Self.holdPrompt(day, under: controller) : nil
         holdPrompt?.onStanding = { [weak glance] in glance?.holdPromptStands(at: $0) }
-        workspaceWatch = WorkspaceWatch(
-            visibilityChanged: { [weak board, weak feed, weak glance, weak mainWindow, weak holdPrompt] in
-                // While the displays sleep or the session is switched out nothing Sight shows can be seen.
-                board?.setVisibility($0)
-                feed?.setVisibility($0)
-                glance?.meterVisibilityChanged($0)
-                mainWindow?.visibilityChanged($0)
-                holdPrompt?.visibilityChanged($0)
-            },
-            increasedContrastChanged: { [weak presenter] in presenter?.setIncreasedContrast($0) }
-        )
         self.glance = glance
         statusItemController = controller
         self.presenter = presenter
@@ -98,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.wiring = wiring
         self.board = board
         self.holdPrompt = holdPrompt
+        workspaceWatch = watchWorkspace()
         wiring.start()
         feed.start(following: shared.settings)
         // Last, once everything that shows them is in place. It starts the updater only where the person was told what
@@ -117,6 +107,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateWindow = updates.map { UpdateWindowController(updates: $0, now: wiring.now, windows: windows) }
         updatesHandle.updates = updates
         return updates
+    }
+
+    /// Tells all that shows something when none of it can be seen, while the displays sleep or the session is switched
+    /// out, and the meter when Increase Contrast changes. It tells what this object holds at that moment, so it is made
+    /// once all of it is there.
+    private func watchWorkspace() -> WorkspaceWatch {
+        WorkspaceWatch(
+            visibilityChanged: { [weak self] in
+                self?.board?.setVisibility($0)
+                self?.feed?.setVisibility($0)
+                self?.glance?.meterVisibilityChanged($0)
+                self?.mainWindow?.visibilityChanged($0)
+                self?.holdPrompt?.visibilityChanged($0)
+            },
+            increasedContrastChanged: { [weak self] in self?.presenter?.setIncreasedContrast($0) }
+        )
     }
 
     /// The sample day, when the launch arguments ask for demo mode. It is played to 10:02 before anything subscribes,
