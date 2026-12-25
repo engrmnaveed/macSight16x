@@ -22,7 +22,7 @@ struct ActivitySourceScanTests {
     ]
 
     @Test(arguments: [
-        ("Activity", ["ActivityWording.swift", "ActivityTableRow+Burst.swift"]),
+        ("Activity", ["ActivityWording.swift", "ActivityWording+Lines.swift", "ActivityTableRow+Burst.swift"]),
         ("Agents", ["AgentsWording.swift", "AgentsPageMaker.swift", "AgentWords+Sentence.swift"]),
         ("Network", ["NetworkRow+Destination.swift", "LedgerKeeper.swift", "NetworkFeed.swift"]),
     ])

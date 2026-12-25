@@ -26,8 +26,8 @@ import SightPolicy
 /// sighting is no later than the latest activity of those before it; a service is named once. At 4× and 16× every
 /// burst has a line of its own, so each destination has its own row.
 ///
-/// Addresses with no name because no source can have one share lines by a rule of their own: "Claude Code was
-/// connected to 13 addresses." (`ConnectionTimeline+Sharing.swift`).
+/// Addresses with no name because no source can have one share lines by a rule of their own, one line for a program in
+/// each hour of the clock: "Claude Code was connected to 13 addresses." (`ConnectionTimeline+Sharing.swift`).
 ///
 /// **The verb** is the day's (`ConnectionVerb`): whoever gives the bursts takes it from what the day's sources cover,
 /// as `TimelineCoverage` adds it up.
@@ -47,7 +47,7 @@ public enum ConnectionTimeline {
         var rest = bursts
         if depth == .glance {
             let shared = sharing(bursts, at: watermark, context: context, verb: verb)
-            lines = shared.lines.compactMap { sharedLine($0, at: watermark, context: context, verb: verb) }
+            lines = shared.lines.compactMap { sharedLine($0.bursts, at: watermark, context: context, verb: verb) }
             rest = shared.rest
         }
         for burst in rest {
@@ -63,7 +63,8 @@ public enum ConnectionTimeline {
                 time: time(of: burst, form),
                 sentence: wording.sentence(form, depth: depth),
                 bursts: [burst.id],
-                notice: notice(form)
+                notice: notice(form),
+                addresses: nil
             ))
         }
         for group in talked.values {
@@ -147,7 +148,8 @@ public enum ConnectionTimeline {
             time: run.map(\.firstSighting.time).min() ?? run[0].firstSighting.time,
             sentence: wording.sentence(.flowing(.talked), depth: .glance),
             bursts: run.map(\.id),
-            notice: nil
+            notice: nil,
+            addresses: nil
         )
     }
 

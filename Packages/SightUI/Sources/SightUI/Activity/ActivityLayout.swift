@@ -26,6 +26,20 @@ enum ActivityLayout {
     /// A group's header (B3: `.grp`, 24 px).
     static let groupHeader: CGFloat = 24
 
+    /// The words of an hour's header that folds, at least this wide, so that the programs of today's hours start on one
+    /// line down the page: the widest, "10:00 AM to 11:00 AM", is about 121 in `caption` (`ActivityOpenGeometryTests`).
+    static let hourHeading: CGFloat = 128
+
+    /// The space a chevron takes before a row's mark, with the gap after it (B6: `.g.chev`, 12 px, and the row's own
+    /// 12 px gap). A timeline with nothing that opens has none, so its rows are B3's.
+    static let chevronSpace = AgentsLayout.chevron + SightSpacing.space3
+
+    /// Under an open line's last address.
+    static let belowAddresses = SightSpacing.space3
+
+    /// Between two addresses of an open line.
+    static let addressGap = SightSpacing.space1
+
     /// The skeleton rows' sentence blocks (F2, Loading: `.skel` at `max-width` 300, 240, 340, 200, 280 and 260 px).
     static let skeletonWidths: [CGFloat] = [300, 240, 340, 200, 280, 260]
 

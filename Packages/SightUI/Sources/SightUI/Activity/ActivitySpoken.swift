@@ -8,9 +8,33 @@ import SwiftUI
 /// themselves, so each is pinned word for word by `ActivitySpokenTests`.
 enum ActivitySpoken {
     /// A line, as one element: its label is the plain reading, its value the time it shows ("Claude Code is talking to
-    /// Anthropic.", "1 min ago"). The mark beside it is not read: the sentence names the actor.
-    static func line(_ line: ActivityLine, now: Date, formatter: SightFormatter) -> SpokenElement {
-        SpokenElement(label: line.spoken, value: line.shownTime(now: now, formatter: formatter))
+    /// Anthropic.", "1 min ago"). A line that opens says whether it is open: "49 min ago, Collapsed". The mark is not
+    /// read: the sentence names the actor.
+    static func line(
+        _ line: ActivityLine,
+        now: Date,
+        formatter: SightFormatter,
+        isOpen: Bool = false
+    ) -> SpokenElement {
+        let time = line.shownTime(now: now, formatter: formatter)
+        return SpokenElement(
+            label: line.spoken,
+            value: line.addresses == nil ? time : VitalsText.listing([time, state(isOpen: isOpen)])
+        )
+    }
+
+    /// An address under an open line, as one element: "198.51.100.40, between 9:25 AM and 9:57 AM".
+    static func address(
+        _ address: ActivityAddresses.Address,
+        now: Date,
+        formatter: SightFormatter
+    ) -> SpokenElement {
+        SpokenElement(label: VitalsText.listing([address.text, address.shownTime(now: now, formatter: formatter)]))
+    }
+
+    /// Whether a line or an hour is open, in the words of the Agents list's rows.
+    private static func state(isOpen: Bool) -> String {
+        isOpen ? AgentsText.expanded : AgentsText.collapsed
     }
 
     /// A gap's line, as one element: its sentence, then the time it ended.
@@ -18,9 +42,23 @@ enum ActivitySpoken {
         SpokenElement(label: gap.text, value: formatter.timestamp(gap.time, now: now))
     }
 
-    /// A group's header, a heading: its words, then how many lines it holds ("Just now", "2 events").
-    static func header(_ group: ActivityGroup, now: Date, formatter: SightFormatter) -> SpokenElement {
-        SpokenElement(label: group.heading(now: now, formatter: formatter), value: group.count(formatter: formatter))
+    /// A group's header, a heading: its words, then how many lines it holds ("Just now", "2 events"). An hour that
+    /// folds says whether it is open, and while it is closed whose lines it holds: "8:00 PM to 9:00 PM. Claude Code,
+    /// Codex, Cursor, and 25 more.", "76 events, Collapsed".
+    static func header(
+        _ group: ActivityGroup,
+        now: Date,
+        formatter: SightFormatter,
+        isOpen: Bool = true
+    ) -> SpokenElement {
+        let heading = group.heading(now: now, formatter: formatter)
+        let count = group.count(formatter: formatter)
+        guard group.folds else { return SpokenElement(label: heading, value: count) }
+        let programs = isOpen ? nil : group.programs?.spoken
+        return SpokenElement(
+            label: programs.map { VitalsText.sentences([heading, $0]) } ?? heading,
+            value: VitalsText.listing([count, state(isOpen: isOpen)])
+        )
     }
 
     /// A row of the 4× table, as one element: its cells in column order, from the plain readings ("10:01:12 AM,

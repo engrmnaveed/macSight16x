@@ -116,6 +116,26 @@ enum ActivityText {
             )
     }
 
+    // MARK: The addresses under a line
+
+    /// When an address was seen, from its first time to its last: "between 9:25 AM and 9:57 AM". Proposed.
+    static func between(_ first: String, and last: String) -> String {
+        String(
+            localized: "between \(first) and \(last)",
+            bundle: .module,
+            comment: "Beside an address under an activity line: when it was seen. The arguments are clock times."
+        )
+    }
+
+    /// When an address was first seen, while a connection to it is open: "since 9:30 AM". Proposed.
+    static func since(_ first: String) -> String {
+        String(
+            localized: "since \(first)",
+            bundle: .module,
+            comment: "Beside an address under an activity line, connected now: when it was first seen. A clock time."
+        )
+    }
+
     // MARK: States (F2)
 
     /// Empty, the first sentence (copy guide, state sheets).

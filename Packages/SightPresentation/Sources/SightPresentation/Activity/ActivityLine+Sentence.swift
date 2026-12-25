@@ -9,7 +9,16 @@ extension ActivityLine {
     /// names' places as offsets in the text's Unicode scalars, to draw; the plain reading's text, for VoiceOver and
     /// anything that copies the line. The places are the reading's own, never found by searching the text; so is the
     /// lead word's ("Stopped:"), which the view draws in the notice's color.
-    init(id: Identity, actor: Actor, sentence: Sentence, time: Date, notice: ConnectionLine.Notice?) {
+    init(
+        id: Identity,
+        actor: Actor,
+        sentence: Sentence,
+        time: Date,
+        notice: ConnectionLine.Notice?,
+        rowID: Identity? = nil,
+        isToTheSecond: Bool = true,
+        addresses: ActivityAddresses? = nil
+    ) {
         let styled = sentence.reading(.styled)
         self.init(
             id: id,
@@ -19,7 +28,10 @@ extension ActivityLine {
             spoken: sentence.reading(.plain).text,
             time: time,
             lead: styled.lead.map { Self.offsets(of: $0, in: styled.text) },
-            notice: notice.map(Notice.init)
+            notice: notice.map(Notice.init),
+            rowID: rowID,
+            isToTheSecond: isToTheSecond,
+            addresses: addresses
         )
     }
 

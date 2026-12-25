@@ -12,7 +12,7 @@ import SightCore
 /// | Unavailable | the build has no source of connections (ruling D8) |
 /// | Empty | the timeline has no line, row or gap |
 /// | Very little | under All, nothing can be missing, at most `fewLines` lines or rows, all today: a closing sentence |
-/// | Very much | at 1×, a day of more than 200 lines is grouped by hour (`ActivityGroups`); at 4× it does not apply |
+/// | Very much | at 1×, a day of more than 200 lines is told by hour, past hours closed (`ActivityGroups`); not at 4× |
 /// | Offline | the Mac had no network path at the timeline's moment: a banner above the rest |
 ///
 /// The states hold at 1× and at 4× alike (views.md §13.10), but Very much: the table is one list a person sorts by any

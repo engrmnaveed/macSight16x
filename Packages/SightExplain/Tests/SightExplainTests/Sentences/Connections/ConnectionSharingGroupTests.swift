@@ -18,15 +18,46 @@ struct ConnectionSharingGroupTests {
             let (groups, rest) = ConnectionTimeline.sharing(
                 bursts, at: ConnectionTimelineTests.watermark, context: Words.context, verb: verb
             )
-            #expect((groups.flatMap(\.self) + rest).map(\.id).sorted() == bursts.map(\.id).sorted())
+            #expect((groups.flatMap(\.bursts) + rest).map(\.id).sorted() == bursts.map(\.id).sorted())
+            #expect(Set(groups.map(\.key)).count == groups.count, "no two lines have one key")
             let whole = Sharing.lines(bursts, verb)
             #expect(whole.count == groups.count + rest.count)
-            #expect(groups.contains { $0.count > 1 }, "a day with nothing shared says nothing")
+            #expect(groups.contains { $0.bursts.count > 1 }, "a day with nothing shared says nothing")
             for group in groups {
-                let alone = Sharing.lines(group, verb)
+                let alone = Sharing.lines(group.bursts, verb)
                 #expect(alone.count == 1 && whole.contains(alone[0]), "seed \(seed)")
             }
         }
+    }
+
+    /// Every line of what is over stands in the hour all of it was first seen in, and none goes on over a gap.
+    @Test(arguments: (1 ... 40).map(UInt64.init))
+    func `each line is of the hour it stands in, and on one side of each gap`(seed: UInt64) throws {
+        let gaps = try [-150.0, -61, 5].map { from in
+            try #require(StreamGap(
+                stream: .connections,
+                from: Sharing.start.addingTimeInterval(from * 60),
+                to: Sharing.start.addingTimeInterval((from + 9) * 60),
+                reason: .known(.fellBehind)
+            ))
+        }
+        let calendar = Words.context.formatter.calendar
+        let groups = try ConnectionTimeline.sharing(
+            Self.day(seed: seed), at: ConnectionTimelineTests.watermark, context: Words.context, verb: .connected,
+            gaps: gaps
+        ).lines
+        var parted = 0
+        for group in groups where group.bursts.allSatisfy({ $0.openConnections == 0 }) {
+            let line = try #require(Sharing.lines(group.bursts).first)
+            let hour = calendar.clockHour(holding: line.time)
+            let firsts = group.bursts.map(\.firstSighting.time)
+            #expect(firsts.allSatisfy { hour.start <= $0 && $0 < hour.end }, "seed \(seed)")
+            for gap in gaps {
+                #expect(Set(firsts.map { $0 < gap.from }).count == 1, "seed \(seed)")
+                parted += gap.from > hour.start && gap.from < hour.end ? 1 : 0
+            }
+        }
+        #expect(parted > 0, "no line near a gap says nothing")
     }
 
     /// Whatever order the bursts come in.

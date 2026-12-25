@@ -15,60 +15,97 @@ extension EnvironmentValues {
 /// today." (F2, Very little). It takes prebuilt lines and words nothing; it reads no clock: each time is shown against
 /// the timeline's own moment.
 ///
+/// A line that stands for several addresses opens to them in place, and the hours of a day of more than 200 lines
+/// fold (views.md §13.8; `ActivityOpened`). A closed hour still shows its gaps and its lines that are worth a look.
+///
 /// The card is one container for VoiceOver, named "Activity feed"; each header is a heading that reads its count, and
 /// each line one element. Nothing animates.
 public struct ActivityTimelineView: View {
     private let timeline: ActivityTimeline
     private let filter: ActivityFilter
+    @Binding private var opened: ActivityOpened
 
     @Environment(\.activityTimelineScrolls) private var scrolls
     @Environment(\.sightFormatter) private var formatter
 
-    /// Makes the timeline, showing what a chip keeps.
+    /// Makes the timeline, showing what a chip keeps, with nothing the person opened or closed.
     public init(_ timeline: ActivityTimeline, filter: ActivityFilter = .all) {
+        self.init(timeline, filter: filter, opened: .constant(ActivityOpened()))
+    }
+
+    /// Makes the timeline with what is open in it.
+    init(_ timeline: ActivityTimeline, filter: ActivityFilter, opened: Binding<ActivityOpened>) {
         self.timeline = timeline
         self.filter = filter
+        _opened = opened
     }
 
     public var body: some View {
+        let entries = timeline.entries(filter.inForce(timeline.counts))
         let groups = ActivityGroups.make(
-            timeline.entries(filter.inForce(timeline.counts)),
-            now: timeline.now,
-            calendar: formatter.calendar
+            entries, now: timeline.now, calendar: formatter.calendar, programs: timeline.programs
+        )
+        let chevrons = ActivityChevrons(
+            onRows: entries.contains { $0.line?.addresses != nil }, onHours: groups.contains(where: \.folds)
         )
         let isComplete = ActivityState.of(
             .timeline(timeline), depth: .glance, filter: filter, calendar: formatter.calendar
         ).isComplete
-        if scrolls {
-            ScrollView(.vertical) {
-                content(LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    sections(groups)
-                }, isComplete: isComplete)
+        Group {
+            if scrolls {
+                ScrollView(.vertical) {
+                    content(LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                        sections(groups, chevrons)
+                    }, isComplete: isComplete)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            } else {
+                content(
+                    VStack(alignment: .leading, spacing: 0) { sections(groups, chevrons) }, isComplete: isComplete
+                )
             }
-            .scrollBounceBehavior(.basedOnSize)
-        } else {
-            content(VStack(alignment: .leading, spacing: 0) { sections(groups) }, isComplete: isComplete)
+        }
+        .onChange(of: presentHour) { passed, _ in
+            opened.moveOn(from: passed)
         }
     }
 
-    private func sections(_ groups: [ActivityGroup]) -> some View {
+    /// The first moment of the hour that holds the timeline's moment.
+    private var presentHour: Date {
+        ActivityHours.hour(of: timeline.now, now: timeline.now, calendar: formatter.calendar).start
+    }
+
+    private func sections(_ groups: [ActivityGroup], _ chevrons: ActivityChevrons) -> some View {
         let starts = groups.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1.entries.count) }
         return ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+            let isOpen = opened.isOpen(group)
             Section {
-                ForEach(Array(group.entries.enumerated()), id: \.element.id) { offset, entry in
+                ForEach(Array(group.shown(isOpen: isOpen).enumerated()), id: \.element.id) { offset, entry in
                     let place = starts[index] + offset
                     HairlineDivider()
                         .frameProbe("row.\(place).line")
-                    switch entry {
-                    case let .line(line):
-                        ActivityRow(line: line, now: timeline.now, place: place)
-                    case let .gap(gap):
-                        ActivityGapRow(gap: gap, now: timeline.now, place: place)
-                    }
+                    row(entry, place: place, hasChevrons: chevrons.onAny)
                 }
             } header: {
-                ActivityGroupHeader(group: group, now: timeline.now, place: index)
+                ActivityGroupHeader(
+                    group: group, now: timeline.now, place: index, hasChevrons: chevrons.onHours, isOpen: isOpen
+                ) {
+                    opened.toggle(group)
+                }
             }
+        }
+    }
+
+    @ViewBuilder private func row(_ entry: ActivityEntry, place: Int, hasChevrons: Bool) -> some View {
+        switch entry {
+        case let .line(line):
+            ActivityRow(
+                line: line, now: timeline.now, place: place, hasChevrons: hasChevrons, isOpen: opened.isOpen(line)
+            ) {
+                opened.toggle(line)
+            }
+        case let .gap(gap):
+            ActivityGapRow(gap: gap, now: timeline.now, place: place, hasChevrons: hasChevrons)
         }
     }
 
@@ -92,43 +129,12 @@ public struct ActivityTimelineView: View {
     }
 }
 
-/// A group's header (B3: `.grp`): `ActivityLayout.groupHeader` high, `space-4` before and after, on `surface-2`, its
-/// words in `caption` and `ink-3`, and a hairline above it but for the first. An hour's header also shows its count,
-/// in `micro` and `ink-3`, at the trailing edge (F2, Very much). It is opaque, so rows scroll under it where it sticks.
-/// A heading for VoiceOver that reads its count.
-struct ActivityGroupHeader: View {
-    let group: ActivityGroup
-    let now: Date
-    let place: Int
+/// Where a timeline has chevrons, so that what has none beside them keeps their space.
+private struct ActivityChevrons {
+    let onRows: Bool
+    let onHours: Bool
 
-    @Environment(\.sightFormatter) private var formatter
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if place > 0 {
-                HairlineDivider()
-            }
-            HStack(spacing: SightSpacing.space3) {
-                Text(verbatim: group.heading(now: now, formatter: formatter))
-                    .sightType(.caption)
-                    .foregroundStyle(SightColor.ink3)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if group.showsCount {
-                    Text(verbatim: group.count(formatter: formatter))
-                        .sightType(.micro)
-                        .foregroundStyle(SightColor.ink3)
-                        .lineLimit(1)
-                        .frameProbe("group.\(place).count")
-                }
-            }
-            .padding(.horizontal, SightSpacing.space4)
-            .frame(maxWidth: .infinity, minHeight: ActivityLayout.groupHeader, maxHeight: ActivityLayout.groupHeader)
-            .background(SightColor.surface2)
-            .frameProbe("group.\(place)")
-        }
-        .accessibilityElement(children: .ignore)
-        .spoken(ActivitySpoken.header(group, now: now, formatter: formatter))
-        .accessibilityAddTraits(.isHeader)
+    var onAny: Bool {
+        onRows || onHours
     }
 }

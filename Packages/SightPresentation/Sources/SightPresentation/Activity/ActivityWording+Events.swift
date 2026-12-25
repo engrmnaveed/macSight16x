@@ -34,6 +34,14 @@ extension ActivityWording {
     enum EventInput: Equatable {
         case start(SessionStart, ConnectionVerb)
         case read(SensitiveRead)
+
+        /// Whose event it is.
+        var subject: Subject {
+            switch self {
+            case let .start(start, _): start.subject
+            case let .read(read): read.subject
+            }
+        }
     }
 
     /// A row made of an event, and the event it was made of.
@@ -44,7 +52,7 @@ extension ActivityWording {
 
     /// The events of one read as its depth shows them, and how many were made for it.
     struct EventsShown {
-        let lines: [ActivityLine]
+        let lines: [ToldLine]
         let rows: [ActivityTableRow]
         let made: Int
     }
@@ -63,15 +71,17 @@ extension ActivityWording {
         verb: ConnectionVerb
     ) -> EventsShown {
         guard depth != .inspect else { return EventsShown(lines: [], rows: [], made: 0) }
-        let (rows, made) = events(starts.map { .start($0, verb) } + source.sensitiveReads(moment).map { .read($0) })
-        return depth == .glance
-            ? EventsShown(lines: rows.map(\.detail.sentence), rows: [], made: made)
-            : EventsShown(lines: [], rows: rows, made: made)
+        let (events, made) = events(starts.map { .start($0, verb) } + source.sensitiveReads(moment).map { .read($0) })
+        guard depth == .glance else {
+            return EventsShown(lines: [], rows: events.map(\.row), made: made)
+        }
+        let lines = events.map { ToldLine(line: $0.row.detail.sentence, subject: $0.input.subject) }
+        return EventsShown(lines: lines, rows: [], made: made)
     }
 
-    /// The rows of the events a source gave, each made once (`made` counts those made now), and the identity each is
-    /// given for good: in the order the feed first met them, so that the same events give the same identities.
-    private func events(_ inputs: [EventInput]) -> (rows: [ActivityTableRow], made: Int) {
+    /// The events a source gave with their rows, each made once (`made` counts those made now), and the identity each
+    /// is given for good: in the order the feed first met them, so that the same events give the same identities.
+    private func events(_ inputs: [EventInput]) -> (events: [EventMade], made: Int) {
         var given: [(key: EventKey, input: EventInput)] = []
         for input in inputs {
             switch input {
@@ -82,7 +92,7 @@ extension ActivityWording {
                 given.append((.read(actor: read.subject.id, thing: read.thing, time: read.time), input))
             }
         }
-        var rows: [ActivityTableRow] = []
+        var events: [EventMade] = []
         var kept: [EventSlot: EventMade] = [:]
         var occurrences: [EventKey: Int] = [:]
         var made = 0
@@ -90,28 +100,39 @@ extension ActivityWording {
             let slot = EventSlot(key: key, occurrence: occurrences[key, default: 0])
             occurrences[key, default: 0] += 1
             if let known = eventRows[slot], known.input == input {
-                rows.append(known.row)
+                events.append(known)
                 kept[slot] = known
                 continue
             }
             let id = eventIdentities[slot] ?? Self.firstEventIdentity + UInt64(eventIdentities.count)
             eventIdentities[slot] = id
-            let row = row(of: input, id: ActivityLine.Identity(id))
-            rows.append(row)
-            kept[slot] = EventMade(input: input, row: row)
+            let event = EventMade(input: input, row: row(of: input, id: ActivityLine.Identity(id)))
+            events.append(event)
+            kept[slot] = event
             made += 1
         }
         eventRows = kept
-        return (rows, made)
+        return (events, made)
     }
 
     /// The row of an event, made with the feed's context.
     private func row(of input: EventInput, id: ActivityLine.Identity) -> ActivityTableRow {
         switch input {
         case let .start(start, verb):
-            ActivityTableRow(EventRow(start, verb: verb, context: context), id: id, time: start.start)
+            ActivityTableRow(
+                EventRow(start, verb: verb, context: context), id: id, time: start.start,
+                isToTheSecond: start.isToTheSecond(verb)
+            )
         case let .read(read):
-            ActivityTableRow(EventRow(read, context: context), id: id, time: read.time)
+            ActivityTableRow(EventRow(read, context: context), id: id, time: read.time, isToTheSecond: true)
         }
+    }
+}
+
+private extension SessionStart {
+    /// Whether the session is known to have started at `start` to the second. On a day Sight only looks at intervals
+    /// it is worked out from the looks, and can be told some seconds early.
+    func isToTheSecond(_ verb: ConnectionVerb) -> Bool {
+        verb != .connected
     }
 }
