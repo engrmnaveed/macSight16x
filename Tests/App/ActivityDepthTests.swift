@@ -18,7 +18,7 @@ struct ActivityDepthTests {
     ) async throws {
         let session = DemoSession(scenario: DemoScenario(now: DemoScenario.sampleNow(in: .gmt)))
         session.start()
-        let day = DemoDay(session: session, observer: .sampler)
+        let day = DemoDay(session: session, observer: .sampler, files: GlanceOnTheSampleDay.files)
         let feeds = DemoActivityFeeds(day: day, vitals: session.vitals)
         let state = MainWindowState(section: .activity, isDemo: isDemo)
         let controller = ActivitySectionController(state: state) { feeds.makeFeed() }

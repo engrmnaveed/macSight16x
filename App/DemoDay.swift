@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightActorsCore
 import SightCore
 import SightDemo
 import SightExplain
 
 /// The one sample day every section of demo mode's main window reads (docs/engineering/views.md §13.5, §14.7, §15.6),
-/// and the hold prompt (§12.14): its activity and what its sentences are made with, so that two of them can never
-/// disagree about it.
+/// and the agents in Glance (§16.3) and the hold prompt (§12.14): its activity and what its sentences are made with,
+/// so that two of them can never disagree about it.
 ///
-/// Both are made the first time a window needs a feed, not at launch unless the hold prompt is asked for, and kept for
-/// the rest of the run, so each later window reuses them. They are made on the main actor as that first window is made
-/// (loading the bundled suffix list takes about 5 ms in a release build, destinations.md §5), since a feed is made
-/// with its source and its context. The day is named with the registry the sentences reserve names from, so an agent
-/// named by its registry entry is never read as a name that passes for one.
+/// Both are made the first time a window needs a feed or Glance opens, not at launch unless the hold prompt is asked
+/// for, and kept for the rest of the run, so whatever comes later reuses them. They are made on the main actor at that
+/// moment (loading the bundled suffix list takes about 5 ms in a release build, destinations.md §5), since a feed is
+/// given its source and its context together. The day is named with the registry the sentences reserve names from, so
+/// an agent named by its registry entry is never read as a name that passes for one.
 @MainActor
 final class DemoDay {
     /// The day as it was read.
@@ -30,21 +31,28 @@ final class DemoDay {
     let session: DemoSession
 
     /// What watched the day's connections, and so what the sections can say of them.
-    private let observer: DemoObserver
+    let observer: DemoObserver
+
+    /// Where the registry and the suffix list are read from.
+    private let files: Bundle
 
     /// The day, read from the bundled files and the sample tables the first time a section asks for it.
-    private(set) lazy var reading = Self.read(session, seenBy: observer)
+    private(set) lazy var reading = Self.read(session, seenBy: observer, from: files)
 
     /// Makes the day of a demo session, as one observer saw it. It reads nothing until a section asks for it.
-    init(session: DemoSession, observer: DemoObserver) {
+    ///
+    /// The registry and the suffix list are the app's own. The tests of the app have no app around them, and give the
+    /// folder that both are kept in.
+    init(session: DemoSession, observer: DemoObserver, files: Bundle = .main) {
         self.session = session
         self.observer = observer
+        self.files = files
     }
 
     /// Reads the day. A sample table that is refused leaves every section that reads the day with no source, and one
     /// log line says so.
-    private static func read(_ session: DemoSession, seenBy observer: DemoObserver) -> Reading {
-        let context = ActivityContext.bundled()
+    private static func read(_ session: DemoSession, seenBy observer: DemoObserver, from files: Bundle) -> Reading {
+        let context = ActivityContext.bundled(in: files)
         do {
             let activity = try DemoActivity(
                 scenario: session.scenario,

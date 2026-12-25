@@ -62,14 +62,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             increasedContrast: WorkspaceWatch.increasedContrast
         )
         let feed = wiring.makeMeterFeed(board: board, presenter: presenter)
+        // The sample day's agents, one source for the Agents section and Glance. Live mode has none yet (M2-12's last
+        // piece): Agents then says so, and Glance says that connections aren't visible yet.
+        let agents = day.map { DemoAgentsFeeds(day: $0, vitals: wiring.provider) }
         // Glance opens from the item's plain click, from the same provider, and closes when the meter cannot be seen.
-        let glance = GlanceController(wiring: wiring, presenter: presenter, board: board, statusItem: controller)
+        let glance = GlanceController(
+            wiring: wiring, presenter: presenter, board: board, agents: agents, statusItem: controller
+        )
         // The main window is made when it first opens, from Glance's footer or the item's menu. Its System section is
         // fed from the same provider, the history the store publishes and the per-process sampler, which runs only
         // while the window or Glance is open, and claims on the same board.
         let mainWindow = MainWindowController(
             isDemo: wiring.isDemo, handle: windowHandle, windows: shared.windows,
-            feeds: Self.sectionFeeds(day, wiring, board)
+            feeds: Self.sectionFeeds(day, agents, wiring, board)
         )
         glance.onOpenWindow = { [weak mainWindow] in mainWindow?.show($0) }
         controller.onOpenApp = { [weak mainWindow] in mainWindow?.show() }
@@ -163,12 +168,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// How each section of the main window makes its feed: one field a section, so a section that joins adds one line
     /// here. In demo mode the sections that read the sample day share one (`DemoDay`).
-    private static func sectionFeeds(_ day: DemoDay?, _ wiring: VitalsWiring, _ board: AttentionBoard)
-        -> SectionFeedMakers
-    {
+    private static func sectionFeeds(
+        _ day: DemoDay?, _ agents: DemoAgentsFeeds?, _ wiring: VitalsWiring, _ board: AttentionBoard
+    ) -> SectionFeedMakers {
         SectionFeedMakers(
             activity: activityFeeds(day, wiring.provider),
-            agents: agentsFeeds(day, wiring.provider),
+            agents: { agents?.makeFeed() ?? .unavailable() },
             network: networkFeeds(day, wiring.provider),
             system: { [wiring, board] in wiring.makeSystemFeed(board: board, range: $0) }
         )
@@ -185,18 +190,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return { ActivityFeed.unavailable() }
         }
         let feeds = DemoActivityFeeds(day: day, vitals: vitals)
-        return { feeds.makeFeed() }
-    }
-
-    /// How the main window makes its Agents feed. Live mode has no source of sessions yet (M2-12's last piece), so
-    /// Agents says so and reads nothing. Demo mode feeds it from the sample day (`DemoAgentsFeeds`).
-    private static func agentsFeeds(_ day: DemoDay?, _ vitals: any VitalsProvider)
-        -> @MainActor () -> AgentsFeed
-    {
-        guard let day else {
-            return { AgentsFeed.unavailable() }
-        }
-        let feeds = DemoAgentsFeeds(day: day, vitals: vitals)
         return { feeds.makeFeed() }
     }
 
