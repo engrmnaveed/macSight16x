@@ -48,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // What the windows share. The appearance is set before anything of Sight's is drawn.
         let shared = WindowsShare(isDemo: demo != nil)
         appearance = AppAppearance(settings: shared.settings)
-        // What the sections and the hold prompt read of the sample day, one for all of them.
+        // What the sections, Glance and the hold prompt read of the sample day, one for all of them.
         let day = demo.map { DemoDay(session: $0, observer: DemoMode.observer(in: arguments)) }
         let wiring = VitalsWiring(
             demo: demo.map(Self.vitals), storeSession: HistoryStore.session(reading:publishing:)

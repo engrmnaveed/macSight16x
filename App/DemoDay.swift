@@ -62,7 +62,9 @@ final class DemoDay {
             )
             return Reading(activity: activity, sentences: context.sentences, registry: context.registry)
         } catch {
-            SightLog(.app).error("The sample day's activity was refused: Activity, Agents and Network have no source")
+            SightLog(.app).error(
+                "The sample day's activity was refused: Activity, Agents, Network and Glance have no source"
+            )
             return Reading(activity: nil, sentences: context.sentences, registry: context.registry)
         }
     }

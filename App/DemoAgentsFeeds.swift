@@ -39,7 +39,10 @@ final class DemoAgentsFeeds {
     }
 
     /// The feed of what stands under Glance's strip, on the demo clock. It asks for the day as Glance first opens, and
-    /// reads it each minute after that, since nothing in demo mode says when there is new data.
+    /// reads it once at each opening and once more for a row that is opened.
+    ///
+    /// Nothing in demo mode says when there is new data, so the feed has a minute of its own. That minute goes by the
+    /// demo clock, which stands still, so it never passes.
     func makeGlanceFeed() -> GlanceActorsFeed {
         let clock = day.session.clock
         return GlanceActorsFeed(

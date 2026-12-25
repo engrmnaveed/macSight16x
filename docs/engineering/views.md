@@ -3960,7 +3960,7 @@ Whoever makes the feed has to say whether the day is one of looks. Every read sa
 
 **One day, read by one clock.** The day is the Agents list's (`AgentsSource`, `ListedDay`), so Glance says of an agent what the list says, and nothing is added up a second time in another way. A read is asked for at each opening (below), and at once when the network path is lost or found, so that no row goes on saying "Talking to Anthropic" under "This Mac is offline." The header says that in the same turn, and the rows once the read has answered: ordinarily a moment later. It runs off the main actor (`GlanceActorsWording`), has ten seconds to answer in, as the list's has, and then Glance says "Sight couldn't read today's connections." until the next. While the strip stays, one of two things makes it read again (`GlanceActorsFeed.Refresh`), and never both:
 
-- **`everyMinute`:** the feed's own minute. Demo mode's, where nothing says when there is new data.
+- **`everyMinute`:** the feed's own minute, by the source's clock. Demo mode's, where nothing says when there is new data. The demo's clock stands still (at 10:02, or with `--demo-hold` at 09:40:13), so no minute passes there: Glance reads the sample day once at each opening, and once more for a row that is opened.
 - **`whenTold`:** `dayHasNewData()` alone, which the side that brings the data calls. It is for live mode, once that has a source. A call reads at once while the strip shows. Behind a dropdown it reads nothing, and the strip reads as it comes back; while Glance is closed it does nothing. A call while a read is out lets that finish and has one more follow it, or reads slower than the calls would never be shown.
 
 **The first read of an opening** is of what was just brought. The side that brings the data does so at each opening too, and calls once what waited to be stored is there. A read before that call would show the day as it was up to a minute ago, and a second one would follow in a moment. So a feed that is told lets its first read wait for the call (`GlanceFirstRead`), **for one second at most** (the lead's ruling), and the skeletons stand until then:
@@ -3984,7 +3984,7 @@ Whoever makes a feed that is told has to call it at each opening, or each openin
 - **The half minute a connection can take to reach the store** (`store.md` §15.7) is not added, since what waits is written before the call. One whose program is still being looked at is the exception: it can come 15 seconds later.
 - **The words are in the present** ("Running now", "Connected to Anthropic"), and nothing in Glance says how old they are.
 - **A row can stand longer,** in three ways. A press on another row while a read is out drops that read and asks for a new one, which has its own ten seconds to answer in. Those ten seconds have a second of leeway. And a call comes only when the pull before it is over, which can take ten seconds and more while something else has the database; where a pull and what follows it end after the fortieth second of a minute, the next one comes up to 90 seconds later.
-- In demo mode, with the feed's own minute, a row stands 72 seconds at most from when its read was asked for: the minute, the second in which the strip looks, and the eleven a read may take.
+- In demo mode no row gets older, since the demo's clock stands still.
 
 **Three minutes at most** (`ActorsReads.longestShown`, the lead's ruling). All of that rests on the calls. Were they to stop, or were no read of them answered, the rows would go on saying "Connected to Anthropic" for as long as Glance stays open. So a feed that is told looks, each time the strip is built, at how long ago what it shows was read. After three minutes it words the same day once more as one that was read too short a way, which it is by then:
 
@@ -3992,7 +3992,7 @@ Whoever makes a feed that is told has to call it at each opening, or each openin
 - **It reads nothing for that,** so it is no second clock: the feed keeps the day it read last for as long as it shows it. It is done once, and the row that is open stays open.
 - **It goes by the age of what stands there and never by the last call.** A call whose read is not answered makes nothing younger. A read that is out goes on, and what it finds takes the place of the old day.
 - After a read that was given up there are no rows and nothing is worded again: "Sight couldn't read today's connections." stands.
-- Back from a dropdown a row a minute old loads (below), so it does not come to this there. In demo mode the feed's own minute reads long before.
+- Back from a dropdown a row a minute old loads (below), so it does not come to this there. Nor does it in demo mode, where the clock stands still.
 - What was read can itself have been behind by the two minutes that are allowed before a line says so (§15.1). So the oldest thing that a row can say in the present is five minutes old.
 
 **When the app has to call** `dayHasNewData()`, once it gives the feed a source in live mode:
@@ -4037,7 +4037,7 @@ The words stay each place's. The Now page's header is a whole sentence and says 
 - In live mode: "Vitals are live." and "Connections aren't visible yet.", online and offline.
 - In demo mode with the hold prompt (`--demo --demo-hold`): Glance opened beside it says "One thing needs you now." at once, with no blocks in the header before it; the prompt answered, the header changes as its window goes.
 - With `--demo --demo-sampled`: "Vitals are live." and "3 agents running." over "Running now", and no row that says "Working", "Idle" or "Talking to".
-- Ten minutes on a dropdown, and back: the skeletons for a moment, then the rows, with the one that was open open again.
+- In demo mode: an agent's row opened, then a tile and back. The rows are there at once, that row still open. Glance closed and opened again: the skeletons for a moment, then the rows, none of them open. That rows a minute old load again, behind a dropdown or in an open Glance, can't be seen there, since the demo's clock stands still. It waits for a live source.
 - The strip is there at once at the first opening in demo mode, which also reads the sample day's tables and the suffix list.
 
 ### 16.4 The Now page as views
