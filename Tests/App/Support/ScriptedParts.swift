@@ -11,6 +11,7 @@ final class ScriptedParts: LiveParts {
     /// What the parts are asked, each a call of `LiveParts`.
     enum Step: Hashable, CaseIterable, Sendable {
         case takePlace, readLists, openStore, startFlowTime, startSampler, startSessions, startPipeline, waitUntilOpen
+        case stopPipeline, stopSessions, stopSampler, closeStore
     }
 
     /// How a step answers that does not do what it is asked.
@@ -36,12 +37,22 @@ final class ScriptedParts: LiveParts {
         let call: CheckedContinuation<Void, Never>
     }
 
+    /// A wait that ends at a moment of the clock.
+    private struct Sleeper {
+        let until: Duration
+        let call: CheckedContinuation<Bool, Never>
+    }
+
     private struct State {
         var now = Duration.zero
+        var sleepers: [Int: Sleeper] = [:]
+        var sleepersMade = 0
+        var waitingForSleepers: [CheckedContinuation<Void, Never>] = []
         var asked: [Step] = []
         var appStarted: Duration?
         var openingLimit: Duration?
         var madeFrom: [Step] = []
+        var rebuilding: [Bool] = []
         var refusals: [Step: Refusal] = [:]
         var held: Set<Step> = []
         var standingAt: [Step: [CheckedContinuation<Void, Never>]] = [:]
@@ -69,9 +80,19 @@ final class ScriptedParts: LiveParts {
         state.withLock { $0.refusals[step] = refusal }
     }
 
-    /// Moves the clock on.
+    /// Moves the clock on, and ends each wait whose moment has come.
     func pass(_ time: Duration) {
-        state.withLock { $0.now += time }
+        let due = state.withLock { state in
+            state.now += time
+            let due = state.sleepers.filter { $0.value.until <= state.now }
+            for token in due.keys {
+                state.sleepers[token] = nil
+            }
+            return due.values.map(\.call)
+        }
+        for call in due {
+            call.resume(returning: true)
+        }
     }
 
     /// Has a step not come back from now on, until it is let go.
@@ -110,6 +131,30 @@ final class ScriptedParts: LiveParts {
     /// The steps that made what the pipeline was made from.
     var madeFrom: [Step] {
         state.withLock { $0.madeFrom }
+    }
+
+    /// For each time the pipeline was ended, whether it was to try the rebuild that is owed.
+    var rebuilding: [Bool] {
+        state.withLock { $0.rebuilding }
+    }
+
+    /// How many wait for the clock now.
+    var sleeping: Int {
+        state.withLock { $0.sleepers.count }
+    }
+
+    /// Comes back once something waits for the clock.
+    func somethingSleeps() async {
+        await withCheckedContinuation { call in
+            let isThere = state.withLock { state in
+                guard state.sleepers.isEmpty else { return true }
+                state.waitingForSleepers.append(call)
+                return false
+            }
+            if isThere {
+                call.resume()
+            }
+        }
     }
 
     /// Comes back once a step was asked for so many times.
@@ -208,5 +253,55 @@ final class ScriptedParts: LiveParts {
     func waitUntilOpen(_: Made, atMost limit: Duration) async -> Bool {
         state.withLock { $0.openingLimit = limit }
         return await ask(.waitUntilOpen) == nil
+    }
+
+    /// The pipeline that opens nothing any more ends the wait for its opening, as the real one does. A rebuild is owed
+    /// still where the test has this step refuse.
+    func stopPipeline(_: Made, rebuilding: Bool) async -> Bool {
+        state.withLock { $0.rebuilding.append(rebuilding) }
+        let isOwed = await ask(.stopPipeline) != nil
+        refuse(.waitUntilOpen, with: .none)
+        letGo(.waitUntilOpen)
+        return isOwed
+    }
+
+    func stopSessions(_: Made) async {
+        _ = await ask(.stopSessions)
+    }
+
+    func stopSampler(_: Made) async {
+        _ = await ask(.stopSampler)
+    }
+
+    func closeStore(_: Made) async {
+        _ = await ask(.closeStore)
+    }
+
+    func sleep(until moment: Duration) async throws {
+        let token = state.withLock { state in
+            state.sleepersMade += 1
+            return state.sleepersMade
+        }
+        let hasCome = await withTaskCancellationHandler {
+            await withCheckedContinuation { call in
+                let (isOver, waiting) = state.withLock { state in
+                    guard state.now < moment, !Task.isCancelled else {
+                        return (true, [CheckedContinuation<Void, Never>]())
+                    }
+                    state.sleepers[token] = Sleeper(until: moment, call: call)
+                    defer { state.waitingForSleepers = [] }
+                    return (false, state.waitingForSleepers)
+                }
+                if isOver {
+                    call.resume(returning: !Task.isCancelled)
+                }
+                for waiter in waiting {
+                    waiter.resume()
+                }
+            }
+        } onCancel: {
+            state.withLock { $0.sleepers.removeValue(forKey: token) }?.call.resume(returning: false)
+        }
+        guard hasCome else { throw CancellationError() }
     }
 }

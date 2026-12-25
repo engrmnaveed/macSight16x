@@ -21,8 +21,13 @@ protocol LiveParts: Sendable {
     /// What joins each connection to who made it, and hands it to the store.
     associatedtype Pipeline: Sendable
 
+    // MARK: Time
+
     /// The clock that waits are counted on: it never goes back, and counts on while the Mac sleeps.
     func elapsed() -> Duration
+
+    /// Waits until a moment of that clock, or throws where the task is cancelled before it.
+    func sleep(until moment: Duration) async throws
 
     // MARK: The steps of a start, in their order
 
@@ -54,6 +59,21 @@ protocol LiveParts: Sendable {
     /// Waits until the pipeline has opened its runs, and says whether it has. It ends at a limit too, and where the
     /// pipeline is stopped.
     func waitUntilOpen(_ pipeline: Pipeline, atMost limit: Duration) async -> Bool
+
+    // MARK: The steps of a stop, in their order
+
+    /// Ends the pipeline: it hands over what it holds, and the store takes what waits. With `rebuilding` it then tries
+    /// once to rebuild the store's files, if that is owed for something cleared. It says whether that is owed still.
+    func stopPipeline(_ pipeline: Pipeline, rebuilding: Bool) async -> Bool
+
+    /// Ends the working out of the sessions.
+    func stopSessions(_ sessions: Sessions) async
+
+    /// Has the sampler look no more.
+    func stopSampler(_ sampler: Sampler) async
+
+    /// Closes the database. Nothing writes to it after this.
+    func closeStore(_ store: Store) async
 }
 
 /// What a pipeline is made from.
@@ -84,4 +104,47 @@ enum LiveStanding: Sendable, Equatable, CaseIterable {
     /// The pipeline did not open its runs in time. It goes on trying; until it has, no connection is stored, and the
     /// store's time follows no correction of the clock of more than two seconds, the vitals' too.
     case pipelineNotOpen
+    /// It was asked to stop. Nothing is started from then on, and what was started is ended. (Not "stopped": the
+    /// updates have an event of that name, and `UpdateTellingSourceTests` goes by the names.)
+    case over
+}
+
+/// Why a live start is stopped, for good. "Delete everything" is none of these: Sight goes on looking after it.
+enum LiveStop: Sendable, Hashable, CaseIterable {
+    /// Sight quits.
+    case quit
+    /// Sight is removed, and what it recorded stays on this Mac.
+    case uninstallKeepingRecord
+    /// Sight is removed, and what it recorded with it.
+    case uninstallDeletingRecord
+
+    /// How long whoever asks waits at the most. What is still under way then is left as it is: a quit ends it with the
+    /// app, and the next start finds what was stored until then, with a gap for the rest.
+    var limit: Duration {
+        switch self {
+        case .quit: .seconds(2)
+        case .uninstallKeepingRecord, .uninstallDeletingRecord: .seconds(10)
+        }
+    }
+
+    /// Whether what is owed to the store's files is tried now. A quit has no time for it, and the next start does it.
+    /// Where the record goes there is nothing to do it for. Where it stays, no start will come.
+    var rebuilds: Bool {
+        self == .uninstallKeepingRecord
+    }
+
+    /// Whether the place of the copy that records is kept until the process ends. While Sight is being removed no
+    /// other copy may begin to record.
+    var keepsPlace: Bool {
+        self != .quit
+    }
+}
+
+/// How a stop went.
+struct LiveStopped: Sendable, Equatable {
+    /// Whether everything had ended within the limit, the database closed.
+    let isInTime: Bool
+    /// Whether the store's files may still hold a copy of something that was cleared, or `nil` where nobody can say:
+    /// the stop did not end in time, or there was no pipeline to ask.
+    let isRebuildOwed: Bool?
 }
