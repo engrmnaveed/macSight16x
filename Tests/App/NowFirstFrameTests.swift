@@ -9,12 +9,13 @@ import SwiftUI
 import Synchronization
 import Testing
 
-/// What is drawn of the Now page as it comes back into sight, before anything was read again (docs/engineering/views.md
-/// §16.5). `NowFeedReturnTests`, in `SightPresentation`, holds what that frame is drawn from. This one draws it.
+/// What the window draws of Now as it comes back into sight, before anything was read again
+/// (docs/engineering/views.md §16.5). `NowFeedReturnTests`, in `SightPresentation`, holds what that frame is drawn
+/// from. This one draws the app's own view of it.
 @Suite(.timeLimit(.minutes(5)))
 @MainActor
 struct NowFirstFrameTests {
-    /// A clock that stands still until the test sets it.
+    /// A clock that stands still until the test sets it. The demo's own, which the app gives the feed, always does.
     private final class Clock: Sendable {
         private let moment: Mutex<Date>
 
@@ -36,37 +37,24 @@ struct NowFirstFrameTests {
         let session = DemoSession(scenario: DemoScenario(now: clock.now))
         session.start()
         let day = DemoDay(session: session, observer: .everything, files: GlanceOnTheSampleDay.files)
-        let agents = try DemoAgents(scenario: session.scenario, activity: #require(day.reading.activity))
-        let source = NowFeed.Source(
-            AgentsSource { agents.reading(at: $0) },
-            activity: DemoActivityFeeds(day: day, vitals: session.vitals).makeFeed(),
-            context: day.reading.sentences
-        )
+        let activity = DemoActivityFeeds(day: day, vitals: session.vitals).makeFeed()
+        let source = try #require(DemoAgentsFeeds(day: day, vitals: session.vitals).nowSource(beside: activity))
         return NowFeed(
             provider: session.vitals, now: { clock.now }, claim: { _ in }, lastLook: NowLastLook(),
             isOfLooks: false, refresh: .everyMinute, source: { source }
         )
     }
 
-    /// Where the parts of the page stand when it is drawn from these values. A page that scrolls is not drawn into an
-    /// image, so it does not here.
-    private static func drawn(_ page: NowPage, _ vitals: NowVitals) -> [String: CGRect] {
-        DrawnGlance.parts(
-            of: NowSectionView(page: page, tiles: vitals.tiles, window: vitals.window)
-                .environment(\.nowScrolls, false),
-            width: WindowLayout.detailSize(window: WindowLayout.firstSize).width
-        )
-    }
-
-    /// The frame that is drawn of the feed in this turn.
+    /// What the window draws of the feed in this turn.
     private static func drawn(_ feed: NowFeed) -> [String: CGRect] {
-        drawn(feed.page, feed.vitals)
+        NowInTheWindow.drawn(NowSection(feed: feed, state: MainWindowState(section: .now, isDemo: true)))
     }
 
     /// An hour later the page loads: no sentence, no row and no line, and tiles that were not read. It does so in a
     /// frame that is drawn before the feed is told that Now can be seen, and in one drawn in the turn it is told.
     @Test func `an hour later the first frame that is drawn has no sentence, row or line of then`() async throws {
-        let clock = Clock(DemoScenario.sampleNow(in: .gmt))
+        // In this Mac's time zone, as the app makes the day: its sentences are worded there too.
+        let clock = Clock(DemoScenario.sampleNow(in: .current))
         let feed = try Self.feed(on: clock)
         feed.setShown(true)
         while feed.vitalsBuilt == 0 {
@@ -80,7 +68,13 @@ struct NowFirstFrameTests {
         feed.setShown(false)
 
         clock.pass(3600)
-        let empty = Self.drawn(NowPage(status: nil, content: .loading(.workingNow)), .notRead(at: clock.now))
+        let vitals = NowVitals.notRead(at: clock.now)
+        let empty = NowInTheWindow.drawn(NowSectionView(
+            page: NowPage(status: nil, content: .loading(.workingNow)),
+            tiles: vitals.tiles,
+            window: vitals.window,
+            actions: NowActions(openActivity: {}, openAgents: {})
+        ))
         #expect(empty["skeleton.status"] != nil)
         let first = Self.drawn(feed)
         #expect(old.allSatisfy { first[$0] == nil } && first == empty, "drawn before the feed is told")
