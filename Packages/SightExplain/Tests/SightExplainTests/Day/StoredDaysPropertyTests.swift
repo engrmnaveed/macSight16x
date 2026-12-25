@@ -14,7 +14,8 @@ struct StoredDaysPropertyTests {
     /// How many looks a day has: some hours of them would only repeat what these meet.
     private static let looks = 500
 
-    private static let seeds = Array(UInt64(1) ... 24)
+    /// The last two are days on which Sight was gone before it had read past midnight, after a page had asked.
+    private static let seeds = Array(UInt64(1) ... 24) + [208, 242]
 
     @Test(arguments: seeds)
     func `a day told at once says what it said little by little`(seed: UInt64) async throws {
@@ -35,8 +36,9 @@ struct StoredDaysPropertyTests {
             try await pages[index].read(at: world.now)
         }
         // An ordinary day has one book, however its sessions, its gaps and its late looks fall. Only a gap that was
-        // told of and became longer begins another.
-        #expect(pages.allSatisfy { 1 ... 1 + world.gapsGrown ~= $0.books }, "\(pages.map(\.books))")
+        // told of and became longer begins another, and a run that was told as going on and was over before midnight.
+        let mostBooks = 1 + world.gapsGrown + world.runsOverBefore
+        #expect(pages.allSatisfy { 1 ... mostBooks ~= $0.books }, "\(pages.map(\.books))")
         #expect(pages.suffix(4).allSatisfy { $0.books == 1 })
         let whole = try #require(pages.last)
         #expect(whole.bursts.count > 10)
@@ -49,6 +51,7 @@ struct StoredDaysPropertyTests {
             #expect(BurstGrouperPropertyTests.difference(page.bursts, whole.bursts) == nil)
             #expect(page.ledger(at: world.now) == whole.ledger(at: world.now))
             #expect(page.actors(at: world.now).actors == whole.actors(at: world.now).actors)
+            #expect(page.stretches == whole.stretches)
             #expect(page.readThrough == whole.readThrough)
         }
     }
@@ -99,6 +102,7 @@ struct StoredDaysPropertyTests {
         var crashes = 0
         var sleeps = 0
         var gapsGrown = 0
+        var runsOverBefore = 0
         var notKept = 0
         var thisMac = 0
         for seed in Self.seeds {
@@ -109,9 +113,11 @@ struct StoredDaysPropertyTests {
             crashes += world.crashes
             sleeps += world.sleeps
             gapsGrown += world.gapsGrown
+            runsOverBefore += world.runsOverBefore
             notKept += world.day.rows.values.count(where: \.record.facts.isFarEndNotKept)
             thisMac += world.day.rows.values.count { $0.record.destination.value?.kind == .thisMac }
         }
         #expect(crashes > 100 && sleeps > 100 && gapsGrown > 0 && notKept > 100 && thisMac > 100)
+        #expect(runsOverBefore > 2, "Two seeds are there for it, and one of the others has it")
     }
 }

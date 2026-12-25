@@ -93,6 +93,15 @@ struct DayPage {
         .sorted { $0.from < $1.from }
     }
 
+    /// The stretches in which a source only looked, each as it was told last, in time order.
+    var stretches: [LookedOnly] {
+        var stretches: [Date: LookedOnly] = [:]
+        for case let .lookedOnly(stretch) in inputs {
+            stretches[stretch.from] = stretch
+        }
+        return stretches.values.sorted { $0.from < $1.from }
+    }
+
     var bursts: [Burst] {
         (closed + grouper.bursts).sorted { $0.id < $1.id }
     }
