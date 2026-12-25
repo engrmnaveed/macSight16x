@@ -28,7 +28,7 @@ struct ActivitySourceScanTests {
             "ActivityWording+Connections.swift", "ActivityTableRow+Burst.swift",
         ]),
         ("Agents", ["AgentsWording.swift", "AgentsPageMaker.swift", "AgentWords+Sentence.swift"]),
-        ("Now", ["NowActivity.swift"]),
+        ("Now", ["NowWording.swift", "NowActivity.swift", "NowActorRow+Words.swift"]),
         ("Network", ["NetworkRow+Destination.swift", "LedgerKeeper.swift", "NetworkFeed.swift"]),
     ])
     func `no source searches a sentence's text`(folder: String, expected: [String]) throws {

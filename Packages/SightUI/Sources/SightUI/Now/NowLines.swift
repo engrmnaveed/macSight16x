@@ -53,4 +53,18 @@ public struct NowLines: Sendable, Hashable {
         entries = Array((newer.isEmpty ? today : newer).prefix(Self.maximumLines))
         now = timeline.now
     }
+
+    private init(heading: Heading, entries: [ActivityEntry], now: Date) {
+        self.heading = heading
+        self.entries = entries
+        self.now = now
+    }
+
+    /// The same lines as they are shown at a later moment, or `nil` where none of them is of today any more. Nothing is
+    /// picked again: what was not among them then is not now.
+    public func asOf(_ moment: Date, calendar: Calendar) -> NowLines? {
+        let midnight = calendar.startOfDay(for: moment)
+        let today = entries.filter { $0.time >= midnight }
+        return today.isEmpty ? nil : NowLines(heading: heading, entries: today, now: moment)
+    }
 }

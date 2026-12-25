@@ -23,6 +23,17 @@ public extension Sentence {
         return behind(readThrough: today.readThrough, dayStart: today.dayStart, context)
     }
 
+    /// The Now page's line under its rows and its newest lines of activity: why less may stand there than there is. How
+    /// far the connections were read, and then that Sight only looks now and then (`TimelineCoverage.looking(_:)`), in
+    /// the order a session's page has them. `nil` where neither is so.
+    static func nowNotice(_ today: ActorsToday, looking: Sentence?, context: SentenceContext) -> Sentence? {
+        switch (connectionsBehind(today, context: context), looking) {
+        case let (behind?, looking?): Sentence(body: StatusKey.twoSentences.text(behind.body, looking.body))
+        case let (only?, nil), let (nil, only?): only
+        case (nil, nil): nil
+        }
+    }
+
     private static func behind(
         readThrough: Observed<Date>,
         dayStart: Date,

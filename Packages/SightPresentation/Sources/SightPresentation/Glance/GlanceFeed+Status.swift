@@ -6,12 +6,8 @@ import SightUI
 public extension GlanceFeed {
     /// Takes whether the hold prompt's window stands, so that the header never says that all is quiet beside it: it
     /// says "One thing needs you now." from the turn the window comes to the turn it goes.
-    ///
-    /// The queue behind the prompt can hold more than one, and knows whose they are and when only a notice is left in
-    /// the window. It tells none of it yet, so one thing is said for as long as the window stands, until the piece that
-    /// puts the card in Glance (A4) reads the queue.
     func holdPromptStands(_ stands: Bool) {
-        agents.holds = stands ? try? StatusFacts.Holds(count: 1, first: nil) : nil
+        agents.holds = .whilePromptStands(stands)
         sayStatusAgain()
     }
 }

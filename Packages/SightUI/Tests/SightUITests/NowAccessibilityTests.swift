@@ -87,6 +87,18 @@ struct NowAccessibilityTests {
         }
     }
 
+    /// The one kind of line that Activity's page opens. Here it has no control, and what it opens to is not heard.
+    @Test func `a line that stands for addresses is a line like the rest`() {
+        let page = NowPage(status: nil, content: .listed(NowDay(
+            actors: NowActorList(heading: .runningNow, rows: []), lines: NowSamples.lines([ActivitySamples.openLine])
+        )))
+        #expect(ActivitySamples.openLine.addresses != nil)
+        let words = heard(page)
+        #expect(words.contains { $0.hasPrefix("Claude Code was connected to 13 addresses.") })
+        #expect(!words.contains { $0.contains(AgentsText.collapsed) || $0.contains("198.51.100") }, "\(words)")
+        #expect(tree(page).buttons.map(\.label) == ["See all activity"])
+    }
+
     /// A name and a project can be cut, and the help tag is where both are whole.
     @Test func `each row has its help tag`() throws {
         for page in [NowSamples.calm, NowSamples.sampled] {

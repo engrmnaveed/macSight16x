@@ -103,6 +103,27 @@ struct NowLinesTests {
         #expect(Self.shown(Self.lines([-1, 4])) == [-1, 4])
     }
 
+    // MARK: Shown later
+
+    /// The page words a day again that got too old. Its lines are the ones that stood there, under their heading.
+    @Test func `the same lines can be shown at a later moment`() throws {
+        let lines = try #require(Self.lines([1, 4, 22], lastLook: 19))
+        let later = Self.now.addingTimeInterval(180)
+        let shown = try #require(lines.asOf(later, calendar: Self.calendar))
+        #expect(shown.entries == lines.entries && shown.heading == .sinceYouLooked && shown.now == later)
+        #expect(lines.asOf(lines.now, calendar: Self.calendar) == lines)
+    }
+
+    /// Past midnight a line of the day before would read as one of today.
+    @Test func `what is of the day before by then is left out`() throws {
+        let lines = try #require(Self.lines([1, 4, 22]))
+        let midnight = Self.calendar.startOfDay(for: Self.now.addingTimeInterval(86400))
+        #expect(lines.asOf(midnight.addingTimeInterval(-1), calendar: Self.calendar)?.entries == lines.entries)
+        #expect(lines.asOf(midnight, calendar: Self.calendar) == nil)
+        let across = try #require(Self.lines([-900, 1]))
+        #expect(across.asOf(midnight, calendar: Self.calendar)?.entries.count == 1)
+    }
+
     // MARK: Gaps
 
     /// Without it the lines would be silent there, which reads as "nothing happened".
