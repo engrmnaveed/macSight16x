@@ -78,6 +78,26 @@ struct SessionLateReadingMomentTests {
         #expect(world.kept(inner, EngineRegistry.otherAgent)?.chain == chain)
     }
 
+    /// The same where the moment of the reading also has news of the inner process itself, which says nothing of when
+    /// that came into the other session.
+    @Test(arguments: [true, false])
+    func `so it is if the moment of the reading has news of that process too`(isLate: Bool) {
+        var world = LateReadings()
+        let outer = world.start(700, .otherAgent)
+        let between = world.start(701, isLate ? EngineProgram.agent.unread : .agent, under: outer)
+        let shell = world.start(702, .shell, under: between)
+        let inner = world.start(703, .otherAgent, under: shell)
+        world.report(shell, isLate ? EngineProgram.bot.unread : .bot)
+        world.run.world.exec(between, .agent)
+        world.run.world.chdir(inner, "/Users/example/dev/elsewhere")
+        world.run.run()
+        world.report(shell, .bot)
+
+        #expect(world.session(inner) == engineRoot(inner, EngineRegistry.otherAgent))
+        #expect(world.answer(inner)?.attribution.enclosing?.isComplete == true)
+        #expect(world.kept(inner, EngineRegistry.otherAgent)?.chain.isComplete == true)
+    }
+
     /// The same where the shell ran the agent before the inner one was started: that session is lacking, so the chain
     /// says that it may be incomplete.
     @Test func `a session that a correction began under two programs lacks the later one`() {
