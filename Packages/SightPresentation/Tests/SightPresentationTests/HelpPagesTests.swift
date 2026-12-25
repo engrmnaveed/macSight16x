@@ -194,7 +194,8 @@ struct HelpPagesTests {
         #expect(rows == MeterRow.allCases.map(SettingsText.meterRow))
     }
 
-    /// "Press Command-plus for more detail here […] The other sections have one level of detail."
+    /// "Press Command-plus for more detail here […] The other sections have one level of detail." `HelpKeysTests`, with
+    /// the app's own code, has the two keys.
     @Test func `on a live day only System has more than one level of detail`() throws {
         #expect(try Self.texts(.shows).contains { $0.hasSuffix("The other sections have one level of detail.") })
         for section in [MainSection.now, .activity, .agents, .network] {
