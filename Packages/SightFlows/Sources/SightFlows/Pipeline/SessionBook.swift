@@ -13,13 +13,24 @@ struct SessionBook: Sendable {
     private struct Running: Sendable {
         var session: FlowSession
         var isRootRunning: Bool
+        /// Whether it runs in another person's login. It is held for what its program is, and never written.
+        var isAnothers: Bool
     }
 
     /// The most gaps of the process stream remembered, to mark a join made inside one.
     private static let gapLimit = 16
 
+    /// The most sessions of other logins remembered. A session started inside one found longer ago would name it.
+    static let othersLimit = 256
+
     /// The provider the gaps are stored under.
     let source: ConnectionProviderID
+
+    /// The person's own account.
+    let personUserID: UInt32
+
+    /// The sessions found to run in another person's login, the last found last.
+    private(set) var others: [SessionRoot] = []
 
     /// Store time less the feed's time: one difference for as long as the pipeline runs, or `nil` before the feed was
     /// first subscribed to.
@@ -47,8 +58,9 @@ struct SessionBook: Sendable {
     private var resyncGap: ObservationGap?
     private var isRestating = false
 
-    init(source: ConnectionProviderID) {
+    init(source: ConnectionProviderID, personUserID: UInt32) {
         self.source = source
+        self.personUserID = personUserID
     }
 
     /// The most rows one event can give: at a marker, one for each session it did not restate.
@@ -130,12 +142,28 @@ struct SessionBook: Sendable {
             restated.insert(session.root)
         }
         left[session.root] = nil
+        let isAnothers = session.accountKind(personUserID: personUserID) == .anotherLogin
         if case let .running(holder) = session.life {
-            running[session.root] = Running(session: row, isRootRunning: holder == .root)
+            running[session.root] = Running(session: row, isRootRunning: holder == .root, isAnothers: isAnothers)
         } else {
             running[session.root] = nil
         }
-        return [.session(row)]
+        guard isAnothers else {
+            others.removeAll { $0 == session.root }
+            return [.session(row)]
+        }
+        return noteAnothers(session.root)
+    }
+
+    /// Nothing of another login's session is written. The first word that says so takes back whatever the store has
+    /// of it: from an earlier word, or from an earlier run of Sight. The words after it add nothing.
+    private mutating func noteAnothers(_ root: SessionRoot) -> [FlowItem] {
+        guard !others.contains(root) else { return [] }
+        others.append(root)
+        if others.count > Self.othersLimit {
+            others.removeFirst()
+        }
+        return [.sessionNotKept(root)]
     }
 
     private mutating func take(_ gap: ObservationGap) throws(FlowValueRefusal) -> [FlowItem] {
@@ -161,11 +189,12 @@ struct SessionBook: Sendable {
     private mutating func finishRestating(now: Date) -> [FlowItem] {
         guard isRestating else { return [] }
         isRestating = false
-        let missing = running.filter { !restated.contains($0.key) }.values.map(\.session)
-        let ended = Self.ended(missing, lastSeen: resyncGap?.from ?? latest, foundGone: resyncGap?.to ?? now)
-            + Self.ended(Array(left.values), lastSeen: leftSeen, foundGone: now)
-        for session in missing {
-            running[session.root] = nil
+        let missing = running.filter { !restated.contains($0.key) }
+        let written = missing.values.filter { !$0.isAnothers }.map(\.session)
+        let ended = ended(written, lastSeen: resyncGap?.from ?? latest, foundGone: resyncGap?.to ?? now)
+            + ended(Array(left.values), lastSeen: leftSeen, foundGone: now)
+        for root in missing.keys {
+            running[root] = nil
         }
         latest = [latest, carried, resyncGap?.to].compactMap(\.self).max()
         carried = nil
@@ -182,15 +211,22 @@ struct SessionBook: Sendable {
             < (second.startMicroseconds, second.pid, other.rule.rawValue, other.agent.rawValue)
     }
 
-    /// Sessions ended between two moments, neither of them exact. The one whose root started first comes first.
-    private static func ended(_ sessions: [FlowSession], lastSeen: Date?, foundGone: Date) -> [FlowItem] {
-        sessions.sorted { startsFirst($0.root, $1.root) }.compactMap { session in
+    /// Sessions ended between two moments, neither of them exact. The one whose root started first comes first. What
+    /// one named as the session it was started inside may have been found to be another login's since.
+    private func ended(_ sessions: [FlowSession], lastSeen: Date?, foundGone: Date) -> [FlowItem] {
+        sessions.sorted { Self.startsFirst($0.root, $1.root) }.compactMap { session in
             let seen = max(lastSeen ?? session.firstSeen, session.firstSeen)
             guard let end = try? FlowSessionEnd(lastSeen: seen, foundGone: max(foundGone, seen), isExact: false) else {
                 return nil
             }
-            return (try? session.ended(end)).map { .session($0) }
+            return (try? named(session).ended(end)).map { .session($0) }
         }
+    }
+
+    /// A session with nothing in it of one in another login that it was started inside.
+    private func named(_ session: FlowSession) throws(FlowValueRefusal) -> FlowSession {
+        guard let outer = session.outer, others.contains(outer) else { return session }
+        return try session.leaving(outer)
     }
 
     // MARK: - Rows
@@ -206,7 +242,7 @@ struct SessionBook: Sendable {
         let agent = agents.agent(session.root.agent)
         let firstSeen = storeTime(session.firstSeen)
         let isErased = floor.map { firstSeen < $0 } ?? false
-        return try FlowSession(
+        return try named(FlowSession(
             rootProgram: FlowRootProgram(session.rootProgram, of: session.root)
                 .completed(by: rootProgram(of: session.root)),
             actor: FlowActor(
@@ -221,7 +257,7 @@ struct SessionBook: Sendable {
             firstSeen: max(firstSeen, floor ?? firstSeen),
             firstSeenIsStart: session.firstSeenIsStart && !isErased,
             end: end(of: session, noEarlierThan: floor)
-        )
+        ))
     }
 
     private func end(of session: AgentSession, noEarlierThan floor: Date?) throws(FlowValueRefusal) -> FlowSessionEnd? {

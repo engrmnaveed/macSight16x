@@ -106,7 +106,7 @@ struct FlowCore: Sendable {
             uniquingKeysWith: { first, _ in first }
         )
         self.sources = lanes.keys.sorted { $0.rawValue < $1.rawValue }
-        self.sessions = SessionBook(source: sessions)
+        self.sessions = SessionBook(source: sessions, personUserID: personUserID)
         ended = FlowEndedList(limit: limits.ended)
         queue = FlowQueue(limit: limits.queue, batch: limits.batch, clearings: limits.clearings)
         tail = BrowserTail(endedLimit: limits.recentFarEnds)

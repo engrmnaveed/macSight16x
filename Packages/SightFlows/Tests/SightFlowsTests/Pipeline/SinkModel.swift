@@ -28,18 +28,6 @@ struct SinkModel {
         }
     }
 
-    struct GapKey: Hashable {
-        let source: ConnectionProviderID
-        let stream: FlowStream
-        let from: Date
-        let reason: GapReason
-    }
-
-    struct Minute: Hashable {
-        let run: FlowRunID
-        let minute: Int64
-    }
-
     private(set) var runs: [FlowRunID: FlowRun] = [:]
     private(set) var progress: [FlowRunID: FlowRunProgress] = [:]
     private(set) var rows: [ConnectionID: Row] = [:]
@@ -177,6 +165,10 @@ struct SinkModel {
         for session in batch.sessions {
             sessions[session.root] = session
             learn(session.rootProgram)
+        }
+        for root in batch.sessionsNotKept {
+            sessions[root] = nil
+            sessions = sessions.mapValues { (try? $0.leaving(root)) ?? $0 }
         }
         for change in batch.changes {
             try apply(change)
@@ -316,5 +308,20 @@ struct SinkModel {
         if !isKept {
             rows[revision.connection]?.facts = row.facts.farEndNotKept()
         }
+    }
+}
+
+/// What it keeps gaps and minutes by.
+extension SinkModel {
+    struct GapKey: Hashable {
+        let source: ConnectionProviderID
+        let stream: FlowStream
+        let from: Date
+        let reason: GapReason
+    }
+
+    struct Minute: Hashable {
+        let run: FlowRunID
+        let minute: Int64
     }
 }

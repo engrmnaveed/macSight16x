@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightActorsCore
+
 /// What the pipeline hands the store in one commit: written in one transaction, all or nothing.
 public struct FlowBatch: Sendable, Hashable {
     /// How far each run touched has got.
@@ -7,6 +9,10 @@ public struct FlowBatch: Sendable, Hashable {
 
     /// The sessions found or changed, each with its latest facts. Written before the connections that name them.
     public let sessions: [FlowSession]
+
+    /// The sessions found to run in another person's login: nothing of them is kept, and what was written of one before
+    /// that was known is taken back. None of them is among `sessions`. Taken back before the connections are written.
+    public let sessionsNotKept: [SessionRoot]
 
     /// The connections' changes, in the order the pipeline met them, which is the order of their revisions.
     public let changes: [FlowChange]
@@ -24,6 +30,7 @@ public struct FlowBatch: Sendable, Hashable {
     public init(
         runs: [FlowRunProgress] = [],
         sessions: [FlowSession] = [],
+        sessionsNotKept: [SessionRoot] = [],
         changes: [FlowChange] = [],
         exits: [FlowProcessExit] = [],
         gaps: [FlowGap] = [],
@@ -31,6 +38,7 @@ public struct FlowBatch: Sendable, Hashable {
     ) {
         self.runs = runs
         self.sessions = sessions
+        self.sessionsNotKept = sessionsNotKept
         self.changes = changes
         self.exits = exits
         self.gaps = gaps
@@ -39,7 +47,8 @@ public struct FlowBatch: Sendable, Hashable {
 
     /// Whether it holds nothing to write.
     public var isEmpty: Bool {
-        runs.isEmpty && sessions.isEmpty && changes.isEmpty && exits.isEmpty && gaps.isEmpty && coverage.isEmpty
+        runs.isEmpty && sessions.isEmpty && sessionsNotKept.isEmpty && changes.isEmpty && exits.isEmpty
+            && gaps.isEmpty && coverage.isEmpty
     }
 }
 

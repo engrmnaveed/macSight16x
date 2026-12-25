@@ -33,6 +33,9 @@ struct ToldLife {
         var signature = ToldLife.signature
         /// Whether the provider can read a signature at all. No provider says today that it cannot.
         var isSignatureCovered = true
+        /// The users that the agent and its tool run as.
+        var owner: UInt32 = 501
+        var toolOwner: UInt32 = 501
     }
 
     /// Sight starts while the process runs the program at a path.
@@ -52,22 +55,28 @@ struct ToldLife {
             home: #require(ProjectRule(home: "/Users/example")),
             startsAreExact: false
         ))
-        let launchd = ProcessKey(pid: 1, startMicroseconds: 1_795_000_000_000_000)
         for agent in agents {
-            var records = [
-                record(agent.root, of: launchd, at: agent.path, agent.signature, now),
-                record(agent.tool, of: agent.root, at: "/usr/bin/curl", nil, now),
-            ]
-            if !agent.isSignatureCovered {
-                for index in records.indices {
-                    records[index].signing = .unknown(.notCovered)
-                }
-            }
-            records.forEach { seam.apply(.appeared($0)) }
+            records(of: agent, now).forEach { seam.apply(.appeared($0)) }
         }
         seam.apply(.resynchronized)
         seam.settle()
         return seam
+    }
+
+    /// What the provider tells of an agent and of its tool, once it finds them.
+    static func records(of agent: Agent, _ now: Double) -> [ObservedProcess] {
+        let launchd = ProcessKey(pid: 1, startMicroseconds: 1_795_000_000_000_000)
+        var records = [
+            record(agent.root, of: launchd, at: agent.path, agent.signature, now),
+            record(agent.tool, of: agent.root, at: "/usr/bin/curl", nil, now),
+        ]
+        (records[0].ownerUserID, records[1].ownerUserID) = (.known(agent.owner), .known(agent.toolOwner))
+        if !agent.isSignatureCovered {
+            for index in records.indices {
+                records[index].signing = .unknown(.notCovered)
+            }
+        }
+        return records
     }
 
     /// What the engine says of the tool's connections.

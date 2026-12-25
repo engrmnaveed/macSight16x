@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightActorsCore
 import SightCore
 import SightNet
 
@@ -10,6 +11,8 @@ enum FlowItem: Sendable, Hashable {
     case exit(FlowProcessExit)
     case gap(FlowGap)
     case session(FlowSession)
+    /// A session runs in another person's login, and nothing of it is kept.
+    case sessionNotKept(SessionRoot)
     /// The end of a run that an earlier run of Sight left.
     case runEnded(FlowRunProgress)
 

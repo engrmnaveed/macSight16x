@@ -19,7 +19,8 @@ public enum FlowSinkError: Error, Sendable, Hashable {
 ///
 /// The store mints every identifier: an `ActorID` for an actor's key, a `SessionID` for a session's root. A session
 /// comes with its facts (`FlowBatch.sessions`), or is made from the first connection that names it, its project and
-/// host then not reported until its facts come.
+/// host then not reported until its facts come. One that is not to be kept (`FlowBatch.sessionsNotKept`) leaves nothing
+/// but what a connection made in it says of it.
 public protocol FlowSink: Sendable {
     /// What the store holds with no end, for a start to end.
     func leftOpen() async throws(FlowSinkError) -> FlowLeftovers
