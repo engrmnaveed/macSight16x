@@ -94,4 +94,89 @@ struct SessionLateReadingMomentTests {
         #expect(world.answer(inner)?.attribution.enclosing?.isComplete == false)
         #expect(world.kept(inner, EngineRegistry.otherAgent)?.chain.isComplete == false)
     }
+
+    /// The fourth stated limit of the correction (actors-and-agents §4). A shell was asked about before either program
+    /// above it began, and since then only walks from below went past it, of which the latest alone is noted: after the
+    /// inner program began. So the session the memory keeps for it is the inner one's, and what it starts from then on
+    /// is named in that one, by an answer that says it is final.
+    @Test(arguments: [true, false])
+    func `a limit, of the walks that went past a process only the latest is noted`(isLate: Bool) {
+        var world = LateReadings()
+        let outer = world.start(700, .shell)
+        let inner = world.start(701, .shell, under: outer)
+        let shell = world.start(702, .shell, under: inner)
+        world.report(outer, isLate ? EngineProgram.agent.unread : .agent)
+        let first = world.start(703, .curl, under: shell)
+        world.report(inner, isLate ? EngineProgram.bot.unread : .bot)
+        let second = world.start(704, .curl, under: shell)
+        world.report(outer, .agent)
+        world.report(inner, .bot)
+
+        let third = world.start(705, .curl, under: shell)
+
+        #expect(world.session(shell) == nil)
+        #expect(world.session(first) == engineRoot(outer))
+        for tool in [second, third] {
+            #expect(world.answer(tool)?.awaitsSignature == false)
+            withKnownIssue("Of the walks that went past a process, only the latest is noted.") {
+                #expect(world.session(tool) == engineRoot(outer))
+            } when: {
+                isLate
+            }
+        }
+    }
+
+    /// The same limit where the table has let go of a process between the tool and the shell before the outer program
+    /// is read: nothing leads from the tool to the shell, which was in the outer session before the inner one began.
+    @Test(arguments: [true, false])
+    func `a limit, the way up is lost once the table lets go of a process on it`(isLate: Bool) {
+        var limits = SessionEngineLimits()
+        limits.exitedLimit = 1
+        var world = LateReadings(limits: limits)
+        let outer = world.start(700, isLate ? EngineProgram.agent.unread : .agent)
+        let inner = world.start(701, .shell, under: outer)
+        let shell = world.start(702, .shell, under: inner)
+        world.report(inner, isLate ? EngineProgram.bot.unread : .bot)
+        let between = world.start(703, .shell, under: shell)
+        let tool = world.start(704, .curl, under: between)
+        world.exit(between)
+        world.exit(world.start(705, .curl))
+        #expect(world.run.engine.table.process(between) == nil)
+
+        world.report(outer, .agent)
+        world.report(inner, .bot)
+
+        #expect(world.session(shell) == engineRoot(outer))
+        #expect(world.answer(tool)?.awaitsSignature == false)
+        withKnownIssue("Nothing leads up past a process that the table has let go of.") {
+            #expect(world.session(tool) == engineRoot(outer))
+        } when: {
+            isLate
+        }
+    }
+
+    /// The same limit where the shell runs an agent in its place by then: what was noted of it before is let go of. So
+    /// nothing tells that the shell was in the outer session before the inner program began, and what it started after
+    /// that is named in the inner one.
+    @Test(arguments: [true, false])
+    func `a limit, what was noted of a process is let go of once it begins a session`(isLate: Bool) {
+        var world = LateReadings()
+        let outer = world.start(700, isLate ? EngineProgram.agent.unread : .agent)
+        let inner = world.start(701, .shell, under: outer)
+        let shell = world.start(702, .shell, under: inner)
+        world.report(inner, isLate ? EngineProgram.bot.unread : .bot)
+        let tool = world.start(703, .curl, under: shell)
+        world.report(shell, .otherAgent)
+
+        world.report(inner, .bot)
+        world.report(outer, .agent)
+
+        #expect(world.session(shell) == engineRoot(shell, EngineRegistry.otherAgent))
+        #expect(world.answer(tool)?.awaitsSignature == false)
+        withKnownIssue("What was noted of a process is let go of once it begins a session of its own.") {
+            #expect(world.session(tool) == engineRoot(outer))
+        } when: {
+            isLate
+        }
+    }
 }
