@@ -32,9 +32,18 @@ struct CompactionDebt {
     /// How often one had been asked for when the last rebuild began whose log was emptied too.
     private var cleaned: Int?
 
+    /// What `SightDatabase.othersVersion(_:)` was before the last rebuild began that was finished.
+    private(set) var version: Int?
+
     /// Whether the file was rebuilt since anything asked last, so that only its log is still to be emptied.
     var isRebuilt: Bool {
         rebuilt == asked
+    }
+
+    /// Whether the last rebuild would pay by what this store knows, but others have changed the file since, by what
+    /// their version is now.
+    func isOvertaken(at version: Int?) -> Bool {
+        isRebuilt && self.version != version
     }
 
     /// Whether the files keep nothing any more of what one was asked for, by what `asked` was after that.
@@ -54,9 +63,11 @@ struct CompactionDebt {
         }
     }
 
-    /// The file was rebuilt, for everything that had asked by then: nothing is written while it is.
-    mutating func wasRebuilt() {
+    /// The file was rebuilt, for everything that had asked by then: nothing is written while it is. `version` is the
+    /// others', read before it began.
+    mutating func wasRebuilt(at version: Int?) {
         rebuilt = asked
+        self.version = version
     }
 
     /// The log was emptied, so the files are as the last rebuild left them. More may have asked in between.
@@ -64,8 +75,12 @@ struct CompactionDebt {
         cleaned = rebuilt
     }
 
-    /// The file was rebuilt and its log emptied, and nothing asked in between.
-    mutating func paid() {
+    /// The file was rebuilt and its log emptied, and nothing asked in between here. What the file's mark says then is
+    /// left of others.
+    mutating func paid(but left: CompactionReason?) {
         reason = nil
+        if let left {
+            owe(left)
+        }
     }
 }

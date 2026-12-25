@@ -106,7 +106,7 @@ private extension FlowStore {
     /// asked by now.
     func rebuildForWhatWasCleared() async -> Bool {
         do {
-            try await database.pool.write { [self] in try takeOverTheMark($0) }
+            try await database.pool.write { [database] in try database.takeOverTheMark($0) }
         } catch {
             let code = SightDatabase.resultCode(error)
             Self.log.error("Could not read whether a rebuild is owed (code \(code, privacy: .public))")
@@ -116,17 +116,5 @@ private extension FlowStore {
         guard reason == .cleared else { return true }
         await compactIfOwed()
         return database.debt.withLock { $0.isPaid(for: asked) }
-    }
-
-    /// Owes the rebuild that the file's mark asks for, where this store does not know of it: another that has the file
-    /// open cleared something, and could not rebuild. What this store marks and what it knows change together, while it
-    /// has the writer.
-    nonisolated func takeOverTheMark(_ connection: Database) throws {
-        guard try SightDatabase.owedCompaction(connection) == .cleared else { return }
-        database.debt.withLock { debt in
-            if debt.reason != .cleared {
-                debt.owe(.cleared)
-            }
-        }
     }
 }

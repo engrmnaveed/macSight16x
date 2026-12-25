@@ -105,6 +105,11 @@ struct OwedWorld {
             .opened(fixture.looks, farEndNotKept: true)
     }
 
+    /// Opens so many connections of an app that is no browser, each to a host of its own.
+    func connect(_ connections: Int) async throws {
+        try await connect(connections, as: Made.app(process: Made.process(4343)))
+    }
+
     /// Opens so many connections of one actor, each to a host of its own. The names come in no order, so rows are moved
     /// as pages fill up, and copies of them stay.
     private func connect(_ connections: Int, as attribution: FlowAttribution) async throws {
