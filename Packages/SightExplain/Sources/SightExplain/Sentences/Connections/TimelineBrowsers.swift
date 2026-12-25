@@ -15,9 +15,10 @@ public struct TimelineBrowsers: Sendable {
     public init() {}
 
     /// Counts the program of a connection that is known as a browser's. It is counted from the connections, since the
-    /// ones of a burst may have been known as that only after the first.
+    /// ones of a burst may have been known as that only after the first. A session that Sight treats as a browser is
+    /// not: its own connections have no place, and the agent's other sessions keep theirs.
     public mutating func count(_ connection: ConnectionActivity) {
-        guard connection.destination.isOfBrowser else { return }
+        guard connection.destination == .ofBrowser else { return }
         programs.insert(LedgerProgram.Key(connection.subject))
     }
 

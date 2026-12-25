@@ -22,9 +22,10 @@ import SightPolicy
 /// destination is not kept carries nothing else that is not kept (`Destination.keepsNothing(remote:firstContact:)`).
 ///
 /// One disagreement is put right and not refused: a connection given as a browser's (`Destination.ofBrowser`) inside an
-/// agent's or a bot's session, or by another account's program, is read as one whose destination is not kept, for no
-/// reason given (`Destination.notKept`). Refused, it would be missing from every list and total with nothing to say
-/// so; read so, it still counts, and what is said of it is true.
+/// agent's or a bot's session, as such a session's (`Destination.ofBrowsersSession`) outside one, or as either by
+/// another account's program, is read as one whose destination is not kept, for no reason given
+/// (`Destination.notKept`). Refused, it would be missing from every list and total with nothing to say so; read so, it
+/// still counts, and what is said of it is true.
 ///
 /// It is not `Codable`: it is made again from each ticket's own records and is neither stored nor sent.
 public struct ConnectionActivity: Sendable, Equatable {
@@ -120,7 +121,7 @@ public struct ConnectionActivity: Sendable, Equatable {
         self.id = id
         self.subject = subject
         self.tool = tool
-        self.destination = destination.isOfBrowser && !subject.canBeBrowser ? .notKept : destination
+        self.destination = destination.isOfBrowser && !subject.takes(destination) ? .notKept : destination
         self.direction = direction
         self.bytes = bytes
         self.firstSeen = firstSeen
@@ -143,11 +144,12 @@ extension ConnectionActivity: PlaceholderPrinting {
 }
 
 private extension Subject {
-    /// Whether it may be called a browser: a program of the person's own, outside a session. Inside one, what a browser
-    /// does is the agent's or the bot's, and nothing is said of what another account's programs are
+    /// Whether a connection of its may be given as a browser's, by a destination that says so. A program of the
+    /// person's own outside a session may be one. Inside a session what a browser does is the agent's or the bot's, and
+    /// only the session itself may be treated as one. Nothing is said of what another account's programs are
     /// (`../decisions.md` #62 a, #98).
-    var canBeBrowser: Bool {
-        session == nil && account == .person
+    func takes(_ destination: Destination) -> Bool {
+        account == .person && destination.isOfSession == (session != nil)
     }
 }
 

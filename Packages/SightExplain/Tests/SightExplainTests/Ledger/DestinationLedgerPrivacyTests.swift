@@ -50,6 +50,15 @@ struct DestinationLedgerPrivacyTests {
         }
     }
 
+    /// Sight keeps no place of either, for the same reason, so a list by place says it of both at once.
+    @Test func `a session treated as a browser stands with the browsers`() throws {
+        let session = try Actors.agent(ActorID(), session: SessionID())
+        let day = try Ledgers.day(of: [Record(browser, .ofBrowser), Record(session, .ofBrowsersSession)])
+        let entry = try Ledgers.only(day)
+        #expect(entry.place.site == .browsers && entry.destination == .ofBrowser && entry.kept == nil)
+        #expect(Set(entry.users.named.map(\.subject.id)) == [browser.id, session.id])
+    }
+
     /// A later answer still says who made the connection: it is then the browsers', or no longer is, and counted once.
     @Test(arguments: [(Destination.notKept, Destination.ofBrowser), (.ofBrowser, .notKept)])
     func `a connection stands where its latest record says`(_ first: Destination, _ last: Destination) throws {

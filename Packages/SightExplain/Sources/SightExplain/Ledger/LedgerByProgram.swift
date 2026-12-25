@@ -74,10 +74,12 @@ public struct LedgerByProgram: Sendable, Equatable {
 
 extension LedgerDay {
     /// The person's programs Sight knows to be browsers: each has a connection that is known as a browser's, whatever
-    /// else was seen of it. One that the browsers' place does not name (`LedgerUsers`) is not among them.
+    /// else was seen of it. One that the browsers' place does not name (`LedgerUsers`) is not among them, and neither
+    /// is an agent with a session Sight treats as a browser: its other sessions are not, and keep their places.
     var browsers: Set<LedgerProgram.Key> {
         let places = entries.filter { $0.account == .person && $0.place.site == .browsers }
-        return Set(places.flatMap(\.users.named).map { LedgerProgram.Key($0.subject) })
+        let programs = places.flatMap(\.users.named).map(\.subject).filter { $0.session == nil }
+        return Set(programs.map { LedgerProgram.Key($0) })
     }
 }
 
@@ -115,7 +117,8 @@ private extension LedgerProgram {
         }
         ofBrowser = connections(.browsers)
         notKept = connections(.notKept)
-        let kept = ofBrowser > 0 ? [] : inOrder.filter { !$0.entry.place.isNotKept }
+        let isBrowser = ofBrowser > 0 && user.subject.session == nil
+        let kept = isBrowser ? [] : inOrder.filter { !$0.entry.place.isNotKept }
         places = kept.map { Place($0.entry, reachedBy: $0.user) }.sorted { $0.comesBefore($1) }
     }
 }

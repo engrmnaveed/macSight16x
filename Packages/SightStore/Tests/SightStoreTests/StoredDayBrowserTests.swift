@@ -50,9 +50,10 @@ struct StoredDayBrowserTests {
             return try Made.agent(root, program: program, process: process)
         }
 
-        /// What the page says of the place in its stead.
+        /// What the page says of the place in its stead: Sight keeps none of a browser, or of a session it treats as
+        /// one.
         var place: Destination {
-            self == .app ? .ofBrowser : .notKept
+            self == .app ? .ofBrowser : .ofBrowsersSession
         }
     }
 

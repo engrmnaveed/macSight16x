@@ -9,8 +9,13 @@ import Foundation
 /// proposals (`../decisions.md` #98), listed in `docs/engineering/views.md` §14.9.
 enum UnkeptPlacesKey: WordsKey {
     /// "Sight treats Example Browser as a browser and doesn't keep what it's connected to.": the agent's row in the
-    /// list. Proposal.
+    /// list, and in Network. Proposal.
     case treatedAsBrowser
+    /// "Sight doesn't keep the addresses of 3 connections it treats as a browser's.": in Network, beside the addresses
+    /// of the agent's other sessions, where the sentence above would deny them. Proposal.
+    case connectionsTreatedAsBrowsers
+    /// "Sight doesn't keep the address of 1 connection it treats as a browser's." Proposal.
+    case connectionTreatedAsBrowsers
     /// "Sight treats Example Browser as a browser, so it doesn't keep what this session was connected to. Its times are
     /// kept, and its amounts where Sight could see them.": the session's page. Proposal.
     case sessionTreatedAsBrowser
@@ -29,6 +34,16 @@ enum UnkeptPlacesKey: WordsKey {
             LocalizedStringResource(
                 "Sight treats \(first) as a browser and doesn't keep what it's connected to.",
                 comment: "In the Agents list, under an agent. Not 'is a browser': that is not known. Args: the agent."
+            )
+        case .connectionsTreatedAsBrowsers:
+            LocalizedStringResource(
+                "Sight doesn't keep the addresses of \(first) connections it treats as a browser's.",
+                comment: "In Network, under an agent's other addresses. The argument is a count (2 or more)."
+            )
+        case .connectionTreatedAsBrowsers:
+            LocalizedStringResource(
+                "Sight doesn't keep the address of \(first) connection it treats as a browser's.",
+                comment: "In Network, under an agent's other addresses. The argument is 1."
             )
         case .sessionTreatedAsBrowser:
             LocalizedStringResource(

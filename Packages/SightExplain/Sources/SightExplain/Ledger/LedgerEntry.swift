@@ -16,8 +16,8 @@ import SightNet
 /// has their users, their count, their amounts, their times and what was decided, and `kept` is `nil`: no host, no
 /// address, no port, no count of hosts and no first contact, so no sentence and no count made from an entry can say
 /// where a browser connected, or that it was somewhere new. There are two such entries of the person's account: one of
-/// the programs Sight knows to be browsers (`Destination.ofBrowser`), and one of those that could not be told from one
-/// in time (`Destination.notKept`), of which nothing may say that a browser connected.
+/// the programs Sight knows to be browsers, with the sessions it treats as one (`Destination.isOfBrowser`), and one of
+/// those that could not be told from one in time (`Destination.notKept`), of which nothing may name a browser.
 ///
 /// **Another account's** (`account`, `../decisions.md` #62 a): its address alone, no site name and no user. It is an
 /// entry of its own whatever the person's own programs reached, and nothing is to follow from it: it is never counted

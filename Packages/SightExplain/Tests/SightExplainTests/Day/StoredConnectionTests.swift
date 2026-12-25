@@ -158,6 +158,21 @@ struct StoredConnectionTests {
         #expect(session.destination == .notKept)
     }
 
+    /// Where the program of a session is on the list, that no place of it is there is Sight's doing, and the page is
+    /// told so. It is as true of one whose place the store has still.
+    @Test(arguments: [MadeFacts.notKept, .address(1)])
+    func `a place of a session that Sight treats as a browser is one it doesn't keep`(facts: MadeFacts) async throws {
+        let page = try await Self.page(.browsersAgent(Self.root), to: facts)
+        let record = try #require(page.records.last)
+        #expect(record.subject.kind == .agent && record.subject.session != nil)
+        #expect(record.destination == .ofBrowsersSession)
+        #expect(record.remote == .unknown(.notReported))
+        let day = page.ledger(at: 100)
+        let program = try #require(LedgerByProgram(day).programs.first)
+        #expect(ProgramRow(program, of: day, context: LedgerWords.context).notes.map(\.text)
+            == ["Sight treats “Stored Agent” as a browser and doesn't keep what it's connected to."])
+    }
+
     /// A page lists no address for a program that has a browser's connection. The program that connects for an app's
     /// web view is listed among the browsers, and the app is none: its own servers stand beside the one that was not
     /// kept.

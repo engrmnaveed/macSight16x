@@ -9,10 +9,11 @@ extension Destination {
     /// Where a stored connection went, or `nil` when its provider did not say, which no page has words for: such a
     /// connection counts as one that could not be read.
     ///
-    /// A far end that was not kept reads as a browser's only where Sight knows that a listed browser connected. This
-    /// Mac reads as this Mac whatever name came with the address, by the port the store knows it by. Only a name tied
-    /// to the address names a place; one that the program gave goes beside it as a claim. Another account's connection
-    /// has no name, whatever is stored with it (`../decisions.md` #62 a).
+    /// A far end that was not kept reads as a browser's only where Sight knows that a listed browser connected, or that
+    /// the program of the agent's session is one of them. This Mac reads as this Mac whatever name came with the
+    /// address, by the port the store knows it by. Only a name tied to the address names a place; one that the program
+    /// gave goes beside it as a claim. Another account's connection has no name, whatever is stored with it
+    /// (`../decisions.md` #62 a).
     static func stored(
         _ record: FlowRecord,
         account: Subject.Account,
@@ -20,7 +21,7 @@ extension Destination {
     ) throws(InputRefusal) -> Destination? {
         let facts = record.facts
         guard !facts.isFarEndNotKept else {
-            return names.browsers.isKnownBrowser(record.attribution) ? .ofBrowser : .notKept
+            return notKept(of: record.attribution, names.browsers)
         }
         guard case let .known(remote) = facts.remote else { return nil }
         let given = try GivenName(account == .person ? facts.hostName : .unknown(.notReported))
@@ -33,6 +34,15 @@ extension Destination {
             category: nil,
             ownerKnown: false
         )
+    }
+
+    /// Why a far end is not there: Sight keeps none of a browser, or of a session that it treats as one, and of any
+    /// other program it could not tell in time.
+    private static func notKept(of attribution: FlowAttribution, _ browsers: BrowserList) -> Destination {
+        if let program = attribution.rootProgram {
+            return browsers.standing(of: program).isBrowser ? .ofBrowsersSession : .notKept
+        }
+        return browsers.isKnownBrowser(attribution) ? .ofBrowser : .notKept
     }
 
     private static func elsewhere(

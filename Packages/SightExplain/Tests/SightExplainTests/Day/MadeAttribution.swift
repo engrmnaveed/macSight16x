@@ -25,7 +25,7 @@ extension MadeDay.Maker {
         case .browser: Self.browserPath + "/Contents/MacOS/Example Browser"
         case .mail(webView: false): Self.mailPath + "/Contents/MacOS/Example Mail"
         case .mail(webView: true): Self.webHelperPath
-        case .agent: "/opt/example/bin/example-agent"
+        case .agent, .browsersAgent: "/opt/example/bin/example-agent"
         }
     }
 
@@ -34,7 +34,7 @@ extension MadeDay.Maker {
     var signing: FlowFact<SigningIdentity> {
         let (identifier, team): (String, String?)
         switch self {
-        case .mail(webView: true): (identifier, team) = ("com.example.web-helper", nil)
+        case .mail(webView: true), .browsersAgent: (identifier, team) = ("com.example.web-helper", nil)
         case .agent: (identifier, team) = ("com.example.agent", "EXAMPLETEAM")
         case .program, .browser, .mail(webView: false): return .unknown(.notReported)
         }
@@ -49,8 +49,10 @@ extension MadeDay.Maker {
 
     /// The session it is of, if it is an agent's.
     fileprivate var session: SessionRoot? {
-        guard case let .agent(root) = self else { return nil }
-        return root
+        switch self {
+        case let .agent(root), let .browsersAgent(root): root
+        case .program, .browser, .mail: nil
+        }
     }
 
     fileprivate var actor: FlowActor {
@@ -58,7 +60,7 @@ extension MadeDay.Maker {
         case .program: FlowActor(of: .program(path: ObservedString(path)), sessionKind: nil)
         case .browser: FlowActor(of: .app(bundlePath: ObservedString(Self.browserPath)), sessionKind: nil)
         case .mail: FlowActor(of: .app(bundlePath: ObservedString(Self.mailPath)), sessionKind: nil)
-        case let .agent(root):
+        case let .agent(root), let .browsersAgent(root):
             FlowActor(of: .session(root), sessionKind: .agent, registryName: ObservedString("Stored Agent"))
         }
     }

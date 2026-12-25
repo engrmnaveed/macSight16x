@@ -22,7 +22,8 @@ public enum LedgerGroup: Sendable, Hashable, CaseIterable {
     case otherServices
     /// This Mac itself: a class of address, not a category (copy guide §5).
     case thisMac
-    /// Where the programs Sight knows to be browsers connected, which it does not keep (`../decisions.md` #98).
+    /// Where the programs Sight knows to be browsers connected, and the sessions it treats as one, which it does not
+    /// keep (`../decisions.md` #98).
     case browsers
     /// Where programs connected that could not be told from a browser in time, which is not kept either. Its words name
     /// no browser, since none of them is known to be one.

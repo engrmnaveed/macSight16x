@@ -11,7 +11,8 @@ import SightPolicy
 /// never says where a connection went (policy-engine §3.1). The account is part of it, so another account's
 /// connections are never counted with the person's (`../decisions.md` #62 a). Every connection whose destination is not
 /// kept has a place that stands for all like it, since nothing says whether they went to one place or several
-/// (`../decisions.md` #98): one for those of the programs Sight knows to be browsers, and one for the rest.
+/// (`../decisions.md` #98): one for those of the programs Sight knows to be browsers and of the sessions it treats as
+/// one, and one for the rest.
 public struct LedgerPlace: Sendable, Hashable {
     /// The place itself.
     public enum Site: Sendable, Hashable {
@@ -26,7 +27,8 @@ public struct LedgerPlace: Sendable, Hashable {
         case thisMac(port: UInt16)
         /// This Mac, at a port that is not known.
         case thisMacPortNotKnown
-        /// Every destination that is not kept because a browser connected there (`Destination.ofBrowser`).
+        /// Every destination that is not kept because a browser connected there (`Destination.ofBrowser`), or a session
+        /// that Sight treats as one (`Destination.ofBrowsersSession`).
         case browsers
         /// Every other destination that is not kept. So it never says that a program is a browser, and every one of
         /// another account's that is not kept is here, since nothing is to be said of its programs.

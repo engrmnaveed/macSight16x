@@ -24,6 +24,8 @@ struct MadeDay: Sendable {
         /// An app that is no browser: by its own program, or by the listed one that connects for a web view of its.
         case mail(webView: Bool)
         case agent(SessionRoot)
+        /// An agent that was recognized by a listed browser's program.
+        case browsersAgent(SessionRoot)
     }
 
     var rows: [ConnectionID: Row] = [:]

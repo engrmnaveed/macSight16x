@@ -130,6 +130,22 @@ struct LedgerByProgramTests {
         #expect(both.thisMacOnly?.named.map(\.subject) == [mail])
     }
 
+    /// Sight can treat one app of an agent as a browser and none of its other programs. Where those were connected is
+    /// kept, so the one row the agent has does not say otherwise, and neither does this Mac's.
+    @Test func `an agent keeps the places of its other sessions beside one treated as a browser`() throws {
+        let actor = ActorID()
+        let treated = try Actors.agent(actor, session: SessionID())
+        let other = try Actors.agent(actor, session: SessionID())
+        let records = try [Sampled.record(treated, .ofBrowsersSession)] + Sampled.addresses(2, by: other)
+            + Sampled.ports(1, by: other)
+        for records in [records, records.reversed()] {
+            let day = try Self.byProgram(records)
+            #expect(day.programs.map(\.placeCount) == [2])
+            #expect(day.programs.map(\.ofBrowser) == [1] && day.programs.map(\.notKept) == [0])
+            #expect(day.thisMacOnly?.named.count == 1)
+        }
+    }
+
     /// No program of another account is named (`../decisions.md` #62 a).
     @Test func `another account's connections are not here`() throws {
         let day = try Self.byProgram(Sampled.addresses(3, by: Actors.otherAccount()))
@@ -201,8 +217,9 @@ struct LedgerByProgramTests {
 
     /// Over generated days: every connection of a user the day names is in one program or in this Mac's row, once, and
     /// the programs stand in their order. Every place of theirs is there, but for a browser's, on this Mac or off it.
+    /// An agent is none, though Sight treats a session of its as one.
     @Test func `turning a day round loses no connection of a named user and adds none`() throws {
-        var reached = [0, 0, 0, 0, 0]
+        var reached = [0, 0, 0, 0, 0, 0]
         for offset in 0 ..< DestinationLedgerPropertyTests.count {
             let seed = DestinationLedgerPropertyTests.firstSeed &+ UInt64(offset)
             let generated = try GeneratedDay(seed: seed)
@@ -214,7 +231,7 @@ struct LedgerByProgramTests {
             let off = entries.filter { !$0.place.isThisMac }.flatMap(\.users.named)
             let browsers = Set(
                 entries.filter { $0.place.site == .browsers }.flatMap(\.users.named)
-                    .map { LedgerProgram.Key($0.subject) }
+                    .filter { $0.subject.session == nil }.map { LedgerProgram.Key($0.subject) }
             )
             let allLocal = entries.filter(\.place.isThisMac).flatMap(\.users.named)
             let local = allLocal.filter { !browsers.contains(LedgerProgram.Key($0.subject)) }
@@ -238,6 +255,7 @@ struct LedgerByProgramTests {
             reached[2] += turned.mayMissPrograms ? 1 : 0
             reached[3] += all.count - kept.count
             reached[4] += allLocal.count - local.count
+            reached[5] += programs.count(where: { $0.ofBrowser > 0 && $0.placeCount > 0 })
         }
         if DestinationLedgerPropertyTests.count >= 100 {
             #expect(reached.allSatisfy { $0 > 0 }, "the days do not reach every part: \(reached)")

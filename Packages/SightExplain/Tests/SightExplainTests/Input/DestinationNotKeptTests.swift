@@ -139,6 +139,28 @@ struct DestinationNotKeptTests {
         }
     }
 
+    /// That Sight treats a session as a browser is said of a session of the person's own and of nothing else, and a
+    /// connection of one is held to the same rules.
+    @Test func `a session treated as a browser is said to be one only of a session of the person's own`() throws {
+        #expect(Destination.ofBrowsersSession.isOfBrowser && Destination.ofBrowsersSession.naming == .notKept)
+        #expect(![.ofBrowser, .notKept].contains(Destination.ofBrowsersSession))
+        let actor = ActorID()
+        for (subject, expected) in try [
+            (Actors.agent(actor, session: SessionID()), Destination.ofBrowsersSession),
+            (Actors.agent(actor, session: SessionID(), account: .another), .notKept),
+            (Actors.app("app-a"), .notKept),
+            (Actors.otherAccount(actor), .notKept),
+        ] {
+            let record = Record(subject, .ofBrowsersSession)
+            #expect(try record.activity().destination == expected)
+            #expect(throws: InputRefusal.factGivenForDestinationNotKept) {
+                try record.with { $0.remote = Self.farEnd }.activity()
+            }
+            let today = try ActorsToday([record.input])
+            #expect(today.actor(subject)?.connections.exact == 1 && today.actor(subject)?.isBrowser == false)
+        }
+    }
+
     @Test func `printing it shows the placeholders`() throws {
         #expect("\(Destination.notKept)" == "<destination>")
         #expect("\(Destination.Naming.notKept)" == "<destination naming>")
