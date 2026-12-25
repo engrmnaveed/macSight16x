@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
-import SightDemo
 import SightUI
 import Testing
 
@@ -110,15 +109,15 @@ struct SightWindowTests {
     // MARK: - Settings
 
     /// The owner's decision on Settings: Escape does not close it. Whatever stands between a tab's content and the
-    /// window could still take the key and close it, so the key goes the whole way up from each tab.
-    @Test func `no tab of Settings has Escape close the window`() throws {
-        let controller = SettingsWindowController(
-            WindowsShare(isDemo: true), updates: nil, now: { DemoScenario.sampleNow(in: .gmt) }
-        )
+    /// window could still take the key and close it, so the key goes the whole way up from each tab: demo mode's three,
+    /// and the two that live mode has.
+    @Test(arguments: [true, false])
+    func `no tab of Settings has Escape close the window`(isDemo: Bool) throws {
+        let controller = SettingsMadeForTests.controller(withDemoTabs: isDemo)
         let window = controller.makeWindow()
         let closings = Closings(of: window)
-        let tabs = try #require(window.contentViewController as? NSTabViewController)
-        try #require(tabs.tabViewItems.count == SettingsTab.allCases.count)
+        let tabs = try SettingsMadeForTests.tabs(of: window)
+        try #require(tabs.tabViewItems.map(\.label) == SettingsTab.shown(isDemo: isDemo).map(\.title))
         for index in tabs.tabViewItems.indices {
             tabs.selectedTabViewItemIndex = index
             let content = try #require(tabs.tabViewItems[index].viewController?.view)

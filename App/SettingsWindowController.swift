@@ -16,14 +16,17 @@ import SwiftUI
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let shared: WindowsShare
     private let updates: AppUpdates?
+    private let demo: DemoPrivacyAndData?
     private let now: @Sendable () -> Date
     private var window: SightWindow?
 
-    /// Makes the controller over the choices, the row for opening at login and the count of Sight's windows, and over
-    /// the updates with the time that their words depend on.
-    init(_ shared: WindowsShare, updates: AppUpdates?, now: @escaping @Sendable () -> Date) {
+    /// Makes the controller over the choices, the row for opening at login and the count of Sight's windows, over the
+    /// updates with the time that their words depend on, and over demo mode's sample day. Live mode has no such day,
+    /// and with none the window has no Privacy and data tab.
+    init(_ shared: WindowsShare, _ updates: AppUpdates?, _ day: DemoDay?, now: @escaping @Sendable () -> Date) {
         self.shared = shared
         self.updates = updates
+        demo = day.map(DemoPrivacyAndData.init)
         self.now = now
         super.init()
     }
@@ -70,8 +73,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func makeWindow() -> SightWindow {
         let tabs = SettingsTabs()
         tabs.tabStyle = .toolbar
-        for tab in SettingsTab.allCases {
-            tabs.addTabViewItem(item(tab))
+        let shown = SettingsTab.shown(isDemo: demo != nil)
+        for item in shown.compactMap(item) {
+            tabs.addTabViewItem(item)
         }
         // It has no minimize button and cannot be resized, as settings windows do not.
         let window = SightWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
@@ -79,15 +83,16 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window.contentViewController = tabs
         // The tabs are shown one way, a symbol over its name, with no menu to change that and nothing kept of it.
         window.toolbar?.allowsDisplayModeCustomization = false
-        window.title = SettingsTab.allCases.first?.title ?? ""
+        window.title = shown.first?.title ?? ""
         window.delegate = self
         window.layoutIfNeeded()
         window.center()
         return window
     }
 
-    private func item(_ tab: SettingsTab) -> NSTabViewItem {
-        let item = switch tab {
+    /// A tab, or `nil` for Privacy and data where there is nothing for it to show.
+    private func item(_ tab: SettingsTab) -> NSTabViewItem? {
+        let item: NSTabViewItem? = switch tab {
         case .general:
             Self.item(showing: GeneralSettings(
                 settings: shared.settings, loginItem: shared.loginItem, updates: updates, now: now,
@@ -95,9 +100,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             ))
         case .menuBar:
             Self.item(showing: MenuBarSettings(settings: shared.settings))
+        case .privacyAndData:
+            demo.map { Self.item(showing: PrivacyAndDataSettings(demo: $0, now: now)) }
         }
-        item.label = tab.title
-        item.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: nil)
+        item?.label = tab.title
+        item?.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: nil)
         return item
     }
 

@@ -179,13 +179,13 @@ struct SettingsWindowSourceTests {
             "menu.item(withTag: Self.openSettingsTag)?.target = self",
         ], in: "StatusItemController.swift"))
         #expect(try Self.holds([
-            "let settingsWindow = SettingsWindowController(shared, updates: updates, now: wiring.now)",
             "item.onOpenSettings = { [weak settingsWindow] in settingsWindow?.show() }",
             "glance.onOpenSettings = { [weak settingsWindow] in settingsWindow?.show() }",
             "return settingsWindow",
         ], in: "AppDelegate.swift"))
         #expect(try Self.holds([
-            "settingsWindow = Self.settingsWindow(shared, updates, wiring, from: controller, glance)",
+            "settingsWindow = "
+                + "joined(SettingsWindowController(shared, updates, day, now: wiring.now), to: controller, glance)",
         ], in: "AppDelegate.swift"))
     }
 
@@ -273,8 +273,8 @@ struct SettingsWindowSourceTests {
     @Test(arguments: ["UserDefaults", "AutosaveName", "saveFrame", "setFrameUsingName", "AppStorage", "SceneStorage"])
     func `the Settings window and the update window save nothing`(text: String) throws {
         for file in [
-            "SettingsWindowController.swift", "GeneralSettings.swift", "MenuBarSettings.swift", "SightWindow.swift",
-            "UpdateWindowController.swift",
+            "SettingsWindowController.swift", "GeneralSettings.swift", "MenuBarSettings.swift",
+            "PrivacyAndDataSettings.swift", "SightWindow.swift", "UpdateWindowController.swift",
         ] {
             #expect(try !HoldWindowSourceTests.code(file).contains { $0.contains(text) }, "\(file)")
         }

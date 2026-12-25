@@ -2,6 +2,7 @@
 
 import SightExplain
 @testable import SightPresentation
+import SightUI
 import Testing
 
 /// What the first run (M1-16) rests on elsewhere in the product, read from its sources (`ProductSources`).
@@ -27,18 +28,20 @@ struct FirstRunKeySourceTests {
         #expect(Set(named.map(\.path)) == Self.mayNameTheKey)
     }
 
-    /// The first screen sends a person to a tab of Settings to delete Sight's record. The tab comes with M6-16. Until
-    /// then nothing opens the first run but demo mode, and this is a known issue; once the tab is there the issue is
-    /// gone, the test fails and says so, and the plain expectation stays. Only that is known: a folder that is not read
-    /// fails the test today, and so does a tab that comes with another name than the one the first screen says.
-    @Test func `the place where the record can be deleted is there`() throws {
+    /// The first screen sends a person to a tab of Settings to delete Sight's record. Demo mode has the tab. Live mode
+    /// gets it with the piece of M6-16 that deletes. Until then nothing opens the first run but demo mode, and this is
+    /// a known issue there; once the tab is shown the issue is gone, the test fails and says so, and the plain
+    /// expectation stays. Only that is known: any other change to live mode's tabs fails the test today, and so does a
+    /// tab that comes with another name than the one the first screen says.
+    @Test func `the place where the record can be deleted is there`() {
         let place = "Privacy and data"
         #expect(FirstRunWords(.welcome).notes.last?.hasSuffix("in Settings, under \(place).") == true)
-        let files = try ProductSources.files(in: "App", "Packages/SightExplain/Sources", "Packages/SightUI/Sources")
-        let names = files.flatMap { $0.text.matches(of: /localized:\s*"(Privacy[^"]*)"/).map { String($0.1) } }
-        #expect(names.allSatisfy { $0 == place }, "the tab has another name: \(names)")
-        withKnownIssue("Settings has no tab 'Privacy and data' yet (M6-16).") {
-            #expect(names.contains(place))
+        #expect(SettingsTab.shown(isDemo: true).map(\.title).contains(place))
+        let live = SettingsTab.shown(isDemo: false).map(\.title)
+        withKnownIssue("Live mode's Settings has no tab 'Privacy and data' yet (M6-16).") {
+            #expect(live.contains(place))
+        } when: {
+            live == ["General", "Menu bar"]
         }
     }
 

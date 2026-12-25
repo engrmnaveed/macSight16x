@@ -19,6 +19,14 @@ enum SettingsText {
         bundle: .module,
         comment: "Settings tab: the app's meter in the menu bar."
     )
+    static let privacyAndData = String(
+        localized: "Privacy and data",
+        bundle: .module,
+        comment: """
+        Settings tab: how long the app keeps things, deleting what it recorded, and what leaves this Mac. The first \
+        run's first screen names this tab.
+        """
+    )
 
     // MARK: Appearance (E1)
 

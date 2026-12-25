@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let updates = makeUpdates(wiring, windows: shared.windows)
         glance.updates = updates
         controller.updates = updates
-        settingsWindow = Self.settingsWindow(shared, updates, wiring, from: controller, glance)
+        settingsWindow = joined(SettingsWindowController(shared, updates, day, now: wiring.now), to: controller, glance)
         let holdPrompt = DemoMode.showsHold(in: arguments) ? Self.holdPrompt(day, under: controller) : nil
         holdPrompt?.onStanding = { [weak glance] in glance?.holdPromptStands(at: $0) }
         self.glance = glance
@@ -207,11 +207,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Settings, which the item's menu opens, and Command-comma in Glance. The app menu opens the same one
     /// (`showSettings()`).
-    private static func settingsWindow(
-        _ shared: WindowsShare, _ updates: AppUpdates?, _ wiring: VitalsWiring, from item: StatusItemController,
-        _ glance: GlanceController
+    private func joined(
+        _ settingsWindow: SettingsWindowController, to item: StatusItemController, _ glance: GlanceController
     ) -> SettingsWindowController {
-        let settingsWindow = SettingsWindowController(shared, updates: updates, now: wiring.now)
         item.onOpenSettings = { [weak settingsWindow] in settingsWindow?.show() }
         glance.onOpenSettings = { [weak settingsWindow] in settingsWindow?.show() }
         return settingsWindow
