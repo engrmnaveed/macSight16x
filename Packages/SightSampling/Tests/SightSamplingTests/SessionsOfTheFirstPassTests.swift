@@ -11,10 +11,10 @@ import Testing
 /// Mac, and the session engine on what they tell. The engine's own half of the promise is
 /// `SessionReadFromTheTopTests`, the sampler's `SigningFromTheTopTests`.
 struct SessionsOfTheFirstPassTests {
-    typealias Engine = SessionEngine<OneAgent>
+    typealias Engine = SessionEngine<TwoAgents>
 
-    /// Knows one agent, by who signed its program.
-    struct OneAgent: SessionAgentRecognizer {
+    /// Knows an agent and another one, by who signed their programs.
+    struct TwoAgents: SessionAgentRecognizer {
         let identity: RegistryIdentity
 
         init() throws {
@@ -26,8 +26,9 @@ struct SessionsOfTheFirstPassTests {
         }
 
         func sessionRoot(_ process: ObservedProcess) -> AgentMatch? {
-            guard process.signing == .known(Fixture.signing("agent")) else { return nil }
-            return AgentMatch(agent: AgentKey(rawValue: "example-agent"), rule: .codeSignature)
+            ["agent", "other-agent"].first { process.signing == .known(Fixture.signing($0)) }.map {
+                AgentMatch(agent: AgentKey(rawValue: $0), rule: .codeSignature)
+            }
         }
 
         func facts(of _: AgentKey) -> SessionAgentFacts? {
@@ -44,7 +45,7 @@ struct SessionsOfTheFirstPassTests {
         init(_ mac: FamilyMac) throws {
             self.mac = mac
             let home = try #require(ProjectRule(home: "/Users/example"))
-            late = try Engine(recognizer: OneAgent(), began: Fixture.at(-1), home: home, startsAreExact: false)
+            late = try Engine(recognizer: TwoAgents(), began: Fixture.at(-1), home: home, startsAreExact: false)
             once = late
         }
 
@@ -159,5 +160,82 @@ struct SessionsOfTheFirstPassTests {
         #expect(engines.once.sessions.keys.map(\.process) == [keys[2]])
         // It says that it may have missed one it was started inside.
         #expect(engines.late.sessions.values.first { $0.root.process == keys[4] }?.chain.isComplete == false)
+    }
+
+    /// A stated limit (actors-and-agents §4): a look that leaves out the agent above, whichever look it is before its
+    /// signature is told, has the one below read without waiting. So has one that leaves out the shell between the two,
+    /// but only while no look has read that: from then on it is known who started whom.
+    @Test(arguments: [2, 3], [1, 2])
+    func `one that a look left out holds nobody back`(place: Int, look: Int) throws {
+        // Two checks a look, so that the upper agent's is planned by the second.
+        let budget = SigningBudget(rest: 2, holders: 0, total: 2)
+        let mac = FamilyMac(.line, listed: [5, 4, 3, 2, 1, 0], budget: budget)
+        let keys = mac.family.keys
+        #expect(try Self.problem(mac) == nil)
+        var engines = try Engines(mac)
+        while !engines.late.isFirstPassOver, engines.mac.looks < 40 {
+            engines.mac.unreadable = engines.mac.looks + 1 == look ? [keys[place]] : []
+            engines.look()
+        }
+        #expect(engines.late.isFirstPassOver)
+        let isKnownBetween = place == 3 && look == 2
+        #expect(Set(engines.late.sessions.keys.map(\.process)) == (isKnownBetween ? [keys[2]] : [keys[2], keys[4]]))
+    }
+
+    /// An agent that exits before its signature is read, and what is around it.
+    struct Unread: Sendable, CustomTestStringConvertible {
+        let family: Family
+        /// The place of the one that exits.
+        let exits: Int
+        /// The places of the sessions' roots, those meant and those a person sees.
+        let meant: Set<Int>
+        let seen: Set<Int>
+        /// The place of the session the last process is in, meant and seen.
+        let lastIsMeantIn: Int
+        let lastIsSeenIn: Int
+
+        var testDescription: String {
+            family.name
+        }
+
+        static let all = [
+            Unread(
+                family: Family(name: "two of its kind below it", members: [
+                    ("terminal", nil), ("agent", 0), ("agent", 1), ("agent", 1),
+                ]),
+                exits: 1, meant: [1], seen: [2, 3], lastIsMeantIn: 1, lastIsSeenIn: 3
+            ),
+            Unread(
+                family: Family(name: "one of its kind below it", members: [
+                    ("terminal", nil), ("agent", 0), ("agent", 1),
+                ]),
+                exits: 1, meant: [1], seen: [2], lastIsMeantIn: 1, lastIsSeenIn: 2
+            ),
+            Unread(
+                family: Family(name: "another kind's between two of one", members: [
+                    ("terminal", nil), ("agent", 0), ("other-agent", 1), ("agent", 2),
+                ]),
+                exits: 2, meant: [1, 2, 3], seen: [1], lastIsMeantIn: 3, lastIsSeenIn: 1
+            ),
+        ]
+    }
+
+    /// A stated limit (actors-and-agents §4): an agent that exits before its signature is read is never known, so what
+    /// it held together falls apart, and what it kept apart falls together.
+    @Test(arguments: Unread.all)
+    func `an agent that exits unread is never known as one`(_ unread: Unread) throws {
+        let keys = unread.family.keys
+        var engines = try Engines(FamilyMac(unread.family))
+        engines.look()
+        engines.mac.exit(keys[unread.exits])
+        while !engines.late.isFirstPassOver, engines.mac.looks < 40 {
+            engines.look()
+        }
+        #expect(engines.late.isFirstPassOver)
+        #expect(Set(engines.once.sessions.keys.map(\.process)) == Set(unread.meant.map { keys[$0] }))
+        #expect(Set(engines.late.sessions.keys.map(\.process)) == Set(unread.seen.map { keys[$0] }))
+        let last = try #require(keys.last)
+        #expect(engines.once.answer(for: last)?.attribution.session?.process == keys[unread.lastIsMeantIn])
+        #expect(engines.late.answer(for: last)?.attribution.session?.process == keys[unread.lastIsSeenIn])
     }
 }

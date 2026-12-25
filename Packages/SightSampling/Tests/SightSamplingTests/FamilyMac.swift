@@ -80,6 +80,8 @@ struct FamilyMac {
     var budget: SigningBudget?
     /// Those whose next checks fail, and how many.
     var failing: [ProcessKey: Int] = [:]
+    /// Those that a look cannot read: it says only that something runs under the pid.
+    var unreadable: Set<ProcessKey> = []
     private(set) var looks = 0
 
     /// One check a look, whoever wants it.
@@ -109,15 +111,29 @@ struct FamilyMac {
         let sockets = Dictionary(uniqueKeysWithValues: holders.map { key in
             (key, SocketsReading.complete([Fixture.connected(UInt64(key.pid), local: UInt16(50000 + key.pid))]))
         })
+        let list = processes.map { facts in
+            ProcessReading(
+                pid: facts.key.pid,
+                facts: unreadable.contains(facts.key) ? .failure(.refused) : .success(facts)
+            )
+        }
         let completion = driver.look(
-            at: due / .seconds(1), Fixture.list(processes), of: processes, sockets: sockets,
-            signing: SigningResults(book)
+            at: due / .seconds(1), .success(ProcessList(processes: list, isComplete: true)),
+            of: processes.filter { !unreadable.contains($0.key) }, sockets: sockets, signing: SigningResults(book)
         )
         looks += 1
         guard let completion else { return [] }
         book.forget(completion.released)
         check(completion)
         return reader.take(from: &driver)
+    }
+
+    /// The process exits, and `launchd` takes on those it started.
+    mutating func exit(_ key: ProcessKey) {
+        processes.removeAll { $0.key == key }
+        for index in processes.indices where processes[index].parent == .known(key) {
+            processes[index].parent = .known(Fixture.launchd)
+        }
     }
 
     /// Runs the checks a look planned, one after another.

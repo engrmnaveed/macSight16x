@@ -63,6 +63,10 @@ public struct AgentSession: Sendable, Hashable {
 
         /// How many times a process joined it. One no longer counts once a program read late shows that it was in
         /// another session all along.
+        ///
+        /// **Known issue:** one that is itself the agent of a session inside this one still counts, if it was told in
+        /// this one before it was known as an agent (`AgentSession.replaced`). So this can be too high by the sessions
+        /// begun right inside it.
         public internal(set) var joined = 0
     }
 
@@ -84,6 +88,12 @@ public struct AgentSession: Sendable, Hashable {
     public internal(set) var chain: SessionChain
 
     /// The session its root process was in before it ran this agent in its place, if the engine saw it in one.
+    ///
+    /// **Known issue:** it also names the session around one whose agent was known as such only after its process was
+    /// told in that session, though the process ran nothing else before: when its signature was read later, as those of
+    /// nearly all agents inside another's are when Sight starts beside them, or a new registry file or the person's
+    /// answer knows it. So nobody may be told from this that one agent took another's place. `bounds` is right all the
+    /// same (actors-and-agents §4, "Members").
     public let replaced: SessionRoot?
 
     /// The session its root process is in now, while that is another agent's: it ran that agent in its place.
