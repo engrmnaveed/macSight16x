@@ -12,6 +12,7 @@ struct SeamSays: Equatable {
     var latest: Date?
     var observedThrough: Date?
     var notObservedSince: Date?
+    var firstPassEnded: Bool
     var counts: SessionCounts
     var attention: Attention
     /// The answer and the records along the line of each process asked about.
@@ -19,25 +20,30 @@ struct SeamSays: Equatable {
     var records: [ProcessKey: [ObservedProcess]]
 
     init(_ seam: SessionSeam<some SessionAgentRecognizer>, of processes: some Sequence<ProcessKey>) {
-        let snapshot = seam.snapshot()
-        sessions = snapshot.sessions
-        latest = snapshot.latest
-        observedThrough = snapshot.observedThrough
-        notObservedSince = snapshot.notObservedSince
-        counts = snapshot.counts
-        attention = seam.attention
-        answers = [:]
-        records = [:]
+        self.init(seam.snapshot(), attention: seam.attention)
         for process in processes {
             answers[process] = seam.attribution(of: process)
             records[process] = seam.records(along: process)
         }
     }
 
-    /// Whether it says nothing at all: no session, moment, count or gap, nothing to watch for, and of every process
-    /// asked about that it has not been seen.
+    /// What it says with no process asked about.
+    init(_ snapshot: SessionSnapshot, attention: Attention) {
+        sessions = snapshot.sessions
+        latest = snapshot.latest
+        observedThrough = snapshot.observedThrough
+        notObservedSince = snapshot.notObservedSince
+        firstPassEnded = snapshot.firstPassEnded
+        counts = snapshot.counts
+        self.attention = attention
+        answers = [:]
+        records = [:]
+    }
+
+    /// Whether it says nothing at all: no session, moment, count or gap, not that the first pass is over, nothing to
+    /// watch for, and of every process asked about that it has not been seen.
     var isNothing: Bool {
-        sessions.isEmpty && latest == nil && observedThrough == nil && notObservedSince == nil
+        sessions.isEmpty && latest == nil && observedThrough == nil && notObservedSince == nil && !firstPassEnded
             && counts == SessionCounts() && attention.focus.isEmpty
             && answers.values.allSatisfy { $0 == .notYetSeen } && records.values.allSatisfy(\.isEmpty)
     }

@@ -32,8 +32,8 @@ public extension SessionEngine {
             }
             released += table.apply(event)
             finishRun(held: held)
-        case .firstPassEnded:
-            break
+        case let .firstPassEnded(moment):
+            takeFirstPassEnded(event, at: moment)
         }
     }
 
@@ -51,6 +51,9 @@ public extension SessionEngine {
             settledThrough = max(settledThrough ?? moment, moment)
         }
         resolveMoment()
+        if firstPass == .told {
+            firstPass = .settled
+        }
     }
 
     /// Changes the recognizer. When it reads another registry file, or the person's answers change what it recognizes
@@ -183,6 +186,21 @@ extension SessionEngine {
             break
         }
         news[key] = item
+    }
+
+    /// Takes that the first pass over the signatures is over at `time`, which changes no process. It ends an earlier
+    /// moment under way as any event of another moment does, and is said to be over once its own is settled. Told at a
+    /// moment settled already, as when a stream restates it, it is news of nothing that moment held, and is not counted
+    /// in `eventsAfterSettle`. Inside a run the stream contract has none, and one there says nothing.
+    mutating func takeFirstPassEnded(_ event: ProcessEvent, at time: Date) {
+        guard run == nil else { return }
+        if moment.map({ time > $0 }) ?? true {
+            enter(time)
+        }
+        released += table.apply(event)
+        if firstPass == .notTold {
+            firstPass = .told
+        }
     }
 
     /// Notes the moment of a process event outside a run. An event at or before the moment last settled is counted. The

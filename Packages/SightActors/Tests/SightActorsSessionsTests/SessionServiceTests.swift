@@ -316,4 +316,20 @@ extension SessionServiceTests {
         #expect(snapshot.sessions.isEmpty && snapshot.latest == nil && snapshot.notObservedSince == nil)
         await harness.service.stop()
     }
+
+    @Test func `it says that the first pass is over once the stream went quiet after it was told`() async {
+        var harness = await Harness()
+        harness.world.start(800, .shell)
+        await harness.send([.resynchronized])
+        await harness.goQuiet()
+        #expect(await !harness.service.snapshot().firstPassEnded)
+        harness.world.tick()
+        await harness.send([.firstPassEnded(harness.world.time)])
+        #expect(await !harness.service.snapshot().firstPassEnded)
+        await harness.goQuiet()
+        let snapshot = await harness.service.snapshot()
+        #expect(snapshot.firstPassEnded && snapshot.sessions.isEmpty)
+        #expect(snapshot.observedThrough == harness.world.time)
+        await harness.service.stop()
+    }
 }

@@ -31,6 +31,9 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     /// same. An owner whose stream keeps the contract holds this at zero.
     public internal(set) var eventsAfterSettle = 0
 
+    /// What the stream has said of the first pass over the signatures (`ProcessEvent.firstPassEnded`).
+    var firstPass = FirstPass.notTold
+
     var resolver: LineageResolver<Recognizer>
     let home: ProjectRule
     let startsAreExact: Bool
@@ -158,6 +161,13 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
         run != nil
     }
 
+    /// Whether the stream has said that the first pass over the signatures is over, and the moment it said so at is
+    /// settled: every agent known by then has its session. A second opening takes it back, until the new stream says
+    /// it; a resync of the provider does not.
+    public var isFirstPassOver: Bool {
+        firstPass == .settled
+    }
+
     /// The latest answer for a process, or `nil` if the engine has not resolved it or no longer holds it.
     public func answer(for process: ProcessKey) -> ProcessAnswer? {
         tracked[process].map { held in
@@ -223,6 +233,16 @@ extension SessionEngine {
         case resync
         /// The opening of a new stream, after a gap of this reason: held whole until its marker, then read as a resync.
         case reopening(GapReason)
+    }
+
+    /// How far the end of the first pass over the signatures is known.
+    enum FirstPass: Sendable, Hashable {
+        /// The stream has not said that it is over.
+        case notTold
+        /// The stream has said so, at the moment under way: what that moment tells is not worked out yet.
+        case told
+        /// The moment it was told at is settled.
+        case settled
     }
 
     /// What happened to a process at the moment not yet resolved.

@@ -26,6 +26,8 @@ struct SessionPublisher: Sendable {
     private(set) var endsNotReported = 0
     /// The last moment observed, while observing has stopped; `nil` while observing.
     private(set) var notObservedSince: Date?
+    /// Whether what is published holds every agent the first pass over the signatures found: that it is over.
+    private(set) var isFirstPassOver = false
 
     /// Makes one that has told nothing yet, and counts its changes on from `changeCount`.
     init(changeCount: Int = 0) {
@@ -137,6 +139,14 @@ struct SessionPublisher: Sendable {
         changeCount += 1
         advance(to: since)
         return [.notObserving(since: since)]
+    }
+
+    /// Notes whether the first pass over the signatures is over, with the sessions published as of now. A change of it
+    /// is one of the snapshot, and no event: it says nothing of any session.
+    mutating func noteFirstPass(isOver: Bool) {
+        guard isOver != isFirstPassOver else { return }
+        isFirstPassOver = isOver
+        changeCount += 1
     }
 
     /// The opening of a new reader: every session published, as it stands, then the marker, and whether observing has
