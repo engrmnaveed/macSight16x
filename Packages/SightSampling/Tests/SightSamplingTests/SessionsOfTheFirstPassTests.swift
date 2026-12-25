@@ -144,7 +144,7 @@ struct SessionsOfTheFirstPassTests {
         }
     }
 
-    /// The stated limit (actors-and-agents §4): the check of the agent above fails, the one below is read meanwhile,
+    /// A stated limit (actors-and-agents §4): the check of the agent above fails, the one below is read meanwhile,
     /// and the later check of the one above does read it. Two sessions, where one is meant.
     @Test func `one above that is read only at a later try leaves the one below a session of its own`() throws {
         var mac = FamilyMac(.line)
