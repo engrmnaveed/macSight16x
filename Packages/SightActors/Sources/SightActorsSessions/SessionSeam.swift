@@ -116,14 +116,17 @@ extension SessionSeam {
         }
     }
 
-    /// Changes the recognizer. What it changes is published at once, unless a run is under way.
+    /// Changes the recognizer. What it changes is published at once, unless a run is under way. From a change of file
+    /// until it has settled the snapshot does not say that the first pass is over, in a run too.
     mutating func replaceRecognizer(_ recognizer: Recognizer) {
         let changed = recognizer.fullIdentity != engine.recognizer.fullIdentity
         engine.replaceRecognizer(recognizer)
         if changed {
             focus.noteEveryProcessRestated()
         }
-        if !isInRun {
+        if isInRun {
+            publisher.noteFirstPass(isOver: engine.isFirstPassOver)
+        } else {
             publishStep(everythingResolved: false)
         }
     }

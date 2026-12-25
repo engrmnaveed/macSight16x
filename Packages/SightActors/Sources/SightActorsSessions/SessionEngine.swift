@@ -85,6 +85,9 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     /// Whether the news held is only what a change of registry file restated after the moment under way was settled: it
     /// waits for the next moment, to be resolved with that moment's news.
     var restatesAwaitNextMoment = false
+    /// Whether a change of registry file has still to be worked out for what runs, with the moment under way, the next
+    /// one or the run: until then a process that only the new file knows as an agent has no session.
+    var changeOfFileWaits = false
     /// Whether the doubt of some answer kept over a change of registry file waits to be asked about when the moment
     /// under way is resolved.
     var keptAnswersWait = false
@@ -163,9 +166,10 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
 
     /// Whether the stream has said that the first pass over the signatures is over, and the moment it said so at is
     /// settled: every agent known by then has its session. A second opening takes it back, until the new stream says
-    /// it; a resync of the provider does not.
+    /// it; a resync of the provider does not. A change of registry file (`replaceRecognizer(_:)`) takes it back until
+    /// what it restates is resolved.
     public var isFirstPassOver: Bool {
-        firstPass == .settled
+        firstPass == .settled && !changeOfFileWaits
     }
 
     /// The latest answer for a process, or `nil` if the engine has not resolved it or no longer holds it.

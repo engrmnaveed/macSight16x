@@ -26,7 +26,8 @@ struct SessionPublisher: Sendable {
     private(set) var endsNotReported = 0
     /// The last moment observed, while observing has stopped; `nil` while observing.
     private(set) var notObservedSince: Date?
-    /// Whether what is published holds every agent the first pass over the signatures found: that it is over.
+    /// Whether what is published holds every agent the first pass over the signatures found, by the registry file and
+    /// the answers in use: that the pass is over, and no change of those waits to be settled.
     private(set) var isFirstPassOver = false
 
     /// Makes one that has told nothing yet, and counts its changes on from `changeCount`.

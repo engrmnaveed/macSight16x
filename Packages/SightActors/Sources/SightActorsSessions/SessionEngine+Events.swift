@@ -83,6 +83,7 @@ public extension SessionEngine {
         let changed = recognizer.fullIdentity != resolver.recognizer.fullIdentity
         resolver = LineageResolver(recognizer: recognizer)
         if changed {
+            changeOfFileWaits = true
             memory.noteRegistryChange()
             // Every session kept says so as well, whether or not any answer names it again.
             var index = sessions.startIndex
@@ -105,6 +106,7 @@ extension SessionEngine {
     /// is closed is the caller's to say.
     mutating func resolveMoment() {
         restatesAwaitNextMoment = false
+        changeOfFileWaits = false
         guard !news.isEmpty || !released.isEmpty || keptAnswersWait else { return }
         moments += 1
         var touched: Set<SessionRoot> = []
