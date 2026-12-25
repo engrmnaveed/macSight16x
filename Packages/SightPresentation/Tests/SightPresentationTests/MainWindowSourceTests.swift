@@ -34,38 +34,83 @@ struct MainWindowSourceTests {
 
     // MARK: The sections
 
-    /// The sidebar lists what is built. One of these left out is a row that shows an empty page, a page that never
-    /// comes to read or never stops, or a feed that outlives its window. System's controller is the one that tells the
-    /// others what can be seen, and is told by nobody.
-    @Test(arguments: MainSection.built)
-    func `a section in the sidebar has its page, hears what can be seen, and is closed with the window`(
-        section: MainSection
-    ) throws {
-        let name = section.rawValue
-        let code = try HoldWindowSourceTests.code(Self.controller)
-        #expect(code.count { $0.hasPrefix("case .\(name): ") } == 1)
-        #expect(code.count { $0 == "\(name).windowClosing()" } == 1)
-        #expect(code.count { $0 == "{ [weak \(name)] in \(name)?.presenceChanged($0) }," }
-            == (section == .system ? 0 : 1))
+    /// The sections of the sidebar in the order the controller has them, each with the view that is its page. System's
+    /// comes first: its controller is told by nobody, and tells the others what can be seen.
+    private static let pages: [(section: MainSection, view: String)] = [
+        (.system, "SystemSection(feed: feed, state: state)"),
+        (.now, "NowSection(feed: nowFeed, state: state)"),
+        (.activity, "ActivitySection(feed: activityFeed, state: state)"),
+        (.agents, "AgentsSection(feed: agentsFeed)"),
+        (.network, "NetworkSection(feed: networkFeed)"),
+    ]
+
+    private static let names = pages.map(\.section.rawValue)
+
+    /// The sidebar lists what is built, and a section with no page here would show an empty one.
+    @Test func `each section in the sidebar shows its own page`() throws {
+        #expect(Set(Self.pages.map(\.section)) == Set(MainSection.built) && Self.pages.count == MainSection.built.count)
+        #expect(try App.holds(
+            ["switch section {"] + Self.pages.map { "case .\($0.section.rawValue): \($0.view)" }
+                + ["default: SectionPlaceholder()", "}"],
+            in: Self.controller
+        ))
+        // Now's lines are those of the window's own Activity, which is made first.
+        #expect(try App.holds([
+            "let feed = system.feedForNewWindow()",
+            "let activityFeed = activity.feedForNewWindow()",
+            "let nowFeed = now.feedForNewWindow(beside: activityFeed)",
+            "let agentsFeed = agents.feedForNewWindow()",
+            "let networkFeed = network.feedForNewWindow()",
+        ], in: Self.controller))
+    }
+
+    /// A section left out never comes to read or never stops. With the list there and nobody given it, none of them
+    /// would ever read.
+    @Test func `each section but System hears from System's controller what can be seen`() throws {
+        #expect(try App.holds(
+            ["let presenceObservers: [@MainActor (SystemPresence) -> Void] = ["]
+                + Self.names.dropFirst().map { "{ [weak \($0)] in \($0)?.presenceChanged($0) }," }
+                + [
+                    "]", "system.onPresenceChange = { presence in", "for observer in presenceObservers {",
+                    "observer(presence)", "}", "}", "super.init()", "}",
+                ],
+            in: Self.controller
+        ))
+        // Its own declaration, the call, and the line above: nobody takes it away again.
+        #expect(try App.lines { $0.contains("onPresenceChange") } == [
+            "MainWindowController.swift: system.onPresenceChange = { presence in",
+            "SystemSection.swift: var onPresenceChange: (@MainActor (SystemPresence) -> Void)?",
+            "SystemSection.swift: onPresenceChange?(presence)",
+        ])
+    }
+
+    /// A section left out has a feed that outlives its window.
+    @Test func `each section is closed as the window closes`() throws {
+        #expect(try App.holds(
+            [
+                "func windowWillClose(_: Notification) {", "if !isDemo {",
+                "defaults.set(state.section.rawValue, forKey: Self.sectionKey)", "}",
+            ] + Self.names.map { "\($0).windowClosing()" } + ["let closing = window"],
+            in: Self.controller
+        ))
+        // AppKit asks its delegate.
+        #expect(try App.holds(["window.delegate = self", "place(window)", "return window"], in: Self.controller))
     }
 
     // MARK: Now
 
-    @Test func `the Now page stands beside the window's own Activity, and hears of the hold prompt`() throws {
+    @Test func `the Now page has the run's one maker, and hears of the hold prompt`() throws {
         for lines in [
-            ["let now = NowSectionController(makeFeed: feeds.now)"],
-            [
-                "let activityFeed = activity.feedForNewWindow()",
-                "let nowFeed = now.feedForNewWindow(beside: activityFeed)",
-            ],
-            ["case .now: NowSection(feed: nowFeed, state: state)"],
+            ["let now = NowSectionController(makeFeed: feeds.now)", "self.now = now"],
             ["func holdPromptStands(_ stands: Bool) {", "now.holdPromptStands(stands)", "}"],
         ] {
             #expect(try App.holds(lines, in: Self.controller), "\(lines[0])")
         }
-        // One maker for the run, which keeps when the person last looked, and with the agents that Glance has.
+        // One maker for the run, which keeps when the person last looked, and with the agents that Glance has. Nothing
+        // stands between what the delegate gives and the maker: an `agents` made anew there would be another day's.
         #expect(try App.lines { $0.contains("NowFeeds(") }.count == 1)
         #expect(try App.holds([
+            ") -> SectionFeedMakers {",
             "let now = NowFeeds(wiring: wiring, board: board, agents: agents)",
             "return SectionFeedMakers(",
             "now: { now.makeFeed(beside: $0) },",
@@ -73,13 +118,69 @@ struct MainWindowSourceTests {
     }
 
     /// The lead's gate on M2-14. What is kept for the lines since the last look is a second copy of the day, which on a
-    /// live day can be the size of the day itself (views.md §16.5). Whoever gives the page a source on a live day
-    /// bounds it first, and then changes this.
+    /// live day can be the size of the day itself, and a read of it can take too long to end (views.md §16.5). Whoever
+    /// gives the page a source on a live day bounds both first, and then changes this.
+    ///
+    /// A source reaches the page in one call, `makeNowFeed`, and only `NowFeeds` makes it. What it can give is a
+    /// `NowFeed.Source`, which only the sample day's agents make, or those agents. So each of the three is held
+    /// wherever the app names it: a function, a value or an extension that makes one has to say so.
     @Test func `only the sample day feeds the Now page`() throws {
-        #expect(try App.files(with: "makeNowFeed(") == ["NowFeeds.swift"])
-        #expect(try App.lines { $0.contains("NowFeed.Source(") } == [
+        #expect(try App.files(with: "makeNowFeed") == ["NowFeeds.swift"])
+        #expect(try App.lines { $0.contains("NowFeed.Source") } == [
+            "DemoAgentsFeeds.swift: func nowSource(beside activity: ActivityFeed) -> NowFeed.Source? {",
             "DemoAgentsFeeds.swift: "
                 + "source.map { NowFeed.Source($0, activity: activity, context: day.reading.sentences) }",
         ])
+        #expect(try App.lines { $0.contains("DemoAgentsFeeds") } == [
+            "AppDelegate.swift: let agents = day.map { DemoAgentsFeeds(day: $0, vitals: wiring.provider) }",
+            "AppDelegate.swift: "
+                + "_ day: DemoDay?, _ agents: DemoAgentsFeeds?, _ wiring: VitalsWiring, _ board: AttentionBoard",
+            "DemoAgentsFeeds.swift: final class DemoAgentsFeeds {",
+            "GlanceController.swift: agents: DemoAgentsFeeds?,",
+            "NowFeeds.swift: private let agents: DemoAgentsFeeds?",
+            "NowFeeds.swift: init(wiring: VitalsWiring, board: AttentionBoard, agents: DemoAgentsFeeds?) {",
+        ])
+    }
+
+    /// Words of the language that reach nothing by themselves. What starts work, waits, or outlives a call is not
+    /// among them, so that it has to be listed.
+    private static let plain: Set = [
+        "import", "final", "class", "struct", "private", "let", "var", "func", "init", "self", "guard", "if", "else",
+        "return", "nil", "true", "false", "in", "some", "_",
+    ]
+
+    /// Every name that a file of the app uses, once each. A value made with no type named (`.init(`) is one too.
+    private static func names(in file: String) throws -> Set<String> {
+        let code = try HoldWindowSourceTests.code(file).joined(separator: "\n")
+        return Set(code.matches(of: /\.init\b|[\p{L}_]\w*/).map { String($0.output) }).subtracting(plain)
+    }
+
+    /// A file reaches only what it names. So the two files that run the Now page are held by all their names: what
+    /// another file has to open the stored day, to read a session or to write down when the person last looked would be
+    /// a new one, wherever and however it was written. Whoever adds a name here asks what it reaches.
+    @Test(arguments: [
+        ("NowFeeds.swift", """
+        MainActor SightDemo SightPresentation
+        NowFeeds wiring VitalsWiring board AttentionBoard agents DemoAgentsFeeds
+        lastLook NowLastLook map staysAt day session scenario
+        makeFeed beside activity ActivityFeed NowFeed makeNowFeed source nowSource
+        isOfLooks refresh whenTold everyMinute
+        """),
+        ("NowSection.swift", """
+        MainActor SightPresentation SightUI SwiftUI escaping set
+        NowSectionController makeFeed ActivityFeed NowFeed feed feedForNewWindow beside activity
+        presenceChanged presence SystemPresence setShown canBeSeen now
+        holdPromptIsUp holdPromptStands stands Bool windowClosing close
+        NowSection View body NowSectionView page tiles vitals window actions
+        NowActions openActivity openAgents state MainWindowState select open agents
+        """),
+    ])
+    func `what runs the Now page reaches the feed and the window, and nothing else`(
+        file: String, names: String
+    ) throws {
+        let listed = Set(names.split(whereSeparator: \.isWhitespace).map(String.init))
+        let used = try Self.names(in: file)
+        #expect(used.subtracting(listed).sorted() == [], "new here")
+        #expect(listed.subtracting(used).sorted() == [], "listed and not used")
     }
 }
