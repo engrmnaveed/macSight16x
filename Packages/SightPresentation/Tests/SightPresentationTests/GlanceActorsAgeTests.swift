@@ -28,7 +28,7 @@ struct GlanceActorsAgeTests {
     ) throws -> (feed: GlanceActorsFeed, reads: CallCount) {
         let (agents, reads) = try (AgentsDay.agents(), CallCount())
         let later = Self.later
-        let (looks, laterLooks) = try (GlanceDay.looked(), GlanceDay.looked(at: later))
+        let (looks, laterLooks) = try (GlanceDay.looked().reading, GlanceDay.looked(at: later).reading)
         let feed = GlanceActorsFeedTests.feed(
             clock: clock, isOfLooks: looked, refresh: .whenTold, limit: limit
         ) { moment in

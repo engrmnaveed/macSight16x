@@ -57,8 +57,9 @@ struct ListedDayTests {
             start: good.start,
             activity: good.activity
         )
+        let inputs = made.flatMap(\.1) + [Marks.watermark(Self.read)]
         let reading = AgentsReading(
-            inputs: made.flatMap(\.1) + [Marks.watermark(Self.read)],
+            inputs: inputs,
             dayStart: Clock.start,
             connectionsCountedSince: AgentsReading.countedAllAlong,
             connections: AgentsReading.knowsAll,
@@ -67,7 +68,7 @@ struct ListedDayTests {
             recognizesBots: true
         )
         let day = ListedDay(reading, at: Clock.at(Self.read))
-        let today = ActorsToday(reading.inputs, dayStart: reading.dayStart, at: Clock.at(Self.read))
+        let today = ActorsToday(inputs, dayStart: Clock.start, at: Clock.at(Self.read))
         #expect(day.runs == ListedRun.listed(made.map(\.0), today: today, at: Marks.watermark(at: Self.read)).rows)
         #expect(day.runs.map(\.group) == [.working, .idle, .bots])
         #expect(day.refused == 1)

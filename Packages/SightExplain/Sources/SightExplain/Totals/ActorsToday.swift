@@ -20,8 +20,8 @@ import SightNet
 /// until the moment the day is asked for. **Today** is the day the caller gives the start of: a connection that was
 /// over before it, or only found gone in it, counts nowhere here.
 ///
-/// The inputs are read whole each time, since a source gives the day whole each time: so a clock set back or a new day
-/// needs nothing done here.
+/// It is what an `ActorsLedger` holds as of a moment. A page over the store keeps one from read to read, and gives it
+/// only what is new. Demo mode gives the day whole each time, and has one made for each read.
 public struct ActorsToday: Sendable {
     /// How far the streams have been read, or `nil` when the inputs do not say.
     public let watermark: Watermark?
@@ -97,76 +97,46 @@ public struct ActorsToday: Sendable {
         at moment: Date,
         configuration: BurstGrouper.Configuration
     ) {
-        let inputs = Array(inputs)
-        let gaps = inputs.compactMap(\.gap)
-        let watermarks = inputs.compactMap(\.watermark)
-        let watermark = watermarks.last
-        let readThrough = LedgerReading(watermarks).value
-        let unseen = UnseenTime(inputs)
-        let time = CoveredTime(dayStart: dayStart)
-        let isBehind = time.isBehind(readThrough: readThrough, at: moment)
-        let mayHaveMissed = time.mayHaveMissed(unseen) || isBehind
-        self.watermark = watermark
-        self.dayStart = dayStart
-        self.moment = moment
-        self.readThrough = readThrough
-        self.isBehind = isBehind
-        self.unseen = unseen
-        self.mayHaveMissed = mayHaveMissed
-        processGapEnds = Set(gaps.filter { $0.stream == .processes }.map(\.to))
-        latestGapEnd = gaps.map(\.to).max()
-        let (followed, latestGap) = Self.follow(inputs, dayStart: dayStart)
-        let today = followed.filter { $0.isInDay(from: dayStart) }
-        let none = ConnectionSum(hasNames: connections.canName)
-        func added(_ connections: [FollowedConnection], by key: (Subject) -> some Hashable) -> [ActorToday] {
-            Self.actors(of: connections, by: key, from: none, missed: mayHaveMissed) { connection in
-                watermark.map {
-                    connection.isOpenNow(at: $0, latestGap: latestGap, allowance: configuration.talkingAllowance)
-                } ?? false
-            }
-        }
-        actors = added(today) { BurstKey.Subject($0) }
-        let system = today.filter { $0.record.subject.kind == .system && $0.record.subject.account == .person }
-        readAsMacOS = added(system.filter { $0.record.subject.basis.strength == .observed }) { _ in true }.first
-        looksLikeMacOS = added(system.filter { $0.record.subject.basis.strength != .observed }) { _ in true }.first
-        places = Dictionary(
-            actors.enumerated().map { (BurstKey.Subject($0.element.subject), $0.offset) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        var ledger = ActorsLedger(dayStart: dayStart)
+        ledger.apply(inputs, treatedAsBrowsers: [])
+        self.init(ledger, connections: connections, at: moment, configuration: configuration)
     }
 
-    /// Follows every connection through its records, in the order the grouper reads them, and finds the latest gap in
-    /// the connection stream.
-    private static func follow(
-        _ inputs: [BurstGrouper.Input],
-        dayStart: Date
-    ) -> (connections: [FollowedConnection], latestGap: StreamGap?) {
-        let gaps = inputs.compactMap(\.gap).filter { $0.stream == .connections }
-        var followed: [FollowedConnection] = []
-        var places: [ConnectionID: Int] = [:]
-        var latestGap: StreamGap?
-        let order = inputs.indices
-            .compactMap { BurstGrouper.Arrival(inputs[$0], at: $0) }
-            .sorted { $0.comesBefore($1) }
-        for (number, arrival) in order.enumerated() {
-            switch inputs[arrival.offset] {
-            case let .connection(record):
-                if let place = places[record.id] {
-                    followed[place].follow(record, order: number)
-                } else {
-                    places[record.id] = followed.count
-                    followed.append(FollowedConnection(record, order: number, dayStart: dayStart, gaps: gaps))
-                }
-            case let .gap(gap):
-                // Only a gap of the connection stream has a moment (`Input.moment`), so only one comes here.
-                if latestGap.map({ $0.from <= gap.from }) ?? true {
-                    latestGap = gap
-                }
-            case .watermark, .lookedOnly:
-                break
-            }
-        }
-        return (followed, latestGap)
+    /// What a ledger's connections add up to, by the same `connections` and `moment`.
+    public init(_ ledger: ActorsLedger, connections: AgentSessionReading.Connections, at moment: Date) {
+        self.init(ledger, connections: connections, at: moment, configuration: .standard)
+    }
+
+    private init(
+        _ ledger: ActorsLedger,
+        connections: AgentSessionReading.Connections,
+        at moment: Date,
+        configuration: BurstGrouper.Configuration
+    ) {
+        let time = CoveredTime(dayStart: ledger.dayStart)
+        let isBehind = time.isBehind(readThrough: ledger.reading.value, at: moment)
+        let mayHaveMissed = time.mayHaveMissed(ledger.unseen) || isBehind
+        watermark = ledger.watermark
+        dayStart = ledger.dayStart
+        self.moment = moment
+        readThrough = ledger.reading.value
+        self.isBehind = isBehind
+        unseen = ledger.unseen
+        self.mayHaveMissed = mayHaveMissed
+        processGapEnds = Set(ledger.gaps.filter { $0.stream == .processes }.map(\.to))
+        latestGapEnd = ledger.gaps.map(\.to).max()
+        let actors = ledger.actors(
+            from: ConnectionSum(hasNames: connections.canName),
+            missed: mayHaveMissed,
+            allowance: configuration.talkingAllowance
+        )
+        self.actors = actors.all
+        readAsMacOS = actors.readAsMacOS
+        looksLikeMacOS = actors.looksLikeMacOS
+        places = Dictionary(
+            actors.all.enumerated().map { (BurstKey.Subject($0.element.subject), $0.offset) },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     /// An actor's connections today, of the same session and account, or `nil` when it made none.
@@ -206,95 +176,6 @@ public struct ActorsToday: Sendable {
     func mayHaveMissed(during life: LedgerScope.Life) -> Bool {
         let time = CoveredTime(dayStart: dayStart, life: life)
         return time.mayHaveMissed(unseen) || time.isBehind(readThrough: readThrough, at: moment)
-    }
-
-    /// One actor's connections, as they are added up.
-    private struct Share {
-        /// The actor as the latest record names it, and where that record is among the records.
-        var subject: Subject
-        var order: Int
-        var sum: ConnectionSum
-        var isOnlineNow = false
-        /// Where the connections open now that the policy lets through go.
-        var open: OpenPlaces.Tally
-        /// The same of those that stay on this Mac.
-        var openHere: OpenPlaces.Tally
-        var latestActivity: Date
-        var latestSeen: Date?
-        var movesUncounted = false
-
-        /// Takes in a connection that is open now.
-        mutating func noteOpen(_ connection: FollowedConnection) {
-            isOnlineNow = true
-            guard connection.isLetThrough else { return }
-            open.add(connection)
-            if connection.record.destination.isThisMac {
-                openHere.add(connection)
-            }
-        }
-    }
-
-    /// Each actor's connections, added to `none`, the sum of no connection. Those of one key are one actor's.
-    private static func actors<Key: Hashable>(
-        of followed: [FollowedConnection],
-        by key: (Subject) -> Key,
-        from none: ConnectionSum,
-        missed: Bool,
-        isOpenNow: (FollowedConnection) -> Bool
-    ) -> [ActorToday] {
-        var shares: [Share] = []
-        var places: [Key: Int] = [:]
-        for connection in followed {
-            let subject = connection.record.subject
-            let place = places[key(subject)] ?? shares.count
-            if place == shares.count {
-                places[key(subject)] = place
-                shares.append(Share(
-                    subject: subject,
-                    order: connection.order,
-                    sum: none,
-                    open: OpenPlaces.Tally(from: none),
-                    openHere: OpenPlaces.Tally(from: none),
-                    latestActivity: connection.latestActivity
-                ))
-            }
-            shares[place].sum.add(connection)
-            shares[place].latestActivity = max(shares[place].latestActivity, connection.latestActivity)
-            shares[place].latestSeen = [shares[place].latestSeen, connection.latestSeen].compactMap(\.self).max()
-            if connection.order > shares[place].order {
-                shares[place].order = connection.order
-                shares[place].subject = subject
-            }
-            if isOpenNow(connection) {
-                shares[place].noteOpen(connection)
-            }
-            shares[place].movesUncounted = shares[place].movesUncounted || connection.movesUncounted
-        }
-        return shares.map {
-            ActorToday(
-                subject: $0.subject,
-                sum: $0.sum,
-                missed: missed,
-                isOnlineNow: $0.isOnlineNow,
-                open: $0.open.places,
-                openHere: $0.openHere.places,
-                latestActivity: $0.latestActivity,
-                latestSeen: $0.latestSeen,
-                movesUncounted: $0.movesUncounted
-            )
-        }
-    }
-}
-
-private extension BurstGrouper.Input {
-    var gap: StreamGap? {
-        guard case let .gap(gap) = self else { return nil }
-        return gap
-    }
-
-    var watermark: Watermark? {
-        guard case let .watermark(mark) = self else { return nil }
-        return mark
     }
 }
 

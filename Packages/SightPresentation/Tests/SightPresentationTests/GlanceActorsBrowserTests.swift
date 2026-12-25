@@ -49,7 +49,7 @@ struct GlanceActorsBrowserTests {
     /// Claude Code's session of the sample day with one connection alone, open now, to a place.
     static func reading(
         to destination: Destination, isLooked: Bool, isBrowser: Bool
-    ) throws -> AgentsReading {
+    ) throws -> GivenDay {
         let day = try isLooked ? GlanceDay.looked() : GlanceDay.reading()
         let subject = try AgentsDay.session(named: "Claude Code").subject
         var kept: ConnectionActivity?
@@ -61,10 +61,10 @@ struct GlanceActorsBrowserTests {
             return false
         }
         let connection = try #require(kept).going(to: destination)
-        return day.with(
-            inputs: [.connection(connection)] + others, countedSince: day.connectionsCountedSince,
-            connections: day.connections, treatedAsBrowsers: isBrowser ? [subject] : []
-        )
+        return day.with {
+            $0.inputs = [.connection(connection)] + others
+            $0.treatedAsBrowsers = isBrowser ? [subject] : []
+        }
     }
 
     /// All that Glance draws and speaks of a day with the session's row open, the row's line and its places.
@@ -74,7 +74,7 @@ struct GlanceActorsBrowserTests {
         let places: GlancePlaces
     }
 
-    static func words(_ reading: AgentsReading) async throws -> Words {
+    static func words(_ reading: GivenDay) async throws -> Words {
         let closed = try await GlanceDay.list(GlanceDay.read(reading).actors)
         let row = try #require(closed.rows.first { AgentsDay.drawn($0.name) == "Claude Code" })
         let read = await GlanceDay.read(reading, opening: row.id)

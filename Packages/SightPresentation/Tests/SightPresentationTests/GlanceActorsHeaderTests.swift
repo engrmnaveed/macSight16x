@@ -13,7 +13,7 @@ import Testing
 @MainActor
 struct GlanceActorsHeaderTests {
     static func status(
-        _ reading: AgentsReading?,
+        _ reading: GivenDay?,
         at moment: Date = AgentsDay.now,
         connectivity: NetworkConnectivity? = .connected,
         holds: Int? = nil,
@@ -53,7 +53,7 @@ struct GlanceActorsHeaderTests {
         let apps = try AgentsDay.connections { $0.kind != .agent && $0.kind != .bot }
         #expect(!apps.isEmpty)
         for connections in [[], apps] {
-            let day = AgentsDay.reading(inputs: connections)
+            let day = AgentsDay.given(connections)
             let looked = try GlanceDay.looked(day)
             #expect(try await Self.status(looked) == GlanceStatus(sentence: "Vitals are live.", detail: nil))
             #expect(try await Self.status(day) == GlanceStatus(sentence: "All quiet.", detail: nil), "told of all")

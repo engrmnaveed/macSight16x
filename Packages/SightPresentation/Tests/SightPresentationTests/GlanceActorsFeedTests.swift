@@ -280,7 +280,7 @@ extension GlanceActorsFeedTests {
 
     /// What loads stands under the heading that the rows will have, from the first opening on.
     @Test func `a day of looks loads under its own heading`() async throws {
-        let looked = try GlanceDay.looked()
+        let looked = try GlanceDay.looked().reading
         let told = Self.feed(isOfLooks: true) { _ in looked }
         #expect(told.actors == .loading(.runningNow))
         let untold = Self.feed { _ in looked }

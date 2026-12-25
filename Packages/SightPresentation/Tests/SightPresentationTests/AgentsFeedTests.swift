@@ -89,17 +89,10 @@ struct AgentsFeedTests {
     /// counts it (the lead's ruling on the feed's review). An agent may have stopped or begun working in that hour, so
     /// the page says how long each had run at 10:02 and no more.
     @Test func `no length of time is counted past what the streams were read through`() async throws {
-        let reading = try AgentsDay.agents().reading(at: AgentsDay.now)
         let clock = Clock(AgentsDay.now.addingTimeInterval(3600))
         let read = Watermark(connections: .known(AgentsDay.now), processes: .known(AgentsDay.now), now: clock.now)
-        let feed = AgentsDay.feed(clock: clock) { _ in
-            AgentsReading(
-                inputs: reading.inputs + [.watermark(read)], dayStart: reading.dayStart,
-                connectionsCountedSince: reading.connectionsCountedSince, connections: reading.connections,
-                sessions: reading.sessions, treatedAsBrowsers: [], possibleAgents: reading.possibleAgents,
-                recognizesBots: reading.recognizesBots
-            )
-        }
+        let reading = try GivenDay.sample().with { $0.inputs.append(.watermark(read)) }.reading
+        let feed = AgentsDay.feed(clock: clock) { _ in reading }
         feed.setShown(true)
         await feed.settle()
         #expect(try Self.states(feed) == ["Running for 50 min", "Running for 1 h 15 min", "Running for 1 h 57 min"])

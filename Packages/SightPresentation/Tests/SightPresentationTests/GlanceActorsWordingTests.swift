@@ -146,7 +146,7 @@ struct GlanceActorsWordingTests {
 
     /// "Nothing yet." is true only where every connection is told of: a look can miss one.
     @Test func `nothing was online is said only by a source that tells of everything`() async throws {
-        let nothing = AgentsDay.reading()
+        let nothing = AgentsDay.given()
         #expect(await GlanceDay.read(nothing).actors == .empty(
             "Nothing yet. Activity appears here as soon as something on your Mac goes online."
         ))
@@ -175,7 +175,7 @@ struct GlanceActorsWordingTests {
         let day = try looked ? GlanceDay.looked() : GlanceDay.reading()
         let now = Observed<Date>.known(AgentsDay.now)
         for processes in [Observed.known(AgentsDay.at(9, 0)), .unknown(.notCovered)] {
-            let reading = GlanceDay.reading(day, connectionsThrough: now, processesThrough: processes)
+            let reading = GlanceDay.reading(day, connectionsThrough: now, processesThrough: processes).reading
             #expect(!ListedDay(reading, at: AgentsDay.now).isCurrent, "the processes are behind")
             let list = try await GlanceDay.list(GlanceDay.read(reading).actors)
             #expect(list.notice == nil && !list.rows.isEmpty)

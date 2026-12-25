@@ -38,13 +38,15 @@ struct DemoSessionReadingTests {
     }
 
     @Test(arguments: ["Claude Code", "Cursor", "Codex", "OpenClaw"])
-    func `each session is the list's own, over the list's own inputs`(name: String) throws {
+    func `each session is the list's own, over the inputs the list adds up`(name: String) throws {
         let reading = try Self.reading(name)
         let list = try DemoAgentsTests.reading()
         let session = try #require(Self.sessions()[name])
         #expect(reading.session.subject == session.subject && reading.session.start == session.start)
-        #expect(reading.inputs.count == list.inputs.count && reading.dayStart == list.dayStart)
-        #expect(Activity.records(reading.inputs) == Activity.records(list.inputs))
+        #expect(reading.dayStart == list.dayStart)
+        let inputs = try Activity.make().inputs(through: Day.now)
+        #expect(reading.inputs.count == inputs.count)
+        #expect(Activity.records(reading.inputs) == Activity.records(inputs))
         #expect(reading.connectionsCountedSince == list.connectionsCountedSince)
         #expect(reading.connections == .seen(ProviderCapabilities.demo.coverage, areDecided: true))
     }

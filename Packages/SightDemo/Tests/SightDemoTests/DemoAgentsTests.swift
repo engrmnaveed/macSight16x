@@ -193,7 +193,7 @@ struct DemoAgentsTests {
 
     /// Without the three the same day reads as the guide has it, exact, and with any one of them it does not.
     @Test func `the night alone is what makes the guide's figures lower bounds`() throws {
-        let inputs = try Self.reading().inputs
+        let inputs = try Activity.make().inputs(through: Day.now)
         #expect(Set(inputs.compactMap(Night.init)) == Set(Night.allCases))
         let context = Activity.context
         let day = ActorsToday(toldOf: inputs.filter { Night($0) == nil }, at: Day.now)
@@ -237,11 +237,11 @@ struct DemoAgentsTests {
         ] {
             #expect(try Self.reading(at: moment).connectionsCountedSince == since)
         }
-        let blind = try Activity.records(Self.reading().inputs)
-            .filter { !$0.bytes.isKnown || $0.coverage.bytes != .exact }
+        let inputs = try Activity.make().inputs(through: Day.now)
+        let blind = Activity.records(inputs).filter { !$0.bytes.isKnown || $0.coverage.bytes != .exact }
         #expect(!blind.isEmpty && blind.allSatisfy { $0.firstSeen < gap.from })
         // The two facts agree: the last account of a stretch in which Sight only looked ends it before then.
-        let last = try #require(Activity.looks(Self.reading().inputs).last?.to)
+        let last = try #require(Activity.looks(inputs).last?.to)
         #expect(last <= gap.to)
     }
 
@@ -261,13 +261,17 @@ struct DemoAgentsTests {
         let agents = try DemoAgents(scenario: Day.scenario, activity: activity)
         for moment in [Day.at(0, 0), Day.at(3, 11), Day.at(8, 40), Day.now] {
             let reading = agents.reading(at: moment)
-            #expect(Activity.everyRecord(reading.inputs) == Activity.everyRecord(activity.inputs(through: moment)))
-            #expect(Activity.gaps(reading.inputs) == Activity.gaps(activity.inputs(through: moment)))
-            #expect(Activity.watermarks(reading.inputs) == [DemoActivity.watermark(at: moment)])
-            let subjects = Activity.records(reading.inputs).map(\.subject)
+            let inputs = activity.inputs(through: moment)
+            let today = ActorsToday(reading, at: moment)
+            #expect(today.actors == ActorsToday(toldOf: inputs, at: moment).actors)
+            #expect(reading.ledger.gaps == Activity.gaps(inputs))
+            #expect(today.watermark == DemoActivity.watermark(at: moment))
             for session in reading.sessions {
-                let own = subjects.filter { $0.session == session.subject.session }
-                #expect(own.allSatisfy { $0.id == session.subject.id && $0.name == session.subject.name })
+                let own = Activity.records(inputs).filter { $0.subject.session == session.subject.session }
+                #expect(own.allSatisfy {
+                    $0.subject.id == session.subject.id && $0.subject.name == session.subject.name
+                })
+                #expect(Activity.records(reading.ledger.inputs(of: session.subject)).count == own.count)
             }
         }
         #expect(activity.sessionStarts(through: Day.now).allSatisfy { start in

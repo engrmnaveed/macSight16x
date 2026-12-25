@@ -98,15 +98,15 @@ public struct DemoAgents: Sendable {
     /// demo mode's streams through it.
     public func reading(at moment: Date) -> AgentsReading {
         let inputs = activity.inputs(through: moment)
-        let today = ActorsToday(inputs, dayStart: dayStart, connections: connections, at: moment)
+        var ledger = ActorsLedger(dayStart: dayStart)
+        // The day keeps every place an agent or a bot reached: none of them is a browser.
+        ledger.apply(inputs, treatedAsBrowsers: [])
+        let today = ActorsToday(ledger, connections: connections, at: moment)
         return AgentsReading(
-            inputs: inputs,
-            dayStart: dayStart,
+            ledger: ledger,
             connectionsCountedSince: countedSince(at: moment),
             connections: connections,
             sessions: sessions.compactMap { ongoing($0, today: today, at: moment) },
-            // The day keeps every place an agent or a bot reached: none of them is a browser.
-            treatedAsBrowsers: [],
             possibleAgents: programs.compactMap { program in
                 (try? Self.evidence(of: program, among: inputs, at: moment)).flatMap(\.self)
             },
