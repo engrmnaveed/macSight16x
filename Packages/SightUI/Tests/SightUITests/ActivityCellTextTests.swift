@@ -39,6 +39,9 @@ struct ActivityCellTextTests {
         // The title is at a name's weight itself, so a name in it is heavier.
         #expect(ActivityStyle.cell(.title) == .title && TypeStyle.title.weight == ActivityStyle.name.weight)
         #expect(ActivityStyle.nameFont(.title) == TypeStyle.title.font.weight(.heavy))
+        // So is the heading of a question.
+        #expect(ActivityStyle.cell(.heading) == .heading && TypeStyle.heading.weight == ActivityStyle.name.weight)
+        #expect(ActivityStyle.nameFont(.heading) == TypeStyle.heading.font.weight(.heavy))
     }
 
     /// A name's text that looks like a key, Markdown or a template is drawn as it is; places outside the text, empty

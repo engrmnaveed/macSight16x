@@ -16,7 +16,7 @@ enum ActivityStyle {
 
     /// The type of a 4× cell's words (B4): `body`, `data-small` for the destination's host beneath its title, or
     /// `data` for the host in the detail strip; `caption` for the smaller lines of the connection inspector (B10);
-    /// `title` for the hold prompt's sentence (C1).
+    /// `title` for the hold prompt's sentence (C1), and `heading` for a question of Settings.
     static func cell(_ style: ActivityCellText.Style) -> TypeStyle {
         switch style {
         case .body: .body
@@ -24,10 +24,12 @@ enum ActivityStyle {
         case .data: .data
         case .caption: .caption
         case .title: .title
+        case .heading: .heading
         }
     }
 
-    /// The weight of a name in `title`, which is at a name's weight itself: heavier than the words around it.
+    /// The weight of a name in `title` and `heading`, which are at a name's weight themselves: heavier than the words
+    /// around it.
     static let nameInTitle = Font.Weight.heavy
 
     /// The font of a name in a 4× cell: the cell's type at the name's weight (ruling D5: every name at body-strong's
@@ -42,6 +44,7 @@ enum ActivityStyle {
         case .data: TypeStyle.data.font.weight(name.weight.fontWeight)
         case .caption: TypeStyle.caption.font.weight(name.weight.fontWeight)
         case .title: TypeStyle.title.font.weight(nameInTitle)
+        case .heading: TypeStyle.heading.font.weight(nameInTitle)
         }
     }
 }

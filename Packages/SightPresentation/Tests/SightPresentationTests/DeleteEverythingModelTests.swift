@@ -146,6 +146,28 @@ struct DeleteEverythingModelTests {
         #expect(eraser.erasures == 0)
     }
 
+    /// A quit while the question stands leaves everything as it was (§17.4), and what an answer began needs neither the
+    /// sheet, nor the page, nor whoever made the model to come to its end.
+    @Test(arguments: [false, true])
+    func `what goes with the question has begun nothing, and what was begun does not go with it`(yes: Bool) async {
+        let eraser = ScriptedEraser(Self.never, afterErasing: Self.clearing)
+        var model: DeleteEverythingModel? = DeleteEverythingModel(eraser: eraser)
+        eraser.gate.hold()
+        model?.ask()
+        #expect(eraser.erasures == 0)
+        if yes {
+            model?.confirm()
+            await eraser.gate.began()
+        }
+        let act = model?.task
+        model = nil
+        #expect(eraser.standing == Self.never)
+        eraser.gate.letGo()
+        await act?.value
+        #expect(eraser.erasures == (yes ? 1 : 0))
+        #expect(eraser.standing == (yes ? Self.clearing : Self.never))
+    }
+
     /// Where the disk has no room to clear one app's past, deleting everything is a way out.
     @Test(arguments: RecordStanding.Leftovers.allCases)
     func `everything can be deleted while something is still to be cleared`(leftovers: RecordStanding.Leftovers) async {

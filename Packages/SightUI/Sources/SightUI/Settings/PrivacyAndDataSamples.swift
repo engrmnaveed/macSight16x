@@ -95,6 +95,26 @@ import SwiftUI
 
         static let deletesNothingInDemoMode = delete("Demo mode deletes nothing.", isEnabled: false)
 
+        static let deleteQuestion = SettingsQuestion(
+            .deletingEverything,
+            title: ActivityCellText(
+                text: "Delete everything Sight recorded?",
+                names: [],
+                spoken: "Delete everything Sight recorded?",
+                style: .heading
+            ),
+            lines: [
+                """
+                What each program was connected to and when, agents' sessions, and this Mac's vitals are deleted for \
+                this account. Sight starts again from now.
+                """,
+                "Your settings and your list of browsers stay. Sight also keeps the time you did this.",
+                "This can't be undone. A backup made earlier may still have a copy.",
+            ],
+            confirm: "Delete everything",
+            cancel: "Cancel"
+        )
+
         // MARK: Browsers
 
         static let browsers = Page.Act(
@@ -152,7 +172,16 @@ import SwiftUI
             _ page: PrivacyAndDataPage = PrivacyAndDataSamples.page,
             heightLimit: CGFloat = .infinity
         ) -> PrivacyAndDataView {
-            PrivacyAndDataView(page, heightLimit: heightLimit, actions: PrivacyAndDataActions(askToDelete: {}))
+            PrivacyAndDataView(page, question: nil, heightLimit: heightLimit, actions: PrivacyAndDataActions(
+                deleting: PrivacyAndDataActions.Deleting(ask: {}, confirm: {}, cancel: {})
+            ))
+        }
+
+        /// A question in its sheet, at the sheet's width and its own height.
+        static func question(_ question: SettingsQuestion) -> some View {
+            SettingsQuestionView(question: question, confirm: {}, cancel: {})
+                .frame(width: SettingsLayout.questionWidth)
+                .fixedSize(horizontal: false, vertical: true)
         }
 
         /// The tab in its other states, one under another: everything being deleted in a copy that was built from

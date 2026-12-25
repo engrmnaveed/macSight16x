@@ -9,8 +9,8 @@ import Testing
 /// General tab (E1), also with Increase Contrast; every line the row for opening at login can have; the card for
 /// updates in each of its shapes; the notices' text; the Menu bar tab (E2), as it is at first, with Increase
 /// Contrast, and with other choices; and the tab for privacy and data (E5), also with Increase Contrast and in its
-/// other states. This guards against change only: the lead compares each reference with its frame when it is recorded.
-/// An outline stands where the system's switch is in a window.
+/// other states, with the question before everything is deleted. This guards against change only: the lead compares
+/// each reference with its frame when it is recorded. An outline stands where the system's switch is in a window.
 @MainActor
 struct SettingsReferenceTests {
     static func view(_ name: String) -> AnyView {
@@ -22,6 +22,8 @@ struct SettingsReferenceTests {
         case "settings-menu-bar-arranged": AnyView(SettingsPreviewContent.menuBarArranged())
         case "settings-privacy", "settings-privacy-contrast": AnyView(SettingsPreviewContent.privacy())
         case "settings-privacy-states": AnyView(SettingsPreviewContent.privacyStates())
+        case "settings-delete-question":
+            AnyView(SettingsPreviewContent.question(PrivacyAndDataSamples.deleteQuestion))
         default: AnyView(SettingsPreviewContent.general())
         }
     }
@@ -39,7 +41,7 @@ struct SettingsReferenceTests {
     nonisolated static let names = [
         "settings-general", "settings-general-contrast", "settings-login-lines", "settings-updates",
         "settings-notices", "settings-menu-bar", "settings-menu-bar-contrast", "settings-menu-bar-arranged",
-        "settings-privacy", "settings-privacy-contrast", "settings-privacy-states",
+        "settings-privacy", "settings-privacy-contrast", "settings-privacy-states", "settings-delete-question",
     ]
 
     @Test(
