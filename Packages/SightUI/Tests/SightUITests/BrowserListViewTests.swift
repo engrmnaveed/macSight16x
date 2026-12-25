@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CoreGraphics
+import Foundation
 @testable import SightUI
 import SwiftUI
 import Testing
@@ -170,6 +171,32 @@ struct BrowserListViewTests {
         )
         expectRect(question, "question", left: 0, top: 0, width: 620, height: 480)
         expectRect(question, "question.cancel", top: 432, height: 28, right: 600)
+    }
+
+    /// Where macOS shows scroll bars always, the bar takes its width from what scrolls. So this asks with that setting,
+    /// made for a process of its own.
+    @Test func `with scroll bars always shown no row moves, and no button is under the bar`() async {
+        await #expect(processExitsWith: .success) {
+            alarm(600)
+            ScrollBars.always.set()
+            try await Self.checkBesideABar()
+        }
+    }
+
+    static func checkBesideABar() throws {
+        let sheet = { (isWhole: Bool) in
+            WindowCheck.hostedRects(
+                of: SettingsPreviewContent.browsers(BrowserListSamples.list, isWhole: isWhole),
+                size: CGSize(width: 620, height: 900)
+            )
+        }
+        let rects = sheet(false)
+        let room = try #require(rects["browsers.room"], "cannot tell: the window did not lay out what scrolls")
+        try #require(room.width < 620 - 10, "cannot tell: no scroll bar took any width")
+        for (name, rect) in sheet(true) where name.hasPrefix("browser.") {
+            #expect(rects[name] == rect, "\(name) moved")
+            #expect(!name.hasSuffix(".remove") || rect.maxX <= room.maxX, "\(name) is under the scroll bar")
+        }
     }
 
     /// The long place is on one line and stays clear of the button; its two ends are left (§20.7).
