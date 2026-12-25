@@ -4,13 +4,20 @@ import Foundation
 import SightCore
 import SightNet
 
-/// One connection of a session with every record of it, which say when it carried what (`SessionTraffic`).
+/// One connection of a session with its records, which say when it carried what (`SessionTraffic`).
+///
+/// **Of the time before a record gave it to the session, only what the ledger counts by is used.** A connection can be
+/// an app's first, and whoever kept the day then held no more of it than that (`SessionRecords`). So the page says the
+/// same of a day kept from read to read as of one given whole.
 struct SessionConnection {
     /// The connection as the ledger has it.
     let connection: LedgerConnection
 
     /// Its records, in the order the ledger reads them: one at least.
     let records: [ConnectionActivity]
+
+    /// The place among them of the first that gives it to the session.
+    let firstOwn: Int
 
     /// The connections any record of which is given to the session a ledger's day is of.
     static func ids(in inputs: [BurstGrouper.Input], of day: LedgerDay) -> Set<ConnectionID> {
@@ -44,7 +51,9 @@ struct SessionConnection {
         return made.values.compactMap { connection in
             guard day.scope.holds(connection.user), connection.isOpen || connection.lastKnownOpen >= day.start
             else { return nil }
-            return SessionConnection(connection: connection, records: records[connection.id] ?? [])
+            let records = records[connection.id] ?? []
+            let firstOwn = records.firstIndex { day.scope.holds(BurstKey.Subject($0.subject)) }
+            return SessionConnection(connection: connection, records: records, firstOwn: firstOwn ?? 0)
         }
     }
 
@@ -82,6 +91,9 @@ struct SessionConnection {
 
     /// What it carried in the day that began at `start`, by the rules its total goes by (`LedgerCount`). `now` ends the
     /// time of one still open. What moved between two counts that are more than `length` seconds apart is a doubt.
+    ///
+    /// The counts of the time before it was the session's are passed over, so what moved in it is one step, up to the
+    /// session's first count.
     func carried(since start: Date, until now: Date, within length: TimeInterval) -> Carried {
         guard let first = records.first, let latest = records.last else { return Carried() }
         let isNew = first.firstSeen >= start
@@ -92,7 +104,8 @@ struct SessionConnection {
         var last = isNew && first.firstSeenIsStart ? Count(time: first.firstSeen, bytes: nothing) : nil
         // What it had carried by the first count of the day is not said to have moved in it, or when.
         let before = isNew ? nothing : records.last { $0.latestActivity <= start && $0.count != nil }?.count
-        for record in records where isNew || record.latestActivity >= start {
+        let earlier = countBeforeItsOwn(from: isNew ? .distantPast : start)
+        for record in records[firstOwn...] where isNew || record.latestActivity >= start {
             guard let bytes = record.count else { continue }
             let next = Count(
                 time: max(last?.time ?? from, record.countedAt),
@@ -104,7 +117,9 @@ struct SessionConnection {
                     // A count that went back says nothing, and neither do those before it.
                     return Carried(doubts: [(from, finish)])
                 }
-            } else if bytes != before {
+            } else if let earlier, bytes.sent < earlier.sent || bytes.received < earlier.received {
+                return Carried(doubts: [(from, finish)])
+            } else if bytes != before || bytes != earlier ?? bytes {
                 carried.doubts.append((from, next.time))
             }
             last = next
@@ -113,6 +128,12 @@ struct SessionConnection {
             carried.doubts.append((last?.time ?? from, finish))
         }
         return carried
+    }
+
+    /// The first count given from `start` on while the connection was not the session's yet, which the day's total is
+    /// counted from (`LedgerCount`).
+    private func countBeforeItsOwn(from start: Date) -> ByteCounts? {
+        records[..<firstOwn].first { $0.latestActivity >= start && $0.count != nil }?.count
     }
 
     /// From when to when it is known to have been open in the day that began at `start`. One still open is open until

@@ -232,6 +232,31 @@ struct SessionTrafficTests {
         #expect(try Self.notable(taken).isEmpty)
         #expect(try Self.notable(found) == [1: .exact(6)])
     }
+
+    /// The counts of that time may not all be held any more (`ActorsLedger.inputs(of:)`), so none of them moves a byte
+    /// from one slice to another.
+    @Test func `what a connection carried while it was an app's is one step, up to the session's first count`() throws {
+        let app = try Actors.app("app-a")
+        func given(_ readings: [(at: Double, sent: UInt64)], toTheApp count: Int, from: Double = 0) throws -> [Record] {
+            try Self.counted(readings, from: from).enumerated().map { place, record in
+                place < count ? record.with { $0.subject = app } : record
+            }
+        }
+        // No longer than a slice: it is placed at the session's first count.
+        #expect(try Self.notable(given([(20, 10), (50, 40), (80, 45)], toTheApp: 1)) == [0: .exact(40), 1: .exact(5)])
+        #expect(try Self.notable(given([(20, 10), (50, 40), (130, 45), (140, 50)], toTheApp: 2)) == [
+            0: .notKnown, 1: .notKnown, 2: .atLeast(5),
+        ])
+        // Of one open as the day began, what it had carried by then is not known to the moment.
+        let since = AgentRun.Start.began(Clock.at(-500))
+        let grown = try given([(-20, 50), (10, 60), (30, 80), (70, 90)], toTheApp: 2, from: -100)
+        #expect(try Self.notable(Self.traffic(grown, start: since)) == [0: .notKnown, 1: .exact(10)])
+        let still = try given([(-20, 50), (10, 50), (30, 50), (40, 70)], toTheApp: 2, from: -100)
+        #expect(try Self.notable(Self.traffic(still, start: since)) == [0: .exact(20)])
+        // Its total is counted from the app's first count of the day, and says nothing where a later one is less.
+        let less = try given([(-20, 50), (10, 90), (30, 80), (70, 85)], toTheApp: 2, from: -100)
+        #expect(try Self.notable(Self.traffic(less, start: since)) == [0: .notKnown, 1: .notKnown])
+    }
 }
 
 /// The same for a session whose source gives addresses and counts no data (the sampling provider's own coverage).
