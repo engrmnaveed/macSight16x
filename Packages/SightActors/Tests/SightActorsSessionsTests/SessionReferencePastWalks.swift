@@ -51,6 +51,9 @@ struct PastWalks {
         "read late, an answer of an outer session worked out again",
         "read late, only what the memory keeps corrected",
         "read late, a session that began below lacks the one found",
+        "read late, above one that a new file made known, which began a session with that file",
+        "read late, above one that had exited before a new file knew its agent",
+        "read late, above one that came into the session of such a one",
     ]
 
     var walks: [Walk] = []

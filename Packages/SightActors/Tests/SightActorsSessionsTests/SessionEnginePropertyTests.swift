@@ -22,8 +22,10 @@ struct SessionEnginePropertyTests {
 
     static let histories = seeds().map { SessionStreamHistory(seed: $0) }
 
-    /// One for every three of those, of the same seeds, with many programs read late.
+    /// Two for every three of those, of the same seeds, with many programs read late: one drawn as those are, and one
+    /// about agents that no file knows until they have started others.
     static let lateHistories = seeds(oneIn: 3).map { SessionStreamHistory(seed: $0, areReadLate: true) }
+        + seeds(oneIn: 3).map(SessionStreamHistory.init(unknownAgents:))
 
     private static func seeds(oneIn part: Int = 1) -> Range<UInt64> {
         let environment = ProcessInfo.processInfo.environment
@@ -34,7 +36,7 @@ struct SessionEnginePropertyTests {
 
     @Test func `every generated stream keeps the contract, with its resyncs and without falling behind`() {
         var broken: [String] = []
-        for history in Self.histories {
+        for history in Self.histories + Self.lateHistories {
             for stream in history.streams {
                 let found = ProcessStreamAudit.violations(
                     in: stream.events,
@@ -50,7 +52,7 @@ struct SessionEnginePropertyTests {
         #expect(broken.isEmpty, "\(broken.prefix(5))")
     }
 
-    /// Over the streams of every test here, and over others in which four programs in ten are read late.
+    /// Over the streams of every test here, and over others in which many programs are read late (`lateHistories`).
     @Test(arguments: [false, true])
     func `after every event, the engine equals the reference model`(areReadLate: Bool) async {
         let histories = areReadLate ? Self.lateHistories : Self.histories
