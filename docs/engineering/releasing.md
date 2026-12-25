@@ -132,7 +132,7 @@ Of two catalogs that are different, the script says which case it met:
 | What it says | What it means |
 |---|---|
 | more than the order of the appearances' names differs, or more than the parts left out of the icon's catalog | The bytes that differ lie elsewhere too. Of the icon's catalog in a list, the script cannot say more, and points here: it may be the case after this one |
-| 3 of the 7 pictures that the compiler drew differ, at 512, 1024 and 1024 pixels; everything else that assetutil lists is alike (or other numbers) | Said of the icon's catalog alone, and only when the script has both files. It goes by the digest that `assetutil` gives of each picture together with its name. So it does not show in how many pixels they differ, or that it is in the pixels at all |
+| 3 of the 7 pictures that the compiler drew differ, at 512, 1024 and 1024 pixels; everything else that assetutil lists is alike (or other numbers) | Said of the icon's catalog alone, and only when the script has both files. It goes by the digest that `assetutil` gives of each picture together with its name. So it does not show in how many pixels they differ, or that it is in the pixels at all. Nor does the script say whether bytes differ besides of which `assetutil` lists nothing |
 | Apple's `assetutil` does not list the two alike | A color or a picture differs, or something else that the tool names |
 | not laid out as this script expects, or not listed by Apple's `assetutil` | One of the two could not be judged, as after a change of Xcode |
 | only one of the two holds the icon's pictures | One is the icon's catalog and the other is not |
@@ -194,7 +194,7 @@ A second trial on the same day, made anew by whoever reviewed the first, says mo
 
 With both of the icon's catalogs on one Mac, `Scripts/compare-builds` says: "3 of the 7 pictures that the compiler drew differ, at 512, 1024 and 1024 pixels; everything else that assetutil lists is alike". The blocks and the pixels were counted once, on that day, by a one-off script that is not part of this repository. It read a layout that Apple does not document.
 
-So the icon's two files can be different between two machines although the sources and Xcode are the same. On the one Mac, seven compilations of this icon gave the same pictures and the same `AppIcon.icns` each time. Whether GitHub's machine repeats itself was not known on that day. What makes the difference is not established: the two machines have neither the same macOS nor, as far as we know, the same graphics hardware. We found no option of the compiler that leaves these pictures out.
+So the icon's two files can be different between two machines although the sources and Xcode are the same. Each of the two repeated itself on that day. On the Mac, seven compilations of this icon gave the same pictures and the same `AppIcon.icns` each time. GitHub's workflow was run a second time, for the same commit and on the same image (`xcode-27-arm64`, version 20261216.0451.1), and its list ended with the same line to compare by: between those two builds no file was different, the icon's two included. So what differed that day lay between the two machines, and not between one build and the next. Two runs on one image say nothing about another image or another day. What makes the difference is not established: the two machines have neither the same macOS nor, as far as we know, the same graphics hardware. We found no option of the compiler that leaves these pictures out.
 
 ## 4. What a release's app must be
 

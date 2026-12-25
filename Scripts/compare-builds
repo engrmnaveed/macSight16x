@@ -60,8 +60,9 @@ On two machines the compiler can draw the icon's pictures a step of a color apar
 one Xcode (releasing.md §3). This script cannot tell such a pixel from one that somebody changed. So the icon's catalog and
 AppIcon.icns, which holds such pictures too, are then different, and a person has to say why (releasing.md §2). Of two
 catalogs that it has itself, this script says which of the pictures differ, when nothing else does in what the tool lists.
-It goes by the digest that the tool gives of each picture together with its name, and does not look at the pixels. A list
-holds no such digest, so of a list it only says where to read on.
+It goes by the digest that the tool gives of each picture together with its name. It does not look at the pixels, nor does
+it say whether bytes differ besides of which the tool lists nothing. A list holds no such digest, so of a list it only says
+where to read on.
 
 The list has a line for each file and each link, in the order of their paths: the SHA-256 of the file, the SHA-256 with
 the named part left out (the first one again when nothing was), its size, what it is (file, executable or link; of a
