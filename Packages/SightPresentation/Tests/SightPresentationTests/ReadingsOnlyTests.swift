@@ -8,7 +8,7 @@ import Testing
 
 /// What the app reads the live sampler through (docs/engineering/architecture.md §6.4) gives what the sampler gives,
 /// call for call.
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.hangCeiling)
 struct ReadingsOnlyTests {
     @Test func `every call is answered by what it reads from`() async throws {
         let source = ScriptedProvider(table: SystemTable.laptop)

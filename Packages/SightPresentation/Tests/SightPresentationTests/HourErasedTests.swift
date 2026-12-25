@@ -12,7 +12,7 @@ import Testing
 /// network row's peak, System reads the hour and works its charts out again at once, a dropdown finds at its next build
 /// that what it kept is gone, and the wiring erases the live sampler's hour and nothing of demo mode's. The limit is a
 /// ceiling for a test that waits for an update that never comes.
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.hangCeiling)
 @MainActor
 struct HourErasedTests {
     typealias Fix = Meter

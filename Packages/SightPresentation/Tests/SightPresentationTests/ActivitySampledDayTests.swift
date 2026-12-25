@@ -12,7 +12,7 @@ import Testing
 /// The Activity page of a day that only the sampling provider saw (views.md §12.4, §13.8), through the feed as the app
 /// makes it: a line for what one program was connected to and not for each address, in words that claim no more than
 /// that a connection was open, and what Sight may have missed said once.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct ActivitySampledDayTests {
     typealias Base = ActivityFeedTests

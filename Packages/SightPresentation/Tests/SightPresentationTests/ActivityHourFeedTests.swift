@@ -12,7 +12,7 @@ import Testing
 /// The Activity page of a day of many lines that only looks saw (views.md §12.4, §13.8), through the feed: a line for a
 /// program in each hour of the clock, which opens to its addresses and stays one row while connections come and go, and
 /// each hour's programs in words, for its header while it is closed.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct ActivityHourFeedTests {
     typealias Sampled = ActivitySampledDayTests

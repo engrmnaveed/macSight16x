@@ -11,7 +11,7 @@ import Testing
 
 /// The mark beside an actor's name, wherever a feed gives one (views.md §12.7). The accent says "agent or bot" and the
 /// gear says "macOS", so a program whose own name says no more than that it is a program has neither, on any page.
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct ActorMarkTests {
     struct Case: Sendable, CustomTestStringConvertible {
