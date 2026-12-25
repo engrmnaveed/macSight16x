@@ -170,13 +170,30 @@ struct LiveWiringStartTests {
         await record.close()
     }
 
-    /// Scripted parts whose place and database are real ones.
+    /// An uninstall refuses to begin while another copy is open, also one that does not record. It asks the locks, and
+    /// a copy that let go of its own would not be seen.
+    @Test(arguments: [(LiveStop.quit, false), (.uninstallKeepingRecord, true)])
+    func `the copy that records sees a second one for as long as that is open`(
+        why: LiveStop, isSeen: Bool
+    ) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "sight-wiring-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let database = folder.appending(path: "Sight.sqlite")
+        let first = try OpenCopy(beside: database)
+        #expect(!first.isAnotherOpen)
+        let second = LiveWiring(parts: Self.overFiles(at: database))
+        await second.start()
+        #expect(await second.standing == .secondCopy)
+        #expect(first.isAnotherOpen)
+        #expect(await second.stop(why) == .ended(isRebuildOwed: nil))
+        #expect(first.isAnotherOpen == isSeen, "a quit lets go of it, and a removal only as the process ends")
+        #expect(await second.standing == .over)
+    }
+
+    /// Scripted parts whose locks and database are real ones.
     private static func overFiles(at database: URL) -> ScriptedParts {
         ScriptedParts(
-            place: {
-                let copy = try OpenCopy(beside: database)
-                return copy.mayRecord ? copy : nil
-            },
+            locks: { try OpenCopy(beside: database) },
             store: { try await MetricsStore.open(at: database) }
         )
     }

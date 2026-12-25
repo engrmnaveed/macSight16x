@@ -8,8 +8,8 @@ import Foundation
 /// take, so the compiler holds most of the order, and a test holds the rest over parts that only write down what they
 /// are asked. No part starts anything by itself: until it is asked, nothing is read, opened or looked at.
 protocol LiveParts: Sendable {
-    /// The place of the one copy of Sight that may record, held for as long as this value lives (store.md §17).
-    associatedtype Place: Sendable
+    /// This copy's place among those that are open.
+    associatedtype Place: LivePlace
     /// The registry of agents and the list of browsers, checked as a pair. Neither is used without the other.
     associatedtype Lists: Sendable
     /// The open database, for the vitals and for what connects.
@@ -33,9 +33,9 @@ protocol LiveParts: Sendable {
 
     // MARK: The steps of a start, in their order
 
-    /// Tries for the place of the copy that records, or gives `nil` where another copy has it. It throws where nobody
-    /// can say: this copy then does not record either.
-    func takePlace() async throws -> Place?
+    /// Says that this copy is open, and tries for the place of the one that records. It throws where nobody can say
+    /// whether another has that: this copy then does not record either.
+    func takePlace() async throws -> Place
 
     /// Reads the registry and the browsers, or gives `nil` where they do not make a pair that can be used.
     func readLists() async -> Lists?
@@ -108,6 +108,14 @@ protocol LiveParts: Sendable {
     /// Closes the database, and says whether every connection to it is seen to be closed: its files may be deleted only
     /// then (store.md §18). Nothing writes to it after this.
     func closeStore(_ store: Store) async -> Bool
+}
+
+/// The place of a copy of Sight among those that are open over the same record (store.md §17). The others can see that
+/// this copy is open for as long as this value lives, and no longer, so it is kept also where this copy may not record:
+/// one that is being removed asks whether another is open.
+protocol LivePlace: Sendable {
+    /// Whether this is the one copy that may open the database and record.
+    var mayRecord: Bool { get }
 }
 
 /// What a pipeline is made from.

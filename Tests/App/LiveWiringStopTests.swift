@@ -239,7 +239,7 @@ struct LiveWiringStopTests {
         let folder = FileManager.default.temporaryDirectory.appending(path: "sight-wiring-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let database = folder.appending(path: "Sight.sqlite")
-        let parts = ScriptedParts(place: { try OpenCopy(beside: database) })
+        let parts = ScriptedParts(locks: { try OpenCopy(beside: database) })
         let wiring = await Self.running(parts)
         parts.hold(.closeStore)
         if !closes {
