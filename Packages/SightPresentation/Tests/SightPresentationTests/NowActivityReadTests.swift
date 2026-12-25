@@ -42,7 +42,7 @@ struct NowActivityReadTests {
     @Test func `it says how far the connections were read, or that nothing says so`() async throws {
         let feed = try Day.feed(seenBy: .sampler)
         #expect(try await Day.newest(feed, lastLook: nil).connectionsReadThrough == .known(AgentsDay.now))
-        let silent = ActivitySampledDayTests.feed(ActivitySource { _ in [] })
+        let silent = ActivitySampledDayTests.feed(.changes { _ in [] })
         #expect(try await Day.newest(silent, lastLook: nil).connectionsReadThrough == .unknown(.notReported))
     }
 
@@ -66,8 +66,9 @@ struct NowActivityReadTests {
     }
 
     /// On a long day it is as much again as the day's own, and of no use once the page is out of sight. The same look
-    /// can count still, and then it is made once more. The day's own stays, for Activity's page and the next read.
-    @Test func `what came since the look is let go of alone, also by a read that is dropped`() async throws {
+    /// can count still, and then it is made once more. The day's own stays, for Activity's page and the next read. A
+    /// read that is dropped while the page stays takes nothing from the one that follows it.
+    @Test func `what came since the look is let go of alone, as the page goes`() async throws {
         let feed = try Day.feed(seenBy: .everything)
         let look = Day.at(9, 43)
         let first = try await Day.newest(feed, lastLook: look)
@@ -77,12 +78,13 @@ struct NowActivityReadTests {
         #expect(Day.said(again.lines) == Day.said(first.lines))
         #expect(try await Day.newest(feed, lastLook: look).worded == 0)
 
+        let source = try #require(await feed.wording?.source)
         let dropped = Task {
-            await feed.newestLines(through: AgentsDay.now, lastLook: look, agents: Day.agents)
+            await feed.newestLines(through: AgentsDay.now, lastLook: look, agents: Day.agents, since: source)
         }
         dropped.cancel()
         _ = await dropped.value
-        #expect(try await Day.newest(feed, lastLook: look).worded == again.worded)
+        #expect(try await Day.newest(feed, lastLook: look).worded == 0)
     }
 
     /// Asked again and again as a day goes, by looks that follow each other, it says what one that is asked once does.
@@ -123,7 +125,7 @@ struct NowActivityReadTests {
         let inputs = try LookedDay().inputs(through: 12 * 60)
         func shown(asking: Bool) async throws -> (pages: [ActivityTimeline], worded: Int) {
             let clock = Clock(LookedDay.moment(12 * 60))
-            let feed = ActivitySampledDayTests.feed(ActivitySource { _ in inputs }, clock)
+            let feed = ActivitySampledDayTests.feed(.changes { _ in inputs }, clock)
             var pages: [ActivityTimeline] = []
             for depth in [Depth.glance, .detail, .glance] {
                 try await pages.append(ActivitySampledDayTests.read(feed, depth: depth))

@@ -25,7 +25,7 @@ struct ActivitySourceScanTests {
     @Test(arguments: [
         ("Activity", [
             "ActivityWording.swift", "ActivityWording+Lines.swift", "ActivityWording+Now.swift",
-            "ActivityWording+Connections.swift", "ActivityTableRow+Burst.swift",
+            "ActivityWording+Connections.swift", "ActivitySinceLook.swift", "ActivityTableRow+Burst.swift",
         ]),
         ("Agents", ["AgentsWording.swift", "AgentsPageMaker.swift", "AgentWords+Sentence.swift"]),
         ("Now", ["NowWording.swift", "NowActivity.swift", "NowActorRow+Words.swift"]),

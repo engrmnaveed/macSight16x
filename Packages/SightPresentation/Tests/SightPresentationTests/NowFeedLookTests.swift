@@ -48,7 +48,8 @@ struct NowFeedLookTests {
         await stage.show()
         func worded() async -> Int? {
             await source.activity.newestLines(
-                through: AgentsDay.now, lastLook: AgentsDay.at(9, 43), agents: NowActivityTests.agents
+                through: AgentsDay.now, lastLook: AgentsDay.at(9, 43), agents: NowActivityTests.agents,
+                since: source.sinceLook
             )?.worded
         }
         #expect(await worded() == 0, "in sight it is kept")
