@@ -182,8 +182,10 @@ extension SessionEngine {
                 // Its own session began with the program that shows it, also if that is read only now.
                 let isOwn = session?.process == key
                 let began = isOwn && before.isToCome && !item.ranAnother ? before.beganWithProgram : nil
-                // One that a correction began did so as its process came into the session that it was found to be in.
-                let corrected = isOwn && item.isCorrection ? before.beganItsOwn(running: now.programSince) : nil
+                // One that a correction began did so as its process came into the session that it was found to be in,
+                // whatever else the moment says of the process.
+                let isCorrected = isOwn && corrections.moved.contains(key)
+                let corrected = isCorrected ? before.beganItsOwn(running: now.programSince) : nil
                 now.cameIntoSession(in: began ?? corrected ?? moments, isOwn: isOwn)
             } else if above != nil || before.restsOn == nil {
                 now.foundNone(in: asOf)
