@@ -147,6 +147,29 @@ struct SessionReadFromTheTopTests {
         #expect(tried > 1000)
     }
 
+    /// A shell that came to run the agent after its child, the same agent, had begun: the child was there before, so it
+    /// has a session of its own. Read from the top once both run, it is taken for one started by the agent above: one
+    /// session, where two are meant (a stated limit of the correction).
+    @Test(arguments: [false, true])
+    func `the order does not tell when a process above began to run the agent`(isRead: Bool) {
+        func program(_ program: EngineProgram) -> EngineProgram {
+            isRead ? program : program.unread
+        }
+        var world = EngineWorld()
+        var engine = Engine.fixture(startsAreExact: false, opened: false)
+        var applied = 0
+        let shell = world.start(700, .shell)
+        let child = world.start(701, program(.agent), parent: shell)
+        world.events.append(.resynchronized)
+        engine.run(world, from: &applied)
+        for next in [(shell, program(.agent)), (shell, .agent), (child, .agent)] {
+            world.tick()
+            world.exec(next.0, next.1)
+            engine.run(world, from: &applied)
+        }
+        #expect(Set(engine.sessions.keys.map(\.process)) == (isRead ? [shell, child] : [shell]))
+    }
+
     /// What the promise is worth: read one at a time in any order, the lower agent has a session of its own whenever it
     /// is read first (actors-and-agents §4, the correction's first stated limit).
     @Test func `read before the one above it, the lower agent begins a session of its own`() {
