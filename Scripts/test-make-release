@@ -622,19 +622,25 @@ class Case:
 
 ALLOWED = {"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "DEVELOPER_DIR", "LANG", "NO_COLOR", "GIT_CONFIG_GLOBAL",
            "GIT_CONFIG_NOSYSTEM", "GIT_ATTR_NOSYSTEM", "GIT_NO_REPLACE_OBJECTS", "GIT_TERMINAL_PROMPT",
+           "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0",
            # What macOS itself adds to a program.
            "__CF_USER_TEXT_ENCODING"}
+# The one setting that git is given, in the variables above: to leave out the one repository that no build of ours
+# fetches (Scripts/git-settings.sh). The caller has another setting in the same variables.
+LEFT_OUT = ("1", "submodule.SQLiteCustom/src.update", "none")
 
 
 def environment_problems(sandbox):
-    """Every tool gets the fixed list and nothing of the caller's, git none of the caller's settings, and each the PATH of
-    macOS and a home folder of the run's own. The check of the updates gets the pinned XcodeGen's folder too, as the last
-    one, so that nothing in it can take the place of a tool of macOS."""
+    """Every tool gets the fixed list and nothing of the caller's, git none of the caller's settings and the one of ours,
+    and each the PATH of macOS and a home folder of the run's own. The check of the updates gets the pinned XcodeGen's
+    folder too, as the last one, so that nothing in it can take the place of a tool of macOS."""
     found = set()
     for name, _, _, env in sandbox.calls():
         found |= {"{} was given {}".format(name, key) for key in set(env) - ALLOWED}
         if env.get("GIT_CONFIG_GLOBAL") != os.devnull or env.get("GIT_CONFIG_NOSYSTEM") != "1":
             found.add("{} could read the caller's git settings".format(name))
+        if tuple(env.get("GIT_CONFIG_" + part) for part in ("COUNT", "KEY_0", "VALUE_0")) != LEFT_OUT:
+            found.add("{} was not told to leave out what no build of ours fetches".format(name))
         more = ":WORK/xcodegen/xcodegen/bin" if name == "swift" else ""
         if sandbox.shown(env.get("PATH", "")) != "/usr/bin:/bin:/usr/sbin:/sbin" + more:
             found.add("{} was given another PATH".format(name))
@@ -1436,6 +1442,8 @@ def broken(cases):
             "all(FIXED_WORDS.fullmatch(line) for line in not_compared)", "True"),
          "a list that says in other letters what was not compared"),
         ("the caller's git settings", ('    "GIT_CONFIG_GLOBAL": os.devnull,\n', ""), good),
+        ("the repository inside GRDB's fetched", ('    "GIT_CONFIG_COUNT": "1",\n', '    "GIT_CONFIG_COUNT": "0",\n'),
+         good),
         ("the caller's PATH", ('"PATH": SYSTEM_PATH,', '"PATH": os.environ["PATH"],'), good),
         ("tools found on the caller's PATH", ("GIT, CURL, UNZIP, XCODEBUILD, SWIFT, SW_VERS = (\n    SYSTEM + name",
                                               "GIT, CURL, UNZIP, XCODEBUILD, SWIFT, SW_VERS = (\n    "

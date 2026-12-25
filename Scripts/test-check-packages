@@ -683,6 +683,38 @@ def case_environment():
                "exit {}: {}".format(result.returncode, given))
 
 
+def case_git_settings():
+    """Git, asked by the stand-in for swift, says that it leaves out the one repository that no build of ours fetches
+    (Scripts/git-settings.sh), after whatever the caller told it. It is asked in a build and in its tests."""
+    name = "submodule.SQLiteCustom/src.update"
+    setting = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "made.up", "GIT_CONFIG_VALUE_0": "kept"}
+    for what, given, wanted in (
+            ("", {}, ["none"]),
+            (", beside a setting of the caller's", setting, ["kept", "none"]),
+            (", and an empty number of settings is none", {"GIT_CONFIG_COUNT": ""}, ["none"]),
+            (", and one of the caller's that fetches it is outdone",
+             {**setting, "GIT_CONFIG_KEY_0": name, "GIT_CONFIG_VALUE_0": "checkout"}, ["checkout", "none"]),
+            # git takes no setting at all then, and ends every command.
+            (", and a number that is none stops git", {"GIT_CONFIG_COUNT": "made up"}, [])):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = os.path.realpath(folder)
+            box = Sandbox(folder)
+            package = box.package("A")
+            with open(os.path.join(box.folder, package, "behaviour"), "a", encoding="utf-8") as handle:
+                # From the top of the disk: the package's folder has a .git that is no repository.
+                handle.write('git -C / config --get-regexp "^(made|submodule)[.]" | sed "s/^[^ ]* /$phase /" '
+                             '>>"$STUB_RUNNING/../given"\n')
+            command, env = box.command([package])
+            env = {key: value for key, value in env.items() if not key.startswith("GIT_CONFIG")}
+            result = subprocess.run(command, cwd=box.folder, env=dict(env, GIT_CONFIG_NOSYSTEM="1", HOME=folder, **given),
+                                    capture_output=True, timeout=120)
+            with open(os.path.join(folder, "given"), "r", encoding="utf-8") as handle:
+                said = handle.read().splitlines()
+        expect("swift's git leaves out the one repository" + what, result.returncode == 0 and
+               said == [phase + " " + value for phase in ("build", "test") for value in wanted],
+               "exit {}: {}".format(result.returncode, said))
+
+
 def seen(box, name, phase):
     """The files that the stand-in for swift found in the folder it ran in, without the ones every package has."""
     with open(os.path.join(os.path.dirname(box.folder), "seen-{}-{}".format(name, phase)), encoding="utf-8") as handle:
@@ -1543,6 +1575,7 @@ def main():
     case_order_by_times()
     case_timer()
     case_environment()
+    case_git_settings()
     case_its_files()
     case_missing_file()
     case_advice()

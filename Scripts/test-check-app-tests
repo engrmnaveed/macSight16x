@@ -18,7 +18,17 @@ without that option (`tests_in` says what is searched), and Scripts/check runs t
 
 Another option keeps the build to the packages this repository pins, `-onlyUsePackageVersionsFromResolvedFile`. Without
 it, Xcode asks a package's address for newer commits in every folder that has no build yet, although the pinned one is
-in SwiftPM's cache. Every shell script under Scripts/ that builds the project must have it (`builds_in`).
+in SwiftPM's cache.
+
+And git must be told to leave out the one repository that no build of ours fetches (Scripts/git-settings.sh says which
+and why). The stand-in asks the real git what it was told, and refuses a build for which it was not. Scripts/check is
+held to it by a run: a copy of it alone, in which every step but the build fails, since the scripts it calls are not
+there.
+
+Every other shell script under Scripts/, and every workflow, is held to both by what it says (`builds_in`). That search
+does not try to tell which mention of xcodebuild is a command: each must be one with the option, or ask for the version,
+or stand in a short list here. A file in another language that names the tool must be in a list here too, with the
+reason. It holds against a careless change, not against a writer who means to get round it.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
@@ -38,8 +48,30 @@ ROOT = os.path.dirname(HERE)
 SCRIPT = "check-app-tests"
 NO_DIAGNOSTICS = ["-collect-test-diagnostics", "never"]
 BY_THE_PINS = "-onlyUsePackageVersionsFromResolvedFile"
-# The scripts that give xcodebuild a command on the project, once for each command. A new one is a change here too.
-BUILDS = ["build-app", "build-app", "check", "check-app-tests"]
+# The scripts that give xcodebuild a command, once for each command. A new one is a change here too.
+BUILDS = ["Scripts/build-app", "Scripts/build-app", "Scripts/check", "Scripts/check-app-tests"]
+# The lines of theirs that name it and give it none.
+NO_COMMANDS = {
+    "for tool in xcodebuild swift xcodegen swiftformat swiftlint; do", "for tool in xcodegen xcodebuild; do",
+    'echo "xcodebuild cannot find Xcode. Run with"', 'echo "xcodebuild cannot find Xcode. Run with" >&2',
+    'build_log="$log_dir/xcodebuild.log"',
+}
+# The files in other languages that name it, and why the search leaves each alone.
+KNOWN = {
+    "Scripts/make-release": "builds, and Scripts/test-make-release holds its command",
+    "Scripts/check-update-key.swift": "asks for settings, of a project that names no package",
+    "Scripts/check-notify-only": "looks for the name in other files",
+    "Scripts/test-build-app": "has a stand-in for it",
+    "Scripts/test-check-app-tests": "has a stand-in for it",
+    "Scripts/test-make-release": "has a stand-in for it",
+    "Scripts/test-spikes-unchanged": "has it in made-up files",
+}
+# Not searched: the spikes build projects of their own, and the fixtures are made up.
+APART = ("Scripts/spikes/", "Scripts/fixtures/")
+# What a script that builds reads first, and what git then says it was told.
+SETTINGS = "git-settings.sh"
+READS_SETTINGS = ". Scripts/git-settings.sh || exit 1\n"
+LEFT_OUT = "submodule.SQLiteCustom/src.update none"
 # The made-up commands below are put together from this, so that none of them reads as a command of this file.
 TOOL = "xcodebuild"
 
@@ -49,8 +81,10 @@ import json, os, subprocess, sys
 args = sys.argv[1:]
 with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as handle:
     handle.write(json.dumps(args) + "\\n")
-with open(os.environ["STUB_GIT_LOG"], "wb") as handle:
-    subprocess.run(["git", "config", "--get-regexp", "^(submodule|made)[.]"], stdout=handle)
+asked = subprocess.run(["git", "config", "--get-regexp", "^(submodule|made)[.]"], capture_output=True, text=True)
+if asked.stdout.splitlines() != json.loads(os.environ["STUB_SETTINGS"]):
+    print("error: made-up: " + os.environ["STUB_REFUSED"] + ", or git knows " + repr(asked.stdout + asked.stderr))
+    sys.exit(70)
 if args != json.loads(os.environ["STUB_EXPECTED"]):
     print("error: made-up: " + os.environ["STUB_REFUSED"])
     sys.exit(70)
@@ -79,41 +113,53 @@ def expected_call(root):
             BY_THE_PINS, *NO_DIAGNOSTICS, "test"]
 
 
-def case(name, status, *, says=PASSED, ends=0, arguments=(), edit=None, has=(), called=True, given=None, settings=()):
-    """Runs a copy of the script and checks how it ended. `edit` is one change to that copy: the text it replaces, which
-    must stand in the script exactly once, and the text it puts there. The stand-in must then have refused the call.
-    `given` is put into the script's environment, and `settings` is all that git, asked by the stand-in, must then know
-    of submodules and of the made-up settings."""
+def script_text(name, edit):
+    """A script of ours, with one change to it or none: the text it replaces, which must stand there exactly once, and the
+    text it puts there. Raises ValueError when it does not."""
+    with open(os.path.join(HERE, name), "r", encoding="utf-8") as handle:
+        text = handle.read()
+    if edit is not None and text.count(edit[0]) != 1:
+        raise ValueError("the script holds {!r} {} times".format(edit[0], text.count(edit[0])))
+    return text if edit is None else text.replace(*edit)
+
+
+def fill(root, files):
+    """Writes programs into a folder, by their paths in it."""
+    for place, content in files.items():
+        path = os.path.join(root, place)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(content)
+        os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+
+
+def case(name, status, *, says=PASSED, ends=0, arguments=(), edit=None, has=(), called=True, given=None,
+         settings=(LEFT_OUT,), settings_there=True):
+    """Runs a copy of the script and checks how it ended. `edit` is one change to that copy, as `script_text` makes it. The
+    stand-in must then have refused the call. `given` is put into the script's environment, and `settings` is all that
+    git, asked by the stand-in, must then know of submodules and of the made-up settings. `settings_there` is whether the
+    file is there that tells git."""
     with tempfile.TemporaryDirectory() as folder:
         # As the script spells it: /var and /private/var are one folder.
         root = os.path.realpath(folder)
-        with open(os.path.join(HERE, SCRIPT), "r", encoding="utf-8") as handle:
-            text = handle.read()
-        if edit is not None:
-            if text.count(edit[0]) != 1:
-                return expect(name, False, "the script holds {!r} {} times".format(edit[0], text.count(edit[0])))
-            text = text.replace(*edit)
-        for place, content in ((os.path.join("Scripts", SCRIPT), text), (os.path.join("bin", "xcodebuild"), XCODEBUILD)):
-            path = os.path.join(root, place)
-            os.makedirs(os.path.dirname(path))
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write(content)
-            os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+        try:
+            text = script_text(SCRIPT, edit)
+        except ValueError as error:
+            return expect(name, False, str(error))
+        fill(root, {"Scripts/" + SCRIPT: text, "bin/xcodebuild": XCODEBUILD,
+                    **({"Scripts/" + SETTINGS: script_text(SETTINGS, None)} if settings_there else {})})
         log = os.path.join(root, "calls.log")
         env = {
             "PATH": os.path.join(root, "bin") + ":/usr/bin:/bin", "HOME": root, "LANG": "en_US.UTF-8", "STUB_LOG": log,
             "STUB_EXPECTED": json.dumps(expected_call(root)), "STUB_REFUSED": REFUSED, "STUB_SAYS": says,
-            "STUB_STATUS": str(ends), "STUB_GIT_LOG": log + ".git", "GIT_CONFIG_NOSYSTEM": "1", **(given or {}),
+            "STUB_STATUS": str(ends), "STUB_SETTINGS": json.dumps(settings), "GIT_CONFIG_NOSYSTEM": "1", **(given or {}),
         }
         # From elsewhere, as Scripts/check may be called: the script finds the repository by itself.
         result = subprocess.run([os.path.join(root, "Scripts", SCRIPT), *arguments], cwd="/", env=env,
                                 capture_output=True, timeout=60)
         output = (result.stdout + result.stderr).decode(errors="replace")
         calls = open(log, encoding="utf-8").read().splitlines() if os.path.exists(log) else []
-        known = open(log + ".git", encoding="utf-8").read().splitlines() if os.path.exists(log + ".git") else []
     problems = []
-    if known != list(settings):
-        problems.append("git knows {} instead of {}".format(known, list(settings)))
     if result.returncode != status:
         problems.append("exit {} instead of {}".format(result.returncode, status))
     if len(calls) != (1 if called else 0):
@@ -124,6 +170,37 @@ def case(name, status, *, says=PASSED, ends=0, arguments=(), edit=None, has=(), 
     expect(name, not problems, "; ".join(problems) + " | " + output.strip().replace("\n", " | ")[:300])
 
 
+def whole_check():
+    """Runs a copy of Scripts/check with stand-ins that write down what git was told: for the tools, and for the script
+    that builds the packages. No other script of ours is there, so the check itself fails. What counts is what its two
+    builds were given."""
+    note = """#!/bin/bash
+printf '%s|%s|%s\\n' "$(basename "$0")" "$*" "$(git config --get-regexp '^submodule[.]')" >>"$STUB_LOG"
+"""
+    tools = ["bin/" + name for name in ("xcodebuild", "swift", "xcodegen", "swiftformat", "swiftlint")]
+    for name, edit, known in (("Scripts/check tells git before anything it builds", None, LEFT_OUT),
+                              ("and a copy that does not is noticed", (READS_SETTINGS, ""), "")):
+        with tempfile.TemporaryDirectory() as folder:
+            root = os.path.realpath(folder)
+            try:
+                text = script_text("check", edit)
+            except ValueError as error:
+                expect(name, False, str(error))
+                continue
+            fill(root, {"Scripts/check": text, "Scripts/" + SETTINGS: script_text(SETTINGS, None),
+                        **{place: note for place in [*tools, "Scripts/check-packages"]}})
+            log = os.path.join(root, "calls.log")
+            env = {"PATH": os.path.join(root, "bin") + ":/usr/bin:/bin", "HOME": root, "LANG": "en_US.UTF-8",
+                   "STUB_LOG": log, "GIT_CONFIG_NOSYSTEM": "1"}
+            result = subprocess.run([os.path.join(root, "Scripts", "check")], cwd="/", env=env, capture_output=True,
+                                    timeout=300)
+            rows = [line.split("|") for line in open(log, encoding="utf-8").read().splitlines()]
+        builds = {tool: told for tool, arguments, told in rows
+                  if tool == "check-packages" or tool == "xcodebuild" and "-project" in arguments.split()}
+        expect(name, result.returncode == 1 and builds == {"check-packages": known, "xcodebuild": known},
+               "exit {}: {}".format(result.returncode, builds))
+
+
 def commands_that_test(text):
     """The xcodebuild commands in a text that run tests, each as one line: a command split over lines by a backslash is
     put together, and one in a document's code is taken without its quotes."""
@@ -132,23 +209,57 @@ def commands_that_test(text):
             if re.search(r"(^|\s)test(-without-building)?(\s|$)", command) and re.search(r"\s-(project|workspace|scheme|xctestrun)\s", command)]
 
 
-def commands_on_the_project(text):
-    """The xcodebuild commands in a script that name the project, each as one line, as above."""
-    joined = re.sub(r"\\\n\s*", " ", text)
-    return [command for line in joined.splitlines() for command in re.findall(r"xcodebuild\s[^`#]*", line)
-            if re.search(r"\s-project\s+\S*Sight\.xcodeproj", command)]
+def code_lines(text):
+    """The lines of a shell script without those that are comments, each command that a backslash carries on over several
+    lines as one. A comment between two of them ends the command, as it does for the shell."""
+    lines, goes_on = [], False
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            goes_on = False
+            continue
+        more, part = line.endswith("\\"), line.rstrip("\\").rstrip()
+        if goes_on:
+            lines[-1] += " " + part.lstrip()
+        else:
+            lines.append(part)
+        goes_on = more
+    return lines
 
 
-def builds_in(folder):
-    """Every command on the project in the scripts of a folder, as pairs of a script's name and the command. Scripts in
-    other languages put theirs together from parts, and are not seen: Scripts/test-make-release holds the release's."""
-    found = []
-    for name in sorted(os.listdir(folder)):
-        path = os.path.join(folder, name)
-        if os.path.isfile(path):
-            with open(path, "rb") as handle:
-                found += [(name, command) for command in commands_on_the_project(handle.read().decode(errors="replace"))]
-    return found
+def is_shell(place, text):
+    """Whether a file is a shell script, by its first line or its name, or a workflow, whose steps are such scripts."""
+    return bool(re.match(r"#!.*\b(ba|z|k|da)?sh\b", text.split("\n", 1)[0])
+                or place.endswith((".sh", ".bash", ".zsh", ".command"))
+                or place.startswith(".github/") and place.endswith((".yml", ".yaml")))
+
+
+def builds_in(root):
+    """What builds in the scripts and workflows of a repository: every command given to xcodebuild that goes by the pins,
+    as pairs of a file's path and the command, and in words what is not as it must be."""
+    found, wrong = [], []
+    for place, text in texts_in(root):
+        if not place.startswith(("Scripts/", ".github/")) or place.startswith(APART) or place.endswith(".md"):
+            continue
+        if not is_shell(place, text):
+            if TOOL in text and place not in KNOWN:
+                wrong.append(place + " names " + TOOL + " and is not known")
+            continue
+        lines, building = code_lines(text), []
+        for number, line in enumerate(lines):
+            # From each mention of the tool to the next: where that command ends, or a comment begins, the rest is cut.
+            for said in [] if line.strip() in NO_COMMANDS else line.split(TOOL)[1:]:
+                words = re.split(r"[;|&)`]|\s#", said)[0].split()
+                if BY_THE_PINS in words:
+                    found.append((place, TOOL + " " + " ".join(words)))
+                    building.append(number)
+                elif words[:1] != ["-version"]:
+                    wrong.append(place + " builds without the pins, or may")
+            if re.search(r"\bswift\s+(build|test|run|package)\b", line):
+                building.append(number)
+        # A workflow's steps are shells of their own. None builds a package that needs this.
+        if building and place.startswith("Scripts/") and READS_SETTINGS.rstrip("\n") not in lines[:building[0]]:
+            wrong.append(place + " builds before it reads the settings for git")
+    return found, wrong
 
 
 def git(root, *arguments):
@@ -157,21 +268,25 @@ def git(root, *arguments):
     return subprocess.run(["git", *arguments], cwd=root, env=env, check=True, capture_output=True, timeout=60).stdout
 
 
-def tests_in(root):
-    """Every command that tests in a repository's files, as pairs of a file's path from the root and the command.
+def texts_in(root):
+    """The files of a repository, as pairs of a file's path from the root and its text.
 
-    Every file that git tracks is searched, and every one that is not added yet, whatever its name, kind or folder. Left
-    out are what git ignores, since a build wrote it or it is one person's own and nobody is handed it, and links, since
-    a link has no text of its own. A command that a program puts together from parts is not seen."""
+    That is every file that git tracks, and every one that is not added yet, whatever its name, kind or folder. Left out
+    are what git ignores, since a build wrote it or it is one person's own and nobody is handed it, and links, since a
+    link has no text of its own."""
     listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split(b"\0")
-    found = []
     for place in sorted(os.fsdecode(entry) for entry in listed if entry):
         path = os.path.join(root, place)
         # A file that git tracks may have been deleted here.
         if os.path.isfile(path) and not os.path.islink(path):
             with open(path, "rb") as handle:
-                found += [(place, command) for command in commands_that_test(handle.read().decode(errors="replace"))]
-    return found
+                yield place, handle.read().decode(errors="replace")
+
+
+def tests_in(root):
+    """Every command that tests in a repository's files, as pairs of a file's path from the root and the command. A
+    command that a program puts together from parts is not seen."""
+    return [(place, command) for place, text in texts_in(root) for command in commands_that_test(text)]
 
 
 def planted():
@@ -199,22 +314,74 @@ def planted():
 
 
 def planted_build():
-    """Searches a made-up folder of scripts: a command over several lines, one inside another command, one that is given
-    the project's whole path, and two that are none, since they name no project of ours."""
-    build = TOOL + " -project Sight.xcodeproj -scheme Sight build"
-    scripts = {
-        "lines": build.replace(" -", " \\\n    -") + "\n",
-        "inside": "said=$(" + build + " 2>/dev/null) || said=\"\"\n",
-        "path": build.replace("Sight.xcodeproj", "\"$root/Sight.xcodeproj\"") + "\n",
-        "version": TOOL + " -version\n",
-        "spike": build.replace("Sight.xcodeproj", "Spike.xcodeproj") + "\n",
+    """Searches a made-up repository, with one script or workflow in it for each way to write a build that is known here:
+    as it must be, without the pins, before git was told, and not at all."""
+    bare = TOOL + " -project Sight.xcodeproj -scheme Sight build"
+    build, shell = bare + " " + BY_THE_PINS, "#!/bin/bash\n"
+    first = shell + READS_SETTINGS
+    good = {
+        "lines": first + build.replace(" -", " \\\n    -") + "\n",
+        "inside": first + "said=$(" + build + " 2>/dev/null) || said=\"\"\n",
+        "path": first + build.replace("Sight.xcodeproj", "\"$root/Sight.xcodeproj\"") + "\n",
+        "whole": first + "/usr/bin/" + build + " >\"$log\" 2>&1\n",
+        "more/deep": first + build + "\n",
+        "by-name.sh": READS_SETTINGS + build + "\n",
     }
-    with tempfile.TemporaryDirectory() as folder:
-        for name, content in scripts.items():
-            with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
-                handle.write("#!/bin/bash\n" + content)
-        found = [name for name, _ in builds_in(folder)]
-    expect("a command on the project is found however a script writes it", found == ["inside", "lines", "path"], str(found))
+    without = {
+        "bare": first + bare + "\n",
+        "first-of-two": first + bare + " && " + build + "\n",
+        "second-of-two": first + build + "; " + bare + "\n",
+        "no-project": first + TOOL + " -scheme Sight build\n",
+        "project-elsewhere": first + "project=Sight.xcodeproj\n" + bare.replace("Sight.xcodeproj", '"$project"') + "\n",
+        "tool-elsewhere": first + "tool=" + TOOL + "\n\"$tool\" -scheme Sight build\n",
+        "arguments-elsewhere": first + "all=(-scheme Sight build)\n" + TOOL + ' "${all[@]}"\n',
+        "workspace": first + TOOL + " -workspace Sight.xcodeproj/project.xcworkspace -scheme Sight build\n",
+        "found-first": first + "\"$(xcrun -f " + TOOL + ")\" -scheme Sight build\n",
+        "only-said": first + bare + " # " + BY_THE_PINS + "\n",
+        "given-to-another": first + bare + "; echo " + BY_THE_PINS + "\n",
+        "cut-by-a-comment": first + bare + " \\\n    # made up\n    " + BY_THE_PINS + "\n",
+        "after-a-comment": first + "# made up \\\n" + bare + "\n",
+        "more/bare": first + bare + "\n",
+        "zsh": "#!/usr/bin/env zsh\n" + READS_SETTINGS + bare + "\n",
+    }
+    unknown = {
+        "python": "#!/usr/bin/env python3\nsubprocess.run([\"" + TOOL + "\", \"build\"])\n",
+        "read-by-others": bare + "\n",
+    }
+    late = {
+        "never": shell + build + "\n",
+        "after": shell + build + "\n" + READS_SETTINGS,
+        "in-a-comment": shell + "# " + READS_SETTINGS + build + "\n",
+        "at-times": shell + "if [ -n \"$made_up\" ]; then\n    " + READS_SETTINGS + "fi\n" + build + "\n",
+        "goes-on-without": shell + READS_SETTINGS.replace(" || exit 1", "") + build + "\n",
+        "package": shell + "swift test --package-path Packages/MadeUp\n" + READS_SETTINGS,
+    }
+    nothing = {
+        "version": shell + "found=$(" + TOOL + " -version | head -n 1)\n",
+        "comment": shell + "  # " + bare + "\n",
+        "in-the-list": shell + "    " + sorted(NO_COMMANDS)[0] + "\n",
+        "README.md": bare + "\n",
+        "spikes/made-up/build": shell + bare + "\n",
+    }
+    step = "jobs:\n  fast:\n    steps:\n      - run: "
+    files = {"Scripts/" + name: content for kind in (good, without, unknown, late, nothing)
+             for name, content in kind.items()}
+    files[".github/workflows/fast.yaml"] = step + bare + "\n"
+    files[".github/workflows/version.yml"] = step + TOOL + " -version\n"
+    with tempfile.TemporaryDirectory() as root:
+        fill(root, files)
+        git(root, "init", "--quiet", "--template=")
+        found, wrong = builds_in(root)
+    wanted = sorted(["Scripts/" + name + " builds without the pins, or may" for name in without]
+                    + ["Scripts/" + name + " names " + TOOL + " and is not known" for name in unknown]
+                    + ["Scripts/" + name + " builds before it reads the settings for git" for name in late]
+                    + [".github/workflows/fast.yaml builds without the pins, or may"])
+    # Where a script has two commands, the good one is found beside the word on the other.
+    places = {place for place, _ in found} - {"Scripts/" + name for name in [*late, "first-of-two", "second-of-two"]}
+    expect("a build by the pins, after git was told, is found however a script writes it",
+           places == {"Scripts/" + name for name in good}, str(sorted(places)))
+    expect("and one that is not so is told apart, and nothing else is", sorted(set(wrong)) == wanted,
+           str(sorted(set(wrong) ^ set(wanted))))
 
 
 def main():
@@ -236,23 +403,27 @@ def main():
     # With this one Xcode asks nobody either, and it does not fetch a pinned commit that the cache lacks.
     case("a script that only skips the updates is refused", 1, edit=(option, "    -skipPackageUpdates \\\n"))
 
-    # The repository inside GRDB's is left out only where git could not fetch it. Git itself says what it was told.
-    left_out = "submodule.SQLiteCustom/src.update none"
+    # Whatever git may use, the one repository is left out. Every case above and below holds that too.
+    for what, protocols in (("may use https", "file:https"), ("may use local files alone", "file"),
+                            ("may use nothing", "")):
+        case("where git {}, the one submodule is left out".format(what), 0, given={"GIT_ALLOW_PROTOCOL": protocols})
     own = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "made.up", "GIT_CONFIG_VALUE_0": "kept"}
-    for what, protocols in (("may use https", "file:https"), ("may use https alone", "https")):
-        case("where git {}, every submodule is fetched".format(what), 0, given={"GIT_ALLOW_PROTOCOL": protocols})
-    for what, protocols in (("may use local files alone", "file"), ("may use nothing", ""), ("may use http alone", "http")):
-        case("where git {}, the one submodule is left out".format(what), 0, given={"GIT_ALLOW_PROTOCOL": protocols},
-             settings=[left_out])
-    case("and git's settings from the caller stay", 0, given={"GIT_ALLOW_PROTOCOL": "file", **own},
-         settings=["made.up kept", left_out])
-    case("which are all there are where git may use https", 0, given=own, settings=["made.up kept"])
+    case("and git's settings from the caller stay", 0, given=own, settings=["made.up kept", LEFT_OUT])
+    other = {**own, "GIT_CONFIG_KEY_0": LEFT_OUT.split()[0], "GIT_CONFIG_VALUE_0": "checkout"}
+    case("and one of the caller's that fetches it is outdone", 0, given=other,
+         settings=[LEFT_OUT.replace("none", "checkout"), LEFT_OUT])
+    case("a script that does not read the settings for git is refused", 1, edit=(READS_SETTINGS, ""))
+    case("a script that does not find them runs nothing", 1, called=False, settings_there=False)
+    whole_check()
 
     planted_build()
-    built = builds_in(HERE)
-    expect("every script that builds the project is found", [name for name, _ in built] == BUILDS, str(built))
-    bad = [name for name, command in built if BY_THE_PINS not in command.split()]
-    expect("and builds by the pins", not bad, ", ".join(bad))
+    found, wrong = builds_in(ROOT)
+    expect("the scripts of this repository that build are the ones known here", [place for place, _ in found] == BUILDS,
+           str(found))
+    expect("each builds by the pins, once git was told what to leave out", not wrong, "; ".join(wrong))
+    names = {place for place, text in texts_in(ROOT) if TOOL in text}
+    expect("and every file in the list of those that only name the tool does", names.issuperset(KNOWN),
+           ", ".join(sorted(set(KNOWN) - names)))
 
     planted()
     found = tests_in(ROOT)

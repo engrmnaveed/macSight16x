@@ -9,12 +9,13 @@ Scripts/build-app is copied into a temporary folder with a made-up local setting
 xcodegen, xcodebuild and codesign in front of the real ones on the path. The stand-ins build nothing and sign nothing:
 they say what the test tells them to, and record how they were called. The stand-in xcodebuild also refuses any call
 that is not, argument for argument, one that the test expects (expected_calls): with --signed, builds that name no Mac
-(generic/platform=macOS) and one architecture, arm64; without it, a build for this Mac, given no signing setting. So
-the test covers what the script itself does: whether it refuses to sign without a local team, whether it asks for
-signing only with --signed, which Mac each build names, the yes and no lines it prints at the end, and that no team or
-certificate is ever shown. It also breaks a copy of the script in one place at a time, to show that the stand-in refuses
-what the break changes. Signing with a real certificate is not tested here: that takes the owner's certificate, and is
-the one check made by hand.
+(generic/platform=macOS) and one architecture, arm64; without it, a build for this Mac, given no signing setting. It
+asks the real git what git was told, and refuses a call on the project for which git would fetch the one repository that
+no build of ours fetches. So the test covers what the script itself does: whether it refuses to sign without a local
+team, whether it asks for signing only with --signed, which Mac each build names, the yes and no lines it prints at the
+end, and that no team or certificate is ever shown. It also breaks a copy of the script in one place at a time, to show
+that the stand-in refuses what the break changes. Signing with a real certificate is not tested here: that takes the
+owner's certificate, and is the one check made by hand.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
@@ -44,6 +45,10 @@ RECORD = ["SIGHT_BUILD_COMMIT=", "SIGHT_BUILD_MODIFIED="]
 SIGNING = ["ARCHS=arm64", "SIGHT_SIGN=YES"]
 # Xcode builds with the packages the repository pins, and asks nobody for newer ones.
 BY_THE_PINS = "-onlyUsePackageVersionsFromResolvedFile"
+# What git must say it was told in every call on the project: the one repository that no build of ours fetches is left
+# out (Scripts/git-settings.sh). It is the last word, whatever the caller told git.
+LEFT_OUT = "submodule.SQLiteCustom/src.update none"
+READS_SETTINGS = ". Scripts/git-settings.sh || exit 1\n"
 
 
 def expected_calls(signed, derived):
@@ -68,7 +73,9 @@ XCODEBUILD = "#!" + sys.executable + """
 import json, os, subprocess, sys
 args = sys.argv[1:]
 told = subprocess.run(["git", "config", "--get-regexp", "^submodule[.]"], capture_output=True, text=True).stdout
-call =next((name for name, expected in json.loads(os.environ["STUB_EXPECTED"]).items() if args == expected), None)
+call = next((name for name, expected in json.loads(os.environ["STUB_EXPECTED"]).items() if args == expected), None)
+if call != "version" and not told.endswith(os.environ["STUB_LEFT_OUT"]):
+    call = None
 with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as handle:
     handle.write("xcodebuild " + " ".join(args) + "\\n")
     handle.write("".join("git is told " + line + "\\n" for line in told.splitlines()))
@@ -79,6 +86,9 @@ if call is None:
     sys.exit(70)
 if call == "version":
     print("Xcode 27.0")
+if call == "settings" and os.environ["STUB_SETTINGS_STATUS"] != "0":
+    print("error: made-up: the pins disagree; DEVELOPMENT_TEAM = " + os.environ["STUB_TEAM"], file=sys.stderr)
+    sys.exit(int(os.environ["STUB_SETTINGS_STATUS"]))
 if call == "settings":
     print("Build settings for action build and target Sight:")
     print("    DEVELOPMENT_TEAM = " + os.environ["STUB_TEAM"])
@@ -111,7 +121,7 @@ class Sandbox:
     def __init__(self, folder, local_file=LOCAL_FILE, edit=None):
         # As the script spells it: /var and /private/var are one folder.
         self.folder = folder = os.path.realpath(folder)
-        for name in ("build-app", "build-settings"):
+        for name in ("build-app", "build-settings", "git-settings.sh"):
             os.makedirs(os.path.join(folder, "Scripts"), exist_ok=True)
             shutil.copyfile(os.path.join(HERE, name), os.path.join(folder, "Scripts", name))
             os.chmod(os.path.join(folder, "Scripts", name), 0o755)
@@ -137,18 +147,20 @@ class Sandbox:
             os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
         self.log = os.path.join(folder, "calls.log")
 
-    def run(self, arguments, team=TEAM, identity=IDENTITY, signed_team="not set", given=None):
+    def run(self, arguments, team=TEAM, identity=IDENTITY, signed_team="not set", settings_status=0, given=None):
         signed = "--signed" in arguments
         folders = [argument for argument in arguments if not argument.startswith("-")]
         derived = folders[0] if folders else ".build/DerivedData-signed" if signed else ".build/DerivedData"
         env = {
             "STUB_EXPECTED": json.dumps(expected_calls(signed, os.path.join(self.folder, derived))),
             "STUB_REFUSED": REFUSED,
+            "STUB_LEFT_OUT": LEFT_OUT + "\n",
             "PATH": self.bin + ":/usr/bin:/bin",
             "HOME": self.folder,
             "STUB_LOG": self.log,
             "STUB_TEAM": team,
             "STUB_IDENTITY": identity,
+            "STUB_SETTINGS_STATUS": str(settings_status),
             "STUB_SIGNED_TEAM": signed_team,
             "GIT_CONFIG_NOSYSTEM": "1",
             **(given or {}),
@@ -165,8 +177,8 @@ class Sandbox:
             return ""
 
 
-def case(name, arguments, status, *, local_file=LOCAL_FILE, edit=None, stdout_has=(), stderr_has=(), calls_have=(),
-         calls_lack=(), **stubs):
+def case(name, arguments, status, *, local_file=LOCAL_FILE, edit=None, stdout_has=(), stderr_has=(), stderr_lacks=(),
+         calls_have=(), calls_lack=(), **stubs):
     """Runs the script and checks how it ended. The stand-in xcodebuild must have refused a call when the script was
     broken by `edit`, and none when it was not."""
     with tempfile.TemporaryDirectory() as folder:
@@ -184,6 +196,7 @@ def case(name, arguments, status, *, local_file=LOCAL_FILE, edit=None, stdout_ha
         problems.append("a call to xcodebuild that is not expected" if edit is None else "no call was refused")
     problems += ["stdout lacks " + text for text in stdout_has if text not in out]
     problems += ["stderr lacks " + text for text in stderr_has if text not in err]
+    problems += ["stderr has " + text for text in stderr_lacks if text in err]
     problems += ["not called: " + text for text in calls_have if text not in calls]
     problems += ["called: " + text for text in calls_lack if text in calls]
     shown = [secret for secret in (TEAM, OTHER_TEAM, IDENTITY) if secret in out + err]
@@ -202,11 +215,14 @@ def main():
     case("without --signed, the build is for this Mac, in the default folder", [], 0,
          calls_have=["xcodebuild -quiet", "-destination platform=macOS,arch=arm64"], calls_lack=["generic", "ARCHS"],
          stdout_has=["/.build/DerivedData/Build/Products/Debug/Stand In.app\n"])
-    # The repository inside GRDB's is left out only where git could not fetch it.
-    told = "\ngit is told submodule.SQLiteCustom/src.update none\n"
-    case("where git may use https, every submodule is fetched", [], 0, calls_lack=["git is told"])
-    case("where git may use local files alone, the one submodule is left out", [], 0,
-         given={"GIT_ALLOW_PROTOCOL": "file"}, calls_have=[" build SIGHT_BUILD_COMMIT= SIGHT_BUILD_MODIFIED=" + told])
+    # The repository inside GRDB's is left out whatever git may use, and whatever the caller told git.
+    told = " build SIGHT_BUILD_COMMIT= SIGHT_BUILD_MODIFIED=\ngit is told " + LEFT_OUT + "\n"
+    case("where git may use https, the one submodule is left out", [], 0, given={"GIT_ALLOW_PROTOCOL": "file:https"},
+         calls_have=[told])
+    case("where git may use local files alone, too", [], 0, given={"GIT_ALLOW_PROTOCOL": "file"}, calls_have=[told])
+    case("and where the caller told git to fetch it", [], 0,
+         given={"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": LEFT_OUT.split()[0], "GIT_CONFIG_VALUE_0": "checkout"},
+         calls_have=["\ngit is told " + LEFT_OUT.replace("none", "checkout") + "\ngit is told " + LEFT_OUT + "\n"])
     case("--signed refuses when the local file is missing", ["--signed"], 1, local_file=None,
          stderr_has=["Config/Signing.local.xcconfig", "never committed"], calls_lack=["xcodebuild", "xcodegen"])
     case("--signed refuses when the build has no team", ["--signed"], 1, team="",
@@ -215,6 +231,10 @@ def main():
          stderr_has=["gives no Team ID"], calls_lack=["xcodebuild -quiet"])
     case("--signed refuses when the build has no certificate", ["--signed"], 1, identity="-",
          stderr_has=["gives no certificate"], calls_lack=["xcodebuild -quiet"])
+    # As when the pins disagree, for one. What the tool says is not shown: it can name the team.
+    case("--signed does not blame the local file when Xcode gives no settings", ["--signed"], 1, settings_status=74,
+         stderr_has=["Xcode did not give the project's settings", "without --signed"],
+         stderr_lacks=["gives no", "made-up"], calls_lack=["xcodebuild -quiet"])
     case("--signed asks for signing, and reports a team that is the local one", ["--signed"], 0,
          signed_team=TEAM, calls_have=["SIGHT_SIGN=YES"], stdout_has=["DerivedData-signed", "Stand In.app\n"],
          stderr_has=["signed with a team: yes", "is the one in Config/Signing.local.xcconfig: yes"])
@@ -254,6 +274,7 @@ def main():
         ("does not ask for signing", (signing, 'signing=("ARCHS=arm64")')),
         ("does not go by the pins when it reads the signing settings",
          (settings_call, settings_call.replace(BY_THE_PINS + " \\\n        ", ""))),
+        ("does not read the settings for git", (READS_SETTINGS, "")),
     ):
         case("a script that {} fails (--signed)".format(what), ["--signed"], 70 if edit[0] == build_call else 1,
              edit=edit, signed_team=TEAM)
@@ -263,6 +284,7 @@ def main():
         ("is given the architecture", ('    "${settings[@]}"', '    "${settings[@]}" ARCHS=arm64')),
         ("asks for signing", ('    "${settings[@]}"', '    "${settings[@]}" SIGHT_SIGN=YES')),
         ("does not build by the pins", (pins, "\n    build")),
+        ("does not read the settings for git", (READS_SETTINGS, "")),
     ):
         case("a script that {} fails (without --signed)".format(what), [], 70, edit=edit)
 

@@ -118,6 +118,8 @@ esac
 
 cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
+# The one repository that no build of ours fetches is left out, by every build below.
+. Scripts/git-settings.sh || exit 1
 build_dir="$root/.build"
 log_dir="$build_dir/check-logs"
 mkdir -p "$log_dir"

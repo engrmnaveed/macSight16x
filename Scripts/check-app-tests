@@ -39,18 +39,8 @@ root=$(pwd)
 mkdir -p "$root/.build/check-logs"
 log="$root/.build/check-logs/app-tests.log"
 
-# GRDB's repository has another one inside it, for builds with an SQLite of their own. Nothing of ours compiles it, and
-# SwiftPM's cache does not hold it. Where git may not use https, asking for it could only fail, so git is told to leave
-# it out. Scripts/check refuses packages that are not whole: before it runs in the same folder, delete
-# .build/DerivedData/SourcePackages.
-case ":${GIT_ALLOW_PROTOCOL-https}:" in
-    *:https:*) ;;
-    *)
-        count=${GIT_CONFIG_COUNT:-0}
-        export "GIT_CONFIG_KEY_$count=submodule.SQLiteCustom/src.update" "GIT_CONFIG_VALUE_$count=none"
-        export GIT_CONFIG_COUNT=$((count + 1))
-        ;;
-esac
+# The one repository that no build of ours fetches is left out.
+. Scripts/git-settings.sh || exit 1
 
 if ! xcodebuild \
     -project Sight.xcodeproj \

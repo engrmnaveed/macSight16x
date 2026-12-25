@@ -15,6 +15,9 @@ keeps the packages it resolved. It passes when
   - the sources Xcode compiled are those commits, submodules included, with no file changed, added or missing: this script
     digests every file itself, and holds it to the digest that the commit has of it. git is not asked what changed, since
     a filter or an index in the checkout can make it say that nothing did;
+  - the one submodule that our scripts never fetch is not there: SQLiteCustom/src in GRDB (Scripts/git-settings.sh). Its
+    folder must be empty or missing. Any content is refused, the right one too. No build of ours compiles it, so content
+    there says that a build was made without that setting, and from more files than the others;
   - built code (a binary target) comes with a package under Packages/ of this repository alone, whose manifests
     Scripts/check-imports.swift reads, and a package that Xcode's record names as a folder is one of those;
   - the build left every Package.resolved as it was.
@@ -22,9 +25,10 @@ keeps the packages it resolved. It passes when
 It covers the packages that are fetched from a repository. Built code that one of our own packages names in its manifest
 comes with a SHA-256 there, which SwiftPM holds the fetched file to, and has no entry among the pins.
 
-Two runs, and not one, because Xcode does not go by a package's Package.resolved: when it resolves another commit, it
-writes that one over the committed file (docs/engineering/store.md §13). A look at the file after the build would find
-the two the same whatever was built.
+Two runs, and not one, because Xcode goes by a package's Package.resolved only when it is told to, as our scripts tell it
+(-onlyUsePackageVersionsFromResolvedFile). In a build without that option it writes the commit it resolved over the
+committed file (docs/engineering/store.md §13), and a look at the file after the build would find the two the same
+whatever was built. This check does not rely on the option.
 
 What it does not see: a change to the sources during the build that was undone before this check; a checkout whose own
 git objects were rewritten to fit changed files; and most packages of ours, which the project names by their folders:
@@ -53,6 +57,9 @@ GIT = "/usr/bin/git"
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 # What git calls a submodule among a commit's entries.
 SUBMODULE = "160000"
+# The one submodule that is not fetched, by the address its package is pinned at and its place in there. GRDB has it for
+# builds with an SQLite of their own. Every other submodule, of GRDB or of another package, has to be there and whole.
+NOT_FETCHED = {"https://github.com/groue/GRDB.swift.git": "SQLiteCustom/src"}
 # The name of a package's checkout, a folder directly in SourcePackages/checkouts.
 FOLDER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*\Z")
 GIT_SECONDS = 300
@@ -123,11 +130,12 @@ def git(folder, arguments):
     return result.returncode, result.stdout.decode("utf-8", errors="replace")
 
 
-def committed_files(checkout, commit, place="", repositories=None):
+def committed_files(checkout, commit, not_fetched=None, place="", repositories=None):
     """What a commit holds, by path from the top of the checkout: git's number for the kind of each file, and its digest
     of the bytes. The files of a submodule are among them, by the commit it is named at. Beside that, the folders that are
     repositories of their own: the top one, and each submodule's. (None, None) when one of them does not have its commit,
-    as a submodule has not that was never fetched."""
+    as a submodule has not that was never fetched. A submodule at the path `not_fetched` is passed over: nothing of it is
+    among the files, and its folder is no repository."""
     repositories = {place} if repositories is None else repositories | {place}
     status, listed = git(os.path.join(checkout, place), ["ls-tree", "-r", "-z", "--full-tree", commit])
     if status != 0:
@@ -137,8 +145,10 @@ def committed_files(checkout, commit, place="", repositories=None):
         head, path = row.split("\t", 1)
         kind, _, digest = head.split(" ")
         path = os.path.join(place, path)
+        if kind == SUBMODULE and path == not_fetched:
+            continue
         if kind == SUBMODULE:
-            inside, repositories = committed_files(checkout, digest, path, repositories)
+            inside, repositories = committed_files(checkout, digest, not_fetched, path, repositories)
             if inside is None:
                 return None, None
             files.update(inside)
@@ -176,8 +186,23 @@ def files_there(checkout, repositories):
     return files
 
 
-def checkout_problems(identity, checkout, commit):
-    """What is wrong with the sources of one package: another commit, or a file changed, added or missing."""
+def holds_something(path):
+    """Whether anything lies at a path: a folder with something in it, or whatever is not a folder. A link is not one."""
+    if not os.path.lexists(path):
+        return False
+    return os.path.islink(path) or not os.path.isdir(path) or bool(os.listdir(path))
+
+
+def shown_place(root, path):
+    """A folder by its path in the repository, or by its name alone when it lies elsewhere. A log may be public, and the
+    folders above the repository are nobody's business."""
+    path = os.path.realpath(path)
+    return os.path.relpath(path, root) if path.startswith(root + "/") else os.path.basename(path)
+
+
+def checkout_problems(identity, checkout, commit, not_fetched, to_delete):
+    """What is wrong with the sources of one package: another commit, or a file changed, added or missing. `not_fetched`
+    is the place of a submodule that must not be there, or None, and `to_delete` the folder to delete when it is."""
     if os.path.islink(checkout) or not os.path.isdir(checkout):
         return ["there is no checkout of {}".format(identity)]
     status, top = git(checkout, ["rev-parse", "--show-toplevel"])
@@ -186,14 +211,26 @@ def checkout_problems(identity, checkout, commit):
     status, head = git(checkout, ["rev-parse", "--verify", "HEAD^{commit}"])
     if status != 0 or head.strip() != commit:
         return ["the checkout of {} is at another commit than the pinned one".format(identity)]
-    wanted, repositories = committed_files(checkout, commit)
+    wanted, repositories = committed_files(checkout, commit, not_fetched)
     if wanted is None:
         return ["the checkout of {} is not whole: it, or a submodule of it, does not have its commit".format(identity)]
-    there = files_there(checkout, repositories)
+    problems, there = [], files_there(checkout, repositories)
+
+    def is_left_out(path):
+        return not_fetched is not None and (path + "/").startswith(not_fetched + "/")
+    # A commit can have files of its own at that place. Then they are held one by one, as all others are.
+    if not_fetched and holds_something(os.path.join(checkout, not_fetched)) and not any(map(is_left_out, wanted)):
+        problems.append("the checkout of {0} holds something in {1}, which no build of ours fetches or compiles. An "
+                        "earlier build left it, or one made without our scripts. Delete {2} and build again. Nothing of "
+                        "yours is lost: that folder holds only what Xcode fetched, and the next build puts it there "
+                        "again, from SwiftPM's cache on this Mac where that has it"
+                        .format(identity, not_fetched, to_delete))
+        there = {path: what for path, what in there.items() if not is_left_out(path)}
     count = sum(wanted.get(path) != there.get(path) for path in {*wanted, *there})
     if count:
-        return ["the checkout of {} is not its commit: {} file(s) changed, added or missing".format(identity, count)]
-    return []
+        problems.append("the checkout of {} is not its commit: {} file(s) changed, added or missing"
+                        .format(identity, count))
+    return problems
 
 
 def resolved_problems(root, pins, source_packages):
@@ -230,7 +267,7 @@ def resolved_problems(root, pins, source_packages):
                 problems.append("the checkout of {} is not in its place".format(identity))
                 continue
             problems += checkout_problems(identity, os.path.join(source_packages, "checkouts", dependency["subpath"]),
-                                          commit)
+                                          commit, NOT_FETCHED.get(address), shown_place(root, source_packages))
         for artifact in artifacts:
             reference = artifact["packageRef"]
             if reference["kind"] not in ("fileSystem", "root") or not own_package(root, reference["location"]):
