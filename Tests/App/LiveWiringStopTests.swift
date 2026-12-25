@@ -70,7 +70,6 @@ struct LiveWiringStopTests {
     /// What was started when a step is under way, in the order in which it is ended. The step's own is among it.
     @Test(arguments: [
         (ScriptedParts.Step.takePlace, [ScriptedParts.Step]()),
-        (.readLists, []),
         (.openStore, [.closeStore]),
         (.startFlowTime, [.closeStore]),
         (.startSampler, [.stopSampler, .closeStore]),
@@ -185,7 +184,7 @@ struct LiveWiringStopTests {
         parts.letGo(.openStore)
         await start.value
         #expect(await wiring.stop(.quit).isInTime)
-        #expect(parts.asked == [.takePlace, .readLists, .openStore, .closeStore])
+        #expect(parts.asked == [.takePlace, .openStore, .closeStore])
     }
 
     @Test func `a quit while Sight is being removed waits by its own limit, and takes nothing down twice`() async {

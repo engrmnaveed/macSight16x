@@ -4,12 +4,19 @@
 /// before it is done (docs/engineering/architecture.md §17).
 ///
 /// The meter, Glance and the windows do not wait for it, and demo mode never makes one. It serves one run of the app:
-/// it starts once, and a start that ended early is not tried again.
+/// it starts once, and a start that ended early is not tried again, but for the lists of agents and browsers. The
+/// vitals are stored without them, what looks waits for them, and each minute tries again.
 actor LiveWiring<Parts: LiveParts> {
     /// How long a start waits for the pipeline to open its runs. The clearing before that can take minutes, and does
     /// not end while the disk is full. The vitals wait with it, and their sampler holds an hour.
     static var openingLimit: Duration {
         .seconds(600)
+    }
+
+    /// How long a start waits for the lists before it stores the vitals without them. macOS is asked for a part of
+    /// them, and nobody can say that it answers.
+    static var listsLimit: Duration {
+        .seconds(30)
     }
 
     /// How long the pages wait each minute for what the pipeline still has to write. The store can be busy for minutes,
@@ -34,13 +41,19 @@ actor LiveWiring<Parts: LiveParts> {
     /// could not tell that another is open.
     private(set) var started = Started()
 
-    /// The steps of the start, while they are taken.
-    private var steps: Task<LiveStanding, Never>?
+    /// When the start was asked for, on the clock of the parts.
+    private var appStarted = Duration.zero
+    /// The steps of the start, or of the latest try to go on with it, which has noted how it stands once this ends.
+    private var steps: Task<Void, Never>?
+    /// The wait for the lists. A stop ends it: what the reading still gives has not to be ended.
+    private var waitForLists: Task<Parts.Lists?, Never>?
 
     /// The loop of the minutes, once it was begun.
     private var minutes: Task<Void, Never>?
-    /// Whether the pipeline is being asked to write what waits, and whether the jobs are under way: neither is begun a
-    /// second time meanwhile, or calls that do not come back would add up, one more each minute.
+    /// What is under way, of what may be asked for again meanwhile: it is not begun a second time, or calls that do not
+    /// come back would add up, one more each minute.
+    private var isLookingAgain = false
+    private var isOpeningRuns = false
     private var isWriting = false
     private var isAtJobs = false
 
@@ -74,16 +87,11 @@ actor LiveWiring<Parts: LiveParts> {
         standing = .starting
         // Before anything that can take time: the minutes that the database may need are not looked at, and the store
         // is told so.
-        let appStarted = parts.elapsed()
-        let steps = Task { await takeSteps(appStarted: appStarted) }
-        self.steps = steps
-        await stand(steps.value)
-        if standing == .opening, let pipeline = started.pipeline {
-            let isOpen = await parts.waitUntilOpen(pipeline, atMost: Self.openingLimit)
-            stand(isOpen ? .recording : .pipelineNotOpen)
-            // What the last start left is closed now, and a page may have been open all the while.
-            await tellPages()
-        }
+        appStarted = parts.elapsed()
+        let first = Task { await stand(openAndLook()) }
+        steps = first
+        await first.value
+        await openRuns()
         beginMinutes()
     }
 
@@ -94,7 +102,7 @@ actor LiveWiring<Parts: LiveParts> {
     }
 
     /// Takes the steps up to the pipeline, and says how the start stands then. Once it is stopped it takes no more.
-    private func takeSteps(appStarted: Duration) async -> LiveStanding {
+    private func openAndLook() async -> LiveStanding {
         do {
             // First of all. A copy that is not the first may not even open the database: its opening alone can change
             // the file under the copy that records.
@@ -102,26 +110,23 @@ actor LiveWiring<Parts: LiveParts> {
             started.place = place
             guard standing != .over else { return .over }
             guard place.mayRecord else { return .secondCopy }
-            let lists = await parts.readLists()
-            guard standing != .over else { return .over }
-            // Also without the lists: the vitals are stored in the same database.
+            // Whatever becomes of the lists: the vitals are stored in it.
             let store = try await parts.openStore(in: place)
             started.store = store
-            guard standing != .over else { return .over }
-            // Without a list nobody can tell a browser, and where a browser connects is never stored.
-            guard let lists else { return .noLists }
-            let time = try await parts.startFlowTime(of: store, appStarted: appStarted)
-            guard standing != .over else { return .over }
-            return await startLooking(lists, in: store, by: time)
+            return await look(in: store, listsWithin: Self.listsLimit)
         } catch {
             return .storeNotOpen
         }
     }
 
-    /// The steps from the first look on. None of them can fail: what each cannot do it says itself.
-    private func startLooking(
-        _ lists: Parts.Lists, in store: Parts.Store, by time: Parts.FlowTime
-    ) async -> LiveStanding {
+    /// The steps from the lists on. Without a list nobody can tell a browser, and where a browser connects is never
+    /// stored, so nothing looks before they are there.
+    private func look(in store: Parts.Store, listsWithin limit: Duration?) async -> LiveStanding {
+        guard let lists = await lists(in: store, within: limit) else { return .noLists }
+        guard standing != .over else { return .over }
+        guard let time = try? await parts.startFlowTime(of: store, appStarted: appStarted) else { return .storeNotOpen }
+        guard standing != .over else { return .over }
+        // From here on none of the steps can fail: what each cannot do it says itself.
         let sampler = await parts.startSampler(after: time)
         started.sampler = sampler
         guard standing != .over else { return .over }
@@ -136,11 +141,66 @@ actor LiveWiring<Parts: LiveParts> {
         return .opening
     }
 
-    // MARK: - The minute
+    /// Reads the lists, or gives `nil` where they make no pair, or have not come within a limit. What a reading gives
+    /// after that is not used: they can have changed since it began.
+    private func lists(in store: Parts.Store, within limit: Duration?) async -> Parts.Lists? {
+        guard standing != .over else { return nil }
+        let reading = Task { await parts.readLists(in: store) }
+        let moment = limit.map { parts.elapsed() + $0 }
+        let wait = Task { await value(of: reading, until: moment).flatMap(\.self) }
+        waitForLists = wait
+        return await wait.value
+    }
 
-    /// Begins the loop of the minutes, where there is a database to store the vitals in. Not before the pipeline has
-    /// opened its runs, or had its time for it: a pull can move the store's time by a correction of the clock, and an
-    /// earlier start's runs that are still open would then get too late an end.
+    /// Goes on with a start that has waited for the lists, if they are there now. It gives them all the time that they
+    /// take, since nothing waits for it: where they always need longer than a start can wait, they come all the same.
+    /// No other try is begun beside it.
+    private func lookAgain() async {
+        guard standing == .noLists, !isLookingAgain, let store = started.store else { return }
+        isLookingAgain = true
+        let again = Task {
+            await stand(look(in: store, listsWithin: nil))
+            isLookingAgain = false
+        }
+        steps = again
+        await again.value
+    }
+
+    /// Waits for the pipeline to open its runs, where a start has come that far, and tells the pages.
+    private func openRuns() async {
+        guard standing == .opening, !isOpeningRuns, let pipeline = started.pipeline else { return }
+        isOpeningRuns = true
+        let isOpen = await parts.waitUntilOpen(pipeline, atMost: Self.openingLimit)
+        isOpeningRuns = false
+        stand(isOpen ? .recording : .pipelineNotOpen)
+        // What the last start left is closed now, and a page may have been open all the while.
+        await tellPages()
+    }
+
+    /// What a task gives, or `nil` where a moment comes first or whoever asks is cancelled. The task goes on then.
+    private func value<Value: Sendable>(of task: Task<Value, Never>, until moment: Duration?) async -> Value? {
+        let (answers, answer) = AsyncStream<Value?>.makeStream()
+        Task { await answer.yield(task.value) }
+        let limited = moment.map { moment in
+            Task { [parts] in
+                guard await (try? parts.sleep(until: moment)) != nil else { return }
+                answer.yield(nil)
+            }
+        }
+        defer { limited?.cancel() }
+        for await value in answers {
+            return value
+        }
+        return nil
+    }
+}
+
+// MARK: - The minute
+
+extension LiveWiring {
+    /// Begins the loop of the minutes, where there is a database to store the vitals in. Where a pipeline was started,
+    /// not before it has opened its runs or had its time for it: a pull follows no correction of the clock while an
+    /// earlier start's runs have no end, and the pipeline ends them first (store.md §7).
     private func beginMinutes() {
         guard standing != .over, minutes == nil, let store = started.store else { return }
         minutes = Task(priority: .utility) { [weak self, parts] in
@@ -149,7 +209,8 @@ actor LiveWiring<Parts: LiveParts> {
     }
 
     /// What is done each minute once the pull is over, whatever came of it: what waits is written, so that the pages
-    /// read it; they are told; and the jobs run, which nobody waits for.
+    /// read it; they are told; and the jobs run, which nobody waits for. A start that waits for the lists comes last:
+    /// it can take minutes.
     private func pullEnded() async {
         if !isWriting {
             isWriting = true
@@ -159,6 +220,8 @@ actor LiveWiring<Parts: LiveParts> {
         }
         await tellPages()
         await doJobs()
+        await lookAgain()
+        await openRuns()
     }
 
     /// A pipeline that was not open in time goes on trying, and may be by now.
@@ -179,9 +242,11 @@ actor LiveWiring<Parts: LiveParts> {
         await parts.runJobs(in: store, at: time)
         isAtJobs = false
     }
+}
 
-    // MARK: - The stop
+// MARK: - The stop
 
+extension LiveWiring {
     /// Stops everything that was started, for good, and comes back when it has ended or when the limit of `why` is
     /// over, whichever comes first. A start under way takes no further step.
     ///
@@ -191,21 +256,8 @@ actor LiveWiring<Parts: LiveParts> {
         standing = .over
         let ending = ending ?? Task { await takeDown(why) }
         self.ending = ending
-        let limit = parts.elapsed() + why.limit
-        // Whichever comes first says so. What takes down cannot be cancelled, and is not waited for after the limit.
-        let (answers, answer) = AsyncStream<LiveStopped>.makeStream()
-        Task {
-            await answer.yield(ending.value)
-        }
-        let limited = Task { [parts] in
-            guard await (try? parts.sleep(until: limit)) != nil else { return }
-            answer.yield(.outOfTime)
-        }
-        defer { limited.cancel() }
-        for await stopped in answers {
-            return stopped
-        }
-        return .outOfTime
+        // What takes down cannot be cancelled, and is not waited for after the limit.
+        return await value(of: ending, until: parts.elapsed() + why.limit) ?? .outOfTime
     }
 
     /// Ends what was started, the last first, and says how it went.
@@ -213,8 +265,9 @@ actor LiveWiring<Parts: LiveParts> {
         // First of all: no pull and no job begins any more, and one that is under way gives up the step it is in, which
         // the pipeline's last writes would wait for. It is waited for only before the database is closed under it.
         minutes?.cancel()
+        waitForLists?.cancel()
         // What the step under way gives has to be taken down too.
-        _ = await steps?.value
+        await steps?.value
         var isRebuildOwed: Bool?
         if let pipeline = started.pipeline {
             // While the sampler still looks. A run that was last read more than a few seconds before its end would
@@ -266,10 +319,16 @@ extension LiveWiring {
     /// One change. The pipeline has the lists before the pages are read by them, and the pages are told twice: at once,
     /// since what is read by the new lists leaves the browser out already, and when the store has cleared it.
     private func useListsAsTheyAre() async -> Bool {
-        // A start reads the lists early, and they can change until it has made the pipeline.
-        _ = await steps?.value
-        guard standing != .over, let pipeline = started.pipeline, let sessions = started.sessions,
-              let lists = await parts.readLists(),
+        // A start reads the lists early, and they can change until it has made the pipeline. One that goes on with it
+        // can have begun while the last one was waited for.
+        var seen: Task<Void, Never>?
+        while let steps, steps != seen {
+            seen = steps
+            await steps.value
+        }
+        guard standing != .noLists else { return await lookAtOnce() }
+        guard standing != .over, let store = started.store, let pipeline = started.pipeline,
+              let sessions = started.sessions, let lists = await parts.readLists(in: store),
               standing != .over, await parts.change(pipeline, sessions, to: lists)
         else { return false }
         guard standing != .over else { return true }
@@ -279,6 +338,14 @@ extension LiveWiring {
             await writeWhatWaits(atMost: Self.openingLimit)
             await tellPages()
         }
+        return true
+    }
+
+    /// A change where the start still waits for the lists: it goes on with them now, and not with the next minute.
+    private func lookAtOnce() async -> Bool {
+        await lookAgain()
+        guard standing != .over, started.pipeline != nil else { return false }
+        Task { await openRuns() }
         return true
     }
 
