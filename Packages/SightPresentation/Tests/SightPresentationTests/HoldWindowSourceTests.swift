@@ -7,6 +7,7 @@ import Testing
 /// it (views.md §12.14). No package has the app's windows, and a test puts none on a screen. So these tests hold the
 /// lines that make the window one that takes no keyboard, and those that tell the feed what the person's second is
 /// counted by. They do not show that macOS does as it is told: a person does (views.md §12.14, "What no test holds").
+@Suite(.hangCeiling)
 struct HoldWindowSourceTests {
     private static let window = "HoldPromptWindow.swift"
     private static let controller = "HoldPromptController.swift"

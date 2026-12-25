@@ -9,6 +9,7 @@ import Testing
 
 /// The order an answer is carried out in, and that a refusal at each step leaves the policy and the hold as they were
 /// (`HoldAnswering`, policy-engine §6, "The order").
+@Suite(.hangCeiling)
 struct HoldAnsweringTests {
     static let lasting: [HoldChoice] = [.allowForSession, .addToScope]
 

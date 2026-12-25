@@ -11,6 +11,7 @@ import Testing
 /// The one step from a read of the day to what Glance and the Now page say of it (views.md §16.3): the numbers of the
 /// rows, why nothing can be listed, and what the header of each place says. What Glance alone says has suites of its
 /// own (`GlanceActorsWordingTests`, `GlanceActorsHeaderTests`).
+@Suite(.hangCeiling)
 @MainActor
 struct ActorsDayTests {
     static func day(

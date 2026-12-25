@@ -10,6 +10,7 @@ import Testing
 /// One test for each change the review made to the history code that no test caught (its surviving mutations M01,
 /// M07, M08, M18, M21, M24, M26, M27, M28, U05, N13 and N37; M30 changed nothing). Each names the rule it holds.
 /// U05, a break read as going on within five seconds, is held by `ChartNoteTests` and R6 in `HistoryReviewTests`.
+@Suite(.hangCeiling)
 struct HistoryRuleTests {
     typealias Fix = History
     typealias Point = History.Point

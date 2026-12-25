@@ -13,6 +13,7 @@ import Testing
 /// Another program may be able to cause either whenever it likes. So an answer that lets something through waits its
 /// second again, and an answer that stops something never does: or that program could keep the person from ever
 /// stopping it.
+@Suite(.hangCeiling)
 struct HoldPanelGuardTests {
     static let allowing: [HoldChoice] = [.allowOnce, .allowForSession]
 

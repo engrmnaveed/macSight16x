@@ -11,6 +11,7 @@ import Testing
 /// What one read of a day puts under Glance's strip (views.md §16.3): the sample day at 10:02 as A3 has it, the same
 /// day only looked at, and what stands there when nothing can be listed. The words themselves are `SightExplain`'s and
 /// are tested there; here, that each arrives where it belongs.
+@Suite(.hangCeiling)
 @MainActor
 struct GlanceActorsWordingTests {
     // MARK: The sample day

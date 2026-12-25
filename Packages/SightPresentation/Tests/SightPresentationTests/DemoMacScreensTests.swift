@@ -8,6 +8,7 @@ import Testing
 
 /// What the vitals screens show at 10:02 on each sample Mac (docs/engineering/architecture.md §15.1), through the
 /// app's own wiring: only the battery's place differs, which the disk takes on the Mac without one.
+@Suite(.hangCeiling)
 @MainActor
 struct DemoMacScreensTests {
     /// What a sample Mac's strip shows, tile by tile, and the overview's panels.

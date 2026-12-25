@@ -15,6 +15,7 @@ import Testing
 /// the order of the inputs changes nothing. The second check added: a known bucket of the store's is drawn where the
 /// sampler cannot speak for it, no point is drawn before "since" or inside a break, a source not read for twice its
 /// slowest interval ends in a break, and a line the sampler covers at 1 h is the same whatever the store gave.
+@Suite(.hangCeiling)
 struct HistoryPropertyTests {
     /// Charts per range.
     static let worlds: UInt64 = 300

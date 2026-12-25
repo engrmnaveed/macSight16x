@@ -11,6 +11,7 @@ import Testing
 /// What the tab for privacy and data draws of its two models (docs/engineering/views.md §20.7), as whole values. The
 /// samples that the previews and the reference images draw are held to it, so a picture never says what the tab does
 /// not. The record and the list are made up.
+@Suite(.hangCeiling)
 @MainActor
 struct PrivacyAndDataPageTests {
     private typealias Samples = PrivacyAndDataSamples

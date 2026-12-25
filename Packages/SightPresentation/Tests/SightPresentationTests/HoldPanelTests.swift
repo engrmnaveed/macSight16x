@@ -7,6 +7,7 @@ import SightPolicy
 import Testing
 
 /// Which clicks on the hold prompt count (`HoldPanel`, `docs/engineering/views.md` §12.12).
+@Suite(.hangCeiling)
 struct HoldPanelTests {
     /// The answers the panel draws first, and those that allow.
     static let drawn: [HoldChoice] = [.keepStopped, .allowOnce, .allowForSession]

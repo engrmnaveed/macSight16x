@@ -10,6 +10,7 @@ import Testing
 /// The updater asks the network as soon as it is started for the first time, and one more line anywhere in the app
 /// could start it with nobody told what a check sends. So whoever adds such a line comes past this list, and past the
 /// rule that it holds (§19.1): the updater starts only after the person was told, or by their own press.
+@Suite(.hangCeiling)
 struct UpdateTellingSourceTests {
     private typealias App = SettingsWindowSourceTests
 

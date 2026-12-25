@@ -7,6 +7,7 @@ import Testing
 
 /// The list of apps treated as browsers (M6-16; docs/engineering/views.md §20.4): each change is asked first and made
 /// once, and nothing changes that the person did not answer. The apps are made up.
+@Suite(.hangCeiling)
 @MainActor
 struct BrowserListModelTests {
     static let orbit = BrowserCandidate(number: 1, name: ObservedString("Orbit"))

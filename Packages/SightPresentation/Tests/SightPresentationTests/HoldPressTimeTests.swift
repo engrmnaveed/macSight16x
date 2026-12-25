@@ -6,6 +6,7 @@ import Testing
 
 /// When a press in the hold prompt's window was made (docs/engineering/views.md §12.12): by its click where it has one,
 /// and otherwise no later than the app can tell.
+@Suite(.hangCeiling)
 struct HoldPressTimeTests {
     /// What happens in the window and on the main thread, each at a reading of the clock.
     enum Step: Sendable {

@@ -12,6 +12,7 @@ import Testing
 /// The page of one session (B7) as the app makes it from what a source gives (views.md §14.11): on the sample day, on
 /// the same day seen with no system extension (`AgentSessionPageMakerTests+Coverage`), and wherever a part of it is not
 /// known.
+@Suite(.hangCeiling)
 @MainActor
 struct AgentSessionPageMakerTests {
     typealias Day = SessionPageDay

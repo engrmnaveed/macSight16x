@@ -8,6 +8,7 @@ import Testing
 
 /// A program that is held and keeps changing its prompt (`HoldPanel`, `docs/engineering/views.md` §12.12). It can keep
 /// itself from being allowed and never from being stopped, and the person is told why their click does nothing.
+@Suite(.hangCeiling)
 struct HoldPanelBusyTests {
     static let half = PanelBench.second / 2
     static let allowing: [HoldChoice] = [.allowOnce, .allowForSession]

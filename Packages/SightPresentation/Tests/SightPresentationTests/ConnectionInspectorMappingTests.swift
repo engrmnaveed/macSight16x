@@ -12,6 +12,7 @@ import Testing
 /// The connection inspector's content and the list's rows as the views take them (views.md §15.8), made of the sample
 /// day's inspections as the app reads them: every word is `SightExplain`'s and none is changed, and what is decided in
 /// the mapping, the type of each line and the mark beside it, follows from which fact it is and from its names.
+@Suite(.hangCeiling)
 @MainActor
 struct ConnectionInspectorMappingTests {
     /// One connection of the sample day in both forms.

@@ -9,6 +9,7 @@ import Testing
 
 /// Which tier of the store each range reads, what is asked for, and the fall-back to a coarser tier when the store
 /// refuses a range as too large (M1-13 plan §2).
+@Suite(.hangCeiling)
 struct HistoryRequestTests {
     typealias Fix = History
 

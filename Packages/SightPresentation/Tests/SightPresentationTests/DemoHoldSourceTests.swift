@@ -20,6 +20,7 @@ private final class HandMovedTime {
 
 /// The hold prompt of demo mode, from the sample day to what its window draws, joined as the app joins it
 /// (`--demo-hold`, `DemoHoldSource`; views.md §12.14).
+@Suite(.hangCeiling)
 @MainActor
 struct DemoHoldSourceTests {
     /// The sample hold in a feed, on a clock moved by hand.

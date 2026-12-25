@@ -11,6 +11,7 @@ import Testing
 /// that was left publishes nothing, only the route shown is built, the chart's lines read the hour once and then only
 /// what is new, readings are judged by the board's times, nothing is dated after "now", and the top users come from the
 /// latest pass under the lists' age rule. What each dropdown shows is in this suite's extensions.
+@Suite(.hangCeiling)
 @MainActor
 struct DropdownFeedTests {
     /// "Now" when the world is made: the history tests' day at 10:00.

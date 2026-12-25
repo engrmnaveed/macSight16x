@@ -12,6 +12,7 @@ import Testing
 /// views.md §13.13): each session's start and the read of the credentials file, in the words the 4× table's strip says,
 /// under the identity its row has, made once for both depths, and with nothing changed in the connections' own lines.
 /// `ActivityDemoTests` holds the guide's sentences and their order.
+@Suite(.hangCeiling)
 @MainActor
 struct ActivityEventLineFeedTests {
     typealias Demo = ActivityDemoTests

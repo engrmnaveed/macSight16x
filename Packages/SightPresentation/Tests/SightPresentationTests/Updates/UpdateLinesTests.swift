@@ -7,6 +7,7 @@ import SightExplain
 import Testing
 
 /// What Settings, the menus and Glance say about updates.
+@Suite(.hangCeiling)
 struct UpdateLinesTests {
     private typealias Fixture = UpdateFixtures
 

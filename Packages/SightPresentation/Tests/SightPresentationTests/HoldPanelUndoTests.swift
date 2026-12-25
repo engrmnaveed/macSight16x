@@ -9,6 +9,7 @@ import Testing
 /// What the hold prompt's panel says where an answer did not count and what it changed could not be taken back whole
 /// (`HoldPanel`, `docs/engineering/views.md` §12.12). It is never silent about that: an entry or a grant that the
 /// person was told came too late may still apply.
+@Suite(.hangCeiling)
 struct HoldPanelUndoTests {
     /// An answer that lasts, and the notice that its change may still apply.
     struct Lasting: Sendable, CustomTestStringConvertible {

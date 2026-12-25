@@ -11,6 +11,7 @@ import Testing
 /// The second an answer waits is one in which the person could see what they answer (`HoldPromptFeed`; views.md
 /// §12.12). It starts once that is drawn, and a press is judged by when it was made and not by when the main thread got
 /// to it. So time the main thread is busy is never taken off the person's second, at either end.
+@Suite(.hangCeiling)
 @MainActor
 struct HoldPromptFeedSecondTests {
     private static let second = FeedBench.second

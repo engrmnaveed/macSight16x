@@ -8,6 +8,7 @@ import Testing
 /// How the app joins the updates to its window, its menus, Glance and Settings, read from its sources
 /// (docs/engineering/views.md §19.8). No package has the app's windows, and no test may ask for updates. So these tests
 /// hold the lines that join them. They do not show that macOS does as it is told: a person does (§19.9).
+@Suite(.hangCeiling)
 struct UpdateWindowSourceTests {
     private typealias App = SettingsWindowSourceTests
 

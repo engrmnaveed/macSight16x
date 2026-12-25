@@ -7,6 +7,7 @@ import Testing
 ///
 /// None of them keeps Sight from quitting (`SightWindow`), so none may hold anything that a quit would lose. Whoever
 /// adds one comes past this list, and past the rule for a sheet that asks before something is done.
+@Suite(.hangCeiling)
 struct SheetSourceTests {
     /// What puts a sheet or a dialog up, in SwiftUI and in AppKit.
     private static let ways = [

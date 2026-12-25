@@ -8,6 +8,7 @@ import Testing
 /// How the app joins its menu bar item to `StatusItemPresses`, read from the source (docs/engineering/architecture.md
 /// §7). No test puts an item in the menu bar of the Mac it runs on. That a quit is answered after the menu is for a
 /// person to see (views.md §6.3).
+@Suite(.hangCeiling)
 struct StatusItemSourceTests {
     private static let file = "StatusItemController.swift"
 

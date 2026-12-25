@@ -7,6 +7,7 @@ import SightExplain
 import Testing
 
 /// What the update window says at each point of an update.
+@Suite(.hangCeiling)
 struct UpdateWindowContentTests {
     private typealias Fixture = UpdateFixtures
 

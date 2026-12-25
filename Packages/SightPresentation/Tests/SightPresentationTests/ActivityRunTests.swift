@@ -8,6 +8,7 @@ import Testing
 /// line `ConnectionTimeline` joins at 1× crossing two runs, over seeded days of overlapping bursts. The joining rule is
 /// restated here from `ConnectionTimeline.overlapping`, over any subset of a subject's bursts, which is what the
 /// "talked to" bursts are.
+@Suite(.hangCeiling)
 struct ActivityRunTests {
     struct Item: Hashable {
         let id: Int

@@ -8,6 +8,7 @@ import Testing
 /// A newer version that this copy can't take: what is remembered of it, and for how long it is said. It is out, so
 /// nothing says that Sight is up to date. It can't be installed, so nothing offers it. `UpdateLinesTests` and
 /// `UpdateWindowContentTests` have the words.
+@Suite(.hangCeiling)
 struct UpdateOutOfReachTests {
     private typealias Fixture = UpdateFixtures
 

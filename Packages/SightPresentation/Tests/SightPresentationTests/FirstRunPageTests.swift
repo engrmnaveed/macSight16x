@@ -7,6 +7,7 @@ import Testing
 
 /// What the first run's window draws of a flow (views.md §18), as whole values. The samples that the previews and the
 /// reference images draw are held to it, so a picture never says what the window does not.
+@Suite(.hangCeiling)
 struct FirstRunPageTests {
     /// The flow's pages from the first screen to the last, by the button that goes on.
     static func pages(_ start: FirstRunStart) -> [FirstRunPage] {

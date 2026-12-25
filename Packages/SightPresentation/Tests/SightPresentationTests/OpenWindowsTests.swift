@@ -4,6 +4,7 @@
 import Testing
 
 /// The count the windows share (docs/engineering/views.md §17.4): what the app is told, and when.
+@Suite(.hangCeiling)
 @MainActor
 struct OpenWindowsTests {
     /// The policies the app was told to set, in order.

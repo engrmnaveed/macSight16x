@@ -6,6 +6,7 @@ import Testing
 /// When Glance opens and closes (docs/engineering/views.md §6.4): a plain click on the item opens it and a second
 /// one closes it; Escape, a click elsewhere, the item's menu, a change of Space or of screens, and the meter going
 /// out of sight close it. The panel's own AppKit code only reports these events; this is where they are decided.
+@Suite(.hangCeiling)
 struct GlanceToggleTests {
     typealias Event = GlanceToggle.Event
 

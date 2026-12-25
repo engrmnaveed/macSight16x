@@ -6,6 +6,7 @@ import SightCore
 import Testing
 
 /// Which moment is the last look at the Now page (views.md §16.4), and that nothing but the page can learn it.
+@Suite(.hangCeiling)
 @MainActor
 struct NowLastLookTests {
     static let now = AgentsDay.now

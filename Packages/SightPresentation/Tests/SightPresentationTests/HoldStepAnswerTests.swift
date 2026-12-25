@@ -8,6 +8,7 @@ import Testing
 
 /// What the step for the scope names is what an Add to scope adds, or nothing is (`HoldPanel.press`, `HoldAnswering`,
 /// policy-engine §6). What an entry would be for depends on the knowledge base, which can change between the two.
+@Suite(.hangCeiling)
 struct HoldStepAnswerTests {
     // MARK: What is carried out
 

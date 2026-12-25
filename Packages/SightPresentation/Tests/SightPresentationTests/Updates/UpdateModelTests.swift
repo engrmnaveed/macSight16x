@@ -6,6 +6,7 @@ import SightExplain
 import Testing
 
 /// The model of updates in the runs a person meets. `UpdateModelOrderTests` goes through every order there is.
+@Suite(.hangCeiling)
 struct UpdateModelTests {
     private typealias Fixture = UpdateFixtures
     private static let answered = UpdateAnswer(date: Fixture.now, newest: Fixture.running)

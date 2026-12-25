@@ -9,6 +9,7 @@ import Testing
 
 /// The row "Delete everything" (M6-16; docs/engineering/views.md §20.3): it asks first, deletes once, and never says
 /// "deleted" of a try that failed.
+@Suite(.hangCeiling)
 @MainActor
 struct DeleteEverythingModelTests {
     static let now = Date(timeIntervalSince1970: 1_796_810_520)

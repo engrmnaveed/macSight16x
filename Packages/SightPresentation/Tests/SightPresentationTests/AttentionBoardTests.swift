@@ -10,6 +10,7 @@ import Testing
 /// The one place the app tells the samplers what is watched (docs/engineering/views.md §11): the union of what the
 /// meter, Glance and the main window's System section claim, nothing while the displays sleep or the session is
 /// switched out, and processes watched while any claim asks for them.
+@Suite(.hangCeiling)
 @MainActor
 struct AttentionBoardTests {
     typealias Claim = AttentionBoard.Claim
@@ -48,7 +49,7 @@ struct AttentionBoardTests {
 
     /// The board tells the samplers in a task of its own, with nobody settling it: in the app nothing does, so
     /// Glance's tile, the window's claims and the displays sleeping reach the samplers this way alone.
-    @Test(.hangCeiling) func `the board tells the samplers on its own`() async {
+    @Test func `the board tells the samplers on its own`() async {
         let fixture = await Self.board()
         fixture.board.claim(Self.overview, for: .window)
         await fixture.provider.waitForAttentions(2)

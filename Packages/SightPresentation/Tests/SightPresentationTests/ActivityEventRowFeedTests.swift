@@ -12,6 +12,7 @@ import Testing
 /// sample day (views.md §13.12): a row for each session start and each read, with the words of `EventRow`, an identity
 /// of its own, made once; the copy guide's whole timeline among the rows at 4×; another account's row with its address
 /// and no site name, and a strip that says whose it is.
+@Suite(.hangCeiling)
 @MainActor
 struct ActivityEventRowFeedTests {
     typealias Demo = ActivityDemoTests

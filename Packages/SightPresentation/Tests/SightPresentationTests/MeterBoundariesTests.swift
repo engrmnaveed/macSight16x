@@ -6,6 +6,7 @@ import Testing
 
 /// The meter's provisional boundaries (docs/decisions.md #43), pinned so that a change is a decision, not a drift. They
 /// wait for design (docs/engineering/views.md §6.3).
+@Suite(.hangCeiling)
 struct MeterBoundariesTests {
     /// CPU: the ceiling of share ÷ 25%, so 1–25% is one cell and 76–100% four; none only at 0.
     @Test(arguments: [

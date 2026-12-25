@@ -8,6 +8,7 @@ import Testing
 
 /// What the sheet with the apps treated as browsers draws of its model (docs/engineering/views.md §20.7), as whole
 /// values. The samples of the previews and the reference images are held to it. The list is made up.
+@Suite(.hangCeiling)
 @MainActor
 struct BrowserListPageTests {
     private typealias Samples = BrowserListSamples

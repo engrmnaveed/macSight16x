@@ -6,6 +6,7 @@ import Testing
 
 /// A choice handed on to what follows it (docs/engineering/views.md §17.7): at once, then once for each turn in which
 /// it changed, and no more once the follower is let go.
+@Suite(.hangCeiling)
 @MainActor
 struct FollowingTests {
     @Observable @MainActor

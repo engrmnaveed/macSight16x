@@ -12,6 +12,7 @@ import Testing
 /// The detail strip's words, carried in each 4× row (B4; views.md §13.11): the burst's own sentence at 1×, and each
 /// field exactly as `SightExplain`'s `DetailFields` made it, with the start of the burst's own session the source
 /// gives, so that Who names its project. Made with the row, off the main actor, and again when the session changes.
+@Suite(.hangCeiling)
 @MainActor
 struct ActivityTableDetailTests {
     typealias Base = ActivityFeedTests

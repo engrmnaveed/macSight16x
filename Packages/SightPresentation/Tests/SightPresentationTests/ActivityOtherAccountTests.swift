@@ -14,6 +14,7 @@ import Testing
 /// it was allowed, held or stopped, whatever its record holds, nor that it was a first contact, or was not; and its
 /// sentence says whose it is. `BurstGrouperOtherAccountTests` (`SightExplain`) holds the same of every reason and every
 /// outcome of a hold.
+@Suite(.hangCeiling)
 @MainActor
 struct ActivityOtherAccountTests {
     typealias Base = ActivityFeedTests

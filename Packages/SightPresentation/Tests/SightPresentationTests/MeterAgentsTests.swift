@@ -33,6 +33,7 @@ actor ScriptedAgents {
 
 /// The meter's last row and what the item's label says of it (docs/engineering/views.md §6.3): a cell for each agent
 /// or bot that runs, up to four, unlit while how many is not known, and never a reason for the vitals to wait.
+@Suite(.hangCeiling)
 @MainActor
 struct MeterAgentsTests {
     typealias Fix = Meter

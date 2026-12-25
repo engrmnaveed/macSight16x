@@ -10,6 +10,7 @@ import Testing
 
 /// The meter fed from a provider: the first picture when it begins, then one picture per sampler wakeup, the
 /// sampler's attention while the meter can be seen, and the item left alone while it cannot.
+@Suite(.hangCeiling)
 @MainActor
 struct MeterFeedTests {
     typealias Fix = Meter

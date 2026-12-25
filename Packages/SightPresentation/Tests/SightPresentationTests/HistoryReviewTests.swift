@@ -10,6 +10,7 @@ import Testing
 /// The independent review's reproductions R1 to R10 of pull request 71, each with the outcome the lead's rulings C1 to
 /// C10 give it. Times are seconds from 10:00 on 2 December 2026, UTC; US English puts a narrow no-break space (U+202F)
 /// before "AM" and "PM".
+@Suite(.hangCeiling)
 struct HistoryReviewTests {
     typealias Fix = History
     typealias Point = History.Point

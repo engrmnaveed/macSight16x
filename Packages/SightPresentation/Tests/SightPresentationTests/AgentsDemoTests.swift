@@ -11,6 +11,7 @@ import Testing
 /// Demo mode's sample day as the Agents feed shows it (B6), read as the app reads it: with the bundled registry and
 /// public suffix list, in the copy guide's 24-hour format. Its figures are the guide's "Actors today" (§8), and the
 /// same ones Activity's bursts give.
+@Suite(.hangCeiling)
 @MainActor
 struct AgentsDemoTests {
     /// A row as a person reads it, cell by cell.

@@ -10,6 +10,7 @@ import Testing
 /// The second check of the M1-13 review and the lead's rulings on it, E1 to E4 and E6: each follow-up with the input
 /// that found it, and a test for each change of the first round that no test caught. Times are seconds from 10:00 on
 /// 2 December 2026, UTC; US English puts a narrow no-break space (U+202F) before "AM" and "PM".
+@Suite(.hangCeiling)
 struct HistoryFollowUpTests {
     typealias Fix = History
     typealias Point = History.Point

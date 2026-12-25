@@ -13,6 +13,7 @@ import Testing
 /// The points become a view's metrics here in the plainest way: each point as it is, every source available, read
 /// every second. The app's own mapping, with capabilities and each source's interval, is built with the status item
 /// and Glance.
+@Suite(.hangCeiling)
 struct MeterDemoHourTests {
     static let now = DemoScenario.sampleNow(in: .gmt)
 

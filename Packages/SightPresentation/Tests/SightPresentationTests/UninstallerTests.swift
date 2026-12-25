@@ -7,6 +7,7 @@ import Testing
 
 /// The steps of uninstalling on a made-up Mac: their order, what a failure of each means, and what is left on the Mac
 /// if Sight ends after any of them.
+@Suite(.hangCeiling)
 @MainActor
 struct UninstallerTests {
     typealias Step = ScriptedUninstall.Step

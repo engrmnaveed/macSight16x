@@ -14,6 +14,7 @@ import Testing
 /// panel but what it draws. An answer that allows counts exactly where the eye had a whole second to read everything as
 /// it stands, where it stands. Keep stopped counts exactly where the hold and its answers were first drawn a second
 /// ago, whatever changed, moved or covered it since. The line that an answer is held back is judged by the same record.
+@Suite(.hangCeiling)
 struct HoldPanelStreamTests {
     static let runs: UInt64 = 300
     static let steps = 150

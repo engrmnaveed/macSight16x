@@ -15,6 +15,7 @@ import Testing
 /// watched while the displays sleep; and demo mode makes no source and opens no store, whether Glance is opened or
 /// not. Glance claims on the attention board as the app wires it (views.md §11). The meter claims its own three here,
 /// so they stay watched throughout; `MeterChoiceTests` has it claim none.
+@Suite(.hangCeiling)
 @MainActor
 struct GlanceAttentionTests {
     static let meter: Set<MetricSourceID> = MeterSources.all
