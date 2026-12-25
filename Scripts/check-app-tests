@@ -19,6 +19,10 @@
 # (`-onlyUsePackageVersionsFromResolvedFile`). A pinned commit comes from SwiftPM's cache on this Mac, and is fetched
 # where the cache does not hold it (docs/engineering/store.md §13).
 #
+# To hold a run to the cache, keep git from the network: GIT_ALLOW_PROTOCOL=file Scripts/check-app-tests. A commit that
+# the cache does not hold then stops it. The update library is no matter of git's: SwiftPM downloads its archive by
+# itself where the cache does not hold that one.
+#
 # Exit status: 0 when tests ran and passed with no warnings, 1 when not, 2 when it is given an argument.
 #
 # Needs Xcode, as Scripts/check does; if it is not the selected developer directory, see there.
@@ -34,6 +38,19 @@ cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
 mkdir -p "$root/.build/check-logs"
 log="$root/.build/check-logs/app-tests.log"
+
+# GRDB's repository has another one inside it, for builds with an SQLite of their own. Nothing of ours compiles it, and
+# SwiftPM's cache does not hold it. Where git may not use https, asking for it could only fail, so git is told to leave
+# it out. Scripts/check refuses packages that are not whole: before it runs in the same folder, delete
+# .build/DerivedData/SourcePackages.
+case ":${GIT_ALLOW_PROTOCOL-https}:" in
+    *:https:*) ;;
+    *)
+        count=${GIT_CONFIG_COUNT:-0}
+        export "GIT_CONFIG_KEY_$count=submodule.SQLiteCustom/src.update" "GIT_CONFIG_VALUE_$count=none"
+        export GIT_CONFIG_COUNT=$((count + 1))
+        ;;
+esac
 
 if ! xcodebuild \
     -project Sight.xcodeproj \

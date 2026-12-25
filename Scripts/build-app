@@ -14,7 +14,8 @@
 #
 # The packages are the ones this repository pins, and nobody is asked whether there are newer ones
 # (`-onlyUsePackageVersionsFromResolvedFile`). A pinned commit comes from SwiftPM's cache on this Mac, and is fetched
-# where the cache does not hold it (docs/engineering/store.md §13).
+# where the cache does not hold it (docs/engineering/store.md §13). GIT_ALLOW_PROTOCOL=file in the environment holds a
+# build to the cache, as Scripts/check-app-tests says.
 #
 # Without --signed the app is signed to run on this Mac only (ad hoc): no team, no provisioning profile, and no Apple
 # developer account is needed. With --signed it is signed with the team and certificate named in
@@ -95,6 +96,17 @@ settings=()
 while IFS= read -r setting; do
     settings+=("$setting")
 done <<<"$settings_text"
+
+# Where git may not use https, the repository inside GRDB's is left out: Scripts/check-app-tests, which does the same,
+# says why, and what that means for Scripts/check.
+case ":${GIT_ALLOW_PROTOCOL-https}:" in
+    *:https:*) ;;
+    *)
+        count=${GIT_CONFIG_COUNT:-0}
+        export "GIT_CONFIG_KEY_$count=submodule.SQLiteCustom/src.update" "GIT_CONFIG_VALUE_$count=none"
+        export GIT_CONFIG_COUNT=$((count + 1))
+        ;;
+esac
 
 destination='platform=macOS,arch=arm64'
 team=""

@@ -45,10 +45,12 @@ TOOL = "xcodebuild"
 
 REFUSED = "refused: the stand-in xcodebuild does not expect this call"
 XCODEBUILD = "#!" + sys.executable + """
-import json, os, sys
+import json, os, subprocess, sys
 args = sys.argv[1:]
 with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as handle:
     handle.write(json.dumps(args) + "\\n")
+with open(os.environ["STUB_GIT_LOG"], "wb") as handle:
+    subprocess.run(["git", "config", "--get-regexp", "^(submodule|made)[.]"], stdout=handle)
 if args != json.loads(os.environ["STUB_EXPECTED"]):
     print("error: made-up: " + os.environ["STUB_REFUSED"])
     sys.exit(70)
@@ -77,9 +79,11 @@ def expected_call(root):
             BY_THE_PINS, *NO_DIAGNOSTICS, "test"]
 
 
-def case(name, status, *, says=PASSED, ends=0, arguments=(), edit=None, has=(), called=True):
+def case(name, status, *, says=PASSED, ends=0, arguments=(), edit=None, has=(), called=True, given=None, settings=()):
     """Runs a copy of the script and checks how it ended. `edit` is one change to that copy: the text it replaces, which
-    must stand in the script exactly once, and the text it puts there. The stand-in must then have refused the call."""
+    must stand in the script exactly once, and the text it puts there. The stand-in must then have refused the call.
+    `given` is put into the script's environment, and `settings` is all that git, asked by the stand-in, must then know
+    of submodules and of the made-up settings."""
     with tempfile.TemporaryDirectory() as folder:
         # As the script spells it: /var and /private/var are one folder.
         root = os.path.realpath(folder)
@@ -99,14 +103,17 @@ def case(name, status, *, says=PASSED, ends=0, arguments=(), edit=None, has=(), 
         env = {
             "PATH": os.path.join(root, "bin") + ":/usr/bin:/bin", "HOME": root, "LANG": "en_US.UTF-8", "STUB_LOG": log,
             "STUB_EXPECTED": json.dumps(expected_call(root)), "STUB_REFUSED": REFUSED, "STUB_SAYS": says,
-            "STUB_STATUS": str(ends),
+            "STUB_STATUS": str(ends), "STUB_GIT_LOG": log + ".git", "GIT_CONFIG_NOSYSTEM": "1", **(given or {}),
         }
         # From elsewhere, as Scripts/check may be called: the script finds the repository by itself.
         result = subprocess.run([os.path.join(root, "Scripts", SCRIPT), *arguments], cwd="/", env=env,
                                 capture_output=True, timeout=60)
         output = (result.stdout + result.stderr).decode(errors="replace")
         calls = open(log, encoding="utf-8").read().splitlines() if os.path.exists(log) else []
+        known = open(log + ".git", encoding="utf-8").read().splitlines() if os.path.exists(log + ".git") else []
     problems = []
+    if known != list(settings):
+        problems.append("git knows {} instead of {}".format(known, list(settings)))
     if result.returncode != status:
         problems.append("exit {} instead of {}".format(result.returncode, status))
     if len(calls) != (1 if called else 0):
@@ -228,6 +235,19 @@ def main():
     case("a script that does not build by the pins is refused", 1, edit=(option, ""))
     # With this one Xcode asks nobody either, and it does not fetch a pinned commit that the cache lacks.
     case("a script that only skips the updates is refused", 1, edit=(option, "    -skipPackageUpdates \\\n"))
+
+    # The repository inside GRDB's is left out only where git could not fetch it. Git itself says what it was told.
+    left_out = "submodule.SQLiteCustom/src.update none"
+    own = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "made.up", "GIT_CONFIG_VALUE_0": "kept"}
+    for what, protocols in (("may use https", "file:https"), ("may use https alone", "https")):
+        case("where git {}, every submodule is fetched".format(what), 0, given={"GIT_ALLOW_PROTOCOL": protocols})
+    for what, protocols in (("may use local files alone", "file"), ("may use nothing", ""), ("may use http alone", "http")):
+        case("where git {}, the one submodule is left out".format(what), 0, given={"GIT_ALLOW_PROTOCOL": protocols},
+             settings=[left_out])
+    case("and git's settings from the caller stay", 0, given={"GIT_ALLOW_PROTOCOL": "file", **own},
+         settings=["made.up kept", left_out])
+    case("which are all there are where git may use https", 0, given=own, settings=["made.up kept"])
+
     planted_build()
     built = builds_in(HERE)
     expect("every script that builds the project is found", [name for name, _ in built] == BUILDS, str(built))

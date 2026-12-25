@@ -65,11 +65,13 @@ def expected_calls(signed, derived):
 
 REFUSED = "refused: the stand-in xcodebuild does not expect this call"
 XCODEBUILD = "#!" + sys.executable + """
-import json, os, sys
+import json, os, subprocess, sys
 args = sys.argv[1:]
-call = next((name for name, expected in json.loads(os.environ["STUB_EXPECTED"]).items() if args == expected), None)
+told = subprocess.run(["git", "config", "--get-regexp", "^submodule[.]"], capture_output=True, text=True).stdout
+call =next((name for name, expected in json.loads(os.environ["STUB_EXPECTED"]).items() if args == expected), None)
 with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as handle:
     handle.write("xcodebuild " + " ".join(args) + "\\n")
+    handle.write("".join("git is told " + line + "\\n" for line in told.splitlines()))
     if call is None:
         handle.write(os.environ["STUB_REFUSED"] + "\\n")
 if call is None:
@@ -135,7 +137,7 @@ class Sandbox:
             os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
         self.log = os.path.join(folder, "calls.log")
 
-    def run(self, arguments, team=TEAM, identity=IDENTITY, signed_team="not set"):
+    def run(self, arguments, team=TEAM, identity=IDENTITY, signed_team="not set", given=None):
         signed = "--signed" in arguments
         folders = [argument for argument in arguments if not argument.startswith("-")]
         derived = folders[0] if folders else ".build/DerivedData-signed" if signed else ".build/DerivedData"
@@ -148,6 +150,8 @@ class Sandbox:
             "STUB_TEAM": team,
             "STUB_IDENTITY": identity,
             "STUB_SIGNED_TEAM": signed_team,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            **(given or {}),
         }
         command = [os.path.join(self.folder, "Scripts", "build-app"), *arguments]
         result = subprocess.run(command, cwd=self.folder, env=env, capture_output=True)
@@ -198,6 +202,11 @@ def main():
     case("without --signed, the build is for this Mac, in the default folder", [], 0,
          calls_have=["xcodebuild -quiet", "-destination platform=macOS,arch=arm64"], calls_lack=["generic", "ARCHS"],
          stdout_has=["/.build/DerivedData/Build/Products/Debug/Stand In.app\n"])
+    # The repository inside GRDB's is left out only where git could not fetch it.
+    told = "\ngit is told submodule.SQLiteCustom/src.update none\n"
+    case("where git may use https, every submodule is fetched", [], 0, calls_lack=["git is told"])
+    case("where git may use local files alone, the one submodule is left out", [], 0,
+         given={"GIT_ALLOW_PROTOCOL": "file"}, calls_have=[" build SIGHT_BUILD_COMMIT= SIGHT_BUILD_MODIFIED=" + told])
     case("--signed refuses when the local file is missing", ["--signed"], 1, local_file=None,
          stderr_has=["Config/Signing.local.xcconfig", "never committed"], calls_lack=["xcodebuild", "xcodegen"])
     case("--signed refuses when the build has no team", ["--signed"], 1, team="",
