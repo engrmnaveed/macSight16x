@@ -84,6 +84,14 @@ public enum SettingsLayout {
     /// comes out of can be on a small display. No frame draws it.
     static let noticesSize = CGSize(width: 620, height: 480)
 
-    /// Around the sheet's parts.
-    static let noticesInset = SightSpacing.space5
+    /// Around the parts of a sheet.
+    static let sheetInset = SightSpacing.space5
+
+    // MARK: A question
+
+    /// The width of a sheet that only asks, which is as high as its words: the update window's. No frame draws one.
+    static let questionWidth = UpdateLayout.width
+
+    /// Between the question and what follows from it, and between two of those lines.
+    static let questionSpacing = SightSpacing.space2
 }

@@ -15,11 +15,13 @@ struct SheetSourceTests {
         "presentAsModalWindow(", "presentError(", "beginModalSession(",
     ]
 
-    /// The notices, and the place where `SightWindow` lets a quit through. `UpdatePreviewContent.sheet` is a picture's.
+    /// The place where `SightWindow` lets a quit through, the notices, and the question before everything is deleted.
+    /// `UpdatePreviewContent.sheet` is a picture's.
     private static let sheets = [
         "App/SightWindow.swift: override func beginSheet(",
         "App/SightWindow.swift: super.beginSheet(sheetWindow, completionHandler: handler)",
         "Packages/SightUI/Sources/SightUI/Settings/GeneralSettingsView.swift: .sheet(isPresented: $showsNotices) {",
+        "Packages/SightUI/Sources/SightUI/Settings/PrivacyAndDataView.swift: .sheet(item: asked) { question in",
     ]
 
     @Test func `these are all of Sight's sheets, and no dialog stops the whole app`() throws {
@@ -30,5 +32,35 @@ struct SheetSourceTests {
                 .map { "\(file.path): \($0)" }
         }
         #expect(found == Self.sheets)
+    }
+
+    // MARK: A sheet that asks
+
+    /// The files of the sheets that ask before something is done.
+    private static let asking = ["SettingsQuestionView.swift", "PrivacyAndDataView.swift"]
+
+    /// Its view only tells the app which answer was given. So a quit while it stands leaves nothing begun, and what an
+    /// answer begins is never the sheet's own, to end with it: `DeleteEverythingModelTests` holds both of the model.
+    @Test(arguments: asking)
+    func `a sheet that asks begins nothing itself`(name: String) throws {
+        let code = try ProductSources.file("Packages/SightUI/Sources/SightUI/Settings/\(name)").text
+            .split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+        #expect(code.contains("cancel"), "the file asks nothing")
+        for work in ["Task {", "Task.", ".task", "await ", "async ", "Dispatch"] {
+            #expect(!code.contains(work), "\(name) has \(work)")
+        }
+    }
+
+    /// `SightWindow` takes it from every sheet to keep Sight open. Nobody gives it back, and no sheet refuses to close.
+    @Test func `no sheet counts on keeping Sight open`() throws {
+        let keeping = try ProductSources.files(in: "App", "Packages/SightUI/Sources").filter { file in
+            file.text.split(separator: "\n").contains { line in
+                !line.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+                    && ["preventsApplicationTerminationWhenModal", "interactiveDismissDisabled"]
+                    .contains { line.contains($0) }
+            }
+        }
+        #expect(keeping.map(\.path) == ["App/SightWindow.swift"])
     }
 }

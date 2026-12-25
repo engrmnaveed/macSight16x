@@ -20,7 +20,7 @@ struct NoticesView: View {
                 .sightType(.heading)
                 .foregroundStyle(SightColor.ink)
                 .accessibilityAddTraits(.isHeader)
-                .padding(SettingsLayout.noticesInset)
+                .padding(SettingsLayout.sheetInset)
             HairlineDivider()
             ScrollView {
                 NoticesText(notices: notices)
@@ -33,7 +33,7 @@ struct NoticesView: View {
                     .keyboardShortcut(.cancelAction)
                     .frameProbe("notices.done")
             }
-            .padding(SettingsLayout.noticesInset)
+            .padding(SettingsLayout.sheetInset)
         }
         .frame(width: SettingsLayout.noticesSize.width, height: SettingsLayout.noticesSize.height)
         .background(SightColor.surface1)
@@ -45,12 +45,12 @@ struct NoticesText: View {
     let notices: Notices
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SettingsLayout.noticesInset) {
+        VStack(alignment: .leading, spacing: SettingsLayout.sheetInset) {
             text(notices.notice)
             HairlineDivider()
             text(notices.license)
         }
-        .padding(SettingsLayout.noticesInset)
+        .padding(SettingsLayout.sheetInset)
     }
 
     private func text(_ whole: String) -> some View {

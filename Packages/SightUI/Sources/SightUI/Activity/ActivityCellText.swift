@@ -21,6 +21,8 @@ public struct ActivityCellText: Sendable, Hashable {
         case caption
         /// `title`, the one sentence of the hold prompt (C1: `.t-title`).
         case title
+        /// `heading`, what a sheet of Settings asks.
+        case heading
     }
 
     /// The words as drawn: the styled reading's text, each name in its style.

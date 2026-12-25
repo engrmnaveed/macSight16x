@@ -4,11 +4,30 @@ import SwiftUI
 
 /// What the tab for privacy and data asks of the app.
 public struct PrivacyAndDataActions {
-    var askToDelete: @MainActor () -> Void
+    /// Deleting everything.
+    public struct Deleting {
+        var ask: @MainActor () -> Void
+        var confirm: @MainActor () -> Void
+        var cancel: @MainActor () -> Void
 
-    /// Makes the actions: the button that asks whether to delete everything.
-    public init(askToDelete: @escaping @MainActor () -> Void) {
-        self.askToDelete = askToDelete
+        /// Makes the actions: the row's button, which asks, and the two answers. The sheet also cancels when it goes
+        /// without an answer, and after one, when there is nothing left to cancel.
+        public init(
+            ask: @escaping @MainActor () -> Void,
+            confirm: @escaping @MainActor () -> Void,
+            cancel: @escaping @MainActor () -> Void
+        ) {
+            self.ask = ask
+            self.confirm = confirm
+            self.cancel = cancel
+        }
+    }
+
+    var deleting: Deleting
+
+    /// Makes the actions.
+    public init(deleting: Deleting) {
+        self.deleting = deleting
     }
 }
 
@@ -19,6 +38,7 @@ public struct PrivacyAndDataActions {
 /// System Settings does.
 public struct PrivacyAndDataView: View {
     private let page: PrivacyAndDataPage
+    private let question: SettingsQuestion?
     private let heightLimit: CGFloat
     private let actions: PrivacyAndDataActions
 
@@ -26,14 +46,17 @@ public struct PrivacyAndDataView: View {
     ///
     /// - Parameters:
     ///   - page: What it shows.
+    ///   - question: The question before everything is deleted, while it is asked. It stands in a sheet over the tab.
     ///   - heightLimit: The most height it takes: `SettingsLayout.tallestTab`, or less on a display with less room.
     ///   - actions: What it asks of the app.
     public init(
         _ page: PrivacyAndDataPage,
+        question: SettingsQuestion?,
         heightLimit: CGFloat = SettingsLayout.tallestTab,
         actions: PrivacyAndDataActions
     ) {
         self.page = page
+        self.question = question
         self.heightLimit = heightLimit
         self.actions = actions
     }
@@ -42,7 +65,7 @@ public struct PrivacyAndDataView: View {
         SettingsPage(heightLimit: heightLimit) {
             keeping
             SettingsSection(title: page.yourData.title, probe: "data") {
-                SettingsActRow(act: page.yourData, deletes: true, probe: "delete", press: actions.askToDelete)
+                SettingsActRow(act: page.yourData, deletes: true, probe: "delete", press: actions.deleting.ask)
             }
             SettingsSection(title: page.browsers.title, probe: "browsers") {
                 SettingsActRow(act: page.browsers, probe: "list") {}
@@ -50,6 +73,25 @@ public struct PrivacyAndDataView: View {
             requests
             SettingsNote(text: page.footer, probe: "footer")
         }
+        .sheet(item: asked) { question in
+            SettingsQuestionView(
+                question: question, confirm: actions.deleting.confirm, cancel: actions.deleting.cancel
+            )
+            .frame(width: SettingsLayout.questionWidth)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The question as the app has it. A sheet that goes for any other reason than an answer is a no.
+    private var asked: Binding<SettingsQuestion?> {
+        Binding(
+            get: { question },
+            set: { question in
+                if question == nil {
+                    actions.deleting.cancel()
+                }
+            }
+        )
     }
 
     private var keeping: some View {

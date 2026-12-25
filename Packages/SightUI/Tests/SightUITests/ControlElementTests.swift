@@ -26,8 +26,15 @@ struct ControlElementTests {
         for folder in read {
             #expect(sources.contains { $0.name.hasPrefix("\(folder)/") }, "\(folder) is read")
         }
-        #expect(ControlElementScan(sources).findings().map(\.description) == [])
+        let findings = ControlElementScan(sources).findings()
+        let hidden = findings.map { "\($0.file): \($0.control) under \($0.modifier)" }
+        #expect(hidden == Self.hiddenOnPurpose, "\(findings)")
     }
+
+    /// The one control that is hidden on purpose, since the one it stands behind does the same and keeps its element.
+    /// A button has one key, so the button that gives Return to a question's Cancel is a second one, which VoiceOver
+    /// must not read (views.md §20.7). `SettingsQuestionTests` holds that one Cancel is read, and can be pressed.
+    static let hiddenOnPurpose = ["Settings/SettingsQuestionView.swift: Button under .accessibilityHidden"]
 
     /// Code in which a control loses its element, with the control named.
     static let found: [(control: String, code: String)] = [
