@@ -13,7 +13,7 @@ import Testing
 @Suite(.timeLimit(.minutes(30)))
 @MainActor
 struct MainWindowTests {
-    private nonisolated static let sizes = [WindowLayout.firstSize]
+    private nonisolated static let sizes = [WindowLayout.firstSize, WindowLayout.minimumSize]
 
     /// Each section at 1×, Activity at 4×, and Activity at 1× again: the page must not stay as another one left it.
     @Test(arguments: sizes)
