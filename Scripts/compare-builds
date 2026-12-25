@@ -14,7 +14,8 @@ one of three answers:
   - different, or in only one of the two. Of an asset catalog and of AppIcon.icns it also says why, or that it could not be
     decided.
 
-It also takes two single asset catalogs, whose names end with .car.
+It also takes two single asset catalogs, whose names end with .car. Of those it compares the bytes alone: whether one can
+run such a file is seen only in an app or a list.
 
 It exits with 0 when no file is different, 1 when one is or could not be decided, and 2 when it could not compare.
 
@@ -61,9 +62,10 @@ one Xcode (releasing.md §3). This script cannot tell such a pixel from one that
 AppIcon.icns, which holds such pictures too, are then different, and a person has to say why (releasing.md §2). Of two
 catalogs of the icon that it has itself, this script says which of the pictures differ, when nothing else does: neither in
 what the tool lists, nor in the file. For that it compares the numbered blocks that the file consists of. The ones that
-differ must be the blocks of those pictures, each found by the picture's name, and outside the blocks nothing may differ or
-stand where zeros are due. Anything else is "more than the parts left out". It does not look into a picture's block: the
-pixels can differ, or what stands beside them. Scripts/measure-icons.swift says in how many pixels, and changes nothing
+differ must be the blocks of those pictures, each found by the picture's name. Outside the blocks nothing may differ but the
+places that follow from their lengths, and nothing may stand where zeros are due. Anything else is "more than the parts left
+out", and so is a catalog that one can run in one build alone. It does not look into a picture's block: the pixels can
+differ, or what stands beside them. Scripts/measure-icons.swift says in how many pixels, and changes nothing
 here. A list holds neither the tool's words nor the blocks, so of a list this script only says where to read on.
 
 The list has a line for each file and each link, in the order of their paths: the SHA-256 of the file, the SHA-256 with
@@ -329,8 +331,8 @@ def in_index_order(data):
 def in_blocks(data, kept):
     """An asset catalog taken apart: each block by its number, as `kept` has it, which in_index_order made of `data`. The
     blocks with the appearances' names are empty in there, and what they held stands at its end. That end stands here
-    under -1, a number that no block has, with all that lies outside the blocks: how many the header counts, the names of
-    the indexes, and whatever follows the table's entries, to the end of the file.
+    under -1, a number that no block has, with all that lies outside the blocks: how many the header counts, how long it
+    says that the table is, the names of the indexes, and whatever follows the table's entries, to the end of the file.
 
     None unless every other byte is a zero where one is due. So the file must lie as Apple's compiler wrote all that we
     looked at: from byte 512 on the blocks in the order of their numbers, the names of the indexes and the table, each at
@@ -347,7 +349,7 @@ def in_blocks(data, kept):
         if not length or start != max(512, (end + 15) // 16 * 16) or any(data[end:start]):
             return None
         end = start + length
-    blocks = {-1: (used, kept[names_at:names_at + names_size], kept[entries + 8 * len(places):])}
+    blocks = {-1: (used, table_size, kept[names_at:names_at + names_size], kept[entries + 8 * len(places):])}
     for number, (start, length) in enumerate(places):
         at = entries + 8 * number
         blocks[number] = kept[start:start + length] if any(kept[at:at + 8]) else b""
@@ -419,7 +421,7 @@ class Row:
         """Why this file and another build's are different, or None when they are equal but for the named part."""
         if self.part == other.part and self.part in MORE:
             if self.kept != other.kept:
-                if self.part != "icon":
+                if self.part != "icon" or self.kind != other.kind:
                     return MORE[self.part]
                 if None in (self.said[2], other.said[2]):
                     return "{}. {}".format(MORE["icon"], REDRAWN)
@@ -525,7 +527,8 @@ def rows_of(path):
     if os.path.isdir(path):
         return rows_of_app(path)
     if path.endswith(".car"):
-        # One catalog, out of an app. Its name says nothing, and takes no part.
+        # One catalog, out of an app. Its name says nothing, and takes no part. Nor does whether one can run it: that goes
+        # by the download or the disk it lies on. What it was in the app stands in the app's list.
         with open(path, "rb") as handle:
             return {"Assets.car": Row.of("Assets.car", handle.read(), "file")}
     return rows_of_list(path)

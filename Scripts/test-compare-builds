@@ -506,6 +506,15 @@ def how_far_apart(one, other):
             expect(name, ok and result.returncode == ends, "exit {}: {}".format(result.returncode, result.stdout + result.stderr))
             expect(name + ": nothing stays behind", sorted(os.listdir(folder)) == there and all(
                 open(path, "rb").read() == files[os.path.basename(path)] for path in paths), "the folder is another")
+        # Those looks at what stays behind show something only when the tool writes into the folder that TMPDIR names. So
+        # that is a folder here which is not there: it is made on the way to the first bundle, and then stays, empty.
+        made = os.path.join(folder, "made")
+        write(folder, "one.car", one)
+        result = subprocess.run([tool, *[os.path.join(folder, "one.car")] * 2],
+                                env={**ENVIRONMENT, "TMPDIR": made}, capture_output=True, text=True, timeout=600)
+        expect("its made-up bundles lie in the folder that TMPDIR names",
+               result.returncode == 0 and os.path.isdir(made) and not os.listdir(made),
+               "exit {}: {}".format(result.returncode, result.stdout + result.stderr))
 
 
 def constant(script, name):
@@ -636,10 +645,17 @@ def main():
     farther, zeros = redrawn([4], pictures(4), file={"apart": 16}), one_with(lambda data: data + bytes(16))
     # The table's first entry stands for no block. This gives it the place of the first block, and no length.
     unused = one_with(lambda data: set_byte(data, struct.unpack_from(">I", data, 16)[0] + 6, 512 >> 8))
-    # One block more, while the header counts as many as before.
-    uncounted = redrawn([4], pictures(4), besides=[b"besides"], file={"change": lambda data: set_byte(data, 15, data[15] - 1)})
+
+    def one_less(data):
+        """The header says what it would say with one block less: how many it counts, and how long the table is."""
+        used, table_at, table_size = struct.unpack_from(">III", data, 12)
+        return data[:12] + struct.pack(">III", used - 1, table_at, table_size - 8) + data[24:]
+
+    uncounted = redrawn([4], pictures(4), besides=[b"besides"], file={"change": one_less})
     header, after_table = one_with(lambda data: set_byte(data, 15, 99)), one_with(lambda data: data[:-1] + b"\1")
     index_name = one_with(lambda data: data.replace(b"\6COLORS", b"\6COLOUR"))
+    # The table is as long as before, and lies where it did, but the header says one byte less.
+    table_length = one_with(lambda data: set_byte(data, 23, data[23] - 1))
     for name, how, why in (
             ("three of them", three, three_differ), ("one of them", redrawn([4], pictures(4)), one_differs),
             ("two of them", redrawn([0, 6], pictures(0, 6)), two_differ),
@@ -666,8 +682,13 @@ def main():
             ("one of them, and a place for a block that is none", unused, more_differs),
             ("one of them, and a byte after the table of blocks", after_table, more_differs),
             ("one of them, and another number of blocks in the header", header, more_differs),
+            ("one of them, and another length of the table in the header", table_length, more_differs),
             ("one of them, and the name of an index", index_name, more_differs)):
         case(name, "different", why=why, of_lists=from_lists, **how)
+    # What a file is stands in a list too, so of two lists the answer is this one as well.
+    can_run = {**one_with(lambda data: data), "why": more_differs}
+    can_run["change"] = lambda app, change=can_run["change"]: (change(app), os.chmod(os.path.join(app, CATALOG), 0o755))
+    case("one of them, in a file that one can run", "different", **can_run)
 
     # A catalog can hold an icon of ready-made pictures, of which the tool says that they are of the same kind.
     def ready_made(color, digest):
@@ -769,7 +790,8 @@ def main():
              {**three, "why": three_differ, "of_lists": from_lists}),
             ("the reason of two files given of two lists", "if None in (self.said[2], other.said[2]):", "if True:",
              {**three, "why": three_differ, "of_lists": from_lists}),
-            ("the pictures of any catalog taken for the icon's", 'if self.part != "icon":', "if False:", not_drawn),
+            ("the pictures of any catalog taken for the icon's", 'if self.part != "icon" or ', "if ", not_drawn),
+            ("the pictures spoken of in a file that one can run", " or self.kind != other.kind:", ":", can_run),
             ("more than its contents let through in a picture", "{**first, **CONTENTS} != {**second, **CONTENTS}", "False",
              {**another_name, **in_more}),
             ("a block of pictures taken for one", 'first["AssetType"] != DRAWN or ', "", {**in_a_pack, **in_more}),
@@ -779,7 +801,9 @@ def main():
             ("a picture without a block let through", "len(places) != len(sizes) or ", "", {**nameless, **in_more}),
             ("a block more let through", " or blocks.keys() != other_blocks.keys()", "", {**uncounted, **in_more}),
             ("how many blocks the header counts not looked at", "-1: (used, ", "-1: (", {**header, **in_more}),
-            ("the names of the indexes not looked at", "(used, kept[names_at:names_at + names_size], ", "(used, ",
+            ("the length of the table in the header not looked at", "-1: (used, table_size, ", "-1: (used, ",
+             {**table_length, **in_more}),
+            ("the names of the indexes not looked at", ", kept[names_at:names_at + names_size], ", ", ",
              {**index_name, **in_more}),
             ("what stands behind the table's entries not looked at", ", kept[entries + 8 * len(places):])", ")",
              {**after_table, **in_more}),
@@ -806,11 +830,12 @@ def main():
     print("Two single catalogs, as they are compared on one Mac:")
     with tempfile.TemporaryDirectory() as folder:
         write(folder, "one.car", catalog())
-        for name, file, code, says in (
-                ("another order", catalog(order=(2, 0, 1)), 0, order + ": Assets.car"),
-                ("another color", catalog(colors=b"colors" * 9 + b"colour"), 1, "different: Assets.car (more than"),
-                ("the same file", catalog(), 0, "1 equal, ")):
-            write(folder, "other.car", file)
+        for name, file, code, says, can_be_run in (
+                ("another order", catalog(order=(2, 0, 1)), 0, order + ": Assets.car", False),
+                ("another color", catalog(colors=b"colors" * 9 + b"colour"), 1, "different: Assets.car (more than", False),
+                ("the same file", catalog(), 0, "1 equal, ", False),
+                ("another order, in a file that one can run here", catalog(order=(2, 0, 1)), 0, order + ": Assets.car", True)):
+            write(folder, "other.car", file, can_be_run)
             script = with_stand_in(folder, (), True)
             its, said = run(os.path.join(folder, "one.car"), os.path.join(folder, "other.car"), script=script)
             expect(name, its == code and says in said, "exit {}: {}".format(its, said))

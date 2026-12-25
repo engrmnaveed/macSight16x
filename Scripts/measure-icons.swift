@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Measures how far apart the pictures of the app's icon are in the same file of two builds, as macOS draws them.
+// Measures how far apart the pictures of the app's icon are in the same file of two builds, as AppKit gives them.
 //
 //     swift Scripts/measure-icons.swift ONE OTHER
 //
@@ -21,8 +21,9 @@
 // - What color a clear pixel has in the file. It is compared as it is drawn: the clearer the pixel, the less is left of
 //   a step, and of a wholly clear one nothing.
 //
-// AppKit finds a catalog's pictures by name in a bundle. So a copy of the catalog goes into a made-up bundle, in a
-// temporary folder that is deleted again. No app is opened, and nothing in the two files is changed.
+// AppKit finds a catalog's pictures by name in a bundle. So a copy of the catalog goes into a made-up bundle, which is
+// deleted again. It lies in the folder that TMPDIR names, or in the account's temporary folder. No app is opened, and
+// nothing in the two files is changed.
 //
 // Exit status: 0 when it measured, whatever it found, and 2 when it could not.
 
@@ -79,7 +80,10 @@ func drawings(in file: URL) throws -> [Drawing] {
     guard file.pathExtension == "car" else {
         return try drawings(of: NSImage(data: data))
     }
-    let bundle = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).bundle")
+    // Asked for the temporary folder, Foundation did not go by TMPDIR (macOS 27.2.1).
+    let named = ProcessInfo.processInfo.environment["TMPDIR"] ?? ""
+    let temporary = named.isEmpty ? FileManager.default.temporaryDirectory : URL(fileURLWithPath: named)
+    let bundle = temporary.appending(path: "\(UUID().uuidString).bundle")
     defer { try? FileManager.default.removeItem(at: bundle) }
     let contents = bundle.appending(path: "Contents"), resources = contents.appending(path: "Resources")
     try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
