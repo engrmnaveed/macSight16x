@@ -58,6 +58,11 @@ protocol LiveParts: Sendable {
     /// start left, and opens its runs (`waitUntilOpen`).
     func startPipeline(_ from: PipelineParts<Self>) async -> Pipeline
 
+    /// Has the stored days be read for the pages by these lists from now on. Nothing stored is read for a page until
+    /// this was asked once, and it is asked only with lists that the pipeline has: a browser that only the pipeline
+    /// knew would be shown with where it connects.
+    func readDays(by lists: Lists) async
+
     /// Waits until the pipeline has opened its runs, and says whether it has. It ends at a limit too, and where the
     /// pipeline is stopped.
     func waitUntilOpen(_ pipeline: Pipeline, atMost limit: Duration) async -> Bool
@@ -81,6 +86,12 @@ protocol LiveParts: Sendable {
 
     /// Does the work on the stored connections that is due: what is too old goes, and days are added up.
     func runJobs(in store: Store, at time: Date) async
+
+    // MARK: A change of the lists
+
+    /// Has the pipeline and the sessions go by other lists, and says whether they took them. The store then clears
+    /// where a new browser connected, which this does not wait for and `writeWhatWaits` does.
+    func change(_ pipeline: Pipeline, _ sessions: Sessions, to lists: Lists) async -> Bool
 
     // MARK: The steps of a stop, in their order
 

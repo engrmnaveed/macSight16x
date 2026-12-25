@@ -18,8 +18,11 @@ extension LiveWiring where Parts == ScriptedParts {
 final class ScriptedParts: Sendable {
     /// What the parts are asked, each a call of `LiveParts`.
     enum Step: Hashable, CaseIterable, Sendable {
-        case takePlace, readLists, openStore, startFlowTime, startSampler, startSessions, startPipeline, waitUntilOpen
+        case takePlace, readLists, openStore, startFlowTime, startSampler, startSessions, startPipeline, readDays
+        case waitUntilOpen
         case stopPipeline, stopSessions, stopSampler, closeStore
+        /// The pipeline and the sessions are given other lists.
+        case changeLists
         /// The loop of the minutes begins; what a minute then asks for; and the pages are told of new data.
         case pullEachMinute, writeWhatWaits, runJobs, tellPages
         /// The loop of the minutes is told to end.
@@ -37,6 +40,8 @@ final class ScriptedParts: Sendable {
     /// What a step gives: which one made it, with what it holds for a test that hands in real parts.
     struct Made: Sendable {
         let step: Step
+        /// Which time the step was asked, from one: the lists of a second reading are others than the first's.
+        var number = 1
         var holding: (any Sendable)?
     }
 
@@ -57,6 +62,8 @@ final class ScriptedParts: Sendable {
         var writingLimits: [Duration] = []
         var minutes: AsyncStream<CheckedContinuation<Void, Never>>.Continuation?
         var openingLimit: Duration?
+        var changedTo: [Int] = []
+        var daysReadBy: [Int] = []
         var madeFrom: [Step] = []
         var rebuilding: [Bool] = []
         var refusals: [Step: Refusal] = [:]
@@ -168,6 +175,16 @@ final class ScriptedParts: Sendable {
         state.withLock { $0.writingLimits }
     }
 
+    /// The lists that the pipeline was changed to, each as which reading of them it was.
+    var changedTo: [Int] {
+        state.withLock { $0.changedTo }
+    }
+
+    /// The lists that the stored days were to be read by, the same way.
+    var daysReadBy: [Int] {
+        state.withLock { $0.daysReadBy }
+    }
+
     /// The pages: that they are told is written down with what the parts are asked.
     var pages: LivePages {
         LivePages(dayHasNewData: { [self] in note(.tellPages) })
@@ -245,10 +262,12 @@ final class ScriptedParts: Sendable {
 
     /// The same for a step that has something to give, or throws.
     private func make(_ step: Step, _ value: () async throws -> (any Sendable)? = { "made" }) async throws -> Made? {
-        switch await ask(step) {
+        let refusal = await ask(step)
+        let number = state.withLock { $0.asked.count { $0 == step } }
+        return switch refusal {
         case .none?: nil
         case .error?: throw Failed()
-        case nil: try await value().map { Made(step: step, holding: $0) }
+        case nil: try await value().map { Made(step: step, number: number, holding: $0) }
         }
     }
 }
@@ -295,6 +314,16 @@ extension ScriptedParts: LiveParts {
         }
         _ = await ask(.startPipeline)
         return Made(step: .startPipeline)
+    }
+
+    func readDays(by lists: Made) async {
+        state.withLock { $0.daysReadBy.append(lists.number) }
+        _ = await ask(.readDays)
+    }
+
+    func change(_: Made, _: Made, to lists: Made) async -> Bool {
+        state.withLock { $0.changedTo.append(lists.number) }
+        return await ask(.changeLists) == nil
     }
 
     func waitUntilOpen(_: Made, atMost limit: Duration) async -> Bool {

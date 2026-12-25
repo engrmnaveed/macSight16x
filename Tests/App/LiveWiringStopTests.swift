@@ -64,6 +64,7 @@ struct LiveWiringStopTests {
         (.startSampler, [.stopSampler, .closeStore]),
         (.startSessions, [.stopSessions, .stopSampler, .closeStore]),
         (.startPipeline, order),
+        (.readDays, order),
         (.waitUntilOpen, order),
     ])
     func `a stop in the middle of a start ends what was started, and the start goes no further`(

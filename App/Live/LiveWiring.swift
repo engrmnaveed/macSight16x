@@ -18,6 +18,11 @@ actor LiveWiring<Parts: LiveParts> {
         .seconds(5)
     }
 
+    /// The same where Glance opens and the person looks at it.
+    static var glanceLimit: Duration {
+        .seconds(1)
+    }
+
     private let parts: Parts
     private let pages: LivePages
 
@@ -37,6 +42,9 @@ actor LiveWiring<Parts: LiveParts> {
     /// second time meanwhile, or calls that do not come back would add up, one more each minute.
     private var isWriting = false
     private var isAtJobs = false
+
+    /// The latest change of the lists: the next one waits for it.
+    private var latestChange: Task<Bool, Never>?
 
     /// The one taking down, which says whether a rebuild is owed still, if there is somebody to ask.
     private var ending: Task<Bool?, Never>?
@@ -72,6 +80,8 @@ actor LiveWiring<Parts: LiveParts> {
         if standing == .opening, let pipeline = started.pipeline {
             let isOpen = await parts.waitUntilOpen(pipeline, atMost: Self.openingLimit)
             stand(isOpen ? .recording : .pipelineNotOpen)
+            // What the last start left is closed now, and a page may have been open all the while.
+            await tellPages()
         }
         beginMinutes()
     }
@@ -119,6 +129,8 @@ actor LiveWiring<Parts: LiveParts> {
         started.pipeline = await parts.startPipeline(
             PipelineParts(lists: lists, store: store, time: time, sampler: sampler, sessions: sessions)
         )
+        guard standing != .over else { return .over }
+        await parts.readDays(by: lists)
         return .opening
     }
 
@@ -143,8 +155,7 @@ actor LiveWiring<Parts: LiveParts> {
             await writeWhatWaits(atMost: Self.writingLimit)
             isWriting = false
         }
-        guard standing != .over else { return }
-        await pages.dayHasNewData()
+        await tellPages()
         await doJobs()
     }
 
@@ -154,12 +165,6 @@ actor LiveWiring<Parts: LiveParts> {
         if await parts.waitUntilOpen(pipeline, atMost: Self.writingLimit) {
             stand(.recording)
         }
-    }
-
-    /// Has the pipeline write what waits, if there is one.
-    private func writeWhatWaits(atMost limit: Duration) async {
-        guard standing != .over, let pipeline = started.pipeline else { return }
-        _ = await parts.writeWhatWaits(pipeline, atMost: limit)
     }
 
     /// Does the jobs that are due, unless they are under way already. While the store's time is not known none is
@@ -227,5 +232,62 @@ actor LiveWiring<Parts: LiveParts> {
         // Last of all, and only once the database is closed: from then on another copy may open it.
         started = Started(place: why.keepsPlace ? started.place : nil)
         return isRebuildOwed
+    }
+}
+
+// MARK: - The pages
+
+extension LiveWiring {
+    /// Glance begins to open. What waits is written first, for a second at the most, so that the first thing it shows
+    /// is as new as what was seen; where nothing waits, or nothing is stored, the pages are told at once.
+    func glanceOpens() async {
+        await writeWhatWaits(atMost: Self.glanceLimit)
+        await tellPages()
+    }
+
+    /// The browsers or the registry have changed: they are read again, and everything goes by them from then on. It
+    /// says whether it does. Where they make no pair that can be used, or nothing looks, all stays as it was.
+    ///
+    /// Changes are made one at a time, and each reads the lists as they are when its turn comes, so the last one asked
+    /// for is the one that stays. It does not wait for the clearing of where a new browser connected.
+    func listsChanged() async -> Bool {
+        let before = latestChange
+        let turn = Task {
+            _ = await before?.value
+            return await useListsAsTheyAre()
+        }
+        latestChange = turn
+        return await turn.value
+    }
+
+    /// One change. The pipeline has the lists before the pages are read by them, and the pages are told twice: at once,
+    /// since what is read by the new lists leaves the browser out already, and when the store has cleared it.
+    private func useListsAsTheyAre() async -> Bool {
+        // A start reads the lists early, and they can change until it has made the pipeline.
+        _ = await steps?.value
+        guard standing != .over, let pipeline = started.pipeline, let sessions = started.sessions,
+              let lists = await parts.readLists(),
+              standing != .over, await parts.change(pipeline, sessions, to: lists)
+        else { return false }
+        guard standing != .over else { return true }
+        await parts.readDays(by: lists)
+        await tellPages()
+        Task {
+            await writeWhatWaits(atMost: Self.openingLimit)
+            await tellPages()
+        }
+        return true
+    }
+
+    /// Has the pipeline write what waits, if there is one.
+    private func writeWhatWaits(atMost limit: Duration) async {
+        guard standing != .over, let pipeline = started.pipeline else { return }
+        _ = await parts.writeWhatWaits(pipeline, atMost: limit)
+    }
+
+    /// Tells the pages that the day may have new data, unless everything is being taken down.
+    private func tellPages() async {
+        guard standing != .over else { return }
+        await pages.dayHasNewData()
     }
 }

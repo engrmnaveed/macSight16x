@@ -11,8 +11,11 @@ struct LiveWiringStartTests {
     /// Every step of a start, in its order.
     private static let order: [ScriptedParts.Step] = [
         .takePlace, .readLists, .openStore, .startFlowTime, .startSampler, .startSessions, .startPipeline,
-        .waitUntilOpen,
+        .readDays, .waitUntilOpen,
     ]
+
+    /// The same with its end: the pages are told that there is something to read.
+    private static let whole = order + [.tellPages]
 
     // MARK: The order
 
@@ -27,7 +30,7 @@ struct LiveWiringStartTests {
         let parts = ScriptedParts()
         let wiring = LiveWiring(parts: parts)
         await wiring.start()
-        #expect(parts.askedBeforeMinutes == Self.order)
+        #expect(parts.askedBeforeMinutes == Self.whole)
         #expect(parts.madeFrom == [.readLists, .openStore, .startFlowTime, .startSampler, .startSessions])
         #expect(await wiring.standing == .recording)
     }
@@ -48,7 +51,7 @@ struct LiveWiringStartTests {
         #expect(await wiring.standing == (step == .waitUntilOpen ? .opening : .starting))
         parts.letGo(step)
         await start.value
-        #expect(parts.askedBeforeMinutes == Self.order)
+        #expect(parts.askedBeforeMinutes == Self.whole)
         #expect(await wiring.standing == .recording)
     }
 
@@ -63,7 +66,7 @@ struct LiveWiringStartTests {
         parts.letGo(.openStore)
         await start.value
         await wiring.start()
-        #expect(parts.askedBeforeMinutes == Self.order)
+        #expect(parts.askedBeforeMinutes == Self.whole)
     }
 
     /// The minutes in which the database opens are minutes in which Sight ran and did not look. The store can say so
@@ -126,7 +129,7 @@ struct LiveWiringStartTests {
         parts.refuse(.waitUntilOpen, with: .none)
         let wiring = LiveWiring(parts: parts)
         await wiring.start()
-        #expect(parts.askedBeforeMinutes == Self.order)
+        #expect(parts.askedBeforeMinutes == Self.whole)
         #expect(parts.openingLimit == .seconds(600))
         #expect(await wiring.standing == .pipelineNotOpen)
         #expect(await wiring.started.pipeline != nil)
