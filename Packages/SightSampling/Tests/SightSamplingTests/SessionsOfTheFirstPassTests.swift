@@ -82,13 +82,15 @@ struct SessionsOfTheFirstPassTests {
             }
         }
 
-        /// All that an engine says of the family, but for when it found it out.
+        /// All that an engine says of the family, but for when it found it out and the random identifier of a project.
         static func says(_ engine: Engine, of keys: [ProcessKey]) -> [String] {
             let sessions = engine.sessions.values.map { session in
                 """
-                \(session.root) \(session.chain) \(String(describing: session.replaced)) \(session.life) \
-                \(session.counts) \(session.owner) \(session.strength) \(session.rootProgram) \(session.gaps) \
-                \(String(describing: session.rootNowIn)) \(session.boundsAreKnown)
+                \(session.root) \(String(describing: session.agent)) \(session.registry) \(session.rootProgram) \
+                \(session.chain) \(String(describing: session.replaced)) \(String(describing: session.rootNowIn)) \
+                \(session.owner) \(session.strength) \(session.host) \(session.project) \(session.projectID != nil) \
+                \(session.life) \(String(describing: session.end)) \(session.counts) \(session.gaps) \
+                \(session.boundsAreKnown)
                 """
             }
             let answers = keys.map { key in "\(key.pid) \(String(describing: engine.answer(for: key)))" }
