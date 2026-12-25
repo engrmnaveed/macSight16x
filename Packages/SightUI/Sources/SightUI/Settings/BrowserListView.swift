@@ -179,7 +179,7 @@ private struct BrowserListRefusalLine: View {
 /// One app: its name, why it is there, what is still to be done for it, and where it is when that tells two apart.
 ///
 /// The words are read as one element before the button. The Tab key leads to the button alone, and one row's button is
-/// called as the next one's, so it says which app it is for.
+/// called as the next one's, so it says which app it is for, and where that is when the name does not tell.
 private struct BrowserListRow: View {
     let row: BrowserListPage.Row
     let remove: String
@@ -196,7 +196,7 @@ private struct BrowserListRow: View {
                     .fixedSize()
                     .disabled(!canChange)
                     .opacity(canChange ? 1 : WindowLayout.disabledSegmentOpacity)
-                    .accessibilityValue(row.name.spoken)
+                    .accessibilityValue([row.name.spoken, row.place?.spoken].compactMap(\.self).joined(separator: " "))
                     .frameProbe("browser.\(row.id).remove")
             }
         }

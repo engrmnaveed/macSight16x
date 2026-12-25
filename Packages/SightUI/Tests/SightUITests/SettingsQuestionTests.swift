@@ -49,6 +49,8 @@ struct SettingsQuestionTests {
     func `the Return key and Escape are both the answer that changes nothing`(question: SettingsQuestion) {
         let tree = tree(question)
         #expect(asked.log.isEmpty, "the question answered itself")
+        // The space bar presses what has the focus. Where macOS puts it by itself is for a person to see (§20.8).
+        #expect(!tree.tookFocus, "the question asked for the keyboard")
         #expect(tree.takesShortcut("\r", code: 36))
         #expect(asked.log == ["no"])
         #expect(tree.takesShortcut("\u{1B}", code: 53))
@@ -56,7 +58,25 @@ struct SettingsQuestionTests {
         // Nor does any other way to say yes with a key.
         #expect(!tree.takesShortcut("\r", code: 36, command: true))
         #expect(!tree.takesShortcut(" ", code: 49))
+        #expect(!tree.takesShortcut("d", code: 2, command: true))
+        #expect(!tree.takesShortcut("\u{7F}", code: 51, command: true))
         #expect(asked.log == ["no", "no"])
+    }
+
+    /// No test can try every key. So this holds that the view gives out two, and both to the button that cancels.
+    @Test func `no key is given to the button that says yes`() throws {
+        let sources = try ControlElementTests.sources()
+        let view = try #require(sources.first { $0.name == "Settings/SettingsQuestionView.swift" }).text
+        let ways = ["keyboardShortcut", "onKeyPress", "onExitCommand", "onCommand"]
+        let keys = view.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { line in ways.contains { line.contains($0) } }
+        #expect(keys == [".keyboardShortcut(.cancelAction)", ".keyboardShortcut(.defaultAction)"])
+        // Each button with what is said of it, up to the next one.
+        let buttons = view.components(separatedBy: "Button(").dropFirst()
+        #expect(buttons.count == 3)
+        for button in buttons {
+            #expect(button.contains(".keyboardShortcut(") == button.hasPrefix("question.cancel, action: cancel)"))
+        }
     }
 
     @Test(arguments: questions)
@@ -106,26 +126,38 @@ struct SettingsQuestionTests {
 
     // MARK: The sheet
 
-    /// The tab puts the question up while the app asks it, and says no when the sheet goes with no answer. The sheet
-    /// comes as one that keeps the app from quitting, which the app's windows undo (`SightWindow`, §17.4).
+    /// The tab with a question before everything is deleted, or with none.
+    private func tab(_ question: SettingsQuestion?) -> PrivacyAndDataView {
+        PrivacyAndDataView(
+            PrivacyAndDataSamples.page,
+            question: question,
+            browsers: BrowserListSamples.list,
+            heightLimit: .infinity,
+            actions: PrivacyAndDataActions(
+                deleting: PrivacyAndDataActions.Deleting(
+                    ask: { [asked] in asked.log.append("ask") },
+                    confirm: { [asked] in asked.log.append("yes") },
+                    cancel: { [asked] in asked.log.append("no") }
+                ),
+                browsers: BrowserListActions(add: {}, remove: { _ in }, confirm: {}, cancel: {}, closed: {})
+            )
+        )
+    }
+
+    /// SwiftUI takes the question away when it closes the sheet itself, whatever closed it.
+    @Test func `a sheet that goes with no answer is a no`() {
+        let question = tab(PrivacyAndDataSamples.deleteQuestion).asked
+        #expect(question.wrappedValue == PrivacyAndDataSamples.deleteQuestion)
+        question.wrappedValue = PrivacyAndDataSamples.deleteQuestion
+        #expect(asked.log.isEmpty, "a question that stays is no answer")
+        question.wrappedValue = nil
+        #expect(asked.log == ["no"])
+    }
+
+    /// The tab puts the question up while the app asks it. The sheet comes as one that keeps the app from quitting,
+    /// which the app's windows undo (`SightWindow`, §17.4).
     @Test(.timeLimit(.minutes(60)))
     func `the question comes to the window as a sheet while it is asked, and not before`() async {
-        let tab = { (question: SettingsQuestion?) in
-            PrivacyAndDataView(
-                PrivacyAndDataSamples.page,
-                question: question,
-                browsers: BrowserListSamples.list,
-                heightLimit: .infinity,
-                actions: PrivacyAndDataActions(
-                    deleting: PrivacyAndDataActions.Deleting(
-                        ask: { [asked] in asked.log.append("ask") },
-                        confirm: { [asked] in asked.log.append("yes") },
-                        cancel: { [asked] in asked.log.append("no") }
-                    ),
-                    browsers: BrowserListActions(add: {}, remove: { _ in }, confirm: {}, cancel: {}, closed: {})
-                )
-            )
-        }
         let size = CGSize(width: SettingsLayout.width, height: 1000)
         let tree = AccessibilityTree(tab(nil), size: size, getsSheets: true)
         #expect(tree.sheetsKeepingTheApp.isEmpty)

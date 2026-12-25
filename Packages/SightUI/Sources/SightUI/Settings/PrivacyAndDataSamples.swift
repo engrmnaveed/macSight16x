@@ -192,7 +192,7 @@ import SwiftUI
         }
 
         /// The tab in its other states, one under another: everything being deleted in a copy that was built from
-        /// source, copies left with the checks off, nothing deleted, and demo mode.
+        /// source, copies left with the checks off, and demo mode, which deletes nothing.
         static func privacyStates() -> some View {
             VStack(spacing: 0) {
                 privacy(PrivacyAndDataSamples.page(
