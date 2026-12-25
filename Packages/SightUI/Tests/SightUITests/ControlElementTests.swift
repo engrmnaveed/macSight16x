@@ -22,7 +22,8 @@ struct ControlElementTests {
 
     @Test func `no control of the package has its element replaced or hidden`() throws {
         let sources = try Self.sources()
-        for folder in ["Activity", "Agents", "Connections", "Dropdowns", "Glance", "Network", "System", "Window"] {
+        let read = ["Activity", "Agents", "Connections", "Dropdowns", "Glance", "Network", "Now", "System", "Window"]
+        for folder in read {
             #expect(sources.contains { $0.name.hasPrefix("\(folder)/") }, "\(folder) is read")
         }
         #expect(ControlElementScan(sources).findings().map(\.description) == [])

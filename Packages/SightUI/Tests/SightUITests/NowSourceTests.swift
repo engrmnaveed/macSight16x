@@ -47,7 +47,8 @@ struct NowSourceTests {
         #expect(try Self.sources().map(\.name) == [
             "NowActions.swift", "NowActorList.swift", "NowActorRow.swift", "NowActorsCard.swift",
             "NowActorsHeading.swift", "NowLayout.swift", "NowLines.swift", "NowLinesView.swift", "NowPage.swift",
-            "NowRegion.swift", "NowSectionView.swift", "NowSpoken.swift", "NowText.swift", "NowVitalsView.swift",
+            "NowRegion.swift", "NowSectionView.swift", "NowSpoken.swift", "NowStatusView.swift", "NowText.swift",
+            "NowVitalsView.swift",
         ])
     }
 
