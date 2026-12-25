@@ -247,21 +247,50 @@ enum AgentsFixtureFailure: Error {
 
 /// A place where a call waits until a test lets it through, so that a test acts while the feed reads. It ignores being
 /// cancelled, as a source may.
+///
+/// **No call waits here for good.** The gate opens by itself once it has stood for as long as a test may take
+/// (`hangCeiling`). The test has failed by then, since its own time began before the gate was made. Without this a
+/// test that waits for a read nobody lets through would not end: `Task.value` does not return when the test is
+/// cancelled, so the whole run would hang and never say which test failed.
 actor Gate {
+    private let opening: SuspendingClock.Instant
+    private var opens: Task<Void, Never>?
+    private var isOpen = false
     private var held: [CheckedContinuation<Void, Never>] = []
     private var waiters: [(count: Int, waiter: AsyncStream<Void>.Continuation)] = []
 
     /// How many calls have come to the gate.
     private(set) var arrivals = 0
 
-    /// Waits until the test lets this call through.
+    /// Makes one that opens by itself after a time, which only the gate's own test gives.
+    init(opensAfter ceiling: Duration = TimeLimitTrait.hangCeiling.timeLimit) {
+        opening = .now + ceiling
+    }
+
+    /// Waits until the test lets this call through, or the gate opens by itself.
     func pass() async {
         arrivals += 1
         for entry in waiters where entry.count <= arrivals {
             entry.waiter.finish()
         }
         waiters.removeAll { $0.count <= arrivals }
+        guard !isOpen else { return }
+        if opens == nil {
+            opens = Task { [opening] in
+                try? await Task.sleep(until: opening, clock: .suspending)
+                open()
+            }
+        }
         await withCheckedContinuation { held.append($0) }
+    }
+
+    /// Lets every call through, those to come too.
+    private func open() {
+        isOpen = true
+        for call in held {
+            call.resume()
+        }
+        held = []
     }
 
     /// Returns once `count` calls have come to the gate and the last of them waits, or the waiting task is cancelled.
