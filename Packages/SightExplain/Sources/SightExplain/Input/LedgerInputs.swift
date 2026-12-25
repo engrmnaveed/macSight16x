@@ -5,8 +5,8 @@ import SightCore
 /// What a source of the day's connections gives when it is asked: a book from its start, or what the book it was asked
 /// about has gained since.
 ///
-/// It is what demo mode's sample day gives (`DemoNetwork`) and what the store gives once there is a live source. It is
-/// not `Codable`.
+/// It is what demo mode's sample day gives (`DemoDayTelling`) and what the store's gives (`StoredDays`), each in an
+/// answer that says what a page has to know of the day besides (`DayTelling`). It is not `Codable`.
 ///
 /// **What the source keeps to**, since nothing after it can put it right:
 ///

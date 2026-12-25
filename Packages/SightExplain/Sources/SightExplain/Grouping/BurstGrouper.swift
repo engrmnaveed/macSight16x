@@ -123,6 +123,13 @@ public struct BurstGrouper: Sendable {
         self.configuration = configuration
     }
 
+    /// Makes a grouper with nothing in it for another book of the day, whose bursts are numbered on from those of the
+    /// one before: a page that kept a number of an old burst never finds another burst under it.
+    public init(after other: BurstGrouper) {
+        configuration = other.configuration
+        nextSerial = other.nextSerial
+    }
+
     /// Applies inputs, and gives back the bursts that closed, in the order they opened.
     @discardableResult
     public mutating func apply(_ inputs: some Sequence<Input>) -> [Burst] {

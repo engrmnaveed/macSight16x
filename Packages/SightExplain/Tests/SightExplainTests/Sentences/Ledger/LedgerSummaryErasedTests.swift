@@ -78,13 +78,3 @@ struct LedgerSummaryErasedTests {
             == [Self.line, "Sight doesn't keep what browsers are connected to, so those places aren't counted."])
     }
 }
-
-/// What stands in place of the list when it cannot be shown (F4, Unavailable).
-struct LedgerNoticeTests {
-    @Test func `each notice has its heading, and only a read that failed says that Sight tries again`() {
-        #expect(LedgerNotice.notVisibleYet.title.text == "Connections aren't visible yet.")
-        #expect(LedgerNotice.notVisibleYet.detail == nil)
-        #expect(LedgerNotice.notRead.title.text == "Sight couldn't read today's connections.")
-        #expect(LedgerNotice.notRead.detail?.text == "It tries again every minute.")
-    }
-}

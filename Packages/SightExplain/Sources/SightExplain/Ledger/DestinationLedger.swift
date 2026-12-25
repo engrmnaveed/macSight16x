@@ -41,6 +41,11 @@ public struct DestinationLedger: Sendable {
     /// How much it lists and follows.
     public let limits: Limits
 
+    /// Whether some of what is stored of the day is not among the inputs, because it could not be read
+    /// (`DayTelling.unreadable`). No input says so, so whoever keeps the ledger does. Every total is then the least
+    /// there may have been.
+    public var hasUnreadable = false
+
     /// The time its totals speak of.
     private let time: CoveredTime
 
@@ -158,7 +163,8 @@ public struct DestinationLedger: Sendable {
             hasSightings: hasSightings,
             readThrough: reading.value,
             moment: moment,
-            notFollowed: notFollowed
+            notFollowed: notFollowed,
+            hasUnreadable: hasUnreadable
         )
     }
 

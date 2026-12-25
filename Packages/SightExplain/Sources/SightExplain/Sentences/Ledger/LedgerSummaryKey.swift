@@ -89,6 +89,10 @@ enum LedgerSummaryKey: WordsKey {
     /// "More connections were open at once than Sight can follow, so some may not be counted yet.": each is once it
     /// ends. Proposal.
     case notFollowed
+    /// "Some of what Sight stored today couldn't be read, so there may have been more connections than it shows.": as
+    /// when a later version wrote it. It says no number, since how many there are is not known exactly
+    /// (`DayTelling.unreadable`). The activity timeline says it too. Proposal.
+    case someUnreadable
     /// "Sight can't see lookups on this Mac, so it has no names for these addresses.": on a day no source of names saw.
     /// Of one address it is the guide's own line, `InspectorKey.namesNotCoveredWhy`. Proposal (the lead's ruling R4).
     case noNames
@@ -251,6 +255,14 @@ enum LedgerSummaryKey: WordsKey {
             LocalizedStringResource(
                 "More connections were open at once than Sight can follow, so some may not be counted yet.",
                 comment: "Under the day's summary."
+            )
+        case .someUnreadable:
+            LocalizedStringResource(
+                """
+                Some of what Sight stored today couldn't be read, \
+                so there may have been more connections than it shows.
+                """,
+                comment: "Under the day's summary, or over the activity timeline."
             )
         case .noNames:
             LocalizedStringResource(

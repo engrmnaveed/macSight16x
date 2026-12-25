@@ -36,6 +36,9 @@ enum LedgerNotes {
         if coverage.notFollowed > 0 {
             lines.append(LedgerSummaryKey.notFollowed.text())
         }
+        if coverage.hasUnreadable {
+            lines.append(LedgerSummaryKey.someUnreadable.text())
+        }
         lines += notSeen(names: coverage.hasNoNames, amounts: coverage.hasNoAmounts, counting: places)
         if let notKept = notKept(day) {
             lines.append(notKept.text())

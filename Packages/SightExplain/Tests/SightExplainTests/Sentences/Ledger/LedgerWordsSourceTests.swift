@@ -46,6 +46,8 @@ struct LedgerWordsSourceTests {
             "sawConnected": ["214 different addresses"], "sawConnectedSince": ["214 different addresses", "14:00"],
             "differentAddresses": ["214"],
             "nothingSince": ["14:00"], "nothingSeenSince": ["14:00"], "erased": ["14:00"],
+            // LedgerNoticeKey
+            "notClearedNeedsRoom": ["1.2 GB"],
             // LedgerFoldKey
             "moreServices": ["29"], "moreService": ["1"], "moreAddresses": ["202"], "moreAddress": ["1"],
             "hiddenPlaces": ["2,034"], "hiddenPlace": ["1"], "moreApps": ["16"], "moreApp": ["1"],

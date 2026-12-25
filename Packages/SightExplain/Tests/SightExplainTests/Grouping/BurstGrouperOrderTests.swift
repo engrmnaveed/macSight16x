@@ -42,6 +42,26 @@ struct BurstGrouperOrderTests {
         }
     }
 
+    /// Another book of the day is grouped from nothing, and no burst of it has the number of one of the book before.
+    @Test func `a grouper after another begins with nothing and numbers on`() throws {
+        let inputs = try Self.moment()
+        let tight = BurstGrouper.Configuration(
+            quiet: .seconds(60), span: .seconds(600), openBurstsPerSubjectAndClass: 2, openBursts: 5, tools: 4,
+            hosts: 8, talkingAllowance: .seconds(2)
+        )
+        var first = BurstGrouper(configuration: tight)
+        let before = (first.apply(inputs) + first.bursts).map(\.id)
+        var second = BurstGrouper(after: first)
+        #expect(second.bursts.isEmpty)
+        let after = (second.apply(inputs) + second.bursts).sorted { $0.id < $1.id }
+        #expect(after.count == before.count && !after.isEmpty)
+        #expect(try #require(before.max()) < #require(after.first).id)
+        // But for the numbers they are the bursts of the book read alone, by the same limits.
+        let alone = BurstGrouper.group(inputs, configuration: tight)
+        #expect(after.map(\.connections) == alone.map(\.connections))
+        #expect(after.map(\.seal) == alone.map(\.seal))
+    }
+
     @Test func `a batch in any order gives what calls in time order give`() throws {
         let app = try Subjects.observed("app-a")
         let places = try (0 ..< 4).map { try Places.host("h\($0).code.example") }

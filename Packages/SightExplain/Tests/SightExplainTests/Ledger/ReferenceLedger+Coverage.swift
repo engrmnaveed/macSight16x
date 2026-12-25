@@ -43,7 +43,8 @@ extension ReferenceLedger {
             hasSightings: hasSightings,
             readThrough: readThrough,
             moment: moment,
-            notFollowed: 0
+            notFollowed: 0,
+            hasUnreadable: false
         )
     }
 
