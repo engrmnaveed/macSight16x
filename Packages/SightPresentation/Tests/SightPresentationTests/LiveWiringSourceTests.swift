@@ -28,24 +28,28 @@ struct LiveWiringSourceTests {
         try HoldWindowSourceTests.code(String(file.path.dropFirst("App/".count)))
     }
 
-    /// The names of the types that `App/Live` declares at the top of a file, so that a new one counts at once.
-    private static func names() throws -> Set<String> {
-        let declaration = /^(?:\w+ )*(?:actor|class|enum|protocol|struct|typealias) (\w+)/
-        let names = try files(live: true)
-            .flatMap { $0.text.split(separator: "\n") }
-            .compactMap { $0.firstMatch(of: declaration)?.output.1 }
-        try #require(names.contains("LiveWiring") && names.contains("LiveParts"))
-        return Set(names.map(String.init))
+    /// What `App/Live` declares at the top of its files, so that a new type counts at once.
+    private static func declared() throws -> FileScope {
+        let scope = try FileScope(files(live: true).map(\.text))
+        try #require(scope.types.contains("LiveWiring") && scope.types.contains("LiveParts"))
+        return scope
     }
 
     @Test func `the app names what records on these lines, and on no other`() throws {
-        let names = try Self.names()
+        let names = try Self.declared().types
         let found = try Self.files(live: false).flatMap { file in
             try Self.code(file)
                 .filter { $0.matches(of: /\w+/).contains { names.contains(String($0.output)) } }
                 .map { "\(file.path): \($0)" }
         }
         #expect(found == Self.naming)
+    }
+
+    /// The list above goes by the names of the types that are declared there. So nothing there can be reached without
+    /// one: a function beside the types, or one more of a type of the app's, would start a run on a line that names
+    /// nothing of this.
+    @Test func `what records can be reached by the name of one of its own types alone`() throws {
+        #expect(try Self.declared().reachedWithoutName == [])
     }
 
     @Test func `what records imports this, and nothing else`() throws {
@@ -60,5 +64,111 @@ struct LiveWiringSourceTests {
     func `what records names no part of the updates and no feed`(text: String) throws {
         let found = try Self.files(live: true).flatMap(Self.code).filter { $0.lowercased().contains(text) }
         #expect(found == [])
+    }
+
+    // MARK: The look at the top of a file
+
+    @Test(arguments: [
+        "@MainActor enum Live {\n}",
+        "@MainActor\nenum Live {\n}",
+        "@available(macOS 26, *) @MainActor public final class Live: Sendable {\n}",
+        "private nonisolated struct Live<Part: Sendable> {\n}",
+        "actor Live {\n}\n\n// extension AppDelegate {\nextension Live: Sendable {\n    func start() {}\n}",
+        "protocol Live {}\n\nextension Live where Self: Sendable {\n    var name: String { \"extension {\" } // a }\n}",
+    ])
+    func `a type and more of it are found, however they are written`(text: String) {
+        let scope = FileScope([text])
+        #expect(scope.types == ["Live"])
+        #expect(scope.reachedWithoutName == [])
+    }
+
+    /// Each compiles, and gives the rest of the app a way to start a run without naming a type of `App/Live`.
+    @Test(arguments: [
+        "extension AppDelegate {",
+        "@MainActor extension AppDelegate {",
+        "extension Live.Host {",
+        "typealias Host = AppDelegate",
+        "func startLive() {",
+        "@MainActor func startLive() {",
+        "    func startLive() {",
+        "let live = Live()",
+        "@MainActor var live: Live?",
+        "infix operator >>>",
+        "#if DEBUG",
+        "struct Other {}; func startLive() {",
+        "import Foundation; func startLive() {",
+        "/* */ extension AppDelegate {",
+    ])
+    func `what can be reached without the name of a type is found`(line: String) {
+        let end = line.hasSuffix("{") ? "\n}" : ""
+        let scope = FileScope(["struct Live {\n}", "\(line)\(end)"])
+        #expect(scope.reachedWithoutName == [line.trimmingCharacters(in: .whitespaces)])
+    }
+
+    /// An operator is found by what stands beside it, also where a type declares it.
+    @Test(arguments: ["static func >> (host: AppDelegate, live: Int) {}", "static prefix func !(host: AppDelegate) {}"])
+    func `an operator inside a type is found`(line: String) {
+        #expect(FileScope(["enum Live {\n    \(line)\n}"]).reachedWithoutName == [line])
+    }
+
+    @Test func `an extension of a type of another file there is one of its own`() {
+        #expect(FileScope(["extension Live {\n}", "struct Live {\n}"]).reachedWithoutName == [])
+        #expect(FileScope(["extension Live {\n}"]).reachedWithoutName == ["extension Live {"])
+    }
+}
+
+/// What some sources declare outside of every brace: the types, and each line that makes something known to others
+/// that is not reached by the name of one of these types.
+///
+/// It takes the lines that it knows and gives back every other one. So a form of Swift that nobody thought of here
+/// fails the test, and is not passed over.
+struct FileScope {
+    /// The types that are declared, by name.
+    private(set) var types: Set<String> = []
+    private var extended: [(name: String, line: String)] = []
+    private var others: [String] = []
+
+    /// The lines by which something is reached without the name of a type that is declared here.
+    var reachedWithoutName: [String] {
+        others + extended.filter { !types.contains($0.name) }.map(\.line)
+    }
+
+    init(_ texts: [String]) {
+        for text in texts {
+            var depth = 0
+            for line in text.split(separator: "\n") {
+                // Without what is written in a string or a comment, where a brace or a word declares nothing.
+                let code = line.replacing(/"(?:\\.|[^"\\])*"/, with: "\"\"").replacing(/\/\/.*/, with: "")
+                    .trimmingCharacters(in: .whitespaces)
+                guard !code.isEmpty else { continue }
+                if depth == 0 {
+                    readAtTop(code)
+                } else if code.contains(/;|\/\*|"""|\bextension\b|\bfunc\s+[^\w\s`]/.wordBoundaryKind(.simple)) {
+                    others.append(code)
+                }
+                depth += code.count { $0 == "{" } - code.count { $0 == "}" }
+            }
+            if depth != 0 {
+                others.append("the braces are not told apart")
+            }
+        }
+    }
+
+    /// Reads a line that stands outside of every brace.
+    private mutating func readAtTop(_ code: String) {
+        let words = code.replacing(/^(?:@\w+(?:\([^)]*\))?\s*)+/, with: "")
+            .replacing(/^(?:(?:public|package|internal|fileprivate|private|final|indirect|nonisolated)\s+)+/, with: "")
+        if code.contains(/;|\/\*|"""/) {
+            others.append(code)
+        } else if words.isEmpty || words.hasPrefix("import ") {
+            // An attribute may stand on a line of its own, and what is imported has a list of its own.
+            return
+        } else if let type = words.firstMatch(of: /^(?:actor|class|enum|protocol|struct) (\w+)/) {
+            types.insert(String(type.output.1))
+        } else if let type = words.firstMatch(of: /^extension (\w+)(?!\w|\.)/) {
+            extended.append((String(type.output.1), code))
+        } else {
+            others.append(code)
+        }
     }
 }

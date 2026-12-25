@@ -1173,7 +1173,7 @@ public protocol SessionSource: Sendable {
 
 A sampler, a session service, a pipeline and a store each work by themselves, and each has an order in which it may be started and stopped beside the others. `LiveWiring`, an actor in `App/Live/`, holds that order in one place. It asks for each step through one protocol, `LiveParts`, and knows nothing else of the parts.
 
-**Nothing in the app makes one yet.** The only parts there are belong to the app's tests (`ScriptedParts`): they write down what they are asked and answer as the test says. The real parts, and the line in `AppDelegate` that starts them, come with a change of their own. Until then `LiveWiringSourceTests` holds two closed lists: which lines of the app name anything of `App/Live/`, which are none, and what a file there may import or name. The meter, Glance and the windows will not wait for a start, and demo mode never makes one.
+**Nothing in the app makes one yet.** The only parts there are belong to the app's tests (`ScriptedParts`): they write down what they are asked and answer as the test says. The real parts, and the line in `AppDelegate` that starts them, come with a change of their own. Until then `LiveWiringSourceTests` holds two closed lists: which lines of the app name anything of `App/Live/`, which are none, and what a file there may import or name. The first goes by the names of the types there, so nothing there may be reached without one: no function beside the types, no extension of a type of the app's, no other name for one, and no operator. The meter, Glance and the windows will not wait for a start, and demo mode never makes one.
 
 ### 17.1 The start
 
