@@ -85,8 +85,12 @@ extension SessionReferenceModel {
         var program = before ?? PastWalks.Program(left: left, began: past.moment, isStillToRead: false)
         // One that had exited before a file knew its agent never counts as one, however often it is worked out again.
         let isPast = record.exit != nil && reported[key]?.isCorrection == true
-        if agent != nil, program.isAgentSince == nil, !isPast {
-            program.isAgentSince = program.isStillToRead ? program.began : past.moment
+        if agent != nil, program.isAgentSince == nil {
+            if isPast {
+                doubt.met.insert(PastWalks.cases[5])
+            } else {
+                program.isAgentSince = program.isStillToRead ? program.began : past.moment
+            }
         }
         program.isStillToRead = record.exit == nil && record.signing == .unknown(.notReported)
         past.programs[key] = program
@@ -100,6 +104,9 @@ extension SessionReferenceModel {
             goThroughAgain(under: key, in: session, since: program.began)
         } else if past.moved.contains(key), session.process == key {
             let since = program.isAgentSince ?? program.began
+            if since > program.began {
+                doubt.met.insert(PastWalks.cases[4])
+            }
             // It began when the process came into the one found. What came into the one it was in before that stays.
             goThroughAgain(under: key, in: session, since: max(since, past.cameIn[key] ?? 0))
         }
@@ -202,6 +209,7 @@ extension SessionReferenceModel {
                 return .inIt
             }
             pass.began.insert(own)
+            doubt.met.insert(PastWalks.cases[6])
             return .below
         }
         if let stay = past.stay(of: key, at: walk), let own = stay.session, own.process == key, stay.walk == walk {

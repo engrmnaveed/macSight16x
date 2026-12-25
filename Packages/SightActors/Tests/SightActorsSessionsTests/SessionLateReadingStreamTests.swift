@@ -20,6 +20,7 @@ struct SessionLateReadingStreamTests {
     private static let telling: [UInt64] = [
         604, 800_019, 800_035, 800_574, 800_645, 800_658, 801_677, 803_686, 803_698, 805_044, 901_293, 902_029, 902_992,
         903_614, 911_120, 916_066, 920_959, 926_190, 932_375, 1_030_135, 1_030_306, 1_030_452, 1_032_230, 1_032_826,
+        1_072_028,
     ]
 
     static let seeds: [UInt64] = {
@@ -47,10 +48,12 @@ struct SessionLateReadingStreamTests {
         #expect(broken.isEmpty, "\(broken.count): \(broken.prefix(5))")
     }
 
-    /// Also with a new registry file on the way, at a settle that the seed draws, which knows an agent that the one
-    /// before did not.
-    @Test(arguments: [false, true])
-    func `a signature read late gives the answers it gives when it is known at once`(readsNewFile: Bool) async {
+    /// Also with a new registry file on the way, which knows an agent that the one before did not: at a settle that the
+    /// seed draws, and at one where such an agent runs or ran below a program still to be read.
+    @Test(arguments: LateReadingHistory.NewFile.allCases)
+    func `a signature read late gives the answers it gives when it is known at once`(
+        newFile: LateReadingHistory.NewFile
+    ) async {
         var differences: [LateReadingJudge.Kind: [String]] = [:]
         var streams: [LateReadingJudge.Kind: Set<UInt64>] = [:]
         var compared = 0
@@ -58,7 +61,7 @@ struct SessionLateReadingStreamTests {
         var allowed: [LateReadingJudge.Allowed: Int] = [:]
         for seed in Self.seeds {
             await Task.yield()
-            var judge = LateReadingJudge(LateReadingHistory(seed: seed), readsNewFile: readsNewFile)
+            var judge = LateReadingJudge(LateReadingHistory(seed: seed), newFile: newFile)
             judge.run()
             for (kind, found) in judge.differences {
                 differences[kind, default: []] += found.map { "seed \(seed), \($0)" }
@@ -69,7 +72,7 @@ struct SessionLateReadingStreamTests {
             allowed.merge(judge.allowed.mapValues(\.count), uniquingKeysWith: +)
         }
         print(
-            "Answers compared with their twins'\(readsNewFile ? ", with a new file on the way" : ""):",
+            "Answers compared with their twins', new file on the way: \(newFile):",
             "\(compared), of \(processes) processes; that differ:",
             differences.mapValues(\.count), "in streams:", streams.mapValues(\.count), "; allowed:", allowed
         )

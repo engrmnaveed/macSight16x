@@ -71,12 +71,12 @@ struct LateReadingJudge {
     private var newFileAt: Int?
     private var unknownUnread: Set<ProcessKey> = []
 
-    init(_ history: LateReadingHistory, readsNewFile: Bool = false) {
+    init(_ history: LateReadingHistory, newFile: LateReadingHistory.NewFile = .none) {
         self.history = history
-        let registry = EngineRegistry.matcher(other: !readsNewFile)
+        let registry = EngineRegistry.matcher(other: newFile == .none)
         late = Engine.fixture(registry: registry, limits: history.limits, opened: false)
         once = Engine.fixture(registry: registry, limits: history.limits, opened: false)
-        newFileAt = readsNewFile ? history.newFileAt : nil
+        newFileAt = history.settle(of: newFile)
     }
 
     /// Has both engines go on under a file that knows the other agent.
