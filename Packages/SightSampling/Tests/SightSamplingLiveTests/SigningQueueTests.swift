@@ -54,6 +54,23 @@ final class GatedSigningReader: SigningReader {
     }
 }
 
+/// A signing reader that gives these answers in turn, a signature for each `nil`, and then finds every process gone.
+final class AnsweringSigningReader: SigningReader {
+    private let first: Mutex<[ReadFailure?]>
+
+    init(first: [ReadFailure?]) {
+        self.first = Mutex(first)
+    }
+
+    func readSigning(of process: ProcessKey) -> Result<SignatureReading, ReadFailure> {
+        let answer = first.withLock { $0.isEmpty ? .gone : $0.removeFirst() }
+        if let answer {
+            return .failure(answer)
+        }
+        return SigningQueueTests.readings([process.pid])[process] ?? .failure(.gone)
+    }
+}
+
 /// The signing queue: off the caller, one check at a time, a look's plan in place of the one before.
 @Suite(.timeLimit(.minutes(10)))
 struct SigningQueueTests {
@@ -194,6 +211,59 @@ struct SigningQueueTests {
             #expect(Set(queue.results().signatures.keys) == Set([1, 2].map { Self.key($0) }))
             #expect(queue.counts.stuck == 1)
         }
+    }
+
+    /// A process that is gone at every check and listed at every look holds the first pass open too, so it is noted,
+    /// once. One that went is let go of, and one that is read, or refused, was there.
+    @Test(arguments: [[], [.gone, .refused], [.gone, nil]] as [[ReadFailure?]], [
+        SigningQueue.stuckAfter - 1, SigningQueue.stuckAfter, 3 * SigningQueue.stuckAfter,
+    ])
+    func `a process that every check finds gone and every look lists is noted once`(
+        before: [ReadFailure?], timesGone: Int
+    ) async {
+        let queue = SigningQueue(reader: AnsweringSigningReader(first: before))
+        for look in 0 ..< before.count + timesGone {
+            // Another path each time, so that no answer keeps the process from being asked about again.
+            let path = ObservedString("/opt/example/\(look)")
+            queue.plan([SigningRequest(key: Self.key(1), path: path, priority: .rest)], budget: Self.unlimited)
+            #expect(await Self.isIdle(queue))
+        }
+        #expect(queue.counts.checked == before.count + timesGone)
+        #expect(queue.counts.goneButListed == (timesGone < SigningQueue.stuckAfter ? 0 : 1))
+    }
+
+    @Test func `a check under way for a process let go of is not counted for it`() async {
+        await Self.holdingReads([:]) { reader, queue in
+            queue.plan([Self.request(1)], budget: Self.unlimited)
+            #expect(await reader.isAsked())
+            queue.forget([Self.key(1)])
+            reader.open()
+            #expect(await Self.isIdle(queue))
+            for noted in [0, 1] {
+                for _ in 0 ..< (noted == 0 ? SigningQueue.stuckAfter - 1 : 1) {
+                    queue.plan([Self.request(1)], budget: Self.unlimited)
+                    #expect(await Self.isIdle(queue))
+                }
+                #expect(queue.counts.goneButListed == noted)
+            }
+        }
+    }
+
+    @Test func `how often in a row a process was gone is counted for each, and anew once it is let go of`() async {
+        let queue = SigningQueue(reader: AnsweringSigningReader(first: []))
+        func look(_ pids: [Int32], times: Int) async {
+            for _ in 0 ..< times {
+                queue.plan(pids.map { Self.request($0) }, budget: Self.unlimited)
+                #expect(await Self.isIdle(queue))
+            }
+        }
+        await look([1, 2], times: SigningQueue.stuckAfter - 1)
+        #expect(queue.counts.goneButListed == 0)
+        queue.forget([Self.key(1)])
+        await look([1, 2], times: 1)
+        #expect(queue.counts.goneButListed == 1)
+        await look([1], times: SigningQueue.stuckAfter - 1)
+        #expect(queue.counts.goneButListed == 2)
     }
 
     /// The looks one check took are not counted against the next, and one that was noted hides no other.

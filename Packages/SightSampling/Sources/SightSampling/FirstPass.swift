@@ -13,8 +13,9 @@ import SightCore
 /// - **A process is done with** once it is gone, its path is not known, so that nothing can be asked, its record
 ///   carries its signature, or a check of the very program it runs failed. One that runs another program by then waits
 ///   for that one's answer. One over the open-record limit is not done with: no reader was told of it.
-/// - **It is over** at the first look that finds every one of them done with, and stays so. A check that never returns
-///   holds it open for good: nothing ends it by time.
+/// - **It is over** at the first look that finds every one of them done with, and stays so. Nothing ends it by time, so
+///   some things hold it open for as long as they last: a list of processes always cut short, a check that never
+///   returns, a process that every check finds gone and every look lists, and one that waits over the limit.
 public struct FirstPass: Sendable, Equatable {
     /// The processes it takes in, from the look it began with until it is over.
     private var processes: Set<ProcessKey>?
