@@ -10,7 +10,7 @@ import Testing
 /// `ActorsLedgerPropertyTests`'.
 struct ActorsLedgerTests {
     static func ledger(
-        _ calls: [[BurstGrouper.Input]], dayStart: Double = 0, treatedAsBrowsers: [Subject] = []
+        _ calls: [[BurstGrouper.Input]], dayStart: Double = 0, treatedAsBrowsers: Set<SessionID> = []
     ) -> ActorsLedger {
         var ledger = ActorsLedger(dayStart: Clock.at(dayStart))
         for call in calls {
@@ -188,6 +188,18 @@ struct ActorsLedgerTests {
         #expect(Self.today(ledger, at: 120).processGapEnds == Set([90, 110].map(Clock.at)))
     }
 
+    /// Quiet is counted from the end of the latest gap, so of two tellings of one gap the one that ends sooner would
+    /// have an agent idle for a time in which nobody looked.
+    @Test func `a gap in the processes that is told shorter keeps the later end`() throws {
+        let ledger = try Self.ledger([
+            [Marks.gap(30, 90, stream: .processes)], [Marks.gap(30, 40, stream: .processes)],
+            // Of another reason, or in the connections, it is another gap.
+            [Marks.gap(30, 50, .switchedOff, stream: .processes), Marks.gap(30, 35)],
+        ])
+        #expect(ledger.gaps.map(\.to) == [90, 50, 35].map(Clock.at))
+        #expect(Self.today(ledger, at: 120).latestGapEnd == Clock.at(90))
+    }
+
     /// One seen before the last gap began may have closed in it, so it is not said to be open.
     @Test(arguments: [(20.0, false), (45, true)])
     func `a gap that is told of late is not the latest for it`(_ lastSeen: Double, _ isOnline: Bool) throws {
@@ -205,7 +217,8 @@ struct ActorsLedgerTests {
     /// that was kept is then the one that was never given a place of it, in everything it holds: so in the sum of what
     /// has ended, in what is open, and in the records. Other sessions and apps keep theirs.
     @Test func `a ledger kept while a session turns out to be a browser's holds no place of it`() throws {
-        let agent = try Actors.agent(ActorID(), session: SessionID())
+        let session = SessionID()
+        let agent = try Actors.agent(ActorID(), session: session)
         let other = try Actors.agent(agent.id, session: SessionID())
         let app = try Actors.app("app-a")
         let new = try ConnectionActivity.FirstContact(forActor: .known(true), forMac: .known(true))
@@ -223,10 +236,10 @@ struct ActorsLedgerTests {
                 + moved.map { $0.with { $0.subject = agent }.open(at: 40) },
         ].map { try $0.map { try $0.input } }
         var kept = Self.ledger(given)
-        var known = Self.ledger(given, treatedAsBrowsers: [agent])
+        var known = Self.ledger(given, treatedAsBrowsers: [session])
         #expect(kept != known && Self.records(of: agent, in: kept).contains { $0.destination != .notKept })
 
-        kept.apply([Marks.watermark(60)], treatedAsBrowsers: [agent])
+        kept.apply([Marks.watermark(60)], treatedAsBrowsers: [session])
         known.apply([Marks.watermark(60)], treatedAsBrowsers: [])
         #expect(kept == known)
         #expect(kept.isTreatedAsBrowser(agent) && !kept.isTreatedAsBrowser(other))
@@ -246,8 +259,9 @@ struct ActorsLedgerTests {
 
     /// A session stays a browser's for as long as its day does, also in an answer that says nothing of it.
     @Test func `a browser's session said once keeps no place from then on`() throws {
-        let agent = try Actors.agent(ActorID(), session: SessionID())
-        var ledger = try Self.ledger([[Record(agent, Places.service("svc-a")).input]], treatedAsBrowsers: [agent])
+        let session = SessionID()
+        let agent = try Actors.agent(ActorID(), session: session)
+        var ledger = try Self.ledger([[Record(agent, Places.service("svc-a")).input]], treatedAsBrowsers: [session])
         let next = try Record(agent, Places.service("svc-b"))
         try ledger.apply([next.input, Marks.watermark(30)], treatedAsBrowsers: [])
         #expect(Self.records(of: agent, in: ledger).count == 2)

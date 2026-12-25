@@ -61,6 +61,10 @@ struct GlanceActorsWordingTests {
         #expect(npm.detail?.spoken == "registry.npmjs.org" && npm.detailContent == .host)
         #expect(places.rows.allSatisfy { $0.received != nil && $0.sent != nil && $0.spokenAmounts != nil })
         #expect(places.more == "11 more services in Agents")
+        // Where some of the day could not be read there may have been more, as the session's page says.
+        let missing = reading.with { $0.hasUnreadable = true }
+        #expect(await GlanceDay.read(missing, opening: rows[0].id).opened?.places.more
+            == "At least 11 more services in Agents")
         // One that no row has any more has none.
         #expect(await GlanceDay.read(reading, opening: AgentRow.Identity(99)).opened == nil)
     }

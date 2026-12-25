@@ -134,6 +134,7 @@ public struct DemoAgents: Sendable {
         return AgentSessionReading(
             inputs: inputs,
             dayStart: dayStart,
+            hasUnreadable: false,
             connectionsCountedSince: countedSince(at: moment),
             connections: connections,
             session: ongoing,

@@ -16,9 +16,8 @@ struct AgentsBrowserRowTests {
     /// The sample day, told or only looked at, with Claude Code's program treated as a browser or not.
     static func rows(isLooked: Bool, isBrowser: Bool) async throws -> [AgentRow] {
         let day = try isLooked ? GlanceDay.looked() : GlanceDay.reading()
-        let given = try day.with { day in
-            day.treatedAsBrowsers = try isBrowser ? [AgentsDay.session(named: "Claude Code").subject] : []
-        }
+        let session = try #require(AgentsDay.session(named: "Claude Code").subject.session)
+        let given = day.with { $0.treatedAsBrowsers = isBrowser ? [session] : [] }
         let list = try await AgentsDay.list(AgentsDay.page(given.reading))
         return list.agents + list.possibleAgents + list.bots
     }

@@ -11,7 +11,7 @@ struct AgentsReadingTests {
     static func reading(
         _ records: [Record] = [],
         connections: AgentSessionReading.Connections = AgentsReading.knowsAll,
-        treatedAsBrowsers: [Subject] = []
+        treatedAsBrowsers: Set<SessionID> = []
     ) throws -> AgentsReading {
         try AgentsReading(
             inputs: records.map { try $0.input } + [Marks.watermark(3000)], dayStart: Clock.at(0),
@@ -56,38 +56,47 @@ struct AgentsReadingTests {
     // MARK: A session Sight treats as a browser
 
     /// As the reading of its page (`AgentSessionReadingTests`): nothing here leans on the store to have cleared the
-    /// session. Another session of the same agent keeps its places, and so does one of another account.
-    @Test func `of a session treated as a browser it holds no place, and every other one's as given`() throws {
-        let browser = try Sessions.claudeCode()
-        func like(session: SessionID?, account: Subject.Account = .person) throws -> Subject {
+    /// session. Another session of the same agent keeps its places.
+    ///
+    /// The store names the session by its own number, and a connection of it can come under another number of its
+    /// agent's, or under another account. No place of it is held then either: matched by who made them, those
+    /// connections would keep theirs, and nothing would say so.
+    @Test(arguments: ["the same", "another number", "another account"])
+    func `of a session treated as a browser it holds no place, and every other one's as given`(of who: String) throws {
+        let named = try Sessions.claudeCode()
+        let session = try #require(named.session)
+        func like(_ id: ActorID, session: SessionID, account: Subject.Account = .person) throws -> Subject {
             try Subject(
-                id: browser.id, session: session, kind: browser.kind, name: browser.name, basis: browser.basis,
-                account: account
+                id: id, session: session, kind: named.kind, name: named.name, basis: named.basis, account: account
             )
         }
-        let others = try [like(session: SessionID()), like(session: browser.session, account: .another)]
+        let browser = try like(
+            who == "another number" ? ActorID() : named.id, session: session,
+            account: who == "another account" ? .another : .person
+        )
+        let other = try like(named.id, session: SessionID())
         // Of another account no service or host is ever kept.
         let bare = try [Places.address(.ipv4(203, 0, 113, 42)), Places.thisMac(5432), .notKept]
         let places = try [Sessions.service("GitHub").destination, Places.host("files.drop.example")] + bare
-        let records = [browser, others[0]].flatMap { subject in places.map { Record(subject, $0) } }
-            + bare.map { Record(others[1], $0) }
-        let given = try Self.connections(Self.reading(records), of: [browser] + others, given: records)
-        #expect(given.map(\.destination) == places + places + bare)
-        let reading = try Self.reading(records, treatedAsBrowsers: [browser])
-        let held = Self.connections(reading, of: [browser] + others, given: records)
-        #expect(held.prefix(places.count).allSatisfy {
+        let own = who == "another account" ? bare : places
+        let records = own.map { Record(browser, $0) } + places.map { Record(other, $0) }
+        let given = try Self.connections(Self.reading(records), of: [browser, other], given: records)
+        #expect(given.map(\.destination) == own + places)
+        let reading = try Self.reading(records, treatedAsBrowsers: [session])
+        let held = Self.connections(reading, of: [browser, other], given: records)
+        #expect(held.prefix(own.count).allSatisfy {
             $0.destination == .notKept && $0.remote == .unknown(.notReported) && $0.firstContact == .notKnown
         })
-        #expect(held.prefix(places.count).map(\.id) == given.prefix(places.count).map(\.id))
-        #expect(held.dropFirst(places.count).elementsEqual(given.dropFirst(places.count)))
-        #expect(reading.isTreatedAsBrowser(browser) && !others.contains(where: reading.isTreatedAsBrowser))
+        #expect(held.prefix(own.count).map(\.id) == given.prefix(own.count).map(\.id))
+        #expect(held.dropFirst(own.count).elementsEqual(given.dropFirst(own.count)))
+        #expect(reading.isTreatedAsBrowser(browser) && !reading.isTreatedAsBrowser(other))
     }
 
     /// So the list says how many connections it had, and nothing of how many places.
     @Test func `the day adds up such a session by its connections alone`() throws {
         let browser = try Sessions.claudeCode()
         let records = try [Sessions.service("GitHub"), Sessions.service("npm"), Sessions.record(Places.thisMac(5432))]
-        let reading = try Self.reading(records, treatedAsBrowsers: [browser])
+        let reading = try Self.reading(records, treatedAsBrowsers: [#require(browser.session)])
         let today = ActorsToday(reading.ledger, connections: reading.connections, at: Clock.at(3000))
         let totals = try #require(today.actor(browser)?.totals)
         #expect(totals.connections?.exact == 3 && totals.services.said == nil && totals.addresses.said == nil)

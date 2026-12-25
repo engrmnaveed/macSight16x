@@ -4,16 +4,6 @@ import SightExplain
 import SightUI
 
 public extension GlanceActorsFeed {
-    /// What makes the feed read again while the strip stays. There is one clock and never two.
-    enum Refresh: Sendable {
-        /// Its own minute, by the source's clock, where nothing says when there is new data. Demo mode has it, and a
-        /// clock that stands still, so no minute passes there.
-        case everyMinute
-        /// `dayHasNewData()` alone. Whoever makes the feed so has to call it, also once at each opening: the first read
-        /// waits for that call, a second at most (`GlanceFirstRead`).
-        case whenTold
-    }
-
     /// Where a day is read from, and what its words are made with.
     struct Source {
         let agents: AgentsSource

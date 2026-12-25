@@ -13,7 +13,8 @@ struct GivenDay {
     var inputs: [BurstGrouper.Input]
     var countedSince: Observed<Date>
     var connections: AgentSessionReading.Connections
-    var treatedAsBrowsers: [Subject] = []
+    var treatedAsBrowsers: Set<SessionID> = []
+    var hasUnreadable = false
     var possibleAgents: [PossibleAgentEvidence]
 
     /// The rest of what is read.
@@ -38,13 +39,14 @@ struct GivenDay {
 
     /// What the list and Glance read of it.
     var reading: AgentsReading {
-        AgentsReading(
-            inputs: inputs,
-            dayStart: rest.dayStart,
+        var ledger = ActorsLedger(dayStart: rest.dayStart)
+        ledger.hasUnreadable = hasUnreadable
+        ledger.apply(inputs, treatedAsBrowsers: treatedAsBrowsers)
+        return AgentsReading(
+            ledger: ledger,
             connectionsCountedSince: countedSince,
             connections: connections,
             sessions: rest.sessions,
-            treatedAsBrowsers: treatedAsBrowsers,
             possibleAgents: possibleAgents,
             recognizesBots: rest.recognizesBots,
             notices: rest.notices

@@ -15,10 +15,10 @@ import SightNet
 /// **What a figure claims.** A figure is exact when every connection it counts was: that it happened, whose it was and,
 /// for a sum, how much it carried (`ConnectionCoverage`). One connection only sampled, or one with no count, makes it a
 /// lower bound, which the list's words say with "at least" (`Sentence.serviceTotals`). So does anything Sight may have
-/// missed in the time the figure is over, or has not read yet, by the rule the day's ledger has too (`CoveredTime`;
-/// the lead's ruling on the feed's review): the day, or for a session the time it has run (`totals(of:during:)`), each
-/// until the moment the day is asked for. **Today** is the day the caller gives the start of: a connection that was
-/// over before it, or only found gone in it, counts nowhere here.
+/// missed in the time the figure is over, has not read yet, or could not read, by the rule the day's ledger has too
+/// (`CoveredTime`; the lead's ruling on the feed's review): the day, or for a session the time it has run
+/// (`totals(of:during:)`), each until the moment the day is asked for. **Today** is the day the caller gives the start
+/// of: a connection that was over before it, or only found gone in it, counts nowhere here.
 ///
 /// It is what an `ActorsLedger` holds as of a moment. A page over the store keeps one from read to read, and gives it
 /// only what is new. Demo mode gives the day whole each time, and has one made for each read.
@@ -49,8 +49,13 @@ public struct ActorsToday: Sendable {
     /// exited unseen. A gap in the connection stream alone hides no process.
     let processGapEnds: Set<Date>
 
-    /// Whether connections may have been made in the day that Sight did not see, or has not read yet.
+    /// Whether connections may have been made in the day that Sight did not see, has not read yet, or has stored and
+    /// could not read.
     let mayHaveMissed: Bool
+
+    /// Whether some of what is stored of the day could not be read (`ActorsLedger.hasUnreadable`). Nothing says whose
+    /// it was or when, so every session's totals are then the least there may have been, as the day's are.
+    let hasUnreadable: Bool
 
     /// How far the connection stream was read, as the day's ledger has it of the same inputs (`LedgerReading`): the
     /// latest moment a watermark gave, since what was read once stays read, or why none did.
@@ -115,7 +120,8 @@ public struct ActorsToday: Sendable {
     ) {
         let time = CoveredTime(dayStart: ledger.dayStart)
         let isBehind = time.isBehind(readThrough: ledger.reading.value, at: moment)
-        let mayHaveMissed = time.mayHaveMissed(ledger.unseen) || isBehind
+        let mayHaveMissed = time.mayHaveMissed(ledger.unseen) || isBehind || ledger.hasUnreadable
+        hasUnreadable = ledger.hasUnreadable
         watermark = ledger.watermark
         dayStart = ledger.dayStart
         self.moment = moment
@@ -171,11 +177,11 @@ public struct ActorsToday: Sendable {
         }
     }
 
-    /// Whether connections may have been made in the part of the day a session has run for that Sight did not see, or
-    /// has not read yet.
+    /// Whether connections may have been made in the part of the day a session has run for that Sight did not see, has
+    /// not read yet, or has stored and could not read.
     func mayHaveMissed(during life: LedgerScope.Life) -> Bool {
         let time = CoveredTime(dayStart: dayStart, life: life)
-        return time.mayHaveMissed(unseen) || time.isBehind(readThrough: readThrough, at: moment)
+        return hasUnreadable || time.mayHaveMissed(unseen) || time.isBehind(readThrough: readThrough, at: moment)
     }
 }
 

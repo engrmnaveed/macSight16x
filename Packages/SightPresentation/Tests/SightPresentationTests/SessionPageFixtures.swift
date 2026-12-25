@@ -120,6 +120,7 @@ extension AgentSessionReading {
         AgentSessionReading(
             inputs: inputs ?? self.inputs,
             dayStart: dayStart,
+            hasUnreadable: hasUnreadable,
             connectionsCountedSince: countedSince ?? connectionsCountedSince,
             connections: connections ?? self.connections,
             session: session,

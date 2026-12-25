@@ -26,7 +26,12 @@ public struct ActorsLedger: Sendable, Equatable {
     /// When the day began (`AgentsReading.dayStart`).
     public let dayStart: Date
 
-    /// The gaps in either stream, each as it was told of last: one in the process stream can grow.
+    /// Whether some of what is stored of the day is not among the inputs, because it could not be read
+    /// (`DayTelling.unreadable`). No input says so, so whoever keeps the ledger does. Every total is then the least
+    /// there may have been.
+    public var hasUnreadable = false
+
+    /// The gaps in either stream. One in the process stream can grow, and is here once, as long as it was ever told.
     public private(set) var gaps: [StreamGap] = []
 
     /// The last word on how far the streams were read, or `nil` when nothing said it.
@@ -45,7 +50,7 @@ public struct ActorsLedger: Sendable, Equatable {
     private(set) var latestGap: StreamGap?
 
     /// The sessions that Sight treats as a browser's, whether they go on or have ended.
-    private(set) var browsers: Set<BurstKey.Subject> = []
+    private(set) var browsers: Set<SessionID> = []
 
     /// The connections still open, and what those of the day that have ended add up to.
     private var open: [ConnectionID: FollowedConnection] = [:]
@@ -71,14 +76,16 @@ public struct ActorsLedger: Sendable, Equatable {
 
     /// Takes in what the day has gained.
     ///
-    /// `treatedAsBrowsers` are the agents and bots, each with its session, whose program Sight treats as a browser
-    /// (`UnkeptPlaces.treatedAsBrowser`): every such session with a connection in the day, also one that has ended. One
-    /// that was given once stays one. **Of these it holds no place,** whatever is given or was given before: that none
-    /// is kept is a promise (`../decisions.md` #98), and the source may still have some, until it has cleared the
-    /// session. It has no default: a source that leaves it out would have the pages name places that Sight says it does
-    /// not keep.
-    public mutating func apply(_ inputs: some Sequence<BurstGrouper.Input>, treatedAsBrowsers: [Subject]) {
-        for browser in treatedAsBrowsers.map({ BurstKey.Subject($0) }) where browsers.insert(browser).inserted {
+    /// `treatedAsBrowsers` are the sessions of agents and bots whose program Sight treats as a browser
+    /// (`UnkeptPlaces.treatedAsBrowser`, `DayTelling.browserSessions`): every such session with a connection in the
+    /// day, also one that has ended. One that was given once stays one. **Of these it holds no place,** whatever is
+    /// given or was given before: that none is kept is a promise (`../decisions.md` #98), and the source may still have
+    /// some, until it has cleared the session. It has no default: a source that leaves it out would have the pages name
+    /// places that Sight says it does not keep.
+    ///
+    /// They are named by the session alone. Whoever its connections say made them, no place of one is held.
+    public mutating func apply(_ inputs: some Sequence<BurstGrouper.Input>, treatedAsBrowsers: Set<SessionID>) {
+        for browser in treatedAsBrowsers where browsers.insert(browser).inserted {
             forgetPlaces(of: browser)
         }
         let inputs = inputs.map(withoutPlace)
@@ -106,7 +113,7 @@ public struct ActorsLedger: Sendable, Equatable {
     /// Whether Sight treats the program of an agent's or a bot's session as a browser, so that no place of the session
     /// is kept.
     public func isTreatedAsBrowser(_ subject: Subject) -> Bool {
-        browsers.contains(BurstKey.Subject(subject))
+        subject.session.map(browsers.contains) ?? false
     }
 
     /// What the page of an agent's or a bot's session is made of, and the places of its open row in Glance: every
@@ -120,17 +127,20 @@ public struct ActorsLedger: Sendable, Equatable {
 
     /// The input, of a session treated as a browser with nothing of where it went.
     private func withoutPlace(_ input: BurstGrouper.Input) -> BurstGrouper.Input {
-        guard !browsers.isEmpty, case let .connection(record) = input,
-              browsers.contains(BurstKey.Subject(record.subject)) else { return input }
+        guard !browsers.isEmpty, case let .connection(record) = input, isTreatedAsBrowser(record.subject) else {
+            return input
+        }
         return input.placeNotKept
     }
 
     /// Lets go of every place a session was given with before it was known to be a browser's: in its records, in the
     /// sum of what has ended, and in what is still open.
-    private mutating func forgetPlaces(of session: BurstKey.Subject) {
+    private mutating func forgetPlaces(of session: SessionID) {
         records.forgetPlaces(of: session)
-        ended[.actor(session)]?.forgetPlaces()
-        for (id, connection) in open where BurstKey.Subject(connection.record.subject) == session {
+        for key in ended.keys.filter({ $0.session == session }) {
+            ended[key]?.forgetPlaces()
+        }
+        for id in open.filter({ $0.value.record.subject.session == session }).keys {
             open[id]?.forgetPlace()
         }
     }
@@ -140,10 +150,7 @@ public struct ActorsLedger: Sendable, Equatable {
         unseen.note(input)
         switch input {
         case let .gap(gap):
-            if gap.stream == .processes {
-                gaps.removeAll { $0.stream == .processes && $0.from == gap.from && $0.reason == gap.reason }
-            }
-            gaps.append(gap)
+            note(gap)
         case let .watermark(mark):
             let before = reading.value
             reading.note(mark)
@@ -154,6 +161,19 @@ public struct ActorsLedger: Sendable, Equatable {
         case .connection, .lookedOnly:
             break
         }
+    }
+
+    /// Takes in a gap. One in the processes is told again as it grows, and of two that differ in their end alone the
+    /// later end stays: no quiet is counted from a moment at which Sight still could not look.
+    private mutating func note(_ gap: StreamGap) {
+        var gap = gap
+        if gap.stream == .processes, let place = gaps.firstIndex(where: {
+            $0.stream == .processes && $0.from == gap.from && $0.reason == gap.reason
+        }) {
+            let told = gaps.remove(at: place)
+            gap = told.to > gap.to ? told : gap
+        }
+        gaps.append(gap)
     }
 
     /// Follows a connection while it is open, and adds it up for good once it has ended.
@@ -224,6 +244,12 @@ private extension ShareKey {
     var isActor: Bool {
         guard case .actor = self else { return false }
         return true
+    }
+
+    /// The session of the actor, or `nil` where it is no session's.
+    var session: SessionID? {
+        guard case let .actor(subject) = self else { return nil }
+        return subject.session
     }
 }
 

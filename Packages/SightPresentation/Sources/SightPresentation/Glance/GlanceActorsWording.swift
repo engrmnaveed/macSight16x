@@ -108,6 +108,7 @@ struct GlanceActorsWording: Sendable {
         let subject = run.run.subject
         let life = LedgerScope.Life(start: run.run.start)
         var ledger = DestinationLedger(start: reading.dayStart, scope: LedgerScope(subject, life: life))
+        ledger.hasUnreadable = reading.ledger.hasUnreadable
         ledger.apply(reading.ledger.inputs(of: subject))
         let day = ledger.day(at: moment)
         return GlancePlaces(TopPlaces(

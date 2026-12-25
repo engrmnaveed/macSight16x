@@ -58,11 +58,13 @@ public struct ListedDay: Sendable {
 
     /// The day of one session's page, whose only row is that session, as the list has it.
     public init(_ reading: AgentSessionReading, at moment: Date) {
+        var ledger = ActorsLedger(dayStart: reading.dayStart)
+        ledger.hasUnreadable = reading.hasUnreadable
+        // Of a session treated as a browser the reading has no place to begin with.
+        ledger.apply(reading.inputs, treatedAsBrowsers: [])
         self.init(
             [reading.session],
-            today: ActorsToday(
-                reading.inputs, dayStart: reading.dayStart, connections: reading.connections, at: moment
-            ),
+            today: ActorsToday(ledger, connections: reading.connections, at: moment),
             countedSince: reading.connectionsCountedSince,
             at: moment
         )

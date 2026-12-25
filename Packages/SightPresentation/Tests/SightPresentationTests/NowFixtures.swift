@@ -71,7 +71,7 @@ final class NowStage {
         look: NowLastLook = NowLastLook(staysAt: AgentsDay.at(9, 43)),
         table: [MetricSourceID: SourceCapabilities] = GlanceTable.laptop,
         isOfLooks: Bool = false,
-        refresh: NowFeed.Refresh = .everyMinute,
+        refresh: DayRefresh = .everyMinute,
         limit: Gate? = nil,
         callLimit: Gate? = nil,
         source: (@MainActor () -> NowFeed.Source?)?

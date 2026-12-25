@@ -6,7 +6,7 @@ import Foundation
 /// the rules that Glance's agents and the Now page share (docs/engineering/views.md §16.3).
 ///
 /// - **When.** At each showing, at once when the network path is lost or found, and while the page stays by one clock
-///   (`GlanceActorsFeed.Refresh`): a minute of its own, or the one that brings new data, where it is told of that
+///   (`DayRefresh`): a minute of its own, or the one that brings new data, where it is told of that
 ///   (`dayHasNewData()`). A page that is told waits for that call at an opening too, for a second at most
 ///   (`GlanceFirstRead`).
 /// - **Which.** Only the last one asked for. It has `AgentsFeed.readLimit` to answer in. A call that comes while it is
@@ -47,7 +47,7 @@ final class ActorsReads<Page: ActorsPage> {
     /// How many reads were asked for: for tests and measurement.
     private(set) var started = 0
 
-    private let refresh: GlanceActorsFeed.Refresh
+    private let refresh: DayRefresh
     private let now: @Sendable () -> Date
     private let waitForLimit: @Sendable () async -> Void
 
@@ -73,7 +73,7 @@ final class ActorsReads<Page: ActorsPage> {
     ///   - waitForLimit: Returns once a read's limit has passed, or when its task is cancelled.
     ///   - waitForCall: The same for the first read's wait for a call.
     init(
-        refresh: GlanceActorsFeed.Refresh,
+        refresh: DayRefresh,
         now: @escaping @Sendable () -> Date,
         waitForLimit: @escaping @Sendable () async -> Void,
         waitForCall: @escaping @Sendable () async -> Void

@@ -14,11 +14,13 @@ struct AgentSessionReadingTests {
         connections: AgentSessionReading.Connections = .seen(Record.coverage(), areDecided: true),
         commands: AgentSessionReading.Commands = .notWatched,
         files: AgentSessionReading.Files = .notWatched,
-        unkeptPlaces: UnkeptPlaces = .noReasonNow
+        unkeptPlaces: UnkeptPlaces = .noReasonNow,
+        hasUnreadable: Bool = false
     ) throws -> AgentSessionReading {
         try AgentSessionReading(
             inputs: records.map { try $0.input } + [Marks.watermark(3000)],
             dayStart: Clock.at(0),
+            hasUnreadable: hasUnreadable,
             connectionsCountedSince: .known(Clock.at(0)),
             connections: connections,
             session: OngoingSession(

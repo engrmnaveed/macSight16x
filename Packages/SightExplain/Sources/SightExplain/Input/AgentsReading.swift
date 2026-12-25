@@ -75,7 +75,7 @@ public struct AgentsReading: Sendable {
         connectionsCountedSince: Observed<Date>,
         connections: AgentSessionReading.Connections,
         sessions: [OngoingSession],
-        treatedAsBrowsers: [Subject],
+        treatedAsBrowsers: Set<SessionID>,
         possibleAgents: [PossibleAgentEvidence] = [],
         recognizesBots: Bool,
         notices: Set<AgentsNotice> = []

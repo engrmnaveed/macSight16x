@@ -57,10 +57,8 @@ struct GlanceActorsRefreshTests {
 
     /// What was so ten minutes ago is not shown as if it were so now, in the rows or in the header. The row that was
     /// open is open again once it is read.
-    @Test(arguments: [GlanceActorsFeed.Refresh.everyMinute, .whenTold])
-    func `after ten minutes on a dropdown the rows and the header load again`(
-        refresh: GlanceActorsFeed.Refresh
-    ) async throws {
+    @Test(arguments: [DayRefresh.everyMinute, .whenTold])
+    func `after ten minutes on a dropdown the rows and the header load again`(refresh: DayRefresh) async throws {
         let agents = try AgentsDay.agents()
         let clock = Clock(AgentsDay.now)
         let feed = GlanceActorsFeedTests.feed(clock: clock, refresh: refresh) { agents.reading(at: $0) }

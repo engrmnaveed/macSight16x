@@ -61,9 +61,10 @@ struct GlanceActorsBrowserTests {
             return false
         }
         let connection = try #require(kept).going(to: destination)
+        let session = try #require(subject.session)
         return day.with {
             $0.inputs = [.connection(connection)] + others
-            $0.treatedAsBrowsers = isBrowser ? [subject] : []
+            $0.treatedAsBrowsers = isBrowser ? [session] : []
         }
     }
 

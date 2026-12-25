@@ -20,7 +20,7 @@ struct GlanceActorsFeedTests {
     static func feed(
         clock: Clock = .init(AgentsDay.now),
         isOfLooks: Bool = false,
-        refresh: GlanceActorsFeed.Refresh = .everyMinute,
+        refresh: DayRefresh = .everyMinute,
         limit: Gate? = nil,
         callLimit: Gate? = nil,
         _ reading: @escaping @Sendable (Date) async -> AgentsReading
