@@ -154,6 +154,17 @@ struct MainWindowSourceTests {
             "DemoAgentsFeeds.swift: func nowSource(beside activity: ActivityFeed) -> NowFeed.Source? {",
             "DemoAgentsFeeds.swift: return NowFeed.Source(",
         ])
+        #expect(try App.holds([
+            "func nowSource(beside activity: ActivityFeed) -> NowFeed.Source? {",
+            "guard let source, let sample = day.reading.activity else { return nil }",
+            "return NowFeed.Source(",
+            "source,",
+            "activity: activity,",
+            "sinceLook: DemoDayTelling(scenario: day.session.scenario, activity: sample).source,",
+            "context: day.reading.sentences",
+            ")",
+            "}",
+        ], in: "DemoAgentsFeeds.swift"), "the sample day's agents, and the sample day for the lines since the look")
         #expect(try App.lines { $0.contains("DemoAgentsFeeds") } == [
             "AppDelegate.swift: let agents = day.map { DemoAgentsFeeds(day: $0, vitals: wiring.provider) }",
             "AppDelegate.swift: "
