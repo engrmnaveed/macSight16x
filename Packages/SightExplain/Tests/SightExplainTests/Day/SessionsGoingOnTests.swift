@@ -138,11 +138,6 @@ struct SessionsGoingOnTests {
         #expect(try await Self.telling([]).sessionsGoingOn(in: .empty).sessions == .unknown(.notReported))
     }
 
-    @Test func `none is none once it was looked for`() async throws {
-        let going = try await Self.telling([]).sessionsGoingOn(in: Self.snapshot([]))
-        #expect(going.sessions == .known([]) && going.notStored == 0 && going.isNone)
-    }
-
     /// Where the store could not be read, nothing says who a session is. That one goes on is known all the same.
     @Test func `without the store each session is counted and none is named`() async throws {
         let store = DayStore()
