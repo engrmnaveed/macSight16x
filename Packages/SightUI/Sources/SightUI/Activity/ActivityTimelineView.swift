@@ -68,6 +68,9 @@ public struct ActivityTimelineView: View {
         .onChange(of: presentHour) { passed, _ in
             opened.moveOn(from: passed)
         }
+        .onChange(of: Set(groups.filter { $0.goingOnCount > 0 }.compactMap(\.hour))) { before, _ in
+            opened.stayOpen(before)
+        }
     }
 
     /// The first moment of the hour that holds the timeline's moment.

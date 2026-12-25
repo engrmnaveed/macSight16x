@@ -98,6 +98,31 @@ struct ConnectionTimelineTests {
         #expect(held == [.held, nil, .new, nil, nil])
     }
 
+    /// A line goes on where its words say that something is connected now, on a day of either kind: one last seen
+    /// connected some minutes ago may be over, and one worth a look tells of something else.
+    @Test func `a line goes on where it says that something is connected now`() throws {
+        func goesOn(_ line: ConnectionLine) -> Bool {
+            [" is talking to ", " is connected to ", " is online."].contains(where: line.sentence.text.contains)
+        }
+        let (agent, safari) = try (Subjects.registered("Claude Code"), Subjects.observed("Safari"))
+        let long = Burst.Talking.through(ConnectionSharingTests.start)
+        let looked = try [
+            ConnectionSharingTests.seen(1, by: agent, at: 0, to: ConnectionSharingTests.place(1)),
+            ConnectionSharingTests.seen(2, by: agent, at: 1, to: ConnectionSharingTests.place(2), open: true),
+            ConnectionSharingTests.seen(
+                3, by: agent, at: 2, to: ConnectionSharingTests.place(3), open: true, talking: long
+            ),
+            ConnectionSharingTests.seen(4, by: safari, at: 3, to: .ofBrowser),
+            ConnectionSharingTests.seen(5, by: safari, at: 4, to: .ofBrowser, open: true),
+        ]
+        let lines = ConnectionSharingTests.lines(looked)
+        #expect(lines.count == 5 && lines.count(where: \.isGoingOn) == 2)
+        #expect(lines.allSatisfy { $0.isGoingOn == goesOn($0) })
+        let counted = try Self.lines(SampleDay().bursts(through: SampleTime.now))
+        #expect(counted.contains(where: \.isGoingOn) && !counted.allSatisfy(\.isGoingOn))
+        #expect(counted.allSatisfy { $0.isGoingOn == goesOn($0) })
+    }
+
     @Test func `a line for every burst with something to say, whatever order the bursts come in`() throws {
         let day = try SampleDay()
         let bursts = day.bursts(through: SampleTime.now)

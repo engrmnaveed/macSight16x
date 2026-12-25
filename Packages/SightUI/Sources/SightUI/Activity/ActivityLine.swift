@@ -83,6 +83,9 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
     /// the line says no age in seconds.
     public let isToTheSecond: Bool
 
+    /// Whether the line tells of what is connected now, which an hour of a long day never puts away (`ActivityOpened`).
+    public let isGoingOn: Bool
+
     /// The addresses the line stands for, which it opens to, or `nil` for a line that names what it is about.
     public let addresses: ActivityAddresses?
 
@@ -110,6 +113,7 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
     ///   - notice: What makes the line worth a look, or `nil`.
     ///   - rowID: Which line of the day it is, whatever joins it, or `nil` where that is `id`.
     ///   - isToTheSecond: Whether `time` is right to the second.
+    ///   - isGoingOn: Whether the line tells of what is connected now.
     ///   - addresses: The addresses the line stands for, or `nil`.
     public init(
         id: Identity,
@@ -122,6 +126,7 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
         notice: Notice? = nil,
         rowID: Identity? = nil,
         isToTheSecond: Bool = true,
+        isGoingOn: Bool = false,
         addresses: ActivityAddresses? = nil
     ) {
         self.id = id
@@ -130,6 +135,7 @@ public struct ActivityLine: Sendable, Hashable, Identifiable {
         self.spoken = spoken
         self.time = time
         self.isToTheSecond = isToTheSecond
+        self.isGoingOn = isGoingOn
         self.addresses = addresses
         self.notice = notice
         let kept = Self.kept(names, scalarCount: text.unicodeScalars.count)

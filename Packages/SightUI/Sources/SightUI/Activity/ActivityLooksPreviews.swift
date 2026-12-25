@@ -23,11 +23,26 @@ import SwiftUI
             looked(id, actor, minutesAgo: minutesAgo, [.name(name), .words(words)], addresses: addresses)
         }
 
+        /// A line of what a program is connected to now, first seen some minutes ago.
+        private static func connected(
+            _ id: UInt64,
+            _ name: String,
+            _ actor: ActivityLine.Actor,
+            minutesAgo: Double,
+            to address: String
+        ) -> ActivityLine {
+            looked(
+                id, actor, minutesAgo: minutesAgo, [.name(name), .words(" is connected to \(address).")],
+                isGoingOn: true, addresses: nil
+            )
+        }
+
         private static func looked(
             _ id: UInt64,
             _ actor: ActivityLine.Actor,
             minutesAgo: Double,
             _ parts: [Part],
+            isGoingOn: Bool = false,
             addresses: ActivityAddresses?
         ) -> ActivityLine {
             let line = line(id, actor, minutesAgo: minutesAgo, parts)
@@ -36,7 +51,7 @@ import SwiftUI
                 names: line.text.runs[ActivityNameRun.self].compactMap { place, range in
                     place.map { _ in scalars(of: range, in: line.text) }
                 },
-                spoken: line.spoken, time: line.time, addresses: addresses
+                spoken: line.spoken, time: line.time, isGoingOn: isGoingOn, addresses: addresses
             )
         }
 
@@ -77,9 +92,9 @@ import SwiftUI
         /// tool in each hour, which opens to its addresses, and what Sight may have missed said once.
         static let looks = ActivityTimeline(
             lines: [
-                looked(12, "Claude Code", .agent, minutesAgo: 1, " is connected to 198.51.100.10."),
-                looked(11, "Cursor", .agent, minutesAgo: 2, " is connected to 198.51.100.10."),
-                looked(10, "OpenClaw", .bot, minutesAgo: 32, " is connected to 198.51.100.70."),
+                connected(12, "Claude Code", .agent, minutesAgo: 1, to: "198.51.100.10"),
+                connected(11, "Cursor", .agent, minutesAgo: 2, to: "198.51.100.10"),
+                connected(10, "OpenClaw", .bot, minutesAgo: 32, to: "198.51.100.70"),
                 looked(9, "Claude Code", .agent, minutesAgo: 41, " was connected to a program on this Mac."),
                 looked(
                     8, .agent, minutesAgo: 44,
@@ -131,20 +146,27 @@ import SwiftUI
             reason: .known(.notRunning), now: now, formatter: FixedRendering.formatter
         )
 
-        /// Midnight to 10:02 with 24 lines an hour, each program among them, and three connections open now.
+        /// Midnight to 10:02 with 24 lines an hour, each program among them, one of the lines at 6:22 AM of a
+        /// connection that is still open, and four lines in the present hour, three of them of what is open now.
         static let longDay: ActivityTimeline = {
             var lines: [ActivityLine] = []
             for hour in 0 ..< 10 {
                 for place in 0 ..< 24 {
                     let minutesAgo = Double(602 - hour * 60 - place * 2)
                     guard !(372 ... 397).contains(minutesAgo) else { continue }
-                    lines.append(longDayLine(UInt64(lines.count + 1), place + hour, minutesAgo: minutesAgo))
+                    let id = UInt64(lines.count + 1)
+                    lines.append(
+                        hour == 6 && place == 11
+                            ? connected(id, "Slack", .other, minutesAgo: minutesAgo, to: "198.51.100.90")
+                            : longDayLine(id, place + hour, minutesAgo: minutesAgo)
+                    )
                 }
             }
+            lines.append(longDayLine(UInt64(lines.count + 1), 0, minutesAgo: 2))
             for place in 0 ..< 3 {
-                lines.append(looked(
+                lines.append(connected(
                     UInt64(lines.count + 1), programs[place].name, programs[place].actor,
-                    minutesAgo: Double(2 - place), " is connected to 198.51.100.\(10 + place)."
+                    minutesAgo: Double(2 - place), to: "198.51.100.\(10 + place)"
                 ))
             }
             let names = Dictionary(uniqueKeysWithValues: (0 ... 10)

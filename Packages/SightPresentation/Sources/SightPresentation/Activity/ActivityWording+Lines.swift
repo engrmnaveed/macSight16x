@@ -80,6 +80,7 @@ extension ActivityWording.ToldLine {
             time: line.time,
             notice: line.notice,
             rowID: part.row,
+            isGoingOn: line.isGoingOn,
             addresses: line.addresses.map(ActivityAddresses.init)
         )
     }
