@@ -30,7 +30,7 @@ struct ListedDayTests {
                 dayStart: Clock.start,
                 connectionsCountedSince: countedSince,
                 connections: AgentsReading.knowsAll,
-                sessions: made.map(\.0),
+                sessions: SessionsGoingOn(all: made.map(\.0), at: Clock.at(read)),
                 treatedAsBrowsers: [],
                 recognizesBots: true
             ),
@@ -63,7 +63,7 @@ struct ListedDayTests {
             dayStart: Clock.start,
             connectionsCountedSince: AgentsReading.countedAllAlong,
             connections: AgentsReading.knowsAll,
-            sessions: made.map(\.0) + [refused],
+            sessions: SessionsGoingOn(all: made.map(\.0) + [refused], at: Clock.at(Self.read)),
             treatedAsBrowsers: [],
             recognizesBots: true
         )
@@ -130,7 +130,8 @@ struct ListedDayTests {
             AgentsReading(
                 inputs: made.flatMap(\.1), dayStart: Clock.start,
                 connectionsCountedSince: AgentsReading.countedAllAlong, connections: AgentsReading.knowsAll,
-                sessions: made.map(\.0), treatedAsBrowsers: [], recognizesBots: true
+                sessions: SessionsGoingOn(all: made.map(\.0), at: Clock.at(Self.read)), treatedAsBrowsers: [],
+                recognizesBots: true
             ),
             at: Clock.at(Self.read)
         )

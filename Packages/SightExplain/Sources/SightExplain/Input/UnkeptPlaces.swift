@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightFlows
+
 /// Why nothing says where an agent's session connected, though its connections are listed. The caller works it out from
 /// what is stored of the program that started the session and from the list of browsers in use.
 public enum UnkeptPlaces: Sendable, Hashable {
@@ -22,4 +24,14 @@ public enum UnkeptPlaces: Sendable, Hashable {
     /// Nothing says why any more, as when the program was on the list of browsers then and is not now, or when Sight no
     /// longer keeps where the program is. These are the standings `notABrowser` and `pathGoneByAge`.
     case noReasonNow
+
+    /// Why, by what the list of browsers in use says of a session's program. That its app says it opens web links is no
+    /// ground that a page could give, though no place is kept of it while it stands on the list.
+    init(_ standing: SessionBrowserStanding) {
+        self = switch standing {
+        case .listedBySignature: .treatedAsBrowser(.listedSignature)
+        case .mayBeABrowser, .rootNotKnown: .notToldInTime
+        case .notABrowser, .pathGoneByAge, .opensWebLinks: .noReasonNow
+        }
+    }
 }

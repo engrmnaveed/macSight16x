@@ -22,9 +22,9 @@ extension SessionsGoingOn {
 @Suite(.timeLimit(.minutes(20)))
 struct SessionsGoingOnTests {
     /// How far the engine's clock is behind the store's in these tests.
-    private static let offset = 40.0
+    static let offset = 40.0
 
-    private static func root(_ pid: Int32) -> SessionRoot {
+    static func root(_ pid: Int32) -> SessionRoot {
         SessionRoot(
             process: ProcessKey(pid: pid, startMicroseconds: 1_796_760_000_000_000),
             agent: AgentKey(rawValue: "example-agent"),
@@ -186,7 +186,8 @@ struct SessionsGoingOnTests {
         ]))
         let sessions = try #require(going.named)
         #expect(sessions.map(\.subject.session) == [Self.id(5)])
-        #expect(sessions.map(\.subject.id) == [ActorID(rawValue: MadeDay.uuid(of: [1]))])
+        let agent = ActorKey(of: .session(Self.root(5)))
+        #expect(sessions.map(\.subject.id) == [ActorID(rawValue: MadeDay.uuid(of: agent.payload))])
         #expect(sessions.map(\.subject.name) == [.observed(ObservedString("Stored Agent"))])
         #expect(going.notStored == 0)
     }
@@ -280,6 +281,10 @@ struct SessionsGoingOnTests {
         #expect(sessions.map(\.unattended?.aliveForMoreThanADay) == [false, true])
         #expect(sessions.map(\.tellApart?.root) == [Self.root(5), Self.root(6)])
     }
+}
+
+extension SessionsGoingOnTests {
+    // MARK: - Whose places are not kept
 
     /// What may be a browser's and is not known to be is not among them.
     @Test func `the sessions of a browser are named, and so are those that are over`() async throws {
@@ -295,8 +300,38 @@ struct SessionsGoingOnTests {
             Self.row(5, signing: listed), Self.row(6, signing: listed, ended: 50), Self.row(7, signing: other),
             Self.row(8),
         ])
-        #expect(telling.browserSessions == [Self.id(5), Self.id(6)])
-        #expect(try await Self.telling([]).browserSessions.isEmpty)
+        #expect(telling.sessions.browsers == [Self.id(5), Self.id(6)])
+        #expect(try await Self.telling([]).sessions.browsers.isEmpty)
+        // Of the last the store has no signature, so it may have been one's.
+        #expect([5, 6, 7, 8, 9].map { telling.sessions.unkeptPlaces(of: Self.id($0)) } == [
+            .treatedAsBrowser(.listedSignature), .treatedAsBrowser(.listedSignature), .noReasonNow, .notToldInTime,
+            .noReasonNow,
+        ])
+    }
+
+    /// Only a listed signature is a ground that a page can give.
+    @Test func `why no place is kept goes by what the list says of the program`() {
+        let reasons: [SessionBrowserStanding: UnkeptPlaces] = [
+            .listedBySignature: .treatedAsBrowser(.listedSignature), .opensWebLinks: .noReasonNow,
+            .notABrowser: .noReasonNow, .mayBeABrowser: .notToldInTime, .rootNotKnown: .notToldInTime,
+            .pathGoneByAge: .noReasonNow,
+        ]
+        for standing in SessionBrowserStanding.allCases {
+            #expect(UnkeptPlaces(standing) == reasons[standing])
+        }
+    }
+
+    // MARK: - How far it was read
+
+    /// The engine's moment, told by the Mac's clock as the rest of the day is.
+    @Test(arguments: [0.0, 3600])
+    func `how far the processes were read is the engine's to say`(clockAhead: Double) async throws {
+        let telling = try await Self.telling([], clockAhead: clockAhead)
+        let going = telling.sessionsGoingOn(in: Self.snapshot([]))
+        #expect(going.observedThrough == .known(Clock.at(100 + clockAhead)))
+        #expect(telling.sessionsGoingOn(in: nil).observedThrough == .unknown(.notCovered))
+        let stopped = telling.sessionsGoingOn(in: Self.snapshot([], notObservedSince: Clock.at(50)))
+        #expect(stopped.observedThrough == .unknown(.notReported))
     }
 
     // MARK: - Where it works

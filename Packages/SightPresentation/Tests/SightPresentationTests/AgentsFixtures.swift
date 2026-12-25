@@ -166,7 +166,7 @@ enum AgentsDay {
             dayStart: at(0, 0),
             connectionsCountedSince: .known(.distantPast),
             connections: .seen(ProviderCapabilities.demo.coverage, areDecided: true),
-            sessions: sessions,
+            sessions: SessionsGoingOn(all: sessions, at: now),
             treatedAsBrowsers: [],
             possibleAgents: possible,
             recognizesBots: recognizesBots,

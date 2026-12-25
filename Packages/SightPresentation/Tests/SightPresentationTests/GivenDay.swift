@@ -46,7 +46,8 @@ struct GivenDay {
             ledger: ledger,
             connectionsCountedSince: countedSince,
             connections: connections,
-            sessions: rest.sessions,
+            closed: rest.closed,
+            sessions: rest.goingOn,
             possibleAgents: possibleAgents,
             recognizesBots: rest.recognizesBots,
             notices: rest.notices

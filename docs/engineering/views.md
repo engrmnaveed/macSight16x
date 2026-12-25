@@ -2434,11 +2434,11 @@ Activity and Network are told the day by one kind of source, `DaySource` ([store
 
 **One `StoredDays` for each page, never one shared:** a condition for the app's wiring. It goes on from where its page stands, and has one page to know that of. Asked by two at the same moment, as each minute's `dayHasNewData()` would, it answers the last one alone, and the other says “Sight couldn't read today's connections.” Asked by them in turn, it finds each where the other left it, and tells the whole day again every time, with nothing new in it and with a new number for each of Activity's lines.
 
-**How it is told and read** is one set of rules for both pages (`SightPresentation/Day`; §15.4 has them):
+**How it is told and read** is one set of rules for every page (`SightExplain/Day` and `SightPresentation/Day`; §15.4 has them):
 
 | Type | What it holds |
 |---|---|
-| `DayKeeping`, an actor each page has one of (`ActivityWording`, `LedgerKeeper`), and the Now page one for its lines since the last look (`ActivitySinceLook`, §16.5) | each thing once; a day in parts; another book in the place of the old one; the day that begins again |
+| `DayKeeping`, an actor: Activity and Network have one each (`ActivityWording`, `LedgerKeeper`), the Now page has one for its lines since the last look (`ActivitySinceLook`, §16.5), and every page that says who runs has the same one (`ActorsKeeper`, §14.5) | each thing once; a day in parts; another book in the place of the old one; the day that begins again |
 | `DayReads`, on the main actor, one for each feed | the last read asked for counts, alone; ten seconds for each part; the date the day was read on |
 | `DayRefresh`, given with the source and with no default | whether the page has a minute of its own, or reads when it is told of new data |
 
@@ -3508,7 +3508,7 @@ What makes the card's rows from the day's connections: in demo mode from the sam
 | The ledger | `LedgerKeeper`, an actor | keeps one `DestinationLedger`, applies each input once, reads the day when a page is made, and words its rows |
 | The feed | `NetworkFeed`, on the main actor | asks, compares and publishes, and holds whether "Show all" was chosen (§15.5) |
 
-The rules of this section that are not of rows are Activity's too, and are written once: how a day is told (`DayKeeping`, which `LedgerKeeper` conforms to) and which read counts (`DayReads`).
+The rules of this section that are not of rows are Activity's too, and are written once: how a day is told (`DayKeeping` in `SightExplain`, which `LedgerKeeper` conforms to) and which read counts (`DayReads`).
 
 **A ledger is kept, not made again**, unlike the Agents list's totals (§14.5): a day has far more connections than a minute, and applying is what a day costs. Nothing is ever taken out of a ledger, and a connection given twice after its end is counted as two. So what the source gives says what it goes on from:
 
@@ -4227,7 +4227,7 @@ The two never read at one moment. The window tells every section in one turn whe
 
 **A session that Sight treats as a browser has no place in a line either.** The agents' day is told of such sessions and has no place of theirs, also while the source still holds some, and a line beside the row would have named it. So the agents are read first, and the lines are worded by what their day says (`TimelineBrowsers.count(of:)`): "OpenClaw was online." Once told, the timeline keeps to it, on Activity's page too, also where the store begins the day again as another book. It forgets it whenever Activity's day begins again: at an erase, and at that page's first read on another date than its last one, even where the Now page has said it of the new day already. The Now page says it anew at each read, before a line is worded, so its own lines never name such a place. The agent's other sessions keep theirs. Activity's own read is told of no such session, so until Now is read, for the first time and again after each of those beginnings, it goes by what the source has cleared.
 
-> **Before Activity has a live source, that source hands it the same set of sessions that Sight treats as browsers as the agents' day has,** at every read of its own, from the first (the lead's gate, on M2-14 and M2-07). What the Now page tells the timeline does not meet this, however often Now is read: Activity forgets it at each beginning named above. Without the set, a line on Activity's page can name a place that the agents' row hides: until somebody looks at Now for the first time, after every erase until Now is read next, and on every new date from Activity's first read until Now is read next, though Now may have said it of that date before. A stored day has the set (`DayTelling.browserSessions`), but Activity's keeper does not take it yet.
+> **Before Activity has a live source, that source hands it the same set of sessions that Sight treats as browsers as the agents' day has,** at every read of its own, from the first (the lead's gate, on M2-14 and M2-07). What the Now page tells the timeline does not meet this, however often Now is read: Activity forgets it at each beginning named above. Without the set, a line on Activity's page can name a place that the agents' row hides: until somebody looks at Now for the first time, after every erase until Now is read next, and on every new date from Activity's first read until Now is read next, though Now may have said it of that date before. A stored day has the set (`DaySessions.browsers`, in each telling), but Activity's keeper does not take it yet.
 
 **What is newer than the look is asked of each connection,** and not of each line. A line can stand for connections from before the look and after it: "Claude Code was connected to 13 addresses.", two of them new. Whole, it would say eleven too many, at a time from before the look, and left out it would tell the person nothing of the two. So the connections first seen after the look are grouped by themselves (`ActivityWording.Connections`), and are then joined and worded by the day's own functions: "Claude Code was connected to 2 addresses.", at the first of the two. The verb, the browsers and the stretches in which Sight could not see are the day's.
 

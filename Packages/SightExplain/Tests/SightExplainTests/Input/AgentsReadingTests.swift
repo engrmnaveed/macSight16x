@@ -15,8 +15,9 @@ struct AgentsReadingTests {
     ) throws -> AgentsReading {
         try AgentsReading(
             inputs: records.map { try $0.input } + [Marks.watermark(3000)], dayStart: Clock.at(0),
-            connectionsCountedSince: .known(Clock.at(0)), connections: connections, sessions: [],
-            treatedAsBrowsers: treatedAsBrowsers, recognizesBots: true
+            connectionsCountedSince: .known(Clock.at(0)), connections: connections,
+            sessions: SessionsGoingOn(all: [], at: Clock.at(3000)), treatedAsBrowsers: treatedAsBrowsers,
+            recognizesBots: true
         )
     }
 

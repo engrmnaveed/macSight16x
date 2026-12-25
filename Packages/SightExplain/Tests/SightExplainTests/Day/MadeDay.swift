@@ -218,7 +218,7 @@ struct MadeDay: Sendable {
 }
 
 extension MadeDay {
-    /// The store's row of an agent's session.
+    /// The store's row of an agent's session, whose agent has the number that its connections have.
     static func row(
         of root: SessionRoot,
         id: SessionID,
@@ -230,7 +230,7 @@ extension MadeDay {
         let path = FlowFact.known(ObservedString("/opt/example/bin/example-agent"))
         return try FlowSessionRecord(
             id: id,
-            actorID: ActorID(rawValue: uuid(of: [1])),
+            actorID: ActorID(rawValue: uuid(of: ActorKey(of: .session(root)).payload)),
             outerID: nil,
             session: FlowSession(
                 rootProgram: FlowRootProgram(session: root, path: path, signing: signing),

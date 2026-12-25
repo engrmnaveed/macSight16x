@@ -169,7 +169,7 @@ struct StoredDayClockTests {
         try await page.read(at: looked)
         let frame = try await second.store.frame(ofDayFrom: Made.time(0))
         #expect(frame.runs.map(\.progress.ended) == [nil] && frame.runsOfThisStart.isEmpty)
-        let going = try #require(page.telling).sessionsGoingOn(in: seam.snapshot(), personUserID: 501)
+        let going = try await #require(page.telling).sessionsGoingOn(in: seam.snapshot())
         guard case let .known(sessions) = going.sessions else {
             Issue.record("the engine has looked")
             return

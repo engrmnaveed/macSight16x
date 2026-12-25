@@ -77,7 +77,7 @@ public struct ActorsLedger: Sendable, Equatable {
     /// Takes in what the day has gained.
     ///
     /// `treatedAsBrowsers` are the sessions of agents and bots whose program Sight treats as a browser
-    /// (`UnkeptPlaces.treatedAsBrowser`, `DayTelling.browserSessions`): every such session with a connection in the
+    /// (`UnkeptPlaces.treatedAsBrowser`, `DaySessions.browsers`): every such session with a connection in the
     /// day, also one that has ended. One that was given once stays one. **Of these it holds no place,** whatever is
     /// given or was given before: that none is kept is a promise (`../decisions.md` #98), and the source may still have
     /// some, until it has cleared the session. It has no default: a source that leaves it out would have the pages name
@@ -108,6 +108,18 @@ public struct ActorsLedger: Sendable, Equatable {
                 break
             }
         }
+    }
+
+    /// The same day with the process stream read through a moment, or not known to be, up to the moment the day itself
+    /// was read at. A stored day does not say how far the processes were read (`DayTelling`). The session engine does,
+    /// and it is asked anew at each read, so the ledger that is kept does not have it.
+    func withProcesses(readThrough moment: Observed<Date>) -> ActorsLedger {
+        guard let watermark else { return self }
+        var ledger = self
+        ledger.note(.watermark(Watermark(
+            connections: watermark.connections, processes: moment.map { min($0, watermark.now) }, now: watermark.now
+        )))
+        return ledger
     }
 
     /// Whether Sight treats the program of an agent's or a bot's session as a browser, so that no place of the session
