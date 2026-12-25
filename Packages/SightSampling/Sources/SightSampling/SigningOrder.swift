@@ -55,26 +55,26 @@ public enum SigningOrder {
         _ requests: [SigningRequest],
         record: (ProcessKey) -> ObservedProcess?
     ) -> [SigningRequest] {
-        let asked = Set(requests.lazy.map(\.key))
+        let untold = Set(requests.filter { record($0.key)?.signing.isKnown == false }.map(\.key))
+        guard !untold.isEmpty else { return requests }
         // For each process a walk passed, the nearest one at or above it that is still to be told, if there is one.
         var nearest: [ProcessKey: ProcessKey?] = [:]
         return requests.map { request in
-            guard let own = record(request.key), !own.signing.isKnown else { return request }
+            guard untold.contains(request.key) else { return request }
             var passed: [ProcessKey] = []
             var found: ProcessKey?
-            var current = own.parent.knownKey
+            var current = record(request.key)?.parent.knownKey
             while let key = current, key != request.key, passed.count < walkLimit {
                 if let known = nearest[key] {
                     found = known
                     break
                 }
                 passed.append(key)
-                let above = record(key)
-                if let above, !above.signing.isKnown, asked.contains(key) {
+                if untold.contains(key) {
                     found = key
                     break
                 }
-                current = above?.parent.knownKey
+                current = record(key)?.parent.knownKey
             }
             for key in passed {
                 nearest[key] = .some(found)

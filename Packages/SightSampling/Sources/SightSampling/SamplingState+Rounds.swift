@@ -6,7 +6,7 @@ import SightCore
 import SightNet
 
 /// What one round of the fork watch found, read through the seams: the new children, the processes read again, the
-/// exits noticed, the sockets, and the signatures known so far.
+/// exits noticed, the sockets, and the signatures a look has told.
 public struct RoundFindings: Sendable, Hashable {
     /// The new children, each read at once.
     public var children: [ProcessReading]
@@ -20,7 +20,8 @@ public struct RoundFindings: Sendable, Hashable {
     /// The sockets of the person's processes the round read.
     public var sockets: [ProcessKey: SocketsReading]
 
-    /// The signatures read so far, each with the path it was read for.
+    /// The signatures of the processes read again that a look has told, each with the path it was read for. A round
+    /// says no other (`SamplingCore.completeWatchRound(_:read:signatures:endedAt:)`).
     public var signing: [ProcessKey: SignatureReading]
 
     /// Makes the findings of one round.
