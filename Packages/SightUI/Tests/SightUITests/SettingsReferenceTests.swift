@@ -9,8 +9,9 @@ import Testing
 /// General tab (E1), also with Increase Contrast; every line the row for opening at login can have; the card for
 /// updates in each of its shapes; the notices' text; the Menu bar tab (E2), as it is at first, with Increase
 /// Contrast, and with other choices; and the tab for privacy and data (E5), also with Increase Contrast and in its
-/// other states, with the question before everything is deleted. This guards against change only: the lead compares
-/// each reference with its frame when it is recorded. An outline stands where the system's switch is in a window.
+/// other states, with the question before everything is deleted and the sheet with the list of browsers. This guards
+/// against change only: the lead compares each reference with its frame when it is recorded. An outline stands where
+/// the system's switch is in a window.
 @MainActor
 struct SettingsReferenceTests {
     static func view(_ name: String) -> AnyView {
@@ -24,8 +25,20 @@ struct SettingsReferenceTests {
         case "settings-privacy-states": AnyView(SettingsPreviewContent.privacyStates())
         case "settings-delete-question":
             AnyView(SettingsPreviewContent.question(PrivacyAndDataSamples.deleteQuestion))
-        default: AnyView(SettingsPreviewContent.general())
+        default: browsers(name) ?? AnyView(SettingsPreviewContent.general())
         }
+    }
+
+    /// The sheet with the list of browsers: with all of the list, or with a question at the sheet's own size.
+    private static func browsers(_ name: String) -> AnyView? {
+        let pages = [
+            "settings-browsers": BrowserListSamples.list,
+            "settings-browsers-refused": BrowserListSamples.refused,
+            "settings-browsers-demo": BrowserListSamples.inDemoMode,
+            "settings-browsers-adding": BrowserListSamples.adding,
+            "settings-browsers-removing": BrowserListSamples.removing,
+        ]
+        return pages[name].map { AnyView(SettingsPreviewContent.browsers($0, isWhole: $0.question == nil)) }
     }
 
     static func render(
@@ -42,6 +55,8 @@ struct SettingsReferenceTests {
         "settings-general", "settings-general-contrast", "settings-login-lines", "settings-updates",
         "settings-notices", "settings-menu-bar", "settings-menu-bar-contrast", "settings-menu-bar-arranged",
         "settings-privacy", "settings-privacy-contrast", "settings-privacy-states", "settings-delete-question",
+        "settings-browsers", "settings-browsers-refused", "settings-browsers-demo", "settings-browsers-adding",
+        "settings-browsers-removing",
     ]
 
     @Test(
