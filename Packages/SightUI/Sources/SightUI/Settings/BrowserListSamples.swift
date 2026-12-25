@@ -52,9 +52,7 @@ import SwiftUI
         static let refused = page(all, line: .refusal(ActivityCellText(
             text: "Sight knows Claude Code as an agent, so it can't be added. What agents are connected to is kept.",
             names: [12 ..< 23],
-            spoken: """
-            Sight knows “Claude Code” as an agent, so it can't be added. What agents are connected to is kept.
-            """,
+            spoken: "Sight knows Claude Code as an agent, so it can't be added. What agents are connected to is kept.",
             style: .caption
         )))
 
@@ -118,13 +116,11 @@ import SwiftUI
             )
         }
 
-        /// A name alone, whole, as its cell has it. One of several words is spoken in quotation marks.
+        /// A name alone, whole, as its cell has it. It is spoken in quotation marks, so it is never heard as a word of
+        /// Sight's.
         private static func name(_ text: String, style: ActivityCellText.Style = .body) -> ActivityCellText {
             ActivityCellText(
-                text: text,
-                names: [0 ..< text.unicodeScalars.count],
-                spoken: text.contains(" ") ? "“\(text)”" : text,
-                style: style
+                text: text, names: [0 ..< text.unicodeScalars.count], spoken: "“\(text)”", style: style
             )
         }
 

@@ -9,7 +9,8 @@ import SightCore
 public struct ListedBrowser: Sendable, Hashable, Identifiable {
     /// Which one it is on the list. It means nothing outside the list that gave it.
     public struct Key: Sendable, Hashable {
-        let number: Int64
+        /// The number it was made from, for a view that knows its rows by a number.
+        public let number: Int64
 
         /// Makes an identity from a number that no other one on the list has.
         public init(_ number: Int64) {
