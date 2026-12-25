@@ -46,18 +46,24 @@ extension ProgramAnswerStore {
         }.value
     }
 
-    /// The payment, on the writer's connection with no read of this database in progress.
+    /// The payment, on the writer's connection with no read of this database in progress. The mark stays where another
+    /// that has the file open has written to it since: an answer of its own may be gone too.
     private static func pay(_ connection: Database, by emptyLog: EmptyLog) throws -> FlowCompaction {
+        let version = try SightDatabase.othersVersion(connection)
         guard try owes(connection) else { return .notOwed }
         try connection.inTransaction(.immediate) {
             try connection.execute(sql: StoreSQL.answersRewrite)
             return .commit
         }
-        guard try emptyLog(connection) else {
+        if try emptyLog(connection) {
+            try SightDatabase.takeBackMark(since: version, connection) {
+                try connection.execute(sql: StoreSQL.answersDebtPaid)
+            }
+        }
+        guard try !owes(connection) else {
             log.error("The database is in use elsewhere, so a copy of an answer that is gone may still be in its files")
             return .failed(.busy)
         }
-        try connection.execute(sql: StoreSQL.answersDebtPaid)
         return .done
     }
 }

@@ -655,7 +655,11 @@ A connection whose answer changed takes a new revision, so that a reader meets i
 
 So while Sight runs, and unless a compaction cannot run, a stray copy of something cleared stays for ten minutes at most (`FlowStore.compactionInterval`). A scrub that cleared nothing only empties the log. A caller that is cancelled does not stop a compaction that it began.
 
-**The mark** is a number in the file's header that SQLite keeps for the application and does nothing with: `PRAGMA user_version` is 1 for something cleared, 2 for age alone, and 0 for nothing. A larger one, which a later version may write, counts as 1. Age alone never takes the place of 1. Nothing else uses the number: GRDB never reads or writes it, and its migrator keeps a table of its own. It is set back to 0 once the files are rebuilt and the log is empty. A crash just before that costs one compaction too many. If the mark is ever lost, as when another tool changes that number in the file, no data is lost, but a stray copy left by a crash stays, and nothing says so, until a later compaction.
+**The mark** is a number in the file's header that SQLite keeps for the application and does nothing with: `PRAGMA user_version` is 1 for something cleared, 2 for age alone, and 0 for nothing. A larger one, which a later version may write, counts as 1. Age alone never takes the place of 1. Nothing else uses the number: GRDB never reads or writes it, and its migrator keeps a table of its own. It is set back to 0 once the files are rebuilt and the log is empty. A crash just before that costs one compaction too many.
+
+*Whoever else has the file open sets the same mark,* and a 1 over a 1 can't be seen. So the mark is set back only where nobody else has changed the file since the rebuild began. SQLite tells that: `PRAGMA data_version` gives the writer's connection another number once any other connection has committed, in this process or in another, and its own writes, a rebuild included, leave the number as it is. The look and the setting back are one transaction. Where somebody else has written, the mark stays and the files are rebuilt once more, which is one time too many if nothing was cleared. The deletions that the store makes on a connection of their own (§15.11) count as somebody else's.
+
+If the mark is ever lost, as when another tool changes that number in the file, no data is lost, but a stray copy left by a crash stays, and nothing says so, until a later compaction.
 
 **After a crash or a quit** a stray copy of something cleared stays until Sight is next opened, and no longer. `SightDatabase.open(at:)` reads the mark, and when it is 1 runs the compaction before anything else can read or write, vitals included; opening then takes that much longer.
 
@@ -1152,7 +1156,9 @@ It runs right after the deletion, in a task of its own, so a caller that is canc
 
 A copy that was written over in part counts as one. Of an answer that is kept there can be a second copy, with the clean-up too (after 27 of the 3,655); it goes when that answer does.
 
-What it does not do: two processes that write the same file could take away each other's mark between steps 3 and 4; Sight has one. What §15.8 says of SSDs and backups holds here too.
+*Another that has the file open* marks its own answers by the same row. So step 4 goes by the rule of §15.8: where anybody else has changed the file since the clean-up began, the mark stays, and the clean-up counts as failed because the file is in use.
+
+What §15.8 says of SSDs and backups holds here too.
 
 **This store changes what is kept, not what runs.** "Delete everything" in Settings (E5) erases the answers with the vitals and the connections, all or none, which needs one transaction over the three that is not built yet; it marks this clean-up too. After it, `AnsweredSessions` must let go of the answers it uses (`readAgain()` finds none), or the next change would put the erased ones back in use.
 
@@ -1235,7 +1241,11 @@ The erase and the weekly deletion write on a connection of their own (`writeUnch
 - *A clearing that is tried again belongs to the closing that is there* (`FarEndGate.tryAgain()`). With one of its own it could fail after the pipeline's try was through, and nobody would open the reads again.
 - *What the call found itself and could not clear, the daily work tries again* at its next call, though its own search was done that day. The reads are shut until then.
 - *The two can search at once.* The one that finds nothing opens the reads only where they were shut when it began, and not what the other has shut since.
+- *Another that has the file open can clear something at any moment,* and end before it has rebuilt the files. §17 is there so that there is none, and holds only copies that ask. Its marks are seen whenever they were set, also while this store rebuilds or cleans up (§15.8), and `finishClearing()` pays them. What is left open:
+  - *What it clears after an answer is not in that answer,* as with what comes to be owed here. The next question sees it. While it writes, the question waits for it for ten seconds, and then says that something may be owed.
+  - *One that writes again and again* can keep a mark from being set back. The files are then rebuilt at every try, and the question goes on saying that something may be owed.
+  - *What a program deletes that sets no mark,* as a tool for databases, nobody can know of. The question says "nothing" then.
 
-`OwedClearingTests`, `OwedSearchTests` and `FarEndGateTests` hold these.
+`OwedClearingTests`, `OwedSearchTests`, `AnotherOpenerTests` and `FarEndGateTests` hold these.
 
 **What it does not do.** What is deleted inside the file is overwritten (§15.8); a file that is deleted is not, and FileVault is what protects what the disk still holds. A backup, and a copy, a second hard link or a moved file that somebody made of the record, are theirs and stay.

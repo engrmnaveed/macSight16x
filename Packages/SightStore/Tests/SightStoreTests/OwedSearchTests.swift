@@ -82,6 +82,22 @@ struct OwedSearchTests {
         try await writing.value
     }
 
+    /// The search finds nothing any more once something is cleared, and the files still have it.
+    @Test func `what is cleared while it looks counts as owed`() async throws {
+        let world = try await OwedWorld()
+        let database = world.database
+        // It is the only reader so far, so the search has it next.
+        try await database.pool.read { connection in
+            connection.trace { event in
+                guard case let .statement(begun) = event, begun.sql.hasPrefix("SELECT DISTINCT path") else { return }
+                database.debt.withLock { $0.owe(.cleared) }
+            }
+        }
+        #expect(await world.store.isClearingOwed())
+        let asked = database.debt.withLock { $0.asked }
+        #expect(asked == 1, "or it did not look")
+    }
+
     /// The day's search was made before, and the reads would stay shut until the next day's.
     @Test func `what it found and could not clear is tried again by the daily work`() async throws {
         let world = try await OwedWorld()

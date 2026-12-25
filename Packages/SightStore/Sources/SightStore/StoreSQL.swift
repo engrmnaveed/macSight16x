@@ -65,6 +65,10 @@ enum StoreSQL {
     static let compactionOwedByAge = "PRAGMA user_version = 2"
     static let compactionDone = "PRAGMA user_version = 0"
 
+    /// A number of the connection that asks, which is another once any other connection has changed the file, and which
+    /// its own changes leave as it is.
+    static let othersVersion = "PRAGMA data_version"
+
     // MARK: - Series
 
     static let seriesLookup = """
