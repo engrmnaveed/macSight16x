@@ -8,7 +8,8 @@ import SightCore
 /// A process provider the test drives: it hands out a stream per subscription, sends what the test gives it on the
 /// latest, ends it when told, and keeps every attention it was asked for. It gives a stream's events as the service
 /// asks for them, one each time, so it knows when the service waits at the stream. Every wait is for something the
-/// provider was asked or did, never for time, and answers cancellation (`WatchedState`).
+/// provider was asked or did, never for time, and answers cancellation (`WatchedState`), but for a caller held though
+/// it is cancelled (`holdAttention(thoughCancelled:_:)`).
 final class ScriptedProcessProvider: ProcessProvider, Sendable {
     /// One subscription's stream.
     private struct Stream {
@@ -29,6 +30,8 @@ final class ScriptedProcessProvider: ProcessProvider, Sendable {
         var attentions: [Attention] = []
         /// An attention the provider holds the caller on, until the test lets it go.
         var holdWhen: (@Sendable (Attention) -> Bool)?
+        /// Whether that caller stays held when its task is cancelled.
+        var holdsThoughCancelled = false
         var isHeld = false
     }
 
@@ -63,21 +66,31 @@ final class ScriptedProcessProvider: ProcessProvider, Sendable {
     }
 
     func setProcessAttention(_ attention: Attention) async {
-        let hold = state.update { state in
+        let (hold, thoughCancelled) = state.update { state in
             state.attentions.append(attention)
-            guard state.holdWhen?(attention) == true else { return false }
+            guard state.holdWhen?(attention) == true else { return (false, false) }
             state.holdWhen = nil
             state.isHeld = true
-            return true
+            return (true, state.holdsThoughCancelled)
         }
-        if hold {
+        guard hold else { return }
+        if thoughCancelled {
+            // A task of its own, which the caller's cancellation does not reach.
+            await Task { [state] in await state.wait { !$0.isHeld } }.value
+        } else {
             await state.wait { !$0.isHeld }
         }
     }
 
     /// Holds the next caller whose attention `want` accepts, once, until `releaseAttention()`.
-    func holdAttention(_ want: @escaping @Sendable (Attention) -> Bool) {
-        state.update { $0.holdWhen = want }
+    ///
+    /// With `thoughCancelled` it is held also when its task is cancelled, as a provider busy with a look holds it: for
+    /// a call that the service's own reading makes, never one that the test waits for.
+    func holdAttention(thoughCancelled: Bool = false, _ want: @escaping @Sendable (Attention) -> Bool) {
+        state.update { state in
+            state.holdWhen = want
+            state.holdsThoughCancelled = thoughCancelled
+        }
     }
 
     /// Waits until a caller is held.
