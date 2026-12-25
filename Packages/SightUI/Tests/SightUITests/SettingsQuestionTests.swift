@@ -18,7 +18,13 @@ struct SettingsQuestionTests {
     private let asked = Asked()
 
     /// A question of each kind, as it can be asked.
-    nonisolated static let questions = [PrivacyAndDataSamples.deleteQuestion]
+    nonisolated static let questions = [
+        PrivacyAndDataSamples.deleteQuestion, BrowserListSamples.adding.question, BrowserListSamples.removing.question,
+    ].compactMap(\.self)
+
+    @Test func `there is a question of each kind here`() {
+        #expect(Self.questions.map(\.id) == SettingsQuestion.Kind.allCases)
+    }
 
     private func tree(_ question: SettingsQuestion) -> AccessibilityTree {
         AccessibilityTree(SettingsQuestionView(
@@ -108,12 +114,16 @@ struct SettingsQuestionTests {
             PrivacyAndDataView(
                 PrivacyAndDataSamples.page,
                 question: question,
+                browsers: BrowserListSamples.list,
                 heightLimit: .infinity,
-                actions: PrivacyAndDataActions(deleting: PrivacyAndDataActions.Deleting(
-                    ask: { [asked] in asked.log.append("ask") },
-                    confirm: { [asked] in asked.log.append("yes") },
-                    cancel: { [asked] in asked.log.append("no") }
-                ))
+                actions: PrivacyAndDataActions(
+                    deleting: PrivacyAndDataActions.Deleting(
+                        ask: { [asked] in asked.log.append("ask") },
+                        confirm: { [asked] in asked.log.append("yes") },
+                        cancel: { [asked] in asked.log.append("no") }
+                    ),
+                    browsers: BrowserListActions(add: {}, remove: { _ in }, confirm: {}, cancel: {}, closed: {})
+                )
             )
         }
         let size = CGSize(width: SettingsLayout.width, height: 1000)

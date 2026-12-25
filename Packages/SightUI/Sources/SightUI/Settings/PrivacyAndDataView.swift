@@ -24,10 +24,12 @@ public struct PrivacyAndDataActions {
     }
 
     var deleting: Deleting
+    var browsers: BrowserListActions
 
-    /// Makes the actions.
-    public init(deleting: Deleting) {
+    /// Makes the actions, with those of the sheet with the list of browsers. Opening that sheet asks nothing.
+    public init(deleting: Deleting, browsers: BrowserListActions) {
         self.deleting = deleting
+        self.browsers = browsers
     }
 }
 
@@ -39,24 +41,30 @@ public struct PrivacyAndDataActions {
 public struct PrivacyAndDataView: View {
     private let page: PrivacyAndDataPage
     private let question: SettingsQuestion?
+    private let browsers: BrowserListPage
     private let heightLimit: CGFloat
     private let actions: PrivacyAndDataActions
+
+    @State private var showsBrowsers = false
 
     /// Makes the tab.
     ///
     /// - Parameters:
     ///   - page: What it shows.
     ///   - question: The question before everything is deleted, while it is asked. It stands in a sheet over the tab.
+    ///   - browsers: What the other sheet shows, which the browsers' row opens.
     ///   - heightLimit: The most height it takes: `SettingsLayout.tallestTab`, or less on a display with less room.
     ///   - actions: What it asks of the app.
     public init(
         _ page: PrivacyAndDataPage,
         question: SettingsQuestion?,
+        browsers: BrowserListPage,
         heightLimit: CGFloat = SettingsLayout.tallestTab,
         actions: PrivacyAndDataActions
     ) {
         self.page = page
         self.question = question
+        self.browsers = browsers
         self.heightLimit = heightLimit
         self.actions = actions
     }
@@ -68,7 +76,10 @@ public struct PrivacyAndDataView: View {
                 SettingsActRow(act: page.yourData, deletes: true, probe: "delete", press: actions.deleting.ask)
             }
             SettingsSection(title: page.browsers.title, probe: "browsers") {
-                SettingsActRow(act: page.browsers, probe: "list") {}
+                SettingsActRow(act: page.browsers, probe: "list") { showsBrowsers = true }
+            }
+            .sheet(isPresented: $showsBrowsers, onDismiss: actions.browsers.closed) {
+                BrowserListView(page: browsers, actions: actions.browsers) { showsBrowsers = false }
             }
             requests
             SettingsNote(text: page.footer, probe: "footer")

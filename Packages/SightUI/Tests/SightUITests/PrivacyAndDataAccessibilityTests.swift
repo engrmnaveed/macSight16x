@@ -20,13 +20,20 @@ struct PrivacyAndDataAccessibilityTests {
     /// (`PrivacyAndDataGeometryTests`), and what is read of what scrolls no test can tell (§5.4).
     private func tree(_ page: PrivacyAndDataPage = PrivacyAndDataSamples.page) -> AccessibilityTree {
         AccessibilityTree(
-            PrivacyAndDataView(page, question: nil, heightLimit: .infinity, actions: PrivacyAndDataActions(
-                deleting: PrivacyAndDataActions.Deleting(
-                    ask: { [asked] in asked.log.append("delete?") },
-                    confirm: { [asked] in asked.log.append("yes") },
-                    cancel: { [asked] in asked.log.append("no") }
+            PrivacyAndDataView(
+                page,
+                question: nil,
+                browsers: BrowserListSamples.list,
+                heightLimit: .infinity,
+                actions: PrivacyAndDataActions(
+                    deleting: PrivacyAndDataActions.Deleting(
+                        ask: { [asked] in asked.log.append("delete?") },
+                        confirm: { [asked] in asked.log.append("yes") },
+                        cancel: { [asked] in asked.log.append("no") }
+                    ),
+                    browsers: BrowserListActions(add: {}, remove: { _ in }, confirm: {}, cancel: {}, closed: {})
                 )
-            )),
+            ),
             size: CGSize(width: SettingsLayout.width, height: 1000)
         )
     }

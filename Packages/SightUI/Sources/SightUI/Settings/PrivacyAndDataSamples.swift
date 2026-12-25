@@ -172,9 +172,16 @@ import SwiftUI
             _ page: PrivacyAndDataPage = PrivacyAndDataSamples.page,
             heightLimit: CGFloat = .infinity
         ) -> PrivacyAndDataView {
-            PrivacyAndDataView(page, question: nil, heightLimit: heightLimit, actions: PrivacyAndDataActions(
-                deleting: PrivacyAndDataActions.Deleting(ask: {}, confirm: {}, cancel: {})
-            ))
+            PrivacyAndDataView(
+                page,
+                question: nil,
+                browsers: BrowserListSamples.list,
+                heightLimit: heightLimit,
+                actions: PrivacyAndDataActions(
+                    deleting: PrivacyAndDataActions.Deleting(ask: {}, confirm: {}, cancel: {}),
+                    browsers: BrowserListActions(add: {}, remove: { _ in }, confirm: {}, cancel: {}, closed: {})
+                )
+            )
         }
 
         /// A question in its sheet, at the sheet's width and its own height.
