@@ -194,6 +194,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(SIGHT_BUNDLE_ID_PREFIX).app-tests
         GENERATE_INFOPLIST_FILE: true
+        # Said, though it is empty: XcodeGen gives a target that names none the Info.plist it finds among its folders.
+        # That is the app's, with the address and the key for updates, and these tests have no use for either.
+        INFOPLIST_FILE: ""
         # As the app is built, above: the same files, and the tests beside them.
         SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: true
 
