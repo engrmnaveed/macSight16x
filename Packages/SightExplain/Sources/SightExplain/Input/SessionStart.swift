@@ -18,12 +18,25 @@ public struct SessionStart: Sendable, Equatable {
     /// When the session's root process started.
     public let start: Date
 
+    /// Whether the session is known to have started at `start` to the second. Where nothing saw it start, that is
+    /// worked out from the looks that found it (store.md §15.12). Its process can have run something else first, so the
+    /// session may have started some seconds later, and later still where a gap lay in between. Whoever shows a
+    /// start is to read this: of such a one neither the age in seconds nor the time with its seconds may be said. The
+    /// two places that say either are Activity's line and its table at 4×.
+    public let isToTheSecond: Bool
+
     /// Makes a session start, or refuses a subject that has no session.
-    public init(subject: Subject, project: Observed<ObservedString>, start: Date) throws(InputRefusal) {
+    public init(
+        subject: Subject,
+        project: Observed<ObservedString>,
+        start: Date,
+        isToTheSecond: Bool
+    ) throws(InputRefusal) {
         guard subject.session != nil else { throw .subjectHasNoSession }
         self.subject = subject
         self.project = project
         self.start = start
+        self.isToTheSecond = isToTheSecond
     }
 }
 

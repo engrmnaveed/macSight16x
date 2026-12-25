@@ -83,11 +83,15 @@ struct DemoSampledDayTests {
         ].compactMap(\.self))
     }
 
-    /// Sessions are learned from processes, which are watched all the same. A read of a file is not.
+    /// Sessions are learned from processes, which are watched all the same, but only at looks: none is seen to start. A
+    /// read of a file is not learned of.
     @Test func `its sessions are the day's, and it has no read of a file`() throws {
         let whole = try Activity.make()
-        #expect(activity.sessionStarts(through: Day.now) == whole.sessionStarts(through: Day.now))
-        #expect(!activity.sessionStarts(through: Day.now).isEmpty)
+        let (starts, seen) = (activity.sessionStarts(through: Day.now), whole.sessionStarts(through: Day.now))
+        #expect(starts.map(\.start) == seen.map(\.start) && starts.map(\.subject) == seen.map(\.subject))
+        #expect(starts.map(\.project) == seen.map(\.project))
+        #expect(starts.map(\.isToTheSecond) == [false, false, false])
+        #expect(seen.map(\.isToTheSecond) == [true, true, true])
         #expect(activity.sensitiveReads(through: Day.now).isEmpty)
         #expect(!whole.sensitiveReads(through: Day.now).isEmpty)
     }

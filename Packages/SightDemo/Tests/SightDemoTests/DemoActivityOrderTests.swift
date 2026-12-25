@@ -142,6 +142,6 @@ struct DemoActivityOrderTests {
             name: .observed(ObservedString("Sample agent")),
             basis: Subject.Basis(strength: .observed, rule: nil, sessionRootRunning: .known(true))
         )
-        return try SessionStart(subject: subject, project: .unknown(.notReported), start: time)
+        return try SessionStart(subject: subject, project: .unknown(.notReported), start: time, isToTheSecond: true)
     }
 }

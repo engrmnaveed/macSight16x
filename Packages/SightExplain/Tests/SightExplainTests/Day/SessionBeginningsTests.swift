@@ -57,6 +57,7 @@ struct SessionBeginningsTests {
     func `a session found soon after its process began started when that did`(row: Row, ahead: Double) async throws {
         let begun = try await Self.begun(Self.day([row], storedBehind: ahead), at: 5000)
         #expect(begun.map(\.start) == [Clock.at(row.began)])
+        #expect(begun.map(\.isToTheSecond) == [false], "it was worked out from the looks")
     }
 
     @Test(arguments: notKnown, [0, 3600.0])
@@ -188,7 +189,9 @@ struct SessionBeginningsTests {
             Self.session(5, start: Self.microseconds(401), found: 405),
             Self.session(6, start: Self.microseconds(499), found: 500, isStart: true),
         ]
-        #expect(try await Self.begun(day, at: 1000).map(\.start) == [Clock.at(500)])
+        let begun = try await Self.begun(day, at: 1000)
+        #expect(begun.map(\.start) == [Clock.at(500)])
+        #expect(begun.map(\.isToTheSecond) == [true], "it was seen to start")
     }
 
     /// The day and the times are the Mac's clock's, however far behind it they are stored. A session that began the day
@@ -211,6 +214,7 @@ struct SessionBeginningsTests {
         ]
         let begun = try await Self.begun(day, at: 100)
         #expect(begun.map(\.start) == [20, 52, 56].map(Clock.at))
+        #expect(begun.map(\.isToTheSecond) == [true, false, false])
         #expect(begun.map(\.project)
             == [.unknown(.notReported), .unknown(.notReported), .known(ObservedString("example-app"))])
         #expect(begun.allSatisfy { $0.subject.name == .observed(ObservedString("Stored Agent")) })

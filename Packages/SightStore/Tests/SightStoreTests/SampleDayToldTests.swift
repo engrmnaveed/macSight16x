@@ -144,6 +144,7 @@ struct SampleDayToldTests {
         for told in [day.whole.telling, day.along.telling] {
             let told = try #require(told)
             #expect(told.begun.map(\.start) == sampled.map(\.start))
+            #expect(told.begun.map(\.isToTheSecond) == sampled.map(\.isToTheSecond))
             #expect(told.begun.map(\.project) == sampled.map(\.project))
             #expect(told.begun.map(\.subject.name) == sampled.map(\.subject.name))
             #expect(told.begun.map(\.subject.kind) == sampled.map(\.subject.kind))
