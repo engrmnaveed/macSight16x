@@ -56,7 +56,7 @@ import SwiftUI
 
         /// A sidebar row, selected or not, as wide as the sidebar inside its padding.
         static func sidebarRow(_ section: MainSection = .system, selected: Bool) -> some View {
-            SidebarRow(section: section, isSelected: selected)
+            SidebarRow(title: section.title, symbol: section.symbol, isSelected: selected)
                 .frame(width: sidebarRowWidth)
         }
 
