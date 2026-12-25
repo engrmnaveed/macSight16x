@@ -21,9 +21,7 @@ class SightWindow: NSWindow {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) == .command,
-           event.charactersIgnoringModifiers == "w"
-        {
+        if event.keyWithCommand == "w" {
             performClose(nil)
             return true
         }
@@ -46,7 +44,7 @@ class SightWindow: NSWindow {
     /// Takes Escape and does nothing with it: AppKit makes a sound for a key that nobody took.
     override func keyDown(with event: NSEvent) {
         let isEscape = event.charactersIgnoringModifiers == "\u{1B}"
-        if !isEscape || !event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]) {
+        if !isEscape || !event.heldKeys.isEmpty {
             super.keyDown(with: event)
         }
     }

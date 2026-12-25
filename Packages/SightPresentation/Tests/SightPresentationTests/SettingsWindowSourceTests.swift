@@ -225,7 +225,7 @@ struct SettingsWindowSourceTests {
             "override func cancelOperation(_: Any?) {}",
             "override func keyDown(with event: NSEvent) {",
             #"let isEscape = event.charactersIgnoringModifiers == "\u{1B}""#,
-            "if !isEscape || !event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]) {",
+            "if !isEscape || !event.heldKeys.isEmpty {",
             "super.keyDown(with: event)",
             "}",
             "}",
@@ -237,6 +237,27 @@ struct SettingsWindowSourceTests {
             "GlancePanel.swift", "MainWindowController.swift", "SightWindow.swift",
         ])
         #expect(try Self.files(with: "func keyDown(") == ["GlancePanel.swift", "SightWindow.swift"])
+    }
+
+    /// SwiftUI has ways of its own to the key, and they run only while the keyboard's focus is on the view that has
+    /// them. The window of the app's own tests is never shown and has no focus, so it cannot see them
+    /// (`SightWindowTests`). These are all the views that ask for a key beside the two arrows: none is in Settings,
+    /// which Escape does not close, and whoever adds one comes past this list.
+    @Test func `no view of Settings asks for the Escape key`() throws {
+        let ways = ["onExitCommand", "onKeyPress", "onCommand("]
+        let arrows = [".onKeyPress(.upArrow)", ".onKeyPress(.downArrow)"]
+        let found = try ProductSources.files(in: "App", "Packages/SightUI/Sources").flatMap { file in
+            file.text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { line in !line.hasPrefix("//") && ways.contains { line.contains($0) } }
+                .filter { line in !arrows.contains { line.hasPrefix($0) } }
+                .map { "\(file.path.split(separator: "/").suffix(2).joined(separator: "/")): \($0)" }
+        }
+        #expect(found == [
+            "Activity/ActivityTableView.swift: .onKeyPress(.escape) { answer(.escape, place) }",
+            "Connections/ConnectionsView.swift: "
+                + ".onKeyPress(.escape) { answer(.escape).handled ? .handled : .ignored }",
+            "System/CPUDetailView.swift: .onExitCommand(perform: onBack)",
+        ])
     }
 
     /// A sheet that is up would keep Sight from quitting, and a logout and an update that is being installed with it.

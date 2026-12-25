@@ -176,11 +176,12 @@ What joins the parts lives in `App/`: Glance's controller and its panel, the win
 - no word of the menu, of the Space or of the displays, and the meter's visibility turned round;
 - each of those four taken for a click on the item, which would open a closed Glance;
 - Command-comma that asks for Settings before Glance has closed, that is taken with other keys held or with no Settings to open, and that is joined to nothing;
-- Escape, Command-Q and Command-comma that are lost while Caps Lock is on.
+- Escape, Command-Q and Command-comma that are lost while Caps Lock is on or the Globe key is held;
+- the comma of the keypad left alone, and a key taken by the letter it gives without Command (§17.4).
 
-Command-Q would end the tests themselves, so a test puts a quit of its own in the panel first (`GlancePanel.onQuit`); `StatusItemSourceTests` holds that the app's is the real one.
+Command-Q would end the tests themselves, so a test puts a quit of its own in the panel first (`GlancePanel.onQuit`); `StatusItemSourceTests` holds that the app's is the real one. A press is an event made with all it says (`PressedKey`), so no test goes by the keyboard layout of the Mac it runs on.
 
-`SightWindowTests` is the second (§17.4): Escape in a titled window closes nothing and makes no sound, by either way it comes and with Caps Lock on, while another key that nobody took is left to AppKit; Command-W closes it, with Caps Lock on too, and not with other keys held; and in the Settings window, made with all its tabs and never shown, Escape closes nothing from any tab. Tried and seen to fail: a window that closes on Escape, tabs that do, a button of a tab on that key, and Escape left to AppKit and Command-W lost with Caps Lock on. Like all here, it does not show which keys macOS gives to a window in front.
+`SightWindowTests` is the second (§17.4): Escape in a titled window closes nothing and makes no sound, by either way it comes and with Caps Lock on, while another key that nobody took is left to AppKit; Command-W closes it, with Caps Lock on too, and not with other keys held; and in the Settings window, made with all its tabs and never shown, Escape closes nothing from any tab. Tried and seen to fail: a window that closes on Escape, tabs that do, a button of a tab on that key, Escape left to AppKit and Command-W lost with Caps Lock on, and Command-W taken by the letter the key gives without Command. It cannot see SwiftUI's own ways to Escape, which need the keyboard's focus in a window that is shown: `SettingsWindowSourceTests` has the list of the views that use them, none of them in Settings. Like all here, it does not show which keys macOS gives to a window in front.
 
 `HoldWindowSourceTests` still reads the hold prompt's code as text (§12.14). Most of what it holds is joins, twenty blocks of lines, and one of its tests holds what that code must never spell. Nothing here asks for any of it yet. Some of it could be asked here with nothing shown: that the prompt's window can be neither the key nor the main one, its properties, its role in the accessibility tree, and the level Glance takes under it.
 
@@ -4048,7 +4049,7 @@ B1 in the window's content area: the status in large type, the agents that run b
 
 ## 17. Settings (M1-15)
 
-E1 and E2 as release 1.0 has them, from the lead's rulings on M1-15's plan (24 December 2026). **What stands:** the window with its General and Menu bar tabs, both ways into it, the appearance, the row for opening at login, the card for updates (§19.7), and the meter's rows and rate.
+E1 and E2 as release 1.0 has them, from the lead's rulings on M1-15's plan (24 December 2026). **What stands:** the window with its General and Menu bar tabs, the three ways into it, the appearance, the row for opening at login, the card for updates (§19.7), and the meter's rows and rate.
 
 ### 17.1 Where a choice is kept
 
@@ -4108,9 +4109,10 @@ The first run (M1-16) shows the login row too, and any window counts among Sight
 
 ### 17.4 The window
 
-`SettingsWindowController` (`App/`) owns one titled window with AppKit's toolbar tabs (`NSTabViewController`, `NSWindow.ToolbarStyle.preference`). Each tab is a SwiftUI view in a hosting controller. SwiftUI's `Settings` scene is not used: only an action that SwiftUI gives to its own views opens it, and one of the two ways in is the menu bar item's menu, which is AppKit's.
+`SettingsWindowController` (`App/`) owns one titled window with AppKit's toolbar tabs (`NSTabViewController`, `NSWindow.ToolbarStyle.preference`). Each tab is a SwiftUI view in a hosting controller. SwiftUI's `Settings` scene is not used: only an action that SwiftUI gives to its own views opens it, and two of the three ways in, the menu bar item's menu and Glance's panel, are AppKit's.
 
 - **Three ways in:** "Settings…" in the item's menu, above Quit, with Command-comma beside it; the same in the app menu, which is there while a window of Sight's is open; and Command-comma while Glance is open. Sight is not the active app then, so Glance's panel takes the key itself, as it takes Command-Q, and Glance closes first. Each makes Sight the active app and brings the window to the front, making it if it is closed. There is never a second one.
+- **The keys that Sight takes itself,** Command-Q and Command-comma in Glance and Command-W in a titled window, go by what the keyboard layout gives for a key with Command (`NSEvent.keyWithCommand`, `App/`). The key by itself gives another letter in Russian, Arabic or Hebrew, and by it no key there would be Q. Command, Control, Option and Shift are the keys that count as held; Caps Lock, the Globe key and the mark of the keypad's keys, which macOS sets by itself, do not. By the tables of the 264 layouts that come with macOS, each letter is there in nearly all: 13 have no Q with Command, 6 no W and 1 no comma. With Caps Lock on, seven more give another letter for Q and W and ten for the comma, "Russian – PC" among them. The item's menu has Settings and Quit in any layout.
 - **A sheet over the window doesn't keep Sight from quitting** (`SightWindow`). AppKit's own does, so a logout would stop at the notices, and an update that is being installed would wait for a quit that never comes. SwiftUI's `.sheet` comes to the window as one that does, which a test in `GeneralSettingsAccessibilityTests` holds for the macOS release it runs on. None of Sight's sheets holds anything that could be lost: `SheetSourceTests` has the list of them, today the notices, the list of browsers with its two questions, and the question before everything is deleted (§20.7).
 - **A sheet that asks before something is done** keeps to three things:
   - A quit while the question stands is "Cancel". Nothing has begun before the press.
@@ -4198,9 +4200,11 @@ Every copy of Sight carries two files in `Contents/Resources`, the repository's 
 
 **Open**, with a person at a Mac, live unless said otherwise:
 
+- **Command-comma with Glance open and another app the active one,** on the strip and in a dropdown: Glance closes, and Settings opens in front of that app with the keyboard in it. Glance closes first and no click comes before, so it is macOS that lets Sight come to the front or declines, and then Settings would stand behind the other app. The same with Settings open already, behind another app's window.
+- **The keys of §17.4:** with Caps Lock on, Escape, Command-comma and Command-Q do the same in Glance as without it, and Command-W closes Settings. The same with a keyboard layout that is not Latin, as Russian or Urdu; and with a German or French one, Command with the keypad's comma opens Settings from Glance.
 - **Opening at login:** what macOS answers before Sight was ever added; whether it takes an app that is signed only to run on the Mac that built it; whether the answer after a change is already the new one; which copy opens when a Mac has two; whether the place macOS runs a downloaded app from counts as one that does not last; and whether macOS opens Sight at login with the switch off when it was running at the logout, as it can reopen any app.
 - Turned off in System Settings, and back in Sight, the row says so with no other step; "Open Login Items" opens the right page.
-- With Glance open, on the strip and in a dropdown, and another app the active one, Command-comma closes Glance and opens the one window in front, with the keyboard in it. The same with Settings open already, behind another app's window. With Caps Lock on, Escape, Command-comma and Command-Q do the same in Glance as without it, and Command-W closes Settings. "Settings…" in the item's menu opens it with Glance open too; the Dock icon and the menu bar stay until the last window closes. With Sight hidden and Settings open, "Settings…" brings the same window back.
+- "Settings…" in the item's menu opens the one window with Glance open too; the Dock icon and the menu bar stay until the last window closes. With Sight hidden and Settings open, "Settings…" brings the same window back.
 - With Keyboard navigation on, Tab goes to the login switch and to "View licenses" too, each with a focus ring; the space bar uses each control of both tabs, and the login switch still has the focus after it.
 - With VoiceOver on, a change that macOS refuses is said, and Tab to the switch says its line.
 - The Dock icon with only Settings open brings Settings forward and opens nothing; with both windows open, the one that was in front stays there.

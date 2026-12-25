@@ -49,23 +49,14 @@ struct SightWindowTests {
         }
     }
 
-    private static func key(
-        _ text: String, code: UInt16, held: NSEvent.ModifierFlags = [], in window: NSWindow
-    ) throws -> NSEvent {
-        try #require(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: held, timestamp: 0, windowNumber: window.windowNumber,
-            context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code
-        ))
-    }
-
     private static func escape(held: NSEvent.ModifierFlags = [], in window: NSWindow) throws -> NSEvent {
-        try key("\u{1B}", code: 53, held: held, in: window)
+        try PressedKey.escape.event(held: held, in: window)
     }
 
     // MARK: - Any titled window
 
-    /// With Caps Lock on it is the same key.
-    @Test(arguments: [NSEvent.ModifierFlags(), .capsLock])
+    /// With Caps Lock on, or the Globe key held, it is the same key.
+    @Test(arguments: [NSEvent.ModifierFlags(), .capsLock, .function])
     func `a press of Escape closes nothing and makes no sound`(held: NSEvent.ModifierFlags) throws {
         let window = try Self.window()
         try window.sendEvent(Self.escape(held: held, in: window))
@@ -81,25 +72,39 @@ struct SightWindowTests {
     /// Escape alone is taken: whatever else nobody answers is AppKit's to say so.
     @Test func `another key that nobody took is left to AppKit`() throws {
         let window = try Self.window()
-        try window.sendEvent(Self.key("j", code: 38, in: window))
+        try window.sendEvent(PressedKey("j", code: 38).event(held: [], in: window))
         #expect(window.sounds == 1)
         try window.sendEvent(Self.escape(held: .option, in: window))
         #expect(window.sounds == 2)
     }
 
     /// Also shows that a window here would be seen to close.
-    @Test(arguments: [NSEvent.ModifierFlags.command, [.command, .capsLock]])
+    @Test(arguments: PressedKey.command)
     func `the W key with Command closes it`(held: NSEvent.ModifierFlags) throws {
         let window = try Self.window()
-        #expect(try window.performKeyEquivalent(with: Self.key("w", code: 13, held: held, in: window)))
+        #expect(try window.performKeyEquivalent(with: PressedKey.letterW.event(held: held, in: window)) == true)
         #expect(window.closings == 1)
     }
 
-    @Test(arguments: [NSEvent.ModifierFlags.capsLock, [.command, .shift], [.command, .option, .capsLock]])
+    @Test(arguments: PressedKey.notCommandAlone)
     func `the W key with other keys does not close it`(held: NSEvent.ModifierFlags) throws {
         let window = try Self.window()
-        #expect(try window.performKeyEquivalent(with: Self.key("w", code: 13, held: held, in: window)) == false)
+        #expect(try window.performKeyEquivalent(with: PressedKey.letterW.event(held: held, in: window)) == false)
         #expect(window.closings == 0)
+    }
+
+    /// The key goes by what the layout gives with Command, as in Glance (`GlanceControllerTests`): Russian, whose key
+    /// by itself is another letter; a capital with Caps Lock on; and "Dvorak – QWERTY ⌘", whose comma is a W by itself.
+    @Test func `in another layout the letter with Command closes it`() throws {
+        let window = try Self.window()
+        let comma = try PressedKey(",", bare: "w", code: 43).event(held: .command, in: window)
+        #expect(window.performKeyEquivalent(with: comma) == false)
+        #expect(window.closings == 0)
+        let capital = try PressedKey("W", bare: "w", code: 13).event(held: [.command, .capsLock], in: window)
+        #expect(window.performKeyEquivalent(with: capital) == true)
+        let russian = try PressedKey("w", bare: "ц", code: 13).event(held: .command, in: window)
+        #expect(window.performKeyEquivalent(with: russian) == true)
+        #expect(window.closings == 2)
     }
 
     // MARK: - Settings
@@ -123,6 +128,7 @@ struct SightWindowTests {
             try content.keyDown(with: Self.escape(in: window))
             content.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
             try window.sendEvent(Self.escape(in: window))
+            #expect(window.isVisible == false)
         }
         #expect(closings.seen == 0)
         // It would have been seen.
