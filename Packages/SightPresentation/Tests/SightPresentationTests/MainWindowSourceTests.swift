@@ -26,11 +26,11 @@ struct MainWindowSourceTests {
         ])
     }
 
-    /// AppKit keeps a window's place in the person's defaults under a name it is given. The tests of the app make the
-    /// window (`MainWindow.make`) and never its controller, so they keep nothing there.
-    @Test(arguments: ["AutosaveName", "saveFrame", "setFrameUsingName"])
-    func `only its controller has the window's place kept`(text: String) throws {
-        #expect(try App.files(with: text) == ["MainWindowController.swift"])
+    /// No other day gives a window more depths. So whoever put another one in the place of the app's own, or made a
+    /// second state for a window, would have to name it, or the observer that sees a day in full.
+    @Test(arguments: ["seenInFull", ".everything"])
+    func `one file of the app can say that a day was seen in full`(name: String) throws {
+        #expect(try App.files(with: name) == ["WindowDay+Sample.swift"])
     }
 
     @Test func `the window's controller is told the day the app runs on`() throws {
@@ -41,6 +41,13 @@ struct MainWindowSourceTests {
             "let mainWindow = MainWindowController(",
             "isDemo: wiring.isDemo, day: WindowDay(sample: day), handle: windowHandle, windows: shared.windows,",
         ], in: "AppDelegate.swift"))
+    }
+
+    /// AppKit keeps a window's place in the person's defaults under a name it is given. The tests of the app make the
+    /// window (`MainWindow.make`) and never its controller, so they keep nothing there.
+    @Test(arguments: ["AutosaveName", "saveFrame", "setFrameUsingName"])
+    func `only its controller has the window's place kept`(text: String) throws {
+        #expect(try App.files(with: text) == ["MainWindowController.swift"])
     }
 
     // MARK: The sections
