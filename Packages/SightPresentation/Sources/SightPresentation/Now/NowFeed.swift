@@ -49,7 +49,8 @@ public final class NowFeed {
     /// shows or something first waits for the person, so that nothing is made of a day nobody looks at.
     @ObservationIgnored private var source: (@MainActor () -> Source?)?
     @ObservationIgnored private var wording: NowWording?
-    @ObservationIgnored private let lastLook: NowLastLook
+    /// When the person last looked. The tests of the app ask that the feed of every window has the run's one.
+    @ObservationIgnored let lastLook: NowLastLook
     @ObservationIgnored private let provider: any VitalsProvider
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let claimOnBoard: @MainActor (AttentionBoard.Claim) -> Void

@@ -11,8 +11,9 @@ import Testing
 struct GlanceDelegateSourceTests {
     private typealias App = SettingsWindowSourceTests
 
-    /// Demo mode's day and what makes its agents' feeds are each made once, so that Glance and the Agents section
-    /// cannot tell two days. Both are made of the demo session and of nothing else, so live mode gives Glance none.
+    /// Demo mode's day and what makes its agents' feeds are each made once, so that Glance, the Agents section and the
+    /// Now section (`MainWindowSourceTests`) cannot tell two days. Both are made of the demo session and of nothing
+    /// else, so live mode gives Glance none.
     @Test func `one source of agents is for Glance and the Agents section, in demo mode alone`() throws {
         #expect(try App.lines { $0.contains("DemoDay(") }.count == 1)
         #expect(try App.lines { $0.contains("DemoAgentsFeeds(") }.count == 1)

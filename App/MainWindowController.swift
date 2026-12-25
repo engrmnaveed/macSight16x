@@ -9,6 +9,8 @@ import SwiftUI
 /// The sections' ways to make their feeds, one field a section: a section that joins the window adds a field here and
 /// one line where `AppDelegate` makes the window's controller.
 struct SectionFeedMakers {
+    /// Makes Now's feed beside a window's own Activity feed, whose lines it shows.
+    var now: @MainActor (ActivityFeed) -> NowFeed
     /// Makes Activity's feed.
     var activity: @MainActor () -> ActivityFeed
     /// Makes Agents' feed.
@@ -32,9 +34,9 @@ struct SectionFeedMakers {
 /// The window's frame is kept by AppKit under `frameName`; the first open is 1180 × 760, centered. The section shown is
 /// kept in the user's defaults in live mode, never in demo mode, which always opens on System; depth and range last
 /// only while the app runs (`MainWindowState`), and System always opens on its overview. System's content is fed by a
-/// `SystemFeed` made with the window and let go with it (`SystemSectionController`), Activity's by an `ActivityFeed`
-/// (`ActivitySectionController`), Agents' by an `AgentsFeed` (`AgentsSectionController`) and Network's by a
-/// `NetworkFeed` (`NetworkSectionController`).
+/// `SystemFeed` made with the window and let go with it (`SystemSectionController`), Now's by a `NowFeed`
+/// (`NowSectionController`), Activity's by an `ActivityFeed` (`ActivitySectionController`), Agents' by an `AgentsFeed`
+/// (`AgentsSectionController`) and Network's by a `NetworkFeed` (`NetworkSectionController`).
 @MainActor
 final class MainWindowController: NSObject, NSWindowDelegate {
     /// The name AppKit keeps the window's frame under in the user's defaults.
@@ -47,6 +49,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private let subtitle: String?
     private let defaults: UserDefaults
     private let system: SystemSectionController
+    private let now: NowSectionController
     private let activity: ActivitySectionController
     private let agents: AgentsSectionController
     private let network: NetworkSectionController
@@ -77,6 +80,8 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         subtitle = isDemo ? StatusItemText.demoModeNotice : nil
         let system = SystemSectionController(state: state, makeFeed: feeds.system)
         self.system = system
+        let now = NowSectionController(makeFeed: feeds.now)
+        self.now = now
         let activity = ActivitySectionController(state: state, makeFeed: feeds.activity)
         self.activity = activity
         let agents = AgentsSectionController(makeFeed: feeds.agents)
@@ -87,6 +92,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         // observer is told, in the order listed, each time System's controller works the presence out. A section
         // that joins the window adds one line here.
         let presenceObservers: [@MainActor (SystemPresence) -> Void] = [
+            { [weak now] in now?.presenceChanged($0) },
             { [weak activity] in activity?.presenceChanged($0) },
             { [weak agents] in agents?.presenceChanged($0) },
             { [weak network] in network?.presenceChanged($0) },
@@ -136,6 +142,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             defaults.set(state.section.rawValue, forKey: Self.sectionKey)
         }
         system.windowClosing()
+        now.windowClosing()
         activity.windowClosing()
         agents.windowClosing()
         network.windowClosing()
@@ -169,19 +176,28 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         system.visibilityChanged(visibility)
     }
 
+    /// The hold prompt's window came or went: Now's status says so in that turn, and in the next window if none is
+    /// open.
+    func holdPromptStands(_ stands: Bool) {
+        now.holdPromptStands(stands)
+    }
+
     // MARK: Making the window
 
     private func makeWindow() -> MainWindow {
         let feed = system.feedForNewWindow()
         let activityFeed = activity.feedForNewWindow()
+        let nowFeed = now.feedForNewWindow(beside: activityFeed)
         let agentsFeed = agents.feedForNewWindow()
         let networkFeed = network.feedForNewWindow()
-        // System shows its overview (B16), or the CPU detail (B17) opened from its CPU panel; Activity its timeline
-        // (B3), or the Unavailable state with no source of connections (F2); Agents its list (B6), or the Unavailable
-        // state with no source of sessions (F3); Network the day's destinations (B9), or the Unavailable state (F4).
+        // System shows its overview (B16), or the CPU detail (B17) opened from its CPU panel; Now its page (B1), whose
+        // agents and lines are the Unavailable state with no source of connections (F1); Activity its timeline (B3),
+        // or the Unavailable state with no source of connections (F2); Agents its list (B6), or the Unavailable state
+        // with no source of sessions (F3); Network the day's destinations (B9), or the Unavailable state (F4).
         let root = MainWindowView(state: state, subtitle: subtitle) { [state] section in
             switch section {
             case .system: SystemSection(feed: feed, state: state)
+            case .now: NowSection(feed: nowFeed, state: state)
             case .activity: ActivitySection(feed: activityFeed, state: state)
             case .agents: AgentsSection(feed: agentsFeed)
             case .network: NetworkSection(feed: networkFeed)

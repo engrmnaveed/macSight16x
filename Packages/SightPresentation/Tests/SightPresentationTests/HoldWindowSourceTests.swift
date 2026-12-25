@@ -227,10 +227,13 @@ extension HoldWindowSourceTests {
     }
     """)
 
-    private static let delegate = Wiring("the app tells it so, and Glance where it stands", "AppDelegate.swift", """
+    private static let delegate = Wiring("the app tells it so, and both headers it stands", "AppDelegate.swift", """
         self?.holdPrompt?.visibilityChanged($0)
 
-        holdPrompt?.onStanding = { [weak glance] in glance?.holdPromptStands(at: $0) }
+        holdPrompt?.onStanding = { [weak glance, weak mainWindow] in
+            glance?.holdPromptStands(at: $0)
+            mainWindow?.holdPromptStands($0 != nil)
+        }
 
         self.holdPrompt = holdPrompt
         workspaceWatch = watchWorkspace()

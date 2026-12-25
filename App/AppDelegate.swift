@@ -62,8 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             increasedContrast: WorkspaceWatch.increasedContrast
         )
         let feed = wiring.makeMeterFeed(board: board, presenter: presenter)
-        // The sample day's agents, one source for the Agents section and Glance. Live mode has none yet (M2-12's last
-        // piece): Agents then says so, and Glance says that connections aren't visible yet.
+        // The sample day's agents, one source for the Agents section, Glance and the Now section. Live mode has none
+        // yet (M2-12's last piece): Agents then says so, and the others say that connections aren't visible yet.
         let agents = day.map { DemoAgentsFeeds(day: $0, vitals: wiring.provider) }
         // Glance opens from the item's plain click, from the same provider, and closes when the meter cannot be seen.
         let glance = GlanceController(
@@ -84,7 +84,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.updates = updates
         settingsWindow = joined(SettingsWindowController(shared, updates, day, now: wiring.now), to: controller, glance)
         let holdPrompt = DemoMode.showsHold(in: arguments) ? Self.holdPrompt(day, under: controller) : nil
-        holdPrompt?.onStanding = { [weak glance] in glance?.holdPromptStands(at: $0) }
+        // Glance and the Now page each have a header, and neither may say that all is quiet beside the prompt.
+        holdPrompt?.onStanding = { [weak glance, weak mainWindow] in
+            glance?.holdPromptStands(at: $0)
+            mainWindow?.holdPromptStands($0 != nil)
+        }
         self.glance = glance
         statusItemController = controller
         self.presenter = presenter
@@ -171,7 +175,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static func sectionFeeds(
         _ day: DemoDay?, _ agents: DemoAgentsFeeds?, _ wiring: VitalsWiring, _ board: AttentionBoard
     ) -> SectionFeedMakers {
-        SectionFeedMakers(
+        let now = NowFeeds(wiring: wiring, board: board, agents: agents)
+        return SectionFeedMakers(
+            now: { now.makeFeed(beside: $0) },
             activity: activityFeeds(day, wiring.provider),
             agents: { agents?.makeFeed() ?? .unavailable() },
             network: networkFeeds(day, wiring.provider),
