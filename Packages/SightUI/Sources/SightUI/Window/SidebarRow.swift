@@ -2,14 +2,16 @@
 
 import SwiftUI
 
-/// One row of the sidebar (`.nav`): the section's symbol and name, 30 pt tall.
+/// One row of a sidebar (`.nav`): the section's symbol and name, 30 pt tall. The help's pages have no symbol, and their
+/// names stand where a symbol would.
 ///
 /// Not selected: the symbol and name in `ink` on the sidebar's glass. Selected: `accent-soft` behind it with
 /// `radius-md` corners, the symbol in `accent`, the name at weight 500 (`control`); with Increase Contrast, a 1 pt
 /// inset `accent` line (tokens.json, `increaseContrast.rules`). Padding across is 8, not the CSS's 10 (off the
 /// scale).
 struct SidebarRow: View {
-    let section: MainSection
+    let title: String
+    var symbol: String?
     let isSelected: Bool
 
     @Environment(\.colorSchemeContrast) private var contrast
@@ -18,13 +20,15 @@ struct SidebarRow: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: SightRadius.radiusMd, style: .continuous)
         HStack(spacing: SightSpacing.space2) {
-            Image(systemName: section.symbol)
-                .font(TypeStyle.body.font)
-                .foregroundStyle(isSelected ? SightColor.accent : SightColor.ink)
-                .frame(width: WindowLayout.sidebarSymbolSide, height: WindowLayout.sidebarSymbolSide)
-                .accessibilityHidden(true)
-                .frameProbe("row.symbol")
-            Text(verbatim: section.title)
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(TypeStyle.body.font)
+                    .foregroundStyle(isSelected ? SightColor.accent : SightColor.ink)
+                    .frame(width: WindowLayout.sidebarSymbolSide, height: WindowLayout.sidebarSymbolSide)
+                    .accessibilityHidden(true)
+                    .frameProbe("row.symbol")
+            }
+            Text(verbatim: title)
                 .sightType(isSelected ? .control : .body)
                 .foregroundStyle(SightColor.ink)
                 .lineLimit(1)
