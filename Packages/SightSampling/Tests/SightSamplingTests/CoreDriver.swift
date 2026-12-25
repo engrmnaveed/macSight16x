@@ -96,6 +96,7 @@ struct CoreDriver {
         sockets: some SocketReader = LimitedSockets([:]),
         watch: some ForkWatch,
         notices: [ForkNotice] = [],
+        signatures: [ProcessKey: SignatureReading] = [:],
         endedAt: Double? = nil,
         lookTriesAt: Double? = nil
     ) -> WatchRoundCompletion? {
@@ -108,7 +109,7 @@ struct CoreDriver {
         return core.completeWatchRound(
             plan,
             read: read,
-            signatures: [:],
+            signatures: signatures,
             endedAt: Self.elapsed(endedAt ?? seconds + 0.001)
         )
     }
