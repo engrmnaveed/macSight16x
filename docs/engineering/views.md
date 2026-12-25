@@ -55,7 +55,7 @@ The previews' sample data (`GlanceSamples`) and the previews are compiled into d
 - A vitals tile is one element. VoiceOver reads its label ("CPU"), then its value and trend ("23%, steady"). The network tile reads both directions in words ("Received, 4.2 megabytes per second, rising. Sent, 310 kilobytes per second, steady."), or a shared state once ("not read yet"). The arrows are drawn and never read.
 - A tile becomes a button only when it has somewhere to go (the dropdowns, M1-12), so no tile is a button that does nothing. The mode control and "Pause agents" (M3) are slots only: nothing that does nothing is visible in the M1 popover. **A control with nothing to do is not shown** (a lead's ruling on M1-10): every callback of Glance's views is optional and one left out hides its control, a footer with no control is left out with its line, and the first-run block is left out without "Turn on". So in M1 Glance's controls are its four tiles, a dropdown's own, and the footers' "Open 16x Sight" and "Open System" (§6.11).
 - **The Glance panel** (§6.4) is named "Glance" (A5; `GlanceWindow.accessibilityLabel`). VoiceOver reads the header as one heading (the meter hidden), then the tiles left to right, each its label then its value and trend; the footer follows, and the first-run block's region once it has something to do. Escape goes back from a dropdown, and closes Glance from the strip. Tab and Shift-Tab move between its controls under full keyboard access, Space and Return press them, and the first takes the focus when Glance opens; where the focus goes when a dropdown opens and when it closes is in §6.11.
-- **A control keeps its own accessibility element.** A button takes its label, value, hint and traits on itself (`.spoken(_:)`, `.accessibilityAddTraits(_:)`). With `.accessibilityElement(children: .ignore)` or `.combine` after it, another element stands in its place: VoiceOver reads it and cannot press it. `ControlElementTests` reads every source of `SightUI` and refuses a control, or a view of the package, or a function or property of the same file, that holds one, under a modifier that replaces, merges or hides its element. A view kept in a constant first, a modifier of our own that hides, and a row pressed by a tap gesture (which needs an `.accessibilityAction`) are for review.
+- **A control keeps its own accessibility element.** A button takes its label, value, hint and traits on itself (`.spoken(_:)`, `.accessibilityAddTraits(_:)`). With `.accessibilityElement(children: .ignore)` or `.combine` after it, another element stands in its place: VoiceOver reads it and cannot press it. `ControlElementTests` reads every source of `SightUI` and refuses a control, or a view of the package, or a function or property of the same file, that holds one, under a modifier that replaces, merges or hides its element. It names one exception: the button that gives Return to a question's Cancel, which stands behind the Cancel that is read and pressed (§20.7). A view kept in a constant first, a modifier of our own that hides, and a row pressed by a tap gesture (which needs an `.accessibilityAction`) are for review.
 - The Glance header reads as one heading: the sentence and its second line. The meter beside it is hidden from VoiceOver, because the sentence says what it shows.
 - The first-run block is a named region, "Network visibility", with its title as a heading.
 - A dropdown's header reads as one heading: the metric's name, then its value and second line ("Memory", "61%, 15 gigabytes used of 24 gigabytes"). A chart is one element: its name and span ("CPU, last hour"), then each series' value and highest point. The per-core bars, the user and system bar and the bar of installed memory are one element each, with every part in words. The load averages are one element, "Load average" with each value and its span; the label beside them is hidden, as the uptime's is, so it is not read twice. The pressure reads "Pressure, not reported yet" until the system first reports a level. A top user's row reads its name, then its figure and what its bar is a share of; its chevron is a button of its own ("Show the processes behind Xcode"). What a list covers is a row and an element a line ("Covers, Your processes"; "Could not be read, 214"). The bars beside a number are hidden, and "Not in this list" carries its explanation as a hint. The back button reads "Back" and answers Command-[. Every fixed word is in copy guide §5.
@@ -4105,11 +4105,13 @@ The first run (M1-16) shows the login row too, and any window counts among Sight
 `SettingsWindowController` (`App/`) owns one titled window with AppKit's toolbar tabs (`NSTabViewController`, `NSWindow.ToolbarStyle.preference`). Each tab is a SwiftUI view in a hosting controller. SwiftUI's `Settings` scene is not used: only an action that SwiftUI gives to its own views opens it, and one of the two ways in is the menu bar item's menu, which is AppKit's.
 
 - **Two ways in:** "Settings…" in the item's menu, above Quit, with Command-comma beside it; and the same in the app menu, which is there while a window of Sight's is open. Each makes Sight the active app and brings the window to the front, making it if it is closed. There is never a second one.
-- **A sheet over the window doesn't keep Sight from quitting** (`SightWindow`). AppKit's own does, so a logout would stop at the notices, and an update that is being installed would wait for a quit that never comes. SwiftUI's `.sheet` comes to the window as one that does, which a test in `GeneralSettingsAccessibilityTests` holds for the macOS release it runs on. None of Sight's sheets holds anything that could be lost: `SheetSourceTests` has the list of them, today the notices alone.
+- **A sheet over the window doesn't keep Sight from quitting** (`SightWindow`). AppKit's own does, so a logout would stop at the notices, and an update that is being installed would wait for a quit that never comes. SwiftUI's `.sheet` comes to the window as one that does, which a test in `GeneralSettingsAccessibilityTests` holds for the macOS release it runs on. None of Sight's sheets holds anything that could be lost: `SheetSourceTests` has the list of them, today the notices, the list of browsers with its two questions, and the question before everything is deleted (§20.7).
 - **A sheet that asks before something is done** keeps to three things:
   - A quit while the question stands is "Cancel". Nothing has begun before the press.
   - What the press begins belongs to an object outside the sheet. Either the quit waits for it, with a limit of its own, or it works in whole steps, so that whatever cuts it short leaves a Sight that works or none. A force quit waits for nothing.
   - It never counts on keeping Sight open: `SightWindow` takes that from every sheet, whatever its author set.
+
+  Tests hold them as far as a test can: the views of such a sheet start no work of their own and no file of the app sets what `SightWindow` takes away (`SheetSourceTests`), and what an answer began comes to its end without the sheet, the page and the model's owner (`DeleteEverythingModelTests`).
 - **The app opened again while it runs,** as with its Dock icon, brings forward the window of Sight's that was in front last (`WindowPresence.front`). It opens the main window only when none is open, so with Settings alone open it is Settings that comes.
 - **Tabs.** General, Menu bar, Privacy and data, and Advanced are 1.0's. A tab exists only once it has a row, so none opens empty (`SettingsTab`). The window takes the open tab's size and its name, and has no minimize button and no resizing.
 - **It saves nothing:** not its place, not the open tab, not a state of macOS's. It opens in the middle of the screen on its first tab, so nothing of it can come back after an uninstall has cleared the settings.
@@ -4526,7 +4528,7 @@ With a build that has an address and a key:
 
 ## 20. Settings: Privacy and data (M6-16)
 
-E5 as release 1.0 has it, from the lead's rulings on M6-16's plan (24 December 2026). **What stands so far** is the words, the times, and the models with their two seams. No window shows them yet, and nothing in the app deletes anything or changes the list of browsers.
+E5 as release 1.0 has it, from the lead's rulings on M6-16's plan (24 December 2026). **What stands so far** is the words, the times, the models with their two seams, and the tab with its two sheets as views over them. No window shows them yet, and nothing in the app deletes anything or changes the list of browsers.
 
 ### 20.1 Rules of its words
 
@@ -4610,3 +4612,59 @@ The footer is E5's: "No accounts, no telemetry, no advertising."
 
 - **E5's two menus of days:** 1.0 gives no choice of how long things are kept. Recordings, export, the registry's updates and the column "What never leaves" are not on it either.
 - **For the help page:** how much longer things stay on a Mac that seldom runs Sight; the times left out in §20.2; that a count stays after deleting everything, of how many changes were ever recorded, which says nothing of what they were; and that an app made the default browser by mistake loses its past places for good.
+
+### 20.7 The tab and its two sheets
+
+`PrivacyAndDataView` (`SightUI`) draws a `PrivacyAndDataPage`, whole sentences and no observed text, in E5's rows and cards: the times, “Your data”, “Browsers”, “What leaves this Mac”, and the footer. `PrivacyAndDataPage+Models` and `BrowserListPage+Model` (`SightPresentation`) make the values from the two models, and `PrivacyAndDataActions` made from the models has each button do the model's own act. **Nothing in the app makes any of them yet.** Before "Delete everything" acts in the app, what watches agents' sessions has to be told of an erase and forget them too, and what the store still owes after one is asked for only when the app's own erase is over.
+
+**The height.** The page is 734 pt high with nothing to say of the record, and 780 with the longest line under “Delete everything”. No other tab is as high as a display, so this is the first with a limit:
+
+- The window takes the page's own height up to `SettingsLayout.tallestTab`, 700 pt. Past it, what is under the tabs scrolls, as a pane of System Settings does.
+- 700 is what a display of 1440 × 900 leaves: 900 less 37 for the menu bar, about 80 for the Dock, and about 83 for the window's title and tabs. It is reckoned, not measured at a screen. A display with less room gives less (`heightLimit`), as Glance's does (§6.11): about 520 on 1024 × 640, the largest text macOS offers for a MacBook Air.
+- **The footer is the page's last line and scrolls with it.** It is a sentence and not a control, so nothing is out of reach while it is out of view.
+- Where macOS hides scroll bars, the bar shows for a moment as the tab opens (`scrollIndicatorsFlash`), since the page goes on past the window's edge.
+- **A scroll bar that always shows narrows nothing.** It takes 17 pt from what scrolls and stands in the page's margin of 24, and in the list of browsers in the rows' margin of 20.
+- The text of a Mac's apps has no size of its own to follow. Larger text is the whole display drawn larger, which the limit answers to.
+
+**What is said of the record** stands under the row's caption, in `ink`. An octagon in `danger` stands in the button, beside its words.
+
+**A question** (`SettingsQuestion`, `SettingsQuestionView`) is one view for all three: before everything is deleted, before an app is added to the list, and before one is taken off.
+
+- **Return and Escape are both Cancel,** which stands last and is the prominent button. The button that acts is only ever pressed itself: with the pointer, or with the space bar when it has the focus. A second button that nobody sees or hears gives Return to Cancel, since SwiftUI gives a button one shortcut.
+- The question is a heading and asks for VoiceOver's focus as it appears. What follows from a yes is read after it, and then the buttons.
+- An app's name in it is in a weight of its own, never set apart by quotation marks alone (§12.3).
+- The question before everything is deleted is a sheet of 440 pt, the update window's width, and as high as its words.
+
+**The list of browsers** (`BrowserListView`) is a sheet of the notices' size, 620 × 480.
+
+- **Its two questions take the list's place inside it,** so no sheet stands on a sheet, and the sheet keeps its size. Escape goes one step back: from a question to the list, and from the list to the tab. Return does nothing at the list.
+- **A place that is too long for its line loses its middle.** Its two ends tell two apps of one name apart. The tooltip and VoiceOver have all of it.
+- Each row's words are one element, read before its button, and the button says which app it is for. A name that stands alone is spoken in quotation marks, so it is never heard as a word of Sight's.
+- **Why a change did not happen** stands beside the button that was pressed, and asks for VoiceOver's focus as it appears.
+- The button that opens the list is off until there is a list to show.
+- In demo mode, and while an app is chosen or the list is changed, only Done can be used.
+
+**Tests.** `PrivacyAndDataPageTests` and `BrowserListPageTests` (`SightPresentation`) hold every sample that a picture is drawn from to what the models say over a made-up record and a made-up list. In `SightUI`: where everything stands, the page at its own height, at 700 and at 520, the scroll bar, the colors, the order that is read, and what each button and both keys ask for. What scrolls gives a test nothing to read (§5.4), so the order is read off the page drawn whole, and another test holds that the page that scrolls is the same one.
+
+### 20.8 Where it departs from E5, and what is for a person
+
+| The frame | Sight | Why |
+|---|---|---|
+| “How long to keep things”, with two menus of days | “How long Sight keeps things”, four rows with no control | §20.6 |
+| “Export”, “Registry updates”, “What never leaves” | Not there | §20.6 |
+| No row for browsers | A section of its own | The record's one exception by app has to be seen, and changed, somewhere |
+| The caption of “Delete everything” names recordings, scopes and what was learned | It names what 1.0 records, and what stays | §20.1 |
+| An update check goes to a named host | The sentence of the updates' own row (§19.2) | One source for one fact |
+| Fixed, all in view | Scrolls past 700 pt | Four rows of times are longer than two menus |
+| No question, no list | Two sheets | No frame draws them |
+
+**For a person at a screen,** once the tab is in the window:
+
+- The tab at 700 pt on a 13-inch display, with the Dock at the bottom: the whole window in view, and its last line reached by scrolling.
+- The same with the largest text macOS offers there, where the window has to be lower.
+- How the page looks as it scrolls under the tabs, and whether the scroll bar that shows for a moment is seen.
+- VoiceOver reads the page in its order, and the page scrolls along.
+- With Keyboard navigation on, Tab goes to both buttons, each with a focus ring, and the page scrolls to the one that has it.
+- VoiceOver starts at the question in each of the three, at the title of the list, and at a refusal as it comes.
+- Return and Escape at each question change nothing, wherever the focus is. The space bar presses the button that has the focus.
+- The tooltip of a place that was cut.
