@@ -16,8 +16,9 @@ import SightCore
 ///   `subscriberFellBehind`, from the moment of the last event it was given (or the moment its stream started) to the
 ///   moment the resync describes, the latest completed look; the resync: every record open now, as it stands, and the
 ///   final record of each it held open that closed in the lost span, while the records stay within `limit - 2` less
-///   what closes the run; for connections, the latest look (`lookedAt`) last; then the `resynchronized` marker.
-///   What it held open that the resync neither reports nor ends ended inside the gap.
+///   what closes the run and what follows it; for connections, the latest look (`lookedAt`) last; then the
+///   `resynchronized` marker; and for processes, right after it, that the first pass is over, if it is
+///   (`firstPassEnded`). What it held open that the resync neither reports nor ends ended inside the gap.
 /// - **Again during a resync.** A subscriber that falls behind again before the marker voids the resync: a new gap,
 ///   from the end of the one before (from the moment it had before the resync's gap, if that gap was not delivered
 ///   either), and a new resync from the beginning.
@@ -56,8 +57,8 @@ public struct SubscriberBuffer<Event: StreamEvent>: Sendable {
         var latest: Date?
     }
 
-    /// Makes the buffer of a subscriber whose stream starts with `opening`, which describes the moment `start`, and
-    /// ends with the marker. A limit below three is three.
+    /// Makes the buffer of a subscriber whose stream starts with `opening`, which describes the moment `start`: a run
+    /// ended by the marker, and what is restated after it. A limit below three is three.
     public init(opening: [Event], start: Date, limit: Int) {
         self.limit = max(3, limit)
         self.start = start
@@ -118,16 +119,21 @@ public struct SubscriberBuffer<Event: StreamEvent>: Sendable {
     ///
     /// When it has fallen behind, the resync is made now: `moment` is the moment it describes, the latest completed
     /// look; `openNow` gives every record open now, each as an `appeared` event; `order` puts the resync's events,
-    /// open records and final records together, in the order the stream's contract asks for; and `closingRun` gives
-    /// what the run restates last, before its marker (for connections, the latest look).
+    /// open records and final records together, in the order the stream's contract asks for; `closingRun` gives what
+    /// the run restates last, before its marker (for connections, the latest look); and `afterRun` what is restated
+    /// right after the marker (for processes, that the first pass is over).
     public mutating func next(
         moment: Date,
         openNow: () -> [Event],
         order: ([Event]) -> [Event],
-        closingRun: () -> [Event] = { [] }
+        closingRun: () -> [Event] = { [] },
+        afterRun: () -> [Event] = { [] }
     ) -> Event? {
         if pendingCount == 0, let from = behindFrom {
-            pending = resync(from: from, moment: moment, open: openNow(), closing: closingRun(), order: order)
+            let (closing, after) = (closingRun(), afterRun())
+            let others = closing.count + after.count
+            pending = resync(from: from, moment: moment, open: openNow(), leaving: others, order: order)
+            pending += closing + [Event.marker] + after
             head = 0
             behindFrom = nil
             pendingEnds = [:]
@@ -180,17 +186,19 @@ private extension SubscriberBuffer {
         }
     }
 
-    /// The gap, the resync and the marker: every record open now, then final records while they fit, then what the run
-    /// restates last.
-    func resync(from: Date, moment: Date, open: [Event], closing: [Event], order: ([Event]) -> [Event]) -> [Event] {
+    /// The gap and the resync's records: every record open now, and final records while they fit with the gap, the
+    /// marker and the `others` the resync carries.
+    func resync(
+        from: Date, moment: Date, open: [Event], leaving others: Int, order: ([Event]) -> [Event]
+    ) -> [Event] {
         let openIDs = Set(open.compactMap(\.openedRecord))
-        let room = max(0, limit - 2 - closing.count - open.count)
+        let room = max(0, limit - 2 - others - open.count)
         let closed = finals.values
             .filter { $0.closedRecord.map { !openIDs.contains($0) } ?? false }
             .sorted { ($0.reportedMoment ?? .distantPast) < ($1.reportedMoment ?? .distantPast) }
             .prefix(room)
         let gap = ObservationGap(from: from, to: max(from, moment), reason: .subscriberFellBehind)
-        return (gap.map { [Event.gap($0)] } ?? []) + order(open + closed) + closing + [Event.marker]
+        return (gap.map { [Event.gap($0)] } ?? []) + order(open + closed)
     }
 
     /// Notes what the subscriber now knows from an event it was given.

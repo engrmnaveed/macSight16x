@@ -267,7 +267,7 @@ final class Collector: Sendable {
                     switch event {
                     case let .appeared(process), let .changed(process), let .exited(process):
                         note(process)
-                    case .gap, .resynchronized:
+                    case .gap, .resynchronized, .firstPassEnded:
                         break
                     }
                 }

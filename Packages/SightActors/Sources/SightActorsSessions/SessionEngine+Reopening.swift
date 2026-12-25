@@ -94,6 +94,7 @@ extension SessionEngine {
         case let .appeared(process), let .changed(process): process.lastSeen
         case let .exited(process): process.exit?.time ?? process.lastSeen
         case let .gap(gap): gap.to
+        case let .firstPassEnded(moment): moment
         case .resynchronized: nil
         }
     }

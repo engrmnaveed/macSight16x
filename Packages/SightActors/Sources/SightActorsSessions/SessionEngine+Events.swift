@@ -32,6 +32,8 @@ public extension SessionEngine {
             }
             released += table.apply(event)
             finishRun(held: held)
+        case .firstPassEnded:
+            break
         }
     }
 
@@ -177,7 +179,7 @@ extension SessionEngine {
             if let before, Self.programChanged(before, after) {
                 item.sightedBefore = before.lastSeen
             }
-        case .gap, .resynchronized:
+        case .gap, .resynchronized, .firstPassEnded:
             break
         }
         news[key] = item

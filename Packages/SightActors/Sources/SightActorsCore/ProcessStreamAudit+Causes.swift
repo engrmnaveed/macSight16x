@@ -34,6 +34,8 @@ public extension ProcessStreamAudit {
         case tooManyRunning
         /// A run, the opening or a resync, not as the contract has it.
         case brokenResync(ResyncCause)
+        /// A `firstPassEnded` not as the contract has it.
+        case firstPassEnded(FirstPassCause)
     }
 
     /// Which way a stream's times went back.
@@ -64,5 +66,17 @@ public extension ProcessStreamAudit {
         case gapNotAtLastMoment
         /// A run still under way where the stream must have ended it: its marker never came (`finish()`).
         case runNotEnded
+    }
+
+    /// Which way a `firstPassEnded` breaks the contract. Its moment going back is `timeWentBack`.
+    enum FirstPassCause: String, Sendable, Hashable, CaseIterable {
+        /// One inside a run: the opening, before its marker, or a resync.
+        case insideRun
+        /// A second one with no resync since the first.
+        case toldTwice
+        /// From a provider with an interval, an event of its look after it.
+        case eventOfItsLookAfterIt
+        /// After the marker of a resync, another event before it is told again, though it was told before the resync.
+        case notToldAgain
     }
 }

@@ -9,7 +9,8 @@ public extension SamplingState {
     /// The opening of a new process stream, which like a resync restates what is known and ends with the
     /// `resynchronized` marker: `appeared` for every running process the stream has reported (one waiting over the
     /// limit is not open), as it stands after the latest completed look. Before the first look it is the marker alone,
-    /// and that look's events follow it.
+    /// and that look's events follow it. Once the first pass over the signatures is over, `SamplingCore` says so right
+    /// after the marker.
     ///
     /// Each record keeps the `firstSeen` it was first given and its own last sighting: the latest look's moment for a
     /// process that look read, an older one for a process it could not read (its key could not be read, or a list cut

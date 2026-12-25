@@ -30,10 +30,14 @@ struct TableStreamHistory {
     var latestMoment: TimeInterval = 0
     var started: Int64 = 1
     var cases: Set<String> = []
+    /// When the stream says that the first pass is over, drawn apart from the rest.
+    var firstPass: SeededGenerator
+    var isFirstPassTold = false
 
     init(seed: UInt64) {
         self.seed = seed
         random = SeededGenerator(state: seed)
+        firstPass = SeededGenerator(state: seed ^ 0x5DEE_CE66_D1CE_4E5B)
         exitedLimit = random.chance(50) ? 2 + random.below(10) : ProcessTableState.defaultExitedLimit
         keptAfterExit = .seconds(random.chance(50) ? 5 + random.below(30) : 60)
         for _ in 0 ..< 3 + random.below(4) {
@@ -43,7 +47,26 @@ struct TableStreamHistory {
         events.append(.resynchronized)
         for _ in 0 ..< 150 {
             step()
+            tellFirstPass()
         }
+    }
+
+    /// Says that the first pass is over once: last of a look, or for a look with nothing else in it. And again right
+    /// after the marker of every resync that follows.
+    mutating func tellFirstPass() {
+        if isFirstPassTold {
+            guard events.last == .resynchronized else { return }
+            cases.insert("first pass told again")
+        } else {
+            guard firstPass.chance(3) else { return }
+            isFirstPassTold = true
+            if firstPass.chance(50) {
+                now += Double(1 + firstPass.below(90))
+                latestMoment = now
+                cases.insert("first pass told by a look of its own")
+            }
+        }
+        events.append(.firstPassEnded(Self.at(latestMoment)))
     }
 
     static func at(_ seconds: TimeInterval) -> Date {

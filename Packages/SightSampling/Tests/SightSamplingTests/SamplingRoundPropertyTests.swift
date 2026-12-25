@@ -41,8 +41,8 @@ struct SamplingRoundPropertyTests {
                     #expect(world.holds(process), "seed \(seed), step \(step): \(event.summary)")
                 case let .exited(process):
                     #expect(world.live[process.key.pid]?.key != process.key, "seed \(seed), step \(step)")
-                case .gap, .resynchronized:
-                    Issue.record("A round sent a gap or a marker")
+                case .gap, .resynchronized, .firstPassEnded:
+                    Issue.record("A round sent a gap, a marker or the end of the first pass")
                 }
             }
             for case let .appeared(connection) in outcome.connectionEvents {

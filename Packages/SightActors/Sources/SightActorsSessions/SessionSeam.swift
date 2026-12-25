@@ -332,7 +332,7 @@ extension SessionSeam {
     private static func reports(_ event: ProcessEvent, _ process: ProcessKey) -> Bool {
         switch event {
         case let .appeared(record), let .changed(record), let .exited(record): record.key == process
-        case .gap, .resynchronized: false
+        case .gap, .resynchronized, .firstPassEnded: false
         }
     }
 }

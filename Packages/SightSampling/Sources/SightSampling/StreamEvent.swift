@@ -18,7 +18,8 @@ public protocol StreamEvent: Sendable, Equatable {
     /// The record this event reports closed, with its final record: an `ended` or an `exited`.
     var closedRecord: RecordID? { get }
 
-    /// The moment the event reports: a record's last sighting, the end of a closed one, or a completed look's moment.
+    /// The moment the event reports: a record's last sighting, the end of a closed one, a completed look's moment, or
+    /// that of the look the first pass was over with.
     /// `nil` for a gap or the marker. The buffer takes the latest of these as the floor the next gap starts from.
     var reportedMoment: Date? { get }
 
@@ -81,7 +82,7 @@ extension ProcessEvent: StreamEvent {
     public var openedRecord: ProcessKey? {
         switch self {
         case let .appeared(process), let .changed(process): process.key
-        case .exited, .gap, .resynchronized: nil
+        case .exited, .gap, .resynchronized, .firstPassEnded: nil
         }
     }
 
@@ -96,6 +97,7 @@ extension ProcessEvent: StreamEvent {
         switch self {
         case let .appeared(process), let .changed(process): process.lastSeen
         case let .exited(process): process.exit?.time ?? process.lastSeen
+        case let .firstPassEnded(moment): moment
         case .gap, .resynchronized: nil
         }
     }

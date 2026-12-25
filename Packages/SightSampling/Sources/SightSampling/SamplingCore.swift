@@ -33,7 +33,8 @@ public struct SamplingCore: Sendable {
     public let socketLimit: Int
 
     /// The most events held for one subscriber: the open-record limit, the gap and marker that bracket a resync, and
-    /// the latest look a connection resync restates; `ProviderStream.bufferLimit` for a real stream.
+    /// the one event more a resync restates, a connection stream's latest look or that a process stream's first pass
+    /// is over; `ProviderStream.bufferLimit` for a real stream.
     public var bufferLimit: Int {
         state.configuration.openRecordLimit + 3
     }
@@ -200,15 +201,16 @@ public extension SamplingCore {
         )
         var requests: [SigningRequest] = []
         if outcome.isCompleted {
-            _ = firstPass.endsWithLook(state, unreadable: signing.unreadable)
             // Each subscriber is given the look's events, then `lookedAt`, in the call that moved the latest look: the
-            // provider answers `capabilities()` before or after it, never between.
+            // provider answers `capabilities()` before or after it, never between. That the first pass is over comes
+            // after the look's process events too, which carry the last signature.
             var told = outcome
             told.connectionEvents.append(.lookedAt(moment))
+            let isFirstPassOver = firstPass.endsWithLook(state, unreadable: signing.unreadable)
+            told.processEvents += isFirstPassOver ? [.firstPassEnded(moment)] : []
             deliver(told)
             requests = Self.signingRequests(found, focus: plan.start.attention.focus)
-            lastEmittedElapsed = plan.start.elapsed
-            lastCompletedLookElapsed = plan.start.elapsed
+            (lastEmittedElapsed, lastCompletedLookElapsed) = (plan.start.elapsed, plan.start.elapsed)
         }
         // A look that did not complete leaves its gap to the next that does: no round until then. (A look whose moment
         // is not after the stream's latest, which a clock that moves on does not give, leaves its causes the same way.)
@@ -315,10 +317,10 @@ public extension SamplingCore {
         )
     }
 
-    /// Starts a process stream for subscriber `id`, the same way.
+    /// Starts a process stream for subscriber `id`, the same way; once the first pass is over, that follows the marker.
     mutating func subscribeProcesses(_ id: UInt64) {
         processBuffers[id] = SubscriberBuffer(
-            opening: state.processOpening(),
+            opening: state.processOpening() + firstPassRestated(),
             start: state.resyncMoment(orStart: time.base),
             limit: bufferLimit
         )
@@ -361,10 +363,16 @@ public extension SamplingCore {
         let event = buffer.next(
             moment: state.resyncMoment(orStart: time.base),
             openNow: { state.processesRunningNow() },
-            order: { state.processResyncOrder($0) }
+            order: { state.processResyncOrder($0) },
+            afterRun: { firstPassRestated() }
         )
         processBuffers[id] = buffer
         return event
+    }
+
+    /// That the first pass is over, as it follows the marker of a run made now: nothing until it is.
+    private func firstPassRestated() -> [ProcessEvent] {
+        firstPass.isOver ? [.firstPassEnded(state.resyncMoment(orStart: time.base))] : []
     }
 
     /// How many records subscriber `id`'s buffer counts it as holding open.

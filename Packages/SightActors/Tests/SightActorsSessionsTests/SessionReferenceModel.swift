@@ -131,17 +131,15 @@ struct SessionReferenceModel {
 
     /// Takes an event outside a second opening.
     mutating func take(_ event: ProcessEvent) {
-        let process: ObservedProcess
         switch event {
-        case let .appeared(reported), let .changed(reported), let .exited(reported):
-            process = reported
-        case let .gap(gap):
-            take(gap)
-            return
-        case .resynchronized:
-            finishRun()
-            return
+        case let .appeared(process), let .changed(process), let .exited(process): take(event, of: process)
+        case let .gap(gap): take(gap)
+        case .resynchronized: finishRun()
+        case .firstPassEnded: break
         }
+    }
+
+    private mutating func take(_ event: ProcessEvent, of process: ObservedProcess) {
         let time = event == .exited(process) ? process.exit?.time ?? process.lastSeen : process.lastSeen
         if !inOpening, !inResync {
             enter(time)

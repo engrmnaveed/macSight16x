@@ -12,6 +12,7 @@ struct ProcessEventTests {
         .changed(Sample.ownProcess),
         .exited(Sample.ownProcessExited),
         .gap(Sample.gap),
+        .firstPassEnded(Sample.seen),
     ]
 
     @Test(arguments: events + [.resynchronized])
@@ -22,8 +23,9 @@ struct ProcessEventTests {
 
     @Test func `each event is coded with its kind`() throws {
         let kinds = try (Self.events + [.resynchronized]).map { try Coding.object($0)["kind"] as? String }
-        #expect(kinds == ["appeared", "changed", "exited", "gap", "resynchronized"])
+        #expect(kinds == ["appeared", "changed", "exited", "gap", "firstPassEnded", "resynchronized"])
         #expect(try Coding.object(ProcessEvent.resynchronized).keys.sorted() == ["kind"])
+        #expect(try Coding.object(ProcessEvent.firstPassEnded(Sample.seen)).keys.sorted() == ["kind", "moment"])
     }
 
     @Test func `an exit whose record has no exit, or a running record that has one, is refused when encoding too`() {

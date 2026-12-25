@@ -188,6 +188,8 @@ struct ProcessSubscriber {
     /// What it holds as running, as it applies what it takes.
     var held: Set<ProcessKey> = []
     var resyncing: Set<ProcessKey>?
+    /// The moment its stream last told it the first pass was over at.
+    var firstPassEnded: Date?
 
     init(_ id: UInt64, in driver: inout CoreDriver) {
         self.id = id
@@ -225,6 +227,8 @@ struct ProcessSubscriber {
         case .resynchronized:
             held = resyncing ?? held
             resyncing = nil
+        case let .firstPassEnded(moment):
+            firstPassEnded = moment
         }
     }
 }

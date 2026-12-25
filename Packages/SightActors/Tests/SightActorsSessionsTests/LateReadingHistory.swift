@@ -332,7 +332,7 @@ extension ProcessEvent {
     var record: ObservedProcess? {
         switch self {
         case let .appeared(record), let .changed(record), let .exited(record): record
-        case .gap, .resynchronized: nil
+        case .gap, .resynchronized, .firstPassEnded: nil
         }
     }
 
@@ -342,7 +342,7 @@ extension ProcessEvent {
         case .appeared: .appeared(record)
         case .changed: .changed(record)
         case .exited: .exited(record)
-        case .gap, .resynchronized: self
+        case .gap, .resynchronized, .firstPassEnded: self
         }
     }
 }

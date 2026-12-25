@@ -36,7 +36,7 @@ public extension SamplingState {
                 if let parent = process.parent.knownKey {
                     named[process.key] = parent
                 }
-            case .gap, .resynchronized:
+            case .gap, .resynchronized, .firstPassEnded:
                 break
             }
         }

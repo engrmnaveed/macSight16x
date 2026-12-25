@@ -364,7 +364,7 @@ extension SessionStreamHistory {
     static func key(of event: ProcessEvent) -> ProcessKey {
         switch event {
         case let .appeared(process), let .changed(process), let .exited(process): process.key
-        case .gap, .resynchronized: EngineWorld.launchd
+        case .gap, .resynchronized, .firstPassEnded: EngineWorld.launchd
         }
     }
 
@@ -372,6 +372,7 @@ extension SessionStreamHistory {
         switch event {
         case let .appeared(process), let .changed(process): process.lastSeen
         case let .exited(process): process.exit?.time
+        case let .firstPassEnded(moment): moment
         case .gap, .resynchronized: nil
         }
     }

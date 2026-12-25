@@ -58,7 +58,7 @@ extension Sequence<ProcessEvent> {
             case let .exited(record):
                 running[record.key] = nil
                 order.removeAll { $0 == record.key }
-            case .gap, .resynchronized:
+            case .gap, .resynchronized, .firstPassEnded:
                 break
             }
         }
@@ -70,7 +70,7 @@ extension Sequence<ProcessEvent> {
         Set(compactMap { event in
             switch event {
             case let .appeared(record), let .changed(record), let .exited(record): record.key
-            case .gap, .resynchronized: nil
+            case .gap, .resynchronized, .firstPassEnded: nil
             }
         })
     }

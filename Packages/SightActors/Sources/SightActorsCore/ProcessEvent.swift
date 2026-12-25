@@ -25,6 +25,13 @@ public enum ProcessEvent: Sendable, Equatable {
     /// The end of the resync that follows a gap with the reason `subscriberFellBehind`. A process the subscriber
     /// held as running before that gap that the resync neither reported again nor ended exited inside the gap.
     case resynchronized
+    /// The first pass over the signatures is over at this moment: every process the provider found running when it
+    /// began to observe is gone, has no path to ask by, has a signature the stream has reported, or runs a program
+    /// whose signature could not be read. Until it is told, an agent may run that nobody can know as one yet.
+    ///
+    /// Told once in a stream, outside its runs, after every other event of its moment, and again right after the marker
+    /// of each resync that follows, which may have thrown it away.
+    case firstPassEnded(Date)
 }
 
 extension ProcessEvent: Codable {
@@ -34,12 +41,14 @@ extension ProcessEvent: Codable {
         case exited
         case gap
         case resynchronized
+        case firstPassEnded
     }
 
     private enum CodingKeys: String, CodingKey {
         case kind
         case process
         case gap
+        case moment
     }
 
     /// Decodes an event from its kind and that kind's payload.
@@ -56,6 +65,8 @@ extension ProcessEvent: Codable {
             self = try .gap(container.decode(ObservationGap.self, forKey: .gap))
         case .resynchronized:
             self = .resynchronized
+        case .firstPassEnded:
+            self = try .firstPassEnded(container.decode(Date.self, forKey: .moment))
         }
     }
 
@@ -74,6 +85,9 @@ extension ProcessEvent: Codable {
             try container.encode(gap, forKey: .gap)
         case .resynchronized:
             try container.encode(Kind.resynchronized, forKey: .kind)
+        case let .firstPassEnded(moment):
+            try container.encode(Kind.firstPassEnded, forKey: .kind)
+            try container.encode(moment, forKey: .moment)
         }
     }
 
