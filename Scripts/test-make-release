@@ -683,7 +683,8 @@ def calls_expected(tag=True, library=False, left_out=()):
         *([["swift", ["WORK/checkout/Scripts/check-update-key.swift"], "/"]] if tag else []),
         ["xcodebuild", ["-project", "Sight.xcodeproj", "-scheme", "Sight", "-configuration", "Release",
                         "-destination", "generic/platform=macOS", "-derivedDataPath", "WORK/derived",
-                        "-packageCachePath", "WORK/package-cache", "-archivePath", "WORK/Sight.xcarchive", "archive",
+                        "-packageCachePath", "WORK/package-cache", "-onlyUsePackageVersionsFromResolvedFile",
+                        "-archivePath", "WORK/Sight.xcarchive", "archive",
                         "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "SIGHT_BUILD_COMMIT=VERSION7", "SIGHT_BUILD_MODIFIED=",
                         *(["SIGHT_UPDATES=YES"] if tag else [])], "WORK/checkout"],
         # It is told how the app was built, and gets the archives to hold the libraries to.
@@ -1424,6 +1425,7 @@ def broken(cases):
         ("a build that is signed", ('"CODE_SIGNING_ALLOWED=NO"', '"CODE_SIGNING_ALLOWED=YES"'), good),
         ("a build for this Mac", ('"generic/platform=macOS"', '"platform=macOS"'), good),
         ("the Mac's own package cache", ('"-packageCachePath", os.path.join(work, "package-cache"), ', ""), good),
+        ("packages that are not held to the pins", (' "-onlyUsePackageVersionsFromResolvedFile",', ""), good),
         ("the caller's whole environment", ("{**{name: given[name] for name in PASSED_ON if given.get(name)}, ",
                                            "{**given, "), good),
         ("the caller's build settings", ('PASSED_ON = ("USER", ', 'PASSED_ON = ("XCODE_XCCONFIG_FILE", "USER", '),
