@@ -14,9 +14,34 @@ struct SettingsRoomTests {
     @MainActor
     private final class Display {
         var room: CGRect
+        /// What another display leaves, one that stands under the first and so below zero.
+        var roomBelow: CGRect?
 
         init(_ room: CGRect) {
             self.room = room
+        }
+
+        /// What the display that has most of the window leaves to it.
+        func room(for window: NSWindow) -> CGRect {
+            guard let roomBelow, window.frame.midY < 0 else { return room }
+            return roomBelow
+        }
+    }
+
+    /// The ways there are to give a window a place. Which of them macOS takes, or another program, is theirs to say.
+    enum Way: CaseIterable {
+        case frame, movedFrame, accessibility, origin, topLeft
+
+        @MainActor
+        func move(_ window: NSWindow, to place: CGPoint) {
+            let frame = CGRect(origin: place, size: window.frame.size)
+            switch self {
+            case .frame: window.setFrame(frame, display: false)
+            case .movedFrame: window.setFrame(frame, display: false, animate: true)
+            case .accessibility: window.setAccessibilityFrame(frame)
+            case .origin: window.setFrameOrigin(place)
+            case .topLeft: window.setFrameTopLeftPoint(CGPoint(x: frame.minX, y: frame.maxY))
+            }
         }
     }
 
@@ -39,7 +64,7 @@ struct SettingsRoomTests {
         init(on area: CGRect) throws {
             let display = Display(area)
             self.display = display
-            room = SettingsRoom { _ in display.room }
+            room = SettingsRoom { display.room(for: $0) }
             controller = SettingsMadeForTests.controller(withDemoTabs: true, room: room)
             window = controller.makeWindow()
             tabs = try SettingsMadeForTests.tabs(of: window)
@@ -153,11 +178,49 @@ struct SettingsRoomTests {
         #expect(settings.window.frame.maxY == top)
     }
 
+    /// AppKit asks once in a window that is not shown. In one that is, it may ask for the last frame again, as the end
+    /// of a movement, and that must not take the window back under the Dock.
+    @Test func `a frame that is asked for again is put in view again`() throws {
+        let room = Self.room(1440, 900)
+        let settings = try Settings(on: room)
+        settings.window.setFrameOrigin(CGPoint(x: 300, y: room.minY + 10))
+        let low = settings.window.frame
+        let higher = CGRect(x: low.minX, y: low.maxY - 700, width: low.width, height: 700)
+        let inView = CGRect(x: low.minX, y: room.minY, width: low.width, height: 700)
+        for _ in 1 ... 2 {
+            settings.window.setFrame(higher, display: false)
+            #expect(settings.window.frame == inView)
+        }
+        // Once the window was given another place, that frame is a place like any other.
+        settings.window.setFrameOrigin(CGPoint(x: 0, y: 100))
+        settings.window.setFrame(higher, display: false)
+        #expect(settings.window.frame == higher)
+    }
+
     /// Where a person puts the window is theirs to say, until a tab gives it another size.
-    @Test func `a window that is moved is left there`() throws {
+    @Test(arguments: Way.allCases)
+    func `a window that is moved is left there`(way: Way) throws {
         let settings = try Settings(on: Self.room(1440, 900))
-        settings.window.setFrameOrigin(CGPoint(x: -200, y: -150))
+        way.move(settings.window, to: CGPoint(x: -200, y: -150))
         settings.window.layoutIfNeeded()
         #expect(settings.window.frame.origin == CGPoint(x: -200, y: -150))
+    }
+
+    /// The other display is under the first. The window was held at the first one's lower edge before.
+    @Test(arguments: Way.allCases)
+    func `a window goes to another display, and its tabs get the room there`(way: Way) throws {
+        let settings = try Settings(on: Self.room(1440, 900))
+        settings.open(1)
+        let below = Self.room(1024, 640).offsetBy(dx: 0, dy: -640)
+        settings.display.roomBelow = below
+        // A little under the Dock there.
+        let place = CGPoint(x: 100, y: below.minY - 30)
+        way.move(settings.window, to: place)
+        #expect(settings.window.frame.origin == place)
+        NotificationCenter.default.post(name: NSWindow.didChangeScreenNotification, object: settings.window)
+        #expect(settings.room.tabLimit == 435)
+        settings.open(2)
+        settings.settle { settings.tabHeight == 435 }
+        #expect(settings.window.frame == CGRect(x: 100, y: below.minY, width: 680, height: below.height))
     }
 }

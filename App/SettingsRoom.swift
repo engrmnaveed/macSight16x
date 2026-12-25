@@ -39,12 +39,24 @@ final class SettingsRoom {
 /// The Settings window. When its size changes, as when another tab opens, AppKit keeps its top where it is and lets it
 /// grow downward, under the Dock or off the display. This window then goes up as far as it has to, and no further.
 ///
-/// A person who drags it goes past this: AppKit moves the window itself then.
+/// A frame that gives it another place and no other size is taken as it is: that is a person, macOS or another program
+/// putting the window somewhere, on this display or on another.
 final class SettingsWindow: SightWindow {
     /// What says where the window has room.
     var room: SettingsRoom?
 
+    /// The last frame that was asked for with another size, and the one the window got for it.
+    private var fitted: (asked: CGRect, given: CGRect)?
+
     override func setFrame(_ frameRect: NSRect, display flag: Bool) {
-        super.setFrame(room?.inView(frameRect, of: self) ?? frameRect, display: flag)
+        // The same frame asked for once more, while the window stands where it was put for it, is no new place.
+        let isAskedAgain = fitted.map { $0 == (frameRect, frame) } ?? false
+        guard let room, frameRect.size != frame.size || isAskedAgain else {
+            super.setFrame(frameRect, display: flag)
+            return
+        }
+        let inView = room.inView(frameRect, of: self)
+        fitted = (asked: frameRect, given: inView)
+        super.setFrame(inView, display: flag)
     }
 }
