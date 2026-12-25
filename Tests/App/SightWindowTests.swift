@@ -88,10 +88,18 @@ struct SightWindowTests {
     }
 
     /// Also shows that a window here would be seen to close.
-    @Test func `the W key with Command closes it`() throws {
+    @Test(arguments: [NSEvent.ModifierFlags.command, [.command, .capsLock]])
+    func `the W key with Command closes it`(held: NSEvent.ModifierFlags) throws {
         let window = try Self.window()
-        #expect(try window.performKeyEquivalent(with: Self.key("w", code: 13, held: .command, in: window)))
+        #expect(try window.performKeyEquivalent(with: Self.key("w", code: 13, held: held, in: window)))
         #expect(window.closings == 1)
+    }
+
+    @Test(arguments: [NSEvent.ModifierFlags.capsLock, [.command, .shift], [.command, .option, .capsLock]])
+    func `the W key with other keys does not close it`(held: NSEvent.ModifierFlags) throws {
+        let window = try Self.window()
+        #expect(try window.performKeyEquivalent(with: Self.key("w", code: 13, held: held, in: window)) == false)
+        #expect(window.closings == 0)
     }
 
     // MARK: - Settings

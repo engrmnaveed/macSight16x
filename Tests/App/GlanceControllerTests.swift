@@ -159,11 +159,34 @@ struct GlanceControllerTests {
         #expect(try glance.actions.openApp == nil)
     }
 
-    // MARK: - The way to Settings
+    // MARK: - The keys with Command
 
-    @Test(arguments: [nil, GlanceVitalsTile.Kind.cpu])
+    /// Command alone, and with Caps Lock on: the same press to a person.
+    private nonisolated static let command: [NSEvent.ModifierFlags] = [.command, [.command, .capsLock]]
+
+    /// What is not Command alone, with Caps Lock on too.
+    private nonisolated static let otherKeys: [NSEvent.ModifierFlags] = [
+        [], .capsLock, .shift, .control, [.command, .option], [.command, .shift], [.command, .control],
+        [.command, .shift, .capsLock],
+    ]
+
+    @Test(arguments: command)
+    func `the Q key with Command quits`(held: NSEvent.ModifierFlags) async throws {
+        let glance = GlanceOnTheSampleDay()
+        try await glance.open()
+        #expect(try glance.pressQ(with: held) == true)
+    }
+
+    @Test(arguments: otherKeys)
+    func `the Q key with other keys does not quit`(held: NSEvent.ModifierFlags) async throws {
+        let glance = GlanceOnTheSampleDay()
+        try await glance.open()
+        #expect(try glance.pressQ(with: held) == false)
+    }
+
+    @Test(arguments: [nil, GlanceVitalsTile.Kind.cpu], command)
     func `the comma with Command closes Glance first, then opens Settings`(
-        from tile: GlanceVitalsTile.Kind?
+        from tile: GlanceVitalsTile.Kind?, held: NSEvent.ModifierFlags
     ) async throws {
         let glance = GlanceOnTheSampleDay()
         var opened = 0
@@ -175,14 +198,12 @@ struct GlanceControllerTests {
         if let tile {
             try await glance.press(tile)
         }
-        #expect(try glance.pressComma(with: .command) == true)
+        #expect(try glance.pressComma(with: held) == true)
         #expect(opened == 1)
         #expect(glance.standing == .closed)
     }
 
-    @Test(arguments: [
-        NSEvent.ModifierFlags(), .shift, .control, [.command, .option], [.command, .shift], [.command, .control],
-    ])
+    @Test(arguments: otherKeys)
     func `a comma with other keys is left alone`(held: NSEvent.ModifierFlags) async throws {
         let glance = GlanceOnTheSampleDay()
         glance.controller.onOpenSettings = { Issue.record("Settings was opened") }
