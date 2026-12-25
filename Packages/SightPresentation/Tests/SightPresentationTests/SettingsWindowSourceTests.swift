@@ -234,9 +234,9 @@ struct SettingsWindowSourceTests {
         ], in: "SightWindow.swift"))
         #expect(try Self.holds([
             "override func cancelOperation(_: Any?) {", "_ = onEscape?()", "}",
-        ], in: "MainWindowController.swift"))
+        ], in: "MainWindow.swift"))
         #expect(try Self.files(with: "func cancelOperation(") == [
-            "GlancePanel.swift", "MainWindowController.swift", "SightWindow.swift",
+            "GlancePanel.swift", "MainWindow.swift", "SightWindow.swift",
         ])
         #expect(try Self.files(with: "func keyDown(") == ["GlancePanel.swift", "SightWindow.swift"])
     }
