@@ -13,8 +13,9 @@ struct SessionLateReadingFileLimitTests {
     private let bot = EngineRegistry.bot
 
     /// Of two processes of an agent that only a new file knows, one below the other, the lower one had exited before
-    /// that file; the upper one had too, or still runs. What a walk brings in through the lower one since is in a
-    /// session of that agent, and goes with the lower one when the program above both is read.
+    /// that file; the upper one had too, or still runs. Here the upper one started the lower one, and what a walk
+    /// brings in through that since is in the upper one's session. It goes with the lower one when the program above
+    /// both is read.
     @Test(arguments: [true, false], [true, false])
     func `a limit, what came in through the lower of two of one agent goes with it`(isLate: Bool, isUpperGone: Bool) {
         var world = LateReadings()
@@ -66,10 +67,11 @@ struct SessionLateReadingFileLimitTests {
         }
     }
 
-    /// An agent process joined the session of one of its agent above. The program between them is read in the very
-    /// moment of a file that no longer knows that agent, so nothing says that the process had begun one of its own.
+    /// An agent process joined the session of one of its agent above. When the program between them is read, a file no
+    /// longer knows that agent, so nothing says that the process had begun one of its own. Here the file comes in the
+    /// very moment of the reading.
     @Test(arguments: [true, false])
-    func `a limit, one that a file stops knowing as the program above is read is in that one's session`(isLate: Bool) {
+    func `a limit, one that no file knows any more as the program above is read is in its session`(isLate: Bool) {
         var world = LateReadings()
         let outer = world.start(700, .otherAgent)
         let between = world.start(701, isLate ? EngineProgram.bot.unread : .bot, under: outer)
@@ -82,7 +84,7 @@ struct SessionLateReadingFileLimitTests {
 
         #expect(world.session(between) == engineRoot(between, bot))
         #expect(world.answer(agent)?.awaitsSignature == false)
-        withKnownIssue("A file that no longer knows the agent came in the moment of the reading.") {
+        withKnownIssue("No file knew the agent any more as the program above was read.") {
             #expect(world.session(agent) == engineRoot(agent, other))
         } when: {
             isLate
