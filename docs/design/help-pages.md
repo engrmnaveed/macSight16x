@@ -11,8 +11,8 @@ The second part of this document is what the code has: `HelpDocumentTests` compa
 | looks | Sight looks at connections and at the programs behind them, on a live day |
 | now | The section Now in the window |
 | first run | The first run's window, with the switch for updates |
-| updates | An address to ask for updates, which a copy built from source does not have |
-| release | A version that was released, and not a candidate for one |
+| updates | An address to ask for updates, which only a release has. A copy built from source has none |
+| proxies and VPNs | A trial, on a Mac, of what a look shows of a proxy and of a VPN ([sampling.md](../engineering/connections/sampling.md) §8). Until then no copy says it |
 | privacy and data | The tab of that name in Settings |
 | uninstall | The uninstall, in Settings, under Advanced |
 
@@ -164,7 +164,7 @@ macOS doesn't tell Sight which side opened a connection. Sight works it out, and
 
 #### Proxies and VPNs
 
-Behind a proxy, the address Sight shows is the proxy's. A VPN's own connection can be one that Sight doesn't see. [looks]
+Behind a proxy, the address Sight shows is the proxy's. A VPN's own connection can be one that Sight doesn't see. [looks, proxies and VPNs]
 
 #### Times it didn't look
 
@@ -232,9 +232,9 @@ You can turn it off in Settings, under General. Then Sight checks only when you 
 
 Whoever runs the update address can hold a new version back. Sight then finds none, and can't tell that from there being no new version. [updates]
 
-You can compare for yourself: the download page has the newest version that is out. [updates, release]
+You can compare for yourself: the download page has the newest version that is out. [updates]
 
-Button: “Open the download page” [updates, release]
+Button: “Open the download page” [updates]
 
 #### An update you ask for
 

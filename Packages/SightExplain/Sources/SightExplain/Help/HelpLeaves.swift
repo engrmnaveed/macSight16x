@@ -33,8 +33,8 @@ enum HelpLeaves {
             .text(UpdateText.whenTheFirstCheckComes, if: facts.hasFirstRun),
             .text(UpdateText.howToTurnChecksOff),
             .text(UpdateText.whoCanHoldAVersionBack),
-            .text(UpdateText.howToCompare, if: updates.isReleased),
-            updates.isReleased ? .openDownloadPage : nil,
+            .text(UpdateText.howToCompare),
+            .openDownloadPage,
         ]
     }
 }

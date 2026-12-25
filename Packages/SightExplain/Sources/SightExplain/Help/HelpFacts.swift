@@ -12,13 +12,18 @@ public struct HelpFacts: Sendable, Hashable {
     /// How Sight looks at connections and at the programs behind them, or `nil` while it does not.
     public let looks: Looks?
 
+    /// Whether it was tried, on a Mac, what a look shows of a proxy and of a VPN. Until it was, what the pages would
+    /// say of either is a hypothesis (sampling.md §8), and no copy says it.
+    public let hasTriedProxiesAndVPNs: Bool
+
     /// Whether the window has the section Now.
     public let showsNow: Bool
 
     /// Whether a first run asks about updates before Sight checks for any.
     public let hasFirstRun: Bool
 
-    /// Where Sight asks for updates, or `nil` for a copy that never does: one built from source.
+    /// Where Sight asks for updates, or `nil` for a copy that never does: one built from source. Only a release has an
+    /// address (updates.md §3.1), so this says too whether the download page is worth comparing with.
     public let updates: Updates?
 
     /// Whether Settings has the tab Privacy and data, with what it does.
@@ -33,6 +38,7 @@ public struct HelpFacts: Sendable, Hashable {
     /// Says what is so of a copy.
     public init(
         looks: Looks?,
+        hasTriedProxiesAndVPNs: Bool,
         showsNow: Bool,
         hasFirstRun: Bool,
         updates: Updates?,
@@ -41,6 +47,7 @@ public struct HelpFacts: Sendable, Hashable {
         meter: Meter
     ) {
         self.looks = looks
+        self.hasTriedProxiesAndVPNs = hasTriedProxiesAndVPNs
         self.showsNow = showsNow
         self.hasFirstRun = hasFirstRun
         self.updates = updates
@@ -83,15 +90,10 @@ public extension HelpFacts {
         /// The server that is asked, from the app's Info.plist.
         public let host: String
 
-        /// Whether the version that runs is one that was released, so that the download page lists it. A candidate is
-        /// not.
-        public let isReleased: Bool
-
         /// `nil` when `host` is not a host's name: the Info.plist is a file that anyone can edit in a copy of theirs.
-        public init?(host: String, isReleased: Bool) {
+        public init?(host: String) {
             guard UpdateText.isHostName(host) else { return nil }
             self.host = host
-            self.isReleased = isReleased
         }
     }
 

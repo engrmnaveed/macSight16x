@@ -20,9 +20,9 @@ struct HelpPagesTests {
     private static let help = HelpPages(
         HelpFacts(
             looks: HelpFacts.Looks(connections: .sampling, processes: .sampling, whileAPageIsOpen: .seconds(1)),
-            showsNow: true, hasFirstRun: true,
-            updates: HelpFacts.Updates(host: "updates.example", isReleased: true),
-            hasPrivacyAndData: true, canUninstall: true, meter: .ofTheMenuBar
+            hasTriedProxiesAndVPNs: true, showsNow: true, hasFirstRun: true,
+            updates: HelpFacts.Updates(host: "updates.example"), hasPrivacyAndData: true, canUninstall: true,
+            meter: .ofTheMenuBar
         ),
         formatter: formatter
     )

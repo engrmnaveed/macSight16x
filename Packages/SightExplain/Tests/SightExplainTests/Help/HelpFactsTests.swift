@@ -64,7 +64,7 @@ struct HelpFactsTests {
         "", "localhost", "https://updates.example/list", "updates.example. Nothing else", "Updates.example",
     ])
     func `an address that is no host's name is none`(host: String) {
-        #expect(HelpFacts.Updates(host: host, isReleased: true) == nil)
+        #expect(HelpFacts.Updates(host: host) == nil)
         #expect(UpdateText.whereACheckGoes(host: host) == nil)
     }
 }
