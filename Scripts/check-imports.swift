@@ -160,12 +160,14 @@
 // - the tests of the app's own code compile its files, so they could go through them. No file under Tests/ names what
 //   in App/ reaches the login items or any defaults by itself (`LoginItem`, `WindowsShare`, `MainWindowController`) or
 //   makes one of those, or makes one as `.init(isDemo:)`, but with `(isDemo: true)`, which reaches neither. A new file
-//   of App/ that does so has to go on that list.
+//   of App/ that does so has to go on that list, and each name on it has to be declared in the file it stands for
+//   (`ListedNamesCheck`).
 // The rule is proved on its own fixture (Scripts/fixtures/login-items-violations.swift), read as a source of a package,
 // as a test of one, as a second file of the app's, as a test of the app's own code, as the filter and the helper, and
 // as the files that may. It fails if one of those does not exist or `App/LoginItem.swift` does not hold what it may.
 // What spelling cannot catch: a bare `.standard` given to what another file calls by another name, since `.standard` is
-// a word of other types too; a file of App/ that gives one of those on the list another name; a class named in a
+// a word of other types too; a file of App/ that gives one of those on the list another name, or makes one by its type
+// alone (`.init()`, `Self(isDemo:)`); a second type in a file on the list, which has room for one; a class named in a
 // string; another program that is started; and the place of a window, which AppKit keeps in the defaults by itself.
 //
 // Sight asks the network for nothing but its updates (docs/engineering/security-privacy.md §5, "Requests over the
@@ -3791,6 +3793,7 @@ enum LoginItemsCheck {
 
     static func run(root: URL) -> [Violation] {
         var violations = selfTest(root: root) + placeViolations(root: root) + listViolations(root: root)
+            + ListedNamesCheck.run(root: root)
         for file in folders.flatMap({ swiftFiles(in: root.appending(path: $0)) }) {
             let path = ImportCheck.relativePath(of: file, root: root)
             guard let text = try? String(contentsOf: file, encoding: .utf8) else {
@@ -3992,6 +3995,69 @@ enum LoginItemsCheck {
             }
         }
         return files.sorted { $0.path < $1.path }
+    }
+}
+
+/// That each name in `LoginItemsCheck.reachThem` is declared in the file it stands for. Once a type there gets another
+/// name, that rule looks for a word that no code has, and a test could go through the new one.
+enum ListedNamesCheck {
+    /// Made-up files that declare what a name of the list stands for.
+    static let declaring: [(name: String, text: String)] = [
+        ("WindowsShare", "struct WindowsShare {}"),
+        ("WindowsShare", "@MainActor\nfinal class WindowsShare: NSObject {}"),
+        ("AppUpdates.ofTheApp", "extension AppUpdates {\n    static func ofTheApp(isDemo: Bool) {}\n}"),
+    ]
+
+    /// Made-up files that do not: the old name is in a comment, in a text, in a longer name, in use or an alias; the
+    /// type is declared elsewhere and only added to here; or the type is there and its member is not, or the other way
+    /// round.
+    static let lacking: [(name: String, text: String)] = [
+        ("WindowsShare", "/// Once `struct WindowsShare`.\nstruct SharedParts {}"),
+        ("WindowsShare", "struct SharedParts { let was = \"struct WindowsShare\" }"),
+        ("WindowsShare", "struct WindowsShareParts {}"),
+        ("WindowsShare", "struct SharedParts { let old = WindowsShare(isDemo: true) }"),
+        ("WindowsShare", "struct SharedParts {}\ntypealias WindowsShare = SharedParts"),
+        ("WindowsShare", "extension WindowsShare {\n    static let live = Self(isDemo: false)\n}"),
+        ("AppUpdates.ofTheApp", "extension AppUpdates {\n    static func ofThisCopy() {}\n}"),
+        ("AppUpdates.ofTheApp", "extension OpenWindows {\n    static func ofTheApp() {}\n}"),
+    ]
+
+    static func run(root: URL) -> [Violation] {
+        selfTest() + LoginItemsCheck.reachThem.sorted { $0.key < $1.key }.compactMap { path, name in
+            // A file that is not there is refused with the list itself.
+            guard let text = try? String(contentsOf: root.appending(path: path), encoding: .utf8),
+                  !declares(name, in: text)
+            else { return nil }
+            return Violation(
+                location: path,
+                message: "it declares no `\(name)`, the name by which `LoginItemsCheck.reachThem` in "
+                    + "Scripts/check-imports.swift keeps the tests of the app away from it: write the one it has now"
+            )
+        }
+    }
+
+    /// Whether a file's text declares what a name of the list stands for: a type, or a type or an extension of it with
+    /// the member after the dot. An alias does not count: what it stands for has a name of its own.
+    static func declares(_ name: String, in text: String) -> Bool {
+        let code = SourceCleaner.clean(text, keepingStrings: false)
+        let parts = name.split(separator: ".").map { NSRegularExpression.escapedPattern(for: String($0)) }
+        let (type, members) = (parts.first ?? "", parts.dropFirst())
+        let types = members.isEmpty ? "class|struct|enum|actor" : "class|struct|enum|actor|extension"
+        return ([#"\b(?:\#(types))\s+\#(type)\b"#] + members.map { #"\b(?:func|let|var)\s+\#($0)\b"# })
+            .allSatisfy { !SamplingCheck.matches(of: $0, in: code).isEmpty }
+    }
+
+    /// Checks that `declares` finds each made-up declaration and takes nothing else for one.
+    static func selfTest() -> [Violation] {
+        let missed = declaring.filter { !declares($0.name, in: $0.text) }.map { ("missed the", $0) }
+        let mistaken = lacking.filter { declares($0.name, in: $0.text) }.map { ("saw a", $0) }
+        return (missed + mistaken).map { mistake, file in
+            Violation(
+                location: "Scripts/check-imports.swift",
+                message: "the listed names rule \(mistake) declaration of `\(file.name)` in: "
+                    + file.text.replacingOccurrences(of: "\n", with: " ")
+            )
+        }
     }
 }
 
