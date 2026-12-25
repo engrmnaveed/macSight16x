@@ -169,7 +169,18 @@ The note: of the copy that macOS drew first in a round, a picture or two were so
 
 A second trial on the same day, made anew by whoever reviewed the first, says more. The first copy drawn in a round was off in the same way when all copies in it were one and the same file: that is the drawing's own noise. And with a third value in the byte's place, one that leads to nothing in the file, macOS drew the same picture. So what draws an app's icon does not seem to go by this byte at all.
 
-Two different Macs have not been compared yet. Builds on two versions of macOS may differ in more than the `macos` part: `Assets.car` names a version of one of Apple's libraries, for one.
+**Two machines were compared on December 25, 2026,** with the app of `382e62e8d`, which has 65 files. One was GitHub's, with macOS 27.0.1 (26A434): the first run of its workflow (§2). The other was a Mac with macOS 27.2.1 (26B131). Its app was built by the build command of step 3 and put through step 4, not by a whole run of the script. Both had Xcode 27.3 (27C47).
+
+| Files | Answer |
+|---|---|
+| 58: all 52 of the update library, `LICENSE`, `NOTICE`, the two data files, `PkgInfo`, and a file that GRDB brings | Equal, byte for byte |
+| The program | Equal but for `linker` |
+| The three `Info.plist` that Xcode writes | Equal but for `macos` |
+| The colors' `Assets.car` | Not decided from the two lists, since `assetutil` was 1010 on one machine and 1011.4 on the other. With both files on one Mac: equal but for `order` |
+| The icon's `Assets.car` | **Different.** The file consists of 95 blocks. Without what `icon` leaves out, 91 are equal, one holds the order of the appearances' names, and three hold pictures that Apple's compiler drew: the icon at 512 pixels, and twice at 1,024. In the first, one of 262,144 pixels differs, and in the other two 7 of 1,048,576, each by one of 256 steps of a color. The layered icon and the smaller pictures are equal |
+| `AppIcon.icns` | **Different.** GitHub's is two bytes longer. In what it differs is not known, since GitHub's build does not offer that file |
+
+So the icon's two files can be different between two machines although the sources and Xcode are the same. On the one Mac, seven compilations of this icon gave the same pictures and the same `AppIcon.icns` each time. What makes the difference is not established: the two machines have neither the same macOS nor, as far as we know, the same graphics hardware. We found no option of the compiler that leaves these pictures out.
 
 ## 4. What a release's app must be
 
