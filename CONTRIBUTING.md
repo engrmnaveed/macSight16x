@@ -133,7 +133,7 @@ CI runs the same script with pinned versions: Xcode 27.3, SwiftFormat 0.64.7, Sw
 
 **A test that starts a script gives it an environment of its own** (`env=` in Python), since GitHub sets variables that your Mac does not, and some scripts read them. Before you push a change to a script or its test, run the test once as you are and once with `GITHUB_ACTIONS=true CI=true` in front.
 
-`Sight.xcodeproj` is generated from `project.yml` by `xcodegen generate`. Never edit it by hand or commit it. A single package builds and tests on its own with `swift test --package-path Packages/<Name>`.
+`Sight.xcodeproj` is generated from `project.yml` by `xcodegen generate`. Never edit it by hand or commit it. A single package builds and tests on its own with `swift test --package-path Packages/<Name>`. For `Packages/SightStore`, that command also fetches a repository inside GRDB's that no build of ours compiles, and so does a build in Xcode's own window. Our scripts leave it out, and [store.md §13](docs/engineering/store.md) says how to leave it out of the command too.
 
 A build of the project runs no script: no script phase, no build rule, no plugin of a package, and no action of a scheme. [`Scripts/check-update-key.swift`](Scripts/check-update-key.swift) refuses one, because a script in a build could give an app the address for updates and their key ([`docs/engineering/updates.md`](docs/engineering/updates.md) §3.3). Put a file into the app as a resource (`buildPhase: resources` in `project.yml`) or with a phase that copies files. A file that has to be made is made by a script in `Scripts/` and committed, as the design tokens are.
 
