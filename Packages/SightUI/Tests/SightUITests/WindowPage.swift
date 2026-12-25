@@ -66,7 +66,7 @@ extension WindowPage {
             lines: ActivitySamples.looks.lines, now: ActivitySamples.now, depth: .glance,
             notes: ActivitySamples.looks.notes, covers: .yourProcesses, isOffline: true
         ))),
-        activity("loading", nil), activity("unavailable", .unavailable),
+        activity("loading", nil), activity("unavailable", ActivitySamples.unavailable),
         activity("the table", .timeline(ActivityTableSamples.timeline), depth: .detail),
         activity(
             "the table and its strip", .timeline(ActivityTableSamples.timeline), depth: .detail,
