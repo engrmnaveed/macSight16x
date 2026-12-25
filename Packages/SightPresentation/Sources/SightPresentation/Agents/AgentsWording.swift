@@ -38,7 +38,9 @@ struct AgentsWording: Sendable {
         let rows = day.runs.map { run in
             let id = AgentRow.Identity(identities.number(of: run.run.subject))
             sessions[id] = run.run.subject.session
-            return AgentsPageMaker.Row(run: run, id: id)
+            return AgentsPageMaker.Row(
+                run: run, id: id, isTreatedAsBrowser: reading.isTreatedAsBrowser(run.run.subject)
+            )
         }
         var programs: Set<AgentRow.Identity> = []
         let possible = reading.possibleAgents.compactMap { evidence -> AgentsPageMaker.Program? in

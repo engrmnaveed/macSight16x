@@ -63,9 +63,9 @@ extension View {
 /// nothing in it. Names are drawn from their places in each cell, never found in the text. Only the exposure line
 /// carries a color, a warning triangle in `warn` with its words in `ink`.
 ///
-/// The state, the totals, the exposure and the scope's second line are figures and words: they wrap where they do not
-/// fit, so the row is as tall as its tallest cell and its padding, and at least 44. A name and a project are cut at
-/// their end.
+/// The state, the middle cell's lines under the project and the scope's second line are figures and words: they wrap
+/// where they do not fit, so the row is as tall as its tallest cell and its padding, and at least 44. A name and a
+/// project are cut at their end.
 struct AgentRowView: View {
     let row: AgentRow
     let place: Int
@@ -124,7 +124,8 @@ struct AgentRowView: View {
         .frameProbe("row.\(place).title")
     }
 
-    /// The project over the totals, the totals alone when there is no project, and the exposure last.
+    /// The project over the totals, the totals alone when there is no project, why they count no places, and the
+    /// exposure last.
     private var middle: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(row.middle.enumerated()), id: \.offset) { line, entry in
@@ -140,6 +141,12 @@ struct AgentRowView: View {
                     Text(words.drawn(isFirst ? .body : .caption))
                         .sightType(isFirst ? .body : .caption)
                         .foregroundStyle(isFirst ? SightColor.ink : SightColor.ink2)
+                        .agentsWrapped()
+                        .frameProbe("row.\(place).middle.\(line)")
+                case let .unkept(words):
+                    Text(words.drawn(.caption))
+                        .sightType(.caption)
+                        .foregroundStyle(SightColor.ink2)
                         .agentsWrapped()
                         .frameProbe("row.\(place).middle.\(line)")
                 case let .exposure(words):

@@ -64,6 +64,10 @@ public struct AgentRow: Sendable, Hashable, Identifiable {
     /// Today's totals: "14 services, 2 new · sent 3.4 MB". With no project it takes the cell's first line.
     public let totals: AgentWords?
 
+    /// Why the totals count connections and no places, for a session that Sight treats as a browser: "Sight treats
+    /// Example Browser as a browser and doesn't keep what it's connected to."
+    public let unkept: AgentWords?
+
     /// The shortest form of what was sent, "sent 3.4 MB", for the crowded form's compact rows.
     public let sent: AgentWords?
 
@@ -77,8 +81,9 @@ public struct AgentRow: Sendable, Hashable, Identifiable {
     /// The line of its recent activity, drawn as a column of its own only when the page gives one.
     public let trend: AgentTrend?
 
-    /// Makes a row. A possible agent keeps only its name and its caption: its project, totals, exposure, scope and
-    /// trend are not kept, since it has no session, no scope and no accent, and says only what was observed.
+    /// Makes a row. A possible agent keeps only its name and its caption: its project, totals and why they count no
+    /// places, exposure, scope and trend are not kept, since it has no session, no scope and no accent, and says only
+    /// what was observed.
     public init(
         id: Identity,
         kind: Kind,
@@ -86,6 +91,7 @@ public struct AgentRow: Sendable, Hashable, Identifiable {
         state: AgentWords? = nil,
         project: AgentWords? = nil,
         totals: AgentWords? = nil,
+        unkept: AgentWords? = nil,
         sent: AgentWords? = nil,
         exposure: AgentWords? = nil,
         scope: AgentScope? = nil,
@@ -98,14 +104,15 @@ public struct AgentRow: Sendable, Hashable, Identifiable {
         self.state = state
         self.project = isPossible ? nil : project
         self.totals = isPossible ? nil : totals
+        self.unkept = isPossible ? nil : unkept
         self.sent = isPossible ? nil : sent
         self.exposure = isPossible ? nil : exposure
         self.scope = isPossible ? nil : scope
         self.trend = isPossible ? nil : trend
     }
 
-    /// The lines of the middle cell, top to bottom: the project, then the totals, then the exposure, those the row has.
-    /// With no project the totals take the first line. At most three, and a frame draws two.
+    /// The lines of the middle cell, top to bottom: the project, then the totals, then why they count no places, then
+    /// the exposure, those the row has. With no project the totals take the first line. A frame draws two at most.
     var middle: [Middle] {
         var lines: [Middle] = []
         if let project {
@@ -113,6 +120,9 @@ public struct AgentRow: Sendable, Hashable, Identifiable {
         }
         if let totals {
             lines.append(.totals(totals, isFirst: project == nil))
+        }
+        if let unkept {
+            lines.append(.unkept(unkept))
         }
         if let exposure {
             lines.append(.exposure(exposure))
@@ -127,13 +137,15 @@ public struct AgentRow: Sendable, Hashable, Identifiable {
         /// The totals, figures: `body` and `ink` when they take the first line, `caption` and `ink-2` under a project.
         /// They wrap onto a second line where they do not fit, and are never cut (the lead's ruling G6).
         case totals(AgentWords, isFirst: Bool)
+        /// Why the totals count no places: a sentence in `caption` and `ink-2`, wrapped like the totals.
+        case unkept(AgentWords)
         /// The exposure line: a warning triangle in `warn`, then its words in `caption`, `ink`, wrapped like the
         /// totals.
         case exposure(AgentWords)
 
         var words: AgentWords {
             switch self {
-            case let .project(words), let .totals(words, _), let .exposure(words): words
+            case let .project(words), let .totals(words, _), let .unkept(words), let .exposure(words): words
             }
         }
     }

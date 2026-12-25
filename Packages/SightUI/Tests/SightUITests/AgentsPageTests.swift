@@ -18,10 +18,10 @@ struct AgentsPageTests {
         let trend = AgentTrend(heights: [0, 1])
         let row = AgentRow(
             id: AgentRow.Identity(1), kind: .possibleAgent, name: AgentsSamples.name("aider"), state: words,
-            project: words, totals: words, sent: words, exposure: words, scope: scope, trend: trend
+            project: words, totals: words, unkept: words, sent: words, exposure: words, scope: scope, trend: trend
         )
         #expect(row.state != nil)
-        #expect(row.project == nil && row.totals == nil && row.sent == nil)
+        #expect(row.project == nil && row.totals == nil && row.unkept == nil && row.sent == nil)
         #expect(row.exposure == nil && row.scope == nil && row.trend == nil)
         #expect(row.middle.isEmpty)
         let agent = AgentRow(
@@ -32,19 +32,22 @@ struct AgentsPageTests {
         #expect(agent.scope != nil && agent.trend != nil)
     }
 
-    /// The project takes the first line and the totals the second; with no project the totals take the first; the
-    /// exposure is always the last. Whatever a row has is drawn: none is dropped for another.
+    /// The project takes the first line and the totals the second; with no project the totals take the first; why they
+    /// count no places comes right after them, and the exposure is always the last. Whatever a row has is drawn: none
+    /// is dropped for another.
     @Test func `the middle cell has the lines the row has, in order`() {
-        func lines(project: Bool, totals: Bool, exposure: Bool) -> [String] {
+        func lines(project: Bool, totals: Bool, unkept: Bool = false, exposure: Bool) -> [String] {
             let row = AgentRow(
                 id: AgentRow.Identity(1), kind: .agent, name: AgentsSamples.name("x"),
                 project: project ? AgentsSamples.plain("P") : nil,
                 totals: totals ? AgentsSamples.plain("T") : nil,
+                unkept: unkept ? AgentsSamples.plain("U") : nil,
                 exposure: exposure ? AgentsSamples.plain("E") : nil
             )
             return row.middle.map { line in
                 switch line {
                 case .project: "project \(line.words.spoken)"
+                case .unkept: "unkept \(line.words.spoken)"
                 case let .totals(_, isFirst): "totals \(line.words.spoken)\(isFirst ? " first" : "")"
                 case .exposure: "exposure \(line.words.spoken)"
                 }
@@ -55,6 +58,9 @@ struct AgentsPageTests {
         #expect(lines(project: false, totals: true, exposure: true) == ["totals T first", "exposure E"])
         #expect(lines(project: true, totals: true, exposure: true) == ["project P", "totals T", "exposure E"])
         #expect(lines(project: true, totals: false, exposure: false) == ["project P"])
+        #expect(lines(project: true, totals: true, unkept: true, exposure: true)
+            == ["project P", "totals T", "unkept U", "exposure E"])
+        #expect(lines(project: false, totals: true, unkept: true, exposure: false) == ["totals T first", "unkept U"])
         #expect(lines(project: false, totals: false, exposure: false).isEmpty)
     }
 

@@ -22,6 +22,17 @@ struct AgentsSpokenTests {
             == "OpenClaw, Always on · 19 days, 9 services · sent 640 KB, Reachable from your network")
     }
 
+    /// The compact row of the crowded form counts no connections, so it has no need of the reason.
+    @Test func `why a row counts no places is read after its count, and in the list alone`() {
+        let why = "Sight treats Example Browser as a browser and doesn't keep what it's connected to."
+        #expect(AgentsSpoken.row(Samples.browserAgent, showsScope: false).label
+            == "Example Browser, Working for 12 min, “search-indexer”, 8 connections · sent 2.0 MB, \(why)")
+        #expect(AgentsSpoken.row(Samples.browserBot, showsScope: false).label
+            == "Example Browser, Always on · 19 days, 8 connections · sent 2.0 MB, \(why), Reachable from your network")
+        #expect(AgentsSpoken.compact(Samples.browserAgent).label
+            == "Example Browser, “search-indexer”, Working for 12 min, sent 2.0 MB")
+    }
+
     @Test func `the scope is read where its column is drawn, and only there`() {
         let row = Samples.claudeCodeWithScope
         let drawn = AgentsSpoken.row(row, showsScope: true).label
