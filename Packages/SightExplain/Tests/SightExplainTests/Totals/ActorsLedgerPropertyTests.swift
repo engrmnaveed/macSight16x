@@ -153,12 +153,7 @@ struct ActorsLedgerPropertyTests {
             let seed = BurstGrouperPropertyTests.firstSeed &+ UInt64(offset)
             let day = try GeneratedDay(seed: seed)
             let start = Clock.at(day.start)
-            let calls = try day.calls.map { try $0 + $0.stretchesOfLooks() }
-            var ledger = ActorsLedger(dayStart: start)
-            for call in calls {
-                ledger.apply(call, treatedAsBrowsers: [])
-            }
-            let all = calls.flatMap(\.self)
+            let (ledger, all) = try Self.kept(day)
             let moment = all.compactMap(\.moment).max() ?? start
             for subject in Self.sessions(of: all) {
                 let life = LedgerScope.Life(start: .seenSince(start))
@@ -181,6 +176,51 @@ struct ActorsLedgerPropertyTests {
         }
         if BurstGrouperPropertyTests.count >= 100 {
             #expect(entries > 100)
+        }
+    }
+
+    /// A generated day kept over its calls, with everything it was given.
+    static func kept(_ day: GeneratedDay) throws -> (ledger: ActorsLedger, all: [BurstGrouper.Input]) {
+        let calls = try day.calls.map { try $0 + $0.stretchesOfLooks() }
+        var ledger = ActorsLedger(dayStart: Clock.at(day.start))
+        for call in calls {
+            ledger.apply(call, treatedAsBrowsers: [])
+        }
+        return (ledger, calls.flatMap(\.self))
+    }
+
+    /// The lanes of the page too, which need more of a connection than its sum: when it carried what. Of one that was
+    /// an app's before it was the session's not every count is held, so the lane may lean on none that is not.
+    @Test func `the lanes drawn from what is held of a session are those of the whole day`() throws {
+        var (drawn, wereAnothers) = (0, 0)
+        for offset in 0 ..< BurstGrouperPropertyTests.count {
+            let seed = BurstGrouperPropertyTests.firstSeed &+ UInt64(offset)
+            let day = try GeneratedDay(seed: seed)
+            let (ledger, all) = try Self.kept(day)
+            let start = Clock.at(day.start)
+            let moment = all.compactMap(\.moment).max() ?? start
+            for subject in Self.sessions(of: all) {
+                let scope = LedgerScope(subject, life: LedgerScope.Life(start: .seenSince(start)))
+                let own = ledger.inputs(of: subject)
+                let days = [all, own].map { inputs in
+                    var ledger = DestinationLedger(start: start, scope: scope)
+                    ledger.apply(inputs)
+                    return ledger.day(at: moment)
+                }
+                for knowledge in [DayKnowledge.everything, .looks] {
+                    let whole = SessionTraffic(all, of: days[0], knowing: knowledge)
+                    guard SessionTraffic(own, of: days[1], knowing: knowledge) == whole else {
+                        Issue.record("seed \(seed): another lane where \(whole.measure) is drawn")
+                        return
+                    }
+                    drawn += whole.slices.count { $0.amount != .exact(0) }
+                }
+                let connections = SessionConnection.all(in: all, of: days[0])
+                wereAnothers += connections.count { $0.firstOwn > 0 }
+            }
+        }
+        if BurstGrouperPropertyTests.count >= 100 {
+            #expect(drawn > 1000 && wereAnothers > 10, "\(drawn) slices, \(wereAnothers) that were another's")
         }
     }
 }
