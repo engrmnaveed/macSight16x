@@ -110,9 +110,9 @@ public extension SamplingCore {
         return plan
     }
 
-    /// Runs the round's pass on what it read and the signatures known, gives every subscriber the round's events, and
-    /// says what to stop watching. Its exits are held for subscribers as a look's are, so a resync stays in ancestor
-    /// order.
+    /// Runs the round's pass on what it read and the signatures a look has told, gives every subscriber the round's
+    /// events, and says what to stop watching. Its exits are held for subscribers as a look's are, so a resync stays
+    /// in ancestor order.
     ///
     /// `endedAt` is the time just read from the clock. If a look that came due waits for this round to end
     /// (`noteLookWaitsForRound(at:)`, or a begin refused while the round was under way), the schedule counts the
@@ -138,7 +138,7 @@ public extension SamplingCore {
                 rereads: read.rereads,
                 exits: plan.exits,
                 sockets: read.sockets,
-                signing: signatures
+                signing: toldAlready(signatures, of: read.rereads.keys)
             ),
             keepingExits: !processBuffers.isEmpty
         )
@@ -152,5 +152,19 @@ public extension SamplingCore {
         }
         let stops = forkWatch.complete(plan, read: taken, isOn: !scheduler.isSwitchedOff)
         return WatchRoundCompletion(outcome: outcome, stops: stops)
+    }
+
+    /// Of the signatures known, those of these processes that a look has told. A round reads a few processes, so one
+    /// read since the last look waits for the next, which tells it with those of the processes above: told alone, an
+    /// agent could be known before the agent that started it (`SigningBook`).
+    private func toldAlready(
+        _ signatures: [ProcessKey: SignatureReading],
+        of keys: some Sequence<ProcessKey>
+    ) -> [ProcessKey: SignatureReading] {
+        keys.reduce(into: [:]) { told, key in
+            if (state.running[key] ?? state.waiting[key])?.signing.isKnown == true {
+                told[key] = signatures[key]
+            }
+        }
     }
 }
