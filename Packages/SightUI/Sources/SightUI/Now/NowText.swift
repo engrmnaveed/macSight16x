@@ -26,7 +26,7 @@ enum NowText {
     static let sinceYouLooked = String(
         localized: "Since you last looked",
         bundle: .module,
-        comment: "Heading over the newest lines of activity in the Now page that are newer than its last showing (B1)."
+        comment: "Heading over the newest activity in the Now page since the person last looked at that page (B1)."
     )
     static let seeAllActivity = String(
         localized: "See all activity",

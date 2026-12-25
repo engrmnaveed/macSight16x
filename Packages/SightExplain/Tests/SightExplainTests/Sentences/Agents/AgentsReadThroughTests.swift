@@ -110,6 +110,27 @@ struct AgentsReadThroughTests {
         #expect(try Self.told(through: erased + 60, dayStart: erased) == .atLeast(Self.through("9:01\u{202F}AM")))
     }
 
+    /// Under the rows and the newest lines of the Now page: what bears on them, in the order a session's page has it.
+    @Test func `the Now page says how far was read, that Sight only looks, or both in this order`() throws {
+        let looks = "Sight looks every 5 seconds, so short connections can be missed."
+        var coverage = TimelineCoverage()
+        #expect(coverage.looking(Sessions.context) == nil)
+        try coverage.count(Marks.looks(0, nil))
+        let looking = try #require(coverage.looking(Sessions.context))
+        #expect(looking.text == looks)
+        let behind = Self.through("9:14\u{202F}AM")
+        for (unread, line) in [(0.0, nil), (2880, behind)] {
+            let today = ActorsToday(
+                [Marks.watermark(Self.now - unread)], dayStart: Clock.start, at: Clock.at(Self.now)
+            )
+            func notice(_ looking: Sentence?) -> String? {
+                Sentence.nowNotice(today, looking: looking, context: Sessions.context)?.text
+            }
+            #expect(notice(nil) == line)
+            #expect(notice(looking) == (line.map { "\($0) \(looks)" } ?? looks))
+        }
+    }
+
     /// The first minutes of a day go by the same limit: a stream read a little before midnight is not behind.
     @Test func `just after midnight, a stream read until just before it is not behind`() throws {
         for (unread, expected) in [(119.0, Told.whole()), (120, .whole()), (121, .atLeast(Self.notRead))] {

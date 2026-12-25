@@ -32,6 +32,27 @@ struct GlanceActorsRefreshTests {
         AgentsDay.now.addingTimeInterval(seconds)
     }
 
+    // MARK: From read to read
+
+    /// By another number the row that is open would close, and by another agent's it would open that agent's places.
+    @Test func `the feed keeps its rows' numbers from read to read`() async throws {
+        let names = ["Claude Code", "OpenClaw"]
+        let sessions = try names.map(AgentsDay.session(named:))
+        let (all, fewer) = (AgentsDay.reading(sessions), AgentsDay.reading(Array(sessions.dropFirst())))
+        let (clock, gone) = (Clock(AgentsDay.now), Self.later(60))
+        let feed = GlanceActorsFeedTests.feed(clock: clock) { $0 == gone ? fewer : all }
+        feed.show(.connected)
+        await feed.settle()
+        let first = try GlanceDay.list(feed.actors)
+        #expect(GlanceDay.names(first) == names)
+        clock.set(gone)
+        feed.show(.connected)
+        await feed.settle()
+        let second = try GlanceDay.list(feed.actors)
+        #expect(GlanceDay.names(second) == Array(names.dropFirst()))
+        #expect(second.rows.map(\.id) == first.rows.dropFirst().map(\.id))
+    }
+
     // MARK: Back from a dropdown
 
     /// What was so ten minutes ago is not shown as if it were so now, in the rows or in the header. The row that was

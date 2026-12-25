@@ -47,6 +47,17 @@ struct NowLastLookTests {
         }
     }
 
+    /// The last read that was shown is the last look, also where the clock was set back since the one before. A look
+    /// that never went back would leave nothing to be told as new until the clock had caught up with it.
+    @Test func `it goes back with a clock that is set back`() {
+        let look = NowLastLook()
+        for second in [0.0, -3600, -3540] {
+            look.showed(connectionsReadThrough: .known(Self.seconds(second)), at: Self.seconds(second))
+            look.ended()
+            #expect(look.moment == Self.seconds(second))
+        }
+    }
+
     /// The page can come into sight and go before a read of it is in, and in live mode there is none to come.
     @Test func `a stay in which no read was shown is no look`() {
         let look = NowLastLook()

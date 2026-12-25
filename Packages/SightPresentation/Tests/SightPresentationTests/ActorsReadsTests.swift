@@ -94,6 +94,77 @@ struct ActorsReadsTests {
         await limit.letOneThrough()
     }
 
+    /// Nothing follows this read, so only that it was dropped keeps what it gives late off the page.
+    @Test func `what a read gives after it was given up is not shown`() async {
+        let (page, clock, gate, limit) = (NotingPage(), Clock(AgentsDay.now), Gate(), Gate())
+        page.gate = gate
+        let reads = Self.reads(page, clock: clock, limit: limit)
+        reads.show(isChanged: false)
+        await gate.waitForArrivals(1)
+        await limit.waitForArrivals(1)
+        await limit.letOneThrough()
+        await reads.limit?.value
+        await gate.letOneThrough()
+        await reads.reading?.value
+        #expect(page.told == ["gave up"] && reads.started == 1)
+    }
+
+    /// The limit is of the read and not of the page: ten seconds after a read that answered, what it gave stands.
+    @Test func `the limit is called off once a read answers`() async {
+        let (page, clock, limit) = (NotingPage(), Clock(AgentsDay.now), Gate())
+        let reads = Self.reads(page, clock: clock, limit: limit)
+        await Self.build(reads, clock, at: 0)
+        await limit.waitForArrivals(1)
+        await limit.letOneThrough()
+        await reads.limit?.value
+        #expect(page.told == ["read at 0"])
+    }
+
+    /// What was asked for before the page went is of a moment nobody looked at any more. The page is back before the
+    /// source answers, so the read that is out then is another.
+    @Test func `a read that was dropped tells nobody`() async throws {
+        let (page, clock, gate) = (NotingPage(), Clock(AgentsDay.now), Gate())
+        page.gate = gate
+        let reads = Self.reads(page, clock: clock)
+        reads.show(isChanged: false)
+        let dropped = reads.reading
+        await gate.waitForArrivals(1)
+        reads.hide()
+        clock.set(AgentsDay.now.addingTimeInterval(5))
+        reads.show(isChanged: false)
+        try #require(reads.started == 2)
+        await gate.waitForArrivals(2)
+        await gate.letOneThrough()
+        await dropped?.value
+        #expect(page.told.isEmpty)
+        await gate.letOneThrough()
+        await reads.reading?.value
+        #expect(page.told == ["read at 5"])
+    }
+
+    /// The read is let finish and shown, and one more follows it at once.
+    @Test func `data that comes during a read has one more follow it, however often it comes`() async throws {
+        let (page, clock, gate) = (NotingPage(), Clock(AgentsDay.now), Gate())
+        page.gate = gate
+        let reads = Self.reads(page, clock: clock)
+        reads.show(isChanged: false)
+        let first = reads.reading
+        await gate.waitForArrivals(1)
+        for second in 1 ... 3 {
+            clock.set(AgentsDay.now.addingTimeInterval(Double(second)))
+            reads.dayHasNewData()
+        }
+        #expect(reads.started == 1)
+        await gate.letOneThrough()
+        await first?.value
+        #expect(page.told == ["read at 0"])
+        try #require(reads.started == 2)
+        await gate.waitForArrivals(2)
+        await gate.letOneThrough()
+        await reads.reading?.value
+        #expect(page.told == ["read at 0", "read at 3"] && reads.started == 2)
+    }
+
     @Test func `with nothing to read from nothing is asked, and nothing is waited for`() async {
         let (page, clock) = (NotingPage(), Clock(AgentsDay.now))
         page.hasSource = false

@@ -77,7 +77,12 @@ enum GlanceTileText {
 
     /// Every value shown, tile by tile, received before sent.
     static func shown(_ model: GlanceVitalsModel) -> [String] {
-        model.tiles.flatMap { $0.readouts(in: model.window, formatter: formatter) }.map { readout in
+        shown(model.tiles, in: model.window)
+    }
+
+    /// The same of tiles that stand elsewhere.
+    static func shown(_ tiles: [GlanceVitalsTile], in window: DateInterval) -> [String] {
+        tiles.flatMap { $0.readouts(in: window, formatter: formatter) }.map { readout in
             switch readout.shown {
             case let .text(text): text
             case let .quantity(quantity): quantity.text
