@@ -70,6 +70,8 @@ struct ActivitySampledDayTests {
         for (index, (row, pin)) in zip(rows, Self.pinned).enumerated() {
             #expect(row == pin.row, "line \(index + 1)")
         }
+        // Once by its own words, since the pins ask the rule: where no name can be known an address stands alone.
+        #expect(rows.first == Row("10:01", "Claude Code is connected to 198.51.100.10."))
         // What a line for each burst would come to, beside these 39 and the three sessions' starts.
         let inputs = try Demo.activity(seenBy: .sampler).inputs(through: Demo.scenario.now)
         #expect(BurstGrouper.group(inputs).count == 135)
