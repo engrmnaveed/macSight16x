@@ -21,17 +21,25 @@ struct SessionServiceTests {
         var sent = 0
         var service: Service
 
-        init(bufferLimit: Int = ProviderStream.bufferLimit, recognizer: AgentMatcher = EngineRegistry.matcher()) async {
+        /// `wallTime` is what the service's wall clock says when it is asked: only when it forgets everything.
+        init(
+            bufferLimit: Int = ProviderStream.bufferLimit,
+            recognizer: AgentMatcher = EngineRegistry.matcher(),
+            began: Date = EngineWorld.began,
+            projectIDs: CountingProjectIDs = CountingProjectIDs(),
+            wallTime: Date = EngineWorld.began
+        ) async {
             service = await Service.start(
                 provider: provider,
                 recognizer: recognizer,
-                began: EngineWorld.began,
+                began: began,
                 home: ProjectFixture.rule,
                 bufferLimit: bufferLimit,
-                projectIDs: CountingProjectIDs(),
+                projectIDs: projectIDs,
                 limits: SessionEngineLimits(),
                 clock: clock,
-                timing: SessionServiceTests.timing
+                timing: SessionServiceTests.timing,
+                wallTime: { wallTime }
             )
             await provider.waitForSubscriptions(1)
         }

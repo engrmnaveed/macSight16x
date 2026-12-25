@@ -273,11 +273,13 @@ struct PipelineRig {
         self.init(clock, limits, sessions, over: sessions) { sessions.isRead }
     }
 
-    /// The same over a real session service, whose one reader is the pipeline.
+    /// The same over a real session service, whose one reader is the pipeline: the latest, when it subscribed again.
     init(over service: SessionService<ToldRecognizer>) {
         let clock = RigClock()
         self.init(clock, FlowLimits(), RigSessions(clock), over: service) {
-            await service.waitingTasks(of: 0) == 1
+            let readers = await service.nextReader
+            guard readers > 0 else { return false }
+            return await service.waitingTasks(of: readers - 1) == 1
         }
     }
 

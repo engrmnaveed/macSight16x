@@ -19,6 +19,7 @@ public actor AnsweredSessions {
         case answer(ProgramSignature, PersonsAnswer?)
         case readAgain
         case registry(AgentMatcher)
+        case forgetEverything
     }
 
     /// The service. Its recognizer is changed through this type alone.
@@ -86,6 +87,17 @@ public actor AnsweredSessions {
         try? await inTurn(.registry(registry))
     }
 
+    /// Forgets every session, process and answer in memory, as after the person deleted everything, and has the service
+    /// begin again as if it were started now.
+    ///
+    /// Call it once the store has erased what it kept, and not if that failed: the answers are read again here, so that
+    /// none that is gone from the store is used, and none given since is lost. If they cannot be read, none is used and
+    /// `current` is unknown. It deletes nothing itself.
+    public func forgetEverything() async {
+        // Nothing is written, and an answer that cannot be read is no reason to go on with what was to be forgotten.
+        try? await inTurn(.forgetEverything)
+    }
+
     // MARK: - One change at a time
 
     /// Makes a change once every change asked for before it is over, and says why it was refused, if it was.
@@ -117,6 +129,12 @@ public actor AnsweredSessions {
             try await read()
         case let .registry(registry):
             self.registry = registry
+        case .forgetEverything:
+            used = [:]
+            areRead = false
+            try? await read()
+            await service.forgetEverything(using: ToldRecognizer(registry, answers: used))
+            return
         }
         await service.replaceRecognizer(ToldRecognizer(registry, answers: used))
     }

@@ -34,7 +34,7 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     var resolver: LineageResolver<Recognizer>
     let home: ProjectRule
     let startsAreExact: Bool
-    let endedSessionLimit: Int
+    let limits: SessionEngineLimits
     var projectIDs: any ProjectIDSource
     var ledger = ProjectLedger()
     /// How many kept sessions have each project with an identifier, so that the ledger forgets a folder with its last.
@@ -126,7 +126,26 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
         self.home = home
         self.startsAreExact = startsAreExact
         self.projectIDs = projectIDs
-        endedSessionLimit = max(0, limits.endedSessionLimit)
+        self.limits = limits
+    }
+
+    /// An engine that begins again at `began`, for a new stream, and holds nothing this one learned of any process: the
+    /// one a new start would make with the same settings. It goes on with the same source of project identifiers, so
+    /// that none it gave ever names another project.
+    func startedOver(recognizer: Recognizer, began: Date) -> SessionEngine {
+        SessionEngine(
+            recognizer: recognizer,
+            began: began,
+            home: home,
+            startsAreExact: startsAreExact,
+            projectIDs: projectIDs,
+            limits: limits
+        )
+    }
+
+    /// The most ended sessions with no member still running that it keeps.
+    var endedSessionLimit: Int {
+        max(0, limits.endedSessionLimit)
     }
 
     /// The recognizer in use.

@@ -21,11 +21,16 @@ struct SessionPublisher: Sendable {
     /// first opening was read. Never before `latest`.
     private(set) var observedThrough: Date?
     /// How many times what is published changed.
-    private(set) var changeCount = 0
+    private(set) var changeCount: Int
     /// How many times the engine let go of a session going on before its end could be published.
     private(set) var endsNotReported = 0
     /// The last moment observed, while observing has stopped; `nil` while observing.
     private(set) var notObservedSince: Date?
+
+    /// Makes one that has told nothing yet, and counts its changes on from `changeCount`.
+    init(changeCount: Int = 0) {
+        self.changeCount = changeCount
+    }
 
     /// Every session published, an outer one before every session inside it.
     var sessions: [AgentSession] {

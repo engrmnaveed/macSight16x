@@ -56,7 +56,9 @@ import SightCore
 /// was given, then the resync, then the marker. So does a session going on that the engine let go of before its end
 /// could be reported, which happens only when more ended sessions than the engine keeps end at one moment.
 public protocol SessionSource: Sendable {
-    /// A new stream of sessions, under the contract above. It ends only when its reader stops or the source stops.
+    /// A new stream of sessions, under the contract above. It ends only when its reader stops, the source stops, or the
+    /// source forgets everything, as after the person deleted it (`AnsweredSessions.forgetEverything()`): a reader that
+    /// goes on asks for a new stream then, which starts with the new opening, and drops what it was given before.
     func events() -> AsyncStream<SessionEvent>
 
     /// Every session kept as of the last moment observed, an outer session before every session inside it, with the
