@@ -60,9 +60,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private var window: MainWindow?
 
     /// Makes the controller, with the section kept from the last live run and the sections' ways to make their feeds.
-    /// In demo mode the window's subtitle says the data is sample data, not this Mac's (copy guide §5).
+    /// In demo mode the window's subtitle says the data is sample data, not this Mac's (copy guide §5). `day` decides
+    /// the depths the sections offer (views.md §7.9), in demo mode too.
     init(
         isDemo: Bool,
+        day: WindowDay,
         handle: MainWindowHandle,
         windows: OpenWindows,
         defaults: UserDefaults = .standard,
@@ -75,7 +77,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         // Demo mode neither reads nor writes the section kept (views.md §7.1): it opens on System, and a live run never
         // opens on what a demo run left.
         let kept = isDemo ? nil : defaults.string(forKey: Self.sectionKey)
-        let state = MainWindowState(section: MainSection.restored(kept), isDemo: isDemo)
+        let state = MainWindowState(section: MainSection.restored(kept), day: day)
         self.state = state
         subtitle = isDemo ? StatusItemText.demoModeNotice : nil
         let system = SystemSectionController(state: state, makeFeed: feeds.system)

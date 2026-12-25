@@ -43,23 +43,22 @@ public final class MainWindowState {
     /// Each section's depth, once it has been changed from 1×.
     private var depths: [MainSection: Depth] = [:]
 
-    /// Whether the window shows demo mode's sample day and not a live one, which offers fewer depths
-    /// (`MainSection.depths(isDemo:)`).
-    private let isDemo: Bool
+    /// How the day that the window shows was seen: a day of looks offers fewer depths (`MainSection.depths(on:)`).
+    private let day: WindowDay
 
     /// Makes a state on `section` if it is built, otherwise on the section the window opens on
-    /// (`MainSection.opening`); at 1× and an hour. Whoever makes it says which day the window shows, `isDemo`: there is
-    /// no default, so that a live window cannot offer what only the sample day has.
-    public convenience init(section: MainSection? = nil, isDemo: Bool) {
-        self.init(section: section, sections: MainSection.built, isDemo: isDemo)
+    /// (`MainSection.opening`); at 1× and an hour. Whoever makes it says which day the window shows: there is no
+    /// default, so that a live window cannot offer what only a day seen in full has.
+    public convenience init(section: MainSection? = nil, day: WindowDay) {
+        self.init(section: section, sections: MainSection.built, day: day)
     }
 
     /// Makes a state that may select `sections`, on `section` if it is one of them, otherwise on the section the
     /// window opens on if it is one of them (System while Now, Activity, Agents and Network have no live source: the
     /// lead's ruling on M2-11's review), otherwise on the first of them.
-    init(section: MainSection?, sections: [MainSection], isDemo: Bool) {
+    init(section: MainSection?, sections: [MainSection], day: WindowDay) {
         self.sections = sections
-        self.isDemo = isDemo
+        self.day = day
         let opening = sections.contains(MainSection.opening) ? MainSection.opening : nil
         self.section = section.flatMap { sections.contains($0) ? $0 : nil } ?? opening ?? sections.first ?? .system
     }
@@ -139,7 +138,7 @@ public final class MainWindowState {
     /// The depths the current section offers on the day the window shows. Everything that shows or changes the depth
     /// goes by these: the dial, the View menu's two items and `setDepth(_:)`.
     var offeredDepths: [Depth] {
-        section.depths(isDemo: isDemo)
+        section.depths(on: day)
     }
 
     /// Whether the toolbar shows the depth dial: only where the current section offers more than one depth.

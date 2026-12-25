@@ -29,7 +29,7 @@ final class NowInTheWindow {
     /// The section of demo mode, over the sample day that Glance reads too.
     init(on app: GlanceOnTheSampleDay = GlanceOnTheSampleDay()) {
         let activities = DemoActivityFeeds(day: app.day, vitals: app.wiring.provider)
-        let state = MainWindowState(section: .now, isDemo: true)
+        let state = MainWindowState(section: .now, day: WindowDay(sample: app.day))
         let feeds = NowFeeds(wiring: app.wiring, board: app.board, agents: app.agents)
         self.app = app
         self.state = state
@@ -42,7 +42,7 @@ final class NowInTheWindow {
 
     /// The section of live mode, over a Mac that gives no reading.
     init(on app: GlanceInLiveMode) {
-        let state = MainWindowState(section: .now, isDemo: false)
+        let state = MainWindowState(section: .now, day: WindowDay(sample: nil))
         let feeds = NowFeeds(wiring: app.wiring, board: app.board, agents: nil)
         self.app = app
         self.state = state
