@@ -230,6 +230,28 @@ struct ActivityHourFeedTests {
             == (isSeen ? "12 seconds ago" : "Just now"))
     }
 
+    /// The start says itself how well its time is known, and the day's observer does not say it for it: on one day of
+    /// looks a source may have seen one session start and worked out another's from the looks.
+    @Test func `a session's start shows its seconds by its own mark, on any day`() async throws {
+        for observer in [DemoObserver.sampler, .everything] {
+            let activity = try ActivityDemoTests.activity(seenBy: observer)
+            let starts = try activity.sessionStarts(through: ActivityDemoTests.scenario.now).enumerated().map {
+                try SessionStart(
+                    subject: $1.subject, project: $1.project, start: $1.start, isToTheSecond: $0.isMultiple(of: 2)
+                )
+            }
+            let feed = Sampled.feed(ActivitySource(
+                inputs: { activity.inputs(through: $0) }, sessionStarts: { _ in starts }
+            ))
+            let seen = Set(starts.filter(\.isToTheSecond).map(\.start))
+            let lines = try await Sampled.read(feed).lines.filter { $0.spoken.contains(" started ") }
+            #expect(lines.count == 3 && seen.count == 2)
+            #expect(lines.allSatisfy { $0.isToTheSecond == seen.contains($0.time) }, "\(observer)")
+            let rows = try await Sampled.read(feed, depth: .detail).rows.filter { !$0.isConnection }
+            #expect(rows.count == 3 && rows.allSatisfy { $0.isToTheSecond == seen.contains($0.time) }, "\(observer)")
+        }
+    }
+
     /// Every other line and row is of a time that Sight has to the second.
     @Test func `no other line is without its seconds`() async throws {
         let feed = try Sampled.feed(withSessions: true)

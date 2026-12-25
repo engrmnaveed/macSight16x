@@ -121,18 +121,10 @@ extension ActivityWording {
         case let .start(start, verb):
             ActivityTableRow(
                 EventRow(start, verb: verb, context: context), id: id, time: start.start,
-                isToTheSecond: start.isToTheSecond(verb)
+                isToTheSecond: start.isToTheSecond
             )
         case let .read(read):
             ActivityTableRow(EventRow(read, context: context), id: id, time: read.time, isToTheSecond: true)
         }
-    }
-}
-
-private extension SessionStart {
-    /// Whether the session is known to have started at `start` to the second. On a day Sight only looks at intervals
-    /// it is worked out from the looks, and can be told some seconds early.
-    func isToTheSecond(_ verb: ConnectionVerb) -> Bool {
-        verb != .connected
     }
 }
