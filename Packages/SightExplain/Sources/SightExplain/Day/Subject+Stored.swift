@@ -11,6 +11,21 @@ struct StoredActor {
     let session: SessionID?
     /// The kind of rule that recognized the session's agent.
     let rule: MatchRule?
+    /// Whose account it is, of an actor told by its connection. The row of a session says nothing of that, so a
+    /// session's is the person's, or one that Sight cannot tell from it.
+    var account = Subject.Account.person
+}
+
+extension FlowRecord {
+    /// Whose account the program that connected belongs to, for a connection of a run.
+    ///
+    /// It is another's only where the row says so and the run's source reads every process. One that reads the
+    /// person's alone has no connection of anybody else's: a process that has another owner by now, as `sudo` can give
+    /// it, was the person's when its connection was read. Everything else is the person's, or one Sight cannot tell
+    /// from it, macOS's too.
+    func account(in run: FlowRun) -> Subject.Account {
+        run.scope == .allProcesses && attribution.process?.account == .known(.another) ? .another : .person
+    }
 }
 
 extension Subject {
@@ -20,10 +35,12 @@ extension Subject {
     /// agents' answer was final, inside a gap of the process stream, after waiting for that stream in vain, or while a
     /// session may have been lost from memory. macOS is then not named, for one.
     ///
-    /// Whose account the program runs as is always given as the person's, which means "or one Sight cannot tell from
-    /// it": the store keeps only that a program is not the person's own, which is so of macOS's too, and nothing may
-    /// be called another person's for that.
-    static func stored(_ record: FlowRecord, names: DayNames) throws(InputRefusal) -> Subject {
+    /// Whose account it is comes with the connection (`FlowRecord.account(in:)`).
+    static func stored(
+        _ record: FlowRecord,
+        account: Account,
+        names: DayNames
+    ) throws(InputRefusal) -> Subject {
         let attribution = record.attribution
         let isWeak = !attribution.joinFlags.isDisjoint(
             with: [.provisional, .insideProcessGap, .afterWait, .mayHaveLostSession]
@@ -33,7 +50,8 @@ extension Subject {
                 id: record.actorID,
                 actor: attribution.actor,
                 session: record.sessionID,
-                rule: attribution.session?.rule
+                rule: attribution.session?.rule,
+                account: account
             ),
             strength: isWeak ? min(attribution.strength, .incomplete) : attribution.strength,
             rootRunning: attribution.rootRunning?.reading,
@@ -70,7 +88,8 @@ extension Subject {
                 strength: kind == .notKnown ? .none : strength,
                 rule: rule,
                 sessionRootRunning: rootRunning
-            )
+            ),
+            account: stored.account
         )
     }
 }

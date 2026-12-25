@@ -52,6 +52,15 @@ struct FlowStoreFixture: Sendable {
         try await store.write(FlowBatch(changes: changes))
     }
 
+    /// Both runs were read through a moment, and the one that looks looked then.
+    func look(at second: Double) async throws {
+        let time = Made.time(second)
+        try await store.write(FlowBatch(runs: [
+            FlowRunProgress(run: looks, of: Self.looksRun, readThrough: time, latestLook: time, ended: nil),
+            FlowRunProgress(run: exact, of: Self.exactRun, readThrough: time, latestLook: nil, ended: nil),
+        ]))
+    }
+
     /// Writes whole minutes of coverage of the run that looks, from the hour on.
     func observe(minutes: Range<Int64>, state: CoverageState = .looking) async throws {
         let none = try CountReading(latest: .known(0), maximum: 0)
