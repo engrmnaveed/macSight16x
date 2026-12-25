@@ -22,6 +22,9 @@ final class GlancePanel: NSPanel {
     /// The panel stopped being the key window: `true` when the click that took key was on the menu bar item.
     var onLostKey: ((_ duringItemClick: Bool) -> Void)?
 
+    /// Command-comma while the panel is key. Without it the key is left alone.
+    var onOpenSettings: (() -> Void)?
+
     /// Tells whether a window is the menu bar item's, or a copy of it in another display's menu bar.
     var isItemWindow: ((NSWindow) -> Bool)?
 
@@ -88,14 +91,23 @@ final class GlancePanel: NSPanel {
         onEscape?()
     }
 
-    /// Command-Q quits while the panel is key, though the app is not the active one (a lead's ruling on M1-10). The
-    /// item's menu stays the way that can be seen.
+    /// Command-Q quits and Command-comma opens Settings while the panel is key, though the app is not the active one,
+    /// whose own menus have these keys (a lead's rulings on M1-10 and M1-15). The item's menu stays the way that can be
+    /// seen.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-           event.charactersIgnoringModifiers == "q"
-        {
-            NSApplication.shared.terminate(nil)
-            return true
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+            switch event.charactersIgnoringModifiers {
+            case "q":
+                NSApplication.shared.terminate(nil)
+                return true
+            case ",":
+                if let onOpenSettings {
+                    onOpenSettings()
+                    return true
+                }
+            default:
+                break
+            }
         }
         return super.performKeyEquivalent(with: event)
     }

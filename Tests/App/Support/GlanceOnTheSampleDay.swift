@@ -129,6 +129,16 @@ final class GlanceOnTheSampleDay {
 
     private var escapes: TimeInterval = 0
 
+    /// Gives the panel a comma with these keys held, as macOS offers a key with Command to the window that has the
+    /// keyboard, and says whether the panel took it. Never Command-Q, which would quit what runs the tests.
+    func pressComma(with held: NSEvent.ModifierFlags) throws -> Bool {
+        let event = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: held, timestamp: 0, windowNumber: 0, context: nil,
+            characters: ",", charactersIgnoringModifiers: ",", isARepeat: false, keyCode: 43
+        ))
+        return try panel.performKeyEquivalent(with: event)
+    }
+
     /// Something that closes Glance from the strip and from a dropdown alike.
     enum Closing: CaseIterable {
         case lostKey, menu, space, displays, meterHidden

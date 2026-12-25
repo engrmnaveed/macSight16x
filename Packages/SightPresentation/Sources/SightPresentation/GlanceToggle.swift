@@ -9,7 +9,7 @@ import SightUI
 /// metric's dropdown in the strip's place; Escape and the back button, which answers Command-[, go back from it.
 /// Everything else that can happen while Glance is open closes it, from the strip and from a dropdown alike: Escape on
 /// the strip, a click elsewhere (the panel loses key), the item's menu opening, a change of Space or of the displays,
-/// the meter going out of sight, and opening the main window from a footer. The app's panel only reports these; the
+/// the meter going out of sight, and opening a window of Sight's from it. The app's panel only reports these; the
 /// decision is here, so a test can drive it without a window.
 ///
 /// `dropdown` is what the person asked for last, not what is drawn: the feed builds a route's first model before it
@@ -36,8 +36,8 @@ public struct GlanceToggle: Sendable, Equatable {
         case screensChanged
         /// The meter can no longer be seen: the displays sleep or the person's session is switched out.
         case meterHidden
-        /// "Open 16x Sight" in the strip's footer or "Open System" in a dropdown's was pressed: the main window takes
-        /// over (M1-13, M1-12).
+        /// A window of Sight's takes over: "Open 16x Sight" in the strip's footer or "Open System" in a dropdown's was
+        /// pressed (M1-13, M1-12), or "Update…" (M6-02), or Command-comma for Settings (M1-15).
         case openingApp
     }
 

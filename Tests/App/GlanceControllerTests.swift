@@ -159,6 +159,45 @@ struct GlanceControllerTests {
         #expect(try glance.actions.openApp == nil)
     }
 
+    // MARK: - The way to Settings
+
+    @Test(arguments: [nil, GlanceVitalsTile.Kind.cpu])
+    func `the comma with Command closes Glance first, then opens Settings`(
+        from tile: GlanceVitalsTile.Kind?
+    ) async throws {
+        let glance = GlanceOnTheSampleDay()
+        var opened = 0
+        glance.controller.onOpenSettings = {
+            #expect(glance.standing == .closed)
+            opened += 1
+        }
+        try await glance.open()
+        if let tile {
+            try await glance.press(tile)
+        }
+        #expect(try glance.pressComma(with: .command) == true)
+        #expect(opened == 1)
+        #expect(glance.standing == .closed)
+    }
+
+    @Test(arguments: [
+        NSEvent.ModifierFlags(), .shift, .control, [.command, .option], [.command, .shift], [.command, .control],
+    ])
+    func `a comma with other keys is left alone`(held: NSEvent.ModifierFlags) async throws {
+        let glance = GlanceOnTheSampleDay()
+        glance.controller.onOpenSettings = { Issue.record("Settings was opened") }
+        try await glance.open()
+        #expect(try glance.pressComma(with: held) == false)
+        #expect(glance.standing == .open(.strip))
+    }
+
+    @Test func `with no Settings to open, Command-comma is left alone`() async throws {
+        let glance = GlanceOnTheSampleDay()
+        try await glance.open()
+        #expect(try glance.pressComma(with: .command) == false)
+        #expect(glance.standing == .open(.strip))
+    }
+
     // MARK: - The tests themselves
 
     @Test func `the panel is made and never shown`() async throws {
