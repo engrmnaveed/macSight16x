@@ -182,7 +182,9 @@ What joins the parts lives in `App/`: Glance's controller and its panel, the win
 
 Command-Q would end the tests themselves, so a test puts a quit of its own in the panel first (`GlancePanel.onQuit`); `StatusItemSourceTests` holds that the app's is the real one. A press is an event made with all it says (`PressedKey`), so no test goes by the keyboard layout of the Mac it runs on.
 
-`SightWindowTests` is the second (§17.4): Escape in a titled window closes nothing and makes no sound, by either way it comes and with Caps Lock on, while another key that nobody took is left to AppKit; Command-W closes it, with Caps Lock on too, and not with other keys held; and in the Settings window, made with all its tabs and never shown, Escape closes nothing from any tab. Tried and seen to fail: a window that closes on Escape, tabs that do, a button of a tab on that key, Escape left to AppKit and Command-W lost with Caps Lock on, and Command-W taken by the letter the key gives without Command. It cannot see SwiftUI's own ways to Escape, which need the keyboard's focus in a window that is shown: `SettingsWindowSourceTests` has the list of the views that use them, none of them in Settings. Like all here, it does not show which keys macOS gives to a window in front.
+`SightWindowTests` is the second (§17.4): Escape in a titled window closes nothing and makes no sound, by either way it comes and with Caps Lock on, while another key that nobody took is left to AppKit; Command-W closes it, with Caps Lock on too, and not with other keys held; and in the Settings window, made and never shown, Escape closes nothing from any tab, of demo mode's three and of live mode's two. Tried and seen to fail: a window that closes on Escape, tabs that do, a button of a tab on that key, Escape left to AppKit and Command-W lost with Caps Lock on, and Command-W taken by the letter the key gives without Command. It cannot see SwiftUI's own ways to Escape, which need the keyboard's focus in a window that is shown: `SettingsWindowSourceTests` has the list of the views that use them, none of them in Settings. Like all here, it does not show which keys macOS gives to a window in front.
+
+`SettingsTabsTests` and `SettingsRoomTests` are about the same window (§17.4). The first holds which tabs it has in demo mode and in live mode, that macOS has their symbols, and that it takes the open tab's name. The second gives it displays that are made up, and holds the limit of height for each tab, that the limit follows the display, that AppKit keeps the window's top where it is, and that a higher tab takes the window up as far as it has to and no further. Tried and seen to fail: a window that does not go up, one that opens before the tab has its room, a tab without the limit, and a limit that does not follow the display. How the window moves on a screen is for a person to see.
 
 `GlanceControllerTests+Agents` holds what joins the agents to Glance (§16.3). It is part of the first suite, since its tests too run one at a time. These breaks were tried, and each failed a test:
 
@@ -4180,13 +4182,18 @@ The first run (M1-16) shows the login row too, and any window counts among Sight
 
   Tests hold them as far as a test can: the views of such a sheet start no work of their own and no file of the app sets what `SightWindow` takes away (`SheetSourceTests`), and what an answer began comes to its end without the sheet, the page and the model's owner (`DeleteEverythingModelTests`).
 - **The app opened again while it runs,** as with its Dock icon, brings forward the window of Sight's that was in front last (`WindowPresence.front`). It opens the main window only when none is open, so with Settings alone open it is Settings that comes.
-- **Tabs.** General, Menu bar, Privacy and data, and Advanced are 1.0's. A tab exists only once it has a row, so none opens empty (`SettingsTab`). The window takes the open tab's size and its name, and has no minimize button and no resizing.
+- **Tabs.** General, Menu bar, Privacy and data, and Advanced are 1.0's. A tab exists only once it has a row, so none opens empty. Which tabs a window has stands in one place, `SettingsTab.shown(isDemo:)`: Privacy and data is demo mode's alone until live mode can do what it offers (§20.7). The window takes the open tab's size and its name, and has no minimize button and no resizing.
+- **No tab is higher than the display has room for.** The rule is the window's and not one tab's: `SettingsRoom` (`App/`) gives every tab the same limit, and a tab that is added has it too. Past it the page scrolls under the tabs, as a pane of System Settings does. A tab that is lower stands as it would with no limit.
+  - The limit is `SettingsLayout.tallestTab`, 700 pt, or less where the display has less: the part that macOS leaves to windows, without the window's own title and tabs. Those take 88 on macOS 27.2.
+  - So a display of 1440 × 900 with a Dock of 80 at the bottom leaves 695. One of 1024 × 640, the largest text macOS offers for a MacBook Air, leaves 515 without the Dock and 435 with it. General is 460 high with its card for updates, so it scrolls there too: whole, no place on that display showed all of it.
+  - It is measured as the window is made, when it goes to another display, and when macOS says that the displays changed.
+- **A higher tab opens downward,** since AppKit keeps the window's top where it is. Where that would take the window out of view, it goes up as far as it has to (`SettingsWindow`, `SettingsPlacement`), and it stays there when a lower tab opens. It never goes to the side, and it is left where a person drags it until its size changes.
 - **It saves nothing:** not its place, not the open tab, not a state of macOS's. It opens in the middle of the screen on its first tab, so nothing of it can come back after an uninstall has cleared the settings.
 - **It is let go when it closes,** as the main window is (§7.1), and it counts as an open window until then (§17.3).
 - **Escape does nothing, and makes no sound,** as in any titled window of Sight's. That Settings does not close on it is macOS's standard way, that of System Settings, and the owner's decision; `SightWindowTests` holds it (§5.5). The key can reach a window by two ways, as `cancelOperation` from the application and as `keyDown`, where AppKit's own answer is the sound for a key that nobody took. `SightWindow` takes both. The main window goes back from a page with the first (§11.6) and does nothing where there is nowhere to go back to. A sheet is a window of its own and closes on Escape, as the notices' does (§17.6).
 - **Appearance.** `AppAppearance` (`App/`) gives the choice to the app itself, at launch before anything is drawn and again when it changes, so every window and panel of Sight's takes it. "Match system" gives macOS's back.
 
-`SettingsWindowSourceTests` reads the app's sources for what a package's test cannot make: the ways in, what demo mode is not given, that nothing is saved, that every window is counted, what the app opened again brings forward, what macOS's answers about the login item mean, when the row is read, and that every choice of an appearance is taken.
+`SettingsWindowSourceTests` reads the app's sources for what a package's test cannot make: the ways in, what demo mode is not given, that nothing is saved, that every window is counted, what the app opened again brings forward, what macOS's answers about the login item mean, when the row is read, and that every choice of an appearance is taken. The app's own tests make the window and ask it: which tabs it has, how high each is, and where it goes (§5.5).
 
 ### 17.5 The General tab
 
@@ -4274,7 +4281,12 @@ Every copy of Sight carries two files in `Contents/Resources`, the repository's 
 - VoiceOver says the window's name and the tab's, and reads the rows in their order.
 - Escape in the Settings window makes no sound, wherever the keyboard's focus is.
 - The notices' sheet opens and closes, with Escape too, and its text can be copied.
-- The symbols of the two tabs read as what they are.
+- The symbols of the tabs read as what they are. That of Privacy and data, a raised hand (`hand.raised`), is a proposal.
+- **The window as tabs change:** its top stays, and it grows and shrinks from there. Put near the Dock on a low tab, it goes up when a higher one opens, without a jump back.
+- With the largest text macOS offers and the Dock at the bottom, all of the window is in view, and General scrolls to its last row.
+- With Settings open, a larger Dock gives the open tab less room at once, where the display is that small. What macOS says of the Dock's size was not tried.
+- Dragged to a display with less room, the window gets lower on the way, and stays under the pointer.
+- Every tab's page is in what scrolls now, also where nothing has to: a row of the meter can still be dragged, and a focus ring at a card's edge is whole.
 - The meter in the menu bar changes as a dragged row is let go.
 - Whether Up on the first row and Down on the last make a sound: the key is left unanswered there.
 - VoiceOver offers "Move up" and "Move down". Whether it says the new place by itself after one, or only when it is asked.
@@ -4597,7 +4609,7 @@ With a build that has an address and a key:
 
 ## 20. Settings: Privacy and data (M6-16)
 
-E5 as release 1.0 has it, from the lead's rulings on M6-16's plan (24 December 2026). **What stands so far** is the words, the times, the models with their two seams, and the tab with its two sheets as views over them. No window shows them yet, and nothing in the app deletes anything or changes the list of browsers.
+E5 as release 1.0 has it, from the lead's rulings on M6-16's plan (24 December 2026). **What stands so far** is the words, the times, the models with their two seams, and the tab with its two sheets as views over them. Demo mode's Settings shows the tab. Live mode's does not yet, and nothing in the app deletes anything or changes a list of browsers.
 
 ### 20.1 Rules of its words
 
@@ -4684,16 +4696,16 @@ The footer is E5's: "No accounts, no telemetry, no advertising."
 
 ### 20.7 The tab and its two sheets
 
-`PrivacyAndDataView` (`SightUI`) draws a `PrivacyAndDataPage`, whole sentences and no observed text, in E5's rows and cards: the times, “Your data”, “Browsers”, “What leaves this Mac”, and the footer. `PrivacyAndDataPage+Models` and `BrowserListPage+Model` (`SightPresentation`) make the values from the two models, and `PrivacyAndDataActions` made from the models has each button do the model's own act. **Nothing in the app makes any of them yet.** Before "Delete everything" acts in the app, three things have to be true:
+`PrivacyAndDataView` (`SightUI`) draws a `PrivacyAndDataPage`, whole sentences and no observed text, in E5's rows and cards: the times, “Your data”, “Browsers”, “What leaves this Mac”, and the footer. `PrivacyAndDataPage+Models` and `BrowserListPage+Model` (`SightPresentation`) make the values from the two models, and `PrivacyAndDataActions` made from the models has each button do the model's own act.
+
+**In the app the tab is demo mode's alone** (`PrivacyAndDataSettings`, `App/`). Its row deletes nothing and says so, the list has the seven browsers that Sight's own is to come with, by name alone (`DemoBrowsers`), and can't be changed, and what leaves this Mac is “Nothing in demo mode.” `PrivacyAndDataSourceTests` holds that nothing in the app deletes a record or keeps a list of browsers. Before "Delete everything" acts in the app, three things have to be true:
 
 - What watches agents' sessions is told of an erase and forgets them too.
 - What the store still owes after an erase is asked for only when the app's own erase is over.
 - **While everything is being deleted, the list of browsers can't be refreshed, added to or removed from.** Its controls are off until the erase is over, and the sheet says why, in the copy guide's pattern. Nothing holds this yet: the two models do not know of each other.
 
-**The height.** The page is 734 pt high with nothing to say of the record, and 780 with the longest line under “Delete everything”. No other tab is as high as a display, so this is the first with a limit:
+**The height.** The page is 734 pt high with nothing to say of the record, and 780 with the longest line under “Delete everything”. It is the highest tab, and the one that the window's limit is there for on most displays (§17.4): past 700 pt, or less on a small one, it scrolls. In demo mode, where nothing leaves this Mac, it is 638 and stands whole on a display of 1440 × 900.
 
-- The window takes the page's own height up to `SettingsLayout.tallestTab`, 700 pt. Past it, what is under the tabs scrolls, as a pane of System Settings does.
-- 700 is what a display of 1440 × 900 leaves: 900 less 37 for the menu bar, about 80 for the Dock, and about 83 for the window's title and tabs. It is reckoned, not measured at a screen. A display with less room gives less (`heightLimit`), as Glance's does (§6.11). On 1024 × 640, the largest text macOS offers for a MacBook Air, that is about 520 with no Dock at the bottom and about 440 with one, so the app has to take the limit from the part of the display that macOS leaves to windows.
 - **The footer is the page's last line and scrolls with it.** It is a sentence and not a control, so nothing is out of reach while it is out of view.
 - Where macOS hides scroll bars, the bar shows for a moment as the tab opens (`scrollIndicatorsFlash`), since the page goes on past the window's edge.
 - **A scroll bar that always shows narrows nothing.** It takes 17 pt from what scrolls and stands in the page's margin of 24, and in the list of browsers in the rows' margin of 20.
@@ -4718,7 +4730,7 @@ The footer is E5's: "No accounts, no telemetry, no advertising."
 - The button that opens the list is off until there is a list to show.
 - In demo mode, and while an app is chosen or the list is changed, only Done can be used.
 
-**Tests.** `PrivacyAndDataPageTests` and `BrowserListPageTests` (`SightPresentation`) hold every sample that a picture is drawn from to what the models say over a made-up record and a made-up list. In `SightUI`: where everything stands, the page at its own height, at 700, at 520 and at 440, the scroll bar, the colors, the order that is read, and what each button and both keys ask for. What scrolls gives a test nothing to read (§5.4), so the order is read off the page drawn whole, and another test holds that the page that scrolls is the same one.
+**Tests.** `PrivacyAndDataPageTests` and `BrowserListPageTests` (`SightPresentation`) hold every sample that a picture is drawn from to what the models say over a made-up record and a made-up list. In `SightUI`: where everything stands, the page at its own height, at 700, at 515 and at 435, the scroll bar, the colors, the order that is read, and what each button and both keys ask for. What scrolls gives a test nothing to read (§5.4), so the order is read off the page drawn whole, and another test holds that the page that scrolls is the same one.
 
 ### 20.8 Where it departs from E5, and what is for a person
 
@@ -4729,17 +4741,19 @@ The footer is E5's: "No accounts, no telemetry, no advertising."
 | No row for browsers | A section of its own | The record's one exception by app has to be seen, and changed, somewhere |
 | The caption of “Delete everything” names recordings, scopes and what was learned | It names what 1.0 records, and what stays | §20.1 |
 | An update check goes to a named host | The sentence of the updates' own row (§19.2) | One source for one fact |
-| Fixed, all in view | Scrolls past 700 pt | Four rows of times are longer than two menus |
+| Fixed, all in view | Scrolls past the window's limit, 700 pt or less (§17.4) | Four rows of times are longer than two menus |
 | No question, no list | Two sheets | No frame draws them |
 
-**For a person at a screen,** once the tab is in the window:
+**Before "Delete everything" can be used in live mode** (M6-16's piece 5), somebody looks at its question in the virtual machine, over a made-up record, with Keyboard navigation on: which button has the focus as it opens. It must not be "Delete everything", which is the first in the order: the space bar would press it. That piece does not merge before. If the focus is there, it has to start on Cancel (`defaultFocus`); nothing asks for that unseen. No test can say: in a window that is never shown SwiftUI gives its buttons no focus, also where the test answers that Keyboard navigation is on (tried on macOS 27.2).
 
-- The tab at 700 pt on a 13-inch display, with the Dock at the bottom: the whole window in view, and its last line reached by scrolling.
-- The same with the largest text macOS offers there, where the window has to be lower.
+**For a person at a screen,** in demo mode where nothing else is said:
+
+- **First, with Keyboard navigation on, "Show the list…":** a ring on Done, or none. The sheet opens in the same way as the question, which demo mode never asks, so this is the first sign of what SwiftUI does there.
+- The tab on a 13-inch display, with the Dock at the bottom: the whole window in view. In live mode its last line is reached by scrolling.
+- With the largest text macOS offers there the window has to be lower, and in demo mode too the last line is reached by scrolling.
 - How the page looks as it scrolls under the tabs, and whether the scroll bar that shows for a moment is seen.
 - VoiceOver reads the page in its order, and the page scrolls along.
 - With Keyboard navigation on, Tab goes to both buttons, each with a focus ring, and the page scrolls to the one that has it.
-- VoiceOver starts at the question in each of the three, at the title of the list, and at a refusal as it comes.
-- Return and Escape at each question change nothing, wherever the focus is. The space bar presses the button that has the focus.
-- **With Keyboard navigation on, which button has the focus as the question before everything is deleted opens.** It must not be "Delete everything", which is the first in the order: the space bar would press it. If it is, the focus has to start on Cancel (`defaultFocus`). No test can say: in a window that is never shown SwiftUI gives its buttons no focus, also where the test answers that Keyboard navigation is on (tried on macOS 27.2).
-- The tooltip of a place that was cut.
+- VoiceOver starts at the title of the list, and, once they can be asked, at the question in each of the three and at a refusal as it comes.
+- Once they can be asked: Return and Escape at each question change nothing, wherever the focus is. The space bar presses the button that has the focus.
+- The tooltip of a place that was cut, once an app can be added.
