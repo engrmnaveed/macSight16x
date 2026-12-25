@@ -6,8 +6,8 @@ import SightExplain
 import SightUI
 import SightVitals
 
-/// What a read of the day tells Glance's header: what feeds the day, how many agents to count, and how far the streams
-/// were read.
+/// What a read of the day tells the header of Glance and of the Now page: what feeds the day, how many agents to
+/// count, and how far the streams were read.
 struct GlanceActorsHeader: Sendable, Equatable {
     /// What feeds the day. On a day of looks it has how many agents run.
     let protection: StatusFacts.Protection
@@ -45,15 +45,20 @@ struct GlanceActorsHeader: Sendable, Equatable {
 }
 
 extension GlanceStatus {
-    /// The two lines at the top of Glance (copy guide §4), from what the last read of the day told, or with none, as
-    /// before the first read and in a build with no source of connections, "Vitals are live." alone.
+    /// The two lines at the top of Glance and of the Now page (copy guide §4), from what the last read of the day told,
+    /// or with none, as before the first read and in a build with no source of connections, "Vitals are live." alone.
     ///
     /// `holds` is what waits for the person, from the queue that the hold prompt reads, so that the header never says
     /// that all is quiet beside a prompt.
+    ///
+    /// `newestNotable` is when something worth a look last happened, or `nil` where the caller has no such moment to
+    /// tell. Only the Now page says since when nothing was new.
     init(
         _ header: GlanceActorsHeader?,
+        in place: StatusSentence.Place = .glance,
         connectivity: NetworkConnectivity?,
         holds: StatusFacts.Holds?,
+        newestNotable: Date? = nil,
         now: Date,
         context: SentenceContext?
     ) {
@@ -71,8 +76,7 @@ extension GlanceStatus {
             busy: .known(nil),
             agentsWorking: header?.agentsWorking ?? .unknown(.notReported),
             connectivity: connectivity,
-            // Glance does not say when something was last new.
-            newestNotable: nil,
+            newestNotable: newestNotable,
             gaps: header?.gaps ?? [],
             watermark: header?.watermark ?? Watermark(
                 connections: .unknown(.notReported), processes: .unknown(.notReported), now: now
@@ -85,7 +89,7 @@ extension GlanceStatus {
             )
             return
         }
-        let lines = StatusSentence.lines(facts, in: .glance, context: context)
+        let lines = StatusSentence.lines(facts, in: place, context: context)
         self.init(sentence: lines.sentence.text, detail: lines.detail?.text)
     }
 }
