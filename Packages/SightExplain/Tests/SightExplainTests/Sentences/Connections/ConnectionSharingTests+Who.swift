@@ -106,6 +106,41 @@ extension ConnectionSharingTests {
         ])
     }
 
+    /// Two bursts of each subject, by turns, a second apart, each to a place of its own.
+    static func turns(_ one: Subject, _ other: Subject) throws -> [Burst] {
+        try [one, other, one, other].enumerated().map { place, subject in
+            try seen(UInt64(place + 1), by: subject, at: Double(place), to: Self.place(UInt8(place + 1)))
+        }
+    }
+
+    /// A line's words say whether the session's agent is known to have gone, so what was seen before Sight knew and
+    /// what was seen after are two lines, though a program has both and the mark beside them is one.
+    @Test func `a program left over from a session and one that is from it are two lines`() throws {
+        let agent = try Subjects.registered("Claude Code")
+        let left = agent.with(strength: .observed, sessionRootRunning: .known(false))
+        let from = agent.with(strength: .observed, sessionRootRunning: .unknown(.notCovered))
+        #expect(left.shownKind == .program && from.shownKind == .program)
+        #expect(!left.isNamed(like: from))
+        #expect(try Self.read(Self.turns(left, from)) == [
+            "1 A program from Claude Code's session was connected to 2 addresses.",
+            "0 A program left over from Claude Code's session was connected to 2 addresses.",
+        ])
+    }
+
+    /// A program's name can change while it runs, as when an app is updated. No line counts under one name what was
+    /// seen under another.
+    @Test func `one program under two names has a line for each`() throws {
+        let slack = try Subjects.observed("Slack")
+        let renamed = try Subject(
+            id: slack.id, session: slack.session, kind: slack.kind, name: Subjects.observed("Zed").name,
+            basis: slack.basis
+        )
+        #expect(!slack.isNamed(like: renamed) && slack.isNamed(like: slack))
+        #expect(try Self.read(Self.turns(slack, renamed)) == [
+            "1 Zed was connected to 2 addresses.", "0 Slack was connected to 2 addresses.",
+        ])
+    }
+
     /// Bursts of one actor and session that name it differently, or carry another tool in brackets, are never counted
     /// under one name.
     @Test func `a line never counts under one name what was another's`() throws {
