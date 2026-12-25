@@ -36,6 +36,8 @@ struct SessionReferenceModel {
         /// What its root ran when it was found. In the streams this model is given, the path and the signature of a
         /// program come together, so nothing of it comes later.
         var rootProgram: SessionRootProgram
+        /// The latest account known of its root while the root's own answer was this session.
+        var owner: Observed<UInt32>
         var project = SessionProject()
         var chain: SessionChain
         var replaced: SessionRoot?
@@ -308,6 +310,7 @@ struct SessionReferenceModel {
         }
         for (root, var expected) in sessions where root.process == key {
             expected.rootNowIn = answer.session == root ? nil : answer.session
+            expected.owner = expected.owner(after: record, whichIsInIt: answer.session == root)
             expected.project.observe(record.workingDirectory, rule: ProjectFixture.rule)
             sessions[root] = expected
         }
@@ -357,6 +360,7 @@ extension SessionReferenceModel.Expected {
         firstSeenIsStart = session.firstSeenIsStart
         host = session.host
         rootProgram = session.rootProgram
+        owner = session.owner
         project = session.project
         chain = session.chain
         replaced = session.replaced
@@ -378,7 +382,7 @@ extension SessionReferenceModel.Expected {
             ("firstSeen", kept.firstSeen == expected.firstSeen),
             ("firstSeenIsStart", kept.firstSeenIsStart == expected.firstSeenIsStart),
             ("host", kept.host == expected.host), ("root program", kept.rootProgram == expected.rootProgram),
-            ("project", kept.project == expected.project),
+            ("project", kept.project == expected.project), ("owner", kept.owner == expected.owner),
             ("chain", kept.chain == expected.chain), ("replaced", kept.replaced == expected.replaced),
             ("rootNowIn", kept.rootNowIn == expected.rootNowIn),
             ("activity", kept.latestActivity == expected.latestActivity), ("joined", kept.joined == expected.joined),

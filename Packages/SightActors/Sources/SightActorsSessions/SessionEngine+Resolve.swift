@@ -187,6 +187,7 @@ extension SessionEngine {
             chain: chain,
             replaced: ownAnswer && left != root ? left : nil,
             rootNowIn: nil,
+            owner: record.ownerUserID,
             strength: answer.strength,
             firstSeen: record.lastSeen,
             firstSeenIsStart: startsAreExact && ownAnswer && item.isLive && (item.started || item.leftItsProgram),
@@ -204,8 +205,8 @@ extension SessionEngine {
     }
 
     /// Takes a record of a process into every kept session it is root of: where the root is now, how strong its own
-    /// answer is, its working directory, which the project counts and never follows, and the signature of the program
-    /// the session was recognized by, if it was still missing.
+    /// answer is, whose account it runs in while it runs this agent, its working directory, which the project counts
+    /// and never follows, and the signature of the program the session was recognized by, if it was still missing.
     mutating func takeRootRecord(_ record: ObservedProcess, answer: Attribution, touched: inout Set<SessionRoot>) {
         let home = home
         for root in rootedAt[record.key] ?? [] {
@@ -214,6 +215,9 @@ extension SessionEngine {
                 session.rootNowIn = answer.session == root ? nil : answer.session
                 if answer.session == root {
                     session.strength = answer.strength
+                    if record.ownerUserID.isKnown {
+                        session.owner = record.ownerUserID
+                    }
                 }
                 session.project.observe(record.workingDirectory, rule: home)
             }

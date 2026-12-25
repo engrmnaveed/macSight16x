@@ -157,7 +157,8 @@ struct EngineWorld {
         cwd: String? = "/Users/example/dev/acme-api",
         startedAt: Int64? = nil,
         unknownParent: Bool = false,
-        responsible: ProcessKey? = nil
+        responsible: ProcessKey? = nil,
+        owner: Observed<UInt32> = .known(501)
     ) -> ProcessKey {
         started += 1000
         let key = ProcessKey(pid: pid, startMicroseconds: Self.boot + (startedAt ?? started))
@@ -165,7 +166,7 @@ struct EngineWorld {
             key: key,
             source: .demo,
             parent: unknownParent ? .unknown(.notReported) : .known(parent ?? Self.launchd),
-            ownerUserID: .known(501),
+            ownerUserID: owner,
             executablePath: program.path,
             name: .unknown(.notReported),
             signing: program.signing,
@@ -197,6 +198,19 @@ struct EngineWorld {
     mutating func chdir(_ key: ProcessKey, _ cwd: String) {
         guard var record = records[key] else { return }
         record.workingDirectory = .known(ObservedString(cwd))
+        record.lastSeen = time
+        records[key] = record
+        events.append(.changed(record))
+    }
+
+    /// Changes the account a process runs as, and its program if one is given.
+    mutating func runAs(_ key: ProcessKey, _ owner: Observed<UInt32>, _ program: EngineProgram? = nil) {
+        guard var record = records[key] else { return }
+        record.ownerUserID = owner
+        if let program {
+            record.executablePath = program.path
+            record.signing = program.signing
+        }
         record.lastSeen = time
         records[key] = record
         events.append(.changed(record))

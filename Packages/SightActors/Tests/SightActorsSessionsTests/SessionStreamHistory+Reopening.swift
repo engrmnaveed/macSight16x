@@ -34,7 +34,7 @@ extension SessionStreamHistory {
         "a change put a kept answer of no session in doubt", "a kept answer of no session left its doubt",
         "a kept answer of no session stayed in doubt", "after a change, no session known below one read before it",
         "after a change, a process above left an agent of the file in use",
-    ] + secondOpeningCases
+    ] + secondOpeningCases + ownerCases
 
     /// One stream of the contract, for the audit: from an opening to where the provider ended it, or to the end.
     struct Stream {
