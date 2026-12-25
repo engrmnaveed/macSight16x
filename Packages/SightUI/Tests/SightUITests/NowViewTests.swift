@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import CoreGraphics
+import Foundation
+@testable import SightUI
+import SwiftUI
+import Testing
+
+/// The Now page whole (docs/engineering/views.md §16.4): what is built again as the vitals change each second, how
+/// many vitals it draws, and what scrolls.
+@MainActor
+struct NowViewTests {
+    private static let samples = NowSamples.self
+
+    private static func section(_ page: NowPage, second: Int = 0, actions: NowActions) -> NowSectionView {
+        let end = GlanceSamples.now.addingTimeInterval(Double(second))
+        return NowSectionView(
+            page: page,
+            tiles: GlanceSamples.tiles,
+            window: DateInterval(start: end.addingTimeInterval(-GlanceVitalsModel.sparklineSpan), end: end),
+            actions: actions
+        )
+    }
+
+    /// The vitals change each second and the rest seldom does, so what is between the status and the vitals is built
+    /// again only when it changes: over ten seconds, once as a day is read further and once as its list grows.
+    @Test func `the agents and the lines are built again only when what they show changes`() {
+        let shown = { (second: Int) in
+            switch second {
+            case ..<3: Self.samples.firstLook
+            case ..<7: Self.samples.calm
+            default: Self.samples.veryMuch
+            }
+        }
+        let views = (0 ... 10).map { second in
+            AnyView(
+                Self.section(shown(second), second: second, actions: NowPreviewContent.everything)
+                    .environment(\.nowScrolls, false)
+            )
+        }
+        let changed = DropdownRedrawTests.changed(views.count, [(.actors, { AnyHashable(shown($0).content) })])
+        #expect(changed.count { $0.contains(.actors) } == 2)
+        DropdownRedrawTests.check(views, changed: changed)
+    }
+
+    /// The callbacks themselves are not compared, since they are the window's, made once. Whether each is there is:
+    /// with it a control comes or goes.
+    @Test func `a region is the same only with the same controls`() {
+        let region = { (actions: NowActions) in NowRegion(Self.samples.calm.content, actions: actions) }
+        let (none, link) = (NowActions(), NowActions(openActivity: {}))
+        #expect(region(none) == region(NowActions()) && region(link) == region(NowActions(openActivity: {})))
+        #expect(region(none) != region(link))
+        #expect(region(link) != region(NowActions(openAgents: {})))
+        #expect(region(none) != NowRegion(Self.samples.veryMuch.content, actions: none))
+    }
+
+    @Test func `with nothing to show there is no region`() {
+        let none = NowActions()
+        #expect(NowRegion(.listed(NowDay(actors: NowActorList(rows: []))), actions: none) == nil)
+        for page in [Self.samples.loading, Self.samples.empty, Self.samples.unavailable, Self.samples.noAgents] {
+            #expect(NowRegion(page.content, actions: none) != nil)
+        }
+    }
+
+    @Test func `only the first four vitals are drawn`() {
+        let disk = GlanceVitalsTile(kind: .disk, content: .single(GlanceSamples.diskFree))
+        let shot = NowPreviewContent.Shot(page: Self.samples.calm, tiles: GlanceSamples.tiles + [disk])
+        let rects = WindowCheck.rects(of: NowPreviewContent.content(shot))
+        #expect(rects["tile.3"] != nil && rects["tile.4"] == nil)
+    }
+
+    @Test func `it asks for a newer page once a minute`() {
+        #expect(NowSectionView.refreshInterval == .seconds(60))
+    }
+}

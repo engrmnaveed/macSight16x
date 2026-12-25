@@ -97,10 +97,7 @@ struct GlanceWindowTests {
     @Test func `with scroll bars always shown no tile is narrower, and the rows have their form`() async {
         await #expect(processExitsWith: .success) {
             alarm(600)
-            let defaults = UserDefaults.standard
-            var arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
-            arguments["AppleShowScrollBars"] = "Always"
-            defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+            ScrollBars.always.set()
             try await Self.checkBesideABar()
         }
     }
@@ -138,6 +135,21 @@ struct GlanceWindowTests {
         let counts = Dictionary(grouping: colors) { $0 }.mapValues(\.count)
         guard let background = counts.max(by: { $0.value < $1.value })?.key else { return 0 }
         return colors.count { color in zip(color, background).contains { abs($0 - $1) > 40 } }
+    }
+}
+
+/// When macOS shows scroll bars, set for the process of an exit test, so that no machine's own setting decides a test.
+enum ScrollBars: String, CaseIterable, Codable {
+    case whenScrolling = "WhenScrolling"
+    /// As with a mouse connected: the bar takes its width from what scrolls.
+    case always = "Always"
+
+    /// Makes the setting for this process alone. Nothing is written.
+    func set() {
+        let defaults = UserDefaults.standard
+        var arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        arguments["AppleShowScrollBars"] = rawValue
+        defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
     }
 }
 

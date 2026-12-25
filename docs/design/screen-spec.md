@@ -232,6 +232,8 @@ Window 1180 × 760. Sidebar (`size-sidebar`, glass): Now, Activity, Agents, Netw
 
 No Scopes count, no status color, a calm meter: fine is shown by absence and one sentence. [Jobs 1 and 2]
 
+**What the build has of it** (M2-14; the departures are listed in `../engineering/views.md` §16.4): no flow sketch in 1.0, since with no system extension nothing tells how much was received, and no CPU temperature, since macOS does not say which sensor is the CPU's. The lines take the room the sketch leaves.
+
 ### B2 — Now, needs you (L/D)
 
 Set at 09:40. Status sentence: "One thing needs you now." Second line: "Claude Code is held. 2 agents are working." The hold card sits directly under it at full width: a `warn-soft` strip with "Held: Claude Code wants to send data somewhere new" and "Stops by itself in 0:24"; Who, Where ("Not recognized") and Why it was held (three signals, strongest first); Keep stopped (ink-filled), Allow once, Allow for this session, the text link "Add to scope…", and Show details. No default button. Below, the same two columns as B1: Working now, with Claude Code first, a Held chip and "Tried to send 1.2 MB somewhere new.", and Since you last looked, with the hold first ("Just now"); then vitals.
