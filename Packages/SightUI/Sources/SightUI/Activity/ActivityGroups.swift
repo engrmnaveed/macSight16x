@@ -111,20 +111,22 @@ struct ActivityGroup: Hashable, Identifiable {
 }
 
 /// How the timeline's entries fall into groups (the lead's ruling D9 on M2-11): by day, today split into "Just now",
-/// the last 10 minutes, and "Earlier today"; a day of more than 200 lines is split into its hours instead. Lines are
-/// counted as the headers and the chips count them: a gap is not one.
+/// the last 10 minutes, and "Earlier today"; a day of more than 200 lines is split into its hours instead, and stays
+/// so while the page is shown (`ActivityDayForms`). Lines are counted as the headers and the chips count them: a gap
+/// is not one.
 enum ActivityGroups {
     /// How long "Just now" lasts: 10 minutes (ruling D9, a proposal for the owner).
     static let justNow: TimeInterval = 10 * 60
 
     /// The groups of entries given newest first, seen from `now`, in the formatter's calendar. An entry dated after
     /// now (a clock a little ahead) is today's, and just now. `programs` are those of each hour's lines, in words, by
-    /// the hour's first moment.
+    /// the hour's first moment, and `forms` the days' forms as they were chosen when the page was shown.
     static func make(
         _ entries: [ActivityEntry],
         now: Date,
         calendar: Calendar,
-        programs: [Date: ActivityCellText] = [:]
+        programs: [Date: ActivityCellText] = [:],
+        forms: ActivityDayForms = ActivityDayForms()
     ) -> [ActivityGroup] {
         let today = calendar.startOfDay(for: now)
         var days: [(day: Date, entries: [ActivityEntry])] = []
@@ -137,7 +139,7 @@ enum ActivityGroups {
             }
         }
         return days.flatMap { day, entries in
-            if entries.count(where: \.isLine) > ActivityHours.linesAbove {
+            if forms.isByHour(day, lines: entries.count(where: \.isLine)) {
                 return hours(entries, now: now, calendar: calendar).map { hour, entries in
                     let isPresent = day == today && now < hour.end
                     return ActivityGroup(

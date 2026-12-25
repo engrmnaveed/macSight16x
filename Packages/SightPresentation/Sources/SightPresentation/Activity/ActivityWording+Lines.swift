@@ -39,12 +39,22 @@ extension ActivityWording {
         sharedRows = rows
     }
 
-    /// The programs whose lines stand in each hour of a day of so many lines that it is told by hour, by the hour's
-    /// first moment. An hour is worded again only when its lines are others'.
+    /// Chooses how the days of these lines are told: all of them at the first read of a showing, and at a later one
+    /// only a day that has begun since. So the page does not change its form while a person reads it.
+    func chooseForms(of lines: [ToldLine], at moment: Date, showing: Int) {
+        if showing != formsShowing {
+            forms = ActivityDayForms()
+            formsShowing = showing
+        }
+        forms.choose(for: lines.map(\.line.time), now: moment, calendar: context.formatter.calendar)
+    }
+
+    /// The programs whose lines stand in each hour of a day that is told by hour, by the hour's first moment. An hour
+    /// is worded again only when its lines are others'.
     func programs(of lines: [ToldLine], at moment: Date) -> [Date: ActivityCellText] {
         var subjects: [Date: [Subject]] = [:]
         let hours = ActivityHours.starts(
-            of: lines.map(\.line.time), now: moment, calendar: context.formatter.calendar
+            of: lines.map(\.line.time), now: moment, calendar: context.formatter.calendar, forms: forms
         )
         for (line, hour) in zip(lines, hours) {
             guard let hour else { continue }

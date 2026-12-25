@@ -20,6 +20,10 @@ public struct ActivityTimeline: Sendable, Hashable {
     /// first moment: "Claude Code, Codex, Cursor, and 25 more". Given at 1× alone.
     public let programs: [Date: ActivityCellText]
 
+    /// How each day is told, by hour or not, as it was chosen when the page was shown. Given at 1× alone; with none
+    /// chosen each day goes by the lines it has.
+    public let forms: ActivityDayForms
+
     /// The moment the lines were read at, which each line's time is shown against ("4 min ago").
     public let now: Date
 
@@ -57,11 +61,13 @@ public struct ActivityTimeline: Sendable, Hashable {
         covers: ProcessList.Scope? = nil,
         mayHaveMissed: Bool = false,
         isOffline: Bool = false,
-        programs: [Date: ActivityCellText] = [:]
+        programs: [Date: ActivityCellText] = [:],
+        forms: ActivityDayForms = ActivityDayForms()
     ) {
         self.lines = lines
         self.rows = rows
         self.programs = programs
+        self.forms = forms
         self.gaps = gaps
         self.notes = notes
         self.covers = covers
@@ -101,6 +107,15 @@ public struct ActivityTimeline: Sendable, Hashable {
         }
         entries += gaps.map(ActivityEntry.gap)
         return entries
+    }
+
+    /// What a chip shows, in groups under their headers. All tells each day in the form chosen when the page was shown.
+    /// A chip that filters goes by the lines it keeps, none of which an hour puts away.
+    func groups(_ filter: ActivityFilter, calendar: Calendar) -> [ActivityGroup] {
+        ActivityGroups.make(
+            entries(filter), now: now, calendar: calendar, programs: programs,
+            forms: filter == .all ? forms : ActivityDayForms()
+        )
     }
 }
 

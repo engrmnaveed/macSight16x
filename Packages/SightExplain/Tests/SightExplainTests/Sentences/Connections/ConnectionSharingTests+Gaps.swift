@@ -98,6 +98,21 @@ extension ConnectionSharingTests {
         #expect(try Self.groups(between, in: "UTC", gaps: gaps) == [[1], [2], [3]])
     }
 
+    /// A gap that starts and ends inside a longer one does not end the longer one's time: a third that starts before
+    /// that has ended is of the same time still.
+    @Test func `a short gap inside a longer one leaves its end where it is`() throws {
+        let bursts = try Self.bursts([600, 1800])
+        // Twelve seconds, a gap of two inside them, and one that goes on for four after them.
+        let gaps = try [Self.gap(900, 912), Self.gap(902, 904), Self.gap(911, 916)]
+        for order in [gaps, gaps.reversed()] {
+            #expect(try Self.groups(bursts, in: "UTC", gaps: order) == [[1], [2]], "16 seconds in all")
+            #expect(Self.told(order) == [900, 902, 911])
+        }
+        let shorter = try [Self.gap(900, 912), Self.gap(902, 904), Self.gap(911, 915)]
+        #expect(try Self.groups(bursts, in: "UTC", gaps: shorter) == [[1, 2]], "15 seconds in all")
+        #expect(Self.told(shorter).isEmpty)
+    }
+
     // MARK: Which gaps have a line of their own
 
     /// The seconds after the start at which each gap told starts, in order.

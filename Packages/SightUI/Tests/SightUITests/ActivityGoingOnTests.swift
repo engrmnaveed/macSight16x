@@ -74,6 +74,33 @@ struct ActivityGoingOnTests {
 
     // MARK: What a closed hour counts
 
+    /// Other things stay in sight under a closed hour too: a gap in what Sight saw, and a line that is worth a look.
+    /// Neither says that anything is connected, so the hour's header does not.
+    @Test func `an hour with a gap and a notice in sight, and nothing connected, says nothing of connections`() throws {
+        let (hour, now) = try (Self.moment("2026-12-02T08:00:00Z"), Self.moment("2026-12-02T10:30:00Z"))
+        func line(_ id: UInt64, _ notice: ActivityLine.Notice? = nil, isGoingOn: Bool = false) -> ActivityEntry {
+            .line(ActivityLine(
+                id: .init(id), actor: .agent, text: "Zed", names: [], spoken: "Zed",
+                time: hour.addingTimeInterval(Double(id) * 60), notice: notice, isGoingOn: isGoingOn
+            ))
+        }
+        let gap = ActivityEntry.gap(ActivityGapLine(
+            from: hour.addingTimeInterval(1800), to: hour.addingTimeInterval(2400), reason: .known(.notRunning),
+            now: now, formatter: Self.formatter
+        ))
+        let over = [gap, line(4), line(3, .new), line(2, .stopped), line(1)]
+        for (entries, inSight, value) in [
+            (over, 3, "4 events, Collapsed"),
+            (over + [line(0, isGoingOn: true)], 4, "5 events, 1 still connected, Collapsed"),
+        ] {
+            let group = ActivityGroup(
+                title: .hour(start: hour, end: hour.addingTimeInterval(3600), day: nil), entries: entries
+            )
+            #expect(group.shown(isOpen: false).count == inSight)
+            #expect(ActivitySpoken.header(group, now: now, formatter: Self.formatter, isOpen: false).value == value)
+        }
+    }
+
     /// A closed hour's count is of all its lines, a session's start among them, whose time is not right to the second.
     @Test func `a session's start put away with its hour is in the hour's count`() throws {
         let now = try Self.moment("2026-12-02T10:30:00Z")

@@ -33,9 +33,7 @@ struct ActivityHourFeedTests {
     }
 
     static func groups(_ timeline: ActivityTimeline) -> [ActivityGroup] {
-        ActivityGroups.make(
-            timeline.entries(.all), now: timeline.now, calendar: calendar, programs: timeline.programs
-        )
+        timeline.groups(.all, calendar: calendar)
     }
 
     // MARK: The hours

@@ -44,6 +44,12 @@ struct ActivityGapLineTests {
             == "Sight wasn't looking from yesterday at 6:02\u{202F}PM to 9:02\u{202F}AM.")
     }
 
+    /// Its two times are one time of the clock, and the day tells them apart, so it says both and no length.
+    @Test func `one of exactly a day says its two times`() {
+        #expect(Self.line(.known(.notRunning), from: 62 + 24 * 60, to: 62).text
+            == "Sight wasn't running from yesterday at 9:00\u{202F}AM to 9:00\u{202F}AM.")
+    }
+
     // MARK: Two times that read the same
 
     /// A line made of a gap that began so many seconds after a minute of the sample day and lasted so long.
