@@ -64,19 +64,29 @@ struct TimelineCoverageTests {
         }
     }
 
-    // MARK: Whether anything was seen at looks
+    // MARK: Whether a connection can have been missed
 
     /// One look is enough, whether or not Sight still looks and whatever else sees the day.
-    @Test func `any look of a day is told of, though no note is left to say it`() throws {
+    @Test func `any look of a day can have missed one, though no note is left to say it`() throws {
         let agent = try Self.agent()
         let counted = try Self.counted(by: agent)
-        #expect(!Self.coverage([]).hasLooks)
-        #expect(!Self.coverage([counted]).hasLooks)
+        #expect(!Self.coverage([counted]).mayHaveMissed)
         let over = try BurstGrouper.Input.lookedOnly(Marks.looks(0, 600))
         #expect(Self.notes([over, counted]).isEmpty)
-        #expect(Self.coverage([over, counted]).hasLooks)
-        #expect(try Self.coverage([Sampled.lookedAllDay()]).hasLooks)
-        #expect(try Self.coverage(Self.sampled(1, by: agent) + [counted]).hasLooks)
+        #expect(Self.coverage([over, counted]).mayHaveMissed)
+        #expect(try Self.coverage([Sampled.lookedAllDay()]).mayHaveMissed)
+        #expect(try Self.coverage(Self.sampled(1, by: agent) + [counted]).mayHaveMissed)
+    }
+
+    /// Only a source that sees every connection leaves nothing to miss, and nothing says that one is there until it
+    /// has told of a connection. One that works them out may be wrong.
+    @Test func `with no connection yet one can have been missed, and with any not seen as it was made`() throws {
+        #expect(Self.coverage([]).mayHaveMissed)
+        let agent = try Self.agent()
+        for existence in Coverage.allCases {
+            let connection = try Record(agent, Destinations.github()).with { $0.coverage.existence = existence }
+            #expect(try Self.coverage([connection.input]).mayHaveMissed == (existence != .exact), "\(existence)")
+        }
     }
 
     // MARK: The notes

@@ -108,10 +108,10 @@ actor ActivityWording {
         let gaps: [StreamGap]
         let coverage: TimelineCoverage
 
-        /// Whether something can have happened by `moment` and be missing: any of the day was seen only at looks, or a
+        /// Whether something can have happened by `moment` and be missing: by what the day's sources cover, or since a
         /// gap has begun, though it has a line only once it has ended.
         func mayHaveMissed(by moment: Date) -> Bool {
-            coverage.hasLooks || gaps.contains { $0.from <= moment }
+            coverage.mayHaveMissed || gaps.contains { $0.from <= moment }
         }
     }
 

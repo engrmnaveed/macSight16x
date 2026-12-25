@@ -10,18 +10,25 @@ import SightNet
 import Testing
 
 /// "That's everything so far today." (views.md §13.8), which is said only of a day in which nothing can have been
-/// missed: none of it was seen at looks, whether or not Sight still looks, and no gap in it has begun.
+/// missed: a source that sees every connection has told of one, none of the day was seen at looks, whether or not Sight
+/// still looks, and no gap in it has begun.
 @Suite(.timeLimit(.minutes(10)))
 @MainActor
 struct ActivityCompleteTests {
     typealias Programs = NetworkProgramsTests
 
-    /// Whether the page of these inputs says it, at each depth that is drawn.
-    static func isComplete(_ inputs: [BurstGrouper.Input]) async throws -> [Bool] {
+    /// Whether the page of these inputs says it, at each depth that is drawn. One thing happened on their day, or
+    /// `events` with the sessions that started.
+    static func isComplete(
+        _ inputs: [BurstGrouper.Input], starts: [SessionStart] = [], events: Int = 1
+    ) async throws -> [Bool] {
+        let feed = ActivitySampledDayTests.feed(ActivitySource(
+            inputs: { inputs + [.watermark(DemoActivity.watermark(at: $0))] }, sessionStarts: { _ in starts }
+        ))
         var said: [Bool] = []
         for depth in [Depth.glance, .detail] {
-            let timeline = try await ActivityBrowserTests.timeline(inputs, depth: depth)
-            #expect(timeline.eventCount == 1, "one thing happened that day")
+            let timeline = try await ActivitySampledDayTests.read(feed, depth: depth)
+            #expect(timeline.eventCount == events)
             said.append(ActivityState.of(
                 .timeline(timeline), depth: depth, filter: .all, calendar: ActivityDemoTests.formatter.calendar
             ).isComplete)
@@ -59,6 +66,14 @@ struct ActivityCompleteTests {
             #expect(try await Self.isComplete([Self.looked(until: nil), connection]) == [false, false])
         }
         #expect(try await Self.isComplete([Self.looked(until: NetworkDay.at(9, 30)), Self.seen()]) == [false, false])
+    }
+
+    /// A session can have started before Sight's first look. Nothing shows then that a source sees every connection, so
+    /// the page does not say that this is everything.
+    @Test func `a day no source has told of a connection yet is never said to be told whole`() async throws {
+        let start = try #require(ActivityDemoTests.activity().sessionStarts(through: NetworkDay.now).first)
+        #expect(try await Self.isComplete([], starts: [start]) == [false, false])
+        #expect(try await Self.isComplete([Self.seen()], starts: [start], events: 2) == [true, true])
     }
 
     /// A gap has its line only once it is over, and has hidden something from its start.

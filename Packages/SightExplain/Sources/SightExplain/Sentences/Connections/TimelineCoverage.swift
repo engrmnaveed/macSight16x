@@ -34,10 +34,11 @@ public struct TimelineCoverage: Sendable {
         tally.bytes.isSubset(of: [.unavailable]) ? .connected : .talking
     }
 
-    /// Whether any of the day was seen only at looks, which can miss what is over between two of them: in a stretch
-    /// given as one, whether or not Sight still looks, or in a connection learned of at a look.
-    public var hasLooks: Bool {
-        !looks.isEmpty || tally.existence.contains(.sampled)
+    /// Whether a connection of the day can be missing, by its sources. None can only where every source that told of
+    /// one sees each as it is made. A look misses what is over before the next one, whether or not Sight still looks;
+    /// and with no connection yet nothing shows that any source sees them all.
+    public var mayHaveMissed: Bool {
+        !looks.isEmpty || tally.existence != [.exact]
     }
 
     /// What the page says once over its lines: that Sight looks at intervals, while it does, and that it has no names

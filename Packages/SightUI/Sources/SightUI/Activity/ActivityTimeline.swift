@@ -30,9 +30,10 @@ public struct ActivityTimeline: Sendable, Hashable {
     /// alone, as the notes are.
     public let covers: ProcessList.Scope?
 
-    /// Whether something can have happened that day and be missing from the lines: any of it was seen only at looks,
-    /// or a gap in what Sight saw has begun, whether or not it has its line yet. Given at every depth. Such a day is
-    /// never said to be told whole ("That's everything so far today.", `ActivityState.isComplete`).
+    /// Whether something can have happened that day and be missing from the lines: any of it was seen only at looks, no
+    /// source has told of a connection yet, or a gap in what Sight saw has begun, whether or not it has its line yet.
+    /// Given at every depth. Such a day is never said to be told whole ("That's everything so far today.",
+    /// `ActivityState.isComplete`).
     public let mayHaveMissed: Bool
 
     /// Whether the Mac had no network path at `now`, as System's notice reads it (F2, Offline).
