@@ -193,6 +193,29 @@ final class AccessibilityTree {
         settle()
     }
 
+    // MARK: What scrolls
+
+    /// Scrolls the page to its first or its last line, as a person does. A table of the system's, such as the window's
+    /// sidebar, is not the page. Rows are made as they come into sight, and the page's height is known only once they
+    /// are, so it goes on until the end stays where it is. Gives whether there was a page to scroll.
+    @discardableResult
+    func scrollPage(toEnd: Bool) -> Bool {
+        var views: [NSView] = [hosting]
+        var pages: [NSScrollView] = []
+        while let view = views.popLast() {
+            pages += [view as? NSScrollView].compactMap(\.self).filter { !($0.documentView is NSTableView) }
+            views += view.subviews
+        }
+        guard pages.count == 1, let page = pages.first, let content = page.documentView else { return false }
+        for _ in 0 ..< 10 {
+            let last = max(content.frame.height - page.contentView.bounds.height, 0)
+            page.contentView.scroll(to: CGPoint(x: page.contentView.bounds.minX, y: toEnd ? last : 0))
+            page.reflectScrolledClipView(page.contentView)
+            settle()
+        }
+        return true
+    }
+
     // MARK: Its sheets
 
     /// The sheets that SwiftUI had the window put up: for each, whether it keeps the app from quitting while it is up.

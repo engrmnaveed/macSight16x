@@ -31,12 +31,30 @@ enum WindowCheck {
     /// The rectangles of the named parts as a window lays them out, in a room of `size` from its top. What scrolls is
     /// there too, where it stands before anybody scrolls, which an image leaves out.
     static func hostedRects(of view: some View, size: CGSize) -> [String: CGRect] {
-        let box = WindowRectBox()
-        let probed = view
-            .coordinateSpace(.named(FrameProbe.space))
-            .environment(\.frameProbesEnabled, true)
-            .onPreferenceChange(FrameProbe.Key.self) { box.set($0) }
-        return withExtendedLifetime(AccessibilityTree(probed, size: size)) { box.rects }
+        Hosted(view, size: size).rects
+    }
+
+    /// A view that a window lays out, kept so that a test can scroll it.
+    @MainActor
+    final class Hosted {
+        let tree: AccessibilityTree
+        private let box = WindowRectBox()
+
+        /// Hosts a view in a room of `size`, from its top.
+        init(_ view: some View, size: CGSize) {
+            tree = AccessibilityTree(
+                view
+                    .coordinateSpace(.named(FrameProbe.space))
+                    .environment(\.frameProbesEnabled, true)
+                    .onPreferenceChange(FrameProbe.Key.self) { [box] in box.set($0) },
+                size: size
+            )
+        }
+
+        /// The rectangles of the named parts, as they stand now.
+        var rects: [String: CGRect] {
+            box.rects
+        }
     }
 
     /// The part drawn at 2×.

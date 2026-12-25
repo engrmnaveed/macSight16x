@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import CoreGraphics
+import SightCore
+@testable import SightUI
+import Testing
+
+/// The main window as the app makes it, over the sample day as the sampling provider sees it, which is longer than the
+/// window (docs/engineering/views.md §5.5): what stands under its title, beside its sections, and how far a page
+/// scrolls. `MainWindowRoomTests` in `SightUI` holds the same of every page in each of its states, without the title.
+///
+/// The window is never shown. What a person sees and reaches in it is theirs to look at (views.md §7.8).
+@Suite(.timeLimit(.minutes(30)))
+@MainActor
+struct MainWindowTests {
+    private nonisolated static let sizes = [WindowLayout.firstSize]
+
+    /// Each section at 1×, Activity at 4×, and Activity at 1× again: the page must not stay as another one left it.
+    @Test(arguments: sizes)
+    func `each page stands under the title and beside the sidebar's rows`(size: CGSize) async throws {
+        let shown = WindowOnTheSampleDay(size: size)
+        defer { shown.close() }
+        let sections = shown.state.sections
+        let pages: [(section: MainSection, depth: Depth)] = sections.map { ($0, .glance) }
+            + [(.activity, .detail), (.activity, .glance)]
+        for page in pages {
+            await shown.show(page.section, at: page.depth)
+            let note = Comment(rawValue: "\(page.section) at \(page.depth)")
+            let room = shown.underTheTitle
+            #expect(room.minY > 0 && room.maxY == size.height, note)
+            // The page has the room under the title from the sidebar's edge on, and no more.
+            let area = try #require(shown.parts["detail"], note)
+            #expect(area == CGRect(
+                x: area.minX, y: room.minY, width: size.width - area.minX, height: room.height
+            ), note)
+            let rows = try shown.sidebarRows
+            #expect(rows.count == sections.count, note)
+            #expect(rows.allSatisfy { room.contains($0) && $0.maxX <= area.minX && $0.height > 0 }, note)
+        }
+    }
+
+    @Test(arguments: sizes)
+    func `a day in Activity stands under the title and scrolls to its last line and back`(size: CGSize) async throws {
+        let shown = WindowOnTheSampleDay(size: size)
+        defer { shown.close() }
+        await shown.show(.activity)
+        let top = try Self.expectTheTop(of: shown)
+        #expect(try #require(shown.parts["card"]).maxY > size.height, "the day is no longer than the window")
+
+        try shown.scroll(toEnd: true)
+        let count = try shown.day.lines.count + shown.day.gaps.count
+        let last = try #require(shown.parts["row.\(count - 1)"], "the last of \(count) lines is not drawn")
+        #expect(last.minY > top && last.maxY < size.height)
+        #expect(try #require(shown.parts["card"]).maxY < size.height, "the list goes on under the window")
+
+        try shown.scroll(toEnd: false)
+        #expect(try Self.expectTheTop(of: shown) == top)
+    }
+
+    /// Under the title, in this order: what the page says once of the day, whose processes it covers, the first heading
+    /// and the first line. Gives where the list begins.
+    private static func expectTheTop(of shown: WindowOnTheSampleDay) throws -> CGFloat {
+        let parts = try ["note.0", "covers", "group.0", "row.0"].map { try #require(shown.parts[$0], "\($0)") }
+        #expect(parts[0].minY > shown.underTheTitle.minY)
+        for (above, below) in zip(parts, parts.dropFirst()) {
+            #expect(above.maxY <= below.minY)
+        }
+        #expect(parts[3].maxY < shown.underTheTitle.maxY)
+        return parts[2].minY
+    }
+}
