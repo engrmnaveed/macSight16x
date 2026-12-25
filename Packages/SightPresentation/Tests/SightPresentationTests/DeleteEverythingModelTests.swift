@@ -107,6 +107,34 @@ struct DeleteEverythingModelTests {
         #expect(Self.line(model) == EraseFailure.other.text)
     }
 
+    /// The record is asked nothing in the middle of being deleted, whoever opens the page then. Its answer stands once
+    /// the act is over, so nothing has to be asked for the line to be right.
+    @Test(arguments: [true, false])
+    func `the window closes and opens again in the middle: nothing is asked until it is over`(works: Bool) async {
+        let eraser = ScriptedEraser(Self.never, afterErasing: works ? Self.clearing : nil)
+        let model = DeleteEverythingModel(eraser: eraser)
+        await model.refresh()
+        #expect(eraser.looks == 1)
+        eraser.gate.hold()
+        model.ask()
+        model.confirm()
+        // Before the act has had its first turn, and once it is under way.
+        await model.refresh()
+        await eraser.gate.began()
+        model.closed()
+        await model.refresh()
+        #expect(eraser.looks == 1)
+        #expect(Self.line(model) == DeleteEverythingText.deleting)
+        #expect(!model.canAsk)
+
+        eraser.gate.letGo()
+        await model.task?.value
+        #expect(eraser.looks == 1 && eraser.erasures == 1)
+        #expect(Self.line(model) == (works ? Self.words(Self.clearing) : EraseFailure.other.text))
+        await model.refresh()
+        #expect(eraser.looks == 2)
+    }
+
     @Test func `the window closes at the question: nothing is deleted`() async {
         let eraser = ScriptedEraser(Self.never, afterErasing: Self.clearing)
         let model = DeleteEverythingModel(eraser: eraser)

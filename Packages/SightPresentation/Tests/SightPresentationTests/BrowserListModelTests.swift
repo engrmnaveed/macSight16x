@@ -194,6 +194,44 @@ struct BrowserListModelTests {
         service.gate.letGo()
         await choosing?.value
         #expect(model.stage == .list)
+        #expect(service.calls == [.choose, .stopChoosing])
+    }
+
+    /// The panel is macOS's and stands beside the sheet, so it would stay when the sheet goes, and the next press would
+    /// open a second one.
+    @Test func `the panel closes with the sheet, and the next press has the only one`() async {
+        let service = ScriptedBrowserList(Self.listed)
+        let model = BrowserListModel(service: service)
+        service.gate.hold()
+        model.add()
+        let first = model.task
+        await service.gate.began()
+        #expect(service.panels == 1)
+        model.closed()
+        #expect(service.panels == 0)
+
+        service.choice = .app(Self.orbit)
+        service.gate.hold()
+        model.add()
+        await first?.value
+        await service.gate.began()
+        #expect(model.stage == .choosing)
+        #expect(service.panels == 1)
+        service.gate.letGo()
+        await model.task?.value
+        #expect(model.stage == .adding(Self.orbit))
+        #expect(service.mostPanels == 1)
+        #expect(service.calls == [.choose, .stopChoosing, .choose])
+    }
+
+    @Test func `with no panel open there is none to close`() async {
+        let service = ScriptedBrowserList(Self.listed)
+        service.choice = .app(Self.orbit)
+        let model = BrowserListModel(service: service)
+        model.closed()
+        model.add()
+        await model.task?.value
+        model.closed()
         #expect(service.calls == [.choose])
     }
 
