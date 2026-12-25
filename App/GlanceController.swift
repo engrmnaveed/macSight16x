@@ -35,6 +35,10 @@ final class GlanceController {
     /// it (views.md §6.4).
     var onOpenWindow: ((WindowEntry) -> Void)?
 
+    /// What Command-comma does once Glance has closed: the Settings window hooks in here (`SettingsWindowController`),
+    /// before Glance first opens.
+    var onOpenSettings: (() -> Void)?
+
     /// The updates of this run, whose line stands at Glance's foot while a newer version is known (M6-02). Set before
     /// Glance first opens.
     var updates: AppUpdates?
@@ -173,6 +177,12 @@ final class GlanceController {
         updates?.press(.update)
     }
 
+    /// Command-comma was pressed: Glance closes and Settings opens, making the app active.
+    private func openSettings() {
+        handle(.openingApp)
+        onOpenSettings?()
+    }
+
     private func makePanel() -> (panel: GlancePanel, hosting: NSHostingController<GlanceRootView>) {
         var openWindow: (@MainActor (WindowEntry) -> Void)?
         if onOpenWindow != nil {
@@ -198,6 +208,9 @@ final class GlanceController {
         panel.onEscape = { [weak self] in self?.handle(.escape) }
         panel.onLostKey = { [weak self] in self?.handle(.lostKey(duringItemClick: $0)) }
         panel.isItemWindow = { [weak statusItem] in statusItem?.isItemWindow($0) ?? false }
+        if onOpenSettings != nil {
+            panel.onOpenSettings = { [weak self] in self?.openSettings() }
+        }
         return (panel, hosting)
     }
 

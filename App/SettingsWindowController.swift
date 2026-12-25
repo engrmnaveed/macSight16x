@@ -66,7 +66,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     // MARK: Making the window
 
-    private func makeWindow() -> SightWindow {
+    /// Makes the window with all its tabs, not yet shown. The tests of the app make one and never show it.
+    func makeWindow() -> SightWindow {
         let tabs = SettingsTabs()
         tabs.tabStyle = .toolbar
         for tab in SettingsTab.allCases {

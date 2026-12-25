@@ -166,7 +166,8 @@ struct SettingsWindowSourceTests {
 
     // MARK: The ways in
 
-    @Test func `the menu bar item's menu opens Settings`() throws {
+    /// The app's own tests hold the rest of Glance's part: that the key closes it and then asks for Settings.
+    @Test func `the menu bar item's menu and Glance open Settings`() throws {
         #expect(try Self.holds([
             "@objc private func openSettings(_: NSMenuItem) {", "onOpenSettings?()", "}",
         ], in: "StatusItemController.swift"))
@@ -180,10 +181,11 @@ struct SettingsWindowSourceTests {
         #expect(try Self.holds([
             "let settingsWindow = SettingsWindowController(shared, updates: updates, now: wiring.now)",
             "item.onOpenSettings = { [weak settingsWindow] in settingsWindow?.show() }",
+            "glance.onOpenSettings = { [weak settingsWindow] in settingsWindow?.show() }",
             "return settingsWindow",
         ], in: "AppDelegate.swift"))
         #expect(try Self.holds([
-            "settingsWindow = Self.settingsWindow(shared, updates, wiring, from: controller)",
+            "settingsWindow = Self.settingsWindow(shared, updates, wiring, from: controller, glance)",
         ], in: "AppDelegate.swift"))
     }
 
