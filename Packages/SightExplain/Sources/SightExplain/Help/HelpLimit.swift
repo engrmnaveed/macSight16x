@@ -26,7 +26,7 @@ enum HelpLimit: Sendable, Hashable, CaseIterable {
     case stopping
     /// Which side opened a connection.
     case direction
-    /// What a proxy or a VPN hides.
+    /// What a proxy or a VPN hides. It is said only once it was tried (`HelpFacts.hasTriedProxiesAndVPNs`).
     case detours
     /// The times when Sight didn't look.
     case timeAway
@@ -36,7 +36,8 @@ enum HelpLimit: Sendable, Hashable, CaseIterable {
         return ([introduction] + allCases.map { $0.section(facts, formatter) }).compactMap(\.self)
     }
 
-    /// What is said of it, or `nil` where it is true only of a Sight that looks at connections and this one does not.
+    /// What is said of it, or `nil` where it is true only of a Sight that looks at connections and this one does not,
+    /// or is not known to be true.
     private func section( // swiftlint:disable:this cyclomatic_complexity
         _ facts: HelpFacts, _ formatter: SightFormatter
     ) -> HelpSection? {
@@ -53,7 +54,9 @@ enum HelpLimit: Sendable, Hashable, CaseIterable {
         case .permissions: HelpSection(Words.permissions, [.text(Words.permissionsText)])
         case .stopping: HelpSection(Words.stopping, [.text(Words.stoppingText)])
         case .direction: HelpSection(Words.direction, [.text(Words.directionText, if: looks)])
-        case .detours: HelpSection(Words.detours, [.text(Words.detoursText, if: looks)])
+        case .detours: HelpSection(Words.detours, [
+                .text(Words.detoursText, if: looks && facts.hasTriedProxiesAndVPNs),
+            ])
         case .timeAway: HelpSection(Words.timeAway, [
                 .text(Words.timeAwayText, if: looks), .text(Words.nothingSeen, if: looks),
             ])

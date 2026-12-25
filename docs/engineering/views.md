@@ -4601,7 +4601,7 @@ All in `UpdateText` and `UpdateAction` (`SightExplain/Updates/`), and one fault 
 | | The first check comes after Sight has shown you the switch for it, unless you ask for one sooner. (where the first run has the switch) | proposal |
 | | You can turn it off in Settings, under General. Then Sight checks only when you ask. | proposal |
 | | Whoever runs the update address can hold a new version back. Sight then finds none, and can't tell that from there being no new version. | proposal |
-| | You can compare for yourself: the download page has the newest version that is out. (a version that was released, with Open the download page) | proposal |
+| | You can compare for yourself: the download page has the newest version that is out. (with Open the download page) | proposal |
 | E5, "What leaves this Mac" | App update checks | guide |
 | Its text | Sight's version, to {host}. The server also sees your internet address, as any server does. | proposal, in place of the guide's "The app's version number, to the project's update address." |
 | E1, the section's title | Updates | the frame |
@@ -4938,7 +4938,8 @@ Seven pages: what Sight shows, reading the meter, what Sight can't see, what a p
 | `looks` | How Sight looks at connections and at programs, from the providers' own tables (`ProviderCapabilities`, `ProcessCapabilities`) and the time between looks while a page is open. `nil` while nothing looks | Everything about connections, programs and agents |
 | `showsNow` | Whether the window has the section Now | Its part of “What Sight shows” |
 | `hasFirstRun` | Whether the first run has the switch for updates | When the first check comes |
-| `updates` | The host that is asked, and whether this version was released. `nil` for a copy built from source | What a check sends, where, and what whoever is asked could do |
+| `updates` | The host that is asked. `nil` for a copy built from source: only a release has an address (updates.md §3.1) | What a check sends, where, what whoever is asked could do, and the download page to compare with |
+| `hasTriedProxiesAndVPNs` | Whether it was tried, on a Mac, what a look shows of a proxy and of a VPN. **It was not, so whoever makes the pages passes `false`** | “Proxies and VPNs”, with `looks` |
 | `hasPrivacyAndData` | Whether Settings has that tab, with what it does | Browsers, and deleting everything |
 | `canUninstall` | Whether Sight can uninstall itself | All of “Removing Sight” but the files a person can delete by hand |
 | `meter` | Where the meter's rows light another cell | It is always there |

@@ -16,8 +16,8 @@ enum HelpPart: String, Sendable, CaseIterable {
     case firstRun = "first run"
     /// An address to ask for updates (M6-02).
     case updates
-    /// A version that is out, and not a candidate (M6-01).
-    case release
+    /// A trial, on a Mac, of what a look shows of a proxy and of a VPN (sampling.md §8).
+    case proxiesAndVPNs = "proxies and VPNs"
     /// Settings, Privacy and data (M6-16).
     case privacyAndData = "privacy and data"
     /// The uninstall (M6-03).
@@ -46,10 +46,10 @@ extension HelpFacts {
     init(_ parts: Set<HelpPart>, meter: Meter = madeUpMeter) {
         self.init(
             looks: parts.contains(.looks) ? Self.sampled : nil,
+            hasTriedProxiesAndVPNs: parts.contains(.proxiesAndVPNs),
             showsNow: parts.contains(.now),
             hasFirstRun: parts.contains(.firstRun),
-            updates: parts.contains(.updates)
-                ? Updates(host: Self.madeUpHost, isReleased: parts.contains(.release)) : nil,
+            updates: parts.contains(.updates) ? Updates(host: Self.madeUpHost) : nil,
             hasPrivacyAndData: parts.contains(.privacyAndData),
             canUninstall: parts.contains(.uninstall),
             meter: meter

@@ -80,8 +80,8 @@ struct HelpPagesTests {
         connections.interval = .seconds(7)
         let facts = HelpFacts(
             looks: HelpFacts.Looks(connections: connections, processes: .sampling, whileAPageIsOpen: .seconds(1)),
-            showsNow: false, hasFirstRun: false, updates: nil, hasPrivacyAndData: false, canUninstall: false,
-            meter: HelpFacts.madeUpMeter
+            hasTriedProxiesAndVPNs: false, showsNow: false, hasFirstRun: false, updates: nil,
+            hasPrivacyAndData: false, canUninstall: false, meter: HelpFacts.madeUpMeter
         )
         let help = HelpPages(facts, formatter: Formats.formatter)
         let text = try #require(help.text(.limits, "Short connections"))
@@ -94,12 +94,24 @@ struct HelpPagesTests {
         #expect(texts == ["The check goes to updates.example."])
     }
 
-    /// The download page has what was released, so only such a copy sends a person there.
-    @Test func `a candidate is not compared with the download page`() {
-        let candidate = HelpPages(Set(HelpPart.allCases).subtracting([.release]))
-        let blocks = candidate.page(.leaves)?.sections.flatMap(\.blocks) ?? []
-        #expect(blocks.contains(.text(UpdateText.whoCanHoldAVersionBack)))
-        #expect(!blocks.contains(.openDownloadPage) && !blocks.contains(.text(UpdateText.howToCompare)))
-        #expect(HelpPages.whole.page(.leaves)?.sections.flatMap(\.blocks).contains(.openDownloadPage) == true)
+    /// Whoever is asked for updates can hold one back, so a copy that asks says how to compare. One built from source
+    /// asks nobody, and is not on the download page either.
+    @Test func `only a copy with an update address is compared with the download page`() {
+        for parts in HelpPart.everyMix {
+            let blocks = HelpPages(parts).page(.leaves)?.sections.flatMap(\.blocks) ?? []
+            let asks = parts.contains(.updates)
+            #expect(blocks.contains(.text(UpdateText.whoCanHoldAVersionBack)) == asks)
+            #expect(blocks.contains(.text(UpdateText.howToCompare)) == asks)
+            #expect(blocks.contains(.openDownloadPage) == asks)
+        }
+    }
+
+    /// What a look shows of a proxy and of a VPN is a hypothesis until it is tried (sampling.md §8). That Sight looks
+    /// at connections is not enough to say it.
+    @Test func `nothing is said of a proxy or a VPN before it was tried`() {
+        for parts in HelpPart.everyMix {
+            let says = HelpPages(parts).everyText.contains { $0.contains("proxy") || $0.contains("VPN") }
+            #expect(says == parts.isSuperset(of: [.looks, .proxiesAndVPNs]))
+        }
     }
 }
