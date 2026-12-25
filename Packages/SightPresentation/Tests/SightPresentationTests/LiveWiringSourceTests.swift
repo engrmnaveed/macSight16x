@@ -9,6 +9,7 @@ import Testing
 ///
 /// `App/Live` holds the order in which a live run starts, and everything there is made up in tests. Whoever joins it to
 /// the app comes past these lists, and shows with that change what each line on them is for.
+@Suite(.hangCeiling)
 struct LiveWiringSourceTests {
     /// Every line of the app outside `App/Live` that names something declared there. There is none: nothing in the app
     /// can start a live run yet.
