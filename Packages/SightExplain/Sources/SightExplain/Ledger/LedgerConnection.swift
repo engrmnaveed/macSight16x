@@ -10,7 +10,7 @@ import SightPolicy
 ///
 /// Where it went and who made it are its latest record's. A record that names another place replaces all that was held
 /// of the one before, so a connection whose destination is no longer kept holds nothing of where it went.
-struct LedgerConnection: Sendable {
+struct LedgerConnection: Sendable, Equatable {
     let id: ConnectionID
     let firstSeen: Date
     private(set) var lastActivity: Date

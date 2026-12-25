@@ -26,25 +26,10 @@ struct AgentsReadThroughTests {
 
     /// The sample day at 10:02, whose processes were read until then and whose connections less far.
     static func stopped(through: Observed<Date>) throws -> AgentsReading {
-        let reading = try AgentsDay.agents().reading(at: AgentsDay.now)
-        let inputs = reading.inputs.filter { input in
-            if case .watermark = input {
-                false
-            } else {
-                true
-            }
-        }
-        return AgentsReading(
-            inputs: inputs + [.watermark(Watermark(
-                connections: through, processes: .known(AgentsDay.now), now: AgentsDay.now
-            ))],
-            dayStart: reading.dayStart,
-            connectionsCountedSince: reading.connectionsCountedSince,
-            connections: reading.connections,
-            sessions: reading.sessions,
-            treatedAsBrowsers: [],
-            recognizesBots: reading.recognizesBots
-        )
+        try GivenDay.sample()
+            .with { $0.possibleAgents = [] }
+            .read(through: Watermark(connections: through, processes: .known(AgentsDay.now), now: AgentsDay.now))
+            .reading
     }
 
     /// The page a feed makes of a reading at a moment of its own clock.

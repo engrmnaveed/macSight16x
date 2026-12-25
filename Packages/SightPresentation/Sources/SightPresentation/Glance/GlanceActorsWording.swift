@@ -105,11 +105,11 @@ struct GlanceActorsWording: Sendable {
     /// The places a session reached the most, from its own ledger, as its page has them. What can be known of them is
     /// the reading's to say, and never the rows'.
     private func places(of run: ListedRun, in reading: AgentsReading, at moment: Date) -> GlancePlaces {
-        let life = LedgerScope.Life(start: run.run.start)
-        var ledger = DestinationLedger(start: reading.dayStart, scope: LedgerScope(run.run.subject, life: life))
-        ledger.apply(reading.inputs)
-        let day = ledger.day(at: moment)
         let subject = run.run.subject
+        let life = LedgerScope.Life(start: run.run.start)
+        var ledger = DestinationLedger(start: reading.dayStart, scope: LedgerScope(subject, life: life))
+        ledger.apply(reading.ledger.inputs(of: subject))
+        let day = ledger.day(at: moment)
         return GlancePlaces(TopPlaces(
             day,
             knowing: reading.knowledge(of: day),

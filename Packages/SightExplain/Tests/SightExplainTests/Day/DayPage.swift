@@ -22,6 +22,7 @@ struct DayPage {
     private(set) var covers: [Bool] = []
     private var grouper = BurstGrouper()
     private var closed: [Burst] = []
+    private var sums = ActorsLedger(dayStart: Clock.start)
 
     init(_ days: StoredDays) {
         self.days = days
@@ -55,6 +56,7 @@ struct DayPage {
         if inputs.follows == nil {
             books += 1
             (answers, grouper, closed) = ([], BurstGrouper(), [])
+            sums = ActorsLedger(dayStart: inputs.position.book.start)
         } else {
             #expect(inputs.follows == position)
         }
@@ -63,6 +65,7 @@ struct DayPage {
         covers.append(inputs.isOwnProcessesOnly)
         answers.append(inputs.inputs)
         closed += grouper.apply(inputs.inputs)
+        sums.apply(inputs.inputs, treatedAsBrowsers: [])
     }
 
     /// Everything the book has told.
@@ -108,7 +111,13 @@ struct DayPage {
         return ledger.day(at: Clock.at(moment))
     }
 
+    /// What the day adds up to by actor, kept from answer to answer.
     func actors(at moment: Double) -> ActorsToday {
+        ActorsToday(sums, connections: AgentsReading.knowsAll, at: Clock.at(moment))
+    }
+
+    /// The same of everything the book has told, given at once.
+    func actorsOfTheWhole(at moment: Double) -> ActorsToday {
         ActorsToday(inputs, dayStart: position?.book.start ?? Clock.start, at: Clock.at(moment))
     }
 }

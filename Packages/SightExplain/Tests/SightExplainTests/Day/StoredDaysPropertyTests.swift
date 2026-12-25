@@ -40,6 +40,11 @@ struct StoredDaysPropertyTests {
         #expect(pages.suffix(4).allSatisfy { $0.books == 1 })
         let whole = try #require(pages.last)
         #expect(whole.bursts.count > 10)
+        for page in pages {
+            let (kept, given) = (page.actors(at: world.now), page.actorsOfTheWhole(at: world.now))
+            let difference = ActorsLedgerPropertyTests.Facts(kept).difference(from: .init(given))
+            #expect(difference == nil, "\(difference ?? "")")
+        }
         for page in pages.dropLast() {
             #expect(BurstGrouperPropertyTests.difference(page.bursts, whole.bursts) == nil)
             #expect(page.ledger(at: world.now) == whole.ledger(at: world.now))

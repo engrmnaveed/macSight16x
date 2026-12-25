@@ -9,36 +9,49 @@ import SightNet
 /// a limit (`LedgerCoverage`).
 struct UnseenTime: Sendable {
     /// The gaps in the connection stream.
-    let gaps: [StreamGap]
+    private(set) var gaps: [StreamGap] = []
+
+    /// The stretches seen only at looks, each once, by when it began.
+    private var stretches: [Date: LookedOnly] = [:]
+
+    /// From when to when the connections told of at looks were seen, by when each was seen first. Of those first seen
+    /// at one moment, only the one seen the longest is here: no time holds another of them and not that one.
+    private var seen: [Date: ClosedRange<Date>] = [:]
 
     /// The stretches seen only at looks, each once.
-    let looks: [LookedOnly]
+    var looks: some Collection<LookedOnly> {
+        stretches.values
+    }
 
-    /// From when to when the connections told of at looks were seen. Of those first seen at one moment, only the one
-    /// seen the longest is here: no time holds another of them and not that one.
-    let sightings: [ClosedRange<Date>]
+    /// From when to when the connections told of at looks were seen, but for those that say nothing more.
+    var sightings: some Collection<ClosedRange<Date>> {
+        seen.values
+    }
 
+    /// Of no input.
+    init() {}
+
+    /// Of all these inputs.
     init(_ inputs: [BurstGrouper.Input]) {
-        var gaps: [StreamGap] = []
-        var looks: [Date: LookedOnly] = [:]
-        var sightings: [Date: ClosedRange<Date>] = [:]
         for input in inputs {
-            switch input {
-            case let .gap(gap) where gap.stream == .connections:
-                gaps.append(gap)
-            case let .lookedOnly(stretch):
-                looks[stretch.from] = looks[stretch.from]?.joined(with: stretch) ?? stretch
-            case let .connection(record):
-                guard let seen = CoveredTime.sightings(of: record) else { continue }
-                if sightings[seen.lowerBound].map({ $0.upperBound < seen.upperBound }) ?? true {
-                    sightings[seen.lowerBound] = seen
-                }
-            case .gap, .watermark:
-                break
-            }
+            note(input)
         }
-        self.gaps = gaps
-        self.looks = Array(looks.values)
-        self.sightings = Array(sightings.values)
+    }
+
+    /// Takes in what one more input says.
+    mutating func note(_ input: BurstGrouper.Input) {
+        switch input {
+        case let .gap(gap) where gap.stream == .connections:
+            gaps.append(gap)
+        case let .lookedOnly(stretch):
+            stretches[stretch.from] = stretches[stretch.from]?.joined(with: stretch) ?? stretch
+        case let .connection(record):
+            guard let sightings = CoveredTime.sightings(of: record) else { return }
+            if seen[sightings.lowerBound].map({ $0.upperBound < sightings.upperBound }) ?? true {
+                seen[sightings.lowerBound] = sightings
+            }
+        case .gap, .watermark:
+            break
+        }
     }
 }

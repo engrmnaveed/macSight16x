@@ -14,29 +14,29 @@ import Testing
 @MainActor
 enum GlanceDay {
     /// The sample day at a moment.
-    static func reading(at moment: Date = AgentsDay.now) throws -> AgentsReading {
-        try AgentsDay.agents().reading(at: moment)
+    static func reading(at moment: Date = AgentsDay.now) throws -> GivenDay {
+        try GivenDay.sample(at: moment)
     }
 
     /// The same day, only looked at.
-    static func looked(at moment: Date = AgentsDay.now) throws -> AgentsReading {
+    static func looked(at moment: Date = AgentsDay.now) throws -> GivenDay {
         try looked(reading(at: moment))
     }
 
-    /// A reading as if its connections had only been looked at. The places keep apart: each has an address of its own.
+    /// A day as if its connections had only been looked at. The places keep apart: each has an address of its own.
     /// One that did not end was there at the last look, whenever it last carried something.
-    static func looked(_ reading: AgentsReading) throws -> AgentsReading {
+    static func looked(_ day: GivenDay) throws -> GivenDay {
         var places: [Destination.Naming] = []
         var ended: Set<ConnectionID> = []
         var lastLook: Date?
-        for input in reading.inputs {
+        for input in day.inputs {
             if case let .connection(connection) = input, connection.end != nil {
                 ended.insert(connection.id)
             } else if case let .watermark(mark) = input, case let .known(read) = mark.connections {
                 lastLook = read
             }
         }
-        let inputs = try reading.inputs.map { input in
+        let inputs = try day.inputs.map { input in
             guard case let .connection(connection) = input else { return input }
             let known = places.firstIndex(of: connection.destination.naming)
             if known == nil {
@@ -48,37 +48,35 @@ enum GlanceDay {
             ))
         }
         let looks = ProviderCapabilities.sampling
-        return reading.with(
-            inputs: inputs, countedSince: .unknown(.notCovered),
-            connections: .seen(looks.coverage, areDecided: looks.canEnforce)
-        )
+        return day.with {
+            $0.inputs = inputs
+            $0.countedSince = .unknown(.notCovered)
+            $0.connections = .seen(looks.coverage, areDecided: looks.canEnforce)
+        }
     }
 
-    /// Fields read as far as they are but for the connections, which were read through `connections`, and the processes
+    /// The day read as far as it is but for the connections, which were read through `connections`, and the processes
     /// where a test gives how far.
     static func reading(
-        _ reading: AgentsReading,
+        _ day: GivenDay,
         connectionsThrough connections: Observed<Date>,
         processesThrough processes: Observed<Date>? = nil,
         now: Date = AgentsDay.now
-    ) -> AgentsReading {
-        let inputs = reading.inputs.filter { input in
-            if case .watermark = input {
-                false
-            } else {
-                true
-            }
-        }
-        return reading.with(
-            inputs: inputs + [
-                .watermark(Watermark(connections: connections, processes: processes ?? .known(now), now: now)),
-            ],
-            countedSince: reading.connectionsCountedSince,
-            connections: reading.connections
-        )
+    ) -> GivenDay {
+        day.read(through: Watermark(connections: connections, processes: processes ?? .known(now), now: now))
     }
 
     /// The words of a day under the strip and in the header, as one read makes them.
+    static func read(
+        _ day: GivenDay,
+        at moment: Date = AgentsDay.now,
+        isOffline: Bool = false,
+        opening row: AgentRow.Identity? = nil
+    ) async -> GlanceActorsWording.Read {
+        await read(day.reading, at: moment, isOffline: isOffline, opening: row)
+    }
+
+    /// The same of a reading.
     static func read(
         _ reading: AgentsReading,
         at moment: Date = AgentsDay.now,
@@ -109,29 +107,6 @@ enum GlanceDay {
     /// What a list's rows say under their names.
     static func lines(_ list: GlanceActorList) -> [String?] {
         list.rows.map { AgentsDay.drawn($0.line) }
-    }
-}
-
-extension AgentsReading {
-    /// The same reading of other connections, by sources that can know so much of them, with these sessions treated as
-    /// browsers.
-    func with(
-        inputs: [BurstGrouper.Input],
-        countedSince: Observed<Date>,
-        connections: AgentSessionReading.Connections,
-        treatedAsBrowsers: [Subject] = []
-    ) -> AgentsReading {
-        AgentsReading(
-            inputs: inputs,
-            dayStart: dayStart,
-            connectionsCountedSince: countedSince,
-            connections: connections,
-            sessions: sessions,
-            treatedAsBrowsers: treatedAsBrowsers,
-            possibleAgents: possibleAgents,
-            recognizesBots: recognizesBots,
-            notices: notices
-        )
     }
 }
 

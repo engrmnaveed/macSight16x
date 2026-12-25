@@ -9,18 +9,13 @@ import SightCore
 /// It is what demo mode's sample day gives (`DemoAgents`) and what the live source gives once there is one. It is not
 /// `Codable`.
 public struct AgentsReading: Sendable {
-    /// The day's connections, as the timeline's own inputs (`BurstGrouper.Input`), ending with the watermark.
+    /// The day's connections, added up by who made them. A source that keeps the day from read to read gives the ledger
+    /// it keeps, so that a read costs what the day's actors and its open connections do.
     ///
-    /// **Of a session Sight treats as a browser they hold no place** (`isTreatedAsBrowser(_:)`), whatever was given, as
-    /// in the reading of its page (`AgentSessionReading.inputs`): that none is kept is a promise (`../decisions.md`
-    /// #98), and the source may still have some, until it has cleared the session. So no row of the list, and no line
-    /// or place of Glance, can name one.
-    public let inputs: [BurstGrouper.Input]
-
-    /// When the day the totals are of began: at midnight, or when the person last erased the activity if that was later
-    /// (`CoveredTime.dayStart(midnight:erased:)`). A session first seen on an earlier day has been watched since then,
-    /// so its totals of today can be whole.
-    public let dayStart: Date
+    /// **Of a session Sight treats as a browser it holds no place** (`isTreatedAsBrowser(_:)`), whatever was given, as
+    /// in the reading of its page (`AgentSessionReading.inputs`). So no row of the list, and no line or place of
+    /// Glance, can name one.
+    public let ledger: ActorsLedger
 
     /// Since when the source of the connections has told of every one of them and counted what each carries, or why it
     /// does not: `notCovered` for a source that looks at intervals, which counts no bytes. No session is called idle
@@ -35,9 +30,6 @@ public struct AgentsReading: Sendable {
     /// none of another account (`../decisions.md` #62 a).
     public let sessions: [OngoingSession]
 
-    /// The sessions of the day that Sight treats as a browser's, whether they go on or have ended.
-    private let browsers: Set<BurstKey.Subject>
-
     /// The programs that may be agents.
     public let possibleAgents: [PossibleAgentEvidence]
 
@@ -49,11 +41,34 @@ public struct AgentsReading: Sendable {
     /// itself.
     public let notices: Set<AgentsNotice>
 
-    /// Makes a reading.
-    ///
-    /// `treatedAsBrowsers` are the agents and bots, each with its session, whose program Sight treats as a browser
-    /// (`UnkeptPlaces.treatedAsBrowser`): every such session with a connection in the day, also one that has ended. It
-    /// has no default: a source that leaves it out would have the list name places that Sight says it does not keep.
+    /// When the day the totals are of began: at midnight, or when the person last erased the activity if that was later
+    /// (`CoveredTime.dayStart(midnight:erased:)`). A session first seen on an earlier day has been watched since then,
+    /// so its totals of today can be whole.
+    public var dayStart: Date {
+        ledger.dayStart
+    }
+
+    /// Makes a reading of a day that is kept.
+    public init(
+        ledger: ActorsLedger,
+        connectionsCountedSince: Observed<Date>,
+        connections: AgentSessionReading.Connections,
+        sessions: [OngoingSession],
+        possibleAgents: [PossibleAgentEvidence] = [],
+        recognizesBots: Bool,
+        notices: Set<AgentsNotice> = []
+    ) {
+        self.ledger = ledger
+        self.connectionsCountedSince = connectionsCountedSince
+        self.connections = connections
+        self.sessions = sessions
+        self.possibleAgents = possibleAgents
+        self.recognizesBots = recognizesBots
+        self.notices = notices
+    }
+
+    /// Makes a reading of a day given whole, as the timeline's own inputs (`BurstGrouper.Input`), in any order but for
+    /// its watermarks. `treatedAsBrowsers` are the ledger's (`ActorsLedger.apply(_:treatedAsBrowsers:)`).
     public init(
         inputs: [BurstGrouper.Input],
         dayStart: Date,
@@ -65,21 +80,17 @@ public struct AgentsReading: Sendable {
         recognizesBots: Bool,
         notices: Set<AgentsNotice> = []
     ) {
-        let browsers = Set(treatedAsBrowsers.map { BurstKey.Subject($0) })
-        self.inputs = inputs.map { input in
-            guard case let .connection(record) = input, browsers.contains(BurstKey.Subject(record.subject)) else {
-                return input
-            }
-            return input.placeNotKept
-        }
-        self.browsers = browsers
-        self.dayStart = dayStart
-        self.connectionsCountedSince = connectionsCountedSince
-        self.connections = connections
-        self.sessions = sessions
-        self.possibleAgents = possibleAgents
-        self.recognizesBots = recognizesBots
-        self.notices = notices
+        var ledger = ActorsLedger(dayStart: dayStart)
+        ledger.apply(inputs, treatedAsBrowsers: treatedAsBrowsers)
+        self.init(
+            ledger: ledger,
+            connectionsCountedSince: connectionsCountedSince,
+            connections: connections,
+            sessions: sessions,
+            possibleAgents: possibleAgents,
+            recognizesBots: recognizesBots,
+            notices: notices
+        )
     }
 
     /// What a day of a session's ledger can know of its connections, which its page's reading says alike
@@ -91,7 +102,7 @@ public struct AgentsReading: Sendable {
     /// Whether Sight treats the program of an agent's or a bot's session as a browser, so that no place of the session
     /// is kept.
     public func isTreatedAsBrowser(_ subject: Subject) -> Bool {
-        browsers.contains(BurstKey.Subject(subject))
+        ledger.isTreatedAsBrowser(subject)
     }
 }
 

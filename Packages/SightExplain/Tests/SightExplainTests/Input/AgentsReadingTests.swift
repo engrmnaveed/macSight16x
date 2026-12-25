@@ -20,12 +20,13 @@ struct AgentsReadingTests {
         )
     }
 
-    /// Each connection a reading holds, in the order given.
-    static func connections(_ reading: AgentsReading) -> [ConnectionActivity] {
-        reading.inputs.compactMap { input in
-            guard case let .connection(record) = input else { return nil }
-            return record
-        }
+    /// Each connection a reading holds of these sessions, in the order it was given them.
+    static func connections(
+        _ reading: AgentsReading, of sessions: [Subject], given records: [Record]
+    ) -> [ConnectionActivity] {
+        let order = records.map(\.id)
+        return sessions.flatMap { reading.ledger.inputs(of: $0) }.compactMap(\.record)
+            .sorted { (order.firstIndex(of: $0.id) ?? -1) < (order.firstIndex(of: $1.id) ?? -1) }
     }
 
     /// The places of a session's open row in Glance go by this and its page by its own reading, so one day must have
@@ -70,16 +71,15 @@ struct AgentsReadingTests {
         let places = try [Sessions.service("GitHub").destination, Places.host("files.drop.example")] + bare
         let records = [browser, others[0]].flatMap { subject in places.map { Record(subject, $0) } }
             + bare.map { Record(others[1], $0) }
-        let given = try Self.connections(Self.reading(records))
+        let given = try Self.connections(Self.reading(records), of: [browser] + others, given: records)
         #expect(given.map(\.destination) == places + places + bare)
         let reading = try Self.reading(records, treatedAsBrowsers: [browser])
-        let held = Self.connections(reading)
+        let held = Self.connections(reading, of: [browser] + others, given: records)
         #expect(held.prefix(places.count).allSatisfy {
             $0.destination == .notKept && $0.remote == .unknown(.notReported) && $0.firstContact == .notKnown
         })
         #expect(held.prefix(places.count).map(\.id) == given.prefix(places.count).map(\.id))
         #expect(held.dropFirst(places.count).elementsEqual(given.dropFirst(places.count)))
-        #expect(reading.inputs.count == records.count + 1, "the watermark stays")
         #expect(reading.isTreatedAsBrowser(browser) && !others.contains(where: reading.isTreatedAsBrowser))
     }
 
@@ -88,9 +88,7 @@ struct AgentsReadingTests {
         let browser = try Sessions.claudeCode()
         let records = try [Sessions.service("GitHub"), Sessions.service("npm"), Sessions.record(Places.thisMac(5432))]
         let reading = try Self.reading(records, treatedAsBrowsers: [browser])
-        let today = ActorsToday(
-            reading.inputs, dayStart: reading.dayStart, connections: reading.connections, at: Clock.at(3000)
-        )
+        let today = ActorsToday(reading.ledger, connections: reading.connections, at: Clock.at(3000))
         let totals = try #require(today.actor(browser)?.totals)
         #expect(totals.connections?.exact == 3 && totals.services.said == nil && totals.addresses.said == nil)
     }

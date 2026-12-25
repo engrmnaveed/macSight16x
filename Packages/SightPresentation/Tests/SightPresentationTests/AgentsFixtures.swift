@@ -174,9 +174,14 @@ enum AgentsDay {
         )
     }
 
+    /// The day of these connections and no session, read through 10:02, as it was given.
+    static func given(_ connections: [BurstGrouper.Input] = []) -> GivenDay {
+        GivenDay(connections + [.watermark(DemoActivity.watermark(at: now))], of: reading(inputs: connections))
+    }
+
     /// The sample day's connections of some actors alone.
     static func connections(where keeps: (Subject) -> Bool) throws -> [BurstGrouper.Input] {
-        try agents().reading(at: now).inputs.filter { input in
+        try ActivityDemoTests.activity().inputs(through: now).filter { input in
             if case let .connection(record) = input {
                 keeps(record.subject)
             } else {

@@ -9,7 +9,7 @@ import SightNet
 ///
 /// A provider counts a connection from its start, so what a connection that was open when the day began carried in the
 /// day is what its count grew by since the day's first record of it.
-struct LedgerCount: Sendable {
+struct LedgerCount: Sendable, Equatable {
     /// When the day began.
     private let start: Date
     /// Whether the connection was first seen before the day began.

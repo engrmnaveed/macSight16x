@@ -82,7 +82,7 @@ struct DemoAnswersTests {
         let before = try DemoAgentsTests.reading()
         #expect(day.reading.possibleAgents == before.possibleAgents && day.reading.possibleAgents.count == 1)
         #expect(day.reading.sessions == before.sessions)
-        #expect(Activity.everyRecord(day.reading.inputs) == Activity.everyRecord(before.inputs))
+        #expect(day.today.actors == ActorsToday(before, at: Day.now).actors)
     }
 
     // MARK: - One day
@@ -92,8 +92,9 @@ struct DemoAnswersTests {
         let aider = try SampleDayPossibleAgentTests.aider().id
         let before = try Activity.everyRecord(Activity.make().inputs(through: Day.now))
         let day = try AnsweredDay([aider: answer])
-        let after = Activity.everyRecord(day.activity.inputs(through: Day.now))
-        #expect(after == Activity.everyRecord(day.reading.inputs))
+        let inputs = day.activity.inputs(through: Day.now)
+        #expect(day.today.actors == ActorsToday(toldOf: inputs, at: Day.now).actors)
+        let after = Activity.everyRecord(inputs)
         try #require(after.count == before.count)
         for (old, new) in zip(before, after) {
             guard old.subject.id == aider else {
@@ -124,7 +125,7 @@ struct DemoAnswersTests {
         let day = try AnsweredDay(Dictionary(uniqueKeysWithValues: others.map { ($0, answer) }))
         let before = try DemoAgentsTests.reading()
         #expect(day.reading.sessions == before.sessions && day.reading.possibleAgents == before.possibleAgents)
-        #expect(Activity.everyRecord(day.reading.inputs) == Activity.everyRecord(before.inputs))
+        #expect(day.today.actors == ActorsToday(before, at: Day.now).actors)
     }
 
     /// Nothing of the demo keeps an answer: it is in the day it was given to, and in no other.

@@ -41,7 +41,7 @@ enum Bundled {
 extension ActorsToday {
     /// What a reading of the list adds up to at a moment.
     init(_ reading: AgentsReading, at moment: Date) {
-        self.init(reading.inputs, dayStart: reading.dayStart, connections: reading.connections, at: moment)
+        self.init(reading.ledger, connections: reading.connections, at: moment)
     }
 
     /// Inputs of the sample day added up, as a source that can know everything of a connection told of them.

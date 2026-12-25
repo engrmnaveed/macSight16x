@@ -12,7 +12,7 @@ import SightCore
 /// want of coverage, then not reported, then running. It takes the weakest rule, no registry entry before a path rule
 /// before a signature, with the kind and name of the first record that gave that rule, so that a name and a rule always
 /// come from the same record. It never grows stronger: a connection that leaves keeps what its records said.
-struct BurstSubject: Sendable {
+struct BurstSubject: Sendable, Equatable {
     private var named: Subject
     private var strength: AttributionStrength
     private var root: Observed<Bool>?

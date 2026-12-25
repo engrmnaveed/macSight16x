@@ -21,9 +21,13 @@ struct ActorsDayTests {
         ActorsDay(reading, at: moment, identities: identities)
     }
 
+    static func day(_ given: GivenDay, at moment: Date = AgentsDay.now) -> ActorsDay {
+        day(given.reading, at: moment)
+    }
+
     /// The status of the Now page.
     static func status(
-        _ reading: AgentsReading?,
+        _ reading: GivenDay?,
         at moment: Date = AgentsDay.now,
         connectivity: NetworkConnectivity? = .connected,
         holds: StatusFacts.Holds? = nil,
@@ -78,7 +82,7 @@ struct ActorsDayTests {
 
     /// Said only where every connection is told of and all of them were read: a look can miss one.
     @Test func `nothing yet is said only of a day on which Sight would have been told`() throws {
-        let nobody = AgentsDay.reading(inputs: [])
+        let nobody = AgentsDay.given()
         #expect(Self.day(nobody).hasNothingYet && Self.day(nobody).notice == nil)
         #expect(try !Self.day(GlanceDay.looked(nobody)).hasNothingYet)
         #expect(!Self.day(nobody, at: AgentsDay.at(10, 17)).hasNothingYet, "read too short a way")

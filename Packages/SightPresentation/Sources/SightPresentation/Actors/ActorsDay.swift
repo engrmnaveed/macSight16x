@@ -28,7 +28,7 @@ struct ActorsDay: Sendable {
     init(_ reading: AgentsReading, at moment: Date, identities: AgentsIdentities) {
         var identities = identities
         listed = ListedDay(reading, at: moment)
-        header = GlanceActorsHeader(listed, gaps: reading.inputs.compactMap(\.streamGap), at: moment)
+        header = GlanceActorsHeader(listed, gaps: reading.ledger.gaps, at: moment)
         var numbers: [AgentsIdentities.Key: AgentRow.Identity] = [:]
         for run in listed.runs {
             let subject = run.run.subject
@@ -68,12 +68,5 @@ struct ActorsDay: Sendable {
     /// The agent or bot with a number, or `nil` when it is not listed any more.
     func run(_ number: AgentRow.Identity) -> ListedRun? {
         listed.runs.first { self.number(of: $0) == number }
-    }
-}
-
-private extension BurstGrouper.Input {
-    var streamGap: StreamGap? {
-        guard case let .gap(gap) = self else { return nil }
-        return gap
     }
 }
