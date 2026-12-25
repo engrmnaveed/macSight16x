@@ -35,14 +35,10 @@ public struct PrivacyAndDataActions {
 
 /// The tab of Settings for privacy and data (E5): how long each thing is kept, deleting what was recorded, the apps
 /// treated as browsers, and what leaves this Mac.
-///
-/// It is as high as what is in it until a limit, and past that it scrolls, its last line with the rest, as a pane of
-/// System Settings does.
 public struct PrivacyAndDataView: View {
     private let page: PrivacyAndDataPage
     private let question: SettingsQuestion?
     private let browsers: BrowserListPage
-    private let heightLimit: CGFloat
     private let actions: PrivacyAndDataActions
 
     @State private var showsBrowsers = false
@@ -53,24 +49,21 @@ public struct PrivacyAndDataView: View {
     ///   - page: What it shows.
     ///   - question: The question before everything is deleted, while it is asked. It stands in a sheet over the tab.
     ///   - browsers: What the other sheet shows, which the browsers' row opens.
-    ///   - heightLimit: The most height it takes: `SettingsLayout.tallestTab`, or less on a display with less room.
     ///   - actions: What it asks of the app.
     public init(
         _ page: PrivacyAndDataPage,
         question: SettingsQuestion?,
         browsers: BrowserListPage,
-        heightLimit: CGFloat = SettingsLayout.tallestTab,
         actions: PrivacyAndDataActions
     ) {
         self.page = page
         self.question = question
         self.browsers = browsers
-        self.heightLimit = heightLimit
         self.actions = actions
     }
 
     public var body: some View {
-        SettingsPage(heightLimit: heightLimit) {
+        SettingsPage {
             keeping
             SettingsSection(title: page.yourData.title, probe: "data") {
                 SettingsActRow(act: page.yourData, deletes: true, probe: "delete", press: actions.deleting.ask)

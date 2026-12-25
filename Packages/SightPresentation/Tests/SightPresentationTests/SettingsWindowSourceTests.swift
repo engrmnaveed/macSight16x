@@ -156,7 +156,7 @@ struct SettingsWindowSourceTests {
         }
         #expect(try Self.holds(["feed.start(following: shared.settings)"], in: "AppDelegate.swift"))
         #expect(try Self.holds([
-            "case .menuBar:", "Self.item(showing: MenuBarSettings(settings: shared.settings))",
+            "case .menuBar:", "self.item(showing: MenuBarSettings(settings: shared.settings))",
         ], in: "SettingsWindowController.swift"))
         #expect(try Self.holds([
             "@Bindable var settings: AppSettings", "var body: some View {",
@@ -199,11 +199,12 @@ struct SettingsWindowSourceTests {
 
     // MARK: The window
 
-    /// Without it the window keeps the size of the tab it opened with.
+    /// Without it the window keeps the size of the tab it opened with. The app's own tests hold the limit that every
+    /// tab has (`SettingsRoomTests`).
     @Test func `the window takes the size of the tab that is open`() throws {
         #expect(try Self.holds([
-            "private static func item(showing content: some View) -> NSTabViewItem {",
-            "let hosting = NSHostingController(rootView: content)",
+            "private func item(showing content: some View) -> NSTabViewItem {",
+            "let hosting = NSHostingController(rootView: LimitedTab(room: room, content: content))",
             "hosting.sizingOptions = .preferredContentSize",
             "return NSTabViewItem(viewController: hosting)",
             "}",
@@ -274,7 +275,7 @@ struct SettingsWindowSourceTests {
     func `the Settings window and the update window save nothing`(text: String) throws {
         for file in [
             "SettingsWindowController.swift", "GeneralSettings.swift", "MenuBarSettings.swift",
-            "PrivacyAndDataSettings.swift", "SightWindow.swift", "UpdateWindowController.swift",
+            "PrivacyAndDataSettings.swift", "SettingsRoom.swift", "SightWindow.swift", "UpdateWindowController.swift",
         ] {
             #expect(try !HoldWindowSourceTests.code(file).contains { $0.contains(text) }, "\(file)")
         }

@@ -3,7 +3,7 @@
 import CoreGraphics
 import SightUI
 
-/// What the display leaves to the Settings window (docs/engineering/views.md §20.7): how high a tab may be before it
+/// What the display leaves to the Settings window (docs/engineering/views.md §17.4): how high a tab may be before it
 /// scrolls, and where the window goes when a higher tab opens.
 ///
 /// A display is given as the part of it that macOS leaves to windows, its visible frame, in screen coordinates as

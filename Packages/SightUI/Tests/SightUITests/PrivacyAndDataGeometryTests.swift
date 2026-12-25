@@ -74,7 +74,7 @@ struct PrivacyAndDataGeometryTests {
     /// always, so that room is left out: what it changes is asked below, with the setting made for the test.
     private func tab(_ limit: CGFloat, size: DynamicTypeSize = .large) -> [String: CGRect] {
         WindowCheck.hostedRects(
-            of: SettingsPreviewContent.privacy(heightLimit: limit).environment(\.dynamicTypeSize, size),
+            of: SettingsPreviewContent.privacy().settingsTab(atMost: limit).environment(\.dynamicTypeSize, size),
             size: Self.room
         )
         .filter { $0.key != "room" }
@@ -86,9 +86,18 @@ struct PrivacyAndDataGeometryTests {
         #expect(rects["page"] == rects["window"])
     }
 
+    /// Demo mode's row has a line of its own, and nothing leaves this Mac there: less than 700, so it scrolls only on a
+    /// display with less room than that.
+    @Test func `demo mode's page is lower`() {
+        let page = PrivacyAndDataSamples.page(
+            PrivacyAndDataSamples.deletesNothingInDemoMode, requests: PrivacyAndDataSamples.requestsInDemoMode
+        )
+        expectRect(WindowCheck.rects(of: SettingsPreviewContent.privacy(page)), "window", height: 638)
+    }
+
     /// 700 is what the app gives on a display with room. The other two are what is left where macOS shows the largest
-    /// text it offers for the display of a MacBook Air, 1024 × 640: 520 with no Dock at the bottom, and 440 with one.
-    @Test(arguments: [SettingsLayout.tallestTab, 520, 440])
+    /// text it offers for the display of a MacBook Air, 1024 × 640: 515 with no Dock at the bottom, and 435 with one.
+    @Test(arguments: [SettingsLayout.tallestTab, 515, 435])
     func `past the limit the tab stops there, and all of the page is in what scrolls`(limit: CGFloat) {
         let rects = tab(limit)
         #expect(rects["window"] == CGRect(x: 0, y: 0, width: 680, height: limit))
@@ -120,7 +129,7 @@ struct PrivacyAndDataGeometryTests {
 
     static func checkBesideABar() throws {
         let page = { (limit: CGFloat) in
-            WindowCheck.hostedRects(of: SettingsPreviewContent.privacy(heightLimit: limit), size: room)
+            WindowCheck.hostedRects(of: SettingsPreviewContent.privacy().settingsTab(atMost: limit), size: room)
         }
         let rects = page(SettingsLayout.tallestTab)
         let beside = try #require(rects["room"], "cannot tell: the window did not lay out what scrolls")

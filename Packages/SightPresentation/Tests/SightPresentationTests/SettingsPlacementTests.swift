@@ -5,10 +5,10 @@ import SightPresentation
 import Testing
 
 /// How high a tab of Settings may be on a display, and where its window goes when it grows (docs/engineering/views.md
-/// §20.7). Screen coordinates as AppKit gives them: origin at the bottom left of the main display, y up.
+/// §17.4). Screen coordinates as AppKit gives them: origin at the bottom left of the main display, y up.
 struct SettingsPlacementTests {
-    /// The window's title and tabs, over the open tab.
-    private static let overTab: CGFloat = 83
+    /// The window's title and tabs, over the open tab, as macOS 27 has them (`SettingsRoomTests`, in the app's tests).
+    private static let overTab: CGFloat = 88
 
     /// What a display leaves to windows: less 37 for the menu bar, and 80 for a Dock at the bottom.
     private static func room(_ width: CGFloat, _ height: CGFloat, hasDock: Bool = true) -> CGRect {
@@ -19,13 +19,13 @@ struct SettingsPlacementTests {
     // MARK: How high a tab may be
 
     @Test(arguments: [
-        (room(1440, 900), 700),
-        // More room makes no tab higher.
+        (room(1440, 900), 695),
+        // More room makes no tab higher than 700.
         (room(1440, 900, hasDock: false), 700),
         (room(3008, 1692), 700),
         // The largest text macOS offers for a MacBook Air.
-        (room(1024, 640, hasDock: false), 520),
-        (room(1024, 640), 440),
+        (room(1024, 640, hasDock: false), 515),
+        (room(1024, 640), 435),
     ])
     func `a tab is as high as the display leaves room for, and 700 at the most`(room: CGRect, limit: CGFloat) {
         #expect(SettingsPlacement.tabLimit(in: room, overTab: Self.overTab) == limit)
@@ -33,7 +33,7 @@ struct SettingsPlacementTests {
 
     @Test func `part of a point is not counted as room`() {
         let room = CGRect(x: 0, y: 0, width: 1024, height: 523.5)
-        #expect(SettingsPlacement.tabLimit(in: room, overTab: Self.overTab) == 440)
+        #expect(SettingsPlacement.tabLimit(in: room, overTab: Self.overTab) == 435)
     }
 
     @Test func `with no display to measure a tab has the most height there is`() {

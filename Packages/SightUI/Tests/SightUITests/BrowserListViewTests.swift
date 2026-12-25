@@ -136,7 +136,6 @@ struct BrowserListViewTests {
             PrivacyAndDataSamples.page,
             question: nil,
             browsers: Samples.list,
-            heightLimit: .infinity,
             actions: PrivacyAndDataActions(
                 deleting: PrivacyAndDataActions.Deleting(ask: {}, confirm: {}, cancel: {}), browsers: actions
             )

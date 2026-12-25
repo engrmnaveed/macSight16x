@@ -2,11 +2,22 @@
 
 import SwiftUI
 
-/// A tab's page: its sections one under another, at the window's width and as high as they are (E1, E2: `.setbody`).
-/// A tab that can be higher than a display has a limit, and past it the page scrolls as a pane of System Settings does.
+extension EnvironmentValues {
+    /// The most height a tab's page takes. Infinity, as for an image, is all of its own, with nothing that scrolls.
+    @Entry var settingsTabLimit: CGFloat = .infinity
+}
+
+public extension View {
+    /// Has the tab of Settings in this view take no more than a height, and scroll past it.
+    func settingsTab(atMost height: CGFloat) -> some View {
+        environment(\.settingsTabLimit, height)
+    }
+}
+
+/// A tab's page: its sections one under another, at the window's width and as high as they are (E1, E2: `.setbody`),
+/// up to the limit that the window gives every tab. Past it the page scrolls, as a pane of System Settings does.
 struct SettingsPage<Sections: View>: View {
-    /// The most height the page takes. Infinity, as for an image, is all of its own, with nothing that scrolls.
-    var heightLimit = CGFloat.infinity
+    @Environment(\.settingsTabLimit) private var heightLimit
     @ViewBuilder let sections: Sections
 
     var body: some View {

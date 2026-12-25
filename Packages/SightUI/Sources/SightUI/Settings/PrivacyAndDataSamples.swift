@@ -167,16 +167,12 @@ import SwiftUI
 
     /// The tab for privacy and data, for previews, the frame checks and the reference images.
     extension SettingsPreviewContent {
-        /// The tab at its own height, as an image needs it, or at a limit.
-        static func privacy(
-            _ page: PrivacyAndDataPage = PrivacyAndDataSamples.page,
-            heightLimit: CGFloat = .infinity
-        ) -> PrivacyAndDataView {
+        /// The tab at its own height, as an image needs it.
+        static func privacy(_ page: PrivacyAndDataPage = PrivacyAndDataSamples.page) -> PrivacyAndDataView {
             PrivacyAndDataView(
                 page,
                 question: nil,
                 browsers: BrowserListSamples.list,
-                heightLimit: heightLimit,
                 actions: PrivacyAndDataActions(
                     deleting: PrivacyAndDataActions.Deleting(ask: {}, confirm: {}, cancel: {}),
                     browsers: BrowserListActions(add: {}, remove: { _ in }, confirm: {}, cancel: {}, closed: {})
