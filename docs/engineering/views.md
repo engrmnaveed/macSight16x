@@ -205,9 +205,18 @@ From the source, in `SightPresentation`: a delegate that hands Glance nothing, t
 - a last look for each window, and demo mode's not kept at its time;
 - a hold prompt that an open page is not told of, and one that a page opened beside it is not told of;
 - a page that goes on reading while Activity is shown, and a closed window whose feed is not stopped;
-- a day of looks made as one on which every connection is told of, and live mode given a way to a source.
+- a day of looks made as one on which every connection is told of, and live mode given a way to a source, also one that has nothing to give.
 
-From the source, in `SightPresentation`: a window's controller that does not tell Now what can be seen, that does not close it, or that shows the empty page for it; a delegate that tells only Glance of the prompt; a second place that gives the page a source; and the last look written to the log.
+`NowFirstFrameTests` draws the app's own view of the page as it comes back into sight an hour later (§16.5). Tried and seen to fail: the old page in the frame drawn before the feed is told, and in the one drawn as it is.
+
+From the source, in `SightPresentation`, `MainWindowSourceTests` holds what no test here may make. These were tried, and each failed a test:
+
+- a window's controller that tells no section what can be seen, that closes one of them somewhere else, or that shows the empty page for one;
+- a delegate that tells only Glance of the prompt, and one that makes the agents of a sample day for live mode;
+- a source for the page from a function that names only its type, from an extension in another file, and from a second call of `makeNowFeed`;
+- the stored day opened, and the last look written to a file, by a function of another file as the window closes, called with the rest on one line; the same behind a value that is read with no bracket; and the last look written to the log.
+
+**A gate on what code may reach is held by the names it uses.** `NowFeeds.swift` and `NowSection.swift` are small, so the test lists every name in each, and a new one fails it. It cannot see a listed name that another file has given a second meaning; a source of the page's is still found there, by its type. A reviewer looks for the rest.
 
 `HoldWindowSourceTests` still reads the hold prompt's code as text (§12.14). Most of what it holds is joins, twenty blocks of lines, and one of its tests holds what that code must never spell. Nothing here asks for any of it yet. Some of it could be asked here with nothing shown: that the prompt's window can be neither the key nor the main one, its properties, its role in the accessibility tree, and the level Glance takes under it.
 
@@ -4140,6 +4149,7 @@ B1 in the window's content area: the status in large type, the agents that run b
 **The first frame after coming back says only what is known then.** It is drawn before the vitals or the day are read again, so what was said a minute ago and more must be gone by that frame: the status, the rows and the lines, the figures, and that the Mac is offline. What waits for the person is known all the time and stands. The frame can be drawn on either side of the feed being told: System's controller hears that a section was selected in a task of its own (`SystemSectionController.observeState`), and the window may draw the section before that. So `NowFeed.page` and `NowFeed.vitals` go by this rule while the feed still counts as out of sight, and `setShown(true)` then lets go of the old values. **Verify** on a screen: a window that was covered or minimized may show its last picture for the moment until macOS says that it can be seen, and the feed has no say in that.
 
 **One clock.** The second's turn reads the vitals, and then asks whether the day is to be read again. So the feed needs nobody to ask it for a newer page, and the view has no way to ask: two clocks would each have a minute of their own. Told of new data (`whenTold`), it goes by the calls, as Glance does, and what is three minutes old is worded again as a day read too short a way.
+
 **One read is one page.** The rows, the lines, the status and the line under them come of one moment and are published in one turn, so none of them says more or less than another. The vitals are published apart from that, since they change each second and the page seldom does.
 
 **The header rests on a read, but for one case.** While the day loads it is not known, and blocks stand in its place. What waits for the person is said first and rests on no read: "One thing needs you now." is there from the turn the hold prompt's window comes, also in the first frame that is drawn and with the rows still loading (`NowFeed.isStatusKnown`), by the rule that Glance's header has (§16.3).
@@ -4207,7 +4217,7 @@ Now is in the sidebar, before Activity, as the frames have it: in demo mode over
 - **The last look outlasts the window.** `NowFeeds` makes one `NowLastLook` for the run, and every feed is given it. In demo mode it stays at 09:43. It is in memory only, and `NowLookSourceTests` holds that no other file of the app knows of it.
 - **The hold prompt.** The app tells Glance and the main window of it in the turn its window comes or goes, so neither header says that all is quiet beside it. The section keeps that it stands, for a window that opens later, and that one says "One thing needs you now." in its first frame. The rows and lines wait for their read.
 - **Its two controls.** "See all activity" shows the Activity section. The button beside the line for the agents with no row opens the Agents list, by the way that Glance's button takes (`WindowEntry.agents`).
-- **Live mode** reads nothing for it but the vitals: no session, no connection, no registry, no suffix list. It asks nobody to watch connections. Before it is given a source, the lines since the look have to be bounded (§16.5), and `MainWindowSourceTests` fails if a second place gives the page one.
+- **Live mode** reads nothing for it but the vitals: no session, no connection, no registry, no suffix list. It asks nobody to watch connections. Before it is given a source, the lines since the look have to be bounded in memory and in time (§16.5). Two tests hold that it has none: `NowSectionTests` makes live mode's feed as the app does, and `MainWindowSourceTests` holds every place where the app names a source of the page's, or the sample day's agents, which make the only one.
 - **Depth.** The page reads the same at every depth, so Now offers 1× alone. The toolbar shows no dial there, and both of the View menu's depth items are dimmed.
 
 **Where the toolbar departs from B1:** no depth dial, no search field and no Pause, where the frame draws all three (§7.6 has the last two for every section).
@@ -4216,7 +4226,7 @@ Now is in the sidebar, before Activity, as the frames have it: in demo mode over
 
 **Words proposed:** none of its own. "Connections aren't visible yet." is on screen in Now for the first time, over vitals.
 
-**Tests.** `NowSectionTests` (`Tests/App`, §5.5) has the section's own code: the page the window is given, in demo mode, on a day of looks, at the hold and in live mode; when it reads and what it claims; one feed after another; the run's one last look; the hold prompt, with the page in sight and before a window is made; and where the controls lead. `MainSectionTests`, `MainWindowStateTests`, `WindowEntryTests` and `MainWindowToolbarTests` in `SightUI`: the section offered, kept and restored, its one depth, every entry point from it, and no dial. From the source, in `SightPresentation`: `MainWindowSourceTests` (the window's lines for each section, and that only the sample day feeds this one) and `HoldWindowSourceTests` (both headers told of the prompt). The rules broken once to see each test fail are in §5.5.
+**Tests.** `NowSectionTests` (`Tests/App`, §5.5) has the section's own code: the page the window is given, in demo mode, on a day of looks, at the hold and in live mode; when it reads and what it claims; one feed after another; the run's one last look; the hold prompt, with the page in sight and before a window is made; and where the controls lead. `MainSectionTests`, `MainWindowStateTests`, `WindowEntryTests` and `MainWindowToolbarTests` in `SightUI`: the section offered, kept and restored, its one depth, every entry point from it, and no dial. From the source, in `SightPresentation`: `MainWindowSourceTests` (the window's lines for each section, that only the sample day feeds this one, and all that its two files reach) and `HoldWindowSourceTests` (both headers told of the prompt). The rules broken once to see each test fail are in §5.5.
 
 **Verify**, with a person at a Mac (`--demo`, but for the last three). The tests show nothing on a screen:
 
@@ -4228,7 +4238,9 @@ Now is in the sidebar, before Activity, as the frames have it: in demo mode over
 - Now left and come back to; the window minimized, hidden, covered and closed, then shown again: the page is there at once, or its skeletons for a moment.
 - The toolbar with no dial in Now, Show More Detail and Show Less Detail dimmed there, and both back in Activity and System at the depth each had. The other sections as they were.
 - `--demo --demo-sampled`: "Vitals are live." and "3 agents are running." over "Running now", and no row that says that an agent works, talks or is idle.
-- `--demo --demo-hold`: "One thing needs you now." at once in Now beside the prompt. The prompt answered, the sentence changes as its window goes. The window closed and opened while the prompt stands: the sentence is there in the first frame.
+- `--demo --demo-hold`: "One thing needs you now." at once in Now beside the prompt. The prompt answered, the sentence changes as its window goes. The window closed and opened while the prompt stands: the sentence is there in the first frame. **Known, and not to be reported again:**
+  - Once the prompt has gone, answered or not, the page says "All quiet." above its own line "Held: Claude Code tried to send 1.2 MB to files.drop.example. Waiting for you." The day stays with the hold waiting, whatever was answered (§12.14), and the header no longer knows of it. Glance's header says the same, with no lines under it. Both are left to the ticket that brings the hold's card (M3-11).
+  - "3 agents are working." counts Claude Code while one of its connections is held. That is not false, since it has another one open, and it stays.
 - Live, online and offline: "Vitals are live." over the card and four tiles that change, with "This Mac is offline." under it when it is.
 - Live: the app quit on Now opens its window on Now the next time.
 - Live: Now watched for ten minutes, then the window closed: what Sight uses goes back to what it was (§11.8).
