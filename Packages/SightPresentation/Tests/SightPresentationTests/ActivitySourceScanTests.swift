@@ -3,9 +3,9 @@
 import Foundation
 import Testing
 
-/// The Activity, Agents and Network feeds' sources never search a sentence's text (views.md §12.3; check 1 of M2-11's
-/// plan): a name's place comes from the reading. A scan holds the spellings it lists, not every way to break the rule;
-/// review holds the rest.
+/// The Activity, Agents, Now and Network feeds' sources never search a sentence's text (views.md §12.3; check 1 of
+/// M2-11's plan): a name's place comes from the reading. A scan holds the spellings it lists, not every way to break
+/// the rule; review holds the rest.
 @Suite(.hangCeiling)
 struct ActivitySourceScanTests {
     /// The folders of `SightPresentation`'s sources.
@@ -23,8 +23,12 @@ struct ActivitySourceScanTests {
     ]
 
     @Test(arguments: [
-        ("Activity", ["ActivityWording.swift", "ActivityWording+Lines.swift", "ActivityTableRow+Burst.swift"]),
+        ("Activity", [
+            "ActivityWording.swift", "ActivityWording+Lines.swift", "ActivityWording+Now.swift",
+            "ActivityWording+Connections.swift", "ActivityTableRow+Burst.swift",
+        ]),
         ("Agents", ["AgentsWording.swift", "AgentsPageMaker.swift", "AgentWords+Sentence.swift"]),
+        ("Now", ["NowActivity.swift"]),
         ("Network", ["NetworkRow+Destination.swift", "LedgerKeeper.swift", "NetworkFeed.swift"]),
     ])
     func `no source searches a sentence's text`(folder: String, expected: [String]) throws {

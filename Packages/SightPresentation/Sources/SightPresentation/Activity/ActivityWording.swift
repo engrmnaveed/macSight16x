@@ -19,7 +19,11 @@ import SightUI
 /// so each run is worded alone and the lines are those of the whole day, in the same order (`ActivityFeedTests`).
 /// Bursts that share a line by the hour of the clock instead, as addresses with no name do, are parted first and by
 /// that rule itself (`ConnectionTimeline.sharing`): each such line is a part of its own, and the runs are the rest's.
-/// It is one row of the page while connections join it and leave it (`ActivityWording+Lines.swift`).
+/// It is one row of the page while connections join it and leave it.
+///
+/// Both are `Connections`' work, in `ActivityWording+Connections.swift`.
+///
+/// **The Now page's lines** are taken from the same day, through the same words (`ActivityWording+Now.swift`).
 ///
 /// **The hours of a long day** each have the programs of their lines in words, made again when one of an hour's lines
 /// is another's (`ActivityWording+Lines.swift`). Whether a day is told by hour is chosen once for each time the page is
@@ -55,15 +59,16 @@ import SightUI
 actor ActivityWording {
     let source: ActivitySource
     let context: SentenceContext
-    private var grouper = BurstGrouper()
-    private var applied = 0
-    private var closed: [BurstID: Burst] = [:]
+    /// The day's connections, and those of them that came since the person last looked at the Now page, or `nil` while
+    /// that page has asked for none (`ActivityWording+Now.swift`).
+    var whole: Connections
+    var sinceLook: Connections?
     /// What the sources of the connections applied cover.
     private var coverage = TimelineCoverage()
-    /// The programs among them that Sight knows to be browsers.
-    private var browsers = TimelineBrowsers()
+    /// The programs among them that Sight knows to be browsers, and the sessions that the Now page said it treats as
+    /// one (`ActivityWording+Now.swift`).
+    var browsers = TimelineBrowsers()
     private var watermark: Watermark?
-    private var cache: [RunKey: WordedRun] = [:]
     private var gapLines: [StreamGap: ActivityGapLine] = [:]
     private var gapWords: GapWords?
 
@@ -71,11 +76,6 @@ actor ActivityWording {
     /// hold it, and the row each was made as (`ActivityWording+Events.swift`, views.md §13.12).
     var eventIdentities: [EventSlot: UInt64] = [:]
     var eventRows: [EventSlot: EventMade] = [:]
-
-    /// The row each line that several connections share is, while the line is there, and how many rows were ever given:
-    /// see `keepRows(of:)`.
-    var sharedRows: [SharedLine.Key: ActivityLine.Identity] = [:]
-    var sharedRowsGiven: UInt64 = 0
 
     /// The programs of the hours of a long day as worded last, by the hour's first moment.
     var hourPrograms: [Date: HourPrograms] = [:]
@@ -114,10 +114,38 @@ actor ActivityWording {
         }
     }
 
-    /// A part of a run at a depth.
-    struct RunKey: Hashable {
-        let bursts: [BurstID]
-        let depth: Depth
+    /// The inputs of a read, each kind by itself, in the order they were given.
+    struct Inputs {
+        /// The connections and the gaps, which are only ever added to.
+        private(set) var changes: [BurstGrouper.Input] = []
+        private(set) var watermarks: [BurstGrouper.Input] = []
+        /// How far the last of the watermarks says that the streams were read, or `nil` with none.
+        private(set) var watermark: Watermark?
+        /// The gaps of the connection stream.
+        private(set) var gaps: [StreamGap] = []
+        /// The stretches seen only at looks, given whole each time.
+        private(set) var looks: [LookedOnly] = []
+
+        init(_ inputs: [BurstGrouper.Input]) {
+            for input in inputs {
+                switch input {
+                case let .watermark(mark):
+                    watermarks.append(input)
+                    watermark = mark
+                case let .gap(gap):
+                    if gap.stream == .connections {
+                        gaps.append(gap)
+                    }
+                    changes.append(input)
+                case .connection:
+                    changes.append(input)
+                case let .lookedOnly(stretch):
+                    // The grouper passes over it, and a stretch seen at looks is no gap: the timeline has no line for
+                    // it.
+                    looks.append(stretch)
+                }
+            }
+        }
     }
 
     /// What the inputs of a read come to: every burst in the order they opened, the gaps of the connection stream, and
@@ -141,42 +169,6 @@ actor ActivityWording {
         let verb: ConnectionVerb
     }
 
-    /// Bursts that are worded together, and the row of the page they are where they share one line at 1×.
-    struct Part: Equatable {
-        let bursts: [Burst]
-        let row: ActivityLine.Identity?
-
-        init(_ bursts: [Burst], row: ActivityLine.Identity? = nil) {
-            self.bursts = bursts
-            self.row = row
-        }
-    }
-
-    /// A part's lines, or at 4× its rows, as worded, with the part and the words of the read they were made in, and at
-    /// 4× the start of each burst's own session the rows' detail strips were made with (none at any other depth).
-    struct WordedRun {
-        let part: Part
-        let words: Words
-        let sessions: [SessionStart?]
-        let lines: [ToldLine]
-        let rows: [ActivityTableRow]
-
-        /// Whether the lines still read right for a part in another read at the same depth: the same bursts and
-        /// sessions, by the same verb, and nothing that reads against the time unless the watermark is the same.
-        func isCurrent(for part: Part, sessions: [SessionStart?], words: Words) -> Bool {
-            self.part == part && self.sessions == sessions && self.words.verb == words.verb
-                && (self.words.watermark == words.watermark
-                    || !part.bursts.contains(where: ActivityWording.readsAgainstTime))
-        }
-    }
-
-    /// The parts of a read as worded, and how many bursts were worded for it.
-    struct Worded {
-        var lines: [ToldLine] = []
-        var rows: [ActivityTableRow] = []
-        var count = 0
-    }
-
     /// A session as a burst's subject names it: its actor and its session's identifier.
     struct SessionKey: Hashable {
         let actor: ActorID
@@ -186,23 +178,20 @@ actor ActivityWording {
     init(source: ActivitySource, context: SentenceContext) {
         self.source = source
         self.context = context
+        whole = Connections(context: context)
     }
 
     /// The timeline at a moment, worded at a depth, with whether the Mac was offline then. `showing` is another number
     /// each time the page is shown.
     func read(through moment: Date, depth: Depth, isOffline: Bool, showing: Int) -> Read {
-        let day = group(source.inputs(moment))
-        let watermark = watermark
-            ?? Watermark(connections: .unknown(.notReported), processes: .unknown(.notReported), now: moment)
-        let words = Words(watermark: watermark, depth: depth, verb: day.coverage.verb)
+        let day = group(Inputs(source.inputs(moment)))
+        let words = words(of: day, at: moment, depth: depth)
         // The sessions' starts, each a line at 1× and a row at 4×, where a row's detail strip reads them too.
         let starts = depth == .inspect ? [] : source.sessionStarts(moment)
         // The events that are not connections, lines at 1× and rows at 4×, each made once for both.
         let events = events(through: moment, depth: depth, starts: starts, verb: words.verb)
-        let worded = word(day, with: words, sessions: depth == .detail ? Self.sessions(starts) : [:])
-        // Newest first; at one time, the line whose first burst opened last first, as `ConnectionTimeline` orders, and
-        // an event, whose identity is above every burst's, before any connection.
-        let told = (worded.lines + events.lines).sorted { ($0.line.time, $0.line.id) > ($1.line.time, $1.line.id) }
+        let worded = whole.word(day, with: words, sessions: depth == .detail ? Self.sessions(starts) : [:])
+        let told = Self.newestFirst(worded.lines + events.lines)
         if depth == .glance {
             chooseForms(of: told, at: moment, showing: showing)
         }
@@ -222,60 +211,20 @@ actor ActivityWording {
         return Read(timeline: timeline, worded: worded.count, eventsWorded: events.made)
     }
 
-    /// The day's connections worded, each part once and again only when it can read otherwise. `sessions` are the
-    /// sessions' starts that the rows' detail strips read at 4×.
-    private func word(_ day: Day, with words: Words, sessions: [SessionKey: [SessionStart]]) -> Worded {
-        let depth = words.depth
-        let shared = ConnectionTimeline.sharing(
-            day.bursts, at: words.watermark, context: context, verb: words.verb, gaps: day.gaps
+    /// What a day is worded with at a depth: how far the streams were read by the last watermark there was.
+    func words(of day: Day, at moment: Date, depth: Depth) -> Words {
+        Words(
+            watermark: watermark
+                ?? Watermark(connections: .unknown(.notReported), processes: .unknown(.notReported), now: moment),
+            depth: depth,
+            verb: day.coverage.verb
         )
-        keepRows(of: shared.lines)
-        // Past 1× each connection has a line of its own, so none of them is the row the line at 1× is.
-        let runParts = shared.lines.map { Part($0.bursts, row: depth == .glance ? sharedRows[$0.key] : nil) }
-            + Self.runs(of: shared.rest).flatMap(Self.parts).map { Part($0) }
-        // The parts of every depth that are still parts, so a depth not shown keeps what it worded.
-        let current = Set(runParts.map { $0.bursts.map(\.id) }).union(day.bursts.map { [$0.id] })
-        var kept = cache.filter { current.contains($0.key.bursts) && $0.key.depth != depth }
-        var worded = Worded()
-        for part in depth == .detail ? day.bursts.map({ Part([$0]) }) : runParts {
-            let key = RunKey(bursts: part.bursts.map(\.id), depth: depth)
-            let starts = depth == .detail ? part.bursts.map { Self.session(of: $0, in: sessions) } : []
-            let made: WordedRun
-            if let cached = cache[key], cached.isCurrent(for: part, sessions: starts, words: words) {
-                made = cached
-            } else {
-                made = word(part, with: words, sessions: starts)
-                worded.count += part.bursts.count
-            }
-            kept[key] = made
-            worded.lines += made.lines
-            worded.rows += made.rows
-        }
-        cache = kept
-        return worded
     }
 
-    /// A part worded at a depth: at 4× its rows, each with its detail strip made with the start of its burst's own
-    /// session (`sessions`, one for each burst of the part), at any other depth its lines.
-    private func word(_ part: Part, with words: Words, sessions: [SessionStart?]) -> WordedRun {
-        let bursts = part.bursts
-        let lines = ConnectionTimeline.lines(
-            of: bursts, at: words.watermark, depth: words.depth, context: context, verb: words.verb
-        )
-        guard words.depth == .detail else {
-            let made = lines.compactMap { ToldLine($0, of: part) }
-            return WordedRun(part: part, words: words, sessions: sessions, lines: made, rows: [])
-        }
-        let rows = lines.compactMap { line -> ActivityTableRow? in
-            guard let first = line.bursts.min(), let place = bursts.firstIndex(where: { $0.id == first }) else {
-                return nil
-            }
-            let session = sessions.indices.contains(place) ? sessions[place] : nil
-            return ActivityTableRow(
-                line, burst: bursts[place], session: session, at: words.watermark, context: context
-            )
-        }
-        return WordedRun(part: part, words: words, sessions: sessions, lines: [], rows: rows)
+    /// Lines newest first; at one time, the line whose first burst opened last first, as `ConnectionTimeline` orders,
+    /// and an event, whose identity is above every burst's, before any connection.
+    static func newestFirst(_ lines: [ToldLine]) -> [ToldLine] {
+        lines.sorted { ($0.line.time, $0.line.id) > ($1.line.time, $1.line.id) }
     }
 
     /// The sessions' starts by the session each names, each session's in the order they began.
@@ -302,7 +251,7 @@ actor ActivityWording {
     /// (`GapWords`). A gap that ends after `moment` is not drawn yet: its line is worded in the past, and placed at its
     /// end, which would sit ahead of now. At 1× only those that tell a person something have a line
     /// (the rule is `ConnectionTimeline.gapsToTell`).
-    private func gapLines(_ gaps: [StreamGap], through moment: Date, with read: Words) -> [ActivityGapLine] {
+    func gapLines(_ gaps: [StreamGap], through moment: Date, with read: Words) -> [ActivityGapLine] {
         let told = read.depth == .glance ? ConnectionTimeline.gapsToTell(gaps, verb: read.verb) : gaps
         let words = GapWords(at: moment, formatter: context.formatter)
         let kept = words == gapWords ? gapLines : [:]
@@ -322,54 +271,24 @@ actor ActivityWording {
     }
 
     /// Applies the changes not applied yet, then the watermarks, and gives what the inputs come to.
-    private func group(_ inputs: [BurstGrouper.Input]) -> Day {
-        var changes: [BurstGrouper.Input] = []
-        var watermarks: [BurstGrouper.Input] = []
-        var gaps: [StreamGap] = []
-        var looks: [LookedOnly] = []
-        for input in inputs {
-            switch input {
-            case let .watermark(mark):
-                watermarks.append(input)
-                watermark = mark
-            case let .gap(gap):
-                if gap.stream == .connections {
-                    gaps.append(gap)
-                }
-                changes.append(input)
-            case .connection:
-                changes.append(input)
-            case let .lookedOnly(stretch):
-                // The grouper passes over it, and a stretch seen at looks is no gap: the timeline has no line for it.
-                looks.append(stretch)
-            }
-        }
-        if changes.count < applied {
-            grouper = BurstGrouper()
-            closed = [:]
+    func group(_ inputs: Inputs) -> Day {
+        watermark = inputs.watermark ?? watermark
+        if inputs.changes.count < whole.applied {
+            whole.beginAgain()
+            sinceLook = nil
             coverage = TimelineCoverage()
-            browsers = TimelineBrowsers()
-            applied = 0
+            browsers.beginAgain()
         }
-        let fresh = changes.dropFirst(applied)
-        for burst in grouper.apply(fresh + watermarks) {
-            closed[burst.id] = burst
-        }
-        for case let .connection(connection) in fresh {
+        for case let .connection(connection) in inputs.changes.dropFirst(whole.applied) {
             coverage.count(connection)
             browsers.count(connection)
         }
-        applied = changes.count
+        whole.apply(inputs)
         // The stretches are given whole each time, so they are counted afresh.
         var covered = coverage
-        for stretch in looks {
+        for stretch in inputs.looks {
             covered.count(stretch)
         }
-        let bursts = browsers.withoutPlaces(Array(closed.values) + grouper.bursts)
-        return Day(
-            bursts: bursts.sorted { $0.id < $1.id },
-            gaps: gaps,
-            coverage: covered
-        )
+        return Day(bursts: browsers.withoutPlaces(whole.bursts), gaps: inputs.gaps, coverage: covered)
     }
 }

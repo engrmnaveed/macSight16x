@@ -28,7 +28,7 @@ public final class ActivityFeed {
     /// What the Activity section shows: `nil` before the first timeline, `.unavailable` with no source.
     public private(set) var page: ActivityPage?
 
-    @ObservationIgnored private let wording: ActivityWording?
+    @ObservationIgnored let wording: ActivityWording?
     @ObservationIgnored private let connectivity: ActivityConnectivity?
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var depth: Depth = .glance
