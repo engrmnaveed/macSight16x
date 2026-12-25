@@ -86,9 +86,9 @@ struct PrivacyAndDataGeometryTests {
         #expect(rects["page"] == rects["window"])
     }
 
-    /// 700 is what the app gives on a display with room, and 520 what is left where macOS shows the largest text it
-    /// offers for the display of a MacBook Air: 1024 × 640.
-    @Test(arguments: [SettingsLayout.tallestTab, 520])
+    /// 700 is what the app gives on a display with room. The other two are what is left where macOS shows the largest
+    /// text it offers for the display of a MacBook Air, 1024 × 640: 520 with no Dock at the bottom, and 440 with one.
+    @Test(arguments: [SettingsLayout.tallestTab, 520, 440])
     func `past the limit the tab stops there, and all of the page is in what scrolls`(limit: CGFloat) {
         let rects = tab(limit)
         #expect(rects["window"] == CGRect(x: 0, y: 0, width: 680, height: limit))

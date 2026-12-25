@@ -151,6 +151,9 @@ private extension ControlElementScan {
         case "accessibilityHidden": !argument.contains("false")
         case "accessibilityRemoveTraits": argument.contains(".isButton")
         case "accessibilityRepresentation", "agentsCell": true
+        // SwiftUI leaves what nobody can see out of the tree as well.
+        case "hidden": argument == "()"
+        case "opacity": argument.split { !isWord($0) && $0 != "." }.contains { Double($0) == 0 || $0 == ".zero" }
         default: false
         }
     }

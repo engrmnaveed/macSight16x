@@ -31,10 +31,19 @@ struct ControlElementTests {
         #expect(hidden == Self.hiddenOnPurpose, "\(findings)")
     }
 
-    /// The one control that is hidden on purpose, since the one it stands behind does the same and keeps its element.
-    /// A button has one key, so the button that gives Return to a question's Cancel is a second one, which VoiceOver
-    /// must not read (views.md §20.7). `SettingsQuestionTests` holds that one Cancel is read, and can be pressed.
-    static let hiddenOnPurpose = ["Settings/SettingsQuestionView.swift: Button under .accessibilityHidden"]
+    /// What is hidden on purpose: each place by its name, with the modifier that hides it.
+    ///
+    /// One control. A button has one key, so the button that gives Return to a question's Cancel is a second one, which
+    /// nobody sees and VoiceOver must not read (views.md §20.7). The one it stands behind does the same and keeps its
+    /// element: `SettingsQuestionTests` holds that one Cancel is read, and can be pressed.
+    ///
+    /// And one that is only laid out: the hold prompt's step for the scope, whose buttons do nothing there, keeps the
+    /// room that the step takes when it opens (§12.13). `HoldPromptAccessibilityTests` holds what can be pressed.
+    static let hiddenOnPurpose = [
+        "Holds/HoldPromptView.swift: HoldScope under .hidden",
+        "Settings/SettingsQuestionView.swift: Button under .opacity",
+        "Settings/SettingsQuestionView.swift: Button under .accessibilityHidden",
+    ]
 
     /// Code in which a control loses its element, with the control named.
     static let found: [(control: String, code: String)] = [
@@ -62,6 +71,11 @@ struct ControlElementTests {
         ("Link", "Link(destination: page) { label }.accessibilityRepresentation { Text(verbatim: title) }"),
         ("Button", "Button(action: press) { label }.accessibilityRemoveTraits(.isButton)"),
         ("Button", "Button(action: pause) { label }.agentsCell(opens: true)"),
+        ("Button", "Button(action: press) { label }\n    .hidden()"),
+        ("Button", "Button(action: press) { label }.buttonStyle(.plain).opacity(0)"),
+        ("Button", "HStack { Button(title, action: press) }.opacity(0.0)"),
+        ("Button", "Button(action: press) { label }.opacity(isHovered ? 1 : 0)"),
+        ("Button", "Button(action: press) { label }.opacity(.zero)"),
         ("closeButton", """
         struct Bar: View {
             var body: some View { HStack { closeButton }.accessibilityElement(children: .ignore) }
@@ -86,6 +100,9 @@ struct ControlElementTests {
         "// Button(action: press) { row }.accessibilityElement(children: .ignore)",
         "row.contentShape(Rectangle()).onTapGesture(perform: press).accessibilityElement(children: .ignore)",
         "Text(verbatim: \"Button {\").accessibilityElement(children: .ignore)",
+        "Button(action: press) { glyph.hidden() }.opacity(isOn ? 1 : 0.45)",
+        "Button(action: press) { glyph.opacity(0) }.opacity(1.0)",
+        "List { Button(title, action: press) }.scrollIndicators(.hidden)",
         // A label, a member and a view's own static function that share a name with what holds a button.
         """
         struct Bar: View {

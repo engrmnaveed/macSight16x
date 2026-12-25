@@ -93,8 +93,9 @@ public struct PrivacyAndDataView: View {
         }
     }
 
-    /// The question as the app has it. A sheet that goes for any other reason than an answer is a no.
-    private var asked: Binding<SettingsQuestion?> {
+    /// The question as the app has it. A sheet that goes for any other reason than an answer is a no. Not private, so
+    /// that a test can let the sheet go.
+    var asked: Binding<SettingsQuestion?> {
         Binding(
             get: { question },
             set: { question in

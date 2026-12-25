@@ -56,12 +56,13 @@ struct BrowserListViewTests {
                 + " Sight is clearing what it was connected to.",
             "AXStaticText | “Harbor” | It was your default browser. Not found where it was.",
             "AXButton | Remove… | “Harbor”",
+            // Two apps have one name, so each one's button says where its own is.
             "AXStaticText | “Orbit” | You added it. “/Applications/Orbit.app”",
-            "AXButton | Remove… | “Orbit”",
+            "AXButton | Remove… | “Orbit” “/Applications/Orbit.app”",
             // The place is spoken whole, however much of it is drawn.
             "AXStaticText | “Orbit” | You added it. Not cleared yet: the disk needs 1.2 GB free. Until then past"
                 + " connections stay hidden. “\(Samples.longPlace)”",
-            "AXButton | Remove… | “Orbit”",
+            "AXButton | Remove… | “Orbit” “\(Samples.longPlace)”",
             "AXButton | Add an app…",
             "AXButton | Done",
         ])
