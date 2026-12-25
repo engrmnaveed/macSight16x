@@ -6,13 +6,63 @@ import Testing
 
 /// How the app joins the Privacy and data tab, read from its sources (docs/engineering/views.md §20.7). It is demo
 /// mode's alone, and nothing in the app can delete the record or change a list of browsers yet.
+///
+/// That is held from three sides, since each alone has a way round it: what the models act on, what in the app can
+/// reach the record at all, and what a press in the tab does. Whoever brings the first real erase to the app, with
+/// "Delete everything" in live mode, changes these tests with it, and that is what they are for. They find the
+/// spellings they look for: review holds the rest.
 struct PrivacyAndDataSourceTests {
-    /// What deletes the record and what keeps the list are protocols. With no type of the app's behind either, no press
-    /// of a button can reach a record. The first that comes, with "Delete everything" in live mode, comes past this.
+    // MARK: What the models act on
+
+    /// What deletes the record and what keeps the list are protocols, and no type of the app's stands behind either.
     @Test(arguments: ["RecordEraser", "BrowserListService"])
-    func `nothing in the app deletes a record or changes a list of browsers`(service: String) throws {
+    func `nothing in the app is what the two models act on`(service: String) throws {
         #expect(try SettingsWindowSourceTests.files(with: service).isEmpty)
     }
+
+    // MARK: What can reach the record
+
+    /// A function of the app's own could erase the record with neither protocol, and a press could call it.
+    @Test func `the app names an erase once, to say that there is none`() throws {
+        #expect(try SettingsWindowSourceTests.lines { $0.localizedCaseInsensitiveContains("erase") } == [
+            "PrivacyAndDataSettings.swift: let deleting = DeleteEverythingModel(eraser: nil)",
+        ])
+    }
+
+    /// The record can go without that word too: the store deletes its files for the uninstall (`StoreFiles.delete()`),
+    /// and whoever knows where they are can. So one file knows the store and the place, and no file of the tab's does.
+    @Test(arguments: ["SightStore", "MetricsStore", "storeLocation(", "pplicationSupport", "FileManager"])
+    func `one file of the app reaches the record`(word: String) throws {
+        #expect(try SettingsWindowSourceTests.files(with: word) == ["HistoryStore.swift"])
+    }
+
+    /// That file has one function, which one line of the app hands to the vitals' wiring. It opens the store, has it
+    /// follow the sampler and closes it: here is every line of it with a store, a file or a function in it.
+    @Test func `that file keeps a record and takes nothing from it`() throws {
+        #expect(try SettingsWindowSourceTests.lines { $0.contains("HistoryStore") } == [
+            "AppDelegate.swift: demo: demo.map(Self.vitals), storeSession: HistoryStore.session(reading:publishing:)",
+            "HistoryStore.swift: enum HistoryStore {",
+        ])
+        let code = try HoldWindowSourceTests.code("HistoryStore.swift")
+        let meant = code.filter { line in
+            ["store", "file", "func "].contains { line.localizedCaseInsensitiveContains($0) }
+        }
+        #expect(meant == [
+            "import SightStore",
+            "enum HistoryStore {",
+            "static func session(reading provider: any VitalsProvider, "
+                + "publishing history: VitalsHistoryHandle) async {",
+            "folder = try FileManager.default.url(",
+            "let store: MetricsStore",
+            "store = try await MetricsStore.open(at: VitalsWiring.storeLocation(inApplicationSupport: folder))",
+            #"log.error("The history store did not open (\(error, privacy: .public)): running without history")"#,
+            "history.open(store)",
+            "await store.run(reading: provider)",
+            "await store.close()",
+        ])
+    }
+
+    // MARK: What a press does
 
     /// Both models are made in one place, demo mode's, with nothing to act on.
     @Test func `the two models are demo mode's`() throws {
@@ -39,14 +89,36 @@ struct PrivacyAndDataSourceTests {
         ])
     }
 
-    /// The sheets' answers and what the page says are the models' own, and what demo mode says of the checks.
-    @Test func `the tab draws what the two models say`() throws {
+    /// The sheets' answers and what the page says are the models' own, and what demo mode says of the checks. The whole
+    /// of the view stands here, to its last line, and so does all that the window puts around it: a press that the app
+    /// adds to the tab, past the models, is a line that is not here.
+    @Test func `the tab draws what the two models say, and a press in it does what they do`() throws {
         #expect(try SettingsWindowSourceTests.holds([
+            "var body: some View {",
+            "TimedContent(now: now) { time in",
+            "PrivacyAndDataView(",
+            "PrivacyAndDataPage(",
             "deleting: demo.deleting, browsers: demo.browsers, checks: .demoMode, now: time, formatter: formatter",
             "),",
             "question: demo.deleting.settingsQuestion,",
             "browsers: demo.browsers.page(demo.day.context.sentences),",
             "actions: PrivacyAndDataActions(deleting: demo.deleting, browsers: demo.browsers)",
+            ")",
+            "}",
+            "}",
+            "}",
         ], in: "PrivacyAndDataSettings.swift"))
+        #expect(try SettingsWindowSourceTests.holds([
+            "case .privacyAndData:",
+            "demo.map { self.item(showing: PrivacyAndDataSettings(demo: $0, now: now)) }",
+            "}",
+            "item?.label = tab.title",
+            "item?.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: nil)",
+            "return item",
+            "}",
+        ], in: "SettingsWindowController.swift"))
+        #expect(try SettingsWindowSourceTests.holds([
+            "var body: some View {", "content.settingsTab(atMost: room.tabLimit)", "}", "}",
+        ], in: "SettingsWindowController.swift"))
     }
 }

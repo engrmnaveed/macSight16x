@@ -30,9 +30,9 @@ struct FirstRunKeySourceTests {
 
     /// The first screen sends a person to a tab of Settings to delete Sight's record. Demo mode has the tab. Live mode
     /// gets it with the piece of M6-16 that deletes. Until then nothing opens the first run but demo mode, and this is
-    /// a known issue there; once the tab is shown the issue is gone, the test fails and says so, and the plain
-    /// expectation stays. Only that is known: any other change to live mode's tabs fails the test today, and so does a
-    /// tab that comes with another name than the one the first screen says.
+    /// a known issue there. On the day the tab is shown there is no such issue to record, and the test fails and says
+    /// so: then the plain expectation stays alone. It is given no condition, since with one it would pass that day
+    /// without a word. A tab that comes under another name fails the last line.
     @Test func `the place where the record can be deleted is there`() {
         let place = "Privacy and data"
         #expect(FirstRunWords(.welcome).notes.last?.hasSuffix("in Settings, under \(place).") == true)
@@ -40,9 +40,8 @@ struct FirstRunKeySourceTests {
         let live = SettingsTab.shown(isDemo: false).map(\.title)
         withKnownIssue("Live mode's Settings has no tab 'Privacy and data' yet (M6-16).") {
             #expect(live.contains(place))
-        } when: {
-            live == ["General", "Menu bar"]
         }
+        #expect(live.filter { $0 != place } == ["General", "Menu bar"])
     }
 
     /// A folder that is not there, or a name that is no folder of the list, must not pass as one with nothing in it.
