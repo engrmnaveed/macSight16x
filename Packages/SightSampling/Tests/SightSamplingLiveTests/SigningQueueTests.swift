@@ -13,6 +13,7 @@ import Testing
 final class GatedSigningReader: SigningReader {
     let readings: [ProcessKey: Result<SignatureReading, ReadFailure>]
     private let gate = DispatchSemaphore(value: 0)
+    private let isOpen = Mutex(false)
     private let asked = Mutex<[ProcessKey]>([])
     /// Says so each time the reader is asked about a process.
     private let (questions, question) = AsyncStream<Void>.makeStream()
@@ -27,6 +28,12 @@ final class GatedSigningReader: SigningReader {
 
     /// Lets go the read it holds, and every one after it.
     func open() {
+        isOpen.withLock { $0 = true }
+        gate.signal()
+    }
+
+    /// Lets go the read it holds, and holds the one after it.
+    func letOneGo() {
         gate.signal()
     }
 
@@ -35,7 +42,9 @@ final class GatedSigningReader: SigningReader {
         question.yield()
         gate.wait()
         // Once open, it stays so: each read lets the next one through.
-        gate.signal()
+        if isOpen.withLock({ $0 }) {
+            gate.signal()
+        }
         return readings[process] ?? .failure(.gone)
     }
 
@@ -179,11 +188,36 @@ struct SigningQueueTests {
                 queue.plan(requests, budget: Self.unlimited)
             }
             #expect(queue.counts.stuck == 1)
-            // It comes back after all, and is an answer like any other; the one after it has the same time again.
+            // It comes back after all, and is an answer like any other.
             reader.open()
             #expect(await Self.isIdle(queue))
             #expect(Set(queue.results().signatures.keys) == Set([1, 2].map { Self.key($0) }))
             #expect(queue.counts.stuck == 1)
+        }
+    }
+
+    /// The looks one check took are not counted against the next, and one that was noted hides no other.
+    @Test(arguments: [1, SigningQueue.stuckAfter, 3 * SigningQueue.stuckAfter])
+    func `each check has the same time to come back`(looksOfTheFirst: Int) async {
+        await Self.holdingReads(Self.readings([1, 2])) { reader, queue in
+            let requests = [Self.request(1), Self.request(2)]
+            queue.plan(requests, budget: Self.unlimited)
+            #expect(await reader.isAsked())
+            for _ in 0 ..< looksOfTheFirst {
+                queue.plan(requests, budget: Self.unlimited)
+            }
+            let before = queue.counts.stuck
+            #expect(before == (looksOfTheFirst < SigningQueue.stuckAfter ? 0 : 1))
+            reader.letOneGo()
+            #expect(await reader.isAsked())
+            for _ in 1 ..< SigningQueue.stuckAfter {
+                queue.plan(requests, budget: Self.unlimited)
+            }
+            #expect(queue.counts.stuck == before)
+            queue.plan(requests, budget: Self.unlimited)
+            #expect(queue.counts.stuck == before + 1)
+            reader.open()
+            #expect(await Self.isIdle(queue))
         }
     }
 }

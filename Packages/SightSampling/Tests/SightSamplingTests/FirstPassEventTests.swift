@@ -157,4 +157,28 @@ struct FirstPassEventTests {
         reader.take(from: &mac.driver)
         #expect(reader.audit.violations.isEmpty)
     }
+
+    @Test(arguments: [1, 2, 3])
+    func `the exits a resync carries leave it room in the buffer`(running: Int) {
+        var (mac, reader) = Self.read(running: 3, limit: 3)
+        for _ in 0 ..< 2 {
+            mac.look()
+            reader.take(from: &mac.driver)
+        }
+        #expect(mac.isOver)
+        // The three it holds exit, and others take their place and go on to run one program after another.
+        mac.processes = (0 ..< running).map { Fixture.facts(Fixture.key(Int32(200 + $0)), program: "other") }
+        while mac.driver.core.timesFellBehind(1) == 0, mac.looks < 20 {
+            mac.look()
+            for index in 0 ..< running {
+                mac.runAnother(index, "program-\(mac.looks)")
+            }
+        }
+        let told = reader.take(from: &mac.driver)
+        // The gap, those that run, as many exits as still fit, the marker and this.
+        #expect(told.count == mac.driver.core.bufferLimit)
+        #expect(told.count { $0.summary.hasPrefix("exited") } == 3 - running)
+        #expect(told.last?.summary == "first pass over")
+        #expect(reader.audit.violations.isEmpty)
+    }
 }
