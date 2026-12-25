@@ -57,6 +57,18 @@ struct MainWindowTests {
         #expect(try Self.expectTheTop(of: shown) == top)
     }
 
+    /// SwiftUI sets the window's least size to nothing as it lays a page out.
+    @Test func `the window is never smaller than its least size, whichever page it shows`() async {
+        let shown = WindowOnTheSampleDay(size: WindowLayout.firstSize)
+        defer { shown.close() }
+        for section in shown.state.sections {
+            await shown.show(section)
+            #expect(shown.leastSize == WindowLayout.minimumSize, "\(section)")
+            #expect(shown.size(whenGiven: CGSize(width: 400, height: 300)) == WindowLayout.minimumSize, "\(section)")
+            #expect(shown.size(whenGiven: WindowLayout.firstSize) == WindowLayout.firstSize, "\(section)")
+        }
+    }
+
     /// Under the title, in this order: what the page says once of the day, whose processes it covers, the first heading
     /// and the first line. Gives where the list begins.
     private static func expectTheTop(of shown: WindowOnTheSampleDay) throws -> CGFloat {
