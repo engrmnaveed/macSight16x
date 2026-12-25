@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightActorsCore
 import SightCore
 
 /// Which processes of a look want their signature checked, and how urgently (the plan's order of checks): focus
@@ -43,6 +44,44 @@ public enum SigningOrder {
                 .rest
             }
             return SigningRequest(key: facts.key, path: path, priority: priority)
+        }
+    }
+
+    /// The requests, each with the nearest process above it that is asked for too and whose signature the stream has
+    /// not told (`SigningRequest.above`). `record` gives the stream's record of a process, one that waits or has
+    /// exited included: who started whom is what the stream said, as the session engine takes it, and not what the
+    /// system says once a parent has exited.
+    static func linked(
+        _ requests: [SigningRequest],
+        record: (ProcessKey) -> ObservedProcess?
+    ) -> [SigningRequest] {
+        let asked = Set(requests.lazy.map(\.key))
+        // For each process a walk passed, the nearest one at or above it that is still to be told, if there is one.
+        var nearest: [ProcessKey: ProcessKey?] = [:]
+        return requests.map { request in
+            guard let own = record(request.key), !own.signing.isKnown else { return request }
+            var passed: [ProcessKey] = []
+            var found: ProcessKey?
+            var current = own.parent.knownKey
+            while let key = current, key != request.key, passed.count < walkLimit {
+                if let known = nearest[key] {
+                    found = known
+                    break
+                }
+                passed.append(key)
+                let above = record(key)
+                if let above, !above.signing.isKnown, asked.contains(key) {
+                    found = key
+                    break
+                }
+                current = above?.parent.knownKey
+            }
+            for key in passed {
+                nearest[key] = .some(found)
+            }
+            var linked = request
+            linked.above = found
+            return linked
         }
     }
 

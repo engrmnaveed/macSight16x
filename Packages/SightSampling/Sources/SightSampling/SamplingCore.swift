@@ -209,7 +209,7 @@ public extension SamplingCore {
             let isFirstPassOver = firstPass.endsWithLook(state, unreadable: signing.unreadable)
             told.processEvents += isFirstPassOver ? [.firstPassEnded(moment)] : []
             deliver(told)
-            requests = Self.signingRequests(found, focus: plan.start.attention.focus)
+            requests = linked(Self.signingRequests(found, focus: plan.start.attention.focus))
             (lastEmittedElapsed, lastCompletedLookElapsed) = (plan.start.elapsed, plan.start.elapsed)
         }
         // A look that did not complete leaves its gap to the next that does: no round until then. (A look whose moment
@@ -272,26 +272,6 @@ public extension SamplingCore {
                 processBuffers[key] = buffer
             }
         }
-    }
-
-    /// The signatures a look wants: every process it identified whose path it read, ranked by `SigningOrder` with the
-    /// focus of the attention in force and the processes the look saw holding an Internet socket.
-    internal static func signingRequests(_ found: LookFindings, focus: Set<ProcessKey>) -> [SigningRequest] {
-        guard case let .success(list) = found.processes else { return [] }
-        var holders: Set<ProcessKey> = []
-        for (key, reading) in found.sockets {
-            switch reading {
-            case let .complete(sockets) where !sockets.isEmpty, let .stoppedAtCap(sockets) where !sockets.isEmpty:
-                holders.insert(key)
-            case .complete, .stoppedAtCap, .failed, .notRead:
-                break
-            }
-        }
-        return SigningOrder.requests(
-            for: list.processes.compactMap { try? $0.facts.get() },
-            focus: focus,
-            socketHolders: holders
-        )
     }
 }
 
