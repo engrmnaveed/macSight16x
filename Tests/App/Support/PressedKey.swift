@@ -41,6 +41,14 @@ extension PressedKey {
     static let comma = PressedKey(",", code: 43)
     static let letterQ = PressedKey("q", code: 12)
     static let letterW = PressedKey("w", code: 13)
+    static let space = PressedKey(" ", code: 49)
+    // The characters AppKit has for the keys that give none (`NSEvent.SpecialKey`).
+    static let upArrow = PressedKey("\u{F700}", code: 126)
+    static let downArrow = PressedKey("\u{F701}", code: 125)
+    static let home = PressedKey("\u{F729}", code: 115)
+    static let end = PressedKey("\u{F72B}", code: 119)
+    static let pageUp = PressedKey("\u{F72C}", code: 116)
+    static let pageDown = PressedKey("\u{F72D}", code: 121)
 
     /// Command alone, and with what a person does not hold for it or macOS adds by itself: Caps Lock, the mark of a
     /// key of the keypad, and the Globe key.

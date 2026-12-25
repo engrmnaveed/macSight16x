@@ -188,6 +188,8 @@ Command-Q would end the tests themselves, so a test puts a quit of its own in th
 
 `MainWindowTests` is about where things stand in the main window: made as the app makes it, with its toolbar and its sections over the sample day as the sampling provider sees it, and never shown (`WindowOnTheSampleDay`). At the first size and at the smallest, each section at 1× has the room under the title from the sidebar's edge on, and no more, with a row of the sidebar for each section beside it. So has each on the day seen in full, and there Activity at 4×, which a day of looks does not offer (§7.9), and at 1× once more. Activity's day, which is longer than the window, begins under the title and scrolls to its last line and back. Whichever section it shows, the window keeps its least size, and has it again when it is given a smaller one (§7.1). The suite asks nothing of what the page draws, and it opens no line: the one click tried on a window that is not shown had no effect (§6.11), so `MainWindowRoomTests` (§7.5) begins with a line open. `MainWindow.make` gives the window no place and no name to keep one under, so nothing is read from the defaults or kept there; `MainWindowSourceTests` holds that only the controller does that.
 
+`HelpWindowTests` is on the help window with every page in it: where each stands, that all of it can be read, and the keys (§21.3).
+
 `GlanceControllerTests+Agents` holds what joins the agents to Glance (§16.3). It is part of the first suite, since its tests too run one at a time. These breaks were tried, and each failed a test:
 
 - agents that are read and not handed to the view, a press that reaches nothing, and one that opens the first row whichever was pressed;
@@ -4388,7 +4390,7 @@ The first run (M1-16) shows the login row too, and any window counts among Sight
 | `LoginItemModel` | The shared one, so two windows never say two things. In the app's SwiftUI join, `.reads(loginItem)` on the screen that shows the row reads when it appears and each time Sight becomes active; the row is `loginItem.row`, and the switch calls `set(_:)` |
 | `LoginItemSettingRow` (`SightUI`) | The row itself, with its line, its button and its switch |
 | `OpenWindows` (`SightPresentation`) | The one count of open windows. A window adds a case to `WindowPresence.Window`, and its controller says `opened(_:)` each time it shows it, `cameForward(_:)` as it becomes the key window and `closed(_:)` as it closes. Closing one never puts Sight back in the menu bar while another is open. What the app opened again brings forward is a `switch` over the windows in `AppDelegate`, so the compiler asks for the new one there |
-| `SightWindow` (`App/`) | The class of a titled window: Command-W closes it, Escape does nothing (§17.4), macOS never brings it back by itself, and a sheet over it never keeps Sight from quitting |
+| `SightWindow` (`App/`) | The class of a titled window: Command-W closes it, Escape does nothing (§17.4), macOS never brings it back by itself, and a sheet over it never keeps Sight from quitting. `leastContentSize` holds how small a person can make it (§21.3) |
 | `AppPlace.lasts` (`App/`) | Whether Sight runs from a place that is still there at the next login |
 
 ### 17.4 The window
@@ -4992,9 +4994,9 @@ The footer is E5's: "No accounts, no telemetry, no advertising."
 
 ## 21. The help pages (M6-04)
 
-Seven pages: what Sight shows, reading the meter, what Sight can't see, what a program can still do, what leaves this Mac, what Sight keeps, and removing Sight. Their words are in [help-pages.md](../design/help-pages.md), as the code has them. **The words are built, and nothing draws them yet:** the window and what opens it are the next pieces of the ticket.
+Seven pages: what Sight shows, reading the meter, what Sight can't see, what a program can still do, what leaves this Mac, what Sight keeps, and removing Sight. Their words are in [help-pages.md](../design/help-pages.md), as the code has them. **The words and the window are built (§21.3), and nothing opens it yet:** the menus that lead there are the next piece of the ticket.
 
-**The pages are part of the app,** which is to draw them in a window of its own, with no network needed. That window is to open where any Mac app has its help, by “16x Sight Help” in the Help menu with Command-?, and from the menu bar item's menu. The pages are not a macOS help book:
+**The pages are part of the app,** which draws them in a window of its own, with no network needed. That window is to open where any Mac app has its help, by “16x Sight Help” in the Help menu with Command-?, and from the menu bar item's menu. The pages are not a macOS help book:
 - What the pages say can be held to the code, as below. A book is a folder of web pages beside it.
 - macOS makes an index of a book by itself and keeps it in a cache folder of its own (the manual of `hiutil`). It can stay there after an uninstall, which does not know it.
 - The index that goes into a book came out different each time it was made (tried on macOS 27.2.1), so two builds of one release would never compare as equal.
@@ -5023,9 +5025,29 @@ Seven pages: what Sight shows, reading the meter, what Sight can't see, what a p
 - **A sentence that another part of Sight says too is that part's own constant:** the first run's first sentence, the rows and the note of “How long Sight keeps things”, the caption of “Delete everything”, what a check sends, what a download is, the uninstall's question with its two choices, and the button that opens the download page. What only the help says about updates is with the others in `UpdateText` (§19.3).
 - **The times** things are kept are `KeptRecord`'s. Every kind has its row, and a new one does not build before it has (`KeptRecord.helpRow`). When things stay longer is `HelpClearing`, which a test of `SightStore` holds to the store's own figures.
 - **The meter's figures** are its boundaries (`HelpFacts.Meter.ofTheMenuBar`, in `SightPresentation`), and a test finds the cells changing at each. The network row's scale is a logarithm's, so 4 cells can be far below the busiest moment. The page says that each cell stands for several times as much as the one before, and never that 4 are close to the peak. In a quiet hour the row is full from about 32 KB/s, so no sentence says that a full row means much, and it is dark up to 1 KB/s, so a dark row is “at or near zero”.
-- **The names of what a person sees** (a button, a label, a tile, a section, a tab of Settings) are compared with the constants that draw them, and a label in quotation marks with the part of the page it stands in (`HelpPagesTests`, in `SightPresentation`).
-- **What can't be seen** is an enum, `HelpLimit`. A test compares it with the table of spike S7 §1, line for line, and another holds “What a program can still do” to security-privacy §3, point for point. The limit is the account a program runs in, and not that a program is macOS's: a service of macOS's that runs as the person is seen, and is in the day.
+- **The names of what a person sees** (a button, a label, a tile, a section, a tab of Settings) are compared with the constants that draw them, and a label in quotation marks with the part of the page it stands in (`HelpPagesTests`, in `SightPresentation`).- **What can't be seen** is an enum, `HelpLimit`. A test compares it with the table of spike S7 §1, line for line, and another holds “What a program can still do” to security-privacy §3, point for point. The limit is the account a program runs in, and not that a program is macOS's: a service of macOS's that runs as the person is seen, and is in the day.
 - **The files to delete by hand** are the folder that the uninstall names and `UninstallLeftover`, so the page can't name one that the uninstall does not know.
 - **The host of the updates** comes from the app's Info.plist and has to have the shape of a host's name (§19.3). The document says “{the update address}”.
 
 `HelpWordsTests` reads every text of every copy, and refuses a date, a version, the copy guide's words of alarm and of overclaiming, a promise for later, and a program that “connected to” or “visited” a place. `HelpDocumentTests` refuses anything in the pages or their document that has the shape of an address, but for what the app's constants give.
+
+### 21.3 The window
+
+`HelpWindow` (`App/`) is a `SightWindow` around `HelpWindowView` (`SightUI`): the list of pages at the side, the page beside it, and the window's name in the toolbar. No frame draws it. It takes the main window's parts (§7.1): the split view, the list and its rows (`SidebarList`, `SidebarRow`), the title, the content area and its edges, and a table is a card of Settings. `HelpContent(_: HelpPages)` (`SightPresentation`) gives the view the pages, since `SightUI` may not read `SightExplain`; rows that follow each other are one table.
+
+- **Sizes** (`HelpLayout`). It opens at 760 × 560 in the middle of the screen, and can be made as small as 600 × 400. A line of the text runs across 472 at the most, also in a wider window. Its place and its size are not kept, so an uninstall has nothing of it to clear.
+- **The list is 240 wide**, 32 more than the main window's. The longest title, “What a program can still do”, needs 170 when it is chosen, and the system leaves 16 free at either side of a row. In a low window the list scrolls, and where macOS always shows scroll bars its bar takes 17 more. In a list 224 wide that title was cut there.
+- **The sentences over the pages and under them are rows of the list** that can't be selected, so they scroll with it and take no room from it.
+- **Everything of a page is inside the part that scrolls,** its title too. The split view asks a page for its least size at no width, where a sentence is a word a line, and makes the window's content as high as the answer. So a page asks for no height at all, and how small the window can be made is the window's to say.
+- **`SightWindow.leastContentSize` holds the smallest size.** SwiftUI sets `contentMinSize` back to nothing each time it lays out a `NavigationSplitView` at a new size (seen on macOS 27.2, in a window that is not shown).
+- **The keys.** Escape does nothing and Command-W closes the window (§17.4). SwiftUI's scroll view does not take the keyboard, so the window scrolls the page for the keys that nothing in it took: Page Down and Page Up, Space and Shift-Space, Home and End, and the arrows. Each only by itself: Command with an arrow is left alone. While the list has the keyboard, the arrows choose a page, and Space, Home and End are the list's; Page Down scrolls the page there too.
+- **VoiceOver.** The title is a heading of the first level and the others of the second. Text that can be selected becomes two elements, one in the other, and loses that it is a heading, so each text is given an element of its own (`HelpText`). The list is called “Pages”, and a row says whether it is chosen.
+- **With Increase Contrast or Reduce Transparency** the list is drawn on opaque `surface-0`, as in the main window.
+
+`HelpWindowViewTests`, `HelpFillTests`, `HelpAccessibilityTests` and `HelpReferenceTests` look at the views, each part by itself and both in a split view, with samples and with an article longer than any page. `HelpWindowTests` (`Tests/App`) makes the window as the app will, with every page and every word in it, and never shows it: at both sizes each page stands under the title and beside the list, can be read to its last line, and the next one begins at its top. `HelpContentTests` holds that every word of the pages is drawn, in order.
+
+**What no test shows, for a person to look at (Verify):**
+- the list's glass, its selection and the 240, which SwiftUI does not apply before a window is shown;
+- where the keyboard is as the window opens, and what Tab does over text that can be selected;
+- the keys above in a window in front, and VoiceOver from the list to the end of a page;
+- that the window stops at 600 × 400 when it is dragged smaller.
