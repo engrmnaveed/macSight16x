@@ -225,6 +225,26 @@ struct NowSinceLookTests {
         #expect(await feed.wording?.keepsNothing == true)
     }
 
+    /// The same day in another book, which a second read opens while the first waits for the lines since the look.
+    /// What the first has worded of the day by then is of the book before.
+    @Test func `a read that another book of the day came into gives nothing of the one before`() async throws {
+        let agent = try LookedDay.subject("Claude Code", isAgent: true)
+        let (gate, lines) = try (Gate(), DaySource.giving(Self.books(agent).inputs))
+        let source = DaySource.telling { position, moment in
+            await gate.pass()
+            return try await lines.tell(from: position, at: moment)
+        }
+        let feed = try Self.feed(.giving(Self.books(agent).inputs))
+        let read = Task {
+            await feed.newestLines(through: AgentsDay.now, lastLook: Self.look, agents: Day.agents, since: source)
+        }
+        await gate.waitForArrivals(1)
+        #expect(try await Day.newest(feed, lastLook: nil).lines?.entries.count == 1, "of the second book")
+        await gate.letOneThrough()
+        let told = await read.value
+        #expect(told?.lines == nil && told?.newestNotable == nil && told?.notice == .notRead)
+    }
+
     // MARK: A day that cannot be told
 
     /// The agents' day was read and the lines' was not: the lines' own, or the day that they are told by since a look.

@@ -21,8 +21,9 @@ extension ActivityWording {
     /// The newest lines of the day at a moment, under the heading that is true of them, with what else the Now page
     /// takes of that read, or why the day cannot be told. `lastLook` is when the person last looked, or `nil` where
     /// that is not known. `agents` is the agents' day that the page has beside the lines: a session that it treats as
-    /// a browser's has no place here either, from then on on both pages, also while the source still has some.
-    /// `source` tells the day to the lines since the look, and `day` is which of the feed's days it is asked for.
+    /// a browser's has no place here either, also while the source still has some, nor on Activity's page until the
+    /// feed's day begins again. `source` tells the day to the lines since the look, and `day` is which of the feed's
+    /// days it is asked for.
     ///
     /// It leaves how Activity's own page is told as it is: which form its days have is chosen as that page shows.
     func forNow(
