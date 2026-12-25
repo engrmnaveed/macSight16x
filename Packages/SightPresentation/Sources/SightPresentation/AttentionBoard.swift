@@ -9,11 +9,11 @@ import SightVitals
 /// Each consumer that shows fresh values claims what it shows while it can be seen: the menu bar meter its three
 /// sources, or nothing at its slower pace (`MeterFeed`); Glance its four tiles' sources, and while a dropdown shows
 /// the dropdown's own too, and the process list where it has one (`GlanceFeed`); the main window's System section its
-/// page's sources and the process list (`SystemPresence.claim(for:)`); and the window's pages of connections,
-/// connections (`SystemPresence.connectionsClaim`). The board tells the vitals provider the union, the per-process
-/// provider whether any claim asks for processes, and whoever looks at connections whether any asks for those
-/// (`tellConnections(to:)`). While the displays sleep or the person's session is switched out, nobody can see any of
-/// them, so nothing is watched whatever is claimed (`MeterVisibility`).
+/// page's sources and the process list (`SystemPresence.claim(for:)`), and its Now section its four tiles' sources
+/// (`NowFeed`); and the window's pages of connections, connections (`SystemPresence.connectionsClaim`). The board tells
+/// the vitals provider the union, the per-process provider whether any claim asks for processes, and whoever looks at
+/// connections whether any asks for those (`tellConnections(to:)`). While the displays sleep or the person's session is
+/// switched out, nobody can see any of them, so nothing is watched whatever is claimed (`MeterVisibility`).
 ///
 /// A change is told in a task of its own, at once: the sampler reads a newly watched source at its next whole second,
 /// and a released one at its next slot of the slower rule (architecture §6.3). Changes made before that task runs are
@@ -34,6 +34,8 @@ public final class AttentionBoard {
         case glance
         /// The main window's System section, while it can be seen.
         case window
+        /// The main window's Now section, while it can be seen: its four tiles. Apart from `window` too.
+        case now
         /// The main window's pages that show connections, while one can be seen. Apart from `window`, whose claim the
         /// System section makes and takes back by itself.
         case connections

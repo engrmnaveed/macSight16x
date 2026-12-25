@@ -80,7 +80,7 @@ struct NowLookSourceTests {
             }
         }
         #expect(found.isSuperset(of: [
-            "Now/NowLastLook.swift", "Now/NowFeed.swift", "Now/NowWording.swift",
+            "Now/NowLastLook.swift", "Now/NowFeed.swift", "Now/NowWording.swift", "VitalsWiring+Now.swift",
             "Activity/ActivityFeed+Now.swift", "Activity/ActivityWording+Now.swift",
         ]))
         #expect(paths.contains("Now/NowLog.swift") && !found.contains("Now/NowLog.swift"))

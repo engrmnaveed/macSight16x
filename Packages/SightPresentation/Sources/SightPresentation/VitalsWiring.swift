@@ -107,8 +107,8 @@ public final class VitalsWiring {
     private var processOwners: Set<Int> = []
     private var processOwnersMade = 0
     /// What was made here and keeps something of the sampler's hour: the meter's feed, and each main window's System
-    /// feed. Glance's reads each second and finds by itself that what an open dropdown keeps is gone.
-    private var hourHolders = HourHolders()
+    /// and Now feeds. Glance's reads each second and finds by itself that what an open dropdown keeps is gone.
+    var hourHolders = HourHolders()
     private var isStopped = false
 
     /// Makes the wiring: demo mode's when `demo` is given, otherwise live, with sources from `makeLiveSources`, the
