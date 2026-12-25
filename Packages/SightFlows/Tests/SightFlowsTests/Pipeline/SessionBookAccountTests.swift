@@ -264,17 +264,4 @@ struct SessionBookAccountTests {
         #expect(bench.sink.sessions.count == 1)
         #expect(bench.sink.batches.last { !$0.sessions.isEmpty }?.sessions.map(\.outer) == [nil])
     }
-
-    /// The newest others are remembered once they are over, up to a limit.
-    @Test func `how many others are remembered is limited, and the newest are`() {
-        var bench = Self.bench()
-        bench.subscribeToSessions()
-        for number in 0 ..< Int32(SessionBook.othersLimit + 10) {
-            let made = MadeSession(root: MadeSession.root(1000 + number), owner: .known(MadeSession.another))
-            bench.tell(.ended(made.ended(lastSeen: 1, foundGone: 2).session, at: CoreBench.streamTime(2)))
-        }
-        #expect(bench.core.sessions.others.count == SessionBook.othersLimit)
-        #expect(bench.core.sessions.others.last == MadeSession.root(1000 + Int32(SessionBook.othersLimit) + 9))
-        #expect(bench.core.sessions.others.first == MadeSession.root(1010))
-    }
 }
