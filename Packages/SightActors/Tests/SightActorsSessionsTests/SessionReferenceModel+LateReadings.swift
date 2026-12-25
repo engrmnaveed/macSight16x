@@ -5,121 +5,7 @@ import SightActorsCore
 @testable import SightActorsSessions
 import SightCore
 
-/// The reference's own statement of what a program read late changes (actors-and-agents §4, "A program read after its
-/// process started others"): the answers given meanwhile become what they would have been with the program known from
-/// the start.
-///
-/// The model keeps every walk it ever made, whole and in order, and from which walk on the memory kept which session
-/// for each process. Once a program is read and shows an agent, it goes through all the walks since the process began
-/// to run it once more, each from the top down, and says of every process on them whether it was in the agent's session
-/// by then. The engine keeps neither walks nor sessions of the past: it notes two moments and the nearest process above
-/// and works from those.
-///
-/// The two share what they share for every other answer, the table, the resolver and the memory, and two calls on the
-/// memory: `remember(_:startedIn:through:reach:)` and `doubtChain(of:)`. Those write one entry each. Which process,
-/// which session and since when is decided here, and so is what lies above, by the model's own walk. What the first of
-/// them writes of a change's doubt is held to the memory that was never told of one (`ChangeDoubt`).
-struct PastWalks {
-    /// One walk up from a process that was asked about.
-    struct Walk {
-        /// The processes it went past, nearest first.
-        var keys: [ProcessKey]
-        /// Whether the memory had let go of one of them that was in a session.
-        var isPastLost: Bool
-        var moment: Int
-    }
-
-    /// The session the memory kept for a process, or none, from one walk on.
-    struct Stay {
-        var session: SessionRoot?
-        var walk: Int
-    }
-
-    /// The program a process ran when it was last asked about.
-    struct Program {
-        /// How many it had left before it.
-        var left: Int
-        /// The moment that first showed it.
-        var began: Int
-        var isStillToRead: Bool
-        /// The moment since which it counts as an agent: the first that showed it to be one, or, if it was still to be
-        /// read until then, the one it began in.
-        var isAgentSince: Int?
-    }
-
-    /// What a program read late did, each of which a share of the streams must reach.
-    static let cases = [
-        "read late, an answer of no session worked out again",
-        "read late, an answer of an outer session worked out again",
-        "read late, only what the memory keeps corrected",
-        "read late, a session that began below lacks the one found",
-    ]
-
-    var walks: [Walk] = []
-    var moment = 0
-    var stays: [ProcessKey: [Stay]] = [:]
-    /// The walk each process's own answer came of.
-    var asked: [ProcessKey: Int] = [:]
-    var programs: [ProcessKey: Program] = [:]
-    /// The processes that this moment found to have been in another session than the memory kept for them, and those of
-    /// them whose own answers are worked out again for it, with that session.
-    var moved: Set<ProcessKey> = []
-    var movedTo: [ProcessKey: SessionRoot] = [:]
-    /// The sessions whose chains this moment found to lack one.
-    var doubted: Set<SessionRoot> = []
-    /// The moments the document says are noted of a process, as they were when a program read late first moved it.
-    var noted: [ProcessKey: [Int]] = [:]
-
-    /// Writes those down: the first and the latest in which the process was asked about, the latest in which a walk
-    /// only went past it, each before it was in a session, and the one in which it came into that.
-    mutating func noteMoments(of key: ProcessKey) {
-        guard noted[key] == nil else { return }
-        let known = stays[key] ?? []
-        let own = known.last { $0.session?.process == key }?.walk ?? -1
-        let came = known.last { $0.session != nil && $0.walk > own }?.walk
-        let found = walks[(own + 1) ..< (came ?? walks.count)].filter { $0.keys.contains(key) }
-        let asked = found.filter { $0.keys.first == key }, passed = found.last { $0.keys.first != key }
-        noted[key] = [asked.first, asked.last, passed, came.map { walks[$0] }].compactMap { $0?.moment }
-    }
-
-    /// Whether one of those lies between two moments: the one that a process came into a session in, and the one that
-    /// another program began in. If not, nothing tells that it was in the session before the other began. True for a
-    /// process that no reading moved, since what it was found in is noted as it was.
-    func isNoted(_ key: ProcessKey, from first: Int, until other: Int) -> Bool {
-        noted[key]?.contains { $0 >= first && $0 < other } ?? true
-    }
-
-    /// The session the memory kept for a process at a walk, once the walk was made.
-    func stay(of key: ProcessKey, at walk: Int) -> Stay? {
-        stays[key]?.last { $0.walk <= walk }
-    }
-
-    /// The walk from which on a session was its root's own.
-    func start(of session: SessionRoot) -> Int {
-        stays[session.process]?.first { $0.session == session }?.walk ?? 0
-    }
-
-    /// Notes what the memory keeps for a process now, if that is news.
-    mutating func note(_ session: SessionRoot?, for key: ProcessKey) {
-        guard stays[key]?.last?.session != session else { return }
-        stays[key, default: []].append(Stay(session: session, walk: walks.count - 1))
-    }
-
-    /// Writes down that a process was in a session from a walk on, until the one by which it began one of its own.
-    mutating func rewrite(_ key: ProcessKey, in session: SessionRoot, from walk: Int, until own: Int = .max) {
-        let known = stays[key] ?? []
-        stays[key] = known.filter { $0.walk < walk } + [Stay(session: session, walk: walk)]
-            + known.filter { $0.walk >= own }
-    }
-
-    /// The table let go of a process: nothing is worked out for it again. Where it was at the walks past it still
-    /// counts for what was asked about below it.
-    mutating func forget(_ key: ProcessKey) {
-        asked[key] = nil
-        programs[key] = nil
-    }
-}
-
+/// What a program read late changes, told from the walks of the past (`PastWalks`).
 extension SessionReferenceModel {
     /// Resolves what the moment reported, oldest start first, and with it what a program read in the moment changes,
     /// each in its turn.
@@ -143,6 +29,7 @@ extension SessionReferenceModel {
             }
         }
         past.moved = []
+        past.cameIn = [:]
         past.movedTo = [:]
         past.doubted = []
     }
@@ -196,7 +83,9 @@ extension SessionReferenceModel {
         let left = programsLeft(by: key)
         let before = past.programs[key].flatMap { $0.left == left ? $0 : nil }
         var program = before ?? PastWalks.Program(left: left, began: past.moment, isStillToRead: false)
-        if agent != nil, program.isAgentSince == nil {
+        // One that had exited before a file knew its agent never counts as one, however often it is worked out again.
+        let isPast = record.exit != nil && reported[key]?.isCorrection == true
+        if agent != nil, program.isAgentSince == nil, !isPast {
             program.isAgentSince = program.isStillToRead ? program.began : past.moment
         }
         program.isStillToRead = record.exit == nil && record.signing == .unknown(.notReported)
@@ -210,7 +99,9 @@ extension SessionReferenceModel {
         if wasRead, agent == session.agent {
             goThroughAgain(under: key, in: session, since: program.began)
         } else if past.moved.contains(key), session.process == key {
-            goThroughAgain(under: key, in: session, since: program.isAgentSince ?? program.began)
+            let since = program.isAgentSince ?? program.began
+            // It began when the process came into the one found. What came into the one it was in before that stays.
+            goThroughAgain(under: key, in: session, since: max(since, past.cameIn[key] ?? 0))
         }
     }
 
@@ -240,22 +131,15 @@ extension SessionReferenceModel {
             if walk.isPastLost, walk.keys.dropFirst().contains(where: below.contains) {
                 goOnWeaker(.letGo)
             }
-            var above = Place.elsewhere
-            for key in walk.keys.reversed() {
-                above = key == top ? .inIt : place(of: key, at: index, below: above, in: &pass)
-            }
+            goDown(walk, at: index, under: top, in: &pass)
         }
         for key in pass.came.keys.sorted(by: Self.startsFirst) {
             if let first = pass.came[key], table.process(key) != nil || released.contains(key) {
-                // Another program, read before this one, moved it into a session that it was in by a later walk.
-                let other = past.stays[key]?.first { $0.walk > first && $0.session.map { $0 != session } ?? false }
-                if let other, !past.isNoted(key, from: past.walks[first].moment, until: past.walks[other.walk].moment) {
-                    goOnWeaker(.betweenMoments)
-                }
-                past.noteMoments(of: key)
+                noteCame(key, into: session, by: first)
                 move(key, to: session, under: top, from: first)
             }
         }
+        past.forgetBegunUnseen(by: pass.isOne)
         // A session goes on while its root runs another program. If it is that one again, the session began before. And
         // nothing was in the session of a process above before that one began it.
         let start = session.process == top ? 0 : past.start(of: session)
@@ -263,6 +147,28 @@ extension SessionReferenceModel {
             past.walks[$0].moment >= began && past.walks[$0].keys.contains(top)
         }), past.stay(of: top, at: first)?.session != session {
             past.rewrite(top, in: session, from: first)
+        }
+    }
+
+    /// Goes down one of those walks.
+    ///
+    /// Another program, read before this one, may have moved a process on it into a session, and what is below that one
+    /// with it. That something is below it, the engine knows by the table alone: once that has let go of a process
+    /// between, the document says that this is not exact.
+    private mutating func goDown(
+        _ walk: PastWalks.Walk, at index: Int, under top: ProcessKey, in pass: inout Pass
+    ) {
+        var above = Place.elsewhere
+        var isBelowMoved = false, isWayLost = false
+        for key in walk.keys.reversed() {
+            let isHeld = table.process(key) != nil || released.contains(key)
+            if isWayLost, isHeld {
+                goOnWeaker(.betweenMoments)
+            }
+            isWayLost = isWayLost || isBelowMoved && !isHeld
+            let here = key == top ? .inIt : place(of: key, at: index, below: above, in: &pass)
+            isBelowMoved = isBelowMoved || above == .inIt && here == .elsewhere && past.noted[key] != nil
+            above = here
         }
     }
 
@@ -280,16 +186,26 @@ extension SessionReferenceModel {
         var came: [ProcessKey: Int] = [:]
         /// The sessions that began in it, and in those.
         var began: Set<SessionRoot> = []
+        /// The processes whose own sessions, begun unseen, are one with it.
+        var isOne: Set<ProcessKey> = []
     }
 
     private mutating func place(of key: ProcessKey, at walk: Int, below above: Place, in pass: inout Pass) -> Place {
-        if let stay = past.stay(of: key, at: walk), let own = stay.session, own.process == key, stay.walk == walk {
-            // It began a session of its own at this walk. One that had exited before a new file knew its agent did not
-            // itself: a walk past it did, after its answer was given. Had it been in the session found by then, it
-            // would have been resolved from there.
-            if pass.came[key] != nil, past.asked[key] ?? .max < walk {
+        if pass.came[key] != nil, let unseen = past.begunUnseen[key], let own = unseen.session, unseen.walk <= walk {
+            // It had exited before a new file knew its agent, so it began no session that anybody saw: a walk past it
+            // did, after its answer was given. It is in the session found, but what that walk and those since brought
+            // into its own stays there, unless the program read is the same agent: then it is one session. Only while
+            // the table holds the process does anything tell that it had not begun its own itself.
+            let isHeld = table.process(key) != nil || released.contains(key)
+            guard own.agent != pass.session.agent || !isHeld else {
+                pass.isOne.insert(key)
                 return .inIt
             }
+            pass.began.insert(own)
+            return .below
+        }
+        if let stay = past.stay(of: key, at: walk), let own = stay.session, own.process == key, stay.walk == walk {
+            // It began a session of its own at this walk.
             guard above != .elsewhere || pass.came[key] != nil else { return .elsewhere }
             pass.began.insert(own)
             // Which of the sessions it was the root of before began while the program ran is not told. Some may be told
@@ -299,6 +215,7 @@ extension SessionReferenceModel {
                 doubtChain(of: root, lacking: pass.session)
             }
             if let first = pass.came.removeValue(forKey: key) {
+                noteCame(key, into: pass.session, by: first, until: walk)
                 past.rewrite(key, in: pass.session, from: first, until: walk)
             }
             return .below
@@ -315,6 +232,21 @@ extension SessionReferenceModel {
             pass.came[key] = walk
         }
         return above
+    }
+
+    /// A process came into the session found by a walk, and stays in it until the one by which it began one of its own,
+    /// if it did. Another program, read before this one, may have moved it into a session by a walk between: if no
+    /// moment before that is noted, the document says that this is not exact.
+    private mutating func noteCame(
+        _ key: ProcessKey, into session: SessionRoot, by first: Int, until own: Int = .max
+    ) {
+        let other = past.stays[key]?.first {
+            $0.walk > first && $0.walk < own && $0.session.map { $0 != session } ?? false
+        }
+        if let other, !past.isNoted(key, from: past.walks[first].moment, until: past.walks[other.walk].moment) {
+            goOnWeaker(.betweenMoments)
+        }
+        past.noteMoments(of: key)
     }
 
     /// A process stays in the session it was in before this walk, though the one above it is in the session found. In
@@ -341,6 +273,7 @@ extension SessionReferenceModel {
         // since, such as a session of its own that a walk under a new file gave it, stays.
         guard past.stay(of: key, at: walk)?.session != session else { return }
         let last = past.stays[key]?.last?.session, isHeld = table.process(key) != nil
+        past.cameIn[key] = past.walks[walk].moment
         past.rewrite(key, in: session, from: walk)
         let isAnswer = isHeld && past.asked[key].map { $0 >= walk } ?? false && answers[key]?.session != session
         guard isAnswer || last != session else { return }
