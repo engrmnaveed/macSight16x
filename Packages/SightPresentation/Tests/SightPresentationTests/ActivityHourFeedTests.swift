@@ -28,11 +28,11 @@ struct ActivityHourFeedTests {
         Sampled.feed(ActivitySource(inputs: inputs), clock)
     }
 
-    private static func timeline(_ inputs: [BurstGrouper.Input], at minute: Double) async throws -> ActivityTimeline {
+    static func timeline(_ inputs: [BurstGrouper.Input], at minute: Double) async throws -> ActivityTimeline {
         try await Sampled.read(feed(Clock(LookedDay.moment(minute))) { _ in inputs })
     }
 
-    private static func groups(_ timeline: ActivityTimeline) -> [ActivityGroup] {
+    static func groups(_ timeline: ActivityTimeline) -> [ActivityGroup] {
         ActivityGroups.make(
             timeline.entries(.all), now: timeline.now, calendar: calendar, programs: timeline.programs
         )
@@ -98,13 +98,14 @@ struct ActivityHourFeedTests {
     }
 
     /// An event that is not a connection is a line of its hour as any other: a program whose session started in it is
-    /// among those the closed hour names, though it was connected to nothing then.
-    @Test func `a session's start puts its program among the names of its hour`() async throws {
+    /// among those the closed hour names, though it was connected to nothing then, and the hour counts it.
+    @Test func `a session's start is in its hour's names and count`() async throws {
         let day = try LookedDay()
         let hour = try #require((0 ..< 12).first { !LookedDay.isSeen(0, inHour: $0) })
         let start = LookedDay.moment(Double(hour) * 60 + 30)
         let session = try SessionStart(subject: day.subjects[0], project: .unknown(.notReported), start: start)
         let inputs = try day.inputs(through: 12 * 60)
+        let programs = day.subjects.indices.count { LookedDay.isSeen($0, inHour: hour) }
         for starts in [[], [session]] {
             let timeline = try await Sampled.read(Sampled.feed(
                 ActivitySource(inputs: { _ in inputs }, sessionStarts: { _ in starts }),
@@ -114,29 +115,8 @@ struct ActivityHourFeedTests {
             #expect(names.spoken.contains("Claude Code") == !starts.isEmpty)
             let group = try #require(Self.groups(timeline).first { $0.hour == LookedDay.moment(Double(hour) * 60) })
             #expect(starts.isEmpty || group.entries.contains { $0.line?.spoken == "Claude Code started." })
+            #expect(group.count(formatter: ActivityDemoTests.formatter) == "\(programs + starts.count) events")
         }
-    }
-
-    /// Where Sight could not see, no line goes on over the gap: a program seen on both sides of it has two.
-    @Test func `a gap within an hour parts a program's line`() async throws {
-        let agent = try LookedDay.subject("Codex", isAgent: true)
-        let seen = try [(5.0, UInt8(1)), (10, 2), (40, 3), (45, 4)].map { minute, place in
-            try LookedDay.connection(
-                ConnectionID(rawValue: UUID()), of: agent, to: place, seen: 540 + minute ... 541 + minute, isOver: true
-            )
-        }
-        let gap = try #require(ObservationGap(
-            from: LookedDay.moment(555), to: LookedDay.moment(570), reason: .notRunning
-        ))
-        let end = [LookedDay.watermark(600)] + LookedDay.looks
-        let whole = try await Self.timeline(seen + end, at: 600)
-        #expect(whole.lines.map(\.spoken) == ["Codex was connected to 4 addresses."])
-        let parted = try await Self.timeline(
-            seen.prefix(2) + [.gap(StreamGap(stream: .connections, gap: gap))] + seen.suffix(2) + end, at: 600
-        )
-        #expect(parted.lines.map(\.spoken) == Array(repeating: "Codex was connected to 2 addresses.", count: 2))
-        #expect(parted.lines.map(\.time) == [LookedDay.moment(580), LookedDay.moment(545)])
-        #expect(Set(parted.lines.map(\.rowID)).count == 2)
     }
 
     // MARK: A line that opens
