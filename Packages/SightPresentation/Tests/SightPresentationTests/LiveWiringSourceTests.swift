@@ -111,6 +111,26 @@ struct LiveWiringSourceTests {
         #expect(FileScope(["enum Live {\n    \(line)\n}"]).reachedWithoutName == [line])
     }
 
+    /// The scan takes the brace in such a string for one of the code, and the one in the other string for its end. What
+    /// stands between them looks as if it were inside a type, and stands at the margin all the same.
+    @Test(arguments: ["func startLive() {", "extension AppDelegate {", "let live = Live()"])
+    func `what stands at the margin is found, whatever the braces say`(line: String) {
+        let end = line.hasSuffix("{") ? "\n}" : ""
+        let scope = FileScope(["""
+        struct Live {
+            let open = #"\\"# + "{"
+        }
+
+        \(line)\(end)
+
+        struct Other {
+            let close = #"\\"# + "}"
+        }
+        """])
+        #expect(scope.reachedWithoutName == [line])
+        #expect(scope.types == ["Live", "Other"])
+    }
+
     @Test func `an extension of a type of another file there is one of its own`() {
         #expect(FileScope(["extension Live {\n}", "struct Live {\n}"]).reachedWithoutName == [])
         #expect(FileScope(["extension Live {\n}"]).reachedWithoutName == ["extension Live {"])
@@ -141,7 +161,8 @@ struct FileScope {
                 let code = line.replacing(/"(?:\\.|[^"\\])*"/, with: "\"\"").replacing(/\/\/.*/, with: "")
                     .trimmingCharacters(in: .whitespaces)
                 guard !code.isEmpty else { continue }
-                if depth == 0 {
+                // A line at the margin is at the top whatever the braces say: the scan cannot read every string.
+                if depth == 0 || !(line.first?.isWhitespace ?? true || code.hasPrefix("}")) {
                     readAtTop(code)
                 } else if code.contains(/;|\/\*|"""|\bextension\b|\bfunc\s+[^\w\s`]/.wordBoundaryKind(.simple)) {
                     others.append(code)
