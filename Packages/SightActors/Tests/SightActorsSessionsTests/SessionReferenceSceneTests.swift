@@ -269,6 +269,29 @@ struct SessionReferenceSceneTests {
         #expect(scene.sessions(tool) == Array(repeating: engineRoot(outer, bot), count: 2))
     }
 
+    /// The fourth stated limit, where the table has let go of a process between, and the inner program is read first.
+    /// Once the outer one is read too, the model promises no more than the document does.
+    @Test func `the model promises less once the way up is lost`() {
+        var limits = SessionEngineLimits()
+        limits.exitedLimit = 1
+        var scene = SceneBesideTheModel(limits: limits)
+        let outer = scene.start(700, EngineProgram.agent.unread)
+        let inner = scene.start(701, .shell, under: outer)
+        let between = scene.start(702, .shell, under: inner)
+        scene.report(inner, EngineProgram.bot.unread)
+        _ = scene.start(703, .curl, under: between)
+        scene.exit(between)
+        let last = scene.start(704, .curl)
+        scene.exit(last)
+        #expect(scene.engine.table.process(between) == nil)
+        scene.report(inner, .bot)
+        #expect(scene.differences.isEmpty, "\(scene.differences)")
+
+        scene.report(outer, .agent)
+
+        #expect(scene.reference.weaker.reached == [.betweenMoments])
+    }
+
     @Test func `a session that a correction began lacks no program that began since`() {
         var scene = SceneBesideTheModel()
         let outer = scene.start(700, .otherAgent)
