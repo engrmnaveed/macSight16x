@@ -130,6 +130,14 @@ public struct FlowSession: Sendable, Hashable {
         actor.kind == .bot ? .bot : .agent
     }
 
+    /// Whether it says no more than another row that names it does, such as a connection made in it. So it is where the
+    /// session feed never told of it, or where what it told was taken back (`FlowBatch.sessionsNotKept`), and nothing
+    /// then says that it still went on after it was first seen. One of which the feed knew no more looks the same.
+    var isKnownByNameAlone: Bool {
+        outer == nil && !firstSeenIsStart
+            && project == .unknown(.notReported) && hostName == .unknown(.notReported)
+    }
+
     /// The same session with another end.
     func ended(_ end: FlowSessionEnd?) throws(FlowValueRefusal) -> FlowSession {
         try FlowSession(

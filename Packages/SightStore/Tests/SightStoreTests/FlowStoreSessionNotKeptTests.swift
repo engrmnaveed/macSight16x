@@ -4,7 +4,7 @@ import Foundation
 import GRDB
 import SightActorsCore
 import SightCore
-import SightFlows
+@testable import SightFlows
 @testable import SightStore
 import Testing
 
@@ -120,8 +120,9 @@ struct FlowStoreSessionNotKeptTests {
         #expect(try await Self.stored(fixture)[Self.theirs]?.session == Self.session().session())
     }
 
-    /// The first of its connections is when it was first seen, and it was not over before that.
-    @Test func `the row that stays has the times of its connections`() async throws {
+    /// The first of its connections is when it was first seen. An end that it had is gone: a start of Sight may have
+    /// written it before the feed told of the session, which may still go on.
+    @Test func `the row that stays has the times of its connections, and no end`() async throws {
         let fixture = try await FlowStoreFixture.make()
         var session = try Self.session()
         session.end = (2, 6)
@@ -132,9 +133,15 @@ struct FlowStoreSessionNotKeptTests {
         )
         try await Self.write(notKept: Self.theirs, to: fixture)
         let left = try #require(try await Self.stored(fixture)[Self.theirs]).session
-        #expect(left.firstSeen == Made.time(5) && !left.firstSeenIsStart)
-        #expect(left.end?.lastSeen == Made.time(5) && left.end?.foundGone == Made.time(6))
+        #expect(left.firstSeen == Made.time(5) && !left.firstSeenIsStart && left.end == nil)
         #expect(try await Self.stored(fixture)[Made.root()]?.session.firstSeen == Made.time(3))
+
+        // A start of Sight gives a bare row an end, and then hears that the session goes on.
+        let over = try left.ended(FlowSessionEnd(lastSeen: Made.time(5), foundGone: Made.time(20), isExact: false))
+        try await fixture.store.write(FlowBatch(sessions: [over]))
+        #expect(try await Self.stored(fixture)[Self.theirs]?.session.end != nil)
+        try await Self.write(notKept: Self.theirs, to: fixture)
+        #expect(try await Self.stored(fixture)[Self.theirs]?.session == left)
     }
 
     /// The connections of a month ago have gone, and what they were counted in, or their process, still names it.

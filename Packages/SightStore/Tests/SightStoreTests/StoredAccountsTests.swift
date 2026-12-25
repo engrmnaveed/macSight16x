@@ -52,11 +52,15 @@ struct StoredAccountsTests {
 
         /// Sight starts at 100 while some agents run.
         init(_ agents: ToldLife.Agent...) async throws {
-            flows = try await FlowsDatabase.make(withGraph: false)
+            try await self.init(agents, over: FlowsDatabase.make(withGraph: false), at: 100)
+        }
+
+        private init(_ agents: [ToldLife.Agent], over flows: FlowsDatabase, at now: Double) async throws {
+            self.flows = flows
             let store = FlowStore(database: flows.database, clock: HandClock())
-            bench = StoreBench(store, [], at: 100)
-            seam = try ToldLife.seam(of: agents, ToldRecognizer(.empty, answers: [ToldLife.signature: .agent]), 100)
-            seam.apply(.firstPassEnded(StoreBench.streamTime(100)))
+            bench = StoreBench(store, [], at: now)
+            seam = try ToldLife.seam(of: agents, ToldRecognizer(.empty, answers: [ToldLife.signature: .agent]), now)
+            seam.apply(.firstPassEnded(StoreBench.streamTime(now)))
             seam.settle()
             bench.seam = seam
             await bench.subscribe(sessions: seam.snapshot().sessions)
@@ -64,6 +68,11 @@ struct StoredAccountsTests {
             while seam.next(for: 1) != nil {}
             let names = DayNames(agents: [], browsers: PipelineProgram.browsers)
             page = ToldPage(StoredDays(store: store, sources: [.sampling], names: names) { _ in Made.time(0) })
+        }
+
+        /// Sight stops with no notice, and starts again some seconds later. It has found some agents by then.
+        mutating func crash(for seconds: Double, finding agents: ToldLife.Agent...) async throws {
+            self = try await Life(agents, over: flows, at: bench.now + seconds)
         }
 
         /// The provider tells the engine something, and the engine the pipeline.
@@ -90,6 +99,13 @@ struct StoredAccountsTests {
 
         func pids(_ column: String = "root_pid", of table: String = "session") async throws -> [[String]] {
             try await FlowStoreFixture.rows("SELECT \(column) FROM \(table) ORDER BY 1", in: flows.database)
+        }
+
+        /// How the one session that is stored ended.
+        func end() async throws -> FlowSessionEnd? {
+            let page = try await bench.store.sessions(during: Made.time(0) ..< Made.time(100_000), limit: 2)
+            #expect(page.sessions.count == 1)
+            return page.sessions.first?.session.end
         }
     }
 
@@ -165,5 +181,44 @@ struct StoredAccountsTests {
         #expect(telling.begun.isEmpty)
         let row = try await life.pids("root_pid, project_unknown, host_unknown, first_seen_is_start")
         #expect(row == [["4000", "2", "2", "0"]])
+    }
+
+    /// Nothing is written of their session, its end included. So the row that stays has none until a start of Sight
+    /// finds it over, and that says no more than what is so: it ended some time between the connection and the start.
+    @Test func `the row that a connection leaves of one of theirs has no end that is not so`() async throws {
+        var theirs = Self.agent(4000, at: 10, as: 502)
+        theirs.toolOwner = 501
+        var life = try await Life(theirs)
+        await life.bench.appear(PipelineFlow(1, of: theirs.tool, at: 100))
+        _ = try await life.read()
+        #expect(try await life.end() == nil)
+
+        // It goes on, and a start hears of it only after its opening.
+        try await life.crash(for: 60)
+        await life.bench.commit()
+        #expect(try await life.end() == FlowSessionEnd(
+            lastSeen: Made.time(100), foundGone: Made.time(190), isExact: false
+        ))
+        let records = ToldLife.records(of: theirs, life.bench.now)
+        records.forEach { life.tell(.appeared($0)) }
+        _ = try await life.read()
+        #expect(try await life.end() == nil, "it does go on")
+
+        // It is over soon after, and Sight looks for an hour more.
+        for var record in records {
+            record.exit = ProcessExit(time: StoreBench.streamTime(life.bench.now), isExact: false)
+            life.tell(.exited(record))
+        }
+        for _ in 0 ..< 120 {
+            _ = try await life.read()
+        }
+        #expect(try await life.end() == nil)
+        let (stopped, wasOver) = (life.bench.now, Made.time(220))
+        for _ in 0 ..< 2 {
+            try await life.crash(for: 1000)
+            _ = try await life.read()
+            let end = try #require(try await life.end())
+            #expect(end.lastSeen <= wasOver && end.foundGone == Made.time(stopped + 1000) && !end.isExact)
+        }
     }
 }
