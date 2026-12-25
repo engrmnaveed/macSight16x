@@ -1183,28 +1183,38 @@ Each step begins once the one before it is done.
 |---|---|---|
 | 1 | Notes when the app started | |
 | 2 | Says that this copy is open, and tries for the place of the one that records ([store.md](store.md) §17) | Another copy has it, or nobody can say: nothing more is opened, not even the database, and nothing looks |
-| 3 | Reads the registry and the list of browsers, as a pair | The database still opens, for the vitals. Nothing looks: without a list nobody can tell a browser |
-| 4 | Opens the database, which can take minutes | Nothing looks |
+| 3 | Opens the database, which can take minutes | Nothing looks |
+| 4 | Reads the registry and the list of browsers, as a pair, for thirty seconds at the most | The vitals are stored all the same. Nothing looks yet: without a list nobody can tell a browser |
 | 5 | Starts the time that the pipeline runs by, with the moment of step 1 | Nothing looks. What was opened stays open for the vitals |
 | 6 | Starts the sampler | |
 | 7 | Starts working out the sessions | |
 | 8 | Starts the pipeline | |
-| 9 | Has the stored days read for the pages by the lists of step 3 | |
+| 9 | Has the stored days read for the pages by the lists of step 4 | |
 | 10 | Waits until the pipeline has opened its runs, for ten minutes at the most | The pipeline goes on trying, and each minute asks how it stands |
 
 **A second copy keeps what step 2 gave it** until it quits, though it may not record. That is the lock by which the first one can tell that another is open, and an uninstall refuses to begin while one is.
 
-A start is not tried again in the same run of the app. `LiveStanding` says how it stands, with a case of its own for each way in which it can end early, since each has something else to say to the person.
+**The lists are owed before anything looks, and nothing else waits for them.** A look without the list of browsers could keep where a browser connected. The database and the vitals need no list, and macOS, which is asked for a part of them, may not answer.
+
+- *The minutes begin without them* where they make no pair, or have not come after thirty seconds. What a reading gives after that is not used, since they can have changed since it began.
+- *Each minute reads them again,* and so does a change of the lists, which waits for no minute. The start goes on from step 5 once they are there. Such a reading has all the time that it takes, and no other is begun beside it. So no more than two are ever under way, and where the second does not come back either, nothing looks until Sight is started again.
+- *What the person sees meanwhile.* The meter, Glance's vitals and System are live and have their history. The pages of connections and agents say what they say while there is nothing to read them from: "Connections aren't visible yet." and "Agents aren't visible yet." Those sentences do not give the reason. The owner knows it (`LiveStanding.noLists`), and words for it come with M6-12.
+- *The price.* The store follows no correction of the Mac's clock before the pipeline has ended what the last start left open, and none after the first fifteen minutes ([store.md](store.md) §7). Where the lists come later than that, a wrong clock is not put right in this run.
+
+**What holds the order.** What a step gives is what the later ones take, so most of the table cannot be written in another order. That the lists come before the sampler is not held that way: the sampler takes the store's time and no list. Tests hold it (`LiveWiringStartTests`, `LiveWiringListsTests`), and so they do that nothing looks where there are none.
+
+No other step of a start is tried again in the same run of the app. `LiveStanding` says how it stands, with a case of its own for each way in which it can end early, since each has something else to say to the person.
 
 ### 17.2 The minute
 
-The store's own loop pulls the vitals each minute and calls the owner after each pull, also after one that failed ([store.md](store.md) §7). The loop begins after step 10. A pull can apply a correction of the Mac's clock, and what the last start left open would then get too late an end; the vitals wait in their sampler, which holds an hour.
+The store's own loop pulls the vitals each minute and calls the owner after each pull, also after one that failed ([store.md](store.md) §7). The loop begins after step 10, or where the start has ended before it with the database open. It waits for step 10 because a pull follows no correction of the Mac's clock until the pipeline has ended what the last start left open; the vitals wait in their sampler, which holds an hour.
 
 After each pull:
 
 1. What waits in the pipeline is written, for five seconds at the most.
 2. The pages are told that there may be something new, whatever came of that.
 3. The jobs run on what is stored, by the store's time. While that time is not known none is begun.
+4. A start that waits for the lists reads them again, and goes on once they are there. The loop does not wait for that.
 
 None of these is begun a second time while it is still under way, so calls that do not come back never add up.
 
@@ -1212,7 +1222,7 @@ None of these is begun a second time while it is still under way, so calls that 
 
 One thing, through `LivePages`: the day may have new data. They read by themselves, and only what can be seen. Beside each minute they are told
 
-- once the start is over;
+- once the start is over, or has gone on with the lists that it waited for;
 - as Glance opens, after what waits was written, for one second at the most. Where nothing waits they are told at once. This has its own second, also beside a minute that is writing;
 - when the lists of agents and browsers have changed: at once, and again when the store has cleared where a new browser connected.
 
@@ -1222,7 +1232,7 @@ One thing, through `LivePages`: the day may have new data. They read by themselv
 
 There are three reasons for a stop (`LiveStop`): a quit, a removal of Sight that keeps the record, and one that deletes it. "Delete everything" is none of them, since Sight goes on looking after it.
 
-No pull and no job begins from then on. One that is under way is told to end before anything else is: it gives up the step it is in, for which the pipeline's last writes would have to wait. A start takes no further step, and the one that is under way is waited for, since what it gives has to be ended too. Then, in this order:
+No pull and no job begins from then on. One that is under way is told to end before anything else is: it gives up the step it is in, for which the pipeline's last writes would have to wait. A start takes no further step, and the one that is under way is waited for, since what it gives has to be ended too. The reading of the lists is not: it leaves nothing to end. Then, in this order:
 
 1. The pipeline, while the sampler still looks. A run that was last read more than a few seconds before its end would be stored with a gap at its end.
 2. The sessions.

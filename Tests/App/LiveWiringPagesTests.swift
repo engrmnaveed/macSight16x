@@ -142,17 +142,17 @@ struct LiveWiringPagesTests {
         #expect(parts.daysReadBy == [1, 2, 3])
     }
 
-    /// The start has read the lists by then, and the database can take minutes to open.
+    /// The start has read the lists by then.
     @Test func `a change during a start is made once the pipeline is there`() async {
         let parts = ScriptedParts()
-        parts.hold(.openStore)
+        parts.hold(.startFlowTime)
         let wiring = LiveWiring(parts: parts)
         let start = Task { await wiring.start() }
-        await parts.reached(.openStore)
+        await parts.reached(.startFlowTime)
         let change = Task { await wiring.listsChanged() }
         await letOthersRun()
         #expect(parts.changedTo == [])
-        parts.letGo(.openStore)
+        parts.letGo(.startFlowTime)
         #expect(await change.value)
         await start.value
         #expect(parts.changedTo == [2])

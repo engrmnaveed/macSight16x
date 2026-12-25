@@ -7,6 +7,10 @@ import Foundation
 /// `LiveWiring` asks for them in its order and decides everything else. What a step gives is what the steps after it
 /// take, so the compiler holds most of the order, and a test holds the rest over parts that only write down what they
 /// are asked. No part starts anything by itself: until it is asked, nothing is read, opened or looked at.
+///
+/// **What the wiring relies on and cannot check.** Every step but `readLists` has to come back by itself: nothing else
+/// limits it, and what stands after it waits. And a part that was stopped takes a call that comes to it a moment later,
+/// and does nothing: a stop does not wait for a change of the lists, nor for what waits to be written.
 protocol LiveParts: Sendable {
     /// This copy's place among those that are open.
     associatedtype Place: LivePlace
@@ -37,11 +41,13 @@ protocol LiveParts: Sendable {
     /// whether another has that: this copy then does not record either.
     func takePlace() async throws -> Place
 
-    /// Reads the registry and the browsers, or gives `nil` where they do not make a pair that can be used.
-    func readLists() async -> Lists?
-
     /// Opens the database. This can take minutes, where something cleared earlier still has to leave the file.
     func openStore(in place: Place) async throws -> Store
+
+    /// Reads the registry and the browsers, those that a person added to the record's own list among them, or gives
+    /// `nil` where they do not make a pair that can be used. A start waits for it for some seconds and no longer. A
+    /// stop does not wait for it either, so the database can be closed under it: it then has nothing to give.
+    func readLists(in store: Store) async -> Lists?
 
     /// Starts the time that the pipeline runs by. `appStarted` is when the app started, on the clock of `elapsed()`:
     /// from then to the first look Sight was running and not looking, and the store says so.
@@ -144,7 +150,8 @@ enum LiveStanding: Sendable, Equatable, CaseIterable {
     case secondCopy
     /// The record did not open, or its time did not start. Nothing that looks was started, since nothing could be kept.
     case storeNotOpen
-    /// There are no lists to tell a browser by, so nothing that looks was started. The record is open for the vitals.
+    /// There are no lists to tell a browser by, or none came in time, so nothing that looks was started. The record is
+    /// open and the vitals are stored. Each minute reads the lists again, and the start goes on once they are there.
     case noLists
     /// Everything looks, and the pipeline has not opened its runs yet.
     case opening

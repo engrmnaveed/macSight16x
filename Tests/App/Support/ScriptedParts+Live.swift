@@ -23,7 +23,7 @@ extension ScriptedParts: LiveParts {
         return Place(mayRecord: refusal == nil && locks?.mayRecord != false, locks: locks)
     }
 
-    func readLists() async -> Made? {
+    func readLists(in _: Made) async -> Made? {
         try? await make(.readLists)
     }
 

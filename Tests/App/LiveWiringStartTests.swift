@@ -10,7 +10,7 @@ import Testing
 struct LiveWiringStartTests {
     /// Every step of a start, in its order.
     private static let order: [ScriptedParts.Step] = [
-        .takePlace, .readLists, .openStore, .startFlowTime, .startSampler, .startSessions, .startPipeline,
+        .takePlace, .openStore, .readLists, .startFlowTime, .startSampler, .startSessions, .startPipeline,
         .readDays, .waitUntilOpen,
     ]
 
@@ -107,6 +107,8 @@ struct LiveWiringStartTests {
         let index = try #require(Self.order.firstIndex(of: step))
         #expect(parts.askedBeforeMinutes == Array(Self.order[...index]))
         #expect(await wiring.standing == ends)
+        // Another copy that is opened meanwhile stays second: this one can have the database open, or half open.
+        #expect(await (wiring.started.place != nil) == (refusal == .none || step != .takePlace))
         // It is not tried again by itself, nor when it is asked for again.
         await wiring.start()
         #expect(parts.askedBeforeMinutes == Array(Self.order[...index]))
@@ -118,7 +120,7 @@ struct LiveWiringStartTests {
         parts.refuse(.readLists, with: .none)
         let wiring = LiveWiring(parts: parts)
         await wiring.start()
-        #expect(parts.askedBeforeMinutes == [.takePlace, .readLists, .openStore])
+        #expect(parts.askedBeforeMinutes == [.takePlace, .openStore, .readLists])
         #expect(await wiring.standing == .noLists)
         #expect(await wiring.started.store?.step == .openStore)
     }

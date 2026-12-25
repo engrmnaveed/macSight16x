@@ -96,7 +96,8 @@ struct LiveWiringMinuteTests {
         await letOthersRun()
         if isStored {
             await parts.minute()
-            #expect(parts.askedInMinutes == [.tellPages, .runJobs], "there is no pipeline to write anything")
+            let again: [ScriptedParts.Step] = step == .readLists ? [.readLists] : []
+            #expect(parts.askedInMinutes == [.tellPages, .runJobs] + again, "there is no pipeline to write anything")
         }
         #expect(parts.asked.contains(.pullEachMinute) == isStored)
         #expect(await wiring.stop(.quit).isInTime)
