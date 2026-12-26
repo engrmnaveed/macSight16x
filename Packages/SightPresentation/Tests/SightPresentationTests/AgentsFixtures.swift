@@ -24,25 +24,26 @@ enum AgentsDay {
     }
 
     /// A feed of a source, with the guide's words and a clock a test moves. The limit of a read never passes unless a
-    /// test gives `limit` and lets it through, so that no test depends on how long a read takes.
+    /// test gives `limit` and lets it through, so that no test depends on how long a read takes. The wait for a read
+    /// that is soon again never ends either, unless a test gives `pauses`.
     static func feed(
         clock: ActivityFeedTests.Clock = .init(now),
+        refresh: DayRefresh = .everyMinute,
         connectivity: ActivityConnectivity? = nil,
         limit: Gate? = nil,
-        _ reading: @escaping @Sendable (Date) async -> AgentsReading
+        pauses: Pauses? = nil,
+        _ reading: @escaping @Sendable (Date) async -> AgentsReading?
     ) -> AgentsFeed {
         AgentsFeed(
             source: AgentsSource(reading: reading),
             context: ActivityDemoTests.context,
+            refresh: refresh,
             connectivity: connectivity,
             now: { clock.now },
-            waitForLimit: {
-                if let limit {
-                    await limit.pass()
-                } else {
-                    await untilCancelled()
-                }
-            }
+            waits: AgentsFeed.Waits(
+                limit: { await GlanceActorsFeedTests.pass(limit) },
+                soon: Pauses.given(pauses)
+            )
         )
     }
 

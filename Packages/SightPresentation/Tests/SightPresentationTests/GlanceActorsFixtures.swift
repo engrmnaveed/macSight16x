@@ -85,7 +85,7 @@ enum GlanceDay {
     ) async -> GlanceActorsWording.Read {
         let source = AgentsSource { _ in reading }
         return await GlanceActorsWording(source: source, context: ActivityDemoTests.context)
-            .read(at: moment, isOffline: isOffline, opening: row, identities: AgentsIdentities())
+            .words(of: reading, at: moment, isOffline: isOffline, opening: row, identities: AgentsIdentities())
     }
 
     /// The list of a read, or a failure where it gave something else.

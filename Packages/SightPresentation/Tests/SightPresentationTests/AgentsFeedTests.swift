@@ -248,7 +248,10 @@ extension AgentsFeedTests {
     /// The lead's ruling Q7: before the app reads sessions the section says so, at once, and reads nothing.
     @Test func `with no source it is Unavailable at once and reads nothing`() async {
         let context = ActivityDemoTests.context
-        for feed in [AgentsFeed(source: nil, context: context, now: { .now }), AgentsFeed.unavailable()] {
+        let feeds = [
+            AgentsFeed(source: nil, context: context, refresh: .everyMinute, now: { .now }), AgentsFeed.unavailable(),
+        ]
+        for feed in feeds {
             #expect(feed.page == .unavailable(AgentsUnavailable(title: "Agents aren't visible yet.")))
             feed.setShown(true)
             feed.refresh()

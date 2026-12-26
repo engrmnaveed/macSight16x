@@ -34,17 +34,17 @@ struct GlanceActorsWording: Sendable {
     }
 
     /// The day at a moment, with whether the Mac is offline then, and the places of the row to open, if there is one.
-    /// `identities` are those of the read published last, so that a row of both reads is one row.
+    /// `identities` are those of the read published last, so that a row of both reads is one row. It is `nil` where the
+    /// day could not be read.
     @concurrent
     func read(
         at moment: Date,
         isOffline: Bool,
         opening row: AgentRow.Identity?,
         identities: AgentsIdentities
-    ) async -> Read {
-        await words(
-            of: source.reading(moment), at: moment, isOffline: isOffline, opening: row, identities: identities
-        )
+    ) async -> Read? {
+        guard let day = await source.reading(moment) else { return nil }
+        return await words(of: day, at: moment, isOffline: isOffline, opening: row, identities: identities)
     }
 
     /// A day that was read, as it is worded at a moment, which may be later than the one it was read at. It reads

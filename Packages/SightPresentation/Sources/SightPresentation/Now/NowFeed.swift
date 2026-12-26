@@ -97,6 +97,7 @@ public final class NowFeed {
     ///   - waitForTurn: Returns once the vitals are to be read again, or when its task is cancelled.
     ///   - waitForLimit: Returns once a read's limit has passed, or when its task is cancelled.
     ///   - waitForCall: The same for the first read's wait for a call.
+    ///   - waitForSoon: The same once so much time has passed, before a read that is soon again.
     ///   - source: Where the day is read from, or `nil` where it cannot be: Now then says that connections aren't
     ///     visible.
     init(
@@ -109,6 +110,7 @@ public final class NowFeed {
         waitForTurn: @escaping @Sendable () async -> Void = NowFeed.waitForTurn,
         waitForLimit: @escaping @Sendable () async -> Void = AgentsFeed.waitForReadLimit,
         waitForCall: @escaping @Sendable () async -> Void = GlanceFirstRead.waitForLimit,
+        waitForSoon: @escaping @Sendable (Duration) async -> Void = DaySoonAgain.wait(for:),
         source: (@MainActor () -> Source?)?
     ) {
         let heading: NowActorsHeading = isOfLooks ? .runningNow : .workingNow
@@ -124,7 +126,9 @@ public final class NowFeed {
         lastPage = NowPage(status: nil, content: .loading(heading))
         lastVitals = .notRead(at: moment)
         vitalsMoment = moment
-        reads = ActorsReads(refresh: refresh, now: now, waitForLimit: waitForLimit, waitForCall: waitForCall)
+        reads = ActorsReads(
+            refresh: refresh, now: now, waitForLimit: waitForLimit, waitForCall: waitForCall, waitForSoon: waitForSoon
+        )
         reads.page = self
         lastPage = made
     }
@@ -353,7 +357,7 @@ extension NowFeed {
 // MARK: - Its reads
 
 extension NowFeed: ActorsPage {
-    func work(at moment: Date) -> (@Sendable () async -> NowWording.Read)? {
+    func work(at moment: Date) -> (@Sendable () async -> NowWording.Read?)? {
         guard let wording else { return nil }
         let given = given
         return { await wording.read(at: moment, given) }

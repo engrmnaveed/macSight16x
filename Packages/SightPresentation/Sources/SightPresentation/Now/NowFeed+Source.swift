@@ -28,9 +28,22 @@ public extension NowFeed {
     func dayHasNewData() {
         reads.dayHasNewData()
     }
+
+    /// The day began again: the person's erase of the activity is done, or it is midnight. What Now shows of the day
+    /// goes at once, rows, lines and status, whether it can be seen or not, and nothing asked for before then is ever
+    /// shown. In sight the day is read again. The window's Activity, whose day the lines are of, is told in the same
+    /// turn. Made while an erase is still to come, the call would read again what is about to go.
+    func dayBeganAgain() {
+        reads.dayBeganAgain()
+    }
 }
 
 extension NowFeed {
+    /// Whether what a read says of who runs may change with nothing to tell of it (`ActorsPage`).
+    func mayChangeSoon(_ read: NowWording.Read) -> Bool {
+        read.day.goingOn.mayChangeSoon
+    }
+
     /// Returns after a second, when the vitals are read again, or when its task is cancelled.
     nonisolated static func waitForTurn() async {
         try? await Task.sleep(for: .seconds(1))

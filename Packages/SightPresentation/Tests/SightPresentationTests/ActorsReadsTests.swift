@@ -16,13 +16,15 @@ struct ActorsReadsTests {
         _ page: NotingPage,
         clock: Clock,
         refresh: DayRefresh = .whenTold,
-        limit: Gate? = nil
+        limit: Gate? = nil,
+        pauses: Pauses? = nil
     ) -> ActorsReads<NotingPage> {
         let reads = ActorsReads<NotingPage>(
             refresh: refresh,
             now: { clock.now },
             waitForLimit: { await GlanceActorsFeedTests.pass(limit) },
-            waitForCall: { await GlanceActorsFeedTests.pass(nil) }
+            waitForCall: { await GlanceActorsFeedTests.pass(nil) },
+            waitForSoon: Pauses.given(pauses)
         )
         reads.page = page
         return reads
@@ -206,5 +208,106 @@ struct ActorsReadsTests {
         await reads?.reading?.value
         reads?.show(isChanged: true)
         #expect(reads?.started == 1)
+    }
+}
+
+// MARK: - A day that could not be read, one that changes soon, and one that begins again
+
+extension ActorsReadsTests {
+    /// The source says at once that it could not read, and the page need not wait for the limit to say so. What came
+    /// meanwhile is read.
+    @Test func `a read that gives nothing is given up at once`() async throws {
+        let (page, clock, gate) = (NotingPage(), Clock(AgentsDay.now), Gate())
+        (page.gate, page.isUnreadable, page.changesSoon) = (gate, true, true)
+        let reads = Self.reads(page, clock: clock)
+        reads.show(isChanged: false)
+        let first = reads.reading
+        await gate.waitForArrivals(1)
+        page.isUnreadable = false
+        page.changesSoon = false
+        reads.dayHasNewData()
+        clock.set(AgentsDay.now.addingTimeInterval(3))
+        await gate.letOneThrough()
+        await first?.value
+        #expect(page.told == ["gave up"] && reads.soon.waiting == nil)
+        try #require(reads.started == 2)
+        await gate.waitForArrivals(2)
+        await gate.letOneThrough()
+        await reads.reading?.value
+        #expect(page.told == ["gave up", "read at 3"])
+    }
+
+    /// What is read soon again is read by the page's own rules: one more follows a read that is out.
+    @Test func `what may soon be otherwise is read again soon, for as long as the page can be seen`() async {
+        let (page, clock, pauses) = (NotingPage(), Clock(AgentsDay.now), Pauses())
+        page.changesSoon = true
+        let reads = Self.reads(page, clock: clock, pauses: pauses)
+        await Self.build(reads, clock, at: 0)
+        await pauses.waitUntilAsked(1)
+        clock.set(AgentsDay.now.addingTimeInterval(1))
+        let waiting = reads.soon.waiting
+        await pauses.endLast()
+        await waiting?.value
+        await reads.reading?.value
+        #expect(page.told == ["read at 0", "read at 1"])
+        await pauses.waitUntilAsked(2)
+        reads.hide()
+        #expect(reads.soon.waiting == nil)
+        await Self.build(reads, clock, at: 2)
+        #expect(page.told.last == "read at 2", "back within the minute it is read, since its wait was let go of")
+        page.changesSoon = false
+        reads.dayHasNewData()
+        await reads.reading?.value
+        #expect(reads.soon.waiting == nil && reads.started == 4)
+        #expect(await pauses.asked.prefix(2) == [.seconds(1), .seconds(2)])
+    }
+
+    /// The person's erase is done, or it is midnight. Nothing asked for before then is shown, and what is there goes
+    /// in the same turn.
+    @Test func `as the day begins again what is shown goes at once, and it is read again`() async throws {
+        let (page, clock, gate) = (NotingPage(), Clock(AgentsDay.now), Gate())
+        page.changesSoon = true
+        let reads = Self.reads(page, clock: clock)
+        await Self.build(reads, clock, at: 0)
+        page.gate = gate
+        reads.dayHasNewData()
+        let before = reads.reading
+        await gate.waitForArrivals(1)
+        clock.set(AgentsDay.now.addingTimeInterval(5))
+        reads.dayBeganAgain()
+        #expect(page.told == ["read at 0", "loads"] && reads.soon.waiting == nil)
+        try #require(reads.started == 3)
+        await gate.waitForArrivals(2)
+        await gate.letOneThrough()
+        await before?.value
+        #expect(page.told == ["read at 0", "loads"], "what was read of the day before")
+        await gate.letOneThrough()
+        await reads.reading?.value
+        #expect(page.told == ["read at 0", "loads", "read at 5"])
+    }
+
+    @Test func `out of sight it goes too, and is read as the page is back`() async {
+        let (page, clock) = (NotingPage(), Clock(AgentsDay.now))
+        let reads = Self.reads(page, clock: clock)
+        await Self.build(reads, clock, at: 0)
+        reads.hide()
+        reads.dayBeganAgain()
+        #expect(page.told == ["read at 0", "loads"] && reads.started == 1)
+        await Self.build(reads, clock, at: 1)
+        #expect(page.told == ["read at 0", "loads", "read at 1"])
+    }
+
+    /// The first read of an opening waits for its call all the same: what it reads is the new day.
+    @Test func `an opening that waits for its first call goes on waiting`() async {
+        let (page, clock) = (NotingPage(), Clock(AgentsDay.now))
+        let reads = Self.reads(page, clock: clock)
+        reads.open()
+        reads.show(isChanged: false)
+        reads.dayBeganAgain()
+        #expect(page.told == ["loads"] && reads.started == 0)
+        reads.dayHasNewData()
+        await reads.reading?.value
+        #expect(page.told == ["loads", "read at 0"] && reads.started == 1)
+        reads.close()
     }
 }
