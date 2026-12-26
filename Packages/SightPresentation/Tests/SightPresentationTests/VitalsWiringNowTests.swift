@@ -23,6 +23,9 @@ struct VitalsWiringNowTests {
 
     /// Demo mode's own clock, tables, agents and lines: B1's status, rows and strip, and the sources of its tiles
     /// claimed while it can be seen. It makes no source of this Mac's and lists no processes.
+    ///
+    /// It is the app's feed but for the limit of a read, which never passes: the app's is ten seconds, and a machine
+    /// that builds much else at once can take longer over the day.
     @Test func `in demo mode Now at 10-02 is B1's`() async throws {
         let (factory, processFactory) = (CallCount(), CallCount())
         let wiring = Base.demoWiring(
@@ -32,7 +35,8 @@ struct VitalsWiringNowTests {
         let source = try NowStage.sample()
         let look = NowLastLook(staysAt: AgentsDay.at(9, 43))
         let feed = wiring.makeNowFeed(
-            board: board, lastLook: look, isOfLooks: false, refresh: .everyMinute, source: { source }
+            board: board, lastLook: look, isOfLooks: false, refresh: .everyMinute,
+            waitForLimit: { await AgentsDay.untilCancelled() }, source: { source }
         )
         #expect(board.wanted == .background)
         feed.setShown(true)
