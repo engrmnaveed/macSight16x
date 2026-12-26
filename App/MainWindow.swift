@@ -47,19 +47,6 @@ final class MainWindow: SightWindow {
     /// Called for Escape that nothing in the window took; says whether it did anything.
     private var onEscape: (@MainActor () -> Bool)?
 
-    /// How small the window can be made, with its toolbar in it: never less than `WindowLayout.minimumSize`. SwiftUI
-    /// sets it to nothing as it first lays the content out, and again later, so the window takes no smaller one,
-    /// whoever sets it.
-    override var contentMinSize: NSSize {
-        get { super.contentMinSize }
-        set {
-            let least = WindowLayout.minimumSize
-            super.contentMinSize = NSSize(
-                width: max(newValue.width, least.width), height: max(newValue.height, least.height)
-            )
-        }
-    }
-
     /// Makes the window over its content at the first size, not yet placed or shown.
     static func make(
         showing content: some View, state: MainWindowState, subtitle: String?
@@ -80,7 +67,7 @@ final class MainWindow: SightWindow {
         // Escape goes back from a detail page, or closes Activity's detail strip, whatever in the window holds the
         // keyboard's focus (views.md §11.6, §13.11).
         window.onEscape = { [state] in state.goBackOnEscape() }
-        window.contentMinSize = WindowLayout.minimumSize
+        window.leastContentSize = WindowLayout.minimumSize
         window.toolbarStyle = .unified
         // Sight draws the title and subtitle in the toolbar in its own type; the window keeps them for the Window menu
         // and VoiceOver. SwiftUI keeps them current from here on.

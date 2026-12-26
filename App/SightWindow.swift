@@ -20,9 +20,9 @@ class SightWindow: NSWindow {
         isReleasedWhenClosed = false
     }
 
-    /// The smallest a person can make its content, the toolbar in it. It holds whatever is asked of `contentMinSize`:
-    /// SwiftUI sets that one to nothing each time it lays out a `NavigationSplitView` at a new size (seen on macOS 27.2
-    /// in a window that is not shown), and then the window could be made as small as its buttons.
+    /// The smallest a person can make its content, the toolbar in it. It holds whatever is asked of `contentMinSize`,
+    /// whoever asks and however late. SwiftUI sets that one to nothing as it first lays out a `NavigationSplitView`,
+    /// and again at a new size and at a change of page (macOS 27.2), and then the window could be made far smaller.
     var leastContentSize = NSSize.zero {
         didSet { contentMinSize = leastContentSize }
     }
