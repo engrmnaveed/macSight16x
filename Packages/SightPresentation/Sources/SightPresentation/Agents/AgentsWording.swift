@@ -57,10 +57,10 @@ struct AgentsWording: Sendable {
             apps: apps,
             appsSummary: today.appsSummary,
             macOS: today.macOS,
-            notices: reading.notices,
+            notices: reading.notices(context.formatter),
             recognizesBots: reading.recognizesBots,
             leftOut: day.refused,
-            behind: Sentence.connectionsBehind(today, context: context),
+            lacks: Sentence.connectionsLacking(day, context: context),
             now: day.now,
             isOffline: isOffline,
             context: context

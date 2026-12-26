@@ -13,8 +13,12 @@ public struct DaySessions: Sendable {
     /// Where one of them connected is not kept.
     public let browsers: Set<SessionID>
 
-    /// Whether the list of agents that the day is named by has a bot, or `nil` where the day's sessions were not read.
+    /// Whether the list of agents that the day is named by has a bot, or `nil` where nothing said by which it is.
     public let recognizesBots: Bool?
+
+    /// Whether that list has nobody at all, as where it could not be read. No agent is then found, and a page says why
+    /// (`AgentsNotice.registryRefused`).
+    public let recognizesNone: Bool
 
     /// What the store has of them, or `nil` where they were not read.
     private let stored: Stored?
@@ -30,14 +34,16 @@ public struct DaySessions: Sendable {
         let engineOffset: Double
     }
 
-    /// Those of a day of which nothing was read: its store did not open, or could not be read yet. No session of the
-    /// engine's then has a row, and none gets one while that is so.
+    /// Those of a day of which nothing was read, and nothing said what it would be named by, as demo mode's.
     static let notRead = DaySessions()
 
-    /// Those of a day of whose sessions a source says only which are a browser's, or not even that.
-    init(browsers: Set<SessionID> = []) {
+    /// Those of a day whose sessions were not read: its store did not open, or could not be read yet, or its source
+    /// says at the most which `browsers` there are. No session of the engine's then has a row, and none gets one while
+    /// that is so. That `names` recognize nobody is known all the same: that no session goes on does not then say that
+    /// no agent runs.
+    init(browsers: Set<SessionID> = [], notReadBy names: DayNames? = nil) {
         self.browsers = browsers
-        (recognizesBots, stored) = (nil, nil)
+        (recognizesBots, recognizesNone, stored) = (names?.recognizesBots, names?.recognizesNone ?? false, nil)
     }
 
     /// Those of a day by its runs: the session engine reads its stream since Sight started, so its clock is that of
@@ -49,6 +55,7 @@ public struct DaySessions: Sendable {
             .max { $0.run.started < $1.run.started }
         browsers = Set(sessions.filter { names.browsers.standing(of: $0.session.rootProgram).isBrowser }.map(\.id))
         recognizesBots = names.recognizesBots
+        recognizesNone = names.recognizesNone
         stored = Stored(
             rows: Dictionary(sessions.map { ($0.session.root, $0) }, uniquingKeysWith: { first, _ in first }),
             names: names,

@@ -13,7 +13,7 @@ struct GlanceActorsHeader: Sendable, Equatable {
     let protection: StatusFacts.Protection
 
     /// How many agents are working; bots are not counted (copy guide §8). Not known on a day of looks, nor while a
-    /// stream was read less far than now (`ListedDay.isCurrent`).
+    /// stream was read less far than now or an agent that runs may have no row (`ListedDay.canBeCounted`).
     let agentsWorking: Observed<Int>
 
     /// The stretches in which a stream could not observe.
@@ -27,9 +27,10 @@ struct GlanceActorsHeader: Sendable, Equatable {
         let mark = day.today.watermark ?? Watermark(
             connections: .unknown(.notReported), processes: .unknown(.notReported), now: moment
         )
-        // The rows stay while a stream was read less far than now, but how many run or work now is then not known.
+        // The rows stay while a stream was read less far than now, and while more may run than are listed, but how many
+        // run or work now is then not known.
         func count(_ group: AgentGroup) -> Observed<Int> {
-            day.isCurrent ?.known(day.runs.count { $0.group == group }) : .unknown(.notReported)
+            day.canBeCounted ?.known(day.runs.count { $0.group == group }) : .unknown(.notReported)
         }
         // What feeds the day is told by whether its connections are counted, until the source of a live day says
         // itself what it can know. A filter that is off or has failed is not told of yet (M3-11).

@@ -139,6 +139,7 @@ public struct DemoAgents: Sendable {
             hasUnreadable: false,
             connectionsCountedSince: countedSince(at: moment),
             connections: connections,
+            closed: nil,
             session: ongoing,
             commands: .began(commands, coverage: activity.observer.capabilities.coverage.existence),
             files: activity.observer == .everything ? .read(reads, coverage: .exact) : .notWatched,

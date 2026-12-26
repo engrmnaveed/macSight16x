@@ -12,6 +12,7 @@ struct AgentSessionReadingTests {
     static func reading(
         _ records: [Record],
         connections: AgentSessionReading.Connections = .seen(Record.coverage(), areDecided: true),
+        closed: PastClosed? = nil,
         commands: AgentSessionReading.Commands = .notWatched,
         files: AgentSessionReading.Files = .notWatched,
         unkeptPlaces: UnkeptPlaces = .noReasonNow,
@@ -23,6 +24,7 @@ struct AgentSessionReadingTests {
             hasUnreadable: hasUnreadable,
             connectionsCountedSince: .known(Clock.at(0)),
             connections: connections,
+            closed: closed,
             session: OngoingSession(
                 subject: Sessions.claudeCode(), project: .none, start: .began(Clock.at(100)),
                 activity: SessionActivity(covering: [.process]), exposure: .known(.none)
@@ -112,6 +114,17 @@ struct AgentSessionReadingTests {
         let reading = try Self.reading([Sessions.service("GitHub"), Sessions.record(.notKept)], unkeptPlaces: why)
         let service = try LedgerWords.service("github", "GitHub", owner: "Owner", category: .codeHosting)
         #expect(Self.connections(reading).map(\.destination) == [service, .notKept])
+    }
+
+    /// The page then says why, and nothing of what the session was connected to: not even that it was to nothing.
+    @Test(arguments: [PastClosed.clearing, .clearingFailed, .noRoom(needed: nil), .notReadable, .notOpened])
+    func `a day that came without its connections has none, and they are not watched`(_ why: PastClosed) throws {
+        let reading = try Self.reading([Sessions.service("GitHub")], closed: why)
+        #expect(Self.connections(reading).isEmpty && reading.inputs.count == 1)
+        #expect(reading.closed == why && reading.connections == .notWatched)
+        let day = reading.day(at: Clock.at(3000))
+        #expect(day.entries.isEmpty && reading.knowledge(of: day) == .looks)
+        #expect(ListedDay(reading, at: Clock.at(3000)).closed == why)
     }
 
     @Test func `nothing of it is printed`() throws {

@@ -123,8 +123,9 @@ struct AgentsReadThroughTests {
             let today = ActorsToday(
                 [Marks.watermark(Self.now - unread)], dayStart: Clock.start, at: Clock.at(Self.now)
             )
+            let agents = Sentence.connectionsBehind(today, context: Sessions.context)
             func notice(_ looking: Sentence?) -> String? {
-                Sentence.nowNotice(today, looking: looking, context: Sessions.context)?.text
+                Sentence.nowNotice(agents, looking: looking)?.text
             }
             #expect(notice(nil) == line)
             #expect(notice(looking) == (line.map { "\($0) \(looks)" } ?? looks))

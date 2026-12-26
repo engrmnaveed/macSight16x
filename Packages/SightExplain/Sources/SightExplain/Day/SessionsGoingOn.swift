@@ -14,16 +14,23 @@ public struct SessionsGoingOn: Sendable {
     /// The sessions, or why they are not known. Neither reason says that there is none:
     ///
     /// - `notCovered` where nothing looks for sessions, as when the service that does could not start;
-    /// - `notReported` before it has looked for the first time, and while it has stopped observing: one that went on
-    ///   then may be over.
+    /// - `notReported` before it has looked for the first time, and while it has stopped observing (`hasStopped`): one
+    ///   that went on then may be over.
     ///
     /// That there are none here is not yet that none runs: `isNone` says that.
     public let sessions: Observed<[OngoingSession]>
+
+    /// Whether what looks for sessions had looked and has stopped. It tries again by itself.
+    public let hasStopped: Bool
 
     /// How many more go on that the store gave no row of. A new one has none for some fifteen seconds after it was
     /// first seen, and comes with a later read. Of a day with more sessions than are read of one, those first seen the
     /// longest ago are left out at every read.
     public let notStored: Int
+
+    /// Whether the day's stored sessions were read (`DaySessions.wereRead`). Where they were not, as where the store
+    /// did not open, none that goes on has a row, and none gets one while that is so.
+    public let areRowsRead: Bool
 
     /// How many go on in another person's login on this Mac. They are in neither of the above, and nothing more is told
     /// of them. While there is one, it is not true that no agent runs. Zero too where the sessions are not known.
@@ -47,7 +54,23 @@ public struct SessionsGoingOn: Sendable {
     /// may a page say so.
     public var isNone: Bool {
         guard case let .known(sessions) = sessions else { return false }
-        return firstPassEnded && sessions.isEmpty && notStored == 0 && inOtherAccounts == 0
+        return hasEvery && sessions.isEmpty && inOtherAccounts == 0
+    }
+
+    /// Whether every session that goes on in the person's account is here, so that how many there are can be said.
+    public var hasEvery: Bool {
+        sessions.isKnown && firstPassEnded && notStored == 0
+    }
+
+    /// Whether the next answer may soon be another with no session begun or over: before the first look, while what ran
+    /// before Sight is still being asked for, while looking has stopped, and while one that goes on waits for its row.
+    /// No event tells of any of them, so who shows it asks again.
+    public var mayChangeSoon: Bool {
+        switch sessions {
+        case .known: !firstPassEnded || notStored > 0 && areRowsRead
+        case .unknown(.notReported): true
+        case .unknown(.notCovered): false
+        }
     }
 }
 
@@ -55,18 +78,18 @@ public extension SessionsGoingOn {
     /// Those of a source that knows of every one that went on at a moment, and has each of them here.
     init(all sessions: [OngoingSession], at moment: Date) {
         self.init(
-            sessions: .known(sessions), notStored: 0, inOtherAccounts: 0, firstPassEnded: true,
-            observedThrough: .known(moment)
+            sessions: .known(sessions), hasStopped: false, notStored: 0, areRowsRead: true, inOtherAccounts: 0,
+            firstPassEnded: true, observedThrough: .known(moment)
         )
     }
 }
 
 private extension SessionsGoingOn {
     /// Those of which nothing is known, and why.
-    init(notKnown reason: UnknownReason) {
+    init(notKnown reason: UnknownReason, hasStopped: Bool = false, areRowsRead: Bool) {
         self.init(
-            sessions: .unknown(reason), notStored: 0, inOtherAccounts: 0, firstPassEnded: false,
-            observedThrough: .unknown(reason)
+            sessions: .unknown(reason), hasStopped: hasStopped, notStored: 0, areRowsRead: areRowsRead,
+            inOtherAccounts: 0, firstPassEnded: false, observedThrough: .unknown(reason)
         )
     }
 }
@@ -90,9 +113,11 @@ extension DaySessions {
     /// told but that there is one (`SessionsGoingOn.inOtherAccounts`): not even by how a project of the person's is
     /// named. One that runs as root or as a service account, or whose user is not known, is told as the person's.
     func goingOn(in snapshot: SessionSnapshot?, personUserID: UInt32) -> SessionsGoingOn {
-        guard let snapshot else { return SessionsGoingOn(notKnown: .notCovered) }
+        guard let snapshot else { return SessionsGoingOn(notKnown: .notCovered, areRowsRead: wereRead) }
         guard let observed = snapshot.observedThrough, snapshot.notObservedSince == nil else {
-            return SessionsGoingOn(notKnown: .notReported)
+            return SessionsGoingOn(
+                notKnown: .notReported, hasStopped: snapshot.notObservedSince != nil, areRowsRead: wereRead
+            )
         }
         let running = snapshot.sessions.filter { session in
             !session.life.isEnded && session.accountKind(personUserID: personUserID) != .anotherLogin
@@ -103,7 +128,9 @@ extension DaySessions {
         }
         return SessionsGoingOn(
             sessions: .known(given),
+            hasStopped: false,
             notStored: running.count - given.count,
+            areRowsRead: wereRead,
             inOtherAccounts: snapshot.goingOnInAnotherLogin(personUserID: personUserID),
             firstPassEnded: snapshot.firstPassEnded,
             observedThrough: .known(shown(observed))

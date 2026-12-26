@@ -34,6 +34,10 @@ struct AgentSessionPageMaker {
     private let commands: SessionCommands?
     private let summary: SessionSummary
     private let ledger: AgentSessionLedger?
+    /// Why nothing is said of its connections, where the day came without them (`AgentSessionReading.closed`), or
+    /// `nil`: under the page's sentence whole, and in the lane, which then does not say that they aren't being
+    /// watched, its first sentence.
+    private let notShown: (whole: Sentence?, inLane: Sentence)?
 
     /// Reads the parts of a page from what its source gave at `moment`, or gives `nil` where they cannot be right, as
     /// the list leaves such a session out: there is no page to show then.
@@ -66,6 +70,12 @@ struct AgentSessionPageMaker {
         self.knowledge = knowledge
         self.commands = commands
         self.summary = summary
+        notShown = reading.closed.map { closed in
+            (
+                .connectionsLacking(listed, context: context),
+                LedgerNotice(closed, formatter: context.formatter).title
+            )
+        }
         ledger = Self.ledger(day, of: reading, summary: summary, identities: &identities, context: context)
         identities.keep(day.entries.map { .place($0.place) })
         self.identities = identities
@@ -89,7 +99,7 @@ struct AgentSessionPageMaker {
             header: header(standingAt: now),
             notReadAgain: now.map { Sentence.sessionNotReadAgain(lastRead: moment, now: $0, context: context).text },
             summary: Sentence.sessionSummary(summary, depth: .glance, context: context).map(AgentSessionSummary.init),
-            notice: reading.connections.existence.flatMap { source in
+            notice: notShown?.whole?.text ?? reading.connections.existence.flatMap { source in
                 Sentence.sessionNotice(day, source: source, context: context)?.text
             },
             timeline: timeline(standingAt: now),
@@ -141,7 +151,9 @@ struct AgentSessionPageMaker {
     }
 
     private func networkLane(standingAt now: Date?) -> AgentSessionTimeline.Network {
-        guard case .seen = reading.connections else { return .notWatched(Sentence.connectionsNotWatched.text) }
+        guard case .seen = reading.connections else {
+            return .notWatched((notShown?.inLane ?? .connectionsNotWatched).text)
+        }
         let traffic = SessionTraffic(reading.inputs, of: day, knowing: knowledge)
         let marks = SessionMark.all(
             in: reading.inputs, of: day, knowing: knowledge, isLastRead: now != nil, context: context

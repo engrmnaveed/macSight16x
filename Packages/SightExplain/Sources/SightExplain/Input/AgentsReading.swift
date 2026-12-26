@@ -27,7 +27,7 @@ public struct AgentsReading: Sendable {
     public let connections: AgentSessionReading.Connections
 
     /// Why the day came without its past connections, or `nil` when it has them. Who runs is known all the same, and
-    /// nothing is said of what any of them was connected to.
+    /// nothing is said of what any of them was connected to: `ledger` then has no connection, whatever was given.
     public let closed: PastClosed?
 
     /// What is known of the sessions going on. It has no default: a source that could not see one, or not every one,
@@ -49,8 +49,8 @@ public struct AgentsReading: Sendable {
     /// empty group (ruling Q23).
     public let recognizesBots: Bool
 
-    /// What Sight could not read, which the page says. That no agent runs is not one of them: the page sees that
-    /// itself.
+    /// What Sight could not read, which the page says. Why an agent that runs may not be listed is not among them, nor
+    /// that there is none: `notices(_:)` adds what `goingOn` says of that.
     public let notices: Set<AgentsNotice>
 
     /// When the day the totals are of began: at midnight, or when the person last erased the activity if that was later
@@ -71,7 +71,7 @@ public struct AgentsReading: Sendable {
         recognizesBots: Bool,
         notices: Set<AgentsNotice> = []
     ) {
-        self.ledger = ledger
+        self.ledger = closed == nil ? ledger : ledger.withoutConnections
         self.connectionsCountedSince = connectionsCountedSince
         self.connections = connections
         self.closed = closed
@@ -107,6 +107,12 @@ public struct AgentsReading: Sendable {
             recognizesBots: recognizesBots,
             notices: notices
         )
+    }
+
+    /// All that has to be said of what is listed (`AgentsNotice.shown(_:listsRows:)`): what Sight could not read, and
+    /// why an agent that runs may not be there, or that none runs.
+    public func notices(_ formatter: SightFormatter) -> Set<AgentsNotice> {
+        notices.union(AgentsNotice.all(of: goingOn, formatter: formatter))
     }
 
     /// What a day of a session's ledger can know of its connections, which its page's reading says alike

@@ -68,8 +68,9 @@ struct NowWording: Sendable {
         // A line's time is shown against the moment of the page, and one of the day before is none of today's.
         let lines = activity?.lines?.asOf(moment, calendar: source.context.formatter.calendar)
         let through = activity?.connectionsReadThrough ?? .unknown(.notReported)
-        // Where the agents' day says itself why it cannot be shown, that is what the page and the status go by.
-        let untold = day.notice == nil ? activity?.notice : nil
+        // Where the agents' day says itself why its connections cannot be shown, in their place or in the line under
+        // the agents, that is what the page and the status go by.
+        let untold = day.notice == nil && day.listed.closed == nil ? activity?.notice : nil
         return Read(
             content: untold.map { .unavailable($0.inOneLine) }
                 ?? content(day, lines: lines, looking: activity?.looking, isOffline: given.isOffline),
@@ -92,18 +93,17 @@ struct NowWording: Sendable {
         if let notice = day.notice {
             return .unavailable(notice.text.text)
         }
-        // A session that began and ended with nothing online has a line, and then something did happen.
-        if day.hasNothingYet, lines == nil {
-            return .empty(GlanceNotice.nothingYet.text.text)
-        }
         let runs = day.rows(in: .window, isOffline: isOffline, context: source.context)
         let rows = runs.rows.compactMap { row in
             day.number(of: row.listed).map { NowActorRow(row, id: $0) }
         }
+        let line = day.line(listsRows: !rows.isEmpty, source.context)
+        // A session that began and ended with nothing online has a line, and then something did happen.
+        if day.hasNothingYet, line == nil, lines == nil {
+            return .empty(GlanceNotice.nothingYet.text.text)
+        }
         // That Sight only looks is said of the lines, so with none it is not said.
-        let notice = Sentence.nowNotice(
-            day.listed.today, looking: lines == nil ? nil : looking, context: source.context
-        )
+        let notice = Sentence.nowNotice(line, looking: lines == nil ? nil : looking)
         return .listed(NowDay(
             actors: NowActorList(heading: Self.heading(of: day.listed), rows: rows, more: runs.more?.text),
             lines: lines,

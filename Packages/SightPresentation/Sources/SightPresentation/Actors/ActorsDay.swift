@@ -22,11 +22,13 @@ struct ActorsDay: Sendable {
     let identities: AgentsIdentities
 
     private let numbers: [AgentsIdentities.Key: AgentRow.Identity]
+    private let reading: AgentsReading
 
     /// The day that was read, as it is at a moment, which may be later than the one it was read at. `identities` are
     /// those of the read before, so that a row of both reads is one row.
     init(_ reading: AgentsReading, at moment: Date, identities: AgentsIdentities) {
         var identities = identities
+        self.reading = reading
         listed = ListedDay(reading, at: moment)
         header = GlanceActorsHeader(listed, gaps: reading.ledger.gaps, at: moment)
         var numbers: [AgentsIdentities.Key: AgentRow.Identity] = [:]
@@ -40,9 +42,12 @@ struct ActorsDay: Sendable {
     }
 
     /// Why nothing can be listed, or `nil` where something can: the connections were never read. Then no agent is
-    /// listed either, though its program may run, since nothing here could be said of it but that.
+    /// listed either, though its program may run, since nothing here could be said of it but that. Where the day came
+    /// without its connections (`AgentsReading.closed`) the agents are listed all the same, and `line(listsRows:_:)`
+    /// says why nothing more is said of them.
     var notice: GlanceNotice? {
-        switch listed.today.watermark?.connections {
+        guard listed.closed == nil else { return nil }
+        return switch listed.today.watermark?.connections {
         case .known: nil
         case .unknown(.notCovered): .notWatched
         case .unknown(.notReported), nil: .notVisibleYet
@@ -52,7 +57,18 @@ struct ActorsDay: Sendable {
     /// Whether nothing was ever online. It is known only where every connection is told of, since a look can miss one,
     /// and where they were read up to now.
     var hasNothingYet: Bool {
-        !listed.isOfLooks && !listed.isBehind && listed.runs.isEmpty && listed.today.actors.isEmpty
+        !listed.isOfLooks && listed.closed == nil && !listed.isBehind && listed.runs.isEmpty
+            && listed.today.actors.isEmpty
+    }
+
+    /// The one line under the agents of a place, or in their place where it shows no row (`listsRows`): what the day
+    /// lacks of its connections, and why an agent that runs may not be there. `nil` where neither is so.
+    func line(listsRows: Bool, _ context: SentenceContext) -> Sentence? {
+        Sentence.activeRunsNotice(
+            reading.notices(context.formatter),
+            lacks: Sentence.connectionsLacking(listed, context: context),
+            listsRows: listsRows
+        )
     }
 
     /// The agents and bots that a place shows, and its line for the rest.
