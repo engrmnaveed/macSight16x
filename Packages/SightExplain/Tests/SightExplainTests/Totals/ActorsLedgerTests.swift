@@ -221,6 +221,8 @@ struct ActorsLedgerTests {
         let agent = try Actors.agent(ActorID(), session: session)
         let other = try Actors.agent(agent.id, session: SessionID())
         let app = try Actors.app("app-a")
+        // One of its connections came under another number of its agent's.
+        let again = try Actors.agent(ActorID(), session: session)
         let new = try ConnectionActivity.FirstContact(forActor: .known(true), forMac: .known(true))
         let (service, address) = try (Places.service("svc-a"), Places.address(.ipv4(203, 0, 113, 7)))
         func ended(_ who: Subject, _ place: Destination) -> Record {
@@ -230,8 +232,8 @@ struct ActorsLedgerTests {
         // Of another session and of an app at first: where they went is this session's place too.
         let moved = [Record(other, address), Record(app, address)]
         let given = try [
-            [ended(agent, service), ended(agent, address), ended(other, service), ended(app, address)]
-                + ([open] + moved).map { $0.open(at: 20) },
+            [ended(agent, service), ended(agent, address), ended(again, address), ended(other, service)]
+                + [ended(app, address)] + ([open] + moved).map { $0.open(at: 20) },
             [open.with { $0.destination = address }.open(at: 40)]
                 + moved.map { $0.with { $0.subject = agent }.open(at: 40) },
         ].map { try $0.map { try $0.input } }
