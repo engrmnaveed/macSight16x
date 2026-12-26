@@ -164,9 +164,19 @@ actor DayStore: FlowDayReads {
             gaps: day.gaps.filter { $0.to > start },
             unreadable: day.unreadableFrame,
             earliestRun: day.runs.values.map(\.run.started).min(),
-            sessions: FlowSessionPage(sessions: day.sessions, unreadable: 0, isCut: false),
+            sessions: sessions,
             lastErased: day.erased.map(Clock.at),
             clockAhead: day.clockAhead
+        )
+    }
+
+    /// The latest first, as many as are read of a day.
+    private var sessions: FlowSessionPage {
+        let latestFirst = day.sessions.sorted { $0.session.firstSeen > $1.session.firstSeen }
+        return FlowSessionPage(
+            sessions: Array(latestFirst.prefix(day.sessionsRead)),
+            unreadable: day.unreadableSessions,
+            isCut: latestFirst.count > day.sessionsRead
         )
     }
 }

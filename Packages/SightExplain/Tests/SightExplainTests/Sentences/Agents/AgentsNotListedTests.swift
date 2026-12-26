@@ -15,12 +15,12 @@ struct AgentsNotListedTests {
         _ sessions: Observed<[OngoingSession]> = .known([]),
         hasStopped: Bool = false,
         notStored: Int = 0,
-        areRowsRead: Bool = true,
+        areAllRowsRead: Bool = true,
         inOtherAccounts: Int = 0,
         firstPassEnded: Bool = true
     ) -> SessionsGoingOn {
         SessionsGoingOn(
-            sessions: sessions, hasStopped: hasStopped, notStored: notStored, areRowsRead: areRowsRead,
+            sessions: sessions, hasStopped: hasStopped, notStored: notStored, areAllRowsRead: areAllRowsRead,
             inOtherAccounts: inOtherAccounts, firstPassEnded: firstPassEnded, observedThrough: .known(Clock.at(100))
         )
     }
@@ -41,9 +41,10 @@ struct AgentsNotListedTests {
         #expect(Self.notices(Self.goingOn()) == [.empty])
         let others = try [
             Self.goingOn(firstPassEnded: false), Self.goingOn(notStored: 1), Self.goingOn(inOtherAccounts: 1),
-            Self.goingOn(notStored: 1, areRowsRead: false), Self.goingOn(.unknown(.notCovered), firstPassEnded: false),
+            Self.goingOn(notStored: 1, areAllRowsRead: false), Self.goingOn(Self.listed()),
+            Self.goingOn(.unknown(.notCovered), firstPassEnded: false),
             Self.goingOn(.unknown(.notReported), firstPassEnded: false),
-            Self.goingOn(.unknown(.notReported), hasStopped: true, firstPassEnded: false), Self.goingOn(Self.listed()),
+            Self.goingOn(.unknown(.notReported), hasStopped: true, firstPassEnded: false),
         ]
         for goingOn in others {
             #expect(!goingOn.isNone && !Self.notices(goingOn).contains(.empty))
@@ -55,7 +56,7 @@ struct AgentsNotListedTests {
         for sessions in try [Observed.known([]), Self.listed()] {
             #expect(Self.notices(Self.goingOn(sessions, firstPassEnded: false)) == [.stillLooking])
             #expect(Self.notices(Self.goingOn(sessions, notStored: 2)) == [.notListedYet(count)])
-            #expect(Self.notices(Self.goingOn(sessions, notStored: 2, areRowsRead: false)) == [.notListed(count)])
+            #expect(Self.notices(Self.goingOn(sessions, notStored: 2, areAllRowsRead: false)) == [.notListed(count)])
             #expect(Self.notices(Self.goingOn(sessions, inOtherAccounts: 2)) == [.inAnotherAccount(count)])
             #expect(Self.notices(Self.goingOn(sessions, notStored: 2, inOtherAccounts: 2, firstPassEnded: false))
                 == [.stillLooking, .notListedYet(count), .inAnotherAccount(count)])
@@ -89,8 +90,8 @@ struct AgentsNotListedTests {
         #expect(!Self.goingOn(.unknown(.notReported)).hasEvery && !Self.goingOn(.unknown(.notCovered)).hasEvery)
     }
 
-    /// A page asks again soon only for what a later answer can bring. Where the store cannot be read, or where the
-    /// service never started, none does, and the page has its minute.
+    /// A page asks again soon only for what a later answer can bring. Where not all that is stored could be read, or
+    /// where the service never started, none may, and the page has its minute.
     @Test func `what may soon be otherwise is asked for again soon`() {
         let soon = [
             Self.goingOn(firstPassEnded: false), Self.goingOn(notStored: 1), Self.goingOn(.unknown(.notReported)),
@@ -98,7 +99,7 @@ struct AgentsNotListedTests {
         ]
         #expect(soon.map(\.mayChangeSoon) == soon.map { _ in true })
         let later = [
-            Self.goingOn(), Self.goingOn(inOtherAccounts: 1), Self.goingOn(notStored: 1, areRowsRead: false),
+            Self.goingOn(), Self.goingOn(inOtherAccounts: 1), Self.goingOn(notStored: 1, areAllRowsRead: false),
             Self.goingOn(.unknown(.notCovered)), Self.goingOn(.unknown(.notCovered), firstPassEnded: false),
         ]
         #expect(later.map(\.mayChangeSoon) == later.map { _ in false })
