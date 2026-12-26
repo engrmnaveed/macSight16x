@@ -44,9 +44,11 @@ public struct DaySource: Sendable {
     }
 
     /// The source where the store did not open: a day with nothing in it that says why (`PastClosed.notOpened`). What
-    /// is live goes on, so the state is asked for as ever.
+    /// is live goes on, so the state is asked for as ever. `names` are those a stored day would have now: where they
+    /// recognize nobody, no agent is found for that reason.
     public static func notOpened(
         sources: [ProviderCapabilities],
+        names: @escaping @Sendable () async -> DayNames,
         dayStart: @escaping @Sendable (Date) -> Date,
         state: @escaping @Sendable () async -> ObserverState
     ) -> DaySource {
@@ -56,12 +58,13 @@ public struct DaySource: Sendable {
             tell: { position, moment in
                 // One book for the whole day, so that the page keeps what it shows.
                 let book = LedgerBook(midnight: dayStart(moment), erased: nil, edition: 1)
-                return DayTelling(
+                return await DayTelling(
                     nothingReadOf: book,
                     after: position?.book == book ? position : nil,
                     at: moment,
                     because: .notOpened,
-                    coverage
+                    coverage,
+                    sessions: DaySessions(notReadBy: names())
                 )
             },
             state: state

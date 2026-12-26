@@ -23,16 +23,34 @@ public extension Sentence {
         return behind(readThrough: today.readThrough, dayStart: today.dayStart, context)
     }
 
-    /// The Now page's line under its rows and its newest lines of activity: why less may stand there than there is. How
-    /// far the connections were read, and then that Sight only looks now and then
-    /// (`TimelineCoverage.looking(source:context:)`), in the order a session's page has them. `nil` where neither is
-    /// so.
-    static func nowNotice(_ today: ActorsToday, looking: Sentence?, context: SentenceContext) -> Sentence? {
-        switch (connectionsBehind(today, context: context), looking) {
-        case let (behind?, looking?): Sentence(body: StatusKey.twoSentences.text(behind.body, looking.body))
+    /// The Now page's line under its rows and its newest lines of activity: why less may stand there than there is. The
+    /// line of its agents (`activeRunsNotice(_:lacks:listsRows:)`), which says how far the connections were read, and
+    /// then that Sight only looks now and then (`TimelineCoverage.looking(source:context:)`), in the order a session's
+    /// page has them. `nil` where neither is so.
+    static func nowNotice(_ agents: Sentence?, looking: Sentence?) -> Sentence? {
+        switch (agents, looking) {
+        case let (agents?, looking?): Sentence(body: StatusKey.twoSentences.text(agents.body, looking.body))
         case let (only?, nil), let (nil, only?): only
         case (nil, nil): nil
         }
+    }
+
+    /// What a day that lists who runs lacks of its connections, in one line, or `nil` for nothing: why none is shown at
+    /// all ("Today's connections can't be shown yet. Sight is clearing stored data first."), or else that they were not
+    /// read up to now, and that some could not be read.
+    static func connectionsLacking(_ day: ListedDay, context: SentenceContext) -> Sentence? {
+        let notice = day.closed.map { LedgerNotice($0, formatter: context.formatter) }
+        let sentences: [Sentence?] = if let notice {
+            [notice.title, notice.detail]
+        } else {
+            [
+                connectionsBehind(day.today, context: context),
+                day.today.hasUnreadable ? Sentence(body: LedgerSummaryKey.someUnreadable.text()) : nil,
+            ]
+        }
+        let said = sentences.compactMap { $0?.body }
+        guard let first = said.first else { return nil }
+        return Sentence(body: said.dropFirst().reduce(first) { StatusKey.twoSentences.text($0, $1) })
     }
 
     private static func behind(

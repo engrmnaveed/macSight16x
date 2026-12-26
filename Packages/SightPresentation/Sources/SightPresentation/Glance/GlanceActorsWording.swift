@@ -73,12 +73,13 @@ struct GlanceActorsWording: Sendable {
         if let notice = day.notice {
             return .unavailable(notice.text.text)
         }
-        if day.hasNothingYet {
-            return .empty(GlanceNotice.nothingYet.text.text)
-        }
         let runs = day.rows(in: .glance, isOffline: isOffline, context: context)
         let rows = runs.rows.compactMap { row in
             day.number(of: row.listed).map { GlanceActorRow(row, id: $0) }
+        }
+        let line = day.line(listsRows: !rows.isEmpty, context)
+        if day.hasNothingYet, line == nil {
+            return .empty(GlanceNotice.nothingYet.text.text)
         }
         let today = day.listed.today
         let online = AlsoOnline(today, followsRows: !rows.isEmpty, isOffline: isOffline, context: context)
@@ -87,7 +88,7 @@ struct GlanceActorsWording: Sendable {
             rows: rows,
             more: runs.more?.text,
             online: online.map(GlanceOnline.init),
-            notice: Sentence.connectionsBehind(today, context: context)?.text
+            notice: line?.text
         ))
     }
 

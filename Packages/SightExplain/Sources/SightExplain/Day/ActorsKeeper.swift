@@ -43,7 +43,8 @@ actor ActorsKeeper: DayKeeping {
             closed: now.closed,
             sessions: now.goingOn,
             // With no session read there is no bot to miss, and it is not known whether one would be recognized.
-            recognizesBots: now.sessions.recognizesBots ?? true
+            recognizesBots: now.sessions.recognizesBots ?? true,
+            notices: now.sessions.recognizesNone ? [.registryRefused] : []
         )
     }
 
@@ -58,6 +59,7 @@ actor ActorsKeeper: DayKeeping {
             hasUnreadable: now.ledger.hasUnreadable,
             connectionsCountedSince: now.countedSince,
             connections: now.connections,
+            closed: now.closed,
             session: ongoing,
             // Nothing tells of either yet.
             commands: .notWatched,

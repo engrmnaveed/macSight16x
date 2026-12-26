@@ -113,6 +113,7 @@ extension AgentSessionReading {
         inputs: [BurstGrouper.Input]? = nil,
         countedSince: Observed<Date>? = nil,
         connections: Connections? = nil,
+        closed: PastClosed? = nil,
         commands: Commands? = nil,
         files: Files? = nil,
         unkeptPlaces: UnkeptPlaces? = nil
@@ -123,6 +124,7 @@ extension AgentSessionReading {
             hasUnreadable: hasUnreadable,
             connectionsCountedSince: countedSince ?? connectionsCountedSince,
             connections: connections ?? self.connections,
+            closed: closed ?? self.closed,
             session: session,
             commands: commands ?? self.commands,
             files: files ?? self.files,

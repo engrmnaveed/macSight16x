@@ -37,13 +37,21 @@ public struct ListedDay: Sendable {
 
     /// Whether both streams were read as far as the moment the day is asked for, but for the two minutes allowed
     /// (`CoveredTime.isBehind`), so that who runs or works now can be counted. That an agent runs is told by the
-    /// processes, and that it works by the connections.
+    /// processes, and that it works by the connections. On a day that came without its connections (`closed`) the
+    /// processes alone are asked, since nobody is then said to work.
     public let isCurrent: Bool
 
+    /// Whether how many run or work now can be said: both streams were read up to now, and every one that runs in the
+    /// person's account has a row (`SessionsGoingOn.hasEvery`).
+    public let canBeCounted: Bool
+
+    /// Why the day came without its past connections, or `nil` when it has them (`AgentsReading.closed`).
+    public let closed: PastClosed?
+
     /// Whether the connections were read less far than the moment the day is asked for (`ActorsToday.isBehind`), so
-    /// that nothing is said of now.
+    /// that nothing is said of now. A day that came without them has none to be behind.
     public var isBehind: Bool {
-        today.isBehind
+        closed == nil && today.isBehind
     }
 
     /// The day of a reading, asked for at `moment` by the reader's own clock.
@@ -52,6 +60,8 @@ public struct ListedDay: Sendable {
             reading.sessions,
             today: ActorsToday(reading.ledger, connections: reading.connections, at: moment),
             countedSince: reading.connectionsCountedSince,
+            closed: reading.closed,
+            hasEvery: reading.goingOn.hasEvery,
             at: moment
         )
     }
@@ -66,11 +76,20 @@ public struct ListedDay: Sendable {
             [reading.session],
             today: ActorsToday(ledger, connections: reading.connections, at: moment),
             countedSince: reading.connectionsCountedSince,
+            closed: reading.closed,
+            hasEvery: true,
             at: moment
         )
     }
 
-    private init(_ sessions: [OngoingSession], today: ActorsToday, countedSince: Observed<Date>, at moment: Date) {
+    private init(
+        _ sessions: [OngoingSession],
+        today: ActorsToday,
+        countedSince: Observed<Date>,
+        closed: PastClosed?,
+        hasEvery: Bool,
+        at moment: Date
+    ) {
         // With no watermark nothing says how far the streams were read, so no connection is taken as evidence.
         let watermark = today.watermark ?? Watermark(
             connections: .unknown(.notReported),
@@ -83,8 +102,12 @@ public struct ListedDay: Sendable {
         case (true, .unknown), (false, _): watermark.readThrough
         }
         isOfLooks = !countedSince.isKnown
-        isCurrent = watermark.connections.isKnown && watermark.processes.isKnown && !today.isBehind
+        let isCurrent = (closed != nil || watermark.connections.isKnown && !today.isBehind)
+            && watermark.processes.isKnown
             && !CoveredTime(dayStart: today.dayStart).isBehind(readThrough: watermark.processes, at: moment)
+        self.isCurrent = isCurrent
+        canBeCounted = isCurrent && hasEvery
+        self.closed = closed
         self.today = today
     }
 }

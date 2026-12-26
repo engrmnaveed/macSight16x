@@ -57,6 +57,10 @@ struct AgentsWordsSourceTests {
             "runsToolsAndMore": ["git, pytest, zsh", "2"], "ranToolsAndMore": ["git, pytest, zsh", "2"],
             "runsToolAndMore": ["git", "1"], "ranToolAndMore": ["git", "1"],
             "twoTools": ["git", "pytest"], "threeTools": ["git", "pytest", "zsh"], "sharedInterpreter": ["python3"],
+            // AgentsNotListedKey
+            "severalNotListedYet": ["2"], "moreNotListedYet": ["1"], "severalMoreNotListedYet": ["2"],
+            "severalNotListed": ["2"], "inAnotherAccount": ["1"], "severalInOtherAccounts": ["2"],
+            "moreInAnotherAccount": ["1"], "severalMoreInOtherAccounts": ["2"],
             // AgentsListKey
             "connection": ["1"], "anotherAccountAnd": ["1 connection · sent 12 KB"], "rowsNotShown": ["3"],
             "rowNotShown": ["1"], "programsMayBeAgents": ["2"], "programMayBeAnAgent": ["1"],
@@ -79,6 +83,7 @@ struct AgentsWordsSourceTests {
             AgentRowKey.allCases.map { Key(key: $0, file: "AgentRowKey.swift") },
             PossibleAgentKey.allCases.map { Key(key: $0, file: "PossibleAgentKey.swift") },
             AgentsNoticeKey.allCases.map { Key(key: $0, file: "AgentsNoticeKey.swift") },
+            AgentsNotListedKey.allCases.map { Key(key: $0, file: "AgentsNotListedKey.swift") },
             AgentsListKey.allCases.map { Key(key: $0, file: "AgentsListKey.swift") },
             SessionKey.allCases.map { Key(key: $0, file: "SessionKey.swift") },
             SessionSeenKey.allCases.map { Key(key: $0, file: "SessionSeenKey.swift") },

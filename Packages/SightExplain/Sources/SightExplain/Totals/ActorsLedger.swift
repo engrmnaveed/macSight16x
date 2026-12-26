@@ -122,6 +122,23 @@ public struct ActorsLedger: Sendable, Equatable {
         return ledger
     }
 
+    /// The same day with none of its connections, as a page has one that came without them (`AgentsReading.closed`):
+    /// those that were told before then are not said either. How far the processes were read stays, and when Sight
+    /// could not look.
+    var withoutConnections: ActorsLedger {
+        var ledger = ActorsLedger(dayStart: dayStart)
+        ledger.browsers = browsers
+        for gap in gaps {
+            ledger.note(.gap(gap))
+        }
+        if let watermark {
+            ledger.note(.watermark(Watermark(
+                connections: .unknown(.notReported), processes: watermark.processes, now: watermark.now
+            )))
+        }
+        return ledger
+    }
+
     /// Whether Sight treats the program of an agent's or a bot's session as a browser, so that no place of the session
     /// is kept.
     public func isTreatedAsBrowser(_ subject: Subject) -> Bool {

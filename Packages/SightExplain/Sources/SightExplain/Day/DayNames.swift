@@ -36,6 +36,11 @@ public struct DayNames: Sendable {
         agents.values.contains { $0.kind == .bot }
     }
 
+    /// Whether nobody is, as where no registry file could be used (`AgentMatcher.empty`).
+    var recognizesNone: Bool {
+        agents.isEmpty
+    }
+
     /// The registry's entry for a stored agent or bot, or `nil` for any other actor, and for one the registry in use
     /// does not list. Keys are the same only byte for byte, as the store has them.
     func entry(of actor: ActorKey) -> RegistryEntry? {

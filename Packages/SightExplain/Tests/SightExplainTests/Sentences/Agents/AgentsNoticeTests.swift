@@ -3,6 +3,22 @@
 @testable import SightExplain
 import Testing
 
+extension AgentsNotice {
+    /// So many agents, as the guide's formatter has them.
+    static func count(_ number: Int) throws -> Count {
+        try #require(Count(number, formatter: AgentsWords.context.formatter))
+    }
+
+    /// One of each, in the order they claim least first, those that speak of agents of so many.
+    static func each(of number: Int = 2) throws -> [AgentsNotice] {
+        let count = try count(number)
+        return [
+            .notVisibleYet, .registryRefused, .cannotTell, .stillLooking, .notListedYet(count), .notListed(count),
+            .inAnotherAccount(count), .empty, .possibleAgentsNeedNetworkVisibility,
+        ]
+    }
+}
+
 /// Where the Agents list's notices stand, and which are shown when several apply (the lead's rulings F3 on the review,
 /// K2 on the check and P1 on the list's view). The order is held here, not by each page maker.
 struct AgentsNoticeTests {
@@ -13,67 +29,59 @@ struct AgentsNoticeTests {
     /// Ruling F3: a notice says where it stands. In place of the rows only when there is nothing to list; when
     /// recognized agents are listed, the possible agents' notice is a line under the list. Ruling P1: that notice never
     /// stands in place of the rows, since agents can be found without network visibility.
-    @Test func `a notice stands in place of the rows only when there is nothing to list`() {
+    @Test func `a notice stands in place of the rows only when there is nothing to list`() throws {
         #expect(Self.network.placement(listsRows: true) == .underTheRows)
         #expect(Self.network.placement(listsRows: false) == .underTheRows)
-        #expect(AgentsNotice.registryRefused.placement(listsRows: true) == .underTheRows)
-        #expect(AgentsNotice.registryRefused.placement(listsRows: false) == .inPlaceOfRows)
         // "No agents found." and "Agents aren't visible yet." are for a page with nothing to list, and only then.
-        for notice in [AgentsNotice.empty, .notVisibleYet] {
+        let only: [AgentsNotice] = [.empty, .notVisibleYet]
+        for notice in try AgentsNotice.each() where notice != Self.network {
             #expect(notice.placement(listsRows: false) == .inPlaceOfRows)
-            #expect(notice.placement(listsRows: true) == nil)
+            #expect(notice.placement(listsRows: true) == (only.contains(notice) ? nil : .underTheRows))
         }
     }
 
     /// Ruling K2: with nothing to list, the notice that claims least stands in place of the rows, so "Agents aren't
     /// visible yet." is never joined by the network notice, which would imply that recognized agents would then
     /// appear; with rows listed, the notices that may stand under them do, in the same order.
-    @Test func `the notices shown, and where, when several apply`() {
+    @Test func `the notices shown, and where, when several apply`() throws {
         #expect(AgentsNotice.shown([.notVisibleYet, Self.network], listsRows: false)
             == [Shown(notice: .notVisibleYet, placement: .inPlaceOfRows)])
         #expect(AgentsNotice.shown([.registryRefused, Self.network, .empty], listsRows: false)
             == [Shown(notice: .registryRefused, placement: .inPlaceOfRows)])
-        #expect(AgentsNotice.shown(Set(AgentsNotice.allCases), listsRows: true) == [
-            Shown(notice: .registryRefused, placement: .underTheRows),
-            Shown(notice: Self.network, placement: .underTheRows),
+        let count = try AgentsNotice.count(1)
+        #expect(AgentsNotice.shown([.inAnotherAccount(count), .stillLooking], listsRows: false)
+            == [Shown(notice: .stillLooking, placement: .inPlaceOfRows)])
+        #expect(AgentsNotice.shown([.inAnotherAccount(count), .stillLooking], listsRows: true) == [
+            Shown(notice: .stillLooking, placement: .underTheRows),
+            Shown(notice: .inAnotherAccount(count), placement: .underTheRows),
         ])
         #expect(AgentsNotice.shown([], listsRows: false).isEmpty)
         #expect(AgentsNotice.shown([.empty, .notVisibleYet], listsRows: true).isEmpty)
     }
 
     /// Ruling P1, the later one: with no agent running and only possible agents not findable, agents can be found and
-    /// none was. The page says so, with the network notice under it, whether or not the caller names both.
-    @Test(arguments: [[AgentsNotice.empty, network], [network]])
-    func `with only possible agents not findable, No agents found stands and the notice is under it`(
-        _ notices: [AgentsNotice]
-    ) {
-        #expect(AgentsNotice.shown(Set(notices), listsRows: false) == [
-            Shown(notice: .empty, placement: .inPlaceOfRows), Shown(notice: Self.network, placement: .underTheRows),
-        ])
+    /// none was. The page says so, with the network notice under it. That none was found is a claim, so the network
+    /// notice alone does not bring it.
+    @Test func `the network notice stands under No agents found, and does not bring it`() {
+        let under = Shown(notice: Self.network, placement: .underTheRows)
+        #expect(AgentsNotice.shown([.empty, Self.network], listsRows: false)
+            == [Shown(notice: .empty, placement: .inPlaceOfRows), under])
+        #expect(AgentsNotice.shown([Self.network], listsRows: false) == [under])
     }
 
-    /// Every set of notices, with rows listed or not. With nothing to list exactly one stands in place of the rows, the
-    /// first that applies of "Agents aren't visible yet.", the registry's and "No agents found.", and the network
-    /// notice stands under that last one alone; with rows listed, each that may stand under them, in that order, and
-    /// never "No agents found." or "Agents aren't visible yet.".
-    @Test func `every set of notices shows what claims least`() {
-        let order: [AgentsNotice] = [.notVisibleYet, .registryRefused, Self.network, .empty]
-        #expect(Set(order) == Set(AgentsNotice.allCases))
-        for mask in 0 ..< 16 {
-            let notices = Set(order.indices.filter { mask & (1 << $0) != 0 }.map { order[$0] })
-            let shown = AgentsNotice.shown(notices, listsRows: false)
-            let unread = order.prefix(2).first(where: notices.contains)
-            if let unread {
-                #expect(shown == [Shown(notice: unread, placement: .inPlaceOfRows)])
-            } else {
-                #expect(shown.first == (notices.isEmpty ? nil : Shown(notice: .empty, placement: .inPlaceOfRows)))
-                let under = Shown(notice: Self.network, placement: .underTheRows)
-                #expect(Array(shown.dropFirst()) == (notices.contains(Self.network) ? [under] : []))
-            }
-            #expect(shown.count(where: { $0.placement == .inPlaceOfRows }) == (notices.isEmpty ? 0 : 1))
-            let under = AgentsNotice.shown(notices, listsRows: true)
-            let expected = order.filter { notices.contains($0) && $0 != .empty && $0 != .notVisibleYet }
-            #expect(under.map(\.notice) == expected)
+    /// Every set of notices, with rows listed or not. With nothing to list the first that applies stands in place of
+    /// the rows, alone, but for "No agents found.", which the network notice stands under; with rows listed, each that
+    /// may stand under them does, in the same order, and never "No agents found." or "Agents aren't visible yet.".
+    @Test func `every set of notices shows what claims least`() throws {
+        let order = try AgentsNotice.each()
+        for mask in 0 ..< 1 << order.count {
+            let given = order.indices.filter { mask & (1 << $0) != 0 }.map { order[$0] }
+            let shown = AgentsNotice.shown(Set(given), listsRows: false)
+            let isNone = given.first == .empty
+            #expect(shown.map(\.notice) == (isNone ? given : Array(given.prefix(1))))
+            #expect(shown.map(\.placement) == shown.map { $0.notice == Self.network ? .underTheRows : .inPlaceOfRows })
+            let under = AgentsNotice.shown(Set(given), listsRows: true)
+            #expect(under.map(\.notice) == given.filter { $0 != .empty && $0 != .notVisibleYet })
             #expect(under.allSatisfy { $0.placement == .underTheRows })
         }
     }

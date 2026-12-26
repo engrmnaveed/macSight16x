@@ -82,7 +82,7 @@ struct ActorsKeeperTests {
         let engine = try MadeEngine(KeptDay.word([5]))
         let reader = AgentsReader(
             source: .notOpened(
-                sources: [.sampling], dayStart: { _ in Clock.start },
+                sources: [.sampling], names: { .made }, dayStart: { _ in Clock.start },
                 state: { ObserverState(.observing, since: nil, processesNotRead: .known(0)) }
             ),
             running: RunningSessions(engine, personUserID: MadeMac.person)
@@ -91,6 +91,33 @@ struct ActorsKeeperTests {
         #expect(read.closed == .notOpened && read.sessions.isEmpty)
         #expect(read.goingOn.notStored == 1 && !read.goingOn.isNone)
         #expect(await !reader.keeper.sessions.wereRead)
+    }
+
+    /// Where the list of agents could not be read the engine finds nobody, and that is not that nobody runs. It is so
+    /// where the store did not open too, and until the names are others.
+    @Test func `a list of agents that names nobody is told of`() async throws {
+        let named = try DayNames.made(agents: [BundledRegistry.entry(named: "Codex")])
+        let refused = try KeptDay(KeptDay.day([]), KeptDay.word([]))
+        let known = try KeptDay(KeptDay.day([]), KeptDay.word([]), names: named)
+        #expect(try await refused.reader.read(at: 100).notices == [.registryRefused])
+        #expect(try await known.reader.read(at: 100).notices.isEmpty)
+        #expect(try await unopened(names: .made).read(at: 100).notices == [.registryRefused])
+        #expect(try await unopened(names: named).read(at: 100).notices.isEmpty)
+        // And where it opened and could not be read yet.
+        await refused.store.fail(.readFailed)
+        await refused.reader.dayBeganAgain()
+        let unread = try await refused.reader.read(at: 160)
+        #expect(unread.closed == .notReadable && unread.notices == [.registryRefused])
+    }
+
+    /// The reader of a Mac whose store did not open and where nobody runs.
+    private func unopened(names: DayNames) throws -> AgentsReader {
+        let source = DaySource.notOpened(
+            sources: [.sampling], names: { names }, dayStart: { _ in Clock.start },
+            state: { ObserverState(.observing, since: nil, processesNotRead: .known(0)) }
+        )
+        let engine = try MadeEngine(KeptDay.word([]))
+        return AgentsReader(source: source, running: RunningSessions(engine, personUserID: MadeMac.person))
     }
 
     /// Who runs stays, and nothing is said of what any of them was connected to.

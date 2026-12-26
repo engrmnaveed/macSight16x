@@ -188,16 +188,20 @@ struct PossibleAgentSentenceTests {
     }
 
     @Test func `the list's notices and lines`() {
-        #expect(AgentsNotice.allCases.map(\.heading.text) == [
+        // Those that say why an agent that runs may not be listed are held by `AgentsNotListedTests`.
+        let notices: [AgentsNotice] = [
+            .empty, .notVisibleYet, .registryRefused, .possibleAgentsNeedNetworkVisibility,
+        ]
+        #expect(notices.map(\.heading.text) == [
             "No agents found.", "Agents aren't visible yet.",
             "Sight couldn't read its list of agents, so it recognizes none.", "Network visibility is off.",
         ])
-        #expect(AgentsNotice.allCases.map { $0.detail?.text } == [
+        #expect(notices.map { $0.detail?.text } == [
             "When you run one, it appears here by itself.", nil, nil,
             "Sight finds possible agents by seeing which programs talk to model providers. "
                 + "Turn on network visibility to see them.",
         ])
-        #expect(AgentsNotice.allCases.map { $0.caption?.text } == [nil, nil, nil, "Vitals keep working without it."])
+        #expect(notices.map { $0.caption?.text } == [nil, nil, nil, "Vitals keep working without it."])
         #expect(Sentence.agentsListComplete.text == "Bots and other agents appear here when they run.")
         #expect(Sentence.noBotsRecognized.text == "Sight's list of agents has no bots yet, so it recognizes none.")
     }

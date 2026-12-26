@@ -261,7 +261,10 @@ private extension StoredDays {
     func nothingRead(at moment: Date, because closed: PastClosed) -> DayTelling {
         editions += 1
         let book = LedgerBook(midnight: dayStart(moment), erased: nil, edition: editions)
-        return DayTelling(nothingReadOf: book, at: moment, because: closed, DayCoverage(sources))
+        return DayTelling(
+            nothingReadOf: book, at: moment, because: closed, DayCoverage(sources),
+            sessions: DaySessions(notReadBy: names)
+        )
     }
 
     func telling(

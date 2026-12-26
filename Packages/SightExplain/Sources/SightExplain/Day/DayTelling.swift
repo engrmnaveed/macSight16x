@@ -63,7 +63,8 @@ public struct DayTelling: Sendable {
         after position: LedgerPosition? = nil,
         at moment: Date,
         because closed: PastClosed,
-        _ coverage: DayCoverage
+        _ coverage: DayCoverage,
+        sessions: DaySessions = .notRead
     ) {
         let unread = Watermark(connections: .unknown(.notReported), processes: .unknown(.notReported), now: moment)
         self.init(
@@ -71,8 +72,10 @@ public struct DayTelling: Sendable {
                 of: book, after: position, mark: position?.mark ?? 1, inputs: [.watermark(unread)], coverage
             ),
             begun: [],
+            sessions: sessions,
             coverage: coverage,
-            closed: closed
+            closed: closed,
+            unreadable: 0
         )
     }
 }

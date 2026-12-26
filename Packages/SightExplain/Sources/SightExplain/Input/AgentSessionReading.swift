@@ -80,6 +80,11 @@ public struct AgentSessionReading: Sendable {
     /// What the day's sources can know of its connections.
     public let connections: Connections
 
+    /// Why the day came without its past connections, or `nil` when it has them (`AgentsReading.closed`). The page then
+    /// says that, and nothing of any connection: `inputs` have none and `connections` are not watched, whatever was
+    /// given.
+    public let closed: PastClosed?
+
     /// The session.
     public let session: OngoingSession
 
@@ -100,11 +105,19 @@ public struct AgentSessionReading: Sendable {
         hasUnreadable: Bool,
         connectionsCountedSince: Observed<Date>,
         connections: Connections,
+        closed: PastClosed?,
         session: OngoingSession,
         commands: Commands,
         files: Files,
         unkeptPlaces: UnkeptPlaces
     ) {
+        let inputs = closed == nil ? inputs : inputs.filter { input in
+            if case .connection = input {
+                false
+            } else {
+                true
+            }
+        }
         self.inputs = switch unkeptPlaces {
         case .treatedAsBrowser: inputs.map(\.placeNotKept)
         case .notToldInTime, .noReasonNow: inputs
@@ -112,7 +125,8 @@ public struct AgentSessionReading: Sendable {
         self.dayStart = dayStart
         self.hasUnreadable = hasUnreadable
         self.connectionsCountedSince = connectionsCountedSince
-        self.connections = connections
+        self.connections = closed == nil ? connections : .notWatched
+        self.closed = closed
         self.session = session
         self.commands = commands
         self.files = files

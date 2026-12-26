@@ -92,22 +92,37 @@ public extension Sentence {
         return Sentence(body: key.text(context.formatter.count(count)))
     }
 
-    /// What stands under the rows, or under "No agents found.", as one line: first why the figures are the least there
-    /// may have been and the list may lack a possible agent, while the connections were read less far than now
-    /// (`behind`, `Sentence.connectionsBehind(_:context:)`), since that is of what the page shows; then several
-    /// notices, each its heading and then its detail, in the order given (`AgentsNotice.shown(_:listsRows:)`), which
-    /// are of what it cannot show. `nil` for none.
+    /// What stands under the rows, or under "No agents found.", as one line: first what the day lacks of its
+    /// connections (`lacks`, `Sentence.connectionsLacking(_:context:)`), since that is of what the page shows; then
+    /// several notices in the order given (`AgentsNotice.shown(_:listsRows:)`), which are of what it does not. `nil`
+    /// for none.
     ///
     /// The long form of the list (F3, Very much) has no closing line, so there `noBotsRecognized` ends this one when
     /// the list of agents names no bot (`recognizesBots`; the lead's ruling Q23 on M2-12).
     static func agentsNotices(
         _ notices: [AgentsNotice],
-        behind: Sentence?,
+        lacks: Sentence?,
         recognizesBots: Bool = true
     ) -> Sentence? {
-        let said = [behind?.body].compactMap(\.self)
-            + notices.flatMap { [$0.heading.body, $0.detail?.body].compactMap(\.self) }
+        let said = [lacks?.body].compactMap(\.self) + notices.flatMap { $0.underRows.map(\.body) }
         return joined(recognizesBots ? said : said + [noBotsRecognized.body])
+    }
+
+    /// The one line that Glance and the Now page have under their agents, or in their place where none is listed: what
+    /// the day lacks of its connections (`lacks`), and why an agent that runs may not be there (`notices`), which comes
+    /// first where nothing is above it. `nil` for neither. That no agent runs is not said there, nor what the possible
+    /// agents need, which are the list's.
+    static func activeRunsNotice(
+        _ notices: Set<AgentsNotice>,
+        lacks: Sentence?,
+        listsRows: Bool
+    ) -> Sentence? {
+        let shown = AgentsNotice.shown(notices, listsRows: listsRows).map(\.notice)
+            .filter { $0 != .empty && $0 != .possibleAgentsNeedNetworkVisibility }
+        let lacks = [lacks?.body].compactMap(\.self)
+        return joined(
+            listsRows ? lacks + shown.flatMap { $0.underRows.map(\.body) } : shown.map(\.alone.body) + lacks
+        )
     }
 
     /// Whole sentences one after another. They hold no names: the notices and counts have none.

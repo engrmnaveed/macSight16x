@@ -70,7 +70,9 @@ struct AgentsNameRuleTests {
         ].compactMap(\.self)
         sentences += try Sentence.classifyEvidence(Agents.aider(name: name), context: context)
         sentences += PossibleAgentAnswer.allCases.flatMap { [$0.label, $0.consequence] }
-        sentences += AgentsNotice.allCases.flatMap { [$0.heading, $0.detail, $0.caption].compactMap(\.self) }
+        sentences += try AgentsNotice.each().flatMap { notice in
+            [notice.heading, notice.detail, notice.caption, notice.alone].compactMap(\.self) + notice.underRows
+        }
         for sentence in sentences {
             let plain = sentence.reading(.plain)
             let styled = sentence.reading(.styled)

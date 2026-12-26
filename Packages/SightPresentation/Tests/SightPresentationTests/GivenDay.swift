@@ -3,7 +3,7 @@
 import Foundation
 import SightCore
 import SightDemo
-import SightExplain
+@testable import SightExplain
 import SightNet
 @testable import SightPresentation
 
@@ -15,6 +15,8 @@ struct GivenDay {
     var connections: AgentSessionReading.Connections
     var treatedAsBrowsers: Set<SessionID> = []
     var hasUnreadable = false
+    var closed: PastClosed?
+    var goingOn: SessionsGoingOn
     var possibleAgents: [PossibleAgentEvidence]
 
     /// The rest of what is read.
@@ -25,6 +27,8 @@ struct GivenDay {
         self.inputs = inputs
         countedSince = reading.connectionsCountedSince
         connections = reading.connections
+        closed = reading.closed
+        goingOn = reading.goingOn
         possibleAgents = reading.possibleAgents
         rest = reading
     }
@@ -46,8 +50,8 @@ struct GivenDay {
             ledger: ledger,
             connectionsCountedSince: countedSince,
             connections: connections,
-            closed: rest.closed,
-            sessions: rest.goingOn,
+            closed: closed,
+            sessions: goingOn,
             possibleAgents: possibleAgents,
             recognizesBots: rest.recognizesBots,
             notices: rest.notices
@@ -72,6 +76,38 @@ struct GivenDay {
                 }
             }
             day.inputs.append(.watermark(watermark))
+        }
+    }
+
+    /// The same day with none of its past connections, and why.
+    func closed(_ why: PastClosed) -> GivenDay {
+        with { $0.closed = why }
+    }
+
+    /// The same day with less known of who runs. Its sessions stay, but for the last ones where a test leaves some out.
+    func knowing(
+        lessTheLast left: Int = 0,
+        notStored: Int = 0,
+        areRowsRead: Bool = true,
+        inOtherAccounts: Int = 0,
+        firstPassEnded: Bool = true
+    ) -> GivenDay {
+        with { day in
+            day.goingOn = SessionsGoingOn(
+                sessions: day.goingOn.sessions.map { Array($0.dropLast(left)) }, hasStopped: false,
+                notStored: notStored, areRowsRead: areRowsRead, inOtherAccounts: inOtherAccounts,
+                firstPassEnded: firstPassEnded, observedThrough: day.goingOn.observedThrough
+            )
+        }
+    }
+
+    /// The same day with who runs not known: before Sight has looked, or since it stopped seeing it.
+    func knowingNobody(hasStopped: Bool = false) -> GivenDay {
+        with { day in
+            day.goingOn = SessionsGoingOn(
+                sessions: .unknown(.notReported), hasStopped: hasStopped, notStored: 0, areRowsRead: true,
+                inOtherAccounts: 0, firstPassEnded: false, observedThrough: .unknown(.notReported)
+            )
         }
     }
 }
