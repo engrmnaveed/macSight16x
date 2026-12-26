@@ -20,9 +20,10 @@ actor MadeEngine: SessionSource {
         self.word = word
     }
 
-    /// Asks wait from now on until `release()`, and are given its word of then.
+    /// Asks wait from now on until `release()`, or until the test's time is over (`LetsGoWithItsTime`), and are given
+    /// its word of then.
     func hold() {
-        isHeld = true
+        isHeld = Holds.begin { await self.release() }
     }
 
     func release() {

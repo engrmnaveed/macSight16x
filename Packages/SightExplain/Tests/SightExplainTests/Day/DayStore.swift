@@ -50,9 +50,9 @@ actor DayStore: FlowDayReads {
 
     // MARK: - Holding a read
 
-    /// Reads wait from now on until `release()`.
+    /// Reads wait from now on until `release()`, or until the test's time is over (`LetsGoWithItsTime`).
     func hold() {
-        isHeld = true
+        isHeld = Holds.begin { await self.release() }
     }
 
     func release() {

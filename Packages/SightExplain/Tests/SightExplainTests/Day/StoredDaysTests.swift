@@ -10,7 +10,7 @@ import Testing
 /// When a day goes on, and what makes it begin again. Every wait is for something that happens; the limit is a ceiling
 /// for a test that hangs. It is three times what this whole package has taken on GitHub, 370 seconds: a test there can
 /// be over only when nearly all of them are.
-@Suite(.timeLimit(.minutes(20)))
+@Suite(.timeLimit(.minutes(20)), .letsGoWithItsTime)
 struct StoredDaysTests {
     /// A day with three connections of one run, read through 100: one that is over, one that is open, and one that is
     /// a program's whose place is not kept.
