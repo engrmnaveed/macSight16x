@@ -43,8 +43,8 @@ struct AgentsPageMaker {
     /// What the page lacks of the day's connections (`Sentence.connectionsLacking(_:context:)`), or `nil` for nothing.
     /// Where they are not shown, that is why no row has a figure. Where they were read less far than the page's moment,
     /// or not every one could be read, its figures are the least there may have been, and a possible agent, which only
-    /// a connection to a model provider brings onto the list, may be missing. So every page that lists says it, and "No
-    /// agents found." too, which is a claim as well (the lead's ruling).
+    /// a connection to a model provider brings onto the list, may be missing. So every page that lists says it, and so
+    /// do "No agents found." and "No agents found in your account.", which are claims as well (the lead's ruling).
     let lacks: Sentence?
     /// The moment every length of time ends at: how far the source's streams were read, which may be behind the clock
     /// (`Watermark.readThrough`).
@@ -135,9 +135,10 @@ struct AgentsPageMaker {
 
     /// The page with no agent, bot or possible agent: the one notice that claims least stands in place of the rows
     /// (`AgentsNotice.shown(_:listsRows:)`), over the Apps and macOS rows when there are any, and alone otherwise, with
-    /// what may stand under it: first what the page lacks of the day's connections (`lacks`). Only "No agents found."
-    /// claims a list by itself, so the others seldom have a line where they stand alone. When sessions were left out,
-    /// it never says that no agent was found; nor does it by itself, where no notice says anything.
+    /// what may stand under it: first what the page lacks of the day's connections (`lacks`). "No agents found." is a
+    /// claim, and so is that none was found in the person's account, so neither ever stands without that line where
+    /// there is one. When sessions were left out, it never says that no agent was found; nor does it by itself, where
+    /// no notice says anything.
     private func nothingListed() -> AgentsPage {
         let applying = leftOut > 0 ? notices.union([.notVisibleYet]) : notices
         let shown = AgentsNotice.shown(applying, listsRows: false).map(\.notice)
@@ -221,12 +222,13 @@ extension AgentsUnavailable {
         AgentsUnavailable(title: Sentence.agentsNotRead.text, detail: Sentence.agentsReadAgain.text)
     }
 
-    /// A notice that stands in place of the whole page. It claims no list, so what the day lacks of its connections
-    /// (`AgentsPageMaker.lacks`) is said under it only where that is why an agent that runs is not listed.
+    /// A notice that stands in place of the whole page. What the day lacks of its connections (`AgentsPageMaker.lacks`)
+    /// is said under two of them: that no agent was found in the person's account, which claims as much as "No agents
+    /// found.", and that one runs that is not listed, since it can be why. The others claim no list.
     init(_ notice: AgentsNotice, lacks: Sentence? = nil) {
-        var note = notice.caption
-        if case .notListed = notice {
-            note = lacks
+        let note = switch notice {
+        case .inAnotherAccount, .notListed: lacks
+        default: notice.caption
         }
         self.init(title: notice.heading.text, detail: notice.detail?.text, note: note?.text)
     }
