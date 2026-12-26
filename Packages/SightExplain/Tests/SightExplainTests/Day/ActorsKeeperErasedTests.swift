@@ -10,7 +10,7 @@ import Testing
 
 /// What the keeper of who runs has of a day after the person erased it, by what it holds and not by what a page shows:
 /// the next read may be hours away.
-@Suite(.timeLimit(.minutes(20)))
+@Suite(.timeLimit(.minutes(20)), .letsGoWithItsTime)
 struct ActorsKeeperErasedTests {
     /// The store after an erase at 101, with one session that connected since.
     private static func erased() throws -> MadeDay {

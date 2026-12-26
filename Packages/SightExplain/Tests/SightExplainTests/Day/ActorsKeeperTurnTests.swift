@@ -10,7 +10,7 @@ import Testing
 /// No page waits for its turn at the day of who runs without an end (`DayTurns`), whatever becomes of the one that has
 /// it, and whenever it is told to stop itself. `ActorsKeeperTests` has the reads that are dropped while they wait and
 /// while their source owes them an answer.
-@Suite(.timeLimit(.minutes(20)))
+@Suite(.timeLimit(.minutes(20)), .letsGoWithItsTime)
 struct ActorsKeeperTurnTests {
     /// Its page went before the read came to its turn, so it is told to stop before it begins to wait and not after.
     @Test func `a read that is dropped before it asks does not wait`() async throws {
@@ -62,7 +62,7 @@ struct ActorsKeeperTurnTests {
     }
 }
 
-/// Holds the first ask of a source until a test has it refused, and lets every other one through.
+/// Holds the first ask of a source until a test has it refused, or its time is over, and lets every other one through.
 private actor Refusals {
     private var held: CheckedContinuation<Void, Never>?
     private(set) var isAsked = false
@@ -70,7 +70,9 @@ private actor Refusals {
     func lets() async -> Bool {
         guard !isAsked else { return true }
         isAsked = true
-        await withCheckedContinuation { held = $0 }
+        if Holds.begin({ await self.refuse() }) {
+            await withCheckedContinuation { held = $0 }
+        }
         return false
     }
 

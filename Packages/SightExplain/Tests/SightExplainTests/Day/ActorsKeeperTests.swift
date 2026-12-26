@@ -10,7 +10,7 @@ import Testing
 
 /// The day of who runs, kept for every page that says so: in what order it is read, what is kept of it and for how
 /// long, and what it says of who goes on.
-@Suite(.timeLimit(.minutes(20)))
+@Suite(.timeLimit(.minutes(20)), .letsGoWithItsTime)
 struct ActorsKeeperTests {
     // MARK: - The order of a read
 
