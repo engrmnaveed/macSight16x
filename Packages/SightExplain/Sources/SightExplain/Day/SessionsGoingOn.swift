@@ -24,13 +24,14 @@ public struct SessionsGoingOn: Sendable {
     public let hasStopped: Bool
 
     /// How many more go on that the store gave no row of. A new one has none for some fifteen seconds after it was
-    /// first seen, and comes with a later read. Of a day with more sessions than are read of one, those first seen the
-    /// longest ago are left out at every read.
+    /// first seen, and comes with a later read.
     public let notStored: Int
 
-    /// Whether the day's stored sessions were read (`DaySessions.wereRead`). Where they were not, as where the store
-    /// did not open, none that goes on has a row, and none gets one while that is so.
-    public let areRowsRead: Bool
+    /// Whether the store gave every session that it has of the day (`DaySessions.wereAllRead`), so that one it gave no
+    /// row of has none yet. Where it did not, one that goes on may be missing at every read, and nothing says that it
+    /// comes: where the store did not open or could not be read, where a stored row could not be, and on a day with
+    /// more sessions than are read of one, of which those first seen the longest ago are left out.
+    public let areAllRowsRead: Bool
 
     /// How many go on in another person's login on this Mac. They are in neither of the above, and nothing more is told
     /// of them. While there is one, it is not true that no agent runs. Zero too where the sessions are not known.
@@ -64,10 +65,11 @@ public struct SessionsGoingOn: Sendable {
 
     /// Whether the next answer may soon be another with no session begun or over: before the first look, while what ran
     /// before Sight is still being asked for, while looking has stopped, and while one that goes on waits for its row.
-    /// No event tells of any of them, so who shows it asks again.
+    /// No event tells of any of them, so who shows it asks again. Where a row may never come (`areAllRowsRead`) it does
+    /// not: a new session then comes with the next read that something else asks for.
     public var mayChangeSoon: Bool {
         switch sessions {
-        case .known: !firstPassEnded || notStored > 0 && areRowsRead
+        case .known: !firstPassEnded || notStored > 0 && areAllRowsRead
         case .unknown(.notReported): true
         case .unknown(.notCovered): false
         }
@@ -78,7 +80,7 @@ public extension SessionsGoingOn {
     /// Those of a source that knows of every one that went on at a moment, and has each of them here.
     init(all sessions: [OngoingSession], at moment: Date) {
         self.init(
-            sessions: .known(sessions), hasStopped: false, notStored: 0, areRowsRead: true, inOtherAccounts: 0,
+            sessions: .known(sessions), hasStopped: false, notStored: 0, areAllRowsRead: true, inOtherAccounts: 0,
             firstPassEnded: true, observedThrough: .known(moment)
         )
     }
@@ -86,9 +88,9 @@ public extension SessionsGoingOn {
 
 private extension SessionsGoingOn {
     /// Those of which nothing is known, and why.
-    init(notKnown reason: UnknownReason, hasStopped: Bool = false, areRowsRead: Bool) {
+    init(notKnown reason: UnknownReason, hasStopped: Bool = false, areAllRowsRead: Bool) {
         self.init(
-            sessions: .unknown(reason), hasStopped: hasStopped, notStored: 0, areRowsRead: areRowsRead,
+            sessions: .unknown(reason), hasStopped: hasStopped, notStored: 0, areAllRowsRead: areAllRowsRead,
             inOtherAccounts: 0, firstPassEnded: false, observedThrough: .unknown(reason)
         )
     }
@@ -113,10 +115,10 @@ extension DaySessions {
     /// told but that there is one (`SessionsGoingOn.inOtherAccounts`): not even by how a project of the person's is
     /// named. One that runs as root or as a service account, or whose user is not known, is told as the person's.
     func goingOn(in snapshot: SessionSnapshot?, personUserID: UInt32) -> SessionsGoingOn {
-        guard let snapshot else { return SessionsGoingOn(notKnown: .notCovered, areRowsRead: wereRead) }
+        guard let snapshot else { return SessionsGoingOn(notKnown: .notCovered, areAllRowsRead: wereAllRead) }
         guard let observed = snapshot.observedThrough, snapshot.notObservedSince == nil else {
             return SessionsGoingOn(
-                notKnown: .notReported, hasStopped: snapshot.notObservedSince != nil, areRowsRead: wereRead
+                notKnown: .notReported, hasStopped: snapshot.notObservedSince != nil, areAllRowsRead: wereAllRead
             )
         }
         let running = snapshot.sessions.filter { session in
@@ -130,7 +132,7 @@ extension DaySessions {
             sessions: .known(given),
             hasStopped: false,
             notStored: running.count - given.count,
-            areRowsRead: wereRead,
+            areAllRowsRead: wereAllRead,
             inOtherAccounts: snapshot.goingOnInAnotherLogin(personUserID: personUserID),
             firstPassEnded: snapshot.firstPassEnded,
             observedThrough: .known(shown(observed))

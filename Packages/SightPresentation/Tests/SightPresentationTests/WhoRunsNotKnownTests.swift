@@ -38,7 +38,7 @@ struct WhoRunsNotKnownTests {
         let cases: [(GivenDay, String)] = try [
             (GivenDay.sample().knowing(firstPassEnded: false), Self.looking),
             (GivenDay.sample().knowing(notStored: 2), "2 more are running that aren't listed yet."),
-            (GivenDay.sample().knowing(notStored: 1, areRowsRead: false), "An agent is running that isn't listed."),
+            (GivenDay.sample().knowing(notStored: 1, areAllRowsRead: false), "An agent is running that isn't listed."),
         ]
         for (day, line) in cases {
             let list = try await AgentsDay.list(AgentsDay.page(day.reading))
@@ -197,7 +197,7 @@ struct WhoRunsNotKnownTests {
         let list = try await AgentsDay.list(AgentsDay.page(day.reading))
         #expect(list.isEmpty && list.notice == why, "no agent runs, which is known, and why no more is said")
         // Where an agent runs that can't be listed for that reason, the page says both.
-        let hidden = await AgentsDay.page(day.knowing(notStored: 1, areRowsRead: false).reading)
+        let hidden = await AgentsDay.page(day.knowing(notStored: 1, areAllRowsRead: false).reading)
         #expect(hidden == .unavailable(AgentsUnavailable(
             title: "An agent is running that isn't listed.", note: why
         )))

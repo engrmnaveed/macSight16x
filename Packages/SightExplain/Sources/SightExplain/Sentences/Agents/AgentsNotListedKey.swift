@@ -27,8 +27,8 @@ enum AgentsNotListedKey: WordsKey {
     case moreNotListedYet
     /// "2 more are running that aren't listed yet." Proposal: the same of several.
     case severalMoreNotListedYet
-    /// "An agent is running that isn't listed." Proposal: with none listed and under rows, where the store cannot be
-    /// read, so that none gets a row.
+    /// "An agent is running that isn't listed." Proposal: with none listed and under rows, where not all that is stored
+    /// was read, so that its row may never come.
     case notListed
     /// "2 agents are running that aren't listed." Proposal: the same of several.
     case severalNotListed
@@ -106,12 +106,12 @@ enum AgentsNotListedKey: WordsKey {
         case .notListed:
             LocalizedStringResource(
                 "An agent is running that isn't listed.",
-                comment: "The Agents list where what is stored can't be read. The line under it says why."
+                comment: "Agents list and Glance, where not all that is stored was read: it may never be listed."
             )
         case .severalNotListed:
             LocalizedStringResource(
                 "\(first) agents are running that aren't listed.",
-                comment: "The Agents list where what is stored can't be read. The argument is the count."
+                comment: "Agents list and Glance, where not all that is stored was read. The argument is the count."
             )
         case .noneInYourAccount:
             LocalizedStringResource(

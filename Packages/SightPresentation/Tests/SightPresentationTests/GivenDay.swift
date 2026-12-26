@@ -88,14 +88,14 @@ struct GivenDay {
     func knowing(
         lessTheLast left: Int = 0,
         notStored: Int = 0,
-        areRowsRead: Bool = true,
+        areAllRowsRead: Bool = true,
         inOtherAccounts: Int = 0,
         firstPassEnded: Bool = true
     ) -> GivenDay {
         with { day in
             day.goingOn = SessionsGoingOn(
                 sessions: day.goingOn.sessions.map { Array($0.dropLast(left)) }, hasStopped: false,
-                notStored: notStored, areRowsRead: areRowsRead, inOtherAccounts: inOtherAccounts,
+                notStored: notStored, areAllRowsRead: areAllRowsRead, inOtherAccounts: inOtherAccounts,
                 firstPassEnded: firstPassEnded, observedThrough: day.goingOn.observedThrough
             )
         }
@@ -105,7 +105,7 @@ struct GivenDay {
     func knowingNobody(hasStopped: Bool = false) -> GivenDay {
         with { day in
             day.goingOn = SessionsGoingOn(
-                sessions: .unknown(.notReported), hasStopped: hasStopped, notStored: 0, areRowsRead: true,
+                sessions: .unknown(.notReported), hasStopped: hasStopped, notStored: 0, areAllRowsRead: true,
                 inOtherAccounts: 0, firstPassEnded: false, observedThrough: .unknown(.notReported)
             )
         }

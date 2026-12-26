@@ -29,7 +29,8 @@ public enum AgentsNotice: Sendable, Hashable {
     case stillLooking
     /// So many go on that have no row yet (`SessionsGoingOn.notStored`).
     case notListedYet(Count)
-    /// The same where none can have a row, since what is stored could not be read (`SessionsGoingOn.areRowsRead`).
+    /// The same where one of them may never have a row on the page, since not all that is stored of the day was read
+    /// (`SessionsGoingOn.areAllRowsRead`). It promises none.
     case notListed(Count)
     /// So many go on in other people's logins on this Mac, which are not listed (`../decisions.md` #62 a).
     case inAnotherAccount(Count)
@@ -94,7 +95,9 @@ public extension AgentsNotice {
             let notStored = Count(goingOn.notStored, formatter: formatter)
             return Set([
                 goingOn.firstPassEnded ? nil : .stillLooking,
-                notStored.map { goingOn.areRowsRead ? .notListedYet($0) : .notListed($0) },
+                notStored.map { count in
+                    goingOn.areAllRowsRead ? .notListedYet(count) : .notListed(count)
+                },
                 Count(goingOn.inOtherAccounts, formatter: formatter).map { .inAnotherAccount($0) },
             ].compactMap(\.self))
         }

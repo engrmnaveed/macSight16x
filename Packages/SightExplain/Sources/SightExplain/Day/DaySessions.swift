@@ -26,6 +26,8 @@ public struct DaySessions: Sendable {
     private struct Stored {
         /// Each session by its root.
         let rows: [SessionRoot: FlowSessionRecord]
+        /// Whether these are all that the store has of the day.
+        let isWhole: Bool
         let names: DayNames
         /// What the store's times are told by.
         let clock: DayClock
@@ -58,6 +60,7 @@ public struct DaySessions: Sendable {
         recognizesNone = names.recognizesNone
         stored = Stored(
             rows: Dictionary(sessions.map { ($0.session.root, $0) }, uniquingKeysWith: { first, _ in first }),
+            isWhole: frame.sessions.unreadable == 0 && !frame.sessions.isCut,
             names: names,
             clock: clock,
             engineOffset: latest.map { $0.run.streamOffset + clock.ahead } ?? 0
@@ -67,6 +70,12 @@ public struct DaySessions: Sendable {
     /// Whether the day's sessions were read. Where they were not, one that goes on is never listed.
     public var wereRead: Bool {
         stored != nil
+    }
+
+    /// Whether every one that the store has of the day was read, so that one that goes on and is not here has no row
+    /// yet. Not so where one could not be read, nor where there are more than are read of a day.
+    public var wereAllRead: Bool {
+        stored?.isWhole ?? false
     }
 
     /// A moment of the session engine's, by the Mac's clock.

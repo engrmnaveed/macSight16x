@@ -39,6 +39,9 @@ struct MadeDay: Sendable {
     /// How many connections and how many runs and gaps cannot be read.
     var unreadableRows = 0
     var unreadableFrame = 0
+    /// How many sessions cannot be read, and the most that are read of the day.
+    var unreadableSessions = 0
+    var sessionsRead = 2000
     private(set) var revision: Int64 = 0
     /// How many runs there were when Sight last started. Theirs are the first numbers.
     private(set) var runsBefore = 0
