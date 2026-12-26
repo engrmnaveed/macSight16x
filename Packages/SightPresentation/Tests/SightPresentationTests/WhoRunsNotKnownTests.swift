@@ -247,3 +247,52 @@ struct WhoRunsNotKnownTests {
         #expect(look.moment == nil)
     }
 }
+
+// MARK: - None found in the person's account
+
+extension WhoRunsNotKnownTests {
+    /// What a day can lack of its connections.
+    enum Lack: CaseIterable {
+        /// Some of what is stored of it could not be read.
+        case unreadable
+        /// Its connections were read an hour less far than its processes.
+        case behind
+        /// Its past connections cannot be shown.
+        case closed
+
+        @MainActor func taken(from day: GivenDay) -> GivenDay {
+            switch self {
+            case .unreadable: day.with { $0.hasUnreadable = true }
+            case .behind: day.read(through: Watermark(
+                    connections: .known(AgentsDay.at(9, 0)), processes: .known(AgentsDay.now), now: AgentsDay.now
+                ))
+            case .closed: day.closed(.clearing)
+            }
+        }
+
+        @MainActor var line: String {
+            switch self {
+            case .unreadable: DayToldPagesTests.unreadable
+            case .behind: AgentsReadThroughTests.through("09:00")
+            case .closed: WhoRunsNotKnownTests.clearing
+            }
+        }
+    }
+
+    /// "No agents found in your account." claims as much as "No agents found." does. So where the day lacks something,
+    /// the list says what, as Glance and the Now page do.
+    @Test(arguments: Lack.allCases)
+    func `that none was found in the person's account never stands without what the day lacks`(
+        lack: Lack
+    ) async throws {
+        let day = lack.taken(from: Self.nobody().knowing(inOtherAccounts: 1))
+        #expect(await AgentsDay.page(day.reading) == .unavailable(AgentsUnavailable(
+            title: "No agents found in your account.", detail: Self.elsewhere, note: lack.line
+        )))
+        let glance = try await GlanceDay.list(GlanceDay.read(day).actors)
+        #expect(glance.rows.isEmpty && glance.notice == "\(Self.elsewhere) \(lack.line)")
+        let stage = await Self.now(day)
+        #expect(try stage.day().actors.rows.isEmpty && stage.day().notice == "\(Self.elsewhere) \(lack.line)")
+        stage.feed.close()
+    }
+}
