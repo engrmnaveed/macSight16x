@@ -30,6 +30,12 @@ public struct TimelineBrowsers: Sendable {
         sessions.formUnion(agents.browsers)
     }
 
+    /// Counts the sessions that the day's own source treats as a browser's. It says them with each telling, so a page
+    /// that is told its day and nothing else knows them from the first.
+    public mutating func count(of day: DaySessions) {
+        sessions.formUnion(day.browsers)
+    }
+
     /// Forgets what was counted from the connections, which are to be counted from the first again. The sessions stay,
     /// since no connection says them.
     public mutating func beginAgain() {

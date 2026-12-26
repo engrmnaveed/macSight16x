@@ -29,8 +29,8 @@ extension ActivityWording {
         /// What the sources of its connections cover.
         private(set) var coverage = TimelineCoverage()
 
-        /// The programs of its connections that Sight knows to be browsers, and the sessions that the Now page said are
-        /// treated as one.
+        /// The programs of its connections that Sight knows to be browsers, and the sessions that its source or the Now
+        /// page said are treated as one.
         private(set) var browsers: TimelineBrowsers
 
         private var watermark: Watermark?
@@ -40,7 +40,7 @@ extension ActivityWording {
         private var ledger: DestinationLedger
 
         /// Begins a book. `browsers` are those of the book before: its programs are counted from the first again, and
-        /// its sessions stay, since no connection of the new one says them.
+        /// its sessions stay, since no connection of the new one says them, and its source may not either.
         init(_ book: LedgerBook, after browsers: TimelineBrowsers = TimelineBrowsers()) {
             start = book.start
             ledger = DestinationLedger(start: book.start)
@@ -53,10 +53,12 @@ extension ActivityWording {
             browsers.count(of: agents)
         }
 
-        /// Counts what the book has gained, and whether some of what is stored of it could not be read.
-        mutating func count(_ inputs: [BurstGrouper.Input], hasUnreadable: Bool) {
+        /// Counts what a telling of the book has: what it gained, the sessions that its source treats as a browser's,
+        /// and whether some of what is stored of it could not be read.
+        mutating func count(_ told: DayTelling) {
+            browsers.count(of: told.sessions)
             var ofTheDay: [BurstGrouper.Input] = []
-            for input in inputs {
+            for input in told.inputs.inputs {
                 switch input {
                 case let .connection(connection):
                     coverage.count(connection)
@@ -75,7 +77,7 @@ extension ActivityWording {
                 }
                 ofTheDay.append(input)
             }
-            ledger.hasUnreadable = hasUnreadable
+            ledger.hasUnreadable = told.unreadable > 0
             ledger.apply(ofTheDay)
         }
 
@@ -109,8 +111,8 @@ extension ActivityWording {
 
     /// Begins a book with nothing of the one before. A day that the store begins again, as when a browser is named,
     /// keeps its form, which does not change under the person's eyes (`ActivityDayForms`); one that began at another
-    /// time, as at an erase, is another day. The sessions treated as a browser's stay known too: only the Now page says
-    /// them, and it may not be read again for a while.
+    /// time, as at an erase, is another day. The sessions treated as a browser's stay known too: where the source does
+    /// not say them only the Now page does, and it may not be read again for a while.
     func open(_ book: LedgerBook) {
         let forms = self.book?.start == book.start ? forms : ActivityDayForms()
         let next = Told(book, after: self.book?.browsers ?? TimelineBrowsers())
@@ -120,9 +122,8 @@ extension ActivityWording {
     }
 
     func apply(_ told: DayTelling) {
-        let inputs = told.inputs.inputs
-        whole.apply(inputs)
-        book?.count(inputs, hasUnreadable: told.unreadable > 0)
+        whole.apply(told.inputs.inputs)
+        book?.count(told)
     }
 
     /// Lets go of the bursts, the gaps, the events and all that was worded of them, and of what came since the person

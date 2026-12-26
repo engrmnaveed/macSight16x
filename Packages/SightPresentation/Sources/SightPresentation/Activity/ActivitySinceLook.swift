@@ -53,7 +53,7 @@ actor ActivitySinceLook: DayKeeping {
 
     func apply(_ told: DayTelling) {
         newer.apply(told.inputs.inputs)
-        book?.count(told.inputs.inputs, hasUnreadable: told.unreadable > 0)
+        book?.count(told)
     }
 
     func letGo() {
