@@ -34,8 +34,10 @@ public struct DaySessions: Sendable {
     /// engine's then has a row, and none gets one while that is so.
     static let notRead = DaySessions()
 
-    private init() {
-        (browsers, recognizesBots, stored) = ([], nil, nil)
+    /// Those of a day of whose sessions a source says only which are a browser's, or not even that.
+    init(browsers: Set<SessionID> = []) {
+        self.browsers = browsers
+        (recognizesBots, stored) = (nil, nil)
     }
 
     /// Those of a day by its runs: the session engine reads its stream since Sight started, so its clock is that of
