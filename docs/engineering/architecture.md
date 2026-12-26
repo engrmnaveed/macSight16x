@@ -1303,3 +1303,8 @@ The change that joins the real parts to the owner holds each of these by a test:
 - *Two lines in the log for a hold:* one when it begins and one when it turns into one since long, with nothing in it but how many tries there were. The pipeline logs an error for each write that fails, every 15 seconds for as long as a hold lasts, and those are not to be written for it.
 - *The pages show it.* A page of connections says that they are not being recorded, and why, for as long as it is told so.
 - *The app's delegate never lets go of the owner* (§17.4). A test reads the source for it.
+
+What the pages of connections and agents have to be handed is with them ([views.md](views.md) §16.5). Two of the lead's conditions there fall on this change, and neither is done:
+
+- *The keeper of who runs is told when the list of browsers changes,* once its stored days have the new one: `AgentsReader.dayBeganAgain()` does it. Else a place that the new list hides stays in the app's memory until some page of who runs reads again, and there may be none for hours.
+- *Whether anything looks for possible agents is said with the day.* On a stored day nothing does, and its reader does not say so. So "No agents found." would stand without the notice that says what cannot be found (`AgentsNotice.possibleAgentsNeedNetworkVisibility`; views.md §14.5).
