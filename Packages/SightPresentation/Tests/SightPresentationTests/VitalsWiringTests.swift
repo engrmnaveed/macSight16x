@@ -88,7 +88,7 @@ struct VitalsWiringTests {
         let processFactory = CallCount()
         let wiring = Self.demoWiring(Self.session(), factory: factory, store: store, processFactory: processFactory)
         wiring.start()
-        #expect(await wiring.stop(within: .seconds(30)))
+        #expect(await wiring.stop(within: VitalsWiringLiveTests.untilEnded))
         wiring.start()
         try? await Task.sleep(for: .milliseconds(50))
         #expect(factory.value == 0)
