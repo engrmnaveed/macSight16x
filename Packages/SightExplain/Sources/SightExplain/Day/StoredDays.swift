@@ -240,8 +240,14 @@ private extension StoredDays {
             frame: part.frame,
             names: ask.names
         )
-        kept = [from ?? kept.last, given].compactMap(\.self)
+        kept = [from ?? ofTheSameDay(as: given), given].compactMap(\.self)
         return telling(given, after: from, told.inputs, hasMore: hasMore, because: closed)
+    }
+
+    /// The telling before a new book, where the page may still go on from it, as when it drops the new one's: it is of
+    /// the same day, by the same names. Of a day that is over or erased nothing is kept from then on.
+    func ofTheSameDay(as given: Kept) -> Kept? {
+        kept.last.flatMap { $0.book.isSameDay(as: given.book) && $0.names == given.names ? $0 : nil }
     }
 
     /// Leaves the page what it has where the store could not be read: how far the day was read is as it was, and only
