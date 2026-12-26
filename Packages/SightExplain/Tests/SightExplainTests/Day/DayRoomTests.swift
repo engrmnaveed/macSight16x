@@ -99,6 +99,30 @@ struct DayRoomTests {
         #expect(page.sums == page.sumsOfTheBook)
     }
 
+    /// The page asks from where it stands, or from the start, as one that was told of the erase does. The tellings of
+    /// the day that was erased go with that read, and none waits for the read after it.
+    @Test(arguments: [false, true])
+    func `the first read after an erase leaves nothing of the day before it`(isTold: Bool) async throws {
+        let (day, run) = try Self.made(open: 5)
+        let store = DayStore(day)
+        var page = DayPage(over: store)
+        try await page.read(at: 100)
+        try await store.change { try $0.read(run, through: 110) }
+        try await page.read(at: 110)
+        #expect(await page.days.room.map(\.uses) == [5, 5], "the page may go on from either")
+        try await store.change { day in
+            day = MadeDay()
+            day.erased = 120
+            _ = try day.open(at: 120)
+        }
+        if isTold {
+            page = DayPage(page.days)
+        }
+        try await page.read(at: 160)
+        #expect(await page.days.room.map(\.uses) == [0])
+        #expect(page.position?.book.start == Clock.at(120))
+    }
+
     /// With as many open as there is room for, nothing is made anew: the room is theirs.
     @Test func `a day that is mostly open keeps its room`() async throws {
         let (day, _) = try Self.made(open: 500)

@@ -2780,7 +2780,7 @@ What it costs over a real file, on a made-up day that was only looked at (`Actor
 
 - **The last column** is what the source of any page that has one of its own keeps beside what the page makes of the day: Activity's, Network's, and that of the Now page's lines since the look (§16.5). The other columns have the keeper's own `StoredDays` in them.
 - **Before a telling gave its room back** the first two rows kept 1.6 and 11.3 MB, and a `StoredDays` alone 2.6 and 5.1 MB. The third row was as it is: with some 900 connections open at once, more than a quarter of the room is in use.
-- **What is left after an erase** is the telling of `StoredDays`, which lets go of it at the next read. Before "Delete everything" may act in the app, every `StoredDays` has to be told of the erase, so that nothing of the day before waits for a read.
+- **What is left after an erase** is the telling of `StoredDays`, which lets go of it at the next read: it keeps two tellings of the same day alone (`DayRoomTests`). Before "Delete everything" may act in the app, every `StoredDays` has to be told of the erase, so that nothing of the day before waits for a read.
 
 **A row keeps its number** for as long as it stays listed, and no number is given twice (`AgentsIdentities`). The numbers go on from the read published last, so a read that was dropped takes none and gives none away, and focus and open rows stay where they were.
 
