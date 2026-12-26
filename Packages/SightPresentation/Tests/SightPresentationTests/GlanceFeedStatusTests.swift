@@ -205,9 +205,13 @@ struct GlanceFeedStatusTests {
         let wiring = VitalsWiringTests.demoWiring(VitalsWiringTests.session(), factory: CallCount(), store: CallCount())
         let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
         let agents = try AgentsDay.agents()
-        let feed = GlanceActorsFeed(isOfLooks: false, refresh: .everyMinute, now: wiring.now, source: {
-            GlanceActorsFeed.Source(AgentsSource { agents.reading(at: $0) }, context: ActivityDemoTests.context)
-        })
+        let feed = GlanceActorsFeed(
+            isOfLooks: false, refresh: .everyMinute, now: wiring.now,
+            waitForLimit: { await AgentsDay.untilCancelled() },
+            source: {
+                GlanceActorsFeed.Source(AgentsSource { agents.reading(at: $0) }, context: ActivityDemoTests.context)
+            }
+        )
         let glance = wiring.makeGlanceFeed(board: board, meter: { nil }, agents: feed)
         await glance.open()
         await feed.settle()

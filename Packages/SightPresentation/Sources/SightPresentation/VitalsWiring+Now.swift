@@ -19,6 +19,27 @@ public extension VitalsWiring {
         refresh: NowFeed.Refresh,
         source: (@MainActor () -> NowFeed.Source?)?
     ) -> NowFeed {
+        makeNowFeed(
+            board: board,
+            lastLook: lastLook,
+            isOfLooks: isOfLooks,
+            refresh: refresh,
+            waitForLimit: AgentsFeed.waitForReadLimit,
+            source: source
+        )
+    }
+}
+
+extension VitalsWiring {
+    /// The same, with what the wait for a read's limit is: a test passes one that no slow Mac can end.
+    func makeNowFeed(
+        board: AttentionBoard,
+        lastLook: NowLastLook,
+        isOfLooks: Bool,
+        refresh: NowFeed.Refresh,
+        waitForLimit: @escaping @Sendable () async -> Void = AgentsFeed.waitForReadLimit,
+        source: (@MainActor () -> NowFeed.Source?)?
+    ) -> NowFeed {
         let feed = NowFeed(
             provider: provider,
             now: now,
@@ -26,6 +47,7 @@ public extension VitalsWiring {
             lastLook: lastLook,
             isOfLooks: isOfLooks,
             refresh: refresh,
+            waitForLimit: waitForLimit,
             source: source
         )
         hourHolders.add(feed)

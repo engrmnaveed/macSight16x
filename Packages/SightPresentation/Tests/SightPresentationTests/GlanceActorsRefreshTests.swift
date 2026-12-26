@@ -190,12 +190,16 @@ struct GlanceActorsRefreshTests {
         let agents = try AgentsDay.agents()
         let clock = Clock(AgentsDay.now)
         var asked = 0
-        let feed = GlanceActorsFeed(isOfLooks: false, refresh: .whenTold, now: { clock.now }, source: {
-            asked += 1
-            return GlanceActorsFeed.Source(
-                AgentsSource { agents.reading(at: $0) }, context: ActivityDemoTests.context
-            )
-        })
+        let feed = GlanceActorsFeed(
+            isOfLooks: false, refresh: .whenTold, now: { clock.now },
+            waitForLimit: { await AgentsDay.untilCancelled() },
+            source: {
+                asked += 1
+                return GlanceActorsFeed.Source(
+                    AgentsSource { agents.reading(at: $0) }, context: ActivityDemoTests.context
+                )
+            }
+        )
         feed.dayHasNewData()
         #expect(asked == 0 && feed.started == 0 && feed.actors == .loading(.activeNow))
         for opening in 1 ... 2 {
