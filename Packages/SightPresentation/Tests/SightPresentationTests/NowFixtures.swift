@@ -74,6 +74,7 @@ final class NowStage {
         refresh: DayRefresh = .everyMinute,
         limit: Gate? = nil,
         callLimit: Gate? = nil,
+        pauses: Pauses? = nil,
         source: (@MainActor () -> NowFeed.Source?)?
     ) {
         (self.clock, self.look) = (clock, look)
@@ -89,6 +90,7 @@ final class NowStage {
             waitForTurn: { await turns.wait() },
             waitForLimit: { await GlanceActorsFeedTests.pass(limit) },
             waitForCall: { await GlanceActorsFeedTests.pass(callLimit) },
+            waitForSoon: Pauses.given(pauses),
             source: source
         )
     }

@@ -16,14 +16,16 @@ struct GlanceActorsFeedTests {
     typealias Clock = ActivityFeedTests.Clock
 
     /// A feed of a source with the guide's words. The limit of a read never passes unless a test gives `limit`, nor
-    /// that of the first read's wait for a call unless it gives `callLimit`.
+    /// that of the first read's wait for a call unless it gives `callLimit`, nor the wait for a read that is soon again
+    /// unless it gives `pauses`.
     static func feed(
         clock: Clock = .init(AgentsDay.now),
         isOfLooks: Bool = false,
         refresh: DayRefresh = .everyMinute,
         limit: Gate? = nil,
         callLimit: Gate? = nil,
-        _ reading: @escaping @Sendable (Date) async -> AgentsReading
+        pauses: Pauses? = nil,
+        _ reading: @escaping @Sendable (Date) async -> AgentsReading?
     ) -> GlanceActorsFeed {
         GlanceActorsFeed(
             isOfLooks: isOfLooks,
@@ -31,6 +33,7 @@ struct GlanceActorsFeedTests {
             now: { clock.now },
             waitForLimit: { await pass(limit) },
             waitForCall: { await pass(callLimit) },
+            waitForSoon: Pauses.given(pauses),
             source: { GlanceActorsFeed.Source(AgentsSource(reading: reading), context: ActivityDemoTests.context) }
         )
     }

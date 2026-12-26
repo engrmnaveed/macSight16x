@@ -217,4 +217,33 @@ struct WhoRunsNotKnownTests {
         #expect(line == "Today's connections can't be shown yet.")
         #expect(!Day.lines(page).contains { $0.contains("Anthropic") || $0.contains("watch") })
     }
+
+    // MARK: A day that could not be read
+
+    @Test func `where the source gives nothing each place says that it could not read, and reads again`() async throws {
+        let agents = try AgentsDay.agents()
+        let calls = Counter()
+        let reading: @Sendable (Date) async -> AgentsReading? = { moment in
+            calls.add()
+            return calls.value == 1 ? nil : agents.reading(at: moment)
+        }
+        let feed = AgentsDay.feed(reading)
+        feed.setShown(true)
+        await feed.settle()
+        #expect(feed.page == .unavailable(.notRead))
+        feed.refresh()
+        await feed.settle()
+        #expect(try AgentsDay.list(feed.page).agents.count == 3)
+        let whole = try NowStage.sample()
+        let look = NowLastLook()
+        let stage = NowStage(look: look, source: {
+            NowFeed.Source(
+                AgentsSource { _ in nil }, activity: whole.activity, sinceLook: whole.sinceLook, context: whole.context
+            )
+        })
+        await stage.show()
+        #expect(stage.feed.page.content == .unavailable("Sight couldn't read today's connections."))
+        stage.feed.setShown(false)
+        #expect(look.moment == nil)
+    }
 }

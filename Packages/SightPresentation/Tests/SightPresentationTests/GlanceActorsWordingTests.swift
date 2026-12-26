@@ -37,12 +37,12 @@ struct GlanceActorsWordingTests {
         let wording = GlanceActorsWording(
             source: AgentsSource { agents.reading(at: $0) }, context: ActivityDemoTests.context
         )
-        let first = await wording.read(
+        let first = try #require(await wording.read(
             at: AgentsDay.now, isOffline: false, opening: nil, identities: AgentsIdentities()
-        )
-        let next = await wording.read(
+        ))
+        let next = try #require(await wording.read(
             at: AgentsDay.at(10, 3), isOffline: false, opening: nil, identities: first.identities
-        )
+        ))
         let ids = try GlanceDay.list(first.actors).rows.map(\.id)
         #expect(Set(ids).count == 4)
         #expect(try GlanceDay.list(next.actors).rows.map(\.id) == ids)

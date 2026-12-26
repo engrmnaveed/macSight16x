@@ -24,13 +24,16 @@ struct AgentsWording: Sendable {
         let identities: AgentsIdentities
         /// How many sessions were left out because their parts cannot be right.
         let refused: Int
+        /// Whether what it says of who runs may soon be otherwise with nothing to tell of it
+        /// (`SessionsGoingOn.mayChangeSoon`).
+        let mayChangeSoon: Bool
     }
 
-    /// The page at a moment, with whether the Mac was offline then. `identities` are those of the read published last,
-    /// so that a row on both pages is one row.
+    /// The page at a moment, with whether the Mac was offline then, or `nil` where the source could not be read.
+    /// `identities` are those of the read published last, so that a row on both pages is one row.
     @concurrent
-    func read(at moment: Date, isOffline: Bool, identities: AgentsIdentities) async -> Read {
-        let reading = await source.reading(moment)
+    func read(at moment: Date, isOffline: Bool, identities: AgentsIdentities) async -> Read? {
+        guard let reading = await source.reading(moment) else { return nil }
         var identities = identities
         let day = ListedDay(reading, at: moment)
         let today = day.today
@@ -65,6 +68,12 @@ struct AgentsWording: Sendable {
             isOffline: isOffline,
             context: context
         )
-        return Read(page: maker.page(), sessions: sessions, identities: identities, refused: day.refused)
+        return Read(
+            page: maker.page(),
+            sessions: sessions,
+            identities: identities,
+            refused: day.refused,
+            mayChangeSoon: reading.goingOn.mayChangeSoon
+        )
     }
 }

@@ -6,22 +6,27 @@ import SightCore
 import SightExplain
 import SightUI
 
-/// Feeds the main window's Agents list (B6, F3; docs/engineering/views.md §14.5), in demo mode from the sample day, and
-/// in live mode, where nothing reads sessions yet, with the Unavailable state alone.
+/// Feeds the main window's Agents list (B6, F3; docs/engineering/views.md §14.5) from a source of who runs, demo mode's
+/// sample day or the stored day and the session engine, and with none with the Unavailable state alone.
 ///
 /// **When it works.** Only while Agents can be seen (`setShown(_:)`, from `SystemPresence.canBeSeen(.agents)`): when it
-/// comes into sight, which catches up once on what it missed, and when asked while shown (`refresh()`, the view's
-/// minute tick). Hidden, it reads and words nothing and keeps the page it had; closed (`close()`), it publishes nothing
-/// more.
+/// comes into sight, which catches up once on what it missed, and then by one clock (`DayRefresh`), the view's minute
+/// tick (`refresh()`) or being told of new data (`dayHasNewData()`); and soon again while Sight is still finding out
+/// who runs (`DaySoonAgain`). Hidden, it reads and words nothing and keeps the page it had; closed (`close()`), it
+/// publishes nothing more.
 ///
 /// **What it publishes.** Each read runs off the main actor (`AgentsWording`) and waits for no other. Asking for one
 /// tells the read that is out to stop, as hiding and closing do, and only the last one asked for is published, and only
-/// while the list can still be seen: whatever a dropped one gives back, and whenever, changes nothing. One dropped
-/// before its source was asked never asks it. A page equal to the one shown is not published again.
+/// while the list can still be seen (`DayReads`): whatever a dropped one gives back, and whenever, changes nothing. One
+/// dropped before its source was asked never asks it. A page equal to the one shown is not published again.
 ///
 /// **What no source can do** is hold up the page. A read has `readLimit` to answer in. After that it is told to stop
 /// and dropped, and the page says that it could not be read, until the next read: a minute later, or when the list is
-/// shown again, which begins with no page.
+/// shown again, which begins with no page. So it does where the source says that it could not read.
+///
+/// **When the day begins again** (`dayBeganAgain()`), at an erase and at midnight, the page goes at once, whether the
+/// list can be seen or not, and nothing asked for before then is ever shown. A read finds out by itself that the date
+/// is another than at the last one.
 ///
 /// The list reads the same at every depth (the lead's ruling Q18 on M2-12), so the feed has none.
 @MainActor
@@ -29,7 +34,7 @@ import SightUI
 public final class AgentsFeed {
     /// How long a read may take, the network path's state and the source together, before the page says that it could
     /// not be read. It is well under the minute between two reads, so the next read never cuts off a slow one.
-    public nonisolated static let readLimit = Duration.seconds(10)
+    public nonisolated static let readLimit = DayReads.partLimit
 
     /// What the Agents section shows: `nil` before the first page, `.unavailable` with no source and after a read that
     /// did not answer.
@@ -38,16 +43,23 @@ public final class AgentsFeed {
     /// Whether Agents can be seen, as the window last said.
     public private(set) var isShown = false
 
-    /// Whether the view asks for a newer page once a minute (`refresh()`): while Agents can be seen, and never with no
-    /// source, whose one page no read can change.
+    /// Whether the view asks for a newer page once a minute (`refresh()`): while Agents can be seen, where that is what
+    /// makes it read, and never with no source, whose one page no read can change.
     public var isRefreshing: Bool {
-        isShown && wording != nil
+        isShown && source?.refresh == .everyMinute
     }
 
-    @ObservationIgnored private let wording: AgentsWording?
+    /// What a feed reads: the words of its source, which of its reads counts, and what makes it read again.
+    private struct Source {
+        let wording: AgentsWording
+        let reads: DayReads
+        let soon: DaySoonAgain
+        let refresh: DayRefresh
+    }
+
+    @ObservationIgnored private let source: Source?
     @ObservationIgnored private let connectivity: ActivityConnectivity?
     @ObservationIgnored private let now: @Sendable () -> Date
-    @ObservationIgnored private let waitForLimit: @Sendable () async -> Void
     @ObservationIgnored private var isClosed = false
 
     /// Of the read published last: the session behind each row, the number of everything listed, and how many sessions
@@ -56,17 +68,10 @@ public final class AgentsFeed {
     @ObservationIgnored private var identities = AgentsIdentities()
     @ObservationIgnored private var refused = 0
 
-    /// The number of the last read asked for, or a later one once it was dropped: a read with another is stale.
-    @ObservationIgnored private var latest = 0
-    /// The last read asked for, and the wait for its limit.
-    @ObservationIgnored private var reading: Task<Void, Never>?
-    @ObservationIgnored private var limit: Task<Void, Never>?
-    /// Whether the page is the one that says a read did not answer.
+    /// Whether the page is the one that says that it could not be read.
     @ObservationIgnored private var hasGivenUp = false
 
-    /// How many reads were started, how many finished, and how many pages were published: for tests and measurement.
-    @ObservationIgnored private(set) var started = 0
-    @ObservationIgnored private(set) var finished = 0
+    /// How many pages were published: for tests and measurement.
     @ObservationIgnored private(set) var published = 0
 
     /// Makes a feed.
@@ -76,72 +81,83 @@ public final class AgentsFeed {
     ///     state.
     ///   - context: What the sentences are made with. Its reserved names come from the same registry the source named
     ///     its agents by.
+    ///   - refresh: What makes it read again while Agents can be seen. It has no default: with it left out, a source
+    ///     that tells of new data would be read by two clocks.
     ///   - connectivity: Where the network path's state is read for the Offline banner, or `nil` to read none.
     ///   - now: The source's clock: the demo clock in demo mode.
     public convenience init(
         source: AgentsSource?,
         context: SentenceContext,
+        refresh: DayRefresh,
         connectivity: ActivityConnectivity? = nil,
         now: @escaping @Sendable () -> Date
     ) {
         self.init(
-            source: source,
-            context: context,
-            connectivity: connectivity,
-            now: now,
-            waitForLimit: Self.waitForReadLimit
+            source: source, context: context, refresh: refresh, connectivity: connectivity, now: now, waits: Waits()
         )
     }
 
-    /// The same, with what the wait for a read's limit is: a test passes one it ends itself. It returns once the limit
-    /// has passed, or when its task is cancelled.
+    /// What it waits for. A test passes waits that it ends itself.
+    struct Waits {
+        /// Returns once the limit of a read has passed, or when its task is cancelled.
+        var limit: @Sendable () async -> Void = AgentsFeed.waitForReadLimit
+        /// Returns once so much time has passed, or when its task is cancelled.
+        var soon: @Sendable (Duration) async -> Void = DaySoonAgain.wait(for:)
+    }
+
+    /// The same, with what the waits are.
     convenience init(
         source: AgentsSource?,
         context: SentenceContext,
+        refresh: DayRefresh,
         connectivity: ActivityConnectivity?,
         now: @escaping @Sendable () -> Date,
-        waitForLimit: @escaping @Sendable () async -> Void
+        waits: Waits
     ) {
         self.init(
-            wording: source.map { AgentsWording(source: $0, context: context) },
+            source: source.map { source in
+                Source(
+                    wording: AgentsWording(source: source, context: context),
+                    reads: DayReads(calendar: context.formatter.calendar, waitForLimit: waits.limit),
+                    soon: DaySoonAgain(wait: waits.soon),
+                    refresh: refresh
+                )
+            },
             connectivity: connectivity,
-            now: now,
-            waitForLimit: waitForLimit
+            now: now
         )
     }
 
     /// A feed with no source of sessions: "Agents aren't visible yet." alone. It takes no sentence context, so nothing
     /// is read, hashed or parsed to make it.
     public static func unavailable() -> AgentsFeed {
-        AgentsFeed(wording: nil, connectivity: nil, now: { .now }, waitForLimit: waitForReadLimit)
+        AgentsFeed(source: nil, connectivity: nil, now: { .now })
     }
 
-    private init(
-        wording: AgentsWording?,
-        connectivity: ActivityConnectivity?,
-        now: @escaping @Sendable () -> Date,
-        waitForLimit: @escaping @Sendable () async -> Void
-    ) {
-        self.wording = wording
+    private init(source: Source?, connectivity: ActivityConnectivity?, now: @escaping @Sendable () -> Date) {
+        self.source = source
         self.connectivity = connectivity
         self.now = now
-        self.waitForLimit = waitForLimit
-        page = wording == nil ? .unavailable(AgentsUnavailable(.notVisibleYet)) : nil
+        page = source == nil ? .unavailable(AgentsUnavailable(.notVisibleYet)) : nil
     }
 
     /// Waits as long as a read may take, on a clock that stands still while the Mac sleeps. Glance's agents, which read
     /// the same source, wait as long (`GlanceActorsFeed`).
     nonisolated static func waitForReadLimit() async {
-        try? await Task.sleep(for: readLimit, tolerance: .seconds(1), clock: .suspending)
+        await DayReads.waitForPartLimit()
     }
+}
 
+// MARK: - What the window and the source's side tell it
+
+public extension AgentsFeed {
     /// Whether Agents can be seen (`SystemPresence.canBeSeen(_:)`). Coming into sight reads once, from no page when the
-    /// last read did not answer; going out of it drops whatever is being read.
-    public func setShown(_ shown: Bool) {
+    /// last read did not answer or was of another day; going out of it drops whatever is being read.
+    func setShown(_ shown: Bool) {
         guard shown != isShown else { return }
         isShown = shown
         guard shown else {
-            drop()
+            stop()
             return
         }
         if hasGivenUp, !isClosed {
@@ -152,34 +168,70 @@ public final class AgentsFeed {
     }
 
     /// Reads the source again while Agents can be seen: once a minute, so that the lengths of time move on.
-    public func refresh() {
+    func refresh() {
         if isShown {
             read()
         }
     }
 
+    /// The day has new data: it is read at once while Agents can be seen, and not at all otherwise, since coming into
+    /// sight reads. It may be called as often as there is new data. A read that is out is let finish, and one more
+    /// follows it.
+    func dayHasNewData() {
+        if isShown, source?.reads.hasNewData() == true {
+            read()
+        }
+    }
+
+    /// The day began again: the person's erase of the activity is done, or it is midnight. The page goes at once,
+    /// whether Agents can be seen or not, so that no total from before is shown. While Agents can be seen it is read
+    /// again. Made while an erase is still to come, the call would read again what is about to go.
+    func dayBeganAgain() {
+        guard !isClosed else { return }
+        beginAgain()
+        refresh()
+    }
+
     /// The window is closing: nothing more is read or published.
-    public func close() {
+    func close() {
         isClosed = true
         isShown = false
-        drop()
+        stop()
     }
 
     /// The session behind a row of the page shown, for a click on it, or `nil` for a row that has none (a possible
     /// agent's) or that is not on the page.
-    public func session(of row: AgentRow.Identity) -> SessionID? {
+    func session(of row: AgentRow.Identity) -> SessionID? {
         sessions[row]
+    }
+}
+
+// MARK: - For tests and measurement
+
+extension AgentsFeed {
+    /// How many reads were started, and how many finished.
+    var started: Int {
+        source?.reads.started ?? 0
+    }
+
+    var finished: Int {
+        source?.reads.finished ?? 0
     }
 
     /// Returns once the last read asked for has finished or been dropped, which one whose source never answers never
-    /// does. For tests.
+    /// does.
     func settle() async {
-        await reading?.value
+        await source?.reads.reading?.value
     }
 
-    /// Returns once the limit of the last read asked for has passed and been acted on, or was called off. For tests.
+    /// Returns once the limit of the last read asked for has passed and been acted on, or was called off.
     func settleLimit() async {
-        await limit?.value
+        await source?.reads.limit?.value
+    }
+
+    /// The wait for a read that is soon again, or `nil` with none.
+    var waitingForSoon: Task<Void, Never>? {
+        source?.soon.waiting
     }
 }
 
@@ -191,62 +243,69 @@ private extension AgentsFeed {
     }
 
     /// Makes whatever is being read stale and tells its source to stop. It never waits for it.
-    func drop() {
-        latest += 1
-        reading?.cancel()
-        limit?.cancel()
+    func stop() {
+        source?.reads.drop()
+        source?.soon.stop()
+    }
+
+    /// Goes over to another day: nothing asked for before is shown, and the page loads. The numbers of the rows go on,
+    /// so none is given twice.
+    func beginAgain() {
+        guard let source else { return }
+        source.reads.beginAgain()
+        source.soon.stop()
+        hasGivenUp = false
+        sessions = [:]
+        publish(nil)
     }
 
     func read() {
-        guard let wording, !isClosed else { return }
-        drop()
-        let request = latest
+        guard let source, !isClosed else { return }
         let moment = now()
-        let (connectivity, identities, waitForLimit) = (connectivity, identities, waitForLimit)
-        reading = Task { [weak self] in
+        if source.reads.isAnotherDate(moment) {
+            beginAgain()
+        }
+        let (wording, reads, connectivity, identities) = (source.wording, source.reads, connectivity, identities)
+        reads.ask(at: moment) { [weak self] request in
             let isOffline = await connectivity?.isOffline(moment) ?? false
-            guard self?.begin(request) == true else { return }
+            guard self != nil, reads.begin(request) else { return }
             let result = await wording.read(at: moment, isOffline: isOffline, identities: identities)
             self?.finish(result, request: request)
+        } isLate: { [weak self] request in
+            self?.giveUp(request, "Agents list: a read did not answer in time and was dropped")
         }
-        limit = Task { [weak self] in
-            await waitForLimit()
-            guard !Task.isCancelled else { return }
-            self?.giveUp(request)
-        }
-    }
-
-    /// Whether a read is still the last one asked for, and so is started.
-    func begin(_ request: Int) -> Bool {
-        guard request == latest else { return false }
-        started += 1
-        return true
     }
 
     /// Publishes a read that is still the last one asked for, and keeps of it what the next one goes on from.
-    func finish(_ result: AgentsWording.Read, request: Int) {
-        finished += 1
-        guard request == latest else { return }
-        limit?.cancel()
+    func finish(_ result: AgentsWording.Read?, request: Int) {
+        guard let source, source.reads.finish(request) else { return }
+        guard let result else {
+            giveUp(request, "Agents list: the source could not read who runs")
+            return
+        }
         sessions = result.sessions
         identities = result.identities
         note(refused: result.refused)
         hasGivenUp = false
         publish(result.page)
+        source.soon.shown(mayChangeSoon: result.mayChangeSoon) { [weak self] in self?.dayHasNewData() }
+        if source.reads.takeNewer() {
+            read()
+        }
     }
 
-    /// Drops a read that is still out when its limit has passed, and says on the page that it could not be read. The
-    /// numbers of the rows shown before are kept, so that they are the same rows once a read answers again.
-    func giveUp(_ request: Int) {
-        guard request == latest else { return }
-        drop()
-        Self.log.error("Agents list: a read did not answer in time and was dropped")
+    /// Drops a read, and says on the page that it could not be read. The numbers of the rows shown before are kept, so
+    /// that they are the same rows once a read answers again.
+    func giveUp(_ request: Int, _ why: StaticString) {
+        guard let source, source.reads.giveUp(request) else { return }
+        source.soon.stop()
+        Self.log.error("\(why, privacy: .public)")
         sessions = [:]
         hasGivenUp = true
         publish(.unavailable(.notRead))
     }
 
-    func publish(_ new: AgentsPage) {
+    func publish(_ new: AgentsPage?) {
         if new != page {
             page = new
             published += 1

@@ -97,21 +97,24 @@ public final class GlanceActorsFeed {
         )
     }
 
-    /// The same, with what the wait for a read's limit is, and the first read's for a call: a test passes ones it ends
-    /// itself.
+    /// The same, with what the wait for a read's limit is, the first read's for a call, and the one for a read that is
+    /// soon again: a test passes ones it ends itself.
     init(
         isOfLooks: Bool,
         refresh: DayRefresh,
         now: @escaping @Sendable () -> Date,
         waitForLimit: @escaping @Sendable () async -> Void,
         waitForCall: @escaping @Sendable () async -> Void = GlanceFirstRead.waitForLimit,
+        waitForSoon: @escaping @Sendable (Duration) async -> Void = DaySoonAgain.wait(for:),
         source: (@MainActor () -> Source?)?
     ) {
         let heading: GlanceActorsHeading = isOfLooks ? .runningNow : .activeNow
         self.heading = heading
         self.now = now
         self.source = source
-        reads = ActorsReads(refresh: refresh, now: now, waitForLimit: waitForLimit, waitForCall: waitForCall)
+        reads = ActorsReads(
+            refresh: refresh, now: now, waitForLimit: waitForLimit, waitForCall: waitForCall, waitForSoon: waitForSoon
+        )
         actors = source == nil ? Self.notVisible : .loading(heading)
         reads.page = self
     }
@@ -144,6 +147,15 @@ public extension GlanceActorsFeed {
     /// open is the one its first read waits for, also where the strip is still to come.
     func dayHasNewData() {
         reads.dayHasNewData()
+    }
+
+    /// The day began again: the person's erase of the activity is done, or it is midnight. What Glance shows of the day
+    /// goes at once, rows and header, whether the strip shows or a dropdown does, and nothing asked for before then is
+    /// ever shown. While the strip shows the day is read again. Made while an erase is still to come, the call would
+    /// read again what is about to go.
+    func dayBeganAgain() {
+        reads.dayBeganAgain()
+        onRead?()
     }
 }
 
@@ -190,7 +202,7 @@ extension GlanceActorsFeed {
 // MARK: - Its reads
 
 extension GlanceActorsFeed: ActorsPage {
-    func work(at moment: Date) -> (@Sendable () async -> GlanceActorsWording.Read)? {
+    func work(at moment: Date) -> (@Sendable () async -> GlanceActorsWording.Read?)? {
         guard let wording else { return nil }
         let (row, isOffline, identities) = (wantedRow, isOffline, identities)
         return {
@@ -207,6 +219,10 @@ extension GlanceActorsFeed: ActorsPage {
         return {
             await wording.words(of: day, at: moment, isOffline: isOffline, opening: row, identities: identities)
         }
+    }
+
+    func mayChangeSoon(_ read: GlanceActorsWording.Read) -> Bool {
+        read.day.goingOn.mayChangeSoon
     }
 
     /// Lets go of what was shown, rows and header. The part the person opened stays asked for.
@@ -227,7 +243,7 @@ extension GlanceActorsFeed: ActorsPage {
     }
 
     func gaveUp() {
-        SightLog(.presentation).error("Glance's agents: a read did not answer in time and was dropped")
+        SightLog(.presentation).error("Glance's agents: a read gave nothing in time")
         header = nil
         opened = nil
         publish(.unavailable(GlanceNotice.notRead.text.text))

@@ -8,9 +8,9 @@ import Foundation
 /// - **When.** At each showing, at once when the network path is lost or found, and while the page stays by one clock
 ///   (`DayRefresh`): a minute of its own, or the one that brings new data, where it is told of that
 ///   (`dayHasNewData()`). A page that is told waits for that call at an opening too, for a second at most
-///   (`GlanceFirstRead`).
+///   (`GlanceFirstRead`). While Sight is still finding out who runs it is read again soon (`DaySoonAgain`).
 /// - **Which.** Only the last one asked for. It has `AgentsFeed.readLimit` to answer in. A call that comes while it is
-///   out has one more follow it.
+///   out has one more follow it. None that was asked for before the day began again (`dayBeganAgain()`).
 /// - **For how long.** Out of sight nothing is read, and what is a minute old by the time the page is back loads, as
 ///   at an opening. Where a page is told of new data and nothing newer was read for three minutes (`longestShown`),
 ///   the same day is worded again as one read too short a way. Closed, it is let go of.
@@ -34,6 +34,9 @@ final class ActorsReads<Page: ActorsPage> {
 
     /// The first read's wait for a call.
     let firstRead: GlanceFirstRead
+
+    /// The wait for a read that is soon again.
+    let soon: DaySoonAgain
 
     /// Whether the page can be seen, as it was last told.
     private(set) var isShown = false
@@ -72,16 +75,19 @@ final class ActorsReads<Page: ActorsPage> {
     ///   - now: The source's clock.
     ///   - waitForLimit: Returns once a read's limit has passed, or when its task is cancelled.
     ///   - waitForCall: The same for the first read's wait for a call.
+    ///   - waitForSoon: The same once so much time has passed, before a read that is soon again.
     init(
         refresh: DayRefresh,
         now: @escaping @Sendable () -> Date,
         waitForLimit: @escaping @Sendable () async -> Void,
-        waitForCall: @escaping @Sendable () async -> Void
+        waitForCall: @escaping @Sendable () async -> Void,
+        waitForSoon: @escaping @Sendable (Duration) async -> Void
     ) {
         self.refresh = refresh
         self.now = now
         self.waitForLimit = waitForLimit
         firstRead = GlanceFirstRead(waitForLimit: waitForCall)
+        soon = DaySoonAgain(wait: waitForSoon)
     }
 
     // MARK: - What the page tells
@@ -151,13 +157,27 @@ final class ActorsReads<Page: ActorsPage> {
         read(at: now())
     }
 
+    /// The day began again: the person's erase of the activity is done, or it is midnight. What is shown goes at once,
+    /// whether the page can be seen or not, and nothing that was asked for before is shown. While it shows it is read
+    /// again.
+    func dayBeganAgain() {
+        drop()
+        soon.stop()
+        asked = nil
+        load()
+        if isShown, !firstRead.isAwaited {
+            readNow()
+        }
+    }
+
     /// The page is out of sight: whatever is being read is dropped, to be read again when it is back, and what was
-    /// shown is kept for a minute from when it was so.
+    /// shown is kept for a minute from when it was so. What was to be read again soon is read as it is back.
     func hide() {
         isShown = false
-        if isReading {
+        if isReading || soon.waiting != nil {
             asked = nil
         }
+        soon.stop()
         drop()
     }
 
@@ -216,15 +236,20 @@ final class ActorsReads<Page: ActorsPage> {
         }
     }
 
-    /// Shows a read that is still the last one asked for.
-    private func finish(_ read: Page.Read, request: Int) {
+    /// Shows a read that is still the last one asked for, or gives it up where the day could not be read.
+    private func finish(_ read: Page.Read?, request: Int) {
         guard request == latest else { return }
+        guard let read else {
+            giveUp(request)
+            return
+        }
         isReading = false
         limit?.cancel()
         letGoOfDay()
         shownMoment = asked
         shown = read
         page?.finished(read)
+        soon.shown(mayChangeSoon: page?.mayChangeSoon(read) ?? false) { [weak self] in self?.dayHasNewData() }
         if hasNewer {
             readNow()
         }
@@ -248,11 +273,12 @@ final class ActorsReads<Page: ActorsPage> {
         wordingAgain?.cancel()
     }
 
-    /// Drops a read that is still out when its limit has passed, and has the page say so.
+    /// Drops a read that is still out when its limit has passed, or that could not be made, and has the page say so.
     private func giveUp(_ request: Int) {
         guard request == latest else { return }
         let readsAgain = hasNewer
         drop()
+        soon.stop()
         letGoOfDay()
         shownMoment = asked
         page?.gaveUp()

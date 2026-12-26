@@ -13,16 +13,26 @@ final class NotingPage: ActorsPage {
     var hasSource = true
     var gate: Gate?
 
+    /// Whether its reads give nothing, as those of a day that could not be read do.
+    var isUnreadable = false
+
+    /// Whether what its reads say may soon be otherwise.
+    var changesSoon = false
+
     /// What it was told, in order.
     private(set) var told: [String] = []
 
-    func work(at moment: Date) -> (@Sendable () async -> String)? {
+    func work(at moment: Date) -> (@Sendable () async -> String?)? {
         guard hasSource else { return nil }
-        let (words, gate) = ("read at \(Self.second(moment))", gate)
+        let (words, gate) = (isUnreadable ? nil : "read at \(Self.second(moment))", gate)
         return {
             await gate?.pass()
             return words
         }
+    }
+
+    func mayChangeSoon(_: String) -> Bool {
+        changesSoon
     }
 
     func work(again read: String, at moment: Date) -> (@Sendable () async -> String)? {

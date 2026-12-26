@@ -39,6 +39,8 @@ final class DemoAgentsFeeds {
         return AgentsFeed(
             source: source,
             context: day.reading.sentences,
+            // Nothing in demo mode says when there is new data, so the list has the view's own minute.
+            refresh: .everyMinute,
             connectivity: connectivity,
             now: { clock.now }
         )
