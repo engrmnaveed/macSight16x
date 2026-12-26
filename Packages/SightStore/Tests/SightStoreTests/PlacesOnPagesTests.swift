@@ -13,8 +13,10 @@ import Testing
 /// No page is given a place where a browser went, and none says one (`../decisions.md` #98): Activity's timeline,
 /// Network, and the Agents list with a session's page and Glance, each told one day of a real store.
 ///
-/// The pages say what they are given. That a place which the store still has, and may not show, is not given to them is
-/// the work of their one source. So nothing here asks a page to leave a place out, and each is first shown to say it.
+/// Activity and Network say what they are given here. That a place which the store still has, and may not show, is not
+/// given to them is the work of their one source. The agents' pages have the same kind of source, and what they are
+/// made of leaves the places of a browser's session out once more by itself (`ActorsLedger`), so of a session's place
+/// nothing here says which of the two did it. Each page is first shown to say every place that it may.
 @Suite(.timeLimit(.minutes(25)))
 struct PlacesOnPagesTests {
     /// The list of browsers comes to name them while a page is open: the app joins it, and the signature. Whether the
