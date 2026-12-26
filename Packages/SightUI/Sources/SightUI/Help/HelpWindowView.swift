@@ -8,7 +8,8 @@ import SwiftUI
 /// It is made as the main window is: a `NavigationSplitView` with a list of the system's, no button that hides it, and
 /// the name drawn in the design system's type while the window keeps it for the Window menu and VoiceOver. It asks for
 /// no size of its own: how small the window can be made is the window's to say (`HelpLayout.minimumSize`), with its
-/// toolbar in it. No key does anything in it but what the system's list and text do with one.
+/// toolbar in it. No key does anything in it but what the system's list and text do with one: the keys that scroll the
+/// page are the window's own (`HelpWindow`, in `App/`).
 public struct HelpWindowView<Subject: Hashable & Sendable>: View {
     private let content: HelpContent<Subject>
     @Binding private var selection: Subject

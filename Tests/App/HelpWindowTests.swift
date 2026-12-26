@@ -142,6 +142,27 @@ struct HelpWindowTests {
         #expect(try #require(shown.parts["page"]).minY == shown.underTheTitle.minY)
     }
 
+    /// The list leaves Space to the window and takes Home and End: in a window as low as this one it has ends to go to.
+    @Test func `with the keyboard in the list Space scrolls the page, and End and Home the list`() throws {
+        let shown = HelpWindowOfEveryPage(size: HelpLayout.minimumSize)
+        try shown.giveTheListTheKeyboard()
+        let place = { try #require(shown.parts["page"]) }
+        let (page, top, list) = try (shown.page, place(), shown.listRows)
+        #expect(try #require(list.last).maxY > HelpLayout.minimumSize.height, "the list has no need to scroll")
+        try shown.press(.space)
+        let further = try place()
+        #expect(further.minY < top.minY)
+        #expect(try shown.listRows == list)
+
+        try shown.press(.end)
+        #expect(try #require(shown.listRows.last).maxY <= HelpLayout.minimumSize.height)
+        #expect(try place() == further)
+        try shown.press(.home)
+        #expect(try shown.listRows == list)
+        #expect(try place() == further)
+        #expect(shown.page == page)
+    }
+
     /// Command with an arrow, or Option with Page Down, is somebody else's.
     @Test(arguments: [NSEvent.ModifierFlags.command, .option, .control])
     func `a key that scrolls does not with another key held`(held: NSEvent.ModifierFlags) throws {

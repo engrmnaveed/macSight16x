@@ -68,7 +68,7 @@ extension HelpPages {
 
     /// Every text of the pages, titles and headings included, whatever a person reads or hears.
     var everyText: [String] {
-        introduction + [credit] + pages.flatMap { page in
+        [Self.listName] + introduction + [credit] + pages.flatMap { page in
             [page.title, page.summary] + page.sections.flatMap { section in
                 [section.heading].compactMap(\.self) + section.blocks.flatMap(\.texts)
             }
