@@ -77,6 +77,14 @@ final class WindowOnTheSampleDay {
         settle()
     }
 
+    /// Shows System's CPU detail, as a press on the overview's CPU panel does, and returns once it is laid out.
+    func showCPUDetail() async {
+        state.showCPUDetail()
+        feeds.system.setPage(state.systemRoute)
+        await feeds.system.settle()
+        settle()
+    }
+
     /// Returns once Now has read its vitals and then its day.
     private func settleNow() async {
         while feeds.now.vitalsBuilt == 0 {
@@ -181,13 +189,24 @@ final class WindowOnTheSampleDay {
         }
     }
 
+    /// Whether the page has more than there is room for under the title.
+    var pageIsLongerThanItsRoom: Bool {
+        get throws {
+            let page = try page
+            let room = page.contentView.bounds.height - page.contentInsets.top
+            return try #require(page.documentView).frame.height > room
+        }
+    }
+
     /// Scrolls the page to its first or its last line, as a person does. Its height is known only once its lines are
     /// made, which they are as they come into sight, so it goes on for a while.
     func scroll(toEnd: Bool) throws {
         let page = try page
+        // A page that scrolls from its very top reaches up under the title, and begins that much further down.
+        let first = -page.contentInsets.top
         for _ in 0 ..< 10 {
             let last = try #require(page.documentView).frame.height - page.contentView.bounds.height
-            page.contentView.scroll(to: CGPoint(x: page.contentView.bounds.minX, y: toEnd ? max(last, 0) : 0))
+            page.contentView.scroll(to: CGPoint(x: page.contentView.bounds.minX, y: toEnd ? max(last, first) : first))
             page.reflectScrolledClipView(page.contentView)
             settle()
         }
