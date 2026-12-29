@@ -37,11 +37,13 @@ public extension FlowStore {
         farEnds.withLock(\.clearing)
     }
 
-    /// How many connections of agents' and bots' sessions were stored without where they went, or had it cleared again,
-    /// since the store was made, because the session's row does not have the program that their answer named: the row's
-    /// first program is another copy, from before Sight was last off, or its place was let go of by its age, or this
-    /// version cannot read the row. The connections themselves and their counts are stored. Such a session need not be
-    /// a browser's, so a screen that says why a place is missing cannot tell it from the session alone.
+    /// How many connections were stored without where they went, or had it cleared again, since the store was made,
+    /// because the row that a later clearing would find them by does not have the program that their answer named. For
+    /// those of agents' and bots' sessions that is the session's row: its first program is another copy, from before
+    /// Sight was last off, or its place was let go of by its age, or this version cannot read the row. For any other it
+    /// is the row of their process, which ran another program before. The connections themselves and their counts are
+    /// stored. Neither the session nor the program need be a browser's, so a screen that says why a place is missing
+    /// cannot tell it from those alone.
     nonisolated var farEndsLeftOut: Int {
         memory.withLock(\.farEndsLeftOut)
     }

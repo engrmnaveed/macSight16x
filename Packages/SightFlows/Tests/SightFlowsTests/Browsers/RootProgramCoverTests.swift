@@ -113,6 +113,9 @@ struct RootProgramCoverTests {
             let other = Self.program(test.other.0, test.other.1, agent)
             #expect(own.covers(other) == covers, "\(agent)")
         }
+        // Outside sessions a list is asked about the path too, as for an agent the person added.
+        let own = FlowProgram(path: test.own.0, signing: test.own.1)
+        #expect(own.covers(FlowProgram(path: test.other.0, signing: test.other.1)) == test.told, "a process")
     }
 
     @Test func `no word covers one about another session`() {
@@ -124,15 +127,9 @@ struct RootProgramCoverTests {
     /// What it is for: a list that comes to name the program of the answer names that of the row, so what was kept by
     /// the row is found by the row again.
     @Test func `whatever list names the other program names the one that covers it`() {
-        let paths = [Self.path, Self.otherPath, Self.noPath, Self.gone]
-        let signatures = [
-            Self.honest, Self.listed, Self.noSigning, .unknown(.notCovered), Self.signed(validity: .invalid),
-            Self.signed(isAdHoc: true), Self.signed("com.example.part", team: nil, isPlatformBinary: true),
-            Self.signed("com.example.web-helper", team: "EXAMPLEWEB", validity: .validWithoutAppleAnchor),
-        ]
         var covered = 0
         for agent in [Agent.told, .registry] {
-            let programs = paths.flatMap { path in signatures.map { Self.program(path, $0, agent) } }
+            let programs = Self.words.map { Self.program($0.path, $0.signing, agent) }
             for own in programs {
                 for other in programs where own.covers(other) {
                     covered += 1
@@ -145,7 +142,36 @@ struct RootProgramCoverTests {
         #expect(covered > 100)
     }
 
-    /// Every list that can be made of what the programs of that test say.
+    /// The same of a process's program, by the rule for a connection outside any session.
+    @Test func `whatever list names a process's other program names the one that covers it`() {
+        func isBrowsers(_ program: FlowProgram, by list: BrowserList) -> Bool {
+            BrowserRule.decision(forProgramAt: program.path, signing: program.signing, in: list) == .browser
+        }
+        var named = 0
+        for own in Self.words {
+            for other in Self.words where own.covers(other) {
+                for list in Self.lists where isBrowsers(other, by: list) {
+                    named += 1
+                    #expect(isBrowsers(own, by: list))
+                }
+            }
+        }
+        #expect(named > 100)
+    }
+
+    /// What can be said of a program, each path with each signature.
+    private static let words: [FlowProgram] = {
+        let signatures = [
+            honest, listed, noSigning, .unknown(.notCovered), signed(validity: .invalid), signed(isAdHoc: true),
+            signed("com.example.part", team: nil, isPlatformBinary: true),
+            signed("com.example.web-helper", team: "EXAMPLEWEB", validity: .validWithoutAppleAnchor),
+        ]
+        return [path, otherPath, noPath, gone].flatMap { path in
+            signatures.map { FlowProgram(path: path, signing: $0) }
+        }
+    }()
+
+    /// Every list that can be made of what the programs of those tests say.
     private static let lists: [BrowserList] = {
         let bundles = ["/Applications/Example Browser.app", "/opt/example"].map { ObservedString($0) }
         let signatures = [

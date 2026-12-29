@@ -37,6 +37,9 @@ struct FlowWriter {
     /// The program of each session this batch met, as the session's row has it now.
     var roots: [Int64: StoredRoot] = [:]
 
+    /// The program of each process this batch met, as the process's row has it now.
+    var programs: [Int64: FlowProgram] = [:]
+
     private var runs: [FlowRunID: SafeReading<FlowRun>] = [:]
 
     /// Starts a batch where the last one ended.

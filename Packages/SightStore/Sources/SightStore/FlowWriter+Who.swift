@@ -133,12 +133,19 @@ extension FlowWriter {
     // MARK: - Processes
 
     /// The row of a connection's process. Its actor and its session are those of the first connection that named it.
-    func processRow(_ process: FlowProcess, actor: Int64, session: Int64?, firstSeen: Date) throws -> Int64 {
+    mutating func processRow(
+        _ process: FlowProcess,
+        actor: Int64,
+        session: Int64?,
+        firstSeen: Date
+    ) throws -> Int64 {
         guard let id = try row(connection.cachedStatement(sql: StoreSQL.processFind), process.key.columns) else {
             let links: FlowColumns = ["actor": actor, "session": session, "first_seen": firstSeen.stored]
             let columns = process.key.columns + process.columns + links
             try connection.cachedStatement(sql: StoreSQL.processInsert).execute(arguments: columns.arguments)
-            return connection.lastInsertedRowID
+            let id = connection.lastInsertedRowID
+            programs[id] = process.program
+            return id
         }
         try connection.cachedStatement(sql: StoreSQL.processSeen)
             .execute(arguments: ["id": id, "first_seen": firstSeen.stored])
@@ -146,20 +153,14 @@ extension FlowWriter {
         return id
     }
 
-    /// Takes in each fact of a process that the row lacked because no provider had given it.
-    func learn(_ process: FlowProcess, id: Int64) throws {
+    /// Takes in each fact of a process that the row lacked because no provider had given it. Where its program is and
+    /// who signed it are taken only from a word about the same program.
+    mutating func learn(_ process: FlowProcess, id: Int64) throws {
+        try teachProgram(of: process, id: id)
         let row: FlowColumns = ["id": id]
-        if process.path.isKnown {
-            try connection.cachedStatement(sql: StoreSQL.processPathLearn)
-                .execute(arguments: (process.pathColumns + row).arguments)
-        }
         if process.name.isKnown {
             try connection.cachedStatement(sql: StoreSQL.processNameLearn)
                 .execute(arguments: (process.nameColumns + row).arguments)
-        }
-        if process.signing.isKnown {
-            try connection.cachedStatement(sql: StoreSQL.processSigningLearn)
-                .execute(arguments: (process.signingColumns + row).arguments)
         }
         if process.parent.isKnown {
             try connection.cachedStatement(sql: StoreSQL.processParentLearn)

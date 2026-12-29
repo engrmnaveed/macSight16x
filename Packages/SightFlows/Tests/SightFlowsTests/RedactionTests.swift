@@ -81,6 +81,7 @@ struct RedactionTests {
             (DestinationKey.thisMac(port: 8080), "<destination key>"),
             (facts, "<connection facts>"),
             (process, "<process>"),
+            (process.program, "<program>"),
             (attribution, "<attribution>"),
             (opening, "<opening>"),
             (record, "<flow record>"),

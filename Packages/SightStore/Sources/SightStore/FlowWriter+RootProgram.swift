@@ -44,9 +44,10 @@ extension FlowWriter {
 
     // MARK: - Where the session connects
 
-    /// Whether a connection may be stored with where it goes, by the row of the session it is of. The row is asked and
-    /// not the connection's own answer: a clearing finds the session by its row, and an answer that knows less for a
-    /// session whose row knows is right to keep the far end.
+    /// Whether a connection may be stored with where it goes, by the row of the session it is of, or outside any by the
+    /// row of its process (`rowHasProgram(of:id:)`). The row is asked and not the connection's own answer: a clearing
+    /// finds the session by its row, and an answer that knows less for a session whose row knows is right to keep the
+    /// far end.
     ///
     /// Where the row does not cover the program the answer names, it may not, and nobody is at fault. After Sight was
     /// off, the process may run another copy of the agent's program, and the row keeps the first; or the row let go of
@@ -57,18 +58,25 @@ extension FlowWriter {
     /// the answer by itself is no browser's: its provider can never read a signature, and the row has one from a run
     /// whose provider did. Else whoever hands the far end over asked the same list about the same program and is
     /// wrong, and it is refused.
-    func rowLetsKeepFarEnd(of attribution: FlowAttribution, session: Int64?) throws(FlowRefusal) -> Bool {
-        guard let program = attribution.rootProgram else { return true }
+    func rowLetsKeepFarEnd(
+        of attribution: FlowAttribution,
+        session: Int64?,
+        process: Int64?
+    ) throws(FlowRefusal) -> Bool {
+        guard let program = attribution.rootProgram else {
+            return attribution.process.map { rowHasProgram(of: $0, id: process) } ?? true
+        }
         guard let session, let root = roots[session], root.program?.covers(program) == true else { return false }
         guard !root.keepsFarEnds else { return true }
         guard memory.browsers?.standing(of: program).keepsFarEnds == true else { throw .sessionFarEnd }
         return false
     }
 
-    /// A first record as it may be stored: without its far end where its session's row does not let it be kept.
-    mutating func allowed(_ opening: FlowOpening, session: Int64?) throws -> FlowOpening {
+    /// A first record as it may be stored: without its far end where its session's or its process's row does not let it
+    /// be kept.
+    mutating func allowed(_ opening: FlowOpening, session: Int64?, process: Int64?) throws -> FlowOpening {
         guard !opening.facts.isFarEndNotKept,
-              try !rowLetsKeepFarEnd(of: opening.attribution, session: session)
+              try !rowLetsKeepFarEnd(of: opening.attribution, session: session, process: process)
         else { return opening }
         memory.farEndsLeftOut += 1
         let facts = opening.facts.farEndNotKept()

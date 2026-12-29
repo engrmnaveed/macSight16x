@@ -149,6 +149,13 @@ extension StoreSQL {
 
     static let processFind = "SELECT id FROM process WHERE pid = :pid AND start = :start"
 
+    /// The program on a process's row: what says whether where the process connects may be stored.
+    static let processProgram = """
+    SELECT path, path_truncated, signing_id, signing_id_truncated, team_id, team_id_truncated, platform, ad_hoc,
+      validity
+    FROM process WHERE id = :id
+    """
+
     static let processInsert = """
     INSERT INTO process (pid, start, path, path_truncated, path_unknown, name, name_truncated, name_unknown,
       signing_id, signing_id_truncated, team_id, team_id_truncated, platform, ad_hoc, validity, signing_unknown,
