@@ -72,6 +72,57 @@ struct FlowStoreContactTests {
         #expect(try await historyIsOldEnough(), "only the one minute was lost")
     }
 
+    /// A gap that hides nothing from the provider that looks, what became of its row, and whether it may then have
+    /// hidden a minute of the connections: a code that cannot be read could be any.
+    struct DamagedGap: CustomTestStringConvertible, Sendable {
+        let source: ConnectionProviderID
+        let stream: FlowStream
+        let testDescription: String
+        let mayHide: Bool
+
+        init(_ source: ConnectionProviderID, _ stream: FlowStream, _ change: String, mayHide: Bool = true) {
+            (self.source, self.stream, self.mayHide) = (source, stream, mayHide)
+            testDescription = "UPDATE flow_gap SET \(change)"
+        }
+    }
+
+    static let damagedGaps = [2, 99, -1].map { DamagedGap(.sampling, .processes, "stream = \($0)") } + [
+        // 2 is demo mode's, which the store never writes.
+        DamagedGap(.contentFilter, .connections, "source = 2"),
+        DamagedGap(.contentFilter, .connections, "source = 7"),
+        DamagedGap(.contentFilter, .processes, "source = 7, stream = 2"),
+        DamagedGap(.contentFilter, .processes, "source = 7", mayHide: false),
+        DamagedGap(.contentFilter, .connections, "stream = 2", mayHide: false),
+        DamagedGap(.sampling, .processes, "reason = 12", mayHide: false),
+    ]
+
+    @Test(arguments: damagedGaps)
+    func `nothing is new while a gap that cannot be read may have hidden a minute`(damaged: DamagedGap) async throws {
+        let fixture = try await FlowStoreFixture.make()
+        try await fixture.observe(minutes: 0 ..< 1440)
+        let gap = try #require(ObservationGap(from: Made.time(30), to: Made.time(35), reason: .fellBehind))
+        try await fixture.store.write(FlowBatch(gaps: [
+            FlowGap(source: damaged.source, stream: damaged.stream, gap: gap),
+        ]))
+        try await fixture.damage(damaged.testDescription)
+        try await fixture.write(MadeFlow.seen(1, at: 5, to: 1).opened(fixture.looks))
+        let notReported = [FlowFact<Bool>.unknown(.notReported), .unknown(.notReported)]
+        #expect(try await fixture.records().map(Self.answers) == [damaged.mayHide ? notReported : Self.bothNew])
+        try await fixture.observe(minutes: 1440 ..< 1441)
+        try await fixture.write(MadeFlow.seen(2, at: 6, to: 2).opened(fixture.looks))
+        #expect(try await Self.answers(fixture.record(MadeFlow(2))) == Self.bothNew, "only the one minute was lost")
+    }
+
+    /// A run finds its gaps by its provider. Of one whose provider cannot be read nobody can say what it missed.
+    @Test(arguments: [2, 7])
+    func `the minutes of a run whose provider cannot be read are not observed`(source: Int) async throws {
+        let fixture = try await FlowStoreFixture.make()
+        try await fixture.observe(minutes: 0 ..< 1440)
+        try await fixture.damage("UPDATE flow_run SET source = \(source) WHERE id = \(fixture.looks.rawValue)")
+        try await fixture.write(MadeFlow.exact().opened(fixture.exact))
+        #expect(try await Self.answers(fixture.record(MadeFlow())) == [.unknown(.notReported), .unknown(.notReported)])
+    }
+
     @Test func `two runs of one minute are one observed minute`() async throws {
         let fixture = try await FlowStoreFixture.make()
         try await fixture.observe(minutes: 0 ..< 1000)
