@@ -26,7 +26,7 @@ struct MainWindowRoomTests {
     func `a page has the window's height, from its top, and no more`(page: WindowPage) throws {
         let size = WindowLayout.minimumSize
         let area = try #require(WindowCheck.hostedRects(of: page.window, size: size)["detail"])
-        #expect(area.minX > 0, "the sidebar has no room beside it")
+        #expect(abs(area.minX - SightSize.sizeSidebar) <= 1, "the sidebar has not the design's width beside it")
         #expect(area == CGRect(x: area.minX, y: 0, width: size.width - area.minX, height: size.height))
     }
 
