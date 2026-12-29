@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightCore
+
+/// An app that is, or was, on the list of browsers without being on Sight's own: where it is, who signed it and what it
+/// calls itself.
+///
+/// Two are equal only byte for byte, as a list of browsers compares places.
+public struct BrowserApp: Sendable {
+    /// Where its bundle is: an absolute path with no slash at its end. Untrusted.
+    public let place: ObservedString
+
+    /// What it calls itself, to be shown and nothing else. Untrusted.
+    public let name: ObservedString
+
+    /// The checked signature of its own program with that program's file name, or `nil` where there is none to know it
+    /// by. It then is known by its place alone.
+    public let signature: BrowserSignature?
+
+    /// An app as it was found, or `nil` where its place cannot name a bundle: a relative path, `/` itself, or one that
+    /// was cut.
+    ///
+    /// Its signature is kept only where it passed the checks that let a program be known by one (`ProgramSignature`),
+    /// and where the program that was checked lies in the bundle.
+    public init?(place: ObservedString, name: ObservedString, program: ObservedString, signing: SigningIdentity?) {
+        guard let place = Self.place(place) else { return nil }
+        self.init(checkedPlace: place, name: name, signature: signing.flatMap { signing in
+            Self.signature(ofProgramAt: program, in: place, signing: signing)
+        })
+    }
+
+    /// An app read back from where it was stored, or `nil` where the place is none it could have been stored with. For
+    /// the store of the person's browsers and nobody else: it cannot know whether the signature was ever checked.
+    public init?(storedPlace: String, name: ObservedString, signature: BrowserSignature?) {
+        guard let place = Self.place(ObservedString(storedPlace)), BrowserRule.isSameText(place, .init(storedPlace))
+        else { return nil }
+        self.init(checkedPlace: place, name: name, signature: signature)
+    }
+
+    /// The name loses its mark where it was cut. Nobody is told by more than 4,096 bytes of it.
+    private init(checkedPlace: ObservedString, name: ObservedString, signature: BrowserSignature?) {
+        place = checkedPlace
+        self.name = ObservedString(name.untrusted)
+        self.signature = signature
+    }
+
+    private static func place(_ path: ObservedString) -> ObservedString? {
+        guard let bytes = BrowserList.bundle(path), !bytes.contains(0) else { return nil }
+        return String(bytes: bytes, encoding: .utf8).map { ObservedString($0) }
+    }
+
+    private static func signature(
+        ofProgramAt program: ObservedString,
+        in place: ObservedString,
+        signing: SigningIdentity
+    ) -> BrowserSignature? {
+        guard BrowserList.lies(program.untrusted.utf8, in: [Array(place.untrusted.utf8)]),
+              let known = ProgramSignature(ofProgramAt: program, signing: signing),
+              let file = program.untrusted.utf8.split(separator: UInt8(ascii: "/")).last,
+              let name = String(bytes: file, encoding: .utf8)
+        else { return nil }
+        return BrowserSignature(
+            teamIdentifier: known.team.untrusted,
+            signingIdentifier: known.signingIdentifier.untrusted,
+            programName: name
+        )
+    }
+}
+
+extension BrowserApp: Hashable {
+    /// Everything it holds, as bytes.
+    private var bytes: [[UInt8]?] {
+        let signed = [signature?.teamIdentifier, signature?.signingIdentifier, signature?.programName]
+        return ([place.untrusted, name.untrusted] + signed).map { $0.map { Array($0.utf8) } }
+    }
+
+    /// Whether two are the same byte for byte.
+    public static func == (left: BrowserApp, right: BrowserApp) -> Bool {
+        left.bytes == right.bytes
+    }
+
+    /// Hashes the bytes that `==` compares.
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(bytes)
+    }
+}
+
+extension BrowserApp: RedactedPrinting {
+    /// A fixed placeholder. The place and the names are never printed.
+    public static let placeholder = "<browser app>"
+}
