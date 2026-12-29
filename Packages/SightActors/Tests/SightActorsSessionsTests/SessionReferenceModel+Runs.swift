@@ -105,6 +105,16 @@ extension SessionReferenceModel {
 }
 
 extension SessionReferenceModel.Expected {
+    /// Whether its host has exited: at the end of some moment since it was found, the table did not have the host's
+    /// process running.
+    mutating func noteHost(in table: ProcessTableState) {
+        switch host {
+        case let .app(process, _), let .program(process):
+            hostHasExited = hostHasExited || !table.isRunning(process.process)
+        case .launchd, .notKnown: break
+        }
+    }
+
     /// Its account after a record of its root: the one that record gives, if it is known and the root is in it.
     func owner(after record: ObservedProcess, whichIsInIt isInIt: Bool) -> Observed<UInt32> {
         isInIt && record.ownerUserID.isKnown ? record.ownerUserID : owner

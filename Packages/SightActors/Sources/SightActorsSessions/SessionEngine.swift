@@ -49,6 +49,8 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     var membership: [SessionRoot: Membership] = [:]
     /// The kept sessions each process is root of.
     var rootedAt: [ProcessKey: [SessionRoot]] = [:]
+    /// The kept sessions that each process still running hosts (`SessionEngine+Hosts`).
+    var hostedBy: [ProcessKey: [SessionRoot]] = [:]
     /// The program each session dropped was recognized by, under its root process, as long as the table holds that
     /// process's record: a process reported late can still name the session.
     var droppedPrograms: [ProcessKey: [(session: SessionRoot, program: SessionRootProgram)]] = [:]

@@ -122,6 +122,10 @@ public struct AgentSession: Sendable, Hashable {
     /// What it was started from, as its root's first sight showed. Never log or encode it.
     public let host: HostApp
 
+    /// Whether the host's process has exited, by the engine's own table: nobody may say then that the session runs
+    /// inside it. Once so it stays so. `false` too where no process hosts it (`HostApp.process`).
+    public internal(set) var hostHasExited = false
+
     /// Its project: the root's first known working directory.
     public internal(set) var project: SessionProject
 

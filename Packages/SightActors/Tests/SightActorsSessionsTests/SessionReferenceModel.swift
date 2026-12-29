@@ -33,6 +33,7 @@ struct SessionReferenceModel {
         var firstSeen: Date
         var firstSeenIsStart: Bool
         var host: HostApp
+        var hostHasExited = false
         /// What its root ran when it was found. In the streams this model is given, the path and the signature of a
         /// program come together, so nothing of it comes later.
         var rootProgram: SessionRootProgram
@@ -329,6 +330,7 @@ extension SessionReferenceModel {
     /// A session's members, life and counts, from the answers that name it and the table alone.
     mutating func derive(_ root: SessionRoot, members keys: [ProcessKey]) {
         guard var expected = sessions[root] else { return }
+        expected.noteHost(in: table)
         let members = keys.compactMap { key -> SessionMember? in
             guard let record = table.process(key) else { return nil }
             let role: SessionMember.Role = runsAgent(record, root) ? .runsTheAgent : .runsSomethingElse
@@ -360,7 +362,7 @@ extension SessionReferenceModel.Expected {
     init(_ session: AgentSession) {
         firstSeen = session.firstSeen
         firstSeenIsStart = session.firstSeenIsStart
-        host = session.host
+        (host, hostHasExited) = (session.host, session.hostHasExited)
         rootProgram = session.rootProgram
         owner = session.owner
         project = session.project
@@ -384,6 +386,7 @@ extension SessionReferenceModel.Expected {
             ("firstSeen", kept.firstSeen == expected.firstSeen),
             ("firstSeenIsStart", kept.firstSeenIsStart == expected.firstSeenIsStart),
             ("host", kept.host == expected.host), ("root program", kept.rootProgram == expected.rootProgram),
+            ("the host's exit", kept.hostHasExited == expected.hostHasExited), ("gaps", kept.gaps == expected.gaps),
             ("project", kept.project == expected.project), ("owner", kept.owner == expected.owner),
             ("chain", kept.chain == expected.chain), ("replaced", kept.replaced == expected.replaced),
             ("rootNowIn", kept.rootNowIn == expected.rootNowIn),
@@ -391,7 +394,6 @@ extension SessionReferenceModel.Expected {
             ("life", kept.life == expected.life), ("end", kept.end == expected.end),
             ("running", kept.membersRunning == expected.membersRunning),
             ("agentRunning", kept.agentMembersRunning == expected.agentMembersRunning),
-            ("gaps", kept.gaps == expected.gaps),
         ]
         return fields.filter { !$0.1 }.map(\.0).joined(separator: ", ")
     }

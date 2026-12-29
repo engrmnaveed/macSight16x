@@ -124,9 +124,10 @@ extension SessionEngine {
     /// exit (the exit's window); and one it ran the agent of before and not now, at the moment that was seen, or in the
     /// window from its last sighting before, when a resync or its final record alone shows it, and by its exit if it
     /// exited since. A session that ends takes the latest of the moment's as its end. A window that is not exact and
-    /// reaches over the latest gap may have ended inside it.
+    /// reaches over the latest gap may have ended inside it. One that exited hosts no session any more either.
     mutating func noteHolderLeaving(_ record: ObservedProcess, _ item: News, held: SessionRoot?, heldBefore: Tracked?) {
         if let exit = record.exit {
+            noteHostExited(record.key)
             var window = AgentSession.End.window(
                 lastSeen: record.lastSeen, foundGone: exit.time, isExact: exit.isExact, gap: latestGap
             )
@@ -204,6 +205,7 @@ extension SessionEngine {
             gaps: gaps
         )
         rootedAt[root.process, default: []].append(root)
+        followHost(of: root)
         assignProjectID(root)
     }
 
@@ -269,6 +271,7 @@ extension SessionEngine {
     /// it again.
     mutating func forget(_ key: ProcessKey, touched: inout Set<SessionRoot>) {
         forgetNotes(of: key)
+        noteHostExited(key)
         memory.forget(key)
         droppedPrograms[key] = nil
         if let member = tracked.removeValue(forKey: key)?.member {

@@ -82,6 +82,7 @@ extension SessionEngine {
         if rootedAt[root.process]?.isEmpty == true {
             rootedAt[root.process] = nil
         }
+        leaveHost(of: session)
         if session.projectID != nil, let folder = session.project.finding.folder {
             let left = (projectHolders[folder] ?? 1) - 1
             projectHolders[folder] = left > 0 ? left : nil
