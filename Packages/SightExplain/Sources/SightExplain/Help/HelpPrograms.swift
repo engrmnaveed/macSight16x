@@ -14,6 +14,7 @@ enum HelpPrograms {
             HelpSection(Words.throughAnother, [.text(Words.throughAnotherText, if: looks)]),
             HelpSection(Words.underAName, [.text(Words.underANameText, if: looks)]),
             HelpSection(Words.quick, [.text(Words.quickText, if: looks)]),
+            HelpSection(Words.removing, [.text(Words.removingText, if: looks)]),
             HelpSection(Words.offline, [.text(Words.offlineText)]),
             HelpSection(Words.permitted, [.text(Words.permittedText)]),
             HelpSection(Words.reading, [.text(Words.readingText)]),
@@ -89,6 +90,19 @@ private enum Words {
         ended by then, the program can be shown without its agent.
         """,
         comment: "Help, What a program can still do, under “Be too quick to place”."
+    )
+
+    static let removing = String(
+        localized: "Delete its own file",
+        comment: "Help, What a program can still do: heading. The file is the program itself, on disk."
+    )
+    static let removingText = String(
+        localized: """
+        If a program deletes its own file before Sight first looks at it, Sight can't tell which program it is. What \
+        it was connected to is then not kept, unless a recognized agent started it: it could be a browser. A program \
+        that takes another one's place, and then deletes its own file, can be shown as the other one.
+        """,
+        comment: "Help, What a program can still do, under “Delete its own file”."
     )
 
     static let offline = String(
