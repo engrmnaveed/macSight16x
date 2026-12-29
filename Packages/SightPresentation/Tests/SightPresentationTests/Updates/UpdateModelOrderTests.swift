@@ -56,14 +56,19 @@ struct UpdateModelOrderTests {
         // The search went everywhere: each step there is, and each thing the updater can be at but one. A ready update
         // is answered in the same moment, so the updater is never left waiting there.
         #expect(updaters == Set(UpdateWorld.Updater.allCases).subtracting([.waitsToInstall]))
-        #expect(steps == [
+        #expect(steps == Self.everyStep)
+    }
+
+    /// Each step there is. An answer is kept with the newest release that a list has named, where one was read.
+    private static let everyStep: Set<UpdateModel.Step> = {
+        let answers = [nil, Fixture.running, Fixture.next].flatMap { listed in
+            [Fixture.next, Fixture.running].map { UpdateAnswer(date: Fixture.now, newest: $0, listed: listed) }
+        } + [Fixture.running, Fixture.next].map { Fixture.outOfReach(listed: $0) }
+        return Set(answers.map { .keep($0) }).union([
             .start, .stop, .setAutomatic(true), .setAutomatic(false), .check, .putOff, .download, .cancel,
             .installAndReopen, .abandon, .showWindow, .closeWindow, .openDownloadPage, .sayAnswer,
-            .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.next)),
-            .keep(UpdateAnswer(date: Fixture.now, newest: Fixture.running)),
-            .keep(Fixture.outOfReach()),
         ])
-    }
+    }()
 
     /// Before the first run was left, only Settings can start the updater: the menus and Glance have no line then.
     @Test func `before the person was told nothing outside Settings offers a check`() {
@@ -81,7 +86,8 @@ struct UpdateModelOrderTests {
         .launched, .told(isAutomatic: true), .told(isAutomatic: false), .turned(isAutomatic: true),
         .turned(isAutomatic: false), .pressedCheckNow, .pressedUpdate, .sawOffer, .readOffer,
         .agreed(mayReplace: true), .agreed(mayReplace: false), .closedWindow, .pressedDownloadPage, .stopped, .resumed,
-        .began, .nothingNewer(date: Fixture.now), .outOfReach(Fixture.next, Fixture.obstacle, date: Fixture.now),
+        .began, .read(Fixture.running), .read(Fixture.next), .nothingNewer(date: Fixture.now),
+        .outOfReach(Fixture.next, Fixture.obstacle, date: Fixture.now),
         .found(Fixture.offer, date: Fixture.now), .found(Fixture.readyOffer, date: Fixture.now),
         .progressed(.downloading(received: 1, expected: 2)), .progressed(.unpacking), .progressed(.installing), .ready,
         .ended,

@@ -35,11 +35,15 @@ public extension UpdateModel {
         case updater(Report)
     }
 
-    /// Something the updater says. For each check: `began` if it is one of its own, one answer (`nothingNewer`,
-    /// `outOfReach`, `found` or `failed`), and `ended`.
+    /// Something the updater says. For each check: `began` if it is one of its own, `read` if it read a list of
+    /// versions, one answer (`nothingNewer`, `outOfReach`, `found` or `failed`), and `ended`.
     enum Report: Sendable, Hashable {
         /// It began a check by itself.
         case began
+        /// It has read a list of versions that it takes for ours, and what came of the check is still to come. `newest`
+        /// is the newest release that the list names, whoever can have it, or `nil` where it names none. `isSigned` is
+        /// `false` only for a list that is read without a signature (docs/engineering/updates.md §3.2).
+        case read(newest: UpdateRelease?, isSigned: Bool)
         /// The list of versions has nothing newer.
         case nothingNewer(date: Date)
         /// The list of versions has a newer release, and it can't be installed on this Mac. There is nothing to answer.

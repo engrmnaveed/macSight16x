@@ -14,6 +14,8 @@ struct UpdateWorld: Hashable {
         case notStarted
         case idle
         case checking
+        /// It has read a list of versions, and has yet to say what came of the check.
+        case hasRead
         /// It found a release and waits for `putOff` or `download`.
         case waitsForAnswer
         /// It found a release that is ready since an earlier run, and waits for `installAndReopen` or `abandon`. Put
@@ -40,6 +42,12 @@ struct UpdateWorld: Hashable {
     /// Whether the last answer was a newer release that this Mac can't take.
     private(set) var isOutOfReach = false
 
+    /// The newest release that a list has named.
+    private var named: UpdateRelease?
+
+    /// Whether the list that this check read is older than one before it, until the updater is done with the check.
+    private var isOld = false
+
     /// Whether the offer in the window was there long enough to be read.
     private(set) var isRead = false
 
@@ -59,6 +67,7 @@ struct UpdateWorld: Hashable {
     init(_ model: UpdateModel) {
         self.model = model
         isOutOfReach = model.answer?.beyond != nil
+        named = model.answer?.listed
     }
 
     // MARK: - What can happen
@@ -101,14 +110,22 @@ struct UpdateWorld: Hashable {
             model.isAutomatic ? [Move(event: .began, updater: .checking)] : []
         case .checking:
             [
-                Move(event: .nothingNewer(date: UpdateFixtures.now), updater: .ending),
-                Move(event: Self.outOfReach, updater: .ending),
-                Move(event: .found(UpdateFixtures.offer, date: UpdateFixtures.now), updater: .waitsForAnswer),
-                Move(event: .found(Self.notNewer, date: UpdateFixtures.now), updater: .waitsForAnswer),
+                Move(event: .read(UpdateFixtures.next), updater: .hasRead),
+                Move(event: .read(UpdateFixtures.running), updater: .hasRead),
+                // One that is ready since an earlier run is found without a list.
                 Move(event: .found(UpdateFixtures.readyOffer, date: UpdateFixtures.now), updater: .foundReady),
                 Move(event: .found(Self.readyNotNewer, date: UpdateFixtures.now), updater: .foundReady),
                 Move(event: .failed(.noAnswer), updater: .ending),
                 Move(event: .failed(.listNotSigned), updater: .ending),
+                Move(event: .ended, updater: .idle),
+            ]
+        case .hasRead:
+            [
+                Move(event: .nothingNewer(date: UpdateFixtures.now), updater: .ending),
+                Move(event: Self.outOfReach, updater: .ending),
+                Move(event: .found(UpdateFixtures.offer, date: UpdateFixtures.now), updater: .waitsForAnswer),
+                Move(event: .found(Self.notNewer, date: UpdateFixtures.now), updater: .waitsForAnswer),
+                Move(event: .failed(.noAnswer), updater: .ending),
                 Move(event: .ended, updater: .idle),
             ]
         case .downloading:
@@ -162,6 +179,10 @@ struct UpdateWorld: Hashable {
             [take(step)].compactMap(\.self) + before.rulesBroken(by: step, at: event)
         }
         faults += restFaults
+        if isOld, model.answer != before.model.answer || steps.contains(where: Self.isKeep) {
+            faults.append("an old list that changes what is known")
+        }
+        isOld = isOld && ![.idle, .notStarted].contains(updater)
         if case .agreed = event, (model != before.model) != before.isRead {
             faults.append(before.isRead ? "a press that does nothing" : "a press on what nobody can have read")
         }
@@ -179,8 +200,17 @@ struct UpdateWorld: Hashable {
         case .showedOffer, .updater(.found): false
         default: isRead
         }
-        isOutOfReach = Self.saysOutOfReach(event) ?? isOutOfReach
+        if case let .updater(.read(newest?, _)) = event {
+            isOld = named?.isNewer(than: newest) == true
+            named = isOld ? named : newest
+        }
+        isOutOfReach = isOld ? isOutOfReach : Self.saysOutOfReach(event) ?? isOutOfReach
         isOwedAStart = isOwedAStart || (model.isStopped && Self.startsByPress(event))
+    }
+
+    private static func isKeep(_ step: UpdateModel.Step) -> Bool {
+        guard case .keep = step else { return false }
+        return true
     }
 
     /// Notes a press of "Check now" that a check answers, and what ends the wait for it.
@@ -206,8 +236,8 @@ struct UpdateWorld: Hashable {
     private mutating func take(_ step: UpdateModel.Step) -> String? {
         switch (step, updater) {
         case (.start, .notStarted): (updater, isOwedAStart) = (.idle, false)
-        case (.stop, .idle), (.stop, .checking): (updater, isOwedAStart) = (.notStarted, true)
-        case (.check, .idle): (updater, hasAgreed) = (.checking, false)
+        case (.stop, .idle), (.stop, .checking), (.stop, .hasRead): (updater, isOwedAStart) = (.notStarted, true)
+        case (.check, .idle): (updater, hasAgreed, isOld) = (.checking, false, false)
         case (.putOff, .waitsForAnswer), (.abandon, .waitsToInstall), (.abandon, .foundReady): updater = .ending
         case (.download, .waitsForAnswer) where hasAgreed: updater = .downloading
         case (.cancel, .downloading): (updater, hasAgreed) = (.ending, false)
@@ -280,7 +310,10 @@ struct UpdateWorld: Hashable {
             return isOwedAStart && updater == .notStarted ? ["updates that do not go on"] : []
         }
         var faults: [String] = []
-        if [.idle, .checking, .waitsForAnswer, .foundReady, .installing].contains(updater) {
+        // One that read an old list has its answer to give yet, and nobody waits for that.
+        if [.idle, .checking, .waitsForAnswer, .foundReady, .installing].contains(updater)
+            || (updater == .hasRead && !isOld)
+        {
             faults.append("an updater that goes on while it should end")
         }
         if model.window != nil || !UpdateFixtures.offered(by: model).isEmpty {

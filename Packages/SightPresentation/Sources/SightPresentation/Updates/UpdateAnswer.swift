@@ -18,11 +18,19 @@ public struct UpdateAnswer: Sendable, Hashable, Codable {
     /// A release newer than that, which was out and could not be installed, or `nil` where there was none.
     public let beyond: UpdateOutOfReach?
 
+    /// The newest release that a signed list has named so far, whoever could have it, or `nil` where none was read. A
+    /// list never loses its newest release, so one that has only older ones is an old list
+    /// (docs/engineering/updates.md §4.4). It is not `newest`: what runs can be newer than every list.
+    public let listed: UpdateRelease?
+
     /// Makes the record of one answer.
-    public init(date: Date, newest: UpdateRelease, beyond: UpdateOutOfReach? = nil) {
+    public init(
+        date: Date, newest: UpdateRelease, beyond: UpdateOutOfReach? = nil, listed: UpdateRelease? = nil
+    ) {
         self.date = date
         self.newest = newest
         self.beyond = beyond
+        self.listed = listed
     }
 }
 
