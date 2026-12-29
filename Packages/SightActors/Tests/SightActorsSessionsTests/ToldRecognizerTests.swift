@@ -176,6 +176,21 @@ struct ToldRecognizerTests {
         }
     }
 
+    @Test func `an answer kept for what an interpreter is signed as is about no program, whatever its file is called`()
+        throws
+    {
+        let signature = try #require(ProgramSignature(storedTeam: "EXAMPLETM9", storedIdentifier: "node"))
+        let node = EngineProgram.helper.with { $0.signingIdentifier = ObservedString("node") }
+
+        for answer in PersonsAnswer.allCases {
+            let recognizer = ToldRecognizer(Fixture.matcher(.nothing), answers: [signature: answer])
+            for program in [node, node.at("/opt/example/bin/node")] {
+                #expect(recognizer.answer(about: Fixture.record(program)) == nil)
+                #expect(recognizer.sessionRoot(Fixture.record(program)) == nil)
+            }
+        }
+    }
+
     // MARK: The key of a told agent
 
     @Test func `the key is of the signature alone, the same on every Mac and in every run`() {

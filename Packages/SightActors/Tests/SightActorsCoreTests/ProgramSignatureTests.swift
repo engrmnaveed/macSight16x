@@ -98,11 +98,43 @@ struct ProgramSignatureTests {
         Row("an interpreter in an app's bundle", Record.at(
             "/Applications/Example Chat.app/Contents/Resources/node", Record.signing()
         )),
+        // Under another file name, an interpreter is still signed as what it is.
+        Row("an interpreter signed as node", id: "node"),
+        Row("an interpreter signed as python3", id: "python3"),
+        Row("an interpreter signed with its version", id: "python3.13"),
+        Row("a shell signed as one", id: "bash"),
+        Row("a launcher signed as one, in capitals", id: "Env"),
     ]
 
     @Test(arguments: withNone)
     func `a program has none unless every rule holds`(_ row: Row) {
         #expect(ProgramSignature(of: row.process) == nil)
+    }
+
+    /// The file at a path, which need not run, with what a check of it gave.
+    static func signature(ofFileOf process: ObservedProcess) -> ProgramSignature? {
+        guard case let .known(path) = process.executablePath, case let .known(signing) = process.signing else {
+            return nil
+        }
+        return ProgramSignature(ofProgramAt: path, signing: signing)
+    }
+
+    @Test(arguments: withNone.filter { $0.process.executablePath.isKnown && $0.process.signing.isKnown })
+    func `a file at a path has none unless every rule holds, as for a process`(_ row: Row) {
+        #expect(Self.signature(ofFileOf: row.process) == nil)
+    }
+
+    @Test func `a file at a path has the signature its process has`() throws {
+        let process = Record.at(Self.path, Record.signing(team: Self.team, id: Self.identifier))
+        let signature = try #require(Self.signature(ofFileOf: process))
+        #expect(signature == ProgramSignature(of: process))
+    }
+
+    /// The first is a stated limit: an interpreter whose maker signed it under an identifier of its own, and which runs
+    /// under another file name, cannot be told from any other program.
+    @Test(arguments: ["com.example.node", "node-helper", "example-python3", "nodes"])
+    func `an identifier that only contains an interpreter's name is a program's own`(identifier: String) {
+        #expect(Self.signature(id: identifier) != nil)
     }
 
     @Test func `every check of a signature is accounted for, and one of them gives a program a signature`() {

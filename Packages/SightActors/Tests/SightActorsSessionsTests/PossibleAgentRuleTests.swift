@@ -269,6 +269,7 @@ struct PossibleAgentRuleTests {
         Identity("an interpreter in a bundle of its own", .python, .sharedInterpreter),
         Identity("an interpreter in an app's bundle", .inChat("node"), .sharedInterpreter),
         Identity("an interpreter signed by nobody", .python.with { $0.validity = .invalid }, .sharedInterpreter),
+        Identity("node, renamed", .helper.with { $0.signingIdentifier = ObservedString("node") }, .sharedInterpreter),
     ]
 
     @Test(arguments: identities)

@@ -19,8 +19,8 @@ public struct ProgramSignature: Sendable, Hashable {
     /// The signature a process's program is known by, or `nil` if there is none to know it by.
     ///
     /// The provider must have found it anchored to Apple; it is not ad hoc, names a team, and is not a part of macOS.
-    /// The program is no listed shell, interpreter or launcher (`ScriptRunner`), since those run whatever they are
-    /// given; so one whose whole path is not known has none.
+    /// The program is no listed shell, interpreter or launcher (`ScriptRunner`), by its file's name or by what it is
+    /// signed as, since those run whatever they are given; so one whose whole path is not known has none.
     public init?(of process: ObservedProcess) {
         guard case let .known(path) = process.executablePath, case let .known(signing) = process.signing else {
             return nil
@@ -31,7 +31,7 @@ public struct ProgramSignature: Sendable, Hashable {
     /// The signature the program at a path is known by, whether it runs or not, by the same checks: `signing` is what a
     /// check of that file gave.
     public init?(ofProgramAt path: ObservedString, signing: SigningIdentity) {
-        guard !path.isTruncated, ScriptRunner(programAt: path) == nil,
+        guard !path.isTruncated, ScriptRunner(programAt: path) == nil, ScriptRunner(signedAs: signing) == nil,
               signing.validity == .anchoredToApple, !signing.isAdHoc, !signing.isPartOfMacOS,
               let team = signing.teamIdentifier
         else { return nil }
