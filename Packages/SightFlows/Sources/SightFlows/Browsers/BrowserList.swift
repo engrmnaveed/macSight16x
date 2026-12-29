@@ -46,44 +46,78 @@ public struct BrowserList: Sendable, Hashable {
     /// Where the bundles are, the default browser's among them, without a trailing slash. Untrusted.
     let bundles: Set<[UInt8]>
 
-    /// Which of the bundles is the default browser's: one at the most, or two while a list takes another's place.
+    /// Which of the bundles are the default browser's: each copy of it that is known.
     let defaultBrowsers: Set<[UInt8]>
 
-    /// The signatures.
+    /// The signatures of Sight's own list.
     let signatures: Set<BrowserSignature>
 
-    /// Makes the list to use with a registry: where the person's default browser is, or `nil` when it could not be
-    /// told; where the apps are that they added, an earlier default browser among them (`../decisions.md` #185); and
-    /// the signatures of the pair they are used in, which was asked whether an agent and a browser are one program
-    /// (`AgentsAndBrowsers`). No other way gives a list its signatures.
+    /// By what the default browser's own program is known wherever it is, and the same of the other apps that are on
+    /// the list by the person's hand. They are kept from Sight's own: an agent of the registry is a browser by those
+    /// alone (`standing(of:)`).
+    let personsSignatures: PersonsSignatures
+
+    /// The signatures of the person's own browsers.
+    struct PersonsSignatures: Sendable, Hashable {
+        var ofDefault: Set<BrowserSignature> = []
+        var ofAdded: Set<BrowserSignature> = []
+    }
+
+    /// Makes the list to use with a registry, from the apps as they were found, one for each place that a copy of an
+    /// app has:
+    ///
+    /// - `own`: the browsers of Sight's own list, found with their listed signatures;
+    /// - `defaultBrowser`: the person's, or none when macOS named none;
+    /// - `added`: the other apps on the list by the person's hand, an earlier default browser among them
+    ///   (`../decisions.md` #185);
+    /// - `pair`: gives the signatures of Sight's own list, and was asked whether an agent and a browser are one program
+    ///   (`AgentsAndBrowsers`).
     public init(
-        defaultBrowser: ObservedString?,
-        added: some Sequence<ObservedString>,
+        own: some Sequence<BrowserApp>,
+        defaultBrowser: some Collection<BrowserApp>,
+        added: some Collection<BrowserApp>,
         signaturesOf pair: AgentsAndBrowsers
     ) {
-        self.init(defaultBrowser: defaultBrowser, bundlePaths: added, signatures: pair.browsers)
+        let defaultBrowsers = Set(defaultBrowser.compactMap { Self.bundle($0.place) })
+        let others = own.compactMap { Self.bundle($0.place) } + added.compactMap { Self.bundle($0.place) }
+        self.init(
+            bundles: defaultBrowsers.union(others),
+            defaultBrowsers: defaultBrowsers,
+            signatures: Set(pair.browsers),
+            personsSignatures: PersonsSignatures(
+                ofDefault: Set(defaultBrowser.compactMap(\.signature)), ofAdded: Set(added.compactMap(\.signature))
+            )
+        )
     }
 
     /// Makes a list. A path that cannot name a bundle is left out: a relative one, `/` itself, or one that was cut.
     ///
-    /// Only for tests and for the initializer above: signatures given here were asked about by nobody.
+    /// Only for tests: signatures given here were asked about by nobody.
     init(
         defaultBrowser: ObservedString? = nil,
         bundlePaths: some Sequence<ObservedString>,
-        signatures: some Sequence<BrowserSignature>
+        signatures: some Sequence<BrowserSignature>,
+        personsSignatures: PersonsSignatures = PersonsSignatures()
     ) {
         let defaultBrowsers = Set([defaultBrowser].compactMap { $0.flatMap(Self.bundle) })
         self.init(
             bundles: defaultBrowsers.union(bundlePaths.compactMap(Self.bundle)),
             defaultBrowsers: defaultBrowsers,
-            signatures: Set(signatures)
+            signatures: Set(signatures),
+            personsSignatures: personsSignatures
         )
     }
 
-    private init(bundles: Set<[UInt8]>, defaultBrowsers: Set<[UInt8]>, signatures: Set<BrowserSignature>) {
+    private init(
+        bundles: Set<[UInt8]>,
+        defaultBrowsers: Set<[UInt8]>,
+        signatures: Set<BrowserSignature>,
+        personsSignatures: PersonsSignatures
+    ) {
         self.bundles = bundles
         self.defaultBrowsers = defaultBrowsers
         self.signatures = signatures
+        self.personsSignatures = personsSignatures
     }
 
     /// Everything that either of two lists names. It is in use only while one takes the other's place
@@ -92,8 +126,18 @@ public struct BrowserList: Sendable, Hashable {
         BrowserList(
             bundles: bundles.union(other.bundles),
             defaultBrowsers: defaultBrowsers.union(other.defaultBrowsers),
-            signatures: signatures.union(other.signatures)
+            signatures: signatures.union(other.signatures),
+            personsSignatures: PersonsSignatures(
+                ofDefault: personsSignatures.ofDefault.union(other.personsSignatures.ofDefault),
+                ofAdded: personsSignatures.ofAdded.union(other.personsSignatures.ofAdded)
+            )
         )
+    }
+
+    /// Whether a signature on the list, whoever put it there, is as asked.
+    func hasSignature(where isOne: (BrowserSignature) -> Bool) -> Bool {
+        signatures.contains(where: isOne) || personsSignatures.ofDefault.contains(where: isOne)
+            || personsSignatures.ofAdded.contains(where: isOne)
     }
 
     /// Whether an actor is a listed browser: an app or a program that is one of the bundles or lies inside one. An

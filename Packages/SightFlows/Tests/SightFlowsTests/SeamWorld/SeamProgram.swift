@@ -155,10 +155,16 @@ struct SeamList: Hashable {
 
     func browsers() throws -> BrowserList {
         try BrowserList(
-            defaultBrowser: ObservedString("/Applications/Example Browser.app"),
-            added: hasAddedApp ? [ObservedString("/Applications/Example.app")] : [],
+            own: [],
+            defaultBrowser: Self.app("/Applications/Example Browser.app"),
+            added: hasAddedApp ? Self.app("/Applications/Example.app") : [],
             signaturesOf: Self.pair(isSecond: isSecondRegistry)
         )
+    }
+
+    /// An app that is known by its place alone.
+    private static func app(_ place: String) -> [BrowserApp] {
+        [BrowserApp(storedPlace: place, name: ObservedString("Example"), signature: nil)].compactMap(\.self)
     }
 
     /// What names everything that either names: the second registry's file has all of the first's.

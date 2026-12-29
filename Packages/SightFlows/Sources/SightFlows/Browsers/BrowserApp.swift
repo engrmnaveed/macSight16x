@@ -31,6 +31,11 @@ public struct BrowserApp: Sendable {
         })
     }
 
+    /// The same of an app as macOS was asked for it.
+    public init?(_ found: InstalledApp) {
+        self.init(place: found.place, name: found.name, program: found.program, signing: found.signing)
+    }
+
     /// An app read back from where it was stored, or `nil` where the place is none it could have been stored with. For
     /// the store of the person's browsers and nobody else: it cannot know whether the signature was ever checked.
     public init?(storedPlace: String, name: ObservedString, signature: BrowserSignature?) {
@@ -58,13 +63,21 @@ public struct BrowserApp: Sendable {
         return String(bytes: parts.flatMap { [slash] + $0 }, encoding: .utf8).map { ObservedString($0) }
     }
 
+    /// Whether a program lies in the app's bundle, by its path in its plain form.
+    func holds(_ program: ObservedString) -> Bool {
+        Self.holds(program, in: place)
+    }
+
+    private static func holds(_ program: ObservedString, in place: ObservedString) -> Bool {
+        plain(program).map { BrowserList.lies($0.untrusted.utf8, in: [Array(place.untrusted.utf8)]) } ?? false
+    }
+
     private static func signature(
         ofProgramAt program: ObservedString,
         in place: ObservedString,
         signing: SigningIdentity
     ) -> BrowserSignature? {
-        guard let program = plain(program),
-              BrowserList.lies(program.untrusted.utf8, in: [Array(place.untrusted.utf8)]),
+        guard let program = plain(program), holds(program, in: place),
               let known = ProgramSignature(ofProgramAt: program, signing: signing),
               let file = program.untrusted.utf8.split(separator: UInt8(ascii: "/")).last,
               let name = String(bytes: file, encoding: .utf8)

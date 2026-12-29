@@ -26,30 +26,34 @@ struct BundledListsTests {
         .deletingLastPathComponent() // Packages
         .deletingLastPathComponent()
 
-    private static func bytes(_ file: String) throws -> [UInt8] {
+    static func bytes(_ file: String) throws -> [UInt8] {
         try Array(Data(contentsOf: root.appending(path: file)))
     }
 
-    /// Sight's own list of browsers, chosen as the app is to choose it: by the digest compiled in for it.
+    /// The two files as the app reads them: by the digests compiled in for them.
+    static func shipped() throws -> ShippedLists {
+        try #require(ShippedLists(
+            registry: bytes(CompiledDigests.agents.file), browsers: bytes(CompiledDigests.browsers.file)
+        ))
+    }
+
+    /// Sight's own list of browsers.
     static func ownList() throws -> BrowserCatalog {
-        let choice = try DataFileChooser.choose(
-            BrowserCatalog.self,
-            bundledBytes: bytes(CompiledDigests.browsers.file),
-            compiledDigest: CompiledDigests.browsers,
-            refreshed: nil,
-            accepted: AcceptedDataFiles()
-        )
-        return try #require(choice.inUse?.file)
+        try shipped().browsers
     }
 
     /// The two files as the pair they are used in.
     static func pair() throws -> AgentsAndBrowsers {
-        try AgentsAndBrowsers(
-            bundledBytes: bytes(CompiledDigests.agents.file),
-            compiledDigest: CompiledDigests.agents,
-            accepted: AcceptedDataFiles(),
-            bundledBrowsers: ownList().signatures
-        )
+        try shipped().pair
+    }
+
+    /// With one of the two there is no list at all, and nothing that connects is stored.
+    @Test func `a file that is not the one the app was built with leaves no list`() throws {
+        let registry = try Self.bytes(CompiledDigests.agents.file)
+        let browsers = try Self.bytes(CompiledDigests.browsers.file)
+        for (first, second) in [(registry, []), ([], browsers), (registry, browsers + [32]), (browsers, registry)] {
+            #expect(ShippedLists(registry: first, browsers: second) == nil)
+        }
     }
 
     @Test func `no bundled agent is a bundled browser`() throws {

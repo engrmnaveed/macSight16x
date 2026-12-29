@@ -1340,7 +1340,7 @@ The erase and the weekly deletion write on a connection of their own (`writeUnch
 
 ## 19. The person's own browsers
 
-Migration `browsers-1` (M2-34) adds two tables to the same file, after `flows-2` (`../decisions.md` #185, #196). `persons_browser` holds the apps that are on the list of browsers by the person's hand: those they added, and those Sight saw as their default browser, which stay once another is. `own_browsers_used` holds one number. `PersonsBrowserStore` is their only reader and writer. **Nothing in the app calls it yet,** and nothing is cleared by it. The tables and every statement that names one are in `StoreSQL+PersonsBrowsers.swift`; `schema-after-browsers-1.sql` is the snapshot. In `persons_browser`:
+Migration `browsers-1` (M2-34) adds two tables to the same file, after `flows-2` (`../decisions.md` #185, #196). `persons_browser` holds the apps that are on the list of browsers by the person's hand: those they added, and those Sight saw as their default browser, which stay once another is. `own_browsers_used` holds one number. `PersonsBrowserStore` is their only reader and writer, and `BrowserListMaker` makes the list from it (below). **Nothing in the app calls either yet,** and nothing is cleared by them. The tables and every statement that names one are in `StoreSQL+PersonsBrowsers.swift`; `schema-after-browsers-1.sql` is the snapshot. In `persons_browser`:
 
 | Column | Holds |
 |---|---|
@@ -1367,7 +1367,37 @@ Migration `browsers-1` (M2-34) adds two tables to the same file, after `flows-2`
 
 **Limits.** 256 apps may be added by the person. One that was the default browser is kept over any limit, since a refusal would store where it connects.
 
-**What the caller is told** (`PersonsBrowserRefusal`): too many, not written, not read, not open. One row that can't be read fails the whole reading: a list that lacks an app without a word would have Sight store where that app connects. What the caller then does is not decided here; it must not take it for an empty list.
+**What the caller is told** (`PersonsBrowserRefusal`): too many, not written, not read, not open. One row that can't be read fails the whole reading: a list that lacks an app without a word would have Sight store where that app connects. The caller must not take it for an empty list.
+
+### 19.1 The list as it is made
+
+`BrowserListMaker` (`SightFlows`) makes the list for this Mac each time it is asked, in the three ways of `../decisions.md` #175 and no other. It asks macOS through one seam, `InstalledApps`, and reads the table through another, `PersonsBrowserKeeper`. The app's own answer to the first is `MacApps` (`App/`), over `LiveAppReader` ([architecture.md](architecture.md) §16.9). It is asked at step 4 of a live start (architecture §17.1), which the app does not make yet.
+
+| On the list | By its signatures | By its place |
+|---|---|---|
+| Sight's own (`ShippedLists`) | Every program in `browsers.json` | Each copy that macOS knows of under the listed identifier, and only where its own program has the listed signature, checked. WebKit's process is no app, and none is looked for |
+| The person's default browser | Its own program's, where that was checked | Where macOS says it is, whatever its signature |
+| What the person added, and earlier default browsers | The same | The place in the table, always, whether an app is there or not |
+
+- **A place says more than a signature.** A browser's helpers are signed under identifiers of their own, and Sight knows only those that ran while its list was read. With the browser's place on the list all that lies in it is the browser's.
+- **So a place is given only behind a check.** Any app can use a listed browser's identifier, and macOS then names it as a copy. On the list it could keep where it connects out of Sight's history, which #175 is there to prevent. The check covers the whole app and not its program alone, so nobody can put a program of theirs into a copy of somebody's browser either. For Safari, which is part of macOS, it cannot show that (architecture §16.9). So Safari's place counts only under `/System`, and not under `/System/Volumes/Data`: there only macOS can put an app.
+- **The default browser is saved as soon as it is seen,** and not only once another is. Sight may be off when the person changes it, and would then never have known the earlier one. One that is on Sight's own list is not saved: it is on the list anyway.
+- **An app that was moved** has its helpers at a place that nobody has named. So beside each of the person's apps the list has every copy that macOS knows of and that has the same team and identifier, checked. These copies are not saved. They are on the list for as long as the app is, and leave it with the app: saved, one would be on the list again after the person took it off.
+  - *Until the list is made again,* a helper at the new place is stored like any program's. Its place then joins the list, and the store clears what was stored of it, as for any app that is new there.
+  - *A copy that macOS runs from another place than the one it names* (it does so with a quarantined app that was never moved out of the folder it was downloaded to) is not found. Its own program is known by its signature, and its helpers are not.
+- **An agent of the registry is a browser by Sight's own signatures alone** (#141 b), also where its app is the person's default browser. So the signatures of the person's apps stand apart from Sight's own in `BrowserList`, and `standing(of:)` asks about them only for an agent that the person named.
+
+**Where there is no list.** The table can't be read, a new default browser or the number can't be saved, or one of the two files is not the one that the app was built with. There is then no list, and never a shorter one. What starts what records takes that as it takes any missing list: nothing looks and nothing that connects is stored, the vitals go on, and each minute tries again (architecture §17.1). The sheet in Settings says so ([views.md](views.md) §20.4).
+
+*Why not a list that keeps less.* One could say of every program outside a session that it may be a browser. But the store clears by a list as well as storing by it, and clears whatever may be a browser's (§15.8). Such a list would delete where every app connected in the last 30 days, for a table that could not be read once.
+
+**Verify** on a Mac, by a person or with their yes, since no test asks this Mac about its apps:
+- that the default browser's place and those of the seven are spelled as the paths of their running programs are, Safari's above all, which macOS keeps under `/System/Volumes/Preboot/Cryptexes/App/`. For an app in a temporary folder, through a link too, a test holds it. Were Safari's place read as another, and Safari the default browser, it would be saved and shown as an app that only calls itself Safari;
+- that macOS finds each of the seven under the identifier in its signature, and finds a copy that was moved, with how long it takes to know of it;
+- that each of the seven passes the check as it is installed, and how long that takes: it reads every file that the app's signature seals;
+- how Sight can learn that the default browser has changed. No notice of it is known. To see: change it in System Settings while Sight runs, and look whether the answer changes at once, and what of Sight's own is told, such as becoming active.
+
+### 19.2 What stays outside
 
 **Not here:** whether an app may be added or taken off (`BrowserListRefusal`, [views.md](views.md) §20.4), whether it is still where it was, and what is cleared for it. The table changes what is kept and not what runs.
 

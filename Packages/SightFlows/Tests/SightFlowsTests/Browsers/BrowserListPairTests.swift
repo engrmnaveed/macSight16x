@@ -38,16 +38,21 @@ struct BrowserListPairTests {
     /// The three ways an app comes to the list (`../decisions.md` #175). There is no fourth to hand anything in by.
     @Test func `a list has the default browser, the apps the person added and the signatures of the pair`() throws {
         let list = try BrowserList(
-            defaultBrowser: ObservedString("/Applications/Example Default.app"),
-            added: [ObservedString("/Applications/Example Added.app")],
+            own: [#require(BrowserApp(MadeApps.app("Own", nil)))],
+            defaultBrowser: [#require(BrowserApp(MadeApps.app("Default", "com.example.default")))],
+            added: [#require(BrowserApp(MadeApps.app("Added", "com.example.added")))],
             signaturesOf: Self.pair()
         )
         #expect(Self.names(list, "EXAMPLETM2", "com.example.web"))
         #expect(Self.names(list, nil, "com.example.web-part"))
         #expect(!Self.names(list, "EXAMPLETM1", "com.example.agent"))
-        for (app, isListed) in [("Default", true), ("Added", true), ("Other", false)] {
-            let program = "/Applications/Example \(app).app/Contents/MacOS/Example"
+        for (app, isListed) in [("Own", true), ("Default", true), ("Added", true), ("Other", false)] {
+            let program = "/Applications/Example \(app).app/Contents/MacOS/Helper"
             #expect(Self.names(list, "EXAMPLETM9", "com.example.app", at: program) == isListed, "\(app)")
+        }
+        // The person's own are known by their signature too, wherever they are.
+        for (app, isListed) in [("default", true), ("added", true), ("other", false)] {
+            #expect(Self.names(list, "EXAMPLETM1", "com.example.\(app)") == isListed, "\(app)")
         }
     }
 
@@ -61,7 +66,7 @@ struct BrowserListPairTests {
         ))
         #expect(pair.checkedMatcher.registry.sequence == 2)
         #expect(pair.checkedMatcher.identity == pair.agents.inUse?.identity)
-        let list = BrowserList(defaultBrowser: nil, added: [], signaturesOf: pair)
+        let list = BrowserList(own: [], defaultBrowser: [], added: [], signaturesOf: pair)
         #expect(Self.names(list, "EXAMPLETM1", "com.example.agent"))
         #expect(!Self.names(list, "EXAMPLETM2", "com.example.web"))
     }
@@ -69,7 +74,7 @@ struct BrowserListPairTests {
     @Test func `with no registry in use nothing is recognized, and the browsers listed elsewhere stay`() {
         let pair = AgentsAndBrowsers(withNoRegistryBeside: [listed("EXAMPLETM2", "com.example.web")])
         #expect(pair.checkedMatcher.registry.entries.isEmpty)
-        let list = BrowserList(defaultBrowser: nil, added: [], signaturesOf: pair)
+        let list = BrowserList(own: [], defaultBrowser: [], added: [], signaturesOf: pair)
         #expect(Self.names(list, "EXAMPLETM2", "com.example.web"))
     }
 }

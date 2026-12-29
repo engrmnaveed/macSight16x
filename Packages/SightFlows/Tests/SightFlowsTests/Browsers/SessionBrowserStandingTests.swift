@@ -45,15 +45,24 @@ struct SessionBrowserStandingTests {
     }
 
     /// An app the person added, the default browser, an app inside that one that they added too, a program with a team,
-    /// and a part of macOS.
+    /// and a part of macOS. And the signatures of a default browser and of an added app, wherever those are.
     static let list = BrowserList(
         defaultBrowser: ObservedString("/Applications/Example Default.app"),
         bundlePaths: ["/Applications/Example Browser.app", "/Applications/Example Default.app/Contents/Inner.app"]
             .map { ObservedString($0) },
         signatures: MadeProcess.browsers.signatures.union([
             BrowserSignature(teamIdentifier: nil, signingIdentifier: "com.example.web-part", programName: "web-part"),
-        ])
+        ]),
+        personsSignatures: .init(ofDefault: [persons("com.example.default")], ofAdded: [persons("com.example.added")])
     )
+
+    private static func persons(_ identifier: String) -> BrowserSignature {
+        BrowserSignature(teamIdentifier: "EXAMPLETM1", signingIdentifier: identifier, programName: "Example Web")
+    }
+
+    private static func moved(_ identifier: String) -> FlowFact<SigningIdentity> {
+        .known(MadeProcess.signature(identifier, team: "EXAMPLETM1"))
+    }
 
     private static let bundled = known("/Applications/Example Browser.app/Contents/MacOS/Example")
     private static let elsewhere = known("/opt/example/bin/example-agent")
@@ -100,6 +109,23 @@ struct SessionBrowserStandingTests {
             .notABrowser, told: .inDefaultBrowser
         ),
         Case("one inside it with a listed signature", bundled, listed, .listedBySignature),
+        // The person's own browsers wherever they are. An agent of the registry is a browser's by Sight's list alone.
+        Case(
+            "the default browser at another place", elsewhere, moved("com.example.default"),
+            .notABrowser, told: .inDefaultBrowser
+        ),
+        Case(
+            "an app the person added, at another place", elsewhere, moved("com.example.added"),
+            .notABrowser, told: .inAddedApp
+        ),
+        Case(
+            "one with no path and the signature of such an app", .unknown(.notReported), moved("com.example.added"),
+            .notABrowser, told: .inAddedApp
+        ),
+        Case(
+            "one whose signature cannot be read, with the file name of such an app",
+            known("/opt/copy/Example Web"), notCovered, .notABrowser, told: .mayBeABrowser
+        ),
         Case(
             "one beside such an app, whose name begins alike",
             known("/Applications/Example Browser.app2/agent"), honest, .notABrowser

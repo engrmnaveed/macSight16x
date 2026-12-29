@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+
+/// The list of browsers as it was made for this Mac, with what a page needs to show it (`BrowserListMaker`).
+public struct MadeBrowserList: Sendable {
+    /// Why an app is on the list that is not on Sight's own.
+    public enum Reason: Sendable, Hashable, CaseIterable {
+        /// It is the default browser now.
+        case isDefault
+        /// It was once.
+        case wasDefault
+        /// The person added it.
+        case added
+    }
+
+    /// An app that is on the list without being on Sight's own.
+    public struct App: Sendable, Hashable, Identifiable {
+        /// Which one it is, as the store keeps it.
+        public let id: PersonsBrowserID
+
+        /// The app as it is kept.
+        public let app: BrowserApp
+
+        /// Why it is there.
+        public let reason: Reason
+
+        /// Whether no app is at its place any more.
+        public let isMissing: Bool
+
+        /// Whether it came to the list as this one was made, as a new default browser does. What was stored of where it
+        /// connected is then still to be cleared.
+        public let isNew: Bool
+    }
+
+    /// The agents and the signatures that the list goes with. What recognizes agents comes from here.
+    public let pair: AgentsAndBrowsers
+
+    /// The list, for the pipeline and for whoever reads a stored day.
+    public let list: BrowserList
+
+    /// The entries of Sight's own list.
+    public let entries: [BrowserEntry]
+
+    /// The other apps, in the order they came to the list.
+    public let apps: [App]
+}
+
+extension MadeBrowserList: RedactedPrinting {
+    /// A fixed placeholder. Nothing of this Mac's apps is ever printed.
+    public static let placeholder = "<made list of browsers>"
+}
+
+extension MadeBrowserList.App: RedactedPrinting {
+    /// A fixed placeholder. Nothing of the app is ever printed.
+    public static let placeholder = "<app on the list of browsers>"
+}
