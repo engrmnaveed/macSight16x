@@ -68,6 +68,32 @@ struct ShippedBrowserCatalogTests {
         }
     }
 
+    // The next two are no copy of the file. They hold what is regular in it, so that a letter that was changed and a
+    // program that does not belong are seen, and an entry that breaks the rule for a reason is named here by hand.
+
+    @Test func `what is part of macOS is Apple's by its identifier, which ends in its file's name`() throws {
+        for program in try Self.shipped().entries.flatMap(\.programs) where program.team == nil {
+            let identifier = program.signingIdentifier.untrusted
+            #expect(identifier.hasPrefix("com.apple."), "\(identifier)")
+            for name in program.fileNames.map(\.untrusted) {
+                #expect(identifier == name || identifier.hasSuffix("." + name), "\(identifier)")
+            }
+        }
+    }
+
+    /// A maker's team also signs programs that are no part of the browser, as an updater, and those are not to be here.
+    /// Letter case is ignored, since one maker writes its helpers' identifiers in another than its app's.
+    @Test func `a helper's identifier goes on from its browser's own, but for one that was looked at`() throws {
+        var others: [String] = []
+        for entry in try Self.shipped().entries {
+            let identifiers = entry.programs.map { $0.signingIdentifier.untrusted.lowercased() }
+            let own = try #require(identifiers.first)
+            others += identifiers.filter { !$0.hasPrefix(own) }
+        }
+        // Firefox's processes for the pages themselves.
+        #expect(others == ["org.mozilla.plugincontainer"])
+    }
+
     /// A browser's helpers connect for it. With the app alone on the list, where it connects would be stored.
     @Test func `every browser that is not macOS's is listed with its helpers`() throws {
         for entry in try Self.shipped().entries where entry.programs.first?.team != nil {

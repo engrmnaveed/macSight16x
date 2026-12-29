@@ -275,14 +275,18 @@ Candidate list for launch, to confirm each is current and to fingerprint: Claude
 
 **Why not in the registry.** Its signature rules need a team, which neither Safari nor WebKit's process has. It has no place for a file name beside a signature, except a path rule, and those are for programs with no signature. And a scope, model hosts and sessions mean nothing for a browser.
 
-**The entries.** Each was read with the probe from one real installation. A browser that is not here counts as one when it is the person's default browser or when they add it.
+**The entries.** Each was read with the probe on 29 December 2026, on macOS 27.2.1, from one real installation. A browser that is not here counts as one when it is the person's default browser or when they add it.
 
-| Entry | Signed | Where its programs are |
-|---|---|---|
-| Safari | Part of macOS, no team | Under `/System/Volumes/Preboot/Cryptexes/App/` |
-| Google Chrome, Microsoft Edge, Brave, Opera | One team each | In the app in `/Applications`, the helpers in a folder named after the version |
-| Firefox, Arc | One team each | In the app in `/Applications` |
-| Web pages inside other apps: WebKit's networking process | Part of macOS, no team | Under `/System/Volumes/Preboot/Cryptexes/`, in `OS/` or in `Incoming/OS/` |
+| Entry | Signed | Where its programs are | Verified with |
+|---|---|---|---|
+| Safari | Part of macOS, no team | Under `/System/Volumes/Preboot/Cryptexes/App/` | Safari 27.2, as macOS has it |
+| Google Chrome | One team | In the app in `/Applications`, the helpers in a folder named after the version | Google Chrome 159.0.8154.113 |
+| Firefox | One team | In the app in `/Applications` | Firefox 162.0 |
+| Microsoft Edge | One team | As Google Chrome's | Microsoft Edge 159.0.4402.72 |
+| Brave | One team | As Google Chrome's | Brave 159.1.101.68 |
+| Arc | One team | In the app in `/Applications` | Arc 1.178.2, which its maker no longer offers |
+| Opera | One team | As Google Chrome's | Opera One, 142.0.6098.63 |
+| Web pages inside other apps: WebKit's networking process | Part of macOS, no team | Under `/System/Volumes/Preboot/Cryptexes/`, in `Incoming/OS/` or in `OS/` | The process beside Safari 27.2, and the one beside Dictionary 2.3.0 |
 
 - **A browser's helpers are listed one by one,** each under its own identifier, since they run apart from the app's own program and can connect for it. Identifiers are compared byte for byte: Arc's helpers write theirs with a small letter where the app has a capital.
 - **Never by team.** A maker signs other programs too: Microsoft Edge's team is that of Visual Studio Code. The updater that Chrome starts has Chrome's team, is no part of the browser and is not listed.
