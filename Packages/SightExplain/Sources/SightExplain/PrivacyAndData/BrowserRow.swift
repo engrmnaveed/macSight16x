@@ -26,6 +26,7 @@ public struct BrowserRow: Sendable, Hashable, Identifiable {
     /// The rows of a list: what Sight comes with first, then the default browser, earlier ones, and what the person
     /// added, each group in the order given.
     public static func rows(_ browsers: [ListedBrowser], context: SentenceContext) -> [BrowserRow] {
+        let context = context.reserving(browsers)
         let names = browsers.map { name($0.name, context) }
         let shown = Dictionary(grouping: names) { $0.reading(.styled).body }
         let rows = zip(browsers, names).map { browser, name in
@@ -47,7 +48,7 @@ public struct BrowserRow: Sendable, Hashable, Identifiable {
     private static func name(_ name: ListedBrowser.Name, _ context: SentenceContext) -> Sentence {
         switch name {
         case .webPages: Sentence(body: Words.webPages)
-        case let .known(entry): alone(SentenceName(agent: entry))
+        case let .known(entry): alone(SentenceName(browser: entry))
         case let .app(text): alone(SentenceName(observed: text, reserved: context.reserved))
         }
     }

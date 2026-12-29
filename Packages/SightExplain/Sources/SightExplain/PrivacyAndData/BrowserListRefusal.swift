@@ -6,8 +6,8 @@ import SightCore
 
 /// Why the list of browsers did not change (M6-16). Nothing is half done: what was there before is there still.
 public enum BrowserListRefusal: Sendable, Hashable {
-    /// The app is a browser of the registry, so it is on the list Sight comes with.
-    case alreadyKnown(RegistryEntry)
+    /// The app is a browser that Sight comes with.
+    case alreadyKnown(BrowserEntry)
     /// Any other app is on the list.
     case alreadyListed(ObservedString)
     /// The app is part of macOS.
@@ -24,12 +24,12 @@ public enum BrowserListRefusal: Sendable, Hashable {
     /// The list could not be saved.
     case notSaved
 
-    /// What the person reads.
+    /// What the person reads. The context is the list's own (`SentenceContext.reserving(_:)`).
     public func sentence(_ context: SentenceContext) -> Sentence {
         switch self {
         case let .alreadyKnown(entry):
             Sentence(body: BrowserListKey.alreadyListed.text(
-                SentenceName(agent: entry).actorPhrase(atStart: true, slot: .tool)
+                SentenceName(browser: entry).actorPhrase(atStart: true, slot: .tool)
             ))
         case let .alreadyListed(name): Self.sentence(.alreadyListed, name, atStart: true, context)
         case let .partOfMacOS(name): Self.sentence(.partOfMacOS, name, atStart: true, context)

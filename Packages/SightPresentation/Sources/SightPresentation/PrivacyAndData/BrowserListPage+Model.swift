@@ -23,6 +23,7 @@ public extension BrowserListModel {
 
     private func line(_ context: SentenceContext) -> BrowserListPage.Line? {
         guard !isDemo else { return .always(BrowserListText.demoMode) }
+        let context = context.reserving(browsers ?? [])
         return refusal.map { .refusal(ActivityCellText($0.sentence(context), style: .caption)) }
     }
 
