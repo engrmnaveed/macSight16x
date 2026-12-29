@@ -8,7 +8,7 @@ How Sight replaces itself with a newer release (M6-02). It uses Sparkle 2, a lib
 - The settings that hold the library are in the app's `Info.plist`, and a check keeps them as they are (§3). The address of the list of versions and the update key have their places, which are empty.
 - The updater itself, behind the model that decides when it asks and what it does (§4, and [views.md](views.md) §19 for the model). Its tests run the library against a server on the same Mac.
 - The joins in the app: the update window, the card in Settings, the lines in both menus and in Glance, and what a quit does ([views.md](views.md) §19.4 to §19.8).
-- **No build has an address or a key yet**, so no copy can ask: the app makes no request, reads no list of versions and offers no update, and Settings says that the copy was built from source. The address and the key come together, in a change of their own. The switch on the last screen of the first run comes with M1-16.
+- **No build has an address or a key yet**, so no copy can ask: the app makes no request, reads no list of versions and offers no update, and Settings says that the copy was built from source. The address and the key come together, in a change of their own. The switch on the last screen of the first run has its place ([views.md](views.md) §18); live mode doesn't open that window yet.
 
 ## 2. The library
 

@@ -52,6 +52,7 @@ You can add one of these after `--demo`:
 | `--demo-sampled` | The same day as version 1.0 is to show it: addresses alone, with no names and no amounts |
 | `--demo-no-battery` | A sample Mac with no battery |
 | `--demo-hold` | The question about a held connection, planned for a later version. Nothing real is held |
+| `--demo-first-run` | The window that version 1.0 is to open the first time it is started. Its two switches can't be used here |
 
 **Quit Sight before you start it another way.** While it runs, `open` only brings the running copy forward, and what stands after `--args` is not read. To quit, right-click the grid and choose "Quit 16x Sight".
 

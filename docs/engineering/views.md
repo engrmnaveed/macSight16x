@@ -190,6 +190,8 @@ Command-Q would end the tests themselves, so a test puts a quit of its own in th
 
 `HelpWindowTests` is on the help window with every page in it: where each stands, that all of it can be read, and the keys (§21.3).
 
+`FirstRunWindowTests` makes the first run's window over a played login item and a played updater, with what is kept in memory, and `OnePressWindowTests` presses and holds keys in a window of the kind that it and the update window are (§18.6).
+
 `GlanceControllerTests+Agents` holds what joins the agents to Glance (§16.3). It is part of the first suite, since its tests too run one at a time. These breaks were tried, and each failed a test:
 
 - agents that are read and not handed to the view, a press that reaches nothing, and one that opens the first row whichever was pressed;
@@ -1147,7 +1149,7 @@ What fills §9's and §10's views from the sampler, the history store and the pe
 
 ### 11.1 The attention board
 
-Five things show fresh values, and each claims what it shows while it can be seen (`AttentionBoard.Claim`: a set of sources, whether a list of processes is shown, and whether connections are):
+Six things show fresh values, and each claims what it shows while it can be seen (`AttentionBoard.Claim`: a set of sources, whether a list of processes is shown, and whether connections are):
 
 | Consumer | Claims | While |
 |---|---|---|
@@ -1156,6 +1158,7 @@ Five things show fresh values, and each claims what it shows while it can be see
 | The main window's System section (`SystemPresence.claim(for:at:)`) | the overview: CPU, memory, network, disk activity, disk space, the battery, the temperatures, the fans, the GPU, and processes, and from 4× the power of the parts of the chip; the CPU detail: CPU and processes | a System page can be seen (§11.2) |
 | The main window's Now section (`NowFeed`, §16.5) | its four tiles' sources, which are Glance's; no processes and no connections | it can be seen, by the same rule (§11.2) |
 | The main window's pages of connections (`SystemPresence.connectionsClaim`) | connections: Activity, Agents with a session's page, and Network | one of them can be seen, by the same rule (§11.2) |
+| The first run's window (`FirstRunFeed`, §18.5) | its four tiles' sources, which are Glance's | its second screen can be seen |
 
 - **The rule.** The vitals sampler is told the union of the claims, and the per-process sampler whether any claim asks for processes. While the displays sleep or the person's session is switched out nothing Sight shows can be seen, so nothing is watched whatever is claimed (`MeterVisibility`, from the workspace's notifications, given to the board by the app).
 - **Telling.** A change is told in a task of its own, at once. Changes made before that task runs are told as one, the latest, so a window opened and closed in one turn of the main actor tells nothing. The providers are told one change at a time, and only when what is wanted differs from what they were last told; the per-process sampler, which starts unwatched, only when processes change. `settle()` returns once both have been told, waiting for a change already being told.
@@ -4654,7 +4657,7 @@ Every copy of Sight carries two files in `Contents/Resources`, the repository's 
 
 ## 18. The first run (M1-16, M6-15)
 
-Four screens in one small window, shown once, when Sight is first opened: D1, D2, one of 1.0's own, and D6. **What stands so far:** the words, the rules and the four screens as views. Nothing opens them yet: the window, demo mode's flag and the two switches come after them.
+Four screens in one small window, shown once, when Sight is first opened: D1, D2, one of 1.0's own, and D6. **What stands:** all of it, the window with it. Demo mode shows it with `--demo --demo-first-run`. Live mode opens it from the day that Sight does there what the screens say (§18.4).
 
 ### 18.1 When it is shown, and what waits for it
 
@@ -4668,9 +4671,9 @@ Four screens in one small window, shown once, when Sight is first opened: D1, D2
 | Sight runs from a place that does not last, such as a disk image | Nothing is kept, or the copy in Applications would never ask. A line stands in the place of the choices |
 | Demo mode | It opens only when a launch argument asks, and neither reads nor keeps anything |
 
-**The updater waits for it**, since it asks for updates at once when it is first started. `mayStartUpdater`, and `Action.startUpdater`, say when the person has been told. That is about what Sight does by itself: a person's own press of "Check now", or of the switch in Settings, may start the updater before the first run is done. `FirstRunFlowTests` runs every way through from every start, and `FirstRunKeySourceTests` refuses the key's name anywhere but in the flow. It reads the app's sources, those of `SightPresentation` and of every package under it, and `project.yml`; so a change to `App/` tests `SightPresentation` too.
+**The updater waits for it**, since it asks for updates at once when it is first started. `mayStartUpdater`, and `Action.startUpdater`, say when the person has been told. That is about what Sight does by itself: a person's own press of "Check now", or of the switch in Settings, may start the updater before the first run is done. `FirstRunFlowTests` runs every way through from every start, and `FirstRunKeySourceTests` refuses the key's name anywhere but in the first run's own folder. It reads the app's sources, those of `SightPresentation` and of every package under it, and `project.yml`; so a change to `App/` tests `SightPresentation` too.
 
-Sight looks at connections from its first start, before anybody has read the third screen. So the **first** screen says that it keeps a record and where that can be deleted: whoever closes the window early has met that one. The place it names, "Privacy and data" in Settings, is there in demo mode. Live mode does not have it yet (§20.7), and nothing opens the first run there yet. `FirstRunKeySourceTests` has that as a known issue. It fails on the day live mode gets the tab, and the known issue has to be taken away then.
+Sight looks at connections from its first start, before anybody has read the third screen. So the **first** screen says that it keeps a record and where that can be deleted: whoever closes the window early has met that one.
 
 ### 18.2 The views
 
@@ -4681,11 +4684,11 @@ Sight looks at connections from its first start, before anybody has read the thi
 | `FirstRunPage` | A screen's words, which screen it is, and its step. `FirstRunFlow.page` makes it of `FirstRunWords` (`SightExplain`). The view has no word of its own |
 | `GlanceVitalsModel` | The vitals **as they are now**, the model that Glance has: its tiles on the second screen and its meter on the last. `nil` before the first reading; their room stays empty then, and nothing moves when they come |
 | `FirstRunActions` | The two buttons |
-| `choices` | The last screen's switches, as a view |
+| `choices` | The last screen's switches, as a view: `FirstRunChoices` |
 
-**The choices are a slot.** Settings has the same two (§17), and each has one row, with its lines for what macOS answers. The window puts those rows here. In previews and pictures a card in outline stands in their place, with switches that are neither on nor off. The sentence under the one for updates has its home with the updates' words (M6-02). The pictures have a copy of it, which `FirstRunPageTests` holds to the original once that is here.
+**The choices** are the two that Settings has (§17.5, §19.7), in one card: `FirstRunChoices` puts the login item's own row there, and the switch for updates from the same parts and the same words as the card in Settings. A copy that doesn't ask for updates has the first alone. In pictures their switches are outlines, neither on nor off, as in Settings' own (§17.5).
 
-**The switch for updates begins as Settings has it** (the updates' model's `isAutomatic`), and not always at on: a person who turned it off in Settings before the first run was done finds it off here. It is on only where nothing was ever chosen. The model and that row are not here yet; whoever joins them to this screen holds it with a test.
+**The switch for updates begins as Settings has it** (the updates' model's `isAutomatic`), and not always at on: a person who turned it off in Settings before the first run was done finds it off here. It is on only where nothing was ever chosen. Until it is turned here it follows Settings, whose window can be open beside this one. What it says is told to the updates as the person leaves the screen, and not before.
 
 - **Return presses the button that goes on.** Escape does nothing: closing the window early loses the screens after it, so it takes the close button or Command-W.
 - **VoiceOver** goes to the title as each screen comes, and reads the step with it ("Vitals are live., Step 2 of 4"). The dots say the same and are hidden. The vitals are read as Glance reads them, and the meter as one element: its rows' names from the top. Each screen is another view (`.id`), so its title asks to be read again.
@@ -4705,21 +4708,55 @@ Sight looks at connections from its first start, before anybody has read the thi
 
 **Words proposed**, for copy guide §9: all of the third screen; "Sight shows your Mac's vitals, and where your apps and agents connect."; "Sight keeps a record of what it sees on this Mac. You can delete it in Settings, under Privacy and data."; "Your agents"; "Move Sight to Applications first. Then it can open at login and get updates.", and without updates "… Then it can open at login."; and, for VoiceOver, "The meter's rows, from the top".
 
-### 18.4 Tests, and what is for a person
+### 18.4 When live mode opens it
 
-`SightUI`: `FirstRunGeometryTests` (every number above), `FirstRunFillTests` (light, dark, Increase Contrast), `FirstRunAccessibilityTests` (what is read on each screen, in order; that both buttons and Return do what they say, and no other key does anything), `FirstRunSourceTests`, and `FirstRunReferenceTests`: seven views in light and dark. `SightPresentation`: `FirstRunPageTests` holds the pictures' words to those of the app.
+**Live mode does not open it yet.** The first screen says that Sight keeps a record and sends a person to "Privacy and data" in Settings to delete it, and the third that Sight looks at connections every few seconds. A live run does none of that today: it reads the vitals alone, and its Settings has no such tab (§20.7).
 
-**Verify**, with a person at a Mac, once a window opens it:
+One value decides it, `FirstRunModel.isTrueOfLiveMode`: whether live mode's Settings has the tab. The tab comes with the piece of M6-16 that deletes the record, which needs the record and what fills it. From that day on a live start opens the first run by the rules of §18.1, with nothing else to change. Until then a live start shows nothing, reads and keeps nothing for it, and tells the updates nothing, also where opening at login is on: nobody is counted as told by a build that told them nothing.
+
+`FirstRunKeySourceTests` has the missing tab as a known issue. It fails on the day live mode gets it. The known issue is taken away then, and somebody looks at the live lines of §18.6.
+
+### 18.5 In the app
+
+| Where | What it does |
+|---|---|
+| `FirstRunModel` (`SightPresentation/FirstRun/`) | Finds out what is known at a start, holds the flow, and has its actions carried out in their order. It keeps and reads the one key. macOS is asked about the login item only where the answer decides something: not in demo mode, and not once the key is kept |
+| `FirstRunFeed` (`SightPresentation/FirstRun/`) | What two screens show of this Mac, read each second: Glance's four tiles on the second, whose sources it claims under a name of its own (§11.1), and the menu bar's picture on the last. On the other two, and while the window can't be seen, it reads and holds nothing |
+| `FirstRunWindowController` (`App/`) | The window, and what AppKit says of it. It counts among Sight's windows (§17.3), and the app opened again brings it forward, out of the Dock too |
+| `OnePressWindow` (`App/`) | The class of this window and of the update window: a key that is held down presses nothing (§19.8) |
+
+- **The window** is titled, 680 × 480 with its bar, in the middle of the screen, and saves nothing. The bar is clear and the content runs under it, with the window's three buttons on it. It can be minimized, since closing it early loses the screens after, and not resized. Its name, "Welcome to 16x Sight", is not drawn: the Window menu and VoiceOver have it.
+- **`AppDelegate` has it begin last,** once all that it leads to stands. The app tells the updates of its start through it alone: `.told`, with the switch as it stands, where the person was told in an earlier run.
+- **"Done" is taken once the last screen was there for half a second** (`UpdateModel.armsAfter`). It stands where "Continue" stood, so the second click of a double-click would else leave a screen that nobody has read, and Sight would ask for updates.
+- **A held Return goes on by one screen,** for the same reason.
+- **A quit is no leaving.** On any screen, the last among them, it keeps nothing, and the first run comes back at the next start.
+- **Demo mode** shows it only with `--demo-first-run` beside `--demo` ([architecture.md](architecture.md) §15.1), keeps nothing and tells the updates nothing. Both switches are there and can't be used.
+
+### 18.6 Tests, and what is for a person
+
+`SightUI`: `FirstRunGeometryTests` (every number above, and the choices with each line the login item can have), `FirstRunFillTests` (light, dark, Increase Contrast), `FirstRunAccessibilityTests` (what is read on each screen and of the choices, in order; that both buttons and Return do what they say, and no other key does anything), `FirstRunSourceTests`, and `FirstRunReferenceTests`: seven views in light and dark. `SightPresentation`: `FirstRunPageTests` holds the pictures' words to those of the app, `FirstRunModelTests` what is read, kept and told at a start and on the way through, `FirstRunFeedTests` what is read of this Mac. `Tests/App`: `FirstRunWindowTests` makes the window and never shows it: its size, that the content begins at its top edge, Return, a held Return, Command-W, and what the switches reach; `OnePressWindowTests` has the held keys.
+
+**Verify**, with a person at a Mac, in demo mode:
 
 - D1, D2 and D6 side by side with their frames.
-- VoiceOver says the title and the step at each change, also when Return was pressed and the focus was on the title already.
-- With full keyboard access, Tab reaches the choices and both buttons, and Space presses the one it is on.
-- The vitals move on the second screen, and the meter on the last is the menu bar's.
-- The window's three buttons stand clear of the words.
+- The window comes to the front as the app opens, with the keyboard in it, and the Dock icon goes as it closes.
+- The window's three buttons stand clear of the words, and the green one can't be used.
+- VoiceOver says the window's name, and the title and the step at each change, also when Return was pressed and the focus was on the title already.
+- With Keyboard navigation on in System Settings, Tab reaches both buttons, and Space presses the one it is on.
+- The meter on the last screen is the menu bar's.
+- Minimized, the Dock icon brings it back on the screen it was on.
+- A double-click on "Continue" of the third screen leaves the last one standing.
+
+And in live mode, once it opens there:
+
+- The vitals move on the second screen, and the meter on the last with the menu bar's.
+- Tab reaches both switches, and the one for opening at login says what macOS answered.
+- With Sight opening at login, a login opens no window.
+- From the disk image the last screen has its line in the place of the switches, and the copy that was moved to Applications opens the first run again.
 
 ## 19. Updates (M6-02)
 
-What Sight says about its own updates and when it does something about them. It is built in pieces, each of which adds here what it built. §19.1 to §19.3 are the model and the words: they hold no update library, no window and no network call. The updater behind the model is in [updates.md](updates.md) §4. §19.4 to §19.7 are the views: the update window, Glance's line and the card in Settings. §19.8 joins them in the app. Still to come: the switch on the last screen of the first run (M1-16), the end of updates before Sight removes itself (M6-03), and the address and the key that let a release build ask at all.
+What Sight says about its own updates and when it does something about them. It is built in pieces, each of which adds here what it built. §19.1 to §19.3 are the model and the words: they hold no update library, no window and no network call. The updater behind the model is in [updates.md](updates.md) §4. §19.4 to §19.7 are the views: the update window, Glance's line and the card in Settings. §19.8 joins them in the app. The switch on the last screen of the first run is §18's. Still to come: the end of updates before Sight removes itself (M6-03), and the address and the key that let a release build ask at all.
 
 ### 19.1 When the updater starts, and what a press does
 
@@ -4918,18 +4955,18 @@ No frame draws it. It is our own and not the update library's, so that it says o
 
 ### 19.8 In the app
 
-`AppDelegate` makes one `AppUpdates` for the run (`App/AppUpdates+App.swift`, the one file of the app that knows the updater) and hands it to whoever shows something. It tells it of the launch last, once all of them stand. An app whose own version can't be read has none, and shows nothing about updates.
+`AppDelegate` makes one `AppUpdates` for the run (`App/AppUpdates+App.swift`, the one file of the app that knows the updater) and hands it to whoever shows something. Each start begins with nobody told, and the first run, which begins last, says whether the person was (§18.5). An app whose own version can't be read has none, and shows nothing about updates.
 
 | Where | What it does |
 |---|---|
-| `UpdateWindowController`, `UpdateWindow` | The window: one, titled, in the middle of the screen, not resizable, saved nowhere. It counts among Sight's windows (§17.3), and what the app opened again brings forward can be this one |
+| `UpdateWindowController`, `OnePressWindow` | The window: one, titled, in the middle of the screen, not resizable, saved nowhere. It counts among Sight's windows (§17.3), and what the app opened again brings forward can be this one |
 | `GeneralSettings`, `SettingsWindowController` | The card. The controller says what came of "Check now" |
 | `StatusItemController`, `UpdateCommands` | The line in the menu bar item's menu, between "Settings…" and Quit, whose words are read as the menu opens; and the one in the app's menu, under "About" |
 | `GlanceController` | Glance's line. Its button closes Glance and opens the window |
 
 **The window tells the model when an offer came before the person** (§19.1): once it has drawn a new one (`isOfferNew`), and each time it becomes the key window. Its page is made again at `armsAt`, and Return works from then on.
 
-**A key that is held down presses nothing in the update window.** AppKit sends such a key again and again, so a Return that was meant for "Try again", or for a button in Settings, would go on to answer the offer that comes in its place. The window drops every key that repeats, but those that scroll or move the focus: the arrows, Page Up and Page Down, Home and End, and Tab.
+**A key that is held down presses nothing in the update window.** AppKit sends such a key again and again, so a Return that was meant for "Try again", or for a button in Settings, would go on to answer the offer that comes in its place. The window (`OnePressWindow`, which the first run has too) drops every key that repeats, but those that scroll or move the focus: the arrows, Page Up and Page Down, Home and End, and Tab.
 
 **The window is as high as its words, and its top edge stays** as they change. It is measured before it is placed, since a content that was never laid out has no size, and the window would open off the middle.
 
@@ -4939,11 +4976,7 @@ No frame draws it. It is our own and not the update library's, so that it says o
 
 **Who tells the updates what is a closed list** (`UpdateTellingSourceTests`), line by line, since one line more could start the updater with nobody told what a check sends. A line that is added goes on that list, by the rule of §19.1. A line counts where it calls or hands on `handle`, names `UpdateModel`, or asks for one of the other ways into `AppUpdates`; the name of an event alone does not, since others have the same.
 
-**For the first run (M1-16):**
-
-- the app was started with the first run left before: `isTold: true` in `AppUpdates.ofTheApp`, which says `false` until then;
-- the person leaves the last screen: `updates.handle(.told(isAutomatic:))` with the state of the switch there. The switch keeps its state itself, begins at `model.isAutomatic`, can be used where `isSwitchEnabled` says so, and sends nothing before the screen is left;
-- its sentence is `UpdateText.whatACheckSends`.
+**The first run (M1-16) says when the person was told**, by one event, `.told(isAutomatic:)`: as they leave the last screen, with the switch as it stands there, and at each start after that, with the switch as Settings has it. Whether they left it in an earlier run is known only once macOS was asked about the login item, so it is no matter of how `AppUpdates` is made (`isTold: false`), and the app sends no `.launched`. The switch is `automaticSwitch(chosen:)`: Settings' own, standing where the person put it on that screen.
 
 **For the uninstall (M6-03):** `stopUpdates(within:)` and `resumeUpdates()`. **The page for downloads** is `SightProduct.downloadPage`.
 
@@ -4951,7 +4984,7 @@ No frame draws it. It is our own and not the update library's, so that it says o
 
 **Tests.** `SightExplain`: `UpdateReleaseTests`, `UpdateMacOSTests` and `UpdateNotesTests` (shapes from a file or the network), `UpdateTextTests` (every line, word for word, and the words no line may have). `SightPresentation`: `UpdateModelTests`, `UpdateOfferTests` and `UpdateOutOfReachTests` (the runs a person meets), `UpdateOldListTests` (a list that is older than one before it), `UpdateLinesTests` and `UpdateWindowContentTests` (what each place says and offers, against the guide's rows), and `UpdateModelOrderTests`, which goes through every state the model can come to. It does so twice: joined with a made-up updater that takes only what the table of §19.1 says and offers a person only what is on the screen (`UpdateWorld`), and with any event at any time. In each state of the first kind it also compares the window with the row in Settings, on that day and once the answer is old. No rule above is held by an example alone. `UpdateStopTests` has the uninstall's table stage by stage, and `AppUpdatesTests` what joins the model with an updater. `UpdateSaidAnswerTests` has when VoiceOver says an answer. `UpdatePageTests` holds the pictures' words to those of the model. The library's own tests are in [updates.md](updates.md) §4.6.
 
-**The app's own part is read, not run**: no package's test can make the app's windows, so `UpdateWindowSourceTests`, `UpdateTellingSourceTests` and `SettingsWindowSourceTests` (`SightPresentation`) read the app's sources for what §19.8 says: who makes the updates and what they are given, who tells them what, each act, each line, the held key, the offer that came before the person, how the window closes, and the quit.
+**The app's own part is read, not run**: no package's test can make the app's windows, so `UpdateWindowSourceTests`, `UpdateTellingSourceTests` and `SettingsWindowSourceTests` (`SightPresentation`) read the app's sources for what §19.8 says: who makes the updates and what they are given, who tells them what, each act, each line, the offer that came before the person, how the window closes, and the quit. What a held key does is run: `OnePressWindowTests` in `Tests/App`.
 
 `SightUI`: `TimedContentTests` (what a minute and a named moment change), `GeneralSettingsGeometryTests` and `GeneralSettingsAccessibilityTests` (the card), `UpdateWindowGeometryTests` (every number of §19.5), `UpdateWindowFillTests` (light, dark, Increase Contrast), `UpdateWindowAccessibilityTests` (what is read, in order; what each button, Return and Escape do; what is left when the headline changes), `GlanceUpdateTests`, `UpdateSourceTests` and `UpdateReferenceTests`: six pictures in light and dark. A picture draws nothing of a card that scrolls, so many notes are held by their numbers alone.
 

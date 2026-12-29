@@ -21,8 +21,8 @@ extension AppUpdates {
         guard let setup else { return nil }
         return AppUpdates(
             setup: setup,
-            // Nobody was told what a check sends before the first run says it (M1-16). Until then only the person's own
-            // press in Settings starts the updater, beside the sentence there.
+            // The first run says when the person has been told what a check sends, in an earlier run too (M1-16). Until
+            // then only their own press in Settings starts the updater, beside the sentence there.
             isTold: false,
             answers: UpdateAnswerStore(storage: UserDefaults.standard),
             sample: UpdateAnswer(date: now().addingTimeInterval(-sampleAge), newest: setup.running),

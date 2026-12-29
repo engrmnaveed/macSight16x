@@ -16,7 +16,7 @@ final class UpdateWindowController: NSObject, NSWindowDelegate {
     private let updates: AppUpdates
     private let now: @Sendable () -> Date
     private let windows: OpenWindows
-    private var window: UpdateWindow?
+    private var window: OnePressWindow?
 
     /// Makes the controller over the updates, the time their words depend on, and the count of Sight's windows.
     init(updates: AppUpdates, now: @escaping @Sendable () -> Date, windows: OpenWindows) {
@@ -65,12 +65,14 @@ final class UpdateWindowController: NSObject, NSWindowDelegate {
 
     // MARK: Making the window
 
-    private func makeWindow() -> UpdateWindow {
+    private func makeWindow() -> OnePressWindow {
         let hosting = NSHostingController(rootView: UpdateWindowRoot(updates: updates, now: now))
         // The content's own size becomes the window's.
         hosting.sizingOptions = .preferredContentSize
         // It has no minimize button and cannot be resized: it is about one thing, and is closed when that is done.
-        let window = UpdateWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        let window = OnePressWindow(
+            contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true
+        )
         window.contentViewController = hosting
         window.title = UpdateText.windowTitle
         window.delegate = self
@@ -80,29 +82,6 @@ final class UpdateWindowController: NSObject, NSWindowDelegate {
         window.setContentSize(hosting.sizeThatFits(in: room))
         window.center()
         return window
-    }
-}
-
-/// The update window. A key that is held down presses nothing in it: a Return that was meant for "Try again" or for a
-/// button in Settings would else go on to answer an offer that came meanwhile, unread.
-private final class UpdateWindow: SightWindow {
-    /// The keys that may go on while they are held: they scroll and move the focus, and press nothing.
-    private static let moving: Set<NSEvent.SpecialKey> = [
-        .upArrow, .downArrow, .leftArrow, .rightArrow, .pageUp, .pageDown, .home, .end, .tab, .backTab,
-    ]
-
-    override func sendEvent(_ event: NSEvent) {
-        guard !Self.isHeld(event) else { return }
-        super.sendEvent(event)
-    }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        Self.isHeld(event) || super.performKeyEquivalent(with: event)
-    }
-
-    private static func isHeld(_ event: NSEvent) -> Bool {
-        guard event.type == .keyDown, event.isARepeat else { return false }
-        return event.specialKey.map { !moving.contains($0) } ?? true
     }
 }
 

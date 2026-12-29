@@ -4,7 +4,7 @@ import SightExplain
 import SwiftUI
 
 /// The app's entry point: a menu bar app with no Dock icon until one of its windows opens. `AppDelegate` owns the menu
-/// bar item, the main window, the Settings window and the update window.
+/// bar item, the main window, the Settings window, the update window and the first run's.
 @main
 struct SightApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate

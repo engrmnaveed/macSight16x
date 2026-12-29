@@ -25,19 +25,24 @@ struct PressedKey: Sendable, CustomTestStringConvertible {
         "\(text), bare \(bare), key \(code)"
     }
 
-    /// A press of it with these keys held.
+    /// A press of it with these keys held, or what AppKit sends while it stays down after a press.
     @MainActor
-    func event(held: NSEvent.ModifierFlags, at time: TimeInterval = 0, in window: NSWindow? = nil) throws -> NSEvent {
+    func event(
+        held: NSEvent.ModifierFlags = [], at time: TimeInterval = 0, staysDown: Bool = false,
+        in window: NSWindow? = nil
+    ) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: held, timestamp: time,
             windowNumber: window?.windowNumber ?? 0, context: nil,
-            characters: text, charactersIgnoringModifiers: bare, isARepeat: false, keyCode: code
+            characters: text, charactersIgnoringModifiers: bare, isARepeat: staysDown, keyCode: code
         ))
     }
 }
 
 extension PressedKey {
     static let escape = PressedKey("\u{1B}", code: 53)
+    static let returnKey = PressedKey("\r", code: 36)
+    static let tab = PressedKey("\t", code: 48)
     static let comma = PressedKey(",", code: 43)
     static let letterQ = PressedKey("q", code: 12)
     static let letterW = PressedKey("w", code: 13)

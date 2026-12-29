@@ -12,8 +12,9 @@ import SightVitals
 ///
 /// The main window never opens at launch (copy guide E1: "No window opens."). It opens from Glance ("Open 16x Sight" on
 /// the strip, "Open System" in a dropdown), from the item's menu, and by the app being opened again while it runs and
-/// none of its windows is open. The Settings window and the update window open by a press alone. The hold prompt comes
-/// by itself, and for now only in demo mode, where a launch argument asks for it (`--demo-hold`).
+/// none of its windows is open. The Settings window and the update window open by a press alone. Two windows come by
+/// themselves: the first run's, until a person has been through it (`FirstRunFlow` says when), and the hold prompt. For
+/// now both do so in demo mode alone, where a launch argument asks for each (`--demo-first-run`, `--demo-hold`).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// How long quitting waits for updates to end, the sampler to stop and the history store to close.
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mainWindow: MainWindowController?
     private var settingsWindow: SettingsWindowController?
     private var updateWindow: UpdateWindowController?
+    private var firstRunWindow: FirstRunWindowController?
     private var appearance: AppAppearance?
     private var holdPrompt: HoldPromptController?
 
@@ -84,6 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         glance.updates = updates
         controller.updates = updates
         settingsWindow = joined(SettingsWindowController(shared, updates, day, now: wiring.now), to: controller, glance)
+        let firstRunFeed = wiring.makeFirstRunFeed(board: board) { [weak presenter] in presenter?.picture }
+        firstRunWindow = makeFirstRun(arguments, shared, updates, firstRunFeed)
         let holdPrompt = DemoMode.showsHold(in: arguments) ? Self.holdPrompt(day, under: controller) : nil
         // Glance and the Now page each have a header, and neither may say that all is quiet beside the prompt.
         holdPrompt?.onStanding = { [weak glance, weak mainWindow] in
@@ -100,9 +104,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         workspaceWatch = watchWorkspace()
         wiring.start()
         feed.start(following: shared.settings)
-        // Last, once everything that shows them is in place. It starts the updater only where the person was told what
-        // a check sends (views.md §19.1).
-        updates?.handle(.launched)
+        // Last, once everything that shows them is in place. It opens the first run where that is to be shown, and has
+        // the updater start only where the person was told what a check sends (views.md §18.1, §19.1).
+        firstRunWindow?.begin()
+    }
+
+    /// The first run (M1-16), with its window. Demo mode shows it only when a launch argument asks for it, and is given
+    /// nothing to keep it in.
+    private func makeFirstRun(
+        _ arguments: [String], _ shared: WindowsShare, _ updates: AppUpdates?, _ feed: FirstRunFeed
+    ) -> FirstRunWindowController {
+        let isDemo = demo != nil
+        let model = FirstRunModel(
+            mode: isDemo ? .demo(isAskedFor: DemoMode.showsFirstRun(in: arguments)) : .live,
+            isInPlaceThatLasts: AppPlace.lasts,
+            storage: isDemo ? nil : UserDefaults.standard,
+            loginItem: shared.loginItem,
+            updates: updates,
+            feed: feed,
+            acts: FirstRunModel.Acts(
+                showWindow: { [weak self] in self?.firstRunWindow?.show() },
+                closeWindow: { [weak self] in self?.firstRunWindow?.close() },
+                tellUpdates: { [weak updates] in updates?.handle(.told(isAutomatic: $0)) }
+            )
+        )
+        return FirstRunWindowController(model: model, loginItem: shared.loginItem, windows: shared.windows)
     }
 
     /// Updates (M6-02), with their window. What they ask of the app is done here: they open and close that window, open
@@ -130,6 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.glance?.meterVisibilityChanged($0)
                 self?.mainWindow?.visibilityChanged($0)
                 self?.holdPrompt?.visibilityChanged($0)
+                self?.firstRunWindow?.visibilityChanged($0)
             },
             increasedContrastChanged: { [weak self] in self?.presenter?.setIncreasedContrast($0) }
         )
@@ -234,6 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch mainWindow?.windows.front {
         case .settings: settingsWindow?.show()
         case .update: updateWindow?.show()
+        case .firstRun: firstRunWindow?.show()
         case .main, nil: mainWindow?.show()
         }
         return false
