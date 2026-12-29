@@ -8,11 +8,10 @@ import Testing
 /// The main window's sizes (screen-spec B; the frames' `.win`, `.side`, `.tbar` and `.view`), and the content width
 /// the System grid's columns are worked out from (pull request D's rule; the numbers it needs are here).
 struct WindowLayoutTests {
+    /// How wide the sidebar is, is measured in the window: `MainWindowRoomTests`, and `MainWindowTests` in `Tests/App`.
     @Test func `the window's sizes are the spec's and the frames'`() {
         #expect(WindowLayout.firstSize == CGSize(width: 1180, height: 760))
         #expect(WindowLayout.minimumSize == CGSize(width: 960, height: 600))
-        #expect(WindowLayout.sidebarWidth == 208)
-        #expect(WindowLayout.sidebarWidth == SightSize.sizeSidebar)
         #expect(WindowLayout.toolbarHeight == 52)
         #expect(WindowLayout.sidebarRowHeight == 30)
     }

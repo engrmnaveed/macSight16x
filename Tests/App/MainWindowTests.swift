@@ -43,6 +43,25 @@ struct MainWindowTests {
         }
     }
 
+    /// The split view gives a list whose width does not reach it one of its own, 144.
+    @Test(arguments: sizes)
+    func `the sidebar has the design's width beside every page, and keeps it when it is dragged`(
+        size: CGSize
+    ) async throws {
+        let shown = WindowOnTheSampleDay(size: size)
+        defer { shown.close() }
+        for section in shown.state.sections {
+            await shown.show(section)
+            #expect(try shown.sidebarWidth == SightSize.sizeSidebar, "\(section)")
+            // The page begins at the line between the two.
+            #expect(try abs(#require(shown.parts["detail"]).minX - SightSize.sizeSidebar) <= 1, "\(section)")
+        }
+        for width: CGFloat in [100, 400] {
+            try shown.dragSidebar(to: width)
+            #expect(try shown.sidebarWidth == SightSize.sizeSidebar, "dragged to \(width)")
+        }
+    }
+
     @Test(arguments: sizes)
     func `a day in Activity stands under the title and scrolls to its last line and back`(size: CGSize) async throws {
         let shown = WindowOnTheSampleDay(size: size)

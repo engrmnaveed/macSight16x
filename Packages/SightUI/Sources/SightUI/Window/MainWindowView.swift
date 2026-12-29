@@ -38,8 +38,9 @@ public struct MainWindowView<Detail: View>: View {
     public var body: some View {
         NavigationSplitView {
             WindowSidebar(sections: state.sections, selection: section)
-                .navigationSplitViewColumnWidth(WindowLayout.sidebarWidth)
                 .toolbar(removing: .sidebarToggle)
+                // The last of them: what stands outside it keeps the width from the split view (views.md §7.1).
+                .navigationSplitViewColumnWidth(WindowLayout.sidebarWidth)
         } detail: {
             WindowContentArea {
                 detail(state.section)
