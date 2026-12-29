@@ -96,6 +96,7 @@ public struct DaySessions: Sendable {
         return OngoingSession(
             subject: subject,
             project: AgentRun.Project(session.project.finding, label: label),
+            host: AgentRun.Host(of: session),
             start: row.session.firstSeenIsStart ? .began(firstSeen) : .seenSince(firstSeen),
             activity: session.activity.moved(by: stored.engineOffset),
             latestGapEnd: session.gaps.latest.map { $0.to + stored.engineOffset },

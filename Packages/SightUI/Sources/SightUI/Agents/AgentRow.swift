@@ -58,7 +58,8 @@ public struct AgentRow: Sendable, Hashable, Identifiable {
     /// "Last active 03:10"; for a possible agent, what Sight saw ("Talks to a model provider and runs other tools.").
     public let state: AgentWords?
 
-    /// The project the session works in: a name, in the cell's first line. A bot has none.
+    /// Where the session works, in the cell's first line: its project, and the app it runs inside where that is known
+    /// ("acme-api · Inside Terminal"). A bot has none.
     public let project: AgentWords?
 
     /// Today's totals: "14 services, 2 new · sent 3.4 MB". With no project it takes the cell's first line.
@@ -132,7 +133,8 @@ public struct AgentRow: Sendable, Hashable, Identifiable {
 
     /// A line of the middle cell and how it is set.
     enum Middle: Hashable {
-        /// The project, a name: the first line, `body` and `ink`, on one line cut at its end.
+        /// The project with the app the session runs inside: the first line, `body` and `ink`, on one line cut at its
+        /// end, so that the app is cut before the project.
         case project(AgentWords)
         /// The totals, figures: `body` and `ink` when they take the first line, `caption` and `ink-2` under a project.
         /// They wrap onto a second line where they do not fit, and are never cut (the lead's ruling G6).

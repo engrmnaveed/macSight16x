@@ -21,6 +21,9 @@ public struct OngoingSession: Sendable, Equatable {
     /// Where it works.
     public let project: AgentRun.Project
 
+    /// What it runs inside now, or `notKnown` where the source does not say, as demo mode's does not.
+    public let host: AgentRun.Host
+
     /// When it began, or since when Sight has seen it: the session's first sighting either way.
     public let start: AgentRun.Start
 
@@ -47,6 +50,7 @@ public struct OngoingSession: Sendable, Equatable {
     public init(
         subject: Subject,
         project: AgentRun.Project,
+        host: AgentRun.Host = .notKnown,
         start: AgentRun.Start,
         activity: SessionActivity,
         latestGapEnd: Date? = nil,
@@ -57,6 +61,7 @@ public struct OngoingSession: Sendable, Equatable {
     ) {
         self.subject = subject
         self.project = project
+        self.host = host
         self.start = start
         self.activity = activity
         self.latestGapEnd = latestGapEnd
@@ -118,6 +123,7 @@ public struct OngoingSession: Sendable, Equatable {
         return try AgentRun(
             subject: subject,
             project: project,
+            host: host,
             start: start,
             activity: state,
             // With its idleness not covered the latest moment noted is the last Sight saw, not the last it was active.

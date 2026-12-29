@@ -42,6 +42,7 @@ enum Agents {
     static func run(
         _ subject: Subject,
         project: AgentRun.Project = .named(ObservedString("acme-api"), parent: nil),
+        host: AgentRun.Host = .notKnown,
         start: AgentRun.Start = .began(SampleTime.at(9, 12)),
         activity: AgentRun.Activity = .working,
         lastActive: Observed<Date> = .unknown(.notCovered),
@@ -50,6 +51,7 @@ enum Agents {
         try AgentRun(
             subject: subject,
             project: project,
+            host: host,
             start: start,
             activity: activity,
             lastActive: lastActive,

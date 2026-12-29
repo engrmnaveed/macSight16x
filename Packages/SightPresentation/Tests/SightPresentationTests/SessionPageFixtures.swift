@@ -114,6 +114,7 @@ extension AgentSessionReading {
         countedSince: Observed<Date>? = nil,
         connections: Connections? = nil,
         closed: PastClosed? = nil,
+        session: OngoingSession? = nil,
         commands: Commands? = nil,
         files: Files? = nil,
         unkeptPlaces: UnkeptPlaces? = nil
@@ -125,7 +126,7 @@ extension AgentSessionReading {
             connectionsCountedSince: countedSince ?? connectionsCountedSince,
             connections: connections ?? self.connections,
             closed: closed ?? self.closed,
-            session: session,
+            session: session ?? self.session,
             commands: commands ?? self.commands,
             files: files ?? self.files,
             unkeptPlaces: unkeptPlaces ?? self.unkeptPlaces

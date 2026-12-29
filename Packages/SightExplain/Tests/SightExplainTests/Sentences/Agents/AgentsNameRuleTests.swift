@@ -7,8 +7,8 @@ import Testing
 
 /// The name rules (`docs/engineering/views.md` §12.2) in every slot of the Agents list's words that takes an observed
 /// name: the sheet's title and its line for an interpreter, a row's name, a possible agent's row, the tools it ran, a
-/// project and its parent folder. Each example holds in both readings; `AgentsNameRulePropertyTests` holds the rules
-/// over generated names.
+/// project and its parent folder, and the app an agent runs inside. Each example holds in both readings;
+/// `AgentsNameRulePropertyTests` holds the rules over generated names.
 struct AgentsNameRuleTests {
     static let context = AgentsWords.context
 
@@ -26,6 +26,7 @@ struct AgentsNameRuleTests {
             Subjects.registered("Claude Code"),
             project: .named(ObservedString("acme-api"), parent: .named(ObservedString(name)))
         )
+        let host = try Agents.run(Subjects.registered("Claude Code"), host: .app(ObservedString(name)))
         return try [
             ("title", Sentence.classifyTitle(evidence, context: context)),
             ("limit", #require(Sentence.classifyLimit(
@@ -37,6 +38,7 @@ struct AgentsNameRuleTests {
             ("bot", Sentence.agentName(bot, context: context)),
             ("project", Sentence.agentProject(project, context: context)),
             ("parent", Sentence.agentProject(parent, context: context)),
+            ("host", Sentence.agentPlace(host, context: context)),
         ]
     }
 
@@ -163,6 +165,17 @@ struct AgentsNameRuleTests {
         #expect(try Self.text("\u{200B}", "project") == "No readable name")
         #expect(try Self.text("\u{200B}", "parent") == "\u{201C}acme-api\u{201D}")
         #expect(try Self.text("\u{200B}", "parent", .styled) == "acme-api")
+    }
+
+    /// A name that could end the line it stands in, turn it round or say Sight's own words after it.
+    @Test func `what an agent runs inside is said by the same rules`() throws {
+        #expect(try Self.text("line\nbreak", "host", .styled) == "acme-api \u{B7} Inside line break")
+        #expect(try Self.text("Zoom\u{202E}evil", "host", .styled) == "acme-api \u{B7} Inside Zoomevil")
+        #expect(try Self.text("x \u{B7} Working for 1 min", "host", .styled)
+            == "acme-api \u{B7} Inside \u{201C}\u{2068}x \u{B7} Working for 1 min\u{2069}\u{201D}")
+        #expect(try Self.text("Zed Bob", "host")
+            == "\u{201C}acme-api\u{201D} \u{B7} Inside \u{201C}Zed Bob\u{201D}")
+        #expect(try Self.text("You", "host") == "\u{201C}acme-api\u{201D} \u{B7} Inside a program named You")
     }
 
     /// The hostile names the earlier reviews used: control characters, direction overrides, right-to-left text, line

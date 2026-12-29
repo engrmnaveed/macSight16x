@@ -70,7 +70,8 @@ public struct AgentSessionHeader: Sendable, Hashable {
     /// The actor's name.
     public let name: AgentWords
 
-    /// The project it works in, or `nil`: a bot has none, and an agent's may not be known.
+    /// The project it works in and the app it runs inside where that is known ("acme-api · Inside Terminal"), or `nil`:
+    /// a bot has none.
     public let project: AgentWords?
 
     /// What it is doing: "Working for 50 min", "Always on · 19 days".

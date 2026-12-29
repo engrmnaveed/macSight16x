@@ -31,6 +31,8 @@ struct SessionSpokenTests {
         #expect(SessionSpoken.header(Samples.header)
             == SpokenElement(label: "Claude Code, Agent, “acme-api”, Working for 50 min"))
         #expect(SessionSpoken.header(Samples.bot.header).label == "OpenClaw, Bot, Always on · 19 days")
+        #expect(SessionSpoken.header(Samples.inTerminal.header).label
+            == "Claude Code, Agent, “acme-api” · Inside Terminal, Working for 50 min")
     }
 
     @Test func `a name is read from its plain reading, never from the text drawn`() {

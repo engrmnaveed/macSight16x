@@ -4,9 +4,9 @@ import Foundation
 import SightActorsSessions
 import SightCore
 
-/// The facts of one agent's or bot's run that the Agents list words (B6, F3): who, in which project, since when, what
-/// is known of whether it is working, when it was last active, what suggests it runs unattended, and how far what it
-/// listens on can be reached from.
+/// The facts of one agent's or bot's run that the Agents list words (B6, F3): who, in which project, inside which app,
+/// since when, what is known of whether it is working, when it was last active, what suggests it runs unattended, and
+/// how far what it listens on can be reached from.
 ///
 /// A run is one session going on (the lead's ruling Q17 on M2-12): a bot has one. The totals beside it are a value of
 /// their own (`ServiceTotals`), made from the same connections Activity reads. Every fact that may not be known is
@@ -31,6 +31,9 @@ public struct AgentRun: Sendable, Equatable {
 
     /// Where it works.
     public let project: Project
+
+    /// What it runs inside.
+    public let host: Host
 
     /// When it began, or since when Sight has seen it: `began` with the session's first sighting only when that
     /// sighting is its start (`AgentSession.firstSeenIsStart`), and `seenSince` with it otherwise. Never the start time
@@ -59,6 +62,7 @@ public struct AgentRun: Sendable, Equatable {
     public init(
         subject: Subject,
         project: Project,
+        host: Host = .notKnown,
         start: Start,
         activity: Activity,
         lastActive: Observed<Date> = .unknown(.notCovered),
@@ -78,6 +82,7 @@ public struct AgentRun: Sendable, Equatable {
         }
         self.subject = subject
         self.project = project
+        self.host = host
         self.start = start
         self.activity = activity
         self.lastActive = lastActive
@@ -120,6 +125,20 @@ public extension AgentRun {
         case named(ObservedString)
         /// A home folder, never named by its account (`ProjectParent.homeFolder`).
         case homeFolder
+    }
+
+    /// What a run runs inside, for orientation only: the nearest app above it when it was found, or with none the
+    /// outermost program, for as long as that still runs (`HostApp`, `AgentSession.hostHasExited`). The name is a
+    /// folder's or a file's, and anybody can give a folder an app's name.
+    enum Host: Sendable, Hashable {
+        /// An app of this name, as observed: a terminal, an editor, or an app that starts agents.
+        case app(ObservedString)
+        /// A program of this name, as observed, with no app above it, such as a terminal multiplexer.
+        case program(ObservedString)
+        /// It runs inside nothing: the system started it, or what it was started from has exited.
+        case none
+        /// What it runs inside, or what that is called, cannot be told.
+        case notKnown
     }
 
     /// When a run began, on the caller's clock.
@@ -191,6 +210,7 @@ extension AgentRun: Hashable {
         hasher.combine(subject.kind)
         hasher.combine(subject.account)
         hasher.combine(project)
+        hasher.combine(host)
         hasher.combine(start)
         hasher.combine(activity)
         hasher.combine(lastActive)
