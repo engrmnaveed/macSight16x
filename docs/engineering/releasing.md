@@ -346,7 +346,9 @@ After the four steps of §1, on the very app that they looked at:
 4. Open the disk image on a Mac that has never run Sight.
 5. Only then publish, in the browser: the disk image, `SHA256SUMS`, the list, the commit, and what was compared. A release that is out is never changed. What its page says is still to be written (M6-01).
 
-The list of versions that the app asks for updates is written after that, by a command of its own (M6-02). This script signs nothing with the update key and does not know it.
+The list of versions that the app asks for updates is written after that, by a command of its own, which does not exist yet (M6-02). This script signs nothing with the update key and does not know it.
+
+**A release that is out is never taken off that list.** An app that has seen a signed list is to refuse a later one whose newest release is older (M6-13), since with an old list somebody could keep people on a version with a known fault. So if the newest release were taken off, the apps that saw it would refuse the list until a newer one is on it. The command that writes the list is to refuse to leave out any release that the list before it named.
 
 ### 6.5 When something goes wrong
 
@@ -360,5 +362,6 @@ The list of versions that the app asks for updates is written after that, by a c
 - **Apple says no.** Its reasons are in the work folder's `log.txt`, after `notarytool log`. Each names a file in the app.
 - **The Mac went off, or the script was killed,** between steps 5 and 7. Then the keychain file may still be open: lock it in Keychain Access. The folder `unfinished-…` is not a release, whatever lies in it. Delete it.
 - **The script says that the keychain file could not be locked.** Lock it in Keychain Access at once. The release itself is as good as any other.
+- **A release that is out turns out to be bad.** It is followed by a newer one, with a higher version and a higher build number. It stays on GitHub and on the list of versions (§6.4), and its tag does not go into `Config/tags-that-do-not-count.txt`: that file is for a tag that was pushed by mistake and from which nothing was published.
 
 **What the disk image does not have yet:** a background, places for the two things in it, or an icon of its own (M6-17). It shows the app and the link as any folder would.
