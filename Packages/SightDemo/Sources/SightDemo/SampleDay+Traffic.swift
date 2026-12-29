@@ -9,7 +9,7 @@ import SightNet
 /// Mac, contact the host's service. With `isSampled`, the timeline reads the run as the sampling provider sees
 /// it, which counts no bytes, so such a run carries none (`DemoActivity`). `command` gives the run's first
 /// connections to a command its process ran.
-struct TrafficRow {
+struct TrafficRow: Equatable {
     let process: SampleProcess
     let service: SampleService
     /// `nil` for a connection made to an address, with no name.
@@ -29,7 +29,7 @@ struct TrafficRow {
 
     /// The connections of a run that a command made: the first `count` of them, by the first command of `tool`, the one
     /// the session's frame shows (B8). The rest of the run is its process's own.
-    struct Command {
+    struct Command: Equatable {
         let tool: SampleTool
         var count = 1
     }
@@ -37,7 +37,7 @@ struct TrafficRow {
     /// The process that made one of the run's connections, by its place in the run.
     func process(at position: Int) -> SampleProcess {
         guard let command, position < command.count else { return process }
-        return SampleDay.firstRun(of: command.tool) ?? process
+        return SampleDay.firstRun(of: command.tool, startedBy: process) ?? process
     }
 }
 

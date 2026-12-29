@@ -87,9 +87,9 @@ extension SampleDay {
         processes += row.processes(numberedFrom: processes.count + 1)
     }
 
-    /// The first command of a tool among `commandRows`, or `nil` where they have none.
-    static func firstRun(of tool: SampleTool) -> SampleProcess? {
-        commandProcessRows.first { $0.name == tool.rawValue }?.role
+    /// The first command of a tool that a process started among `commandRows`, or `nil` where they have none.
+    static func firstRun(of tool: SampleTool, startedBy process: SampleProcess) -> SampleProcess? {
+        commandProcessRows.first { $0.name == tool.rawValue && $0.parent == process }?.role
     }
 }
 

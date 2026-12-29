@@ -17,7 +17,7 @@ extension DemoReview {
     static func events(
         _ scenario: DemoScenario,
         _ activity: DemoActivity,
-        sessions: [ActorID: FlowSession]
+        sessions: [SessionID: FlowSession]
     ) throws(DemoPolicyRefusal) -> [Timed<DemoReviewStage.Event>] {
         let observed = Dictionary(scenario.connections.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var events: [Timed<DemoReviewStage.Event>] = []
@@ -28,7 +28,7 @@ extension DemoReview {
             let item = ReviewItemID(rawValue: DemoIdentifier.uuid(.reviewItem, origin.index))
             if seen.insert(record.id).inserted {
                 guard let connection = observed[record.id], let place = DemoPlace(record),
-                      let session = sessions[record.subject.id]
+                      let session = record.subject.session.flatMap({ sessions[$0] })
                 else {
                     throw .incompleteRecord
                 }
@@ -53,17 +53,18 @@ extension DemoReview {
         return events
     }
 
-    /// The connections that were stopped before the day (`SampleDay.earlierStops`), each by the session its agent had
-    /// then, which has ended. Its agent's scope stops what is new, and that is why each was stopped.
+    /// The connections that were stopped before the day (`SampleTables.earlierStops`), each by the session its agent
+    /// had then, which has ended. The scope it ran under is one of the day's, which stops what is new, and that is why
+    /// each was stopped.
     static func earlierStops(
         _ scenario: DemoScenario,
         _ attribution: DemoAttribution,
         _ policy: DemoPolicy
     ) throws(DemoPolicyRefusal) -> [Timed<DemoReviewStage.Event>] {
         var events: [Timed<DemoReviewStage.Event>] = []
-        for (index, row) in SampleDay.earlierStops.enumerated() {
-            guard let facts = attribution.actors.first(where: { $0.actor.name.untrusted == row.actor }),
-                  let scope = policy.scope(of: facts.actor.id), scope.onNew == .stop
+        for (index, row) in scenario.tables.earlierStops.enumerated() {
+            guard let facts = attribution.facts(startedAs: row.scopeOf),
+                  let scope = facts.session.flatMap({ policy.scope(of: $0) }), scope.onNew == .stop
             else {
                 throw .incompleteRecord
             }

@@ -19,20 +19,22 @@ struct SampleDayBuilder {
     let dayStart: Date
     let processLives: [ProcessLife]
     let destinations: [DemoDestination]
+    private let tables: SampleTables
     private let keys: [SampleProcess: ProcessKey]
 
-    init(now: Date) {
+    init(now: Date, tables: SampleTables) {
         self.now = now
+        self.tables = tables
         dayStart = now.addingTimeInterval(-TimeInterval(SampleDay.now))
         let dayStart = dayStart
         let keys = Dictionary(
-            SampleDay.processRows.map { row in
+            tables.processes.map { row in
                 (row.role, ProcessKey(pid: row.pid, startMicroseconds: Self.microseconds(row.start, from: dayStart)))
             },
             uniquingKeysWith: { first, _ in first }
         )
         self.keys = keys
-        processLives = SampleDay.processRows.map { Self.life(of: $0, keys: keys, dayStart: dayStart, now: now) }
+        processLives = tables.processes.map { Self.life(of: $0, keys: keys, dayStart: dayStart, now: now) }
         destinations = SampleDay.services.enumerated().map { index, service in
             let row = SampleDay.row(for: service)
             return DemoDestination(
@@ -54,8 +56,10 @@ struct SampleDayBuilder {
         keys[role] ?? ProcessKey(pid: 0, startMicroseconds: 0)
     }
 
+    /// Each row's actor. Rows of one name are one actor in several sessions, so they have the identifier of the first.
     func actors() -> [DemoActor] {
-        SampleDay.actorRows.enumerated().map { index, row in
+        tables.actors.enumerated().map { index, row in
+            let first = tables.actors.firstIndex { $0.name == row.name } ?? index
             let activity: DemoActor.Activity = switch row.activity {
             case .working: .working
             case let .idle(since): .idle(since: date(since))
@@ -63,7 +67,7 @@ struct SampleDayBuilder {
             case .notTracked: .notTracked
             }
             return DemoActor(
-                id: ActorID(rawValue: DemoIdentifier.uuid(.actor, index)),
+                id: ActorID(rawValue: DemoIdentifier.uuid(.actor, first)),
                 name: ObservedString(row.name),
                 kind: row.kind,
                 project: row.project.map(ObservedString.init),
@@ -78,8 +82,9 @@ struct SampleDayBuilder {
     /// what is not kept.
     func connectionLives() -> [SampleConnection] {
         var lives: [SampleConnection] = []
-        for row in SampleDay.traffic {
-            let service = SampleDay.keepsDestinations(of: row.process) ? row.service : .notKept
+        for row in tables.traffic {
+            let keepsDestinations = SampleDay.keepsDestinations(of: row.process, in: tables.actors)
+            let service = keepsDestinations ? row.service : .notKept
             let destination = SampleDay.services.firstIndex(of: service) ?? 0
             for position in 0 ..< row.count {
                 let origin = ConnectionOrigin(

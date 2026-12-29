@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// What a sample actor is doing at 10:02. Times are seconds from midnight of the sample day.
-enum SampleActivity {
+enum SampleActivity: Equatable {
     case working
     case idle(since: Int)
     /// Running since its first process started.
@@ -13,7 +13,10 @@ enum SampleActivity {
 /// bundled agent registry's entry for it, where the registry lists it: demo mode states who it is as data, and names
 /// it by that entry when the caller passes the registry in (`DemoActivity`). That one is a browser is stated the same
 /// way, from nothing read on a Mac.
-struct ActorRow {
+///
+/// A second session of an agent or a bot is a second row of the same name, kind and registry key, with a project, an
+/// activity and processes of its own (`SampleTables`).
+struct ActorRow: Equatable {
     let name: String
     let kind: DemoActor.Kind
     var project: String?
@@ -31,7 +34,7 @@ struct ActorRow {
 
 extension SampleDay {
     /// The copy guide's "Actors today" table, plus Terminal, which Claude Code and Codex run in. An actor's identifier
-    /// comes from its place here, so a new one goes at the end.
+    /// comes from the place of its first row here, and a session's from its own row's, so a new one goes at the end.
     static let actorRows: [ActorRow] = [
         ActorRow(
             name: "Claude Code", kind: .agent, project: "acme-api", activity: .working,
@@ -63,7 +66,7 @@ extension SampleDay {
 
     /// Whether where a process connected is kept: as its actor's row says (`ActorRow.keepsDestinations`), and kept for
     /// one that no row has.
-    static func keepsDestinations(of process: SampleProcess) -> Bool {
-        actorRows.first { $0.processes.contains(process) }?.keepsDestinations ?? true
+    static func keepsDestinations(of process: SampleProcess, in rows: [ActorRow] = actorRows) -> Bool {
+        rows.first { $0.processes.contains(process) }?.keepsDestinations ?? true
     }
 }

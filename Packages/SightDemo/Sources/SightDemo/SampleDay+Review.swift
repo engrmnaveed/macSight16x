@@ -4,11 +4,12 @@ import SightNet
 
 /// One connection that was stopped before the sample day and still waits in review: in no list of the day, no total
 /// and no record of the timeline.
-struct EarlierStop {
-    /// The actor that made it, by its name in `SampleDay.actorRows`.
-    let actor: String
+struct EarlierStop: Equatable {
+    /// The session of the sample day whose scope stopped it, by the part its first process plays in
+    /// `SampleDay.actorRows`: that of the same actor in the same project. The session that made it had ended by then.
+    let scopeOf: SampleProcess
 
-    /// The process its session ran from, which has ended since. The number is made up.
+    /// The process its own session ran from, which has ended since. The number is made up.
     let pid: Int32
 
     /// When that process started, and when the connection was stopped, in seconds from midnight of the sample day:
@@ -28,7 +29,7 @@ extension SampleDay {
     /// four services for Codex, none of them new (§8): a stop at 08:31 of the day itself would make those two and five.
     static let earlierStops = [
         EarlierStop(
-            actor: "Codex", pid: 31240, sessionStart: at(8, 3) - 86400, time: at(8, 31) - 86400,
+            scopeOf: .codex, pid: 31240, sessionStart: at(8, 3) - 86400, time: at(8, 31) - 86400,
             remote: Endpoint(address: .ipv4(203, 0, 113, 42), port: 443)
         ),
     ]

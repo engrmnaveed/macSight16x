@@ -11,7 +11,7 @@ import SightPolicy
 /// Both are the policy engine's own: a `HoldQueue` that is given the sample flows as the filter would give them, and a
 /// `ReviewQueue` with the items those flows and that hold leave. So the prompt, its countdown and choices, the cards
 /// and what each offers are worked out as in the live product, and a copy of either can be acted on. What is stated is
-/// only what goes in: which flow was noted, held or stopped (`SamplePolicy`, `SampleDay.earlierStops`), and that the
+/// only what goes in: which flow was noted, held or stopped (`SamplePolicy`, `SampleTables.earlierStops`), and that the
 /// person kept the held one stopped at 09:40:31.
 ///
 /// It reads nothing of the Mac and no clock: the caller passes the moment.
@@ -49,19 +49,18 @@ public struct DemoReview: Sendable {
             throw .policy(error)
         }
         var sessions: [(root: ObservedProcess, session: FlowSession)] = []
-        var actors: [ActorID: FlowSession] = [:]
+        var flowSessions: [SessionID: FlowSession] = [:]
         for facts in activity.attribution.actors {
-            guard let scope = policy.scope(of: facts.actor.id) else { continue }
-            guard let root = facts.root else { throw .incompleteRecord }
-            let session = try Self.session(of: facts, from: root.key, scope: scope)
-            sessions.append((root, session))
-            actors[facts.actor.id] = session
+            guard let id = facts.session, let scope = policy.scope(of: id) else { continue }
+            let session = try Self.session(of: facts, from: facts.root.key, scope: scope)
+            sessions.append((facts.root, session))
+            flowSessions[id] = session
         }
         self.sessions = sessions
         empty = DemoReviewStage(settings: policy.admitted.policy.settings)
 
         let events = try Self.earlierStops(scenario, activity.attribution, policy)
-            + Self.events(scenario, activity, sessions: actors)
+            + Self.events(scenario, activity, sessions: flowSessions)
         var stage = empty
         var stages: [Timed<DemoReviewStage>] = []
         for event in DemoReplay.inTimeOrder(events) {

@@ -6,9 +6,11 @@ import SightNet
 /// A read of a thing a person keeps secret, as the sample day states it: demo mode watches no files (M5), so who read
 /// what, and when, is data, as who made each connection is. It holds a kind of thing and never a path or a value (hard
 /// rule 5).
-struct SampleRead {
+struct SampleRead: Equatable {
     /// The name of the actor that read it, as `SampleDay.actorRows` has it.
     let actor: String
+    /// The session it read it in, by the part its first process plays there.
+    let session: SampleProcess
     /// What it read.
     let thing: SensitiveThing
     /// When, in seconds from midnight of the sample day.
@@ -35,7 +37,7 @@ extension SampleDay {
     /// The copy guide's read of the credentials file: Claude Code read its AWS credentials at 09:39:55, 12 seconds
     /// before the hold at 09:40:07 (§8, "The hold, in full"), and the guide's timeline has it at 09:39.
     static let reads: [SampleRead] = [
-        SampleRead(actor: "Claude Code", thing: .awsCredentials, time: at(9, 39, 55)),
+        SampleRead(actor: "Claude Code", session: .claudeCode, thing: .awsCredentials, time: at(9, 39, 55)),
     ]
 
     /// Another account's connection, between 09:41 and 09:58 on the guide's timeline, where no line of its own is

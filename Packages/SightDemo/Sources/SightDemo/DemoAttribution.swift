@@ -10,8 +10,11 @@ import SightNet
 /// Who is behind each sample process, as the timeline's inputs (`DemoActivity`) and the Agents list's (`DemoAgents`)
 /// name them: stated as data, from the scenario's actors and the sample tables, never worked out from anything
 /// observed.
+///
+/// **An actor is found by the process it started from**, as the session engine knows a session by its root, and never
+/// by its name or its identifier: two sessions of one agent share both.
 struct DemoAttribution: Sendable {
-    /// What an input says about one actor, whatever the moment.
+    /// What an input says about one actor in one session, whatever the moment.
     struct Facts: Sendable {
         let actor: DemoActor
         let kind: Subject.Kind
@@ -19,17 +22,24 @@ struct DemoAttribution: Sendable {
         let rule: MatchRule?
         let session: SessionID?
         /// The process the actor started from, which its session's root is.
-        let root: ObservedProcess?
+        let root: ObservedProcess
+        /// The part that process plays, by which the sample tables name the session.
+        let part: SampleProcess
+        /// The key of the registry's entry for the actor, where the tables give one.
+        let registryKey: String?
     }
 
-    /// Each actor's facts, by its identifier.
-    private let facts: [ActorID: Facts]
+    /// Every actor's facts, once for each of its sessions, in the scenario's order.
+    let actors: [Facts]
 
-    /// The actors, in the scenario's order.
-    private let order: [ActorID]
+    /// Where each is among `actors`, by the process it started from.
+    private let places: [ProcessKey: Int]
 
     /// Every sample process as it stands at "now", by its key.
     private let processes: [ProcessKey: ObservedProcess]
+
+    /// The day's reads of a thing a person keeps secret, as the tables have them.
+    private let samples: [SampleRead]
 
     /// States who each actor is. An agent the registry lists is named by its entry, with the strongest kind of rule
     /// that entry has; with no registry, or an entry it does not list, by its name as observed.
@@ -41,15 +51,21 @@ struct DemoAttribution: Sendable {
         registry: AgentRegistry?,
         answers: [ActorID: PersonsAnswer] = [:]
     ) throws(DemoActivityRefusal) {
-        let rows = SampleDay.actorRows
+        let rows = scenario.tables.actors
         guard rows.count == scenario.actors.count,
               zip(rows, scenario.actors).allSatisfy({ $0.name == $1.name.untrusted })
         else {
             throw .incompleteRecord
         }
         let processes = Dictionary(scenario.processes.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-        var facts: [ActorID: Facts] = [:]
+        var actors: [Facts] = []
+        var places: [ProcessKey: Int] = [:]
         for (index, (row, actor)) in zip(rows, scenario.actors).enumerated() {
+            guard let part = row.processes.first, let root = actor.processes.first.flatMap({ processes[$0] }),
+                  places.updateValue(index, forKey: root.key) == nil
+            else {
+                throw .incompleteRecord
+            }
             let entry = row.registryKey.flatMap { key in registry?.entries.first { $0.key.rawValue == key } }
             let kind = Self.kind(actor.kind, said: answers[actor.id])
             var name = Subject.Name.observed(actor.name)
@@ -61,30 +77,40 @@ struct DemoAttribution: Sendable {
                 name = .unnamed
             }
             let hasSession = kind == .agent || kind == .bot
-            facts[actor.id] = Facts(
+            actors.append(Facts(
                 actor: actor,
                 kind: kind,
                 name: name,
                 rule: rule,
                 session: hasSession ? SessionID(rawValue: DemoIdentifier.uuid(.session, index)) : nil,
-                root: actor.processes.first.flatMap { processes[$0] }
-            )
+                root: root,
+                part: part,
+                registryKey: row.registryKey
+            ))
         }
-        self.facts = facts
-        order = scenario.actors.map(\.id)
+        self.actors = actors
+        self.places = places
         self.processes = processes
+        samples = scenario.tables.reads
     }
 
-    /// The subject behind `actor`'s connections at `time`.
+    /// The facts of the actor that started from the process that plays `part`, or `nil` where none did.
+    func facts(startedAs part: SampleProcess) -> Facts? {
+        actors.first { $0.part == part }
+    }
+
+    /// The subject behind `actor`'s connections at `time`, in the session `actor` is of.
     func subject(of actor: DemoActor, at time: Date) throws(DemoActivityRefusal) -> Subject {
-        guard let facts = facts[actor.id] else { throw .incompleteRecord }
-        var running: Observed<Bool>?
-        if facts.session != nil {
-            running = facts.root.map { .known(Self.isRunning($0, at: time)) } ?? .unknown(.notReported)
-        }
+        guard let place = actor.processes.first.flatMap({ places[$0] }) else { throw .incompleteRecord }
+        return try subject(of: actors[place], at: time)
+    }
+
+    /// The subject these facts are of, at `time`.
+    private func subject(of facts: Facts, at time: Date) throws(DemoActivityRefusal) -> Subject {
+        let running: Observed<Bool>? = facts.session == nil ? nil : .known(Self.isRunning(facts.root, at: time))
         do throws(InputRefusal) {
             return try Subject(
-                id: actor.id,
+                id: facts.actor.id,
                 session: facts.session,
                 kind: facts.kind,
                 name: facts.name,
@@ -114,15 +140,16 @@ struct DemoAttribution: Sendable {
         by observer: DemoObserver
     ) throws(DemoActivityRefusal) -> [SessionStart] {
         var starts: [SessionStart] = []
-        for facts in facts.values where facts.session != nil {
-            guard let root = facts.root, root.firstSeen >= start, root.firstSeen <= end else { continue }
+        for facts in actors where facts.session != nil {
+            let began = facts.root.firstSeen
+            guard began >= start, began <= end else { continue }
             let project: Observed<ObservedString> = facts.actor.project.map { .known($0) } ?? .unknown(.notReported)
-            let subject = try subject(of: facts.actor, at: root.firstSeen)
+            let subject = try subject(of: facts, at: began)
             do throws(InputRefusal) {
                 try starts.append(SessionStart(
                     subject: subject,
                     project: project,
-                    start: root.firstSeen,
+                    start: began,
                     isToTheSecond: observer == .everything
                 ))
             } catch {
@@ -132,31 +159,36 @@ struct DemoAttribution: Sendable {
         return Self.inOrder(starts)
     }
 
-    /// The sample day's reads of a thing a person keeps secret (`SampleDay.reads`) from `start` through `end`, in time
-    /// order, each by the subject its actor's connections name (so a row reads as that actor's, whatever it is named
-    /// by). An actor the tables do not list is a broken table.
+    /// The day's reads of a thing a person keeps secret (`SampleTables.reads`) from `start` through `end`, in time
+    /// order, each by the subject its session's connections name (so a row reads as that actor's, whatever it is named
+    /// by). A session the tables do not list, or one of another actor than the read says, is a broken table.
     func sensitiveReads(from start: Date, through end: Date) throws(DemoActivityRefusal) -> [SensitiveRead] {
         var reads: [SensitiveRead] = []
-        for sample in SampleDay.reads {
+        for sample in samples {
             let time = start.addingTimeInterval(TimeInterval(sample.time))
             guard time >= start, time <= end else { continue }
-            guard let actor = facts.values.first(where: { $0.actor.name.untrusted == sample.actor })?.actor else {
+            guard let facts = facts(startedAs: sample.session), facts.actor.name.untrusted == sample.actor else {
                 throw .incompleteRecord
             }
-            try reads.append(SensitiveRead(subject: subject(of: actor, at: time), thing: sample.thing, time: time))
+            try reads.append(SensitiveRead(subject: subject(of: facts, at: time), thing: sample.thing, time: time))
         }
         return reads.sorted { $0.time < $1.time }
     }
 
-    /// Session starts by start time, then by their actor's identifier, so that two starts at one instant keep one
-    /// order whatever order they came in.
+    /// Session starts by start time, then by their actor's identifier and their own, so that two starts at one instant
+    /// keep one order whatever order they came in.
     static func inOrder(_ starts: [SessionStart]) -> [SessionStart] {
         starts.sorted { first, second in
             if first.start != second.start {
                 return first.start < second.start
             }
-            return first.subject.id.rawValue.uuidString < second.subject.id.rawValue.uuidString
+            return order(first.subject).lexicographicallyPrecedes(order(second.subject))
         }
+    }
+
+    /// What orders two subjects: the actor's identifier, then the session's.
+    private static func order(_ subject: Subject) -> [String] {
+        [subject.id.rawValue.uuidString, subject.session?.rawValue.uuidString ?? ""]
     }
 
     /// The kind of subject a sample actor is: what the tables say, and of a possible agent what the person said, if
@@ -174,14 +206,9 @@ struct DemoAttribution: Sendable {
         }
     }
 
-    /// Every actor's facts, in the scenario's order.
-    var actors: [Facts] {
-        order.compactMap { facts[$0] }
-    }
-
-    /// What each actor is, by its identifier.
+    /// What each actor is, by its identifier: the same in each of its sessions.
     var kinds: [ActorID: Subject.Kind] {
-        facts.mapValues(\.kind)
+        Dictionary(actors.map { ($0.actor.id, $0.kind) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The processes of `actor`, the one it started from first, each as it stands at "now".

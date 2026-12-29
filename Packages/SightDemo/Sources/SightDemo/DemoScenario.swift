@@ -21,7 +21,8 @@ public struct DemoScenario: Sendable, Equatable {
     /// Midnight at the start of the sample day, 10 hours 2 minutes before `now`.
     public let dayStart: Date
 
-    /// Who is behind the sample processes.
+    /// Who is behind the sample processes, each in one session: an actor that has two is here twice, under one
+    /// identifier.
     public let actors: [DemoActor]
 
     /// The services the sample connections reach, and the one destination that stands for what is not kept.
@@ -34,6 +35,9 @@ public struct DemoScenario: Sendable, Equatable {
     /// provider's records, so a browser's says where it went; `destination(of:)` says that it is not kept.
     public let connections: [ObservedConnection]
 
+    /// The tables it was made of, for what else is read from them.
+    let tables: SampleTables
+
     let processLives: [ProcessLife]
     let connectionLives: [ConnectionLife]
     let processChanges: [Timed<ProcessEvent>]
@@ -45,8 +49,14 @@ public struct DemoScenario: Sendable, Equatable {
 
     /// Builds the sample day around the given "now".
     public init(now: Date) {
-        let builder = SampleDayBuilder(now: now)
+        self.init(now: now, tables: SampleTables())
+    }
+
+    /// Builds a day of other tables than the guide's around the given "now".
+    init(now: Date, tables: SampleTables) {
+        let builder = SampleDayBuilder(now: now, tables: tables)
         self.now = now
+        self.tables = tables
         dayStart = builder.dayStart
         processLives = builder.processLives
         actors = builder.actors()

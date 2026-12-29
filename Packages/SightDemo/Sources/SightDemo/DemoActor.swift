@@ -5,10 +5,14 @@ import SightCore
 
 /// Who is behind a set of sample processes: an agent, a bot, an app or macOS.
 ///
+/// An agent or a bot is here in one of its sessions, with that session's project, activity and processes. In another
+/// session it is another value with the same identifier and name, so nothing finds a session by either: the process it
+/// started from, the first of `processes`, tells two sessions apart.
+///
 /// A stand-in for the actor and session model that M2 builds from the agent registry and the process tree.
 /// Demo mode states the attribution as data, because the copy guide's sample agents have no fingerprints and
 /// none are invented for them.
-public struct DemoActor: Sendable, Codable, Hashable, Identifiable {
+public struct DemoActor: Sendable, Codable, Hashable {
     /// What kind of actor it is.
     public enum Kind: String, Sendable, Codable, Hashable, CaseIterable {
         /// A coding agent that works in a project.
@@ -35,7 +39,7 @@ public struct DemoActor: Sendable, Codable, Hashable, Identifiable {
         case notTracked
     }
 
-    /// Identifies the actor.
+    /// Identifies the actor, the same in each of its sessions.
     public let id: ActorID
 
     /// The name shown for it. Untrusted, as a name read from an app's bundle or a data file will be.
