@@ -4,21 +4,25 @@
 
 Usage:
   Scripts/make-release TAG COMMIT               a release: only the project's owner can make one
+  Scripts/make-release --trial COMMIT           the same of a commit on main that has no tag, to try the way: never published
   Scripts/make-release --unsigned TAG [COMMIT]  the same app without a signature: anybody can
   Scripts/make-release --unsigned COMMIT        the same, of a commit on main that has no tag
 
 TAG is a version's tag, v1.0.0, or a candidate's, v1.0.0-rc.1. COMMIT is all 40 characters: a tag can be moved, and a
 commit cannot.
 
-The half that signs is not written yet, so the first form stops at once and says so. What the other two do is the first
-half of a release, by the same code. An app that somebody builds with them can be held against the one that a release was
-signed from, file by file (Scripts/compare-builds), which is how anybody can check that a release came from its sources.
-docs/engineering/releasing.md describes it all.
+The last two forms do the first half of a release, by the same code, and stop there. An app that somebody builds with them
+can be held against the one that a release was signed from, file by file (Scripts/compare-builds), which is how anybody can
+check that a release came from its sources. The first two go on: they sign the app, have Apple notarize it, pack it into a
+disk image and have that notarized too. docs/engineering/releasing.md describes it all, and says in its sixth part what the
+owner sets up once.
 
 The steps:
 
   0. itself     refuses to run as root, outside Python's isolated mode (-I, which the first line asks for), through a
-                symbolic link, or where a finished folder of the same name stands;
+                symbolic link, or where a finished folder of the same name stands. For a release or a trial it also refuses
+                to start with nobody at a terminal, without the team in Config/Signing.local.xcconfig, and without the
+                keychain file, or when the account does not search that file;
   1. the source clones the project's public repository into a new folder, over HTTPS and with none of the caller's git
                 settings, so that it builds what everybody can fetch and not what lies on this Mac. Refuses a tag that is
                 not there or is at another commit than the one given; a commit that is not on main; a tag that does not
@@ -47,8 +51,21 @@ The steps:
                 they load, the license and the notices, every other file that the sources put into it, and nothing more),
                 and one that does not name the address and the key that step 1 read (or, without a tag, that names one).
                 Of a version's app it then asks Scripts/check-update-key.swift too. Each looks at this finished app, a no
-                from any stops the run, and nothing in the app is changed after that. Writes unsigned-files.txt, the list
-                of every file with its SHA-256.
+                from any stops the run, and nothing in the app is changed after that but by step 5. Writes
+                unsigned-files.txt, the list of every file with its SHA-256;
+
+and, for a release or a trial alone:
+
+  5. the signatures  opens the keychain file (below). Signs each program on a closed list by a call of its own to codesign,
+                from the inside out, with the hardened runtime, Apple's time stamp and no entitlement. Refuses an app that
+                holds another program than those, or in which more changed than the signatures; and then each program whose
+                signature does not verify, is not a Developer ID one of the team, or lacks one of the three;
+  6. the notarization  sends the app to Apple's notary service, waits for the answer, and staples Apple's ticket to the app;
+  7. the disk image  puts the app and a link to the folder Applications into a disk image, signs that, and has it notarized
+                and stapled in the same way. The keychain file is locked again;
+  8. the last look  asks the finished image for its team, its notarization and its ticket, and opens it as a volume that
+                nobody sees. The app in it must be, file for file, the one that got its ticket in step 6, and is asked for its
+                signatures and its notarization once more. Writes SHA256SUMS.
 
 What the pinned archives hold is digested as they are unpacked, before anything of the commit has run, and kept in memory:
 code that runs in the build could change a copy on the disk.
@@ -62,16 +79,29 @@ manifests, in a cache in the home folder of the account. Xcode goes by an entry 
 path it was read from, and the names of the folders made here end with a random part, so no entry from before the run
 fits.
 
+The keys. The certificate's key and the credentials for the notary service lie in one keychain file of the owner's, with a
+password of its own (KEYCHAIN_PLACE, NOTARY_PROFILE). The file is opened after the build, when no code of the commit or of
+a package is to run any more, and is locked again after step 7: also after a refusal, an error or an interrupt. Only a kill
+or a power cut can leave it open. macOS's own `security` asks for the password, at the terminal: this script never sees it.
+It takes the certificate out of that file alone, so its name stands nowhere, and holds it to the team that the owner's own
+Config/Signing.local.xcconfig names. It makes, changes and copies no key and no keychain.
+
+What it sends. To Apple: the app and the disk image, to the notary service, and for each signature a digest, to the time
+stamp server. It also asks Apple for the tickets. It publishes nothing: the owner does, in the browser.
+
 Nothing that looks finished is left behind by a refusal, an interrupt, a crash or a power cut. While it works there are
 two folders in .build/releases/ (git ignores .build), one named work-… and one named unfinished-…. Giving the second its
-final name, unsigned-v1.0.0, is the last act, once all it holds is on the disk. It never writes over a folder that is
-there, and never mends one and goes on: after a refusal, the next run begins at step 1.
+final name (unsigned-v1.0.0, release-v1.0.0, or trial- and the start of the commit) is the last act, once all it holds is
+on the disk. It never writes over a folder that is there, and never mends one and goes on: after a refusal, the next run
+begins at step 1.
 
 What it prints. Fixed lines of its own, each a yes, and on a refusal one sentence that says at which step, what was
 expected and what to do. It never prints a word that a tool said, or a path outside the repository. Three kinds of words
 that are printed come from the project itself: a line of the list of the app's files, the name of a tag that does not
 count or is in the way, and what main says of one that does not count, both in plain characters. What the tools said is in
-the work folder's log.txt, which only its owner can open, and which names folders of this Mac.
+the work folder's log.txt, which only its owner can open, and which names folders of this Mac and, of a release, the team
+and the certificate. When a step with Apple's keys or servers fails, the script looks there for the reasons it knows and
+says each in words of its own. The one thing on the screen that is not the script's is the question for the password.
 
 What a tool is given. An environment that starts empty and is made here (tool_environment), with nothing of the caller's
 but four names that say who and where they are. No other is left out by its name, so none can be forgotten. It matters
@@ -80,7 +110,9 @@ and give them another address and key, with no file of the repository changed. X
 SDKROOT, CPATH and LIBRARY_PATH. The home folder is a new and empty one, since git finds a person's own rules for files
 there, also when it is told to read no settings. Apple's tools are run by their full paths, so that no folder on the
 caller's PATH can put another in their place. No standard input. A session of its own, which the script ends whole when it
-is interrupted or when the tool takes longer than its limit.
+is interrupted or when the tool takes longer than its limit. Two exceptions, both in steps 0 and 5 to 7: a tool that needs
+the keychain file is given the account's own home folder, since macOS looks there for the list of keychains to search; and
+`security` has the terminal while it asks for the password.
 
 What it takes on trust: macOS, Python, and the Xcode at DEVELOPER_DIR, of which it asks only the version. Two things more
 in the person's own account. git, swift and xcodebuild in /usr/bin find the real tool through a file in the account's
@@ -93,7 +125,7 @@ directory, point DEVELOPER_DIR at it for this command only.
 Exit status: 0 when the folder is finished, 1 when anything is refused or fails, 2 for a usage error.
 
 Uses only the Python 3 standard library, and what comes with macOS and Xcode: git, curl, unzip, xcodebuild, swift and
-sw_vers.
+sw_vers; and for a release codesign, security, ditto, hdiutil, and notarytool and stapler through xcrun.
 """
 
 import sys
@@ -114,6 +146,7 @@ import json
 import math
 import os
 import plistlib
+import pwd
 import re
 import secrets
 import shutil
@@ -124,7 +157,7 @@ import time
 import traceback
 import xml.parsers.expat
 
-USAGE = "usage: Scripts/make-release TAG COMMIT | --unsigned TAG [COMMIT] | --unsigned COMMIT"
+USAGE = "usage: Scripts/make-release TAG COMMIT | --trial COMMIT | --unsigned TAG [COMMIT] | --unsigned COMMIT"
 # Where this script and the ones it runs stand, from the repository's top.
 OWN_PLACE = "Scripts/make-release"
 PACKAGES_PLACE = "Scripts/check-app-packages"
@@ -162,6 +195,8 @@ XCODEGEN_ADDRESS = "https://github.com/yonaskolb/XcodeGen/releases/download/" + 
 SYSTEM = "/usr/bin/"
 GIT, CURL, UNZIP, XCODEBUILD, SWIFT, SW_VERS = (
     SYSTEM + name for name in ("git", "curl", "unzip", "xcodebuild", "swift", "sw_vers"))
+CODESIGN, SECURITY, DITTO, HDIUTIL, XCRUN = (
+    SYSTEM + name for name in ("codesign", "security", "ditto", "hdiutil", "xcrun"))
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 # -q first, so that curl does not read the caller's own settings.
 GET = (CURL, "-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https",
@@ -178,6 +213,58 @@ SERVICES = ("Downloader.xpc", "Installer.xpc")
 # What a library in the app does not have of the one in its archive: what only a compiler reads, which Xcode leaves out,
 # and the services.
 LEFT_OUT = ("Headers", "Modules", "PrivateHeaders", "XPCServices")
+
+# The owner's keychain file with the release keys, in the home folder, and the name under which the credentials for Apple's
+# notary service lie in it (docs/engineering/releasing.md §6). Neither says anything about whose they are.
+KEYCHAIN_PLACE = "Library/Keychains/sight-release.keychain-db"
+NOTARY_PROFILE = "sight-notary"
+LOCAL_PLACE = "Config/Signing.local.xcconfig"
+LOCAL_TEAM = re.compile(r"^[ \t]*SIGHT_LOCAL_TEAM[ \t]*=[ \t]*([A-Z0-9]{10})[ \t]*(?://.*)?$", re.MULTILINE)
+# A certificate as `security find-identity` lists it: its SHA-1, its name, and the team in brackets.
+CERTIFICATE = re.compile(r'^ *[0-9]+\) ([0-9A-F]{40}) "Developer ID Application: [^"\n]*\(([A-Z0-9]{10})\)"', re.MULTILINE)
+SEARCHED = re.compile(r'^[ \t]*"([^"\n]+)"[ \t]*$', re.MULTILINE)
+# What a signature must be: made with a certificate that Apple gives for programs outside the App Store (the two numbers are
+# Apple's marks in the authority's certificate and in the developer's), of one team.
+DEVELOPER_ID = ("=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and "
+                "certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"{}\"")
+RUNTIME = re.compile(r"^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*\bruntime\b[^)]*\)", re.MULTILINE)
+TIME_STAMP = re.compile(r"^Timestamp=.", re.MULTILINE)
+# What is signed, from the inside out, since a signature covers the ones inside it: what codesign is given, the program in
+# it, and the list of files that codesign writes beside it. All of it lies in the update library but the app itself.
+SIGNATURE = "_CodeSignature/CodeResources"
+IN_THE_LIBRARY = (
+    ("Versions/B/Autoupdate", "Versions/B/Autoupdate", None),
+    ("Versions/B/Updater.app", "Versions/B/Updater.app/Contents/MacOS/Updater",
+     "Versions/B/Updater.app/Contents/" + SIGNATURE),
+    ("Versions/B", "Versions/B/Sparkle", "Versions/B/" + SIGNATURE),
+)
+# The first bytes of a program or a library, for one processor or for several, in either order of bytes.
+PROGRAMS = (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce", b"\xca\xfe\xba\xbe",
+            b"\xca\xfe\xba\xbf", b"\xbe\xba\xfe\xca", b"\xbf\xba\xfe\xca")
+# Where stapler puts the ticket of an app.
+TICKET = "Contents/CodeResources"
+SUBMISSION = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+# How long notarytool waits for Apple's answer, and how many seconds go by before each try to fetch a ticket: it can come a
+# little later than the answer.
+PATIENCE = "4h"
+TRIES = (0, 30, 60, 120)
+# Why a step with Apple's keys or servers fails: words that the tools of Xcode 27.3 and macOS 27.2 hold, and ours for them.
+# No line of a tool is printed, since it can name the team, the certificate or a folder.
+REASONS = (
+    (r"errSecInternalComponent|user interaction is not allowed|user canceled|passphrase you entered is not correct",
+     "the key was not allowed to be used: the keychain file was locked, or macOS asked and nobody chose Allow"),
+    (r"timestamp (service is not available|was expected but was not found)|timestamp authority is not available",
+     "Apple's time stamp server gave no answer"),
+    (r"no keychain password item found",
+     "the keychain file has no credentials for Apple's notary service under the name " + NOTARY_PROFILE),
+    (r"status code: 401|invalid credentials", "Apple did not take the credentials for its notary service: they were "
+     "withdrawn, or have ended"),
+    (r"status code: 403|legal agreements|required agreement", "Apple has an agreement waiting that the developer account "
+     "has to accept first"),
+    (r"appears to be offline|could not connect|connection was lost|secure connection|hostname could not be found",
+     "there was no connection to Apple"),
+    (r"no space left on device", "the disk is full"),
+)
 
 NUMBER = r"(?:0|[1-9][0-9]{0,3})"
 VERSION = re.compile(NUMBER + r"\." + NUMBER + r"\." + NUMBER)
@@ -215,8 +302,9 @@ ALWAYS_SET = {
     "GIT_CONFIG_KEY_0": "submodule.SQLiteCustom/src.update",
     "GIT_CONFIG_VALUE_0": "none",
 }
-# How long a tool may take, in minutes, before the script ends it. A clone, a download or a build takes far less.
-SHORT, CLONE, DOWNLOAD, BUILD = 10, 60, 15, 240
+# How long a tool may take, in minutes, before the script ends it. A clone, a download or a build takes far less. NOTARY is
+# for the wait for Apple's answer: longer than PATIENCE, after which notarytool itself gives up and says so.
+SHORT, CLONE, DOWNLOAD, BUILD, UPLOAD, NOTARY = 10, 60, 15, 240, 60, 250
 
 
 class Failed(Exception):
@@ -238,10 +326,14 @@ def say(text, to=None):
 
 
 class Request:
-    """What the command line asks for: a release or an unsigned build, of a tag, a commit or both."""
+    """What the command line asks for: a release, a trial or an unsigned build, of a tag, a commit or both."""
 
-    def __init__(self, unsigned, tag, commit):
-        self.unsigned, self.tag, self.commit = unsigned, tag, commit
+    def __init__(self, kind, tag, commit):
+        self.kind, self.tag, self.commit = kind, tag, commit
+
+    @property
+    def unsigned(self):
+        return self.kind == "unsigned"
 
     @property
     def name(self):
@@ -251,16 +343,17 @@ class Request:
 
 def parse_arguments(arguments):
     """The request, or None for a usage error."""
-    unsigned = arguments[:1] == ["--unsigned"]
-    given = arguments[1:] if unsigned else arguments
+    kind = {"--unsigned": "unsigned", "--trial": "trial"}.get(arguments[0] if arguments else None, "release")
+    given = arguments if kind == "release" else arguments[1:]
     tag = given[0] if given and TAG.fullmatch(given[0]) else None
     rest = given[1:] if tag else given
     commit = rest[0] if len(rest) == 1 and COMMIT.fullmatch(rest[0]) else None
     if len(rest) != (1 if commit else 0) or not (tag or commit):
         return None
-    if not unsigned and not (tag and commit):
+    # A release names both. A trial is of a commit alone: a build of a tag that is signed is a release.
+    if kind == "release" and not (tag and commit) or kind == "trial" and tag:
         return None
-    return Request(unsigned, tag, commit)
+    return Request(kind, tag, commit)
 
 
 # MARK: Tools
@@ -272,13 +365,22 @@ def tool_environment(given, home):
     return {**{name: given[name] for name in PASSED_ON if given.get(name)}, **ALWAYS_SET, "HOME": home}
 
 
+# Not empty while interrupts are held.
+HOLDING = []
+
+
 @contextlib.contextmanager
 def interrupts_held():
     """Holds back an interrupt (or a terminate or hang-up signal, which end the script as one does) while its block
     runs, and raises it when the block ends. The signals are caught, not blocked: a tool started in the block would
-    start with them blocked too. A signal the script was started to ignore stays ignored."""
+    start with them blocked too. A signal the script was started to ignore stays ignored. A block inside another one holds
+    nothing by itself: the outer one does, to its own end."""
+    if HOLDING:
+        yield
+        return
     arrived = []
     previous = {}
+    HOLDING.append(True)
     try:
         for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             if signal.getsignal(number) not in (signal.SIG_IGN, None):
@@ -287,6 +389,7 @@ def interrupts_held():
     finally:
         for number, handler in previous.items():
             signal.signal(number, handler)
+        HOLDING.clear()
     if arrived:
         raise KeyboardInterrupt
 
@@ -349,9 +452,34 @@ class Tools:
             raise Failed(sentence)
         return out
 
+    def must(self, command, sentence, **how):
+        """As `expect`, for a step with Apple's keys or servers: with the reasons that the script knows for what was said."""
+        status, out, said = self.run(command, **how)
+        if status != 0:
+            raise Failed(sentence + because(said))
+        return out
+
+    def ask_the_person(self, command):
+        """Runs a command that asks the person something itself, and gives its status. It has the terminal, and is in the
+        terminal's own session: what is typed goes past this script, and the interrupt of the terminal reaches it too. It
+        waits for as long as the person does."""
+        try:
+            status = subprocess.run(command, env=self.env).returncode
+        except OSError:
+            raise Failed("{} could not be run. It comes with macOS".format(os.path.basename(command[0]))) from None
+        self.note(command, "[exit {}. What it said and what was typed are not known here]".format(status))
+        return status
+
     def note(self, command, text):
         with open(self.log, "a", encoding="utf-8", errors="backslashreplace") as handle:
             handle.write("\n$ {}\n{}\n".format(" ".join(command), text))
+
+
+def because(said):
+    """The end of a sentence about a step that failed: the reasons that fit what the tool said, in this script's own
+    words. That the script knows none is said too, so that nobody takes the sentence for the whole."""
+    fit = [reason for words, reason in REASONS if re.search(words, said, re.IGNORECASE)]
+    return ". What the tool said fits this: " + "; ".join(fit) if fit else ". The log says why"
 
 
 # MARK: Step 1, the source
@@ -1061,8 +1189,289 @@ def the_app(source, archive, packages, checkout, xcodegen, libraries, unfinished
     return "\n".join([total.group(1), *not_compared])
 
 
-def facts(request, source, tools):
-    """What somebody who wants to build the same has to know."""
+# MARK: Steps 5 to 8, the signature
+
+
+def account_home():
+    """The home folder of the account that runs this. $HOME is not asked: anybody can set it."""
+    return pwd.getpwuid(os.getuid()).pw_dir
+
+
+def the_team(root):
+    """The team that the owner's own settings name. It is never printed."""
+    try:
+        with open(os.path.join(root, LOCAL_PLACE), "r", encoding="utf-8") as handle:
+            found = LOCAL_TEAM.findall(handle.read())
+    except (OSError, UnicodeDecodeError):
+        found = []
+    if len(found) != 1:
+        raise Failed("{} does not name the team once (SIGHT_LOCAL_TEAM, ten capital letters and digits), so nothing could "
+                     "say whether a signature is of the right one. {}.example says how the file is written".format(
+                         LOCAL_PLACE, LOCAL_PLACE))
+    return found[0]
+
+
+def refuse_without_keys():
+    """Asks for what a signature needs and can be asked for before the long build. The keychain file is not opened."""
+    if not sys.stdin.isatty():
+        raise Failed("a release is made by a person at this Mac's terminal: macOS asks for the password of the keychain file "
+                     "with the release keys. Start it in Terminal, with nothing piped into it")
+    if not os.path.isfile(os.path.join(account_home(), KEYCHAIN_PLACE)):
+        raise Failed("the keychain file with the release keys is not there: {} in your home folder. "
+                     "docs/engineering/releasing.md §6 says how it is made".format(KEYCHAIN_PLACE))
+
+
+def refuse_a_file_not_searched(tools):
+    """codesign finds a certificate only in a keychain that the account searches, also in one that is named to it. It says
+    so as if there were no certificate, so it is asked here, by its own question."""
+    file = os.path.join(account_home(), KEYCHAIN_PLACE)
+    listed = SEARCHED.findall(tools.must([SECURITY, "list-keychains", "-d", "user"], "macOS did not say which keychains this "
+                                         "account searches"))
+    if os.path.realpath(file) not in map(os.path.realpath, listed):
+        raise Failed("the keychain file with the release keys is not among those that this account searches, so codesign would "
+                     "not find the certificate in it. Add it in Keychain Access, with File > Add Keychain")
+
+
+@contextlib.contextmanager
+def keys_open(team, with_keys, tools):
+    """Opens the keychain file with the release keys, gives what signs with them, and locks the file again, whatever
+    happens in between. `with_keys` runs what needs the file, and `tools` everything else."""
+    file = os.path.join(account_home(), KEYCHAIN_PLACE)
+    say("Now macOS asks for the password of the keychain file with the release keys. This script does not see it. When macOS "
+        "asks whether codesign may use the key, choose Allow.")
+    try:
+        if with_keys.ask_the_person([SECURITY, "unlock-keychain", file]) != 0:
+            raise Failed("the keychain file was not opened. Most likely the password was another. Start again")
+        yield Signer(file, the_certificate(file, team, with_keys), team, with_keys, tools)
+    finally:
+        # An interrupt waits until the file is locked.
+        with interrupts_held():
+            locked = False
+            with contextlib.suppress(Failed):
+                locked = with_keys.run([SECURITY, "lock-keychain", file])[0] == 0
+            if locked:
+                say("The keychain file is locked again: yes")
+            else:
+                say("The keychain file could not be locked, and may still be open. Lock it yourself now, in Keychain Access.",
+                    sys.stderr)
+
+
+def the_certificate(file, team, tools):
+    """The SHA-1 of the one certificate in the file that a release is signed with. codesign is given that and not a name:
+    a name can fit two, and would stand in the log more often than it must."""
+    listed = CERTIFICATE.findall(tools.must([SECURITY, "find-identity", "-v", "-p", "codesigning", file],
+                                            "macOS did not say which certificates are in the keychain file"))
+    if not listed:
+        raise Failed("the keychain file has no Developer ID Application certificate that macOS takes for valid. It has ended, "
+                     "its key is not beside it, or Apple's own certificate for it (Developer ID Certification Authority, G2) "
+                     "is in no keychain of this account")
+    fit = {sha1 for sha1, its in listed if its == team}
+    if not fit:
+        raise Failed("the certificate in the keychain file is of another team than the one {} names".format(LOCAL_PLACE))
+    if len(fit) > 1:
+        raise Failed("the keychain file has two valid certificates of the team, and nothing says which one is meant. Take the "
+                     "older one out")
+    say("The keychain file has one valid certificate, of the right team: yes")
+    return fit.pop()
+
+
+class Signer:
+    """What signs with the release keys and what asks Apple with them, while the keychain file is open."""
+
+    def __init__(self, file, certificate, team, with_keys, tools):
+        self.file, self.certificate, self.team, self.with_keys, self.tools = file, certificate, team, with_keys, tools
+
+    def sign(self, what, path, *options):
+        self.with_keys.must([CODESIGN, "--sign", self.certificate, "--keychain", self.file, "--force", "--timestamp",
+                             *options, path], what + " could not be signed")
+
+    def notary(self, sentence, *arguments, minutes=SHORT):
+        """What Apple's notary service answers, as notarytool gives it: the status, a dictionary, and all that was said."""
+        status, out, said = self.with_keys.run([XCRUN, "notarytool", *arguments, "--keychain-profile", NOTARY_PROFILE,
+                                                "--keychain", self.file, "--output-format", "json"], minutes=minutes)
+        try:
+            answer = json.loads(out)
+        except (ValueError, RecursionError):
+            answer = None
+        if sentence and (status != 0 or not isinstance(answer, dict)):
+            raise Failed(sentence + because(said))
+        return answer if isinstance(answer, dict) else {}, said
+
+    def have_notarized(self, what, archive, path):
+        """Sends an archive to Apple, waits for a yes, and staples the ticket to what lies at `path`."""
+        number = self.notary(what + " could not be sent to Apple", "submit", archive, minutes=UPLOAD)[0].get("id")
+        if not (isinstance(number, str) and SUBMISSION.fullmatch(number)):
+            raise Failed(what + " was sent to Apple, and Apple's answer names no number to ask by. The log has the answer")
+        say("Apple has {}. Most answers come within minutes. The first for a developer can take days.".format(what))
+        answer, said = self.notary(None, "wait", number, "--timeout", PATIENCE, minutes=NOTARY)
+        verdict = answer.get("status")
+        if verdict == "In Progress" or "reached before processing completed" in said:
+            raise Failed("Apple has not answered about {} within {} hours, and goes on looking. docs/engineering/releasing.md "
+                         "§6 says how to ask whether it has. Start again then: this script sends {} anew".format(
+                             what, PATIENCE.rstrip("h"), what))
+        if verdict in ("Accepted", "Invalid", "Rejected"):
+            # Apple's reasons, or what it only noted. They go to the log, and the script does without them.
+            noted = self.notary(None, "log", number)[0].get("issues")
+        if verdict in ("Invalid", "Rejected"):
+            raise Failed("Apple does not notarize {}. Its reasons are in the log, at the end, after \"notarytool log\"".format(
+                what))
+        if verdict != "Accepted":
+            raise Failed("Apple's answer about {} did not come".format(what) + because(said))
+        say("Apple notarized {}: yes{}".format(
+            what, ", and noted something about it. Read it in the log, after \"notarytool log\", before you publish"
+            if noted else ""))
+        self.staple(what, path)
+
+    def staple(self, what, path):
+        for number, seconds in enumerate(TRIES, start=1):
+            time.sleep(seconds)
+            status, _, said = self.tools.run([XCRUN, "stapler", "staple", path])
+            if status == 0:
+                return
+            if number == len(TRIES):
+                raise Failed("Apple's ticket could not be stapled to {}".format(what) + because(said))
+
+
+def programs(folder):
+    """Every program and library in a folder, by its path there and by its first bytes: its name and its permissions say
+    nothing."""
+    found = set()
+    for place, _, names in os.walk(folder):
+        for path in (os.path.join(place, name) for name in names):
+            if stat.S_ISREG(os.lstat(path).st_mode):
+                with open(path, "rb") as handle:
+                    if handle.read(4) in PROGRAMS:
+                        found.add(os.path.relpath(path, folder))
+    return found
+
+
+def the_listed(app, product):
+    """What is signed in the app, in this order: each with what codesign is given, the program and the list of files that
+    is written beside it, by their paths in the app."""
+    library = IN_THE_LIBRARY if os.path.lexists(os.path.join(app, LIBRARY)) else ()
+    return [tuple(place and "{}/{}".format(LIBRARY, place) for place in places) for places in library] \
+        + [("", "Contents/MacOS/" + product, "Contents/" + SIGNATURE)]
+
+
+def sign_the_app(app, product, signer):
+    """Step 5. Refuses to sign what is not on the list, and an app in which more changed than its signatures."""
+    listed = the_listed(app, product)
+    if programs(app) != {program for _, program, _ in listed}:
+        raise Failed("the app does not hold exactly the programs that this script knows how to sign. The update library may "
+                     "have changed: look at IN_THE_LIBRARY")
+    before = contents(app)
+    for place, _, _ in listed:
+        signer.sign("a program of the app", os.path.join(app, place) if place else app, "--options", "runtime")
+    after = contents(app)
+    changed = {path for path in {*before, *after} if before.get(path) != after.get(path)}
+    if not changed <= {path for _, program, its_list in listed for path in (program, its_list)}:
+        raise Failed("more than the signatures changed in the app while it was signed. Nothing but this script may touch its "
+                     "folders while it runs. Start again")
+    refuse_other_signatures(app, product, signer.team, signer.tools)
+    say("Every program is signed by the team, with the hardened runtime, a time stamp and no entitlement: yes")
+
+
+def refuse_other_signatures(app, product, team, tools):
+    """Refuses an app in which a program's signature is not what it must be. Each is asked about by its own path: about a
+    program inside the one it is asked about, codesign says little."""
+    for place, _, _ in the_listed(app, product):
+        path = os.path.join(app, place) if place else app
+        said = signed_by(team, "a program of the app", path, tools)
+        entitlements = tools.must([CODESIGN, "-d", "--entitlements", "-", "--xml", path], "a program's entitlements could not "
+                                  "be read")
+        if not RUNTIME.search(said):
+            raise Failed("a program of the app is signed without the hardened runtime")
+        # codesign writes nothing for a signature without any. Sight has none in 1.0, and an empty list is not written.
+        if entitlements.strip():
+            raise Failed("a program of the app has an entitlement, and none may have one")
+
+
+def signed_by(team, what, path, tools):
+    """What codesign says of a signature, once it verifies, is a Developer ID one of the team and has Apple's time stamp."""
+    tools.must([CODESIGN, "--verify", "--strict", "-R", DEVELOPER_ID.format(team), path],
+               "the signature of {} does not verify, or is not a Developer ID one of the right team".format(what))
+    status, _, said = tools.run([CODESIGN, "-d", "--verbose=4", path])
+    if status != 0 or not TIME_STAMP.search(said):
+        raise Failed("the signature of {} has no time stamp of Apple's, so it would end with the certificate".format(what))
+    return said
+
+
+def notarize_the_app(app, work, signer):
+    """Step 6. Gives what the app holds with Apple's ticket."""
+    archive, before = os.path.join(work, "app.zip"), contents(app)
+    signer.tools.must([DITTO, "-c", "-k", "--keepParent", app, archive], "the app could not be packed for Apple")
+    signer.have_notarized("the app", archive, app)
+    os.remove(archive)
+    refuse_another_ticket("the app", app, signer.tools)
+    after = contents(app)
+    if TICKET not in after or {path: what for path, what in after.items() if path != TICKET} != before:
+        raise Failed("the app has no ticket after the stapling, or something else in it changed. Start again")
+    return after
+
+
+def image_name(request, source):
+    """The name of the disk image: the product's, and the tag's version. A trial's says in front what it is."""
+    version = request.tag[1:] if request.tag else "{}-{}".format(source.version, source.commit[:7])
+    return "{}{}-{}.dmg".format("TRIAL-" if request.kind == "trial" else "", source.product.replace(" ", "-"), version)
+
+
+def the_image(app, image, product, work, signer):
+    """Step 7."""
+    folder = os.path.join(work, "image")
+    os.mkdir(folder)
+    os.rename(app, os.path.join(folder, os.path.basename(app)))
+    os.symlink("/Applications", os.path.join(folder, "Applications"))
+    signer.tools.must([HDIUTIL, "create", "-srcfolder", folder, "-volname", product, "-fs", "APFS", "-format", "UDZO", image],
+                      "the disk image could not be made")
+    signer.sign("the disk image", image)
+    signer.have_notarized("the disk image", image, image)
+
+
+def refuse_another_ticket(what, path, tools):
+    tools.must([XCRUN, "stapler", "validate", path], "Apple's ticket on {} is not the right one".format(what))
+
+
+def refuse_not_notarized(what, path, tools):
+    tools.must([CODESIGN, "--verify", "--check-notarization", "-R", "=notarized", path],
+               "macOS does not take {} for notarized".format(what))
+
+
+def refuse_another_image(image, product, expected, team, work, tools):
+    """Step 8. Asks the finished image, and the app in it, for all that whoever downloads it relies on. Nothing of the
+    account's is needed for that, so the tools have the empty home folder again. The app's ticket is not asked for on the
+    volume, which cannot be written to, as stapler wants it: step 6 asked, and this must be that app, file for file."""
+    signed_by(team, "the disk image", image, tools)
+    refuse_not_notarized("the disk image", image, tools)
+    refuse_another_ticket("the disk image", image, tools)
+    volume = os.path.join(work, "volume")
+    os.mkdir(volume)
+    try:
+        tools.must([HDIUTIL, "attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", volume, image],
+                   "the finished disk image could not be opened")
+        name = product + ".app"
+        app = os.path.join(volume, name)
+        # What macOS keeps of its own on a volume begins with a dot.
+        there = sorted(entry for entry in os.listdir(volume) if not entry.startswith("."))
+        link = os.path.join(volume, "Applications")
+        if there != sorted([name, "Applications"]) or not os.path.islink(link) or os.readlink(link) != "/Applications":
+            raise Failed("the disk image holds something else than the app and the link to Applications")
+        if contents(app) != expected:
+            raise Failed("the app in the disk image is not, file for file, the one that Apple notarized")
+        refuse_other_signatures(app, product, team, tools)
+        refuse_not_notarized("the app in the disk image", app, tools)
+    finally:
+        # Also when it was not opened: an interrupt can come after macOS did it and before this script knows.
+        with interrupts_held(), contextlib.suppress(Failed, OSError):
+            tools.run([HDIUTIL, "detach", volume, "-force"])
+            if os.path.ismount(volume):
+                say("The disk image is still open as a volume that nobody sees. A restart of this Mac closes it.", sys.stderr)
+            else:
+                os.rmdir(volume)
+    say("The finished disk image, and the app in it, have the team's signature, Apple's notarization and its ticket: yes")
+
+
+def facts(request, source, tools, image=None):
+    """What somebody who wants to build the same has to know, and of a release its disk image."""
     said = tools.expect([SW_VERS], "macOS did not say its version")
     found = dict(line.split(":", 1) for line in said.splitlines() if ":" in line)
     macos, build = (found.get(key, "").strip() for key in ("ProductVersion", "BuildVersion"))
@@ -1070,7 +1479,8 @@ def facts(request, source, tools):
         raise Failed("macOS did not say its version")
     lines = (("Tag", request.tag or "none"), ("Commit", source.commit), ("Version", source.version),
              ("Build number", source.number), ("Xcode", "{} ({})".format(XCODE_VERSION, XCODE_BUILD)),
-             ("XcodeGen", XCODEGEN_VERSION), ("macOS", "{} ({})".format(macos, build)))
+             ("XcodeGen", XCODEGEN_VERSION), ("macOS", "{} ({})".format(macos, build)),
+             *([("Disk image", os.path.basename(image)), ("SHA-256", digest_of(image))] if image else []))
     return "".join("{}: {}\n".format(*line) for line in lines)
 
 
@@ -1093,11 +1503,8 @@ def misplaced(path, place):
     return os.path.relpath(plain, top) != place or os.path.relpath(os.path.realpath(plain), os.path.realpath(top)) != place
 
 
-def itself(request, finished):
-    """Step 0."""
-    if not request.unsigned:
-        raise Failed("the half of this script that signs is not written yet, so it cannot make a release. To build the "
-                     "same app without a signature, use --unsigned")
+def itself(request, finished, root):
+    """Step 0. Gives the team that a release must be signed by, or None for a build without a signature."""
     if os.geteuid() == 0:
         raise Failed("this script does not run as root. Run it as yourself, without sudo")
     if misplaced(__file__, OWN_PLACE):
@@ -1105,6 +1512,10 @@ def itself(request, finished):
     if os.path.lexists(finished):
         raise Failed("there is a finished folder of this name already, and this script writes over nothing. Move it away "
                      "or delete it first")
+    if request.unsigned:
+        return None
+    refuse_without_keys()
+    return the_team(root)
 
 
 def on_the_disk(folder):
@@ -1125,10 +1536,10 @@ def make(request, root):
     """All steps. Every refusal in it is a Failed, whose sentence is printed with the step's number."""
     step = "0, itself"
     outputs = os.path.join(root, OUTPUT_PLACE)
-    finished = os.path.join(outputs, "unsigned-" + request.name)
-    log = None
+    finished = os.path.join(outputs, "{}-{}".format(request.kind, request.name))
+    log = image = None
     try:
-        itself(request, finished)
+        team = itself(request, finished, root)
         # What is built must be readable by everybody on the Mac it is installed on, whatever the caller's own rule is.
         # The two folders it lies in are for their owner alone.
         os.umask(0o022)
@@ -1143,6 +1554,12 @@ def make(request, root):
         log = os.path.join(work, "log.txt")
         os.close(os.open(log, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
         tools = Tools(tool_environment(os.environ, home), log)
+        # For what needs the keychain file, and nothing else: macOS keeps the list of those it searches in the home folder.
+        with_keys = Tools({**tools.env, "HOME": account_home()}, log)
+        if team:
+            refuse_a_file_not_searched(with_keys)
+            say("The keychain file with the release keys is there: yes. After the build you are asked for its password, so "
+                "stay at this Mac.")
 
         step = "1, the source"
         checkout = Checkout(os.path.join(work, "checkout"), tools)
@@ -1154,8 +1571,21 @@ def make(request, root):
         archive, packages = the_build(source, checkout, xcodegen, libraries, work, tools)
         step = "4, the app"
         total = the_app(source, archive, packages, checkout, xcodegen, libraries, unfinished, tools)
-        write(os.path.join(unfinished, "facts.txt"), facts(request, source, tools))
-        for folder in ("derived", "package-cache", "pinned", "xcodegen", "checkout", "home"):
+        if team:
+            step = "5, the signatures"
+            app = os.path.join(unfinished, source.product + ".app")
+            image = os.path.join(unfinished, image_name(request, source))
+            with keys_open(team, with_keys, tools) as signer:
+                sign_the_app(app, source.product, signer)
+                step = "6, the notarization"
+                notarized = notarize_the_app(app, work, signer)
+                step = "7, the disk image"
+                the_image(app, image, source.product, work, signer)
+            step = "8, the last look"
+            refuse_another_image(image, source.product, notarized, team, work, tools)
+            write(os.path.join(unfinished, "SHA256SUMS"), "{}  {}\n".format(digest_of(image), os.path.basename(image)))
+        write(os.path.join(unfinished, "facts.txt"), facts(request, source, tools, image))
+        for folder in ("derived", "package-cache", "pinned", "xcodegen", "checkout", "home", "image"):
             shutil.rmtree(os.path.join(work, folder), ignore_errors=True)
         on_the_disk(unfinished)
         if os.path.lexists(finished):
@@ -1171,16 +1601,24 @@ def make(request, root):
             failure = "a file could not be read or written. Look at the free space and try again"
         say("REFUSED at step {}: {}.".format(step, failure), sys.stderr)
         if log:
-            say("What the tools said: {}/{}/log.txt. It names folders of this Mac, so do not post it whole.".format(
-                OUTPUT_PLACE, os.path.basename(work)), sys.stderr)
+            say("What the tools said: {}/{}/log.txt. It names folders of this Mac{}, so do not post it whole.".format(
+                OUTPUT_PLACE, os.path.basename(work), "" if request.unsigned else ", your team and your certificate"),
+                sys.stderr)
         return 1
     except Exception:
         keep_traceback(log)
         say("REFUSED at step {}: the script stopped on an error of its own.".format(step), sys.stderr)
         return 1
     say("To compare with another machine's build: " + total)
-    say("This is not a release: nothing is signed. The app and the list of its files: {}/{}".format(
-        OUTPUT_PLACE, os.path.basename(finished)))
+    place = "{}/{}".format(OUTPUT_PLACE, os.path.basename(finished))
+    if request.unsigned:
+        say("This is not a release: nothing is signed. The app and the list of its files: " + place)
+    elif request.kind == "trial":
+        say("This is a trial, signed and notarized: never publish it, and give it to nobody. The disk image: " + place)
+    else:
+        say("The disk image, its SHA-256, the list of the app's files and the facts: " + place)
+        say("Nothing is published yet. Compare the list with GitHub's build of the tag first, as "
+            "docs/engineering/releasing.md §6 says.")
     return 0
 
 
