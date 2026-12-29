@@ -12,7 +12,8 @@ extension MetricsStore: VitalsHistoryProvider {
         10000
     }
 
-    /// Each metric's history over a range, one bucket per step of the resolution.
+    /// Each metric's history over a range, one bucket per step of the resolution. A metric with a stored row that
+    /// cannot be read is left out, so that its chart says so.
     public nonisolated func history(
         of metrics: [MetricID],
         in range: DateInterval,
@@ -24,11 +25,15 @@ extension MetricsStore: VitalsHistoryProvider {
         }
         return try await read { connection in
             let reached = try HistoryReader.reached(in: connection)
-            let grid = HistoryReader.grid(for: range, resolution: resolution, skew: reached.skew)
+            let grid = HistoryReader.grid(for: range, resolution: resolution, reached: reached)
             var histories: [MetricID: RecordedHistory] = [:]
-            for metric in metrics where histories[metric] == nil {
-                histories[metric] = try HistoryReader.history(of: metric, grid: grid, reached: reached, in: connection)
+            var unreadable = 0
+            for metric in Set(metrics) {
+                histories[metric] = try HistoryReader.history(
+                    of: metric, grid: grid, reached: reached, in: connection, leavingOut: &unreadable
+                )
             }
+            Self.tell(ofUnreadable: unreadable)
             return histories
         }
     }
@@ -36,10 +41,26 @@ extension MetricsStore: VitalsHistoryProvider {
     /// The recorded metrics with a name, with whatever instances they had.
     public nonisolated func metrics(named name: MetricName) async throws(HistoryReadError) -> [MetricID] {
         try await read { connection in
-            try Row.fetchAll(connection, sql: StoreSQL.seriesNamed, arguments: [name.text]).compactMap { row in
-                SeriesKey.metric(named: name, kind: row[0], index: row[1], text: row[2], truncated: row[3])
+            var unreadable = 0
+            let named = try connection.cachedStatement(sql: StoreSQL.seriesNamed)
+            let metrics = try FlowRow.read(named, with: [name.text], leavingOut: &unreadable) { row in
+                try SeriesKey.metric(
+                    named: name,
+                    kind: row.value("instance_kind"),
+                    index: row.value("instance_index"),
+                    text: row.value("instance_text"),
+                    truncated: row.value("instance_truncated")
+                )
             }
+            Self.tell(ofUnreadable: unreadable)
+            return metrics
         }
+    }
+
+    /// Logs how many rows were left out because they could not be read: the number alone, never what one holds.
+    static func tell(ofUnreadable rows: Int) {
+        guard rows > 0 else { return }
+        log.error("\(rows, privacy: .public) rows of the vitals' history could not be read and were left out")
     }
 
     /// The time up to which history has been recorded, on the wall clock and on a whole minute, or `nil` when nothing

@@ -108,9 +108,6 @@ extension StoreSQL {
 
     static let lastErased = "SELECT erased_at FROM flow_progress WHERE id = 1"
 
-    /// The wall clock less store time, as the last pull left them.
-    static let clockSkew = "SELECT clock_skew FROM metric_progress WHERE id = 1"
-
     // MARK: - Reading sessions
 
     static let sessionByID = """

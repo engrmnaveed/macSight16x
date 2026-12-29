@@ -152,13 +152,15 @@ enum StoreSQL {
 
     static let sealedDeleteBefore = "DELETE FROM metric_1m WHERE start < ?"
 
-    /// The first minute stored at or after a time, in either table. It is looked up series by series, since the sealed
-    /// minutes are in no order of time.
-    static let firstMinuteFrom = """
+    /// The first minute stored at or after one time and before another, in either table. It is looked up series by
+    /// series, since the sealed minutes are in no order of time. Both ends are asked for: a start that is text or bytes
+    /// comes after every number, and one before any time there is comes first.
+    static let firstMinuteBetween = """
     SELECT min(start) FROM (
-      SELECT min(start) AS start FROM metric_1m_recent WHERE start >= ?1
+      SELECT min(start) AS start FROM metric_1m_recent WHERE start >= ?1 AND start < ?2
       UNION ALL
-      SELECT (SELECT min(start) FROM metric_1m WHERE series = metric_series.id AND start >= ?1) FROM metric_series)
+      SELECT (SELECT min(start) FROM metric_1m WHERE series = metric_series.id AND start >= ?1 AND start < ?2)
+      FROM metric_series)
     """
 
     // MARK: - Coarse tiers
@@ -232,11 +234,6 @@ enum StoreSQL {
     UPDATE metric_progress SET pulled_through = ?, moved_through = ?, downsampled_through = ?, retained_on = ?,
       retention_reference = ?, clock_last_store_time = ?, clock_skew = ?
     WHERE id = 1
-    """
-
-    /// What a read needs to know about where the jobs are, and how far the wall clock is from store time.
-    static let progressForReads = """
-    SELECT pulled_through, downsampled_through, clock_skew FROM metric_progress WHERE id = 1
     """
 
     // MARK: - Erasing

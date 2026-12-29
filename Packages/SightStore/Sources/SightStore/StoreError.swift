@@ -6,7 +6,8 @@ import SightCore
 public enum StoreError: Error, Sendable, Equatable {
     /// The file could not be created or opened: a missing folder that cannot be made, or no permission.
     case cannotOpen
-    /// The file is not a database, or failed SQLite's integrity check. It was left as it was.
+    /// The file is not a database, or failed SQLite's integrity check, or how far the store got cannot be read from it.
+    /// It was left as it was.
     case failedIntegrityCheck
     /// The database was written by a newer version of the app, with changes this version does not know. It was left
     /// as it was.

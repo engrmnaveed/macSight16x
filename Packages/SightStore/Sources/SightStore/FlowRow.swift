@@ -12,16 +12,21 @@ enum FlowRowRefusal: Error {
     case malformed
 }
 
-/// One row of a flow table, read by column name with every value checked. Nothing here traps: a value of another type
-/// than its column's throws, so one damaged row costs that row and not the app.
+/// One row of a flow table, or of a vitals' table, read by column name with every value checked. Nothing here traps: a
+/// value of another type than its column's throws, so one damaged row costs that row and not the app.
 struct FlowRow {
     private let row: Row
     private let columns: [String: Int]
 
     /// The first row a statement gives.
     static func fetchOne(_ statement: Statement, _ columns: FlowColumns) throws -> FlowRow? {
+        try fetchOne(statement, with: columns.arguments)
+    }
+
+    /// The same, for a statement whose arguments go by their place.
+    static func fetchOne(_ statement: Statement, with arguments: StatementArguments) throws -> FlowRow? {
         let index = index(of: statement)
-        return try Row.fetchOne(statement, arguments: columns.arguments).map { FlowRow(row: $0, columns: index) }
+        return try Row.fetchOne(statement, arguments: arguments).map { FlowRow(row: $0, columns: index) }
     }
 
     /// Every row a statement gives.
@@ -33,11 +38,41 @@ struct FlowRow {
     /// Goes through the rows a statement gives, one at a time, so that none is held in memory. A row is not to be kept
     /// past its call.
     static func forEach(_ statement: Statement, _ columns: FlowColumns, _ use: (FlowRow) throws -> Void) throws {
+        try forEach(statement, with: columns.arguments, use)
+    }
+
+    /// The same, for a statement whose arguments go by their place.
+    private static func forEach(
+        _ statement: Statement,
+        with arguments: StatementArguments,
+        _ use: (FlowRow) throws -> Void
+    ) throws {
         let index = index(of: statement)
-        let rows = try Row.fetchCursor(statement, arguments: columns.arguments)
+        let rows = try Row.fetchCursor(statement, arguments: arguments)
         while let row = try rows.next() {
             try use(FlowRow(row: row, columns: index))
         }
+    }
+
+    /// What is read of every row a statement gives, and nothing for a row that gives `nil`. One whose values make no
+    /// sense is left out and counted; a failure of the database itself is thrown.
+    static func read<Value>(
+        _ statement: Statement,
+        with arguments: StatementArguments,
+        leavingOut unreadable: inout Int,
+        _ value: (FlowRow) throws -> Value?
+    ) throws -> [Value] {
+        var values: [Value] = []
+        try forEach(statement, with: arguments) { row in
+            do {
+                if let value = try value(row) {
+                    values.append(value)
+                }
+            } catch is FlowRowRefusal {
+                unreadable += 1
+            }
+        }
+        return values
     }
 
     /// What is read of every row a statement gives: that alone is held in memory, and nothing for a row that gives

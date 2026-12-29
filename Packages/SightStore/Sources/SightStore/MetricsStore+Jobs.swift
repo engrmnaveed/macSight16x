@@ -45,10 +45,11 @@ extension MetricsStore {
         for _ in 0 ..< Self.daysPerPull {
             let through = stored.downsampledThrough
             guard through ?? Int64.min < end else { return }
+            let from = through ?? Int64(StoreProgress.times.lowerBound)
             let minute = try await look { connection in
-                try Int64.fetchOne(connection, sql: StoreSQL.firstMinuteFrom, arguments: [through ?? Int64.min])
+                try Int64.fetchOne(connection, sql: StoreSQL.firstMinuteBetween, arguments: [from, end])
             }
-            let day = minute.map { floorDivide($0, 86400) * 86400 }.flatMap { $0 < end ? $0 : nil }
+            let day = minute.map { floorDivide($0, 86400) * 86400 }
             guard day != nil || through != nil else { return }
             var next = stored
             next.downsampledThrough = day.map { $0 + 86400 } ?? end
@@ -62,18 +63,23 @@ extension MetricsStore {
     }
 
     /// Writes one day's fifteen-minute and hourly rows from its minutes. A quiet minute that a gap of its source
-    /// overlaps counts as missing, as it reads at minute resolution.
+    /// overlaps counts as missing, as it reads at minute resolution. So does a minute that cannot be read: one hurt row
+    /// would else hold this job for good, and with it the deletion of what is past its age.
     static func downsample(day: Int64, in connection: Database) throws {
         let quarter = try connection.cachedStatement(sql: StoreSQL.quarterReplace)
         let hour = try connection.cachedStatement(sql: StoreSQL.hourReplace)
+        let every = try connection.cachedStatement(sql: StoreSQL.seriesWithSource)
         var gapsBySource: [String: [ObservationGap]] = [:]
-        for row in try Row.fetchAll(connection, sql: StoreSQL.seriesWithSource) {
-            let series: Int64 = row[0]
-            let source: String = row[1]
-            let minutes = try HistoryReader.minutes(of: series, from: day, to: day + 86400, in: connection)
+        var unreadable = 0
+        for (series, source) in try HistoryReader.series(every, with: [], leavingOut: &unreadable) {
+            let minutes = try HistoryReader.minutes(
+                of: series, from: day, to: day + 86400, in: connection, leavingOut: &unreadable
+            )
             guard !minutes.isEmpty else { continue }
             if gapsBySource[source] == nil {
-                gapsBySource[source] = try HistoryReader.gaps(of: source, from: day, to: day + 86400, in: connection)
+                gapsBySource[source] = try HistoryReader.gaps(
+                    of: source, from: day, to: day + 86400, in: connection, leavingOut: &unreadable
+                )
             }
             let counted = MinuteRow.droppingQuietUnderGaps(minutes, gaps: gapsBySource[source] ?? [])
             for row in CoarseRow.combine(counted, every: 900) {
@@ -83,6 +89,7 @@ extension MetricsStore {
                 try hour.execute(arguments: row.arguments(series: series))
             }
         }
+        tell(ofUnreadable: unreadable)
     }
 
     /// Once a UTC day of store time, deletes what is past its retention. The coarse tiers and gaps are measured from a
