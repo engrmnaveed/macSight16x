@@ -3,7 +3,7 @@
 import Foundation
 import Security
 
-/// Who signed the program a running process runs, checked against two fixed requirement texts.
+/// Who signed the program a running process runs, or an app on the disk, checked against two fixed requirement texts.
 ///
 /// Self-contained, needing Foundation and Security only, so that the network filter can take this file as it is
 /// (M2-01). The requirements are the literals `anchor apple generic` and `anchor apple`, each written once, at the one
@@ -16,11 +16,12 @@ import Security
 /// passed the first (`confirmingFlag(of:applesOwn:)`). Whoever signs a file writes that flag, and a Developer ID
 /// signature that carries it is still anchored to Apple; only Apple's own software satisfies `anchor apple`.
 ///
-/// What one check covers (`<Security/SecCode.h>`): the kernel's status of the running code, which says whether what
-/// runs still matches the code directory it was started with; and the file at the running code's path, matched to
-/// that code by the hash of its code directory. The requirement is evaluated on that file's certificates, and the
-/// identifiers and flags are read from the same file. So it is the signature of the file on disk, matched to what
-/// runs, not a reading of the process's memory.
+/// What one check of a process covers (`<Security/SecCode.h>`): the kernel's status of the running code, which says
+/// whether what runs still matches the code directory it was started with; and the file at the running code's path,
+/// matched to that code by the hash of its code directory. The requirement is evaluated on that file's certificates,
+/// and the identifiers and flags are read from the same file. So it is the signature of the file on disk, matched to
+/// what runs, not a reading of the process's memory. What a check of an app on the disk covers is said at
+/// `app(at:checkFileValidity:)`.
 ///
 /// - The process is found by pid (`SecCodeCopyGuestWithAttributes`, `kSecGuestAttributePid`), never by opening a path.
 /// - One `SecCodeCheckValidity` call against a requirement: success means valid and anchored; `errSecCSReqFailed`
@@ -126,6 +127,78 @@ enum AppleAnchorCheck {
         }
     }
 
+    // MARK: - An app on the disk
+
+    /// The app in a bundle on the disk, whether it runs or not: its signature, checked against the same two
+    /// requirements, and what its own `Info.plist` says, which that signature covers.
+    ///
+    /// The check covers the app's own program and every file its signature seals. It is the strict one
+    /// (`kSecCSStrictValidate`, `<Security/SecStaticCode.h>`): it also refuses an app with something beside its sealed
+    /// contents, and one whose seal leaves files out. So nobody can put a program of theirs into a copy of somebody's
+    /// app and have the copy pass. But an app that says it is part of macOS gets the plain check, since macOS's own
+    /// leave files out. Of a copy of one, what lies in it is not shown to be Apple's: whoever asks goes by where it is.
+    ///
+    /// The bundle is opened by its path, unlike in `check(pid:)`, since there may be no process. A check that does not
+    /// run to an answer leaves the app without a signature, not without a place. That goes for a seal that the strict
+    /// check refuses, too.
+    static func app(
+        at bundle: URL,
+        checkFileValidity: FileValidityCall = SecStaticCodeCheckValidity
+    ) -> AppOnDisk? {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code,
+              let values = try? information(of: code).get()
+        else { return nil }
+        let saysMacOS = signature(from: values, validity: .invalid).isPlatformBinary
+        let checked = signature(
+            asking: { requirement in
+                fileValidity(
+                    of: code, against: requirement, isStrict: !saysMacOS, checkFileValidity: checkFileValidity
+                )
+            },
+            reading: { validity in .success(signature(from: values, validity: validity)) }
+        )
+        return AppOnDisk(
+            signature: try? checked.get(),
+            program: values[kSecCodeInfoMainExecutable] as? URL,
+            properties: values[kSecCodeInfoPList] as? NSDictionary
+        )
+    }
+
+    /// What an app on the disk is. Every text of it is untrusted.
+    struct AppOnDisk {
+        /// Its signature, or `nil` where the check did not run to an answer.
+        let signature: Signature?
+        /// Where its own program is, or `nil` where it has none.
+        let program: URL?
+        /// What its `Info.plist` says.
+        let properties: NSDictionary?
+    }
+
+    /// The system's validity check of code on the disk, `SecStaticCodeCheckValidity`, as a value, so that a test can
+    /// see what it is given. Its requirement is not optional, as in `ValidityCall`.
+    typealias FileValidityCall = (SecStaticCode, SecCSFlags, SecRequirement) -> OSStatus
+
+    /// The flag for the strict check of a bundle's structure and seal.
+    static let strict = SecCSFlags(rawValue: kSecCSStrictValidate)
+
+    /// The one validity check of code on the disk, against one of the fixed requirements, with no network work.
+    static func fileValidity(
+        of code: SecStaticCode,
+        against text: Requirement,
+        isStrict: Bool,
+        checkFileValidity: FileValidityCall
+    ) -> Result<Validity, Failure> {
+        var requirement: SecRequirement?
+        let made = text.make(&requirement)
+        guard made == errSecSuccess, let requirement else { return .failure(.notChecked(made)) }
+        return validity(status: isStrict
+            ? checkFileValidity(code, [.noNetworkAccess, strict], requirement)
+            : checkFileValidity(code, [.noNetworkAccess], requirement))
+    }
+
+    // MARK: - The parts of a check
+
     /// The running code of the process on `pid`.
     static func guest(pid: pid_t) -> Result<SecCode, Failure> {
         var guest: SecCode?
@@ -167,29 +240,33 @@ enum AppleAnchorCheck {
         var staticCode: SecStaticCode?
         let copied = SecCodeCopyStaticCode(guest, [], &staticCode)
         guard copied == errSecSuccess, let staticCode else { return .failure(failure(copied)) }
+        return information(of: staticCode).map { signature(from: $0, validity: validity) }
+    }
+
+    /// What the system says of code on the disk, by its keys, or no value of a signature where the code has none.
+    static func information(of code: SecStaticCode) -> Result<NSDictionary, Failure> {
         var information: CFDictionary?
-        let flags = SecCSFlags(rawValue: kSecCSSigningInformation)
-        let read = SecCodeCopySigningInformation(staticCode, flags, &information)
+        let read = SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &information)
         if read == errSecCSUnsigned {
-            return .success(Signature(
-                identifier: nil,
-                teamIdentifier: nil,
-                isPlatformBinary: false,
-                isAdHoc: false,
-                validity: .invalid
-            ))
+            return .success([:])
         }
         guard read == errSecSuccess, let values = information as NSDictionary? else { return .failure(failure(read)) }
+        return .success(values)
+    }
+
+    /// The signature in what the system says of some code. Code with no signature has no identifier, and is not valid
+    /// whatever a check said.
+    static func signature(from values: NSDictionary, validity: Validity) -> Signature {
         // Code with no signature flags has none set, so it is not ad hoc signed.
         let signatureFlags = (values[kSecCodeInfoFlags] as? NSNumber)?.uint32Value ?? 0
         let platform = (values[kSecCodeInfoPlatformIdentifier] as? NSNumber)?.intValue ?? 0
-        return .success(Signature(
+        return Signature(
             identifier: values[kSecCodeInfoIdentifier] as? String,
             teamIdentifier: values[kSecCodeInfoTeamIdentifier] as? String,
             isPlatformBinary: platform != 0,
             isAdHoc: signatureFlags & SecCodeSignatureFlags.adhoc.rawValue != 0,
-            validity: validity
-        ))
+            validity: values.allKeys.isEmpty ? .invalid : validity
+        )
     }
 
     /// The statuses `SecCodeCheckValidity` returns when the signature itself fails: there is none, it is damaged, or

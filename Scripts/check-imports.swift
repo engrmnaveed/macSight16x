@@ -71,8 +71,8 @@
 //   (`posix_spawn`, `popen`, `Process`, `system`) or opens a file (`fopen`, `open`, `opendir`, `fts_open`, `readlink`,
 //   `creat`, `shm_open`, `FileHandle`, `Bundle`, any type's `contentsOf:`), each a way round the seams to what hard
 //   rule 5 forbids, makes a connection (`URLSession`, `connect(`), or gives the validity check a call of its own, which
-//   only a test may do (`checkValidity:` with anything but the call handed down, or the check taken as a value)
-//   (`SamplingCheck.liveNeverReads`);
+//   only a test may do (`checkValidity:` or `checkFileValidity:` with anything but the call handed down, or the check
+//   taken as a value) (`SamplingCheck.liveNeverReads`);
 //   it calls `sysctl` only in its one wrapper, `KernelValue.swift`, which takes an enumeration of the allowed names,
 //   writes no number but zero, and names no other `CTL_` or `KERN_` constant.
 // First the rule runs on three fixtures of deliberate mistakes that are never built, read as the pure target, as the
@@ -2747,6 +2747,7 @@ enum SamplingCheck {
                 "NSDictionary(contentsOf:", "NSArray(contentsOfFile:", "AppleAnchorCheck.check",
                 "XMLParser(contentsOf:", ".init(contentsOf:", "Bundle", "opendir", "fts_open", "readlink", "creat",
                 "shm_open", "URLSession", "connect(", "Darwin.open", "Darwin.system", "AppleAnchorCheck.validity",
+                "app(at:url){", "letcheckFileValidity", "checkFileValidity:", "AppleAnchorCheck.app",
             ]
         ),
         Fixture(
@@ -3027,6 +3028,13 @@ extension SamplingCheck {
                 + #"\b(?:validity\s*\(\s*of|check\s*\(\s*pid)\s*:[^()]*(?:\([^()]*\)[^()]*)*\)\s*\{|"#
                 + #"\b(?:let|var)\s+checkValidity\b|"#
                 + #"\bAppleAnchorCheck\s*\.\s*(?:validity|check)\b(?!\s*\()"#
+        ),
+        (
+            "the validity check of an app on the disk given a call of its own, which only a test may do",
+            #"\bcheckFileValidity\s*:(?!\s*(?:checkFileValidity|FileValidityCall)\b)|"#
+                + #"\b(?:app\s*\(\s*at|fileValidity\s*\(\s*of)\s*:[^()]*(?:\([^()]*\)[^()]*)*\)\s*\{|"#
+                + #"\b(?:let|var)\s+checkFileValidity\b|"#
+                + #"\bAppleAnchorCheck\s*\.\s*(?:app|fileValidity)\b(?!\s*\()"#
         ),
     ]
 }
