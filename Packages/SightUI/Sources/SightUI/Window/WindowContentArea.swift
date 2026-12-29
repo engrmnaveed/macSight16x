@@ -13,12 +13,17 @@ import SwiftUI
 /// least size at no width, where a sentence that wraps and is never cut is more than a thousand points high, and it
 /// would make the whole window's content that high: the sidebar's rows and the top of the page would then stand above
 /// the window, and a list would have the room for all its lines and not scroll (`MainWindowRoomTests`).
+///
+/// What the content scrolls ends at the hairline. SwiftUI lets a scroll view that touches the top of the area run on
+/// under the toolbar, which covers nothing, so the content is cut there. The background is not: it is what stands
+/// under the title.
 struct WindowContentArea<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
         content
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
             .background(SightColor.surface0)
             .overlay(alignment: .top) {
                 HairlineDivider()
