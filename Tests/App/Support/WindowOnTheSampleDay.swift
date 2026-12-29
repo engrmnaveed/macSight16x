@@ -143,6 +143,27 @@ final class WindowOnTheSampleDay {
         fromTheTop(window.contentLayoutRect)
     }
 
+    /// The split view between the sidebar and the page.
+    private var split: NSSplitView {
+        get throws {
+            let splits = views.compactMap { $0 as? NSSplitView }
+            return try #require(splits.count == 1 ? splits.first : nil)
+        }
+    }
+
+    /// How wide the sidebar is.
+    var sidebarWidth: CGFloat {
+        get throws {
+            try #require(split.arrangedSubviews.first).frame.width
+        }
+    }
+
+    /// Takes the line between the sidebar and the page elsewhere, as a person who drags it does.
+    func dragSidebar(to width: CGFloat) throws {
+        try split.setPosition(width, ofDividerAt: 0)
+        settle()
+    }
+
     /// The rows of the sidebar.
     var sidebarRows: [CGRect] {
         get throws {
