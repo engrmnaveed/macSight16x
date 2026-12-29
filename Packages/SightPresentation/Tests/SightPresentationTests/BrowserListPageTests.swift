@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightActorsCore
 import SightCore
 import SightExplain
 @testable import SightPresentation
@@ -13,19 +14,20 @@ import Testing
 struct BrowserListPageTests {
     private typealias Samples = BrowserListSamples
 
-    /// No name is reserved, so an app here is called what it calls itself, whatever browsers the registry has.
+    /// No name is reserved but those the page reserves itself, of the browsers Sight comes with.
     nonisolated static let context = SentenceContext(
         reserved: .withoutRegistry,
         suffixes: ActivityDemoTests.suffixes,
         formatter: UpdateFixtures.formatter
     )
 
-    /// Names alone: no app is known by anything here.
-    nonisolated static let known = [
-        "Safari", "Google Chrome", "Firefox", "Microsoft Edge", "Brave", "Arc", "Opera",
-    ].enumerated().map { place, name in
-        ListedBrowser(id: .init(Int64(place + 1)), name: .app(ObservedString(name)), reason: .ownList)
-    } + [ListedBrowser(id: .init(8), name: .webPages, reason: .ownList)]
+    /// Sight's own list, from the bundled file. With no file it is empty, and no page here is as its sample.
+    nonisolated static let known: [ListedBrowser] = {
+        let catalog = try? BrowserCatalog(decoding: ActivityDemoTests.bytes("Resources/Registry/browsers.json"))
+        return (catalog?.entries ?? []).enumerated().map { place, entry in
+            ListedBrowser(id: .init(Int64(place + 1)), name: .init(entry), reason: .ownList)
+        }
+    }()
 
     nonisolated static let all = known + [
         ListedBrowser(id: .init(9), name: app("Meadow"), reason: .isDefault, clearing: .underWay),
@@ -71,6 +73,26 @@ struct BrowserListPageTests {
         model.add()
         await model.task?.value
         #expect(page(model) == Samples.refused)
+    }
+
+    /// A browser Sight comes with is known by its signature, and this app has only its name.
+    @Test func `an app that calls itself Safari is not called so in its row, a refusal or a question`() async {
+        let service = ScriptedBrowserList(Self.known + [
+            ListedBrowser(id: .init(9), name: Self.app("Safari"), reason: .added),
+        ])
+        service.choice = .refused(.alreadyListed(ObservedString("Safari")))
+        let model = BrowserListModel(service: service)
+        model.add()
+        await model.task?.value
+        #expect(page(model).rows.first?.name.spoken == "“Safari”")
+        #expect(page(model).rows.last?.name.spoken == "A program named Safari")
+        guard case let .refusal(words) = page(model).line else {
+            Issue.record("the page says no refusal")
+            return
+        }
+        #expect(words.spoken == "A program named Safari is already on the list.")
+        model.remove(.init(9))
+        #expect(page(model).question?.title.spoken == "Stop treating a program named Safari as a browser?")
     }
 
     @Test func `the two questions, each of its own kind`() async {

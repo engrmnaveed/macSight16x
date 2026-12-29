@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightActorsCore
+import SightActorsSessions
 import SightDemo
 import SightExplain
 import Testing
@@ -19,9 +21,14 @@ struct DemoBrowsersTests {
         #expect(Set(DemoBrowsers.list.map(\.id)).count == Self.names.count)
     }
 
-    /// The names of the registry's entries are reserved, so an app that gives itself one is "A program named …". No
-    /// browser is in the bundled registry yet. Once they are, this fails, and the list takes the registry's entries
-    /// (`ListedBrowser.Name.known`).
+    /// Demo mode reads no file for it, so the names it has are held to those of Sight's own list.
+    @Test func `it has the browsers of Sight's own list, by the names and in the order they have there`() throws {
+        let catalog = try BrowserCatalog(decoding: Bundled.bytes(CompiledDigests.browsers.file))
+        #expect(catalog.entries.filter { $0.kind == .browser }.map(\.name.untrusted) == Self.names)
+    }
+
+    /// The names of the registry's entries are reserved, so an app that gives itself one is "A program named …". None
+    /// of these is among them.
     @Test func `each is read by its name alone, with the bundled registry`() throws {
         try #require(Bundled.registry != nil)
         let rows = BrowserRow.rows(DemoBrowsers.list, context: Activity.context)

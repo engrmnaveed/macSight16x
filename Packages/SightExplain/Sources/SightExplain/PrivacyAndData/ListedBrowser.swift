@@ -20,13 +20,21 @@ public struct ListedBrowser: Sendable, Hashable, Identifiable {
 
     /// What it is called.
     public enum Name: Sendable, Hashable {
-        /// A browser of the registry, known by its signature, by the name the registry gives it.
-        case known(RegistryEntry)
-        /// Any other app, by the name it gives itself: observed text. One that calls itself as a browser of the
-        /// registry is called is not taken for it.
+        /// A browser of Sight's own list, known by its signature, by the name the list gives it.
+        case known(BrowserEntry)
+        /// Any other app, by the name it gives itself: observed text. One that calls itself as a browser of Sight's own
+        /// list is called is not taken for it.
         case app(ObservedString)
         /// What shows web pages inside other apps with macOS's own web engine, which has no name a person knows.
         case webPages
+
+        /// What an entry of Sight's own list is called.
+        public init(_ entry: BrowserEntry) {
+            self = switch entry.kind {
+            case .browser: .known(entry)
+            case .webViews: .webPages
+            }
+        }
     }
 
     /// Why it is on the list. An app has the first that is true of it.

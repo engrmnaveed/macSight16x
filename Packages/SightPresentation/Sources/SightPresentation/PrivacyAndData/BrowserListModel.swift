@@ -72,7 +72,8 @@ public final class BrowserListModel {
 
     /// The question that is asked, or `nil` when none is.
     public func question(_ context: SentenceContext) -> BrowserQuestion? {
-        switch stage {
+        let context = context.reserving(browsers ?? [])
+        return switch stage {
         case let .adding(app): .adding(app.name, context: context)
         case let .removing(browser): Self.name(of: browser).map { .removing($0, context: context) }
         case .list, .choosing, .changing: nil

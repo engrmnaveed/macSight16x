@@ -140,6 +140,12 @@ public extension SentenceName {
     init(agent entry: RegistryEntry) {
         self.init(validated: entry.name)
     }
+
+    /// The name of a browser of Sight's own list, which the list's reader validated. It is never marked, as an entry of
+    /// the registry is not.
+    init(browser entry: BrowserEntry) {
+        self.init(validated: entry.name)
+    }
 }
 
 extension SentenceName {

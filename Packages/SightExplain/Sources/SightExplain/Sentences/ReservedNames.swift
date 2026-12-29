@@ -71,12 +71,23 @@ public struct ReservedNames: Sendable {
     let names: [Joined]
 
     init(names: [Name]) {
-        self.names = names.compactMap { entry in
+        self.init(joined: names.compactMap { entry in
             let name = Self.words(entry.name).map(\.text).joined()
             guard !name.isEmpty else { return nil }
             let vendor = entry.vendor.map { Self.words($0).map(\.text).joined() }
             return Joined(name: name, vendor: vendor?.isEmpty == false ? vendor : nil)
-        }
+        })
+    }
+
+    private init(joined names: [Joined]) {
+        self.names = names
+    }
+
+    /// These names and those of some browsers of Sight's own list, for the words about that list alone
+    /// (`SentenceContext.reserving(_:)`).
+    func with(_ browsers: [BrowserEntry]) -> ReservedNames {
+        let more = ReservedNames(names: browsers.map { Name($0.name.untrusted, vendor: nil) })
+        return ReservedNames(joined: names + more.names)
     }
 
     /// The fixed names, and the name of every entry of `registry`, agents, bots and apps alike, with its vendor.

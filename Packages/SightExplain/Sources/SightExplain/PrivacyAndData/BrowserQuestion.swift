@@ -7,6 +7,8 @@ import SightCore
 ///
 /// Adding clears what was kept of the app, so it is never done without asking. A new default browser is another
 /// matter: choosing it is the person's own act, and it joins the list with no question.
+///
+/// Its context is the list's own (`SentenceContext.reserving(_:)`).
 public struct BrowserQuestion: Sendable, Hashable {
     /// What is asked, with the app's name.
     public let title: Sentence
