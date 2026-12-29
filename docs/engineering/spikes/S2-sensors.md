@@ -313,7 +313,7 @@ then reads `s2-table.md` and adds it to §3 in a pull request. It takes about ha
 | M1, M2, M3 and M4 families, and base M5 | Different sensor names and SMC keys per generation |
 | A Max or Ultra chip | More dies, so more sensors; possibly different grouping |
 | A desktop with no battery (Mac mini, Mac Studio, iMac, Mac Pro) | No battery registry entry, so no power-in figure from it; IOReport and SMC become the only power sources |
-| A fanless laptop (MacBook Air) | `FNum` should read 0, so no fan tile (the copy guide already has "This Mac doesn't report fan speed."); the thermal level should be the first thing to move under load |
+| A fanless laptop (MacBook Air) | `FNum` should read 0, so no fan tile (the copy guide already has "This Mac doesn't report fan speed."); the thermal level should be the first thing to move under load. *Asked since, on one with an M1: `FNum` is missing ([fans.md](../vitals/fans.md) §4.1), and no component's power is given ([component-power.md](../vitals/component-power.md) §1.1)* |
 | macOS 26 on any of these | The product supports macOS 26 and later; every undocumented source needs checking there |
 | On battery, and charging | Battery current and power telemetry were only seen on mains with a full battery |
 

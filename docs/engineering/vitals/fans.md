@@ -6,7 +6,7 @@ Ticket M1-07, requirement VIT-6 in [`PRD.md`](../../product/PRD.md). The code is
 
 **The source sets nothing.** The controller can also be told how fast to turn the fans. No code in this project does that, and §2 says what makes sure of it. Fan control (VIT-11) would be a separate decision.
 
-Everything here was seen on one Mac. **Verify** marks what was not tested.
+Everything here was seen on one Mac, but for §4.1, which says what a Mac with no fan answered. **Verify** marks what was not tested.
 
 ## 1. Metric and facts
 
@@ -79,6 +79,17 @@ These read the sources of the `SightVitals` target and nothing else, as [gpu.md]
 - **A read in which no fan gives a speed** is a failed read too, on the same connection.
 - The log says once why there are no fan speeds, with macOS's status number and nothing else.
 
+### 4.1 A Mac with no fan
+
+S2 expected `FNum` to be there and to say 0 on such a Mac. **On the one that was asked, a laptop with an M1 and no fan (29 December 2026), the key is missing.** So there are two answers, and they are not the same one:
+
+| `FNum` | What the source reports | What System says |
+|---|---|---|
+| There, and 0, three times | `hardwareAbsent`: this Mac has no fans | Nothing of fans: no row, no sentence, never "off" |
+| Missing, or not a number of fans that can be | `interfaceMissing`: the speed cannot be read here | "This Mac doesn't report fan speed. Temperatures still work." |
+
+**A missing key does not say that there is no fan.** It would look the same on a Mac with fans after a macOS update had taken the key away, so Sight cannot tell the two apart and does not claim the first. The sentence is true of both. Nothing guesses from the kind of Mac either.
+
 ## 5. Cost
 
 Measured on 23 December 2026, in one run, on one Mac with Apple silicon, two fans and macOS 27.2.1, release build, while the Mac was very busy with other builds (a load average of about 127):
@@ -108,7 +119,7 @@ It is the only test that opens the controller. It prints costs, and whether the 
 
 ## 7. **Verify** items
 
-- **Verify** on a Mac with no fan: that `FNum` is there and says 0. S2 expected it and had no such Mac. If the key is missing there, the source says that the interface is missing. The copy guide's sentence, "This Mac doesn't report fan speed.", is true either way.
+- **Verify** on another Mac with no fan, and on a desktop without one: which of the two answers of §4.1 it gives. One such Mac was asked, and its key is missing.
 - **Verify** on every new chip and macOS release: that the keys are there with the same types. The measurement test fails with a sentence that says so when they are not.
-- **Verify** from the signed app with the hardened runtime: that the driver opens, and that macOS asks the person for nothing when it does. It opens when the sampler starts, so a prompt would come at launch, with nobody looking at the fans. S2 and the tests ran from a terminal, where none came. An app in the App Sandbox is generally not allowed to open it (S2 §5); this one is not sandboxed.
+- **Seen in the signed app** with the hardened runtime, on 29 December 2026, on a Mac with two fans: the driver opens, and macOS asks the person for nothing. It opens when the sampler starts, so a prompt would come at launch, with nobody looking at the fans. **Verify** both again on every new macOS release. An app in the App Sandbox is generally not allowed to open it (S2 §5); this one is not sandboxed.
 - **Verify** on a quiet Mac: that the fans read 0 when they are stopped and nothing can be heard, and that they start under a load of a few minutes.
