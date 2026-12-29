@@ -51,7 +51,29 @@ func validity(
         SecCodeCheckValidity(guest, [.noNetworkAccess], requirement), // expect: validity-second-use
         SecCodeCheckValidity(guest, [], requirement), // expect: validity-unchecked
         SecCodeCheckValidity(guest, [.noNetworkAccess], nil), // expect: validity-unchecked
-        SecStaticCodeCheckValidity(guest, [.noNetworkAccess], requirement), // expect: validity-unchecked
+        SecCodeCheckValidityWithErrors(guest, [.noNetworkAccess], requirement, nil), // expect: validity-unchecked
+    ]
+}
+
+typealias FileValidityCall = (SecStaticCode, SecCSFlags, SecRequirement) -> OSStatus
+typealias FileValidityCall = (SecStaticCode, SecCSFlags, SecRequirement?) -> OSStatus // expect: validity-unchecked
+
+func fileValidity(
+    of code: SecStaticCode,
+    requirement: SecRequirement,
+    checkFileValidity: FileValidityCall = SecStaticCodeCheckValidity
+) -> [OSStatus] {
+    [
+        checkFileValidity(code, [.noNetworkAccess], requirement),
+        checkFileValidity(code, [.noNetworkAccess, strict], requirement),
+        checkFileValidity(code, [strict], requirement), // expect: validity-unchecked
+        checkFileValidity(code, [.noNetworkAccess, loose], requirement), // expect: validity-unchecked
+        checkValidity(code, [.noNetworkAccess, strict], requirement), // expect: validity-unchecked
+        checkFileValidity(code, [], requirement), // expect: validity-unchecked
+        checkFileValidity(code, [.noNetworkAccess], nil), // expect: validity-unchecked
+        SecStaticCodeCheckValidity(code, [.noNetworkAccess], requirement), // expect: validity-second-use
+        SecStaticCodeCheckValidity(code, [], requirement), // expect: validity-unchecked
+        SecStaticCodeCheckValidityWithErrors(code, [], requirement, nil), // expect: validity-unchecked
     ]
 }
 

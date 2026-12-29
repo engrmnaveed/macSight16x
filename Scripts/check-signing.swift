@@ -24,11 +24,14 @@
 //
 // - validity-elsewhere: `SecCodeCheckValidity`, `SecCodeCheckValidityWithErrors`, `SecStaticCodeCheckValidity` or
 //   `SecStaticCodeCheckValidityWithErrors` anywhere but the product's place;
-// - validity-unchecked: in the product's place, any of them other than `SecCodeCheckValidity` named in one of two
-//   forms: as the default of a parameter of type `ValidityCall`, or called with some code, exactly `[.noNetworkAccess]`
-//   and a requirement that is not `nil`; a `ValidityCall` whose requirement is optional; and a call of the
-//   `checkValidity` parameter that does not pass exactly `[.noNetworkAccess]` and a requirement that is not `nil`;
-// - validity-second-use: in the product's place, any use of the check after the first.
+// - validity-unchecked: in the product's place, any of them other than the two in `allowedChecks`,
+//   `SecCodeCheckValidity` for a running process and `SecStaticCodeCheckValidity` for an app on the disk, each named in
+//   one of two forms: as the default of a parameter of its seam's type (`ValidityCall`, `FileValidityCall`), or called
+//   with some code, exactly `[.noNetworkAccess]` and a requirement that is not `nil`; a seam's type whose requirement
+//   is optional; and a call of a seam's parameter (`checkValidity`, `checkFileValidity`) that does not pass exactly
+//   `[.noNetworkAccess]` and a requirement that is not `nil`. For an app the flags may also be
+//   `[.noNetworkAccess, strict]`;
+// - validity-second-use: in the product's place, any use of either check after its first.
 //
 // The probe (Scripts/probe) is a developer tool that does not ship. It makes its one requirement from its constant,
 // which its own tests hold to the same text (`SourceRulesTests`), so its call is the second place. It and the spikes
@@ -87,6 +90,79 @@ struct Place {
     let patterns: [String]
 }
 
+/// A file's code without its comments, with the text of its strings and without it, scalar for scalar.
+struct ReadCode {
+    let kept: [Unicode.Scalar]
+    let blanked: [Unicode.Scalar]
+
+    /// The line that an offset is on.
+    func line(_ offset: Int) -> Int {
+        blanked[..<offset].count(where: { $0 == "\n" }) + 1
+    }
+
+    /// Whether the code from an offset on reads as a pattern does.
+    func reads(_ pattern: String, at offset: Int) -> Bool {
+        String(String.UnicodeScalarView(kept[offset...])).range(of: pattern, options: .regularExpression) != nil
+    }
+
+    /// Whether the code right before an offset does.
+    func reads(_ pattern: String, before offset: Int) -> Bool {
+        let before = String(String.UnicodeScalarView(kept[max(0, offset - 80) ..< offset]))
+        return before.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    /// Whether a name that stands at an offset is called there.
+    func isCalled(_ name: String, at offset: Int) -> Bool {
+        kept[(offset + name.unicodeScalars.count)...].first { !$0.properties.isWhitespace } == "("
+    }
+}
+
+/// A validity check that the product's place may name once: of a running process, or of an app on the disk.
+struct AllowedCheck {
+    /// The system's call.
+    let name: String
+    /// The type of the code it checks.
+    let code: String
+    /// The type the call has as a value, and the parameter it is handed down as: the seam.
+    let seam: String
+    let parameter: String
+
+    /// Another flag that may stand after the one that keeps the check off the network, by its name, or `nil` for none.
+    var alsoAllowed: String?
+
+    /// The arguments a validity check must be given: some code, the flag that keeps the check off the network and at
+    /// most the one that is allowed beside it, and a requirement that is not `nil`.
+    private var fixedArguments: String {
+        let other = alsoAllowed.map { #"(?:,\s*"# + $0 + #"\s*)?"# } ?? ""
+        return #"\s*\(\s*\w+\s*,\s*\[\s*\.noNetworkAccess\s*"# + other + #"\]\s*,\s*(?!nil\b)\w+\s*\)"#
+    }
+
+    /// A direct call of the system's check.
+    var directCall: String {
+        #"\A"# + name + fixedArguments
+    }
+
+    /// What stands just before the system's call named as a value: a declaration of the seam's type.
+    var seamDefault: String {
+        #":\s*"# + seam + #"\s*=\s*\z"#
+    }
+
+    /// A declaration of the seam's type.
+    var seamDeclaration: String {
+        #"\Atypealias\s+"# + seam + #"\b"#
+    }
+
+    /// What that declaration has to be: the requirement is not optional.
+    var seamType: String {
+        #"\Atypealias\s+"# + seam + #"\s*=\s*\(\s*"# + code + #"\s*,\s*SecCSFlags\s*,\s*SecRequirement\s*\)\s*->"#
+    }
+
+    /// A call of the seam.
+    var seamCall: String {
+        #"\A"# + parameter + fixedArguments
+    }
+}
+
 enum SigningCheck {
     static let call = "SecRequirementCreateWithString"
     static let otherCalls = [
@@ -125,18 +201,14 @@ enum SigningCheck {
         "SecCodeCheckValidity", "SecCodeCheckValidityWithErrors", "SecStaticCodeCheckValidity",
         "SecStaticCodeCheckValidityWithErrors",
     ]
-    /// The arguments a validity check must be given: some code, exactly the flag that keeps the check off the network,
-    /// and a requirement that is not `nil`.
-    static let fixedArguments = #"\s*\(\s*\w+\s*,\s*\[\s*\.noNetworkAccess\s*\]\s*,\s*(?!nil\b)\w+\s*\)"#
-    /// A direct call of the system's check.
-    static let directCall = #"\ASecCodeCheckValidity"# + fixedArguments
-    /// What stands just before the system's call named as a value: a declaration of the seam's type.
-    static let seamDefault = #":\s*ValidityCall\s*=\s*\z"#
-    /// The seam's type, whose requirement is not optional.
-    static let seamType = #"\Atypealias\s+ValidityCall\s*=\s*"#
-        + #"\(\s*SecCode\s*,\s*SecCSFlags\s*,\s*SecRequirement\s*\)\s*->"#
-    /// A call of the seam.
-    static let seamCall = #"\AcheckValidity"# + fixedArguments
+    /// The two checks that the product's place may name.
+    static let allowedChecks = [
+        AllowedCheck(name: "SecCodeCheckValidity", code: "SecCode", seam: "ValidityCall", parameter: "checkValidity"),
+        AllowedCheck(
+            name: "SecStaticCodeCheckValidity", code: "SecStaticCode", seam: "FileValidityCall",
+            parameter: "checkFileValidity", alsoAllowed: "strict"
+        ),
+    ]
 
     /// Every finding in one file's text, read as `place` (or as a file of no place), by line. The validity rules apply
     /// where `checksValidity`: everywhere but the developer tools under Scripts/.
@@ -168,7 +240,8 @@ enum SigningCheck {
             }
         }
         if checksValidity {
-            found += validityFindings(kept: kept, blanked: blanked, isProduct: place?.path == product.path)
+            let code = ReadCode(kept: kept, blanked: blanked)
+            found += validityFindings(in: code, isProduct: place?.path == product.path)
         }
         return found.sorted { ($0.line, $0.rule.rawValue) < ($1.line, $1.rule.rawValue) }
     }
@@ -178,56 +251,43 @@ enum SigningCheck {
         place.patterns.firstIndex { code.range(of: $0, options: .regularExpression) != nil }
     }
 
-    /// The validity rules: the check is named only in the product's place, and there once, either as the default of a
-    /// parameter of the seam's type, whose requirement is not optional, or as a direct call with the no-network flag
-    /// and a requirement; there the seam's type is that type, and every call of the seam passes the flag and a
-    /// requirement.
-    static func validityFindings(
-        kept: [Unicode.Scalar],
-        blanked: [Unicode.Scalar],
-        isProduct: Bool
-    ) -> [(line: Int, rule: Rule)] {
-        func line(_ offset: Int) -> Int {
-            blanked[..<offset].count(where: { $0 == "\n" }) + 1
-        }
-        func reads(_ pattern: String, at offset: Int) -> Bool {
-            String(String.UnicodeScalarView(kept[offset...])).range(of: pattern, options: .regularExpression) != nil
-        }
-        func isCalled(_ name: String, at offset: Int) -> Bool {
-            kept[(offset + name.unicodeScalars.count)...].first { !$0.properties.isWhitespace } == "("
-        }
+    /// The validity rules: each of the two checks is named only in the product's place, and there once, either as the
+    /// default of a parameter of its seam's type, whose requirement is not optional, or as a direct call with the
+    /// no-network flag and a requirement; there the seam's type is that type, and every call of the seam passes the
+    /// flag and a requirement.
+    static func validityFindings(in code: ReadCode, isProduct: Bool) -> [(line: Int, rule: Rule)] {
         var found: [(line: Int, rule: Rule)] = []
-        var uses = 0
         for name in validityCalls {
-            for offset in occurrences(of: name, in: blanked) {
+            let allowed = allowedChecks.first { $0.name == name }
+            for (use, offset) in occurrences(of: name, in: code.blanked).enumerated() {
                 guard isProduct else {
-                    found.append((line(offset), .validityElsewhere))
+                    found.append((code.line(offset), .validityElsewhere))
                     continue
                 }
-                uses += 1
-                let before = String(String.UnicodeScalarView(kept[max(0, offset - 80) ..< offset]))
-                let asDefault = !isCalled(name, at: offset)
-                    && before.range(of: seamDefault, options: .regularExpression) != nil
-                if name != "SecCodeCheckValidity" || !asDefault && !reads(directCall, at: offset) {
-                    found.append((line(offset), .validityUnchecked))
-                } else if uses > 1 {
-                    found.append((line(offset), .validitySecondUse))
+                guard let allowed else {
+                    found.append((code.line(offset), .validityUnchecked))
+                    continue
+                }
+                let asDefault = !code.isCalled(name, at: offset) && code.reads(allowed.seamDefault, before: offset)
+                if !asDefault, !code.reads(allowed.directCall, at: offset) {
+                    found.append((code.line(offset), .validityUnchecked))
+                } else if use > 0 {
+                    found.append((code.line(offset), .validitySecondUse))
                 }
             }
         }
-        guard isProduct else { return found }
-        let seamDeclaration = #"\Atypealias\s+ValidityCall\b"#
-        for offset in occurrences(of: "typealias", in: blanked) where reads(seamDeclaration, at: offset) {
-            if !reads(seamType, at: offset) {
-                found.append((line(offset), .validityUnchecked))
-            }
+        return isProduct ? found + allowedChecks.flatMap { seamFindings(of: $0, in: code) } : found
+    }
+
+    /// Where a check's seam is declared as another type, or called in another way, than the rule allows.
+    static func seamFindings(of check: AllowedCheck, in code: ReadCode) -> [(line: Int, rule: Rule)] {
+        let declared = occurrences(of: "typealias", in: code.blanked).filter { offset in
+            code.reads(check.seamDeclaration, at: offset) && !code.reads(check.seamType, at: offset)
         }
-        for offset in occurrences(of: "checkValidity", in: blanked) where isCalled("checkValidity", at: offset) {
-            if !reads(seamCall, at: offset) {
-                found.append((line(offset), .validityUnchecked))
-            }
+        let called = occurrences(of: check.parameter, in: code.blanked).filter { offset in
+            code.isCalled(check.parameter, at: offset) && !code.reads(check.seamCall, at: offset)
         }
-        return found
+        return (declared + called).map { (code.line($0), .validityUnchecked) }
     }
 
     /// Where a name stands as a whole word in code, as scalar offsets.
@@ -339,7 +399,7 @@ enum SigningCheck {
                 })
             }
             if path == product.path {
-                validityUses = occurrences(of: "SecCodeCheckValidity", in: code).count
+                validityUses = allowedChecks.count { !occurrences(of: $0.name, in: code).isEmpty }
             }
             for finding in findings(in: text, place: place, checksValidity: checksValidity(path)) {
                 errors.append("\(path):\(finding.line): error: [\(finding.rule.rawValue)] \(finding.rule.message)")
@@ -349,8 +409,8 @@ enum SigningCheck {
             errors.append("\(place.path): error: this place must exist and make a requirement from each of its texts; "
                 + "the check names them")
         }
-        if validityUses == 0 {
-            errors.append("\(product.path): error: this place must name the one validity check; the check names it")
+        if validityUses != allowedChecks.count {
+            errors.append("\(product.path): error: this place must name both validity checks; the check names them")
         }
         return errors
     }

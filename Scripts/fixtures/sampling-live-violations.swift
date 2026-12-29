@@ -80,6 +80,16 @@ let after = AppleAnchorCheck.check(pid: 1) { _, _, _ in 0 } // expect: refused
 let checkValidity: ValidityCall = { _, _, _ in 0 } // expect: refused
 let plain = AppleAnchorCheck.check(pid: 1)
 let handedDown = validity(of: guest, against: .applesOwn, checkValidity: checkValidity)
+
+// Nor is the check of an app on the disk.
+let file = AppleAnchorCheck.app(at: url, checkFileValidity: { _, _, _ in 0 }) // expect: refused
+let fileTrailing = AppleAnchorCheck.app(at: url) { _, _, _ in 0 } // expect: refused
+let fileNamed = fileValidity(of: code, against: .applesOwn, checkFileValidity: always) // expect: refused
+let checkFileValidity: FileValidityCall = { _, _, _ in 0 } // expect: refused
+let fileCheck = AppleAnchorCheck.app // expect: refused
+let filePlain = AppleAnchorCheck.app(at: url)
+let fileHandedDown = fileValidity(of: code, against: .applesOwn, checkFileValidity: checkFileValidity)
+
 let socket = proc_pidfdinfo(1, 3, PROC_PIDFDSOCKETINFO, &info, size)
 let record = reader.socket(of: 1, descriptor: 3)
 let kept = info.validity
