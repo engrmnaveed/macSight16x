@@ -28,6 +28,9 @@ extension MetricsStore {
         var next = stored
         next.movedThrough = boundary
         _ = try await transaction("seal", from: stored, to: next, within: wait) { connection in
+            try Self.tell(
+                ofUnreadable: Int.fetchOne(connection, sql: StoreSQL.recentOfNoSeries, arguments: [boundary]) ?? 0
+            )
             try connection.execute(sql: StoreSQL.moveToSealed, arguments: [boundary])
             try connection.execute(sql: StoreSQL.recentDeleteBefore, arguments: [boundary])
         }
@@ -64,7 +67,8 @@ extension MetricsStore {
 
     /// Writes one day's fifteen-minute and hourly rows from its minutes. A quiet minute that a gap of its source
     /// overlaps counts as missing, as it reads at minute resolution. So does a minute that cannot be read: one hurt row
-    /// would else hold this job for good, and with it the deletion of what is past its age.
+    /// would else hold this job for good, and with it the deletion of what is past its age. A series whose source
+    /// cannot be read is counted without gaps.
     static func downsample(day: Int64, in connection: Database) throws {
         let quarter = try connection.cachedStatement(sql: StoreSQL.quarterReplace)
         let hour = try connection.cachedStatement(sql: StoreSQL.hourReplace)
@@ -76,12 +80,13 @@ extension MetricsStore {
                 of: series, from: day, to: day + 86400, in: connection, leavingOut: &unreadable
             )
             guard !minutes.isEmpty else { continue }
-            if gapsBySource[source] == nil {
+            if let source, gapsBySource[source] == nil {
                 gapsBySource[source] = try HistoryReader.gaps(
                     of: source, from: day, to: day + 86400, in: connection, leavingOut: &unreadable
                 )
             }
-            let counted = MinuteRow.droppingQuietUnderGaps(minutes, gaps: gapsBySource[source] ?? [])
+            let gaps = source.flatMap { gapsBySource[$0] } ?? []
+            let counted = MinuteRow.droppingQuietUnderGaps(minutes, gaps: gaps)
             for row in CoarseRow.combine(counted, every: 900) {
                 try quarter.execute(arguments: row.arguments(series: series))
             }
@@ -98,7 +103,7 @@ extension MetricsStore {
     /// that is far ahead at a start cannot erase much at once, and on a Mac where Sight is seldom opened the old rows
     /// go all the same. Minutes are measured from store time itself, so the minute table stays bounded whatever the
     /// clock does, and are never deleted before their day has been downsampled: what goes is detail the coarse tiers
-    /// already hold.
+    /// already hold, but for a minute that could not be read.
     func retainIfDue(at time: Int64, within wait: WriterWait? = nil) async throws(StoreError) {
         guard let stored = progress else { return }
         let today = floorDivide(time, 86400) * 86400
@@ -127,7 +132,7 @@ extension MetricsStore {
             try connection.execute(sql: StoreSQL.hourDeleteBefore, arguments: [reference - retention.hourSeconds])
             try connection.execute(
                 sql: StoreSQL.gapDeleteBefore,
-                arguments: [Double(reference - retention.hourSeconds)]
+                arguments: [Double(reference - retention.hourSeconds), StoreProgress.times.upperBound]
             )
             try connection.execute(sql: StoreSQL.seriesDeleteEmpty)
         }) else { return }

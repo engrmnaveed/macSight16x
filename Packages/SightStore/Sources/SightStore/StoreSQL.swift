@@ -129,15 +129,21 @@ enum StoreSQL {
 
     /// Seals the minutes before a time: copies them into the series-ordered table. A minute already there is
     /// replaced, since the recent row is the newer write, unless the recent row only says no read was due and the
-    /// sealed one has readings.
+    /// sealed one has readings. A minute of a series that is not there would fail them all by its reference, and is
+    /// left out.
     static let moveToSealed = """
     INSERT INTO metric_1m (series, start, mean, lowest, highest, latest, readings, unknown)
     SELECT series, start, mean, lowest, highest, latest, readings, unknown FROM metric_1m_recent
-    WHERE start < ? ORDER BY series, start
+    WHERE start < ? AND series IN (SELECT id FROM metric_series) ORDER BY series, start
     ON CONFLICT (series, start) DO UPDATE SET
       mean = excluded.mean, lowest = excluded.lowest, highest = excluded.highest, latest = excluded.latest,
       readings = excluded.readings, unknown = excluded.unknown
     WHERE excluded.readings + excluded.unknown > 0 OR metric_1m.readings + metric_1m.unknown = 0
+    """
+
+    /// How many minutes sealing leaves out.
+    static let recentOfNoSeries = """
+    SELECT count(*) FROM metric_1m_recent WHERE start < ? AND series NOT IN (SELECT id FROM metric_series)
     """
 
     static let sealedMinutes = """
@@ -220,7 +226,8 @@ enum StoreSQL {
     WHERE source = ? AND finish >= ? AND start < ? ORDER BY start, reason
     """
 
-    static let gapDeleteBefore = "DELETE FROM metric_gap WHERE finish < ?"
+    /// And the gaps whose end is after the last time there is, as text and bytes are to SQLite: those have no age.
+    static let gapDeleteBefore = "DELETE FROM metric_gap WHERE finish < ? OR finish > ?"
 
     // MARK: - Progress and clock
 
@@ -230,10 +237,11 @@ enum StoreSQL {
     FROM metric_progress WHERE id = 1
     """
 
+    /// The whole row, also where it is gone.
     static let progressWrite = """
-    UPDATE metric_progress SET pulled_through = ?, moved_through = ?, downsampled_through = ?, retained_on = ?,
-      retention_reference = ?, clock_last_store_time = ?, clock_skew = ?
-    WHERE id = 1
+    INSERT OR REPLACE INTO metric_progress (id, pulled_through, moved_through, downsampled_through, retained_on,
+      retention_reference, clock_last_store_time, clock_skew)
+    VALUES (1, ?, ?, ?, ?, ?, ?, ?)
     """
 
     // MARK: - Erasing
