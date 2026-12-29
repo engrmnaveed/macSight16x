@@ -385,6 +385,7 @@ private struct Run {
 
     mutating func note(_ session: AgentSession) {
         cases.formUnion(ownerWatch.cases(of: session, in: engine))
+        cases.formUnion(session.hostHasExited && !session.life.isEnded ? ["a session outlived its host"] : [])
         if session.life.isEnded {
             cases.insert("a session ended")
         }

@@ -232,6 +232,7 @@ private struct WhatItCameTo {
             firstSeen: session.firstSeen,
             firstSeenIsStart: session.firstSeenIsStart,
             host: session.host,
+            hostHasExited: session.hostHasExited,
             project: session.project,
             projectID: session.projectID,
             life: session.life,

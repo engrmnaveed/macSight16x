@@ -124,6 +124,17 @@ struct SessionStreamAuditTests {
         #expect(SessionStreamAudit.rules(in: changed) == [.firstSightChanged])
     }
 
+    @Test func `a host that exits, and one that had and runs again`() {
+        var without = Self.outer
+        without.hostHasExited = true
+        let exits: [SessionEvent] = [
+            .resynchronized, .opened(Self.outer, at: Fixture.at(0)), .changed(without, at: Fixture.at(5)),
+        ]
+        #expect(SessionStreamAudit.rules(in: exits).isEmpty)
+        let runsAgain = exits + [.changed(Self.outer, at: Fixture.at(6))]
+        #expect(SessionStreamAudit.rules(in: runsAgain) == [.firstSightChanged])
+    }
+
     /// The program of a session before and after a change, and whether the contract has room for it.
     struct Programs {
         var before: EngineProgram

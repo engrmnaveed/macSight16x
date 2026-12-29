@@ -115,7 +115,7 @@ struct SessionReadFromTheTopTests {
                 \(session.chain) \(String(describing: session.replaced)) \(String(describing: session.rootNowIn)) \
                 \(session.owner) \(session.strength) \(session.host) \(session.project) \
                 \(String(describing: session.projectID)) \(session.life) \(String(describing: session.end)) \
-                \(session.counts) \(session.gaps) \(session.boundsAreKnown)
+                \(session.counts) \(session.gaps) \(session.boundsAreKnown) \(session.hostHasExited)
                 """
             }
             return sessions.sorted() + keys.map { "\($0.pid) \(String(describing: engine.answer(for: $0)))" }

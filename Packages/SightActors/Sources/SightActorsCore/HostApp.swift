@@ -32,6 +32,14 @@ public enum HostApp: Sendable, Codable, Hashable {
         guard case let .app(_, bundlePath) = self else { return nil }
         return AppBundle.name(of: bundlePath)
     }
+
+    /// The process that hosts the session, or `nil` when it is `launchd` or not known.
+    public var process: ProcessKey? {
+        switch self {
+        case let .app(host, _), let .program(host): host.process
+        case .launchd, .notKnown: nil
+        }
+    }
 }
 
 public extension HostApp {
