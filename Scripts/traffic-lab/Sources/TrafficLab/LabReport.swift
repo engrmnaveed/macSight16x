@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightSampling
 
 /// The lab's findings in words and tables: counts, shares and times alone, never a path, a process or a port.
 enum LabReport {
@@ -16,6 +17,13 @@ enum LabReport {
     static var load: String {
         var averages = [0.0]
         return getloadavg(&averages, 1) == 1 ? String(format: "%.1f", averages[0]) : "not known"
+    }
+
+    /// What the fork watch did, and what its budget kept it from.
+    static func line(_ counts: ForkWatchCounts) -> String {
+        "The fork watch: \(counts.rounds) rounds, \(counts.reads) reads, \(counts.childrenRead) children read, "
+            + "\(counts.childrenLeftToPass) left to the looks. For want of budget \(counts.pollsPutOff) polls were put "
+            + "off, and notices waited \(counts.noticesHeldBack) times, \(seconds(counts.noticesHeldBackFor)) in all."
     }
 
     /// Everything that a run found.

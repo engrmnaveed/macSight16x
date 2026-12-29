@@ -13,6 +13,9 @@ final class LabStage {
     /// How many stand-ins are in the chain at whose end `LabOwner.deep` is. One walk of the resolver goes up 32.
     static let depth = 36
 
+    /// How many of them are agents.
+    static let agents = 4
+
     /// Where an order goes: one of the lab's own children, and from there on which child of each.
     private struct Route {
         let root: Int

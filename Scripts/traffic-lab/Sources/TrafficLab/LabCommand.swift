@@ -2,7 +2,7 @@
 
 /// What `traffic-lab` is asked for.
 public enum LabCommand: Sendable, Equatable {
-    /// Both checks, one after the other: five minutes.
+    /// Both checks, one after the other: seven minutes.
     case check
     /// The soak, for so many minutes.
     case soak(minutes: Int)
@@ -11,7 +11,7 @@ public enum LabCommand: Sendable, Equatable {
 
     static let usage = """
     Usage:
-      traffic-lab check                  holds what the sampler reports against connections made for it: five minutes
+      traffic-lab check                  holds what the sampler reports against connections made for it: seven minutes
       traffic-lab soak [--minutes N]     the same under 50 process starts a second, for an hour or N minutes
     It connects to 127.0.0.1 alone, and looks at no process but its own. Scripts/traffic-lab/README.md says more.
     """

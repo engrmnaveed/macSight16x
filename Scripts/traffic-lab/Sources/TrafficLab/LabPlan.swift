@@ -91,21 +91,24 @@ struct LabPlan: Sendable {
         // One at a time: the kinds take turns, and each has the time of one step for itself.
         let children = size.childHolds.count * size.perChildHold
         for index in 0 ..< children {
-            let due = length * index / children
-            let hold = size.childHolds[index % size.childHolds.count]
             let owner = LabOwner.watched[(index / size.childHolds.count) % LabOwner.watched.count]
-            add(due, owner, .child(atOnce: 1), hold)
-            // A program in no session, and one whose agent has quit, start some too.
-            if index % 4 == 0 {
-                add(due, index % 8 == 0 ? .program : .outlived, .child(atOnce: 1), hold)
+            add(length * index / children, owner, .child(atOnce: 1), size.childHolds[index % size.childHolds.count])
+        }
+        // A program in no session, and one whose agent has quit, start some too, which only a look can see.
+        for (kind, hold) in size.childHolds.enumerated() {
+            for (index, due) in Self.spread(size.perChildHold / 2, over: length, interval, from: Double(kind) * 0.29)
+                .enumerated()
+            {
+                add(due, index % 2 == 0 ? .program : .outlived, .child(atOnce: 1), hold)
             }
         }
         for (index, atOnce) in size.bursts.enumerated() {
             let due = length * (2 * index + 1) / (2 * size.bursts.count)
             add(due, LabOwner.watched[index % LabOwner.watched.count], .child(atOnce: atOnce), 100)
         }
+        // Long enough for a look to see each: what is not seen shows nothing of what is kept of it.
         for index in 0 ..< 10 {
-            add(length * index / 10, .browser, .lasting, 1000)
+            add(length * index / 10, .browser, .lasting, Int(LabLedger.alwaysSeen(at: interval) / .milliseconds(1)))
         }
         self.orders = orders.sorted { ($0.due, $0.first) < ($1.due, $1.first) }
     }

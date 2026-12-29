@@ -116,7 +116,7 @@ struct LabWordsTests {
             #expect(Set(numbers).count == numbers.count)
             #expect(plan.orders.map(\.due) == plan.orders.map(\.due).sorted())
             let watched = plan.orders.filter { $0.owner.isWatched && $0.maker == .child(atOnce: 1) }
-            #expect(Dictionary(grouping: watched, by: \.hold).mapValues(\.count) == [20: 40, 100: 40, 300: 40])
+            #expect(Dictionary(grouping: watched, by: \.hold).mapValues(\.count) == [20: 30, 100: 30, 300: 30])
             #expect(Set(watched.map(\.owner)) == Set(LabOwner.watched))
         }
     }

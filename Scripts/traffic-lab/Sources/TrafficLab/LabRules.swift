@@ -10,7 +10,8 @@ struct LabRules: Sendable {
     static let fewest = 40
 
     /// The share of the connections of a watched session's short children that has to be seen, in per cent, by how many
-    /// of them a shell starts at once. No kind that is not here has a floor.
+    /// of them a shell starts at once, at the pace of `LabCheck.all`. Thirty-two at once are told and have no floor:
+    /// one such burst alone asks for more than the fork watch's budget holds.
     static let floors: [Int: Double] = [1: 90, 8: 90]
 
     /// Whether the shares are held to the rule and the floors, or only told: they need enough connections of a kind.
