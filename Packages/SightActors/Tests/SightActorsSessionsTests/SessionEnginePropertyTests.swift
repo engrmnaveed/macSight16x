@@ -27,7 +27,7 @@ struct SessionEnginePropertyTests {
     static let lateHistories = seeds(oneIn: 3).map { SessionStreamHistory(seed: $0, areReadLate: true) }
         + seeds(oneIn: 3).map(SessionStreamHistory.init(unknownAgents:))
 
-    private static func seeds(oneIn part: Int = 1) -> Range<UInt64> {
+    static func seeds(oneIn part: Int = 1) -> Range<UInt64> {
         let environment = ProcessInfo.processInfo.environment
         let first = environment["SIGHT_FUZZ_SEED"].flatMap { UInt64($0) } ?? 0
         let count = environment["SIGHT_FUZZ_COUNT"].flatMap { Int($0) } ?? defaultCount
@@ -36,7 +36,7 @@ struct SessionEnginePropertyTests {
 
     @Test func `every generated stream keeps the contract, with its resyncs and without falling behind`() {
         var broken: [String] = []
-        for history in Self.histories + Self.lateHistories {
+        for history in SessionStreamKind.allCases.flatMap(\.histories) {
             for stream in history.streams {
                 let found = ProcessStreamAudit.violations(
                     in: stream.events,
@@ -52,10 +52,10 @@ struct SessionEnginePropertyTests {
         #expect(broken.isEmpty, "\(broken.prefix(5))")
     }
 
-    /// Over the streams of every test here, and over others in which many programs are read late (`lateHistories`).
-    @Test(arguments: [false, true])
-    func `after every event, the engine equals the reference model`(areReadLate: Bool) async {
-        let histories = areReadLate ? Self.lateHistories : Self.histories
+    /// Over the streams of every test here, and over others in which one thing is drawn often.
+    @Test(arguments: SessionStreamKind.allCases)
+    func `after every event, the engine equals the reference model`(kind: SessionStreamKind) async {
+        let histories = kind.histories
         var mismatches: [String] = []
         var reached: [String: Int] = [:]
         for history in histories {
@@ -78,15 +78,13 @@ struct SessionEnginePropertyTests {
             }
         }
         #expect(mismatches.isEmpty, "\(mismatches.prefix(5))")
-        // Each hard case is reached by a share of the streams (the counts are printed for the record). The rarest of a
-        // program read late comes in about 6 of 100, so 100 other seeds than the usual ones may well have only 3.
-        let enough = min(5, histories.count / (areReadLate ? 50 : 20))
-        for name in areReadLate ? PastWalks.cases + [WeakerForm.Case.letGo.rawValue] : SessionStreamHistory.hardCases {
+        // Each hard case is reached by a share of the streams (the counts are printed for the record).
+        for name in kind.hardCases {
             let streams = reached[name, default: 0]
-            #expect(streams >= enough, "\(name): \(streams) of \(histories.count)")
+            #expect(streams >= kind.enough, "\(name): \(streams) of \(histories.count)")
         }
         print(
-            "Session engine streams reaching each case, of \(histories.count)\(areReadLate ? ", read late" : ""):",
+            "Session engine streams reaching each case, of \(histories.count), \(kind):",
             reached.sorted { $0.key < $1.key }
         )
     }

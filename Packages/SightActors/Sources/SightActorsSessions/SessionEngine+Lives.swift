@@ -15,7 +15,8 @@ extension SessionEngine {
     ///
     /// Its end is when the last process to hold it open stopped doing so, which is at the moment being resolved, since
     /// the session went on until then. If no process was seen to leave it now, the end is not known: the window from
-    /// the session's first sighting, never the time an earlier process left.
+    /// the session's first sighting, never the time an earlier process left. Once a gap counts against the session, who
+    /// was the last to hold it open is not known for sure either (`AgentSession.end(leftIn:)`).
     mutating func review(_ root: SessionRoot) {
         let members = membership[root] ?? Membership()
         let rootIsRunning = table.isRunning(root.process)
@@ -37,8 +38,8 @@ extension SessionEngine {
             )
             if session.life.isEnded {
                 let first = session.firstSeen
-                session.end = holderExit
-                    ?? .window(lastSeen: first, foundGone: latest ?? first, isExact: false, gap: gap)
+                session.end = session.end(leftIn: holderExit
+                    ?? .window(lastSeen: first, foundGone: latest ?? first, isExact: false, gap: gap))
                 ended = true
             }
         }

@@ -69,14 +69,20 @@ struct SessionStreamHistory {
     /// Where the provider's stream ends, after the event at each index of `events`, and the owner subscribes again.
     var streamEnds: Set<Int> = []
     let hasSecondOpenings: Bool
+    /// How many moments the subscriber loses each time it falls behind: one, unless told more.
+    let lostMoments: ClosedRange<Int>
     var sequence = 1
     var limits = SessionEngineLimits()
     var cases: Set<String> = []
 
     /// The stream of a seed: one with second openings if the seed is even, unless told to have none. The streams that
     /// have none are drawn as they were before second openings were added.
-    init(seed: UInt64, steps: Int = 150, secondOpenings: Bool = true, areReadLate: Bool = false) {
+    init(
+        seed: UInt64, steps: Int = 150, secondOpenings: Bool = true, areReadLate: Bool = false,
+        lostMoments: ClosedRange<Int> = 1 ... 1
+    ) {
         self.seed = seed
+        self.lostMoments = lostMoments
         programs = Self.programs + Array(repeating: .unreadable, count: areReadLate ? 6 : 0)
         hasSecondOpenings = secondOpenings && seed.isMultiple(of: 2)
         random = SeededGenerator(state: seed)

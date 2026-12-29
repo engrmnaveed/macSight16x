@@ -76,6 +76,9 @@ public struct SessionEngine<Recognizer: SessionAgentRecognizer>: Sendable {
     var run: Run? = .opening
     /// The latest gap in observation the stream reported.
     var latestGap: ObservationGap?
+    /// Whether a gap that a resync makes good has come and no resync since has reached its marker: what the engine
+    /// holds is then as of before that gap, also once the stream has ended and another is subscribed to.
+    var isBehind = false
     /// The events of a second opening, held until it is read: at most `ProviderStream.openRecordLimit` and one.
     var heldOpening: [ProcessEvent] = []
     /// Whether a second opening's marker has come and the engine waits for the new stream's first moment after it.

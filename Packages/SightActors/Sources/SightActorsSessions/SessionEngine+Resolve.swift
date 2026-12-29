@@ -132,6 +132,9 @@ extension SessionEngine {
             )
             // Left out of a resync: it exited at some time inside the gap, however short that gap.
             window.isInsideGap = window.isInsideGap || item.leftOutOfRun
+            for root in rootedAt[record.key] ?? [] {
+                change(root) { $0.noteRootLeft(exit, lastSeen: record.lastSeen, isLeftOut: item.leftOutOfRun) }
+            }
             noteLeft((rootedAt[record.key] ?? []) + [held].compactMap(\.self), in: window)
         }
         guard let before = heldBefore, before.runsTheAgent, let left = before.member, left != held else { return }

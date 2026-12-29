@@ -242,6 +242,7 @@ extension SessionEngine {
     mutating func finishRun(held: [ProcessKey: ObservedProcess] = [:]) {
         guard let finished = run else { return }
         run = nil
+        isBehind = false
         moment = table.latest
         if finished == .resync {
             let changed = table.processes.compactMap { record -> ProcessKey? in
@@ -277,17 +278,25 @@ extension SessionEngine {
         count(counted)
         if gap.reason.startsResync {
             run = .resync
+            isBehind = true
             restatedByRun = []
         }
     }
 
     /// Counts a gap against every session going on: it may have been going on while nothing was observed. A gap ends
     /// no session and changes no process: what was open before it stays open until the stream says otherwise.
+    ///
+    /// Until the gap began, a session whose root ran is known to have gone on, and so is any if the gap is the first to
+    /// count against it. Not where the engine was behind already: what it holds is then as of before an earlier gap.
     mutating func count(_ gap: ObservationGap) {
         latestGap = gap
         var index = sessions.startIndex
         while index != sessions.endIndex {
             if !sessions.values[index].life.isEnded {
+                let isTheFirst = sessions.values[index].gaps.latest == nil
+                if !isBehind, isTheFirst || table.isRunning(sessions.keys[index].process) {
+                    sessions.values[index].noteKnownOn(at: gap.from)
+                }
                 sessions.values[index].gaps.count(gap)
             }
             sessions.formIndex(after: &index)

@@ -10,9 +10,11 @@ extension SessionReferenceModel {
     /// `counted` when its owner gave another reason for it.
     mutating func take(_ gap: ObservationGap, countedAs counted: ObservationGap? = nil) {
         settle()
+        noteKnown(asOf: (counted ?? gap).from)
         released += takeIntoTable(.gap(gap))
         if gap.reason.startsResync {
             inResync = true
+            isBehind = true
             seenInRun = []
         }
         latestGap = counted ?? gap
@@ -33,6 +35,7 @@ extension SessionReferenceModel {
         released += takeIntoTable(.resynchronized)
         inOpening = false
         inResync = false
+        isBehind = false
         moment = table.latest
         isOver = false
         if wasResync, let time = table.latest {
