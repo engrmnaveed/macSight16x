@@ -95,6 +95,16 @@ struct SimulatedMac {
         "/opt/example/bin/\(programs[program])"
     }
 
+    /// A program's short name, which two of them share.
+    static func name(_ program: Int) -> String {
+        programs[program == 5 ? 2 : program]
+    }
+
+    /// The identifier a program was built with.
+    static func identifier(_ program: Int) -> UUID {
+        UUID(uuid: (0x5A, 0x3F, 0, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, UInt8(program)))
+    }
+
     static func signing(_ program: Int) -> SigningIdentity {
         SigningIdentity(
             signingIdentifier: ObservedString("com.example.\(programs[program])"),

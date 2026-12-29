@@ -132,7 +132,7 @@ struct ProviderCostTests {
         once()
         let all = Measure.cpu(times: 100, once)
         let findings = LookFindings(processes: .success(list), signing: [:], sockets: found)
-        let order = Measure.cpu(times: 100) { _ = SamplingCore.signingRequests(findings, focus: []) }
+        let order = Measure.cpu(times: 100) { _ = core.signingRequests(findings, focus: []) }
         print(String(
             format: "provider-cost: of the pass, the signing order: %.2f µs a process a look",
             order / Double(max(1, keys.count)) * 1e6

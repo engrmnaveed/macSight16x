@@ -266,6 +266,10 @@ final class CountingCalls: ProcessCalls {
         timed("path (proc_pidpath)") { calls.executablePath(of: pid) }
     }
 
+    func programIdentifier(of pid: Int32) -> Result<UUID, ReadFailure> {
+        timed("program's identifier (proc_pid_rusage)") { calls.programIdentifier(of: pid) }
+    }
+
     func workingDirectory(of pid: Int32) -> Result<[UInt8], ReadFailure> {
         timed("working folder (proc_pidinfo)") { calls.workingDirectory(of: pid) }
     }

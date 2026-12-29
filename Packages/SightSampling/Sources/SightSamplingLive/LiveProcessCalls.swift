@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Darwin
+import Foundation
 import SightCore
 import SightSampling
 
@@ -9,6 +10,8 @@ import SightSampling
 ///   `PROC_PIDTBSDINFO` (`struct proc_bsdinfo`, the person's processes only), `PROC_PIDT_SHORTBSDINFO`
 ///   (`struct proc_bsdshortinfo`) and `PROC_PIDVNODEPATHINFO` (`struct proc_vnodepathinfo`), declared in
 ///   `<libproc.h>` and `<sys/proc_info.h>`;
+/// - `proc_pid_rusage` (`RUSAGE_INFO_V0`, the person's processes only), declared in `<libproc.h>` and
+///   `<sys/resource.h>`, for the identifier of the program that runs (`ri_uuid`) and nothing else;
 /// - `sysctl` with `KERN_PROC_PID` (`struct kinfo_proc`, whose `p_stat` and `p_flag` are described in `<sys/proc.h>`)
 ///   and `KERN_MAXPROC`, sysctl(3) and `<sys/sysctl.h>`, only through `KernelValue`, which names the two.
 ///
@@ -191,6 +194,18 @@ struct LiveProcessCalls: ProcessCalls {
         }
         guard length > 0 else { return .failure(Self.failure(errno)) }
         return .success(Array(buffer.prefix(min(Int(length), Self.pathCapacity))))
+    }
+
+    /// The smallest flavor of the resource record (about 0.4 µs), of which only the identifier is taken.
+    func programIdentifier(of pid: Int32) -> Result<UUID, ReadFailure> {
+        var info = rusage_info_v0()
+        errno = 0
+        // The call writes into `info`'s own storage, at most the size of the flavor it is given.
+        let status = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V0, $0) }
+        }
+        guard status == 0 else { return .failure(Self.failure(errno)) }
+        return .success(UUID(uuid: info.ri_uuid))
     }
 
     func workingDirectory(of pid: Int32) -> Result<[UInt8], ReadFailure> {

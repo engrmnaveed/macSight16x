@@ -12,11 +12,11 @@ struct AdHocCopy {
     let folder: URL
     let path: String
 
-    /// Copies `program` into a new temporary folder under its own name and signs the copy ad hoc with `identifier`, or
-    /// gives `nil` if either step fails here, the folder removed.
-    init?(of program: String, identifier: String) {
+    /// Copies `program` into a new temporary folder under its own name, or under `name`, and signs the copy ad hoc with
+    /// `identifier`, or gives `nil` if either step fails here, the folder removed.
+    init?(of program: String, named name: String? = nil, identifier: String) {
         folder = FileManager.default.temporaryDirectory.appending(path: "sight-ad-hoc-" + UUID().uuidString)
-        path = folder.appending(path: URL(filePath: program).lastPathComponent).path
+        path = folder.appending(path: name ?? URL(filePath: program).lastPathComponent).path
         guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)) != nil,
               copyfile(program, path, nil, copyfile_flags_t(COPYFILE_ALL)) == 0,
               Self.sign(path, identifier: identifier)

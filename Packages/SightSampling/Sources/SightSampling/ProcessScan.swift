@@ -19,8 +19,8 @@ public struct ProcessBaseline: Sendable, Equatable {
         /// Whether the read got every fact it reads: none is `notReported`.
         var isWhole: Bool {
             facts.parent != .unknown(.notReported) && facts.executablePath != .unknown(.notReported)
-                && facts.name != .unknown(.notReported) && facts.workingDirectory != .unknown(.notReported)
-                && facts.ownerUserID != .unknown(.notReported)
+                && facts.programIdentifier != .unknown(.notReported) && facts.name != .unknown(.notReported)
+                && facts.workingDirectory != .unknown(.notReported) && facts.ownerUserID != .unknown(.notReported)
         }
     }
 

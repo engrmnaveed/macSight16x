@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Darwin
+import Foundation
 import SightCore
 import SightSampling
 @testable import SightSamplingLive
@@ -69,6 +70,10 @@ struct OwnTreeCalls: ProcessCalls {
 
     func executablePath(of pid: Int32) -> Result<[UInt8], ReadFailure> {
         live.executablePath(of: pid)
+    }
+
+    func programIdentifier(of pid: Int32) -> Result<UUID, ReadFailure> {
+        live.programIdentifier(of: pid)
     }
 
     func workingDirectory(of pid: Int32) -> Result<[UInt8], ReadFailure> {

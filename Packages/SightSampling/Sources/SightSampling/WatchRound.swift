@@ -359,10 +359,11 @@ extension ProcessFacts {
         )
     }
 
-    /// Whether these facts say what `other` says of the same process: the same owner, program, short name and folder.
-    /// The parent is left out: it stays as first reported.
+    /// Whether these facts say what `other` says of the same process: the same owner, program, short name and folder,
+    /// the program's path being the one the stream would keep. The parent is left out: it stays as first reported.
     func saysTheSame(as other: ProcessFacts) -> Bool {
-        key == other.key && ownerUserID == other.ownerUserID && executablePath == other.executablePath
+        key == other.key && ownerUserID == other.ownerUserID
+            && keepingPath(of: other).executablePath == other.executablePath
             && name == other.name && workingDirectory == other.workingDirectory
     }
 }

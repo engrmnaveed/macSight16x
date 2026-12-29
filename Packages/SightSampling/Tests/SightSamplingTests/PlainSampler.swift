@@ -26,6 +26,8 @@ struct PlainSampler {
     let person: UInt32
     var running: [ProcessKey: ObservedProcess] = [:]
     var waiting: [ProcessKey: ObservedProcess] = [:]
+    /// The last reading of each process that gave a path, while nothing since said it runs another program.
+    var withPath: [ProcessKey: ProcessFacts] = [:]
     var open: [Open: ObservedConnection] = [:]
     var waitingConnections: [Open: WaitingConnection] = [:]
     /// For each open connection's socket, the processes that may still hold it: seen holding it, and not read since.
@@ -109,20 +111,36 @@ struct PlainSampler {
         return record
     }
 
-    func reread(
+    mutating func reread(
         _ record: ObservedProcess,
         _ facts: ProcessFacts,
         _ signing: [ProcessKey: SignatureReading],
         _ moment: Date
     ) -> ObservedProcess {
+        let path = path(facts)
         var again = record
         again.ownerUserID = facts.ownerUserID
-        again.executablePath = facts.executablePath
+        again.executablePath = path
         again.name = facts.name
         again.workingDirectory = facts.workingDirectory
-        again.signing = Self.signature(signing[facts.key], path: facts.executablePath)
+        again.signing = Self.signature(signing[facts.key], path: path)
         again.lastSeen = moment
         return clamp(again)
+    }
+
+    /// The path to report for what a look read: the one it gives, or else the one of the last reading that gave any,
+    /// if every reading since, this one too, had the same short name and the same identifier.
+    private mutating func path(_ facts: ProcessFacts) -> Observed<ObservedString> {
+        guard !facts.executablePath.isKnown, let last = withPath[facts.key] else { return facts.executablePath }
+        if last.name == facts.name, last.programIdentifier.isKnown, facts.programIdentifier.isKnown {
+            if last.programIdentifier == facts.programIdentifier {
+                cases.insert("a path kept that a look was not given")
+                return last.executablePath
+            }
+            cases.insert("a path not kept for another program of the same short name")
+        }
+        withPath[facts.key] = nil
+        return facts.executablePath
     }
 
     mutating func processes(
@@ -177,11 +195,21 @@ struct PlainSampler {
         }
         running = stillRunning
         waiting = stillWaiting
+        notePaths(list)
         return events
     }
 
+    /// Notes each reading that gave a path, for the processes held after the look. One that waited and was read gone is
+    /// forgotten, though it lives on and is seen for the first time again.
+    private mutating func notePaths(_ list: ProcessList) {
+        for case let .success(facts) in Self.firstReadings(list).map(\.facts) where facts.executablePath.isKnown {
+            withPath[facts.key] = facts
+        }
+        withPath = withPath.filter { running[$0.key] != nil || waiting[$0.key] != nil }
+    }
+
     /// The waiting processes still there, as candidates, and those the look could not read, still waiting.
-    func waitingStill(
+    mutating func waitingStill(
         _ list: ProcessList,
         signing: [ProcessKey: SignatureReading],
         at moment: Date

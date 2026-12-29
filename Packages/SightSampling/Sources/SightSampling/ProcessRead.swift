@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightCore
 
 /// The rules that make one reading of a process from the system's calls (architecture §16.9).
 ///
 /// Pure: it calls only what `Calls` gives it. One reading of a process reads its kernel record with its key (pid and
-/// start time, parent's pid, owner, short name), its program's path, its working folder if it is the person's, its
-/// parent's key, and last a cheaper record of it again (`recheck`), in that order:
+/// start time, parent's pid, owner, short name), its program's identifier if it is the person's, its program's path,
+/// its working folder if it is the person's, its parent's key, and last a cheaper record of it again (`recheck`), in
+/// that order:
 /// - **Gone only when it has exited.** A process is gone when no process holds its pid, when a record says it has
 ///   exited (a zombie, or one working on exiting: every read of such a process says gone, whichever call disagrees),
 ///   or when the second record gives another start time. A call other than the records that fails for a process
@@ -22,6 +24,10 @@ import SightCore
 ///   (actors-and-agents §2, **Verify**; seen in this package's live tests).
 /// - **A program replaced during the read** shows as a change of owner or short name between the two records: the
 ///   path and the working folder are then `notReported` for this look, since either program may be the one read.
+/// - **The program's identifier is read just before its path**, for the person's processes. Between two programs of one
+///   short name the records show no change, and this order errs on the safe side: the newer program's path may stand
+///   beside the older one's identifier, never the other way round, and such a path is not kept once the system no
+///   longer gives it (`ProcessFacts.keepingPath(of:)`).
 ///
 /// A list reads each listed process's key once: all first records, highest pid first, then for each process its
 /// path, folder and second record. A parent usually has a lower pid than its child, so its first record was read
@@ -208,8 +214,10 @@ extension ProcessRead {
         parent: () -> ProcessKey?
     ) -> Result<ProcessBaseline.Entry, ReadFailure> {
         let pid = first.key.pid
+        let isPersons = first.ownerUserID == personUserID
+        let identifier = isPersons ? programIdentifier(of: pid) : .unknown(.notCovered)
         let path = decodedPath(of: pid)
-        let folder = first.ownerUserID == personUserID ? workingDirectory(of: pid) : .unknown(.notCovered)
+        let folder = isPersons ? workingDirectory(of: pid) : .unknown(.notCovered)
         let parentKey = first.parentPID >= 0 && first.parentPID != pid ? parent() : nil
         var second: ProcessRecheck
         switch calls.recheck(of: pid) {
@@ -246,11 +254,15 @@ extension ProcessRead {
         } else {
             .unknown(.notReported)
         }
+        // A path that was given and is not text is an answer all the same: the program lies elsewhere than one read
+        // before says.
+        let isPathNotText = (try? path.get())?.isKnown == false
         let facts = ProcessFacts(
             key: first.key,
             parent: parentFact,
             ownerUserID: .known(second.ownerUserID),
             executablePath: replaced ? .unknown(.notReported) : (try? path.get()) ?? .unknown(.notReported),
+            programIdentifier: replaced || isPathNotText ? .unknown(.notReported) : identifier,
             name: ObservedText.name(Array(second.name.prefix(limit))),
             workingDirectory: replaced ? .unknown(.notReported) : folder
         )
@@ -278,6 +290,11 @@ extension ProcessRead {
     /// The program's path as a fact, or why the call failed.
     func decodedPath(of pid: Int32) -> Result<Observed<ObservedString>, ReadFailure> {
         calls.executablePath(of: pid).map(ObservedText.path)
+    }
+
+    /// The program's identifier as a fact: `notReported` when it could not be read.
+    func programIdentifier(of pid: Int32) -> Observed<UUID> {
+        (try? calls.programIdentifier(of: pid).get()).map { .known($0) } ?? .unknown(.notReported)
     }
 
     /// The working folder as a fact: `notReported` when it could not be read.
