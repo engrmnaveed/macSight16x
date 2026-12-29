@@ -16,6 +16,8 @@ import SightExplain
 ///   afresh.
 /// - **Nothing is fetched before the person agrees,** and nothing at all where the account may not replace the app.
 /// - **An update that nobody agreed to is never installed,** also when the updater has it ready.
+/// - **An old list of versions is no answer.** One whose newest release is older than what an earlier list named takes
+///   back nothing that is known, and nothing in it is offered.
 public struct UpdateModel: Sendable, Hashable {
     /// What the updater is at.
     public enum Session: Sendable, Hashable {
@@ -59,6 +61,9 @@ public struct UpdateModel: Sendable, Hashable {
     /// The last answer the list of versions gave, in this run or an earlier one.
     public private(set) var answer: UpdateAnswer?
 
+    /// The newest release that a signed list has named, in this run or an earlier one.
+    private(set) var listed: UpdateRelease?
+
     /// What went wrong with the last check or update, until the next answer comes.
     public private(set) var fault: UpdateFault?
 
@@ -92,6 +97,7 @@ public struct UpdateModel: Sendable, Hashable {
         self.isTold = isTold
         self.isAutomatic = isAutomatic
         self.answer = answer
+        listed = answer?.listed
     }
 
     /// Takes one event, and returns the steps to carry out, in this order.
@@ -146,6 +152,9 @@ public struct UpdateModel: Sendable, Hashable {
         case .began:
             session = session == .none && isStarted ? .checking : session
             return []
+        case let .read(newest, isSigned):
+            read(newest, isSigned: isSigned)
+            return []
         case let .nothingNewer(date):
             return nothingNewer(date: date)
         case let .outOfReach(release, obstacle, date):
@@ -156,9 +165,7 @@ public struct UpdateModel: Sendable, Hashable {
             failed(fault)
             return []
         case let .progressed(stage):
-            if case let .working(release, _) = session {
-                session = .working(release, stage)
-            }
+            progressed(to: stage)
             return []
         case .ready:
             return ready()
@@ -210,15 +217,29 @@ public struct UpdateModel: Sendable, Hashable {
 
     // MARK: - The updater's answers
 
+    /// The updater has read a list. An old one ends the check here, so whatever the updater then makes of it comes too
+    /// late: an answer changes nothing, and a release that was found is left. One that names no release is older than
+    /// any that does. One that is not signed is not remembered, or it could have every signed one after it refused.
+    private mutating func read(_ newest: UpdateRelease?, isSigned: Bool) {
+        guard session == .checking else { return }
+        guard (newest?.build ?? 0) >= (listed?.build ?? 0) else { return failed(.noAnswer) }
+        listed = isSigned ? newest : listed
+    }
+
     private mutating func nothingNewer(date: Date) -> [Step] {
         guard session == .checking else { return [] }
-        return end(with: UpdateAnswer(date: date, newest: setup.running))
+        return end(with: record(date: date, newest: setup.running))
+    }
+
+    /// The record of an answer that came now, with what the lists have named so far.
+    private func record(date: Date, newest: UpdateRelease, beyond: UpdateOutOfReach? = nil) -> UpdateAnswer {
+        UpdateAnswer(date: date, newest: newest, beyond: beyond, listed: listed)
     }
 
     private mutating func outOfReach(_ release: UpdateRelease, _ obstacle: UpdateObstacle, date: Date) -> [Step] {
         guard release.isNewer(than: setup.running) else { return nothingNewer(date: date) }
         guard session == .checking else { return [] }
-        return end(with: UpdateAnswer(date: date, newest: setup.running, beyond: notice(of: release, obstacle)))
+        return end(with: record(date: date, newest: setup.running, beyond: notice(of: release, obstacle)))
     }
 
     private func notice(of release: UpdateRelease, _ obstacle: UpdateObstacle) -> UpdateOutOfReach {
@@ -229,9 +250,9 @@ public struct UpdateModel: Sendable, Hashable {
         guard session == .checking else { return [Self.leaving(offer)] }
         let beyond = offer.beyond.map { notice(of: $0, .notSaid) }
         guard offer.release.isNewer(than: setup.running) else {
-            return end(with: UpdateAnswer(date: date, newest: setup.running, beyond: beyond)) + [Self.leaving(offer)]
+            return end(with: record(date: date, newest: setup.running, beyond: beyond)) + [Self.leaving(offer)]
         }
-        let found = UpdateAnswer(date: date, newest: offer.release, beyond: beyond)
+        let found = record(date: date, newest: offer.release, beyond: beyond)
         guard window == .live else { return end(with: found) + [Self.leaving(offer)] }
         session = .offered(offer)
         offerShownAt = nil
@@ -269,6 +290,11 @@ public struct UpdateModel: Sendable, Hashable {
     }
 
     // MARK: - The update itself
+
+    private mutating func progressed(to stage: UpdateStage) {
+        guard case let .working(release, _) = session else { return }
+        session = .working(release, stage)
+    }
 
     private mutating func agreed(mayReplace: Bool, date: Date) -> [Step] {
         guard case let .offered(offer) = session, isArmed(at: date) else { return [] }
@@ -366,24 +392,5 @@ private extension UpdateModel {
         guard startsAgain else { return [] }
         startsAgain = false
         return start()
-    }
-}
-
-public extension UpdateModel {
-    /// The newer release that is known to be out and can be installed on this Mac, or `nil`.
-    var newer: UpdateRelease? {
-        guard let answer, answer.newest.isNewer(than: setup.running) else { return nil }
-        return answer.newest
-    }
-
-    /// Where an update is, as far as an uninstall needs to know. A check, and a release that is only offered, are
-    /// nothing that has to be cancelled.
-    var uninstallStage: UninstallUpdateStage {
-        switch session {
-        case .none, .checking, .ending: .nothing
-        case let .offered(offer): offer.isReady ? .canBeCancelled : .nothing
-        case .working(_, .downloading), .working(_, .unpacking): .canBeCancelled
-        case .working(_, .installing): .beingInstalled
-        }
     }
 }

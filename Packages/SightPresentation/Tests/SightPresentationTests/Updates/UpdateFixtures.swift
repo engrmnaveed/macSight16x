@@ -19,6 +19,10 @@ extension UpdateModel.Event {
         .agreed(mayReplace: mayReplace, date: UpdateFixtures.now)
     }
 
+    static func read(_ newest: UpdateRelease?, isSigned: Bool = true) -> Self {
+        .updater(.read(newest: newest, isSigned: isSigned))
+    }
+
     static func nothingNewer(date: Date) -> Self {
         .updater(.nothingNewer(date: date))
     }
@@ -63,9 +67,12 @@ enum UpdateFixtures {
     static let macOS = system("26.4.0")
 
     /// The answer that the next release is out and can't be installed.
-    static func outOfReach(_ obstacle: UpdateObstacle = UpdateFixtures.obstacle, date: Date = now) -> UpdateAnswer {
+    static func outOfReach(
+        _ obstacle: UpdateObstacle = UpdateFixtures.obstacle, date: Date = now, listed: UpdateRelease? = nil
+    ) -> UpdateAnswer {
         UpdateAnswer(
-            date: date, newest: running, beyond: UpdateOutOfReach(next, obstacle, running: running, on: macOS)
+            date: date, newest: running, beyond: UpdateOutOfReach(next, obstacle, running: running, on: macOS),
+            listed: listed
         )
     }
 
