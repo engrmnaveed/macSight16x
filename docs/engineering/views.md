@@ -2491,6 +2491,37 @@ No frame draws any of these; where they stand and their type are proposals. The 
 
 **Limits.** A new book is worded from its start. On a day of thousands of bursts that is the cost of a first read, off the main actor, and the rows are P10's to bound. A selection is lost with the book.
 
+### 13.15 What Sight says of its own looking (M6-12)
+
+A gap is stored only once a look has finished. Until then the day itself cannot tell a quiet Mac from a Sight that has stopped looking, and only the state of the source can: `ObserverState`, which `DaySource.state()` gives beside the day. `Sentence.observing(_:now:context:)` in `SightExplain` puts it into one sentence, the same for every page. **No page shows it yet:** where it stands is each page's own, and nothing but demo mode's sample day gives a state before the live wiring does (M6-14).
+
+The states are those of [connections/sampling.md](connections/sampling.md) §5, whose order the source has already gone by.
+
+| State | With the time of its latest finished look | Where there is none |
+|---|---|---|
+| `off` | “Sight isn't looking right now, so anything since 10:01 may be missing here.” | “Sight isn't looking right now, so this may not be everything.” |
+| `stuck` | “Sight's look is taking longer than it should, so anything since 10:01 may be missing here.” | “Sight's look is taking longer than it should, so this may not be everything.” |
+| `behind` | “Sight's look is late, so anything since 10:01 may be missing here.” | “Sight's look is late, so this may not be everything.” |
+| `notObserving` | “Sight couldn't see what's running when it last looked, so anything since 10:01 may be missing here.” | “Sight couldn't see what's running when it last looked, so this may not be everything.” |
+| `behindCap` | “Sight stopped its latest look at the most it reads at once, so this may not be everything.” | the same |
+| `starting` | “Sight has just started looking, so this may not be everything yet.” | the same |
+| `observing` | none | none |
+
+All are proposals for the owner. Another day reads as another day: “anything since yesterday at 23:58”.
+
+- **Each says what a look can know, and no more.** First what is so of Sight's looking, then that something may be missing. None says that anything was missed, that nothing happened, or that a record is whole.
+- **None gives a reason that Sight does not know.** A Mac that wakes reads as a late look, never as a time in which Sight was not running or the Mac slept (`../decisions.md` #187). Once a look has finished, the gap has a line of its own where it was long enough for one (§13.8).
+- **None promises when it is over.** A look that is stuck inside a system call may never come back.
+- **`observing` has no sentence,** and that is no word for "all is quiet". What a look misses by design is said by the line that Sight looks at intervals (§15.2).
+- **The time** is that of the latest look that finished, by the Mac's clock (`ObserverState.since`). A time ahead of now, or one that cannot be shown, is left out. A look that stopped at a limit did finish, and before the first look there is no time, so those two states never give one.
+- **How many programs could not be read** (`processesNotRead`) is in no sentence. It has the row of `../decisions.md` #33, "Could not be read".
+
+**For the live wiring,** which makes an `ObserverState` from the sampler's status: `activity` is `status.reading`, case for case, with `quiet` as `observing`. `since` is `status.latestCompletedLook` in the Mac's time, and not `overdueSince`, which is some seconds later: what came between the two may be missing as well.
+
+**For the pages:** `behind` and `starting` can be over within a second, so a page that shows each as it comes would flicker. And after two minutes the line that connections were read “only through” a time (§15.2) may stand beside this one and say much the same.
+
+**Tests.** `SentenceObserverStateTests`: each state's words with a time and without, that every state is told and no two alike, the time's forms, a time that cannot be right, and words that no state may use.
+
 ## 14. Agents (M2-12)
 
 The Agents list (B6), an agent's session at 1× and 4× (B7, B8), the sheet that asks what a possible agent is (C5) and the list's states (F3). It is built in pieces, each of which adds its own subsection here: what it built, where it departs from the frames, the words it proposes and what is still to verify. §15 is Network's (M2-13).

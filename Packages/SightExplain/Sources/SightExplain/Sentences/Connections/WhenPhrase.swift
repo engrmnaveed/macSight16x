@@ -58,4 +58,14 @@ enum WhenPhrase: WordsKey {
         }
         return onDayAtTime.text(day, clock)
     }
+
+    /// When `date` was by the clock, for words that put "since" before it: "10:01" today; "yesterday at 23:58"; "Dec 9
+    /// at 23:58". `nil` when the formatter cannot show the date.
+    static func since(_ date: Date, now: Date, formatter: SightFormatter) -> String? {
+        let clock = formatter.clockTime(date)
+        guard clock != SightFormatter.placeholder else { return nil }
+        guard !formatter.calendar.isDate(date, inSameDayAs: now) else { return clock }
+        let day = formatter.day(date, now: now, context: .middleOfSentence)
+        return day == SightFormatter.placeholder ? nil : dayAtTime.text(day, clock)
+    }
 }
