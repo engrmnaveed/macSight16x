@@ -126,6 +126,15 @@ extension SampledWorld {
             connectionAudit.check(event)
             checkConnectionEvent(event, at: moment)
         }
+        // A path the look read or kept is that of the program the process runs now, and of none it ran before.
+        for process in state.runningProcesses where process.lastSeen == moment {
+            if case let .known(path) = process.executablePath, let now = mac.alive[process.key.pid],
+               now.key == process.key, path.untrusted != SimulatedMac.path(now.program)
+            {
+                let place = "seed \(seed), look \(looks), pid \(process.key.pid)"
+                madeUp.append("\(place): the path of a program it no longer runs")
+            }
+        }
         // The opening was delivered before the first look, and a look's events never leave a run under way.
         processAudit.finish()
         connectionAudit.finish()

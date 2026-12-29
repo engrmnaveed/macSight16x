@@ -35,6 +35,8 @@ extension SamplingState {
         pass.admit(room: room, at: moment)
         running = pass.nextRunning
         waiting = pass.nextWaiting
+        noteProgramIdentifiers(census.identified)
+        programIdentifiers = programIdentifiers.filter { running[$0.key] != nil || waiting[$0.key] != nil }
         readAfterExit = pass.readAfterExit
         readAfterExitCount = pass.readAfterExitCount
         return AncestorOrder.ordered(pass.exits + pass.changes + pass.appeared) { pass.parent(of: $0) }

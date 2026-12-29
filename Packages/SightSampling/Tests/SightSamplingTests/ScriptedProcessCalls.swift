@@ -17,6 +17,8 @@ final class ScriptedProcessCalls: ProcessCalls {
         var records: [Int32: [Result<KernelProcessRecord, ReadFailure>]] = [:]
         var rechecksWithoutStart: Set<Int32> = []
         var paths: [Int32: Result<[UInt8], ReadFailure>] = [:]
+        /// The identifiers the programs were built with: `ScriptedProcessCalls.build` for a pid with none here.
+        var identifiers: [Int32: Result<UUID, ReadFailure>] = [:]
         var folders: [Int32: Result<[UInt8], ReadFailure>] = [:]
         var children: [Int32: Result<[Int32], ReadFailure>] = [:]
     }
@@ -29,6 +31,7 @@ final class ScriptedProcessCalls: ProcessCalls {
         var calls = 0
         var shortRecords = 0
         var pathReads = 0
+        var programReads: [ProgramRead] = []
 
         /// The next record of a pid in the script.
         mutating func next(_ pid: Int32) -> Result<KernelProcessRecord, ReadFailure> {
@@ -124,11 +127,32 @@ final class ScriptedProcessCalls: ProcessCalls {
         state.withLock(\.pathReads)
     }
 
+    static let build = UUID(uuidString: "5A3F0000-0000-4000-8000-0000000000A1")!
+
+    /// What was asked about programs, in order.
+    enum ProgramRead: Equatable {
+        case identifier(Int32)
+        case path(Int32)
+    }
+
+    var programReads: [ProgramRead] {
+        state.withLock(\.programReads)
+    }
+
     func executablePath(of pid: Int32) -> Result<[UInt8], ReadFailure> {
         state.withLock { state in
             state.calls += 1
             state.pathReads += 1
+            state.programReads.append(.path(pid))
             return state.script.paths[pid] ?? .failure(.gone)
+        }
+    }
+
+    func programIdentifier(of pid: Int32) -> Result<UUID, ReadFailure> {
+        state.withLock { state in
+            state.calls += 1
+            state.programReads.append(.identifier(pid))
+            return state.script.identifiers[pid] ?? .success(Self.build)
         }
     }
 

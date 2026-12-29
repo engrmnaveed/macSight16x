@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightCore
 
 /// The system calls the live process reader makes, each returning plain values or why it could not read.
@@ -27,6 +28,10 @@ package protocol ProcessCalls: Sendable {
 
     /// The bytes of the path of the program the process on `pid` runs, as the system gives them.
     func executablePath(of pid: Int32) -> Result<[UInt8], ReadFailure>
+
+    /// The identifier the program the process on `pid` runs was built with (its `LC_UUID`), zero for one built without:
+    /// the system gives it whether or not the program's file is still there. Asked only for the person's processes.
+    func programIdentifier(of pid: Int32) -> Result<UUID, ReadFailure>
 
     /// The bytes of the path of the folder the process on `pid` works in. Asked only for the person's processes.
     func workingDirectory(of pid: Int32) -> Result<[UInt8], ReadFailure>

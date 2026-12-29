@@ -21,7 +21,9 @@ struct ProcessReadTests {
     @Test func `a process of the person's: its key, parent, owner, path, name and working folder`() throws {
         let (read, calls) = Self.read(Kernel.script(Self.tool))
         let facts = try read.facts(of: Self.tool.pid).get()
-        #expect(facts == Fixture.facts(Self.tool, parent: Fixture.launchd))
+        var expected = Fixture.facts(Self.tool, parent: Fixture.launchd)
+        expected.programIdentifier = .known(ScriptedProcessCalls.build)
+        #expect(facts == expected)
         #expect(calls.folderAsks == [Self.tool.pid])
     }
 
@@ -187,6 +189,31 @@ struct ProcessReadTests {
         let facts = try Self.read(script).0.facts(of: Self.tool.pid).get()
         #expect(facts.ownerUserID == .known(Fixture.other))
         #expect(facts.executablePath == .unknown(.notReported))
+    }
+
+    // MARK: - The program's identifier
+
+    @Test func `the program's identifier is read just before its path, and for the person's processes only`() throws {
+        let (read, calls) = Self.read(Kernel.script(Self.tool))
+        #expect(try read.facts(of: Self.tool.pid).get().programIdentifier == .known(ScriptedProcessCalls.build))
+        #expect(try read.facts(of: 1).get().programIdentifier == .unknown(.notCovered))
+        #expect(calls.programReads == [.identifier(Self.tool.pid), .path(Self.tool.pid), .path(1)])
+    }
+
+    @Test func `the identifier is known beside no path at all, not beside one that says nothing`() throws {
+        var script = Kernel.script(Self.tool)
+        script.paths[Self.tool.pid] = .failure(.notSupported)
+        let gone = try Self.read(script).0.facts(of: Self.tool.pid).get()
+        #expect(gone.programIdentifier == .known(ScriptedProcessCalls.build))
+        // A path that is not text: the program lies somewhere, and not where it was read before.
+        script.paths[Self.tool.pid] = .success([0x2F, 0xFF, 0xFE])
+        let notText = try Self.read(script).0.facts(of: Self.tool.pid).get()
+        #expect(notText.programIdentifier == .unknown(.notReported))
+        // A program replaced while it was read: either may be the one the identifier is of.
+        script.paths[Self.tool.pid] = .failure(.notSupported)
+        script.records[Self.tool.pid] = [Kernel.record(Self.tool), Kernel.record(Self.tool, name: "example-other")]
+        let replaced = try Self.read(script).0.facts(of: Self.tool.pid).get()
+        #expect(replaced.programIdentifier == .unknown(.notReported))
     }
 
     // MARK: - Children and the path the signing reader uses

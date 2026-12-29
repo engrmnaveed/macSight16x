@@ -102,7 +102,7 @@ public extension SamplingCore {
         let plan = forkWatch.plan(
             at: elapsed,
             knownPIDs: { [state] in Set(state.running.keys.map(\.pid)).union(state.waiting.keys.map(\.pid)) },
-            recorded: { [state] key in state.running[key].map(ProcessFacts.init(saying:)) },
+            recorded: { [state] key in state.running[key].map(state.facts(saying:)) },
             personUserID: state.configuration.personUserID,
             socketLimit: socketLimit
         )

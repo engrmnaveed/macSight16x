@@ -133,6 +133,10 @@ extension SamplingState {
         unheldWaitingParents.formUnion(pass.waited.compactMap { waiting[$0]?.parent.knownKey })
         let released = events.isEmpty ? [] : holdAndApply(events, keepingExits: keepingExits)
         let gone = Set(pass.exits.compactMap(\.processKey)).union(pass.goneWaiting)
+        noteProgramIdentifiers(census.identified)
+        for key in gone {
+            programIdentifiers[key] = nil
+        }
         return RoundProcesses(events: events, released: released, census: census, gone: gone)
     }
 }
@@ -200,7 +204,7 @@ extension SamplingState {
             scope.formUnion(waiting.keys.filter { pids.contains($0.pid) })
         }
         let list = ProcessList(processes: readings.values.sorted { $0.pid < $1.pid }, isComplete: false)
-        return RoundCensus(census: ProcessCensus(list), scope: scope, children: children)
+        return RoundCensus(census: ProcessCensus(list) { keepingPath($0) }, scope: scope, children: children)
     }
 
     /// A known process the round can say something about: read again, changed or not; gone; or not read.

@@ -209,7 +209,7 @@ public extension SamplingCore {
             let isFirstPassOver = firstPass.endsWithLook(state, unreadable: signing.unreadable)
             told.processEvents += isFirstPassOver ? [.firstPassEnded(moment)] : []
             deliver(told)
-            requests = linked(Self.signingRequests(found, focus: plan.start.attention.focus))
+            requests = linked(signingRequests(found, focus: plan.start.attention.focus))
             (lastEmittedElapsed, lastCompletedLookElapsed) = (plan.start.elapsed, plan.start.elapsed)
         }
         // A look that did not complete leaves its gap to the next that does: no round until then. (A look whose moment

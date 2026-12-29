@@ -27,21 +27,23 @@ struct ProcessCensus {
     /// Whether the list holds every process.
     let isComplete: Bool
 
-    init(_ list: ProcessList) {
+    /// Makes the census of a list. `completing` gives the facts to take for those read of a process: with the path the
+    /// stream holds for it where the system no longer gives one (`SamplingState.keepingPath(_:)`).
+    init(_ list: ProcessList, completing: (ProcessFacts) -> ProcessFacts) {
         isComplete = list.isComplete
         for reading in list.processes where byPID[reading.pid] == nil {
-            byPID[reading.pid] = reading.facts
             switch reading.facts {
             case let .success(facts) where facts.key.pid != reading.pid:
                 // A reading whose key is not of the pid listed cannot be placed: it is not identified.
                 byPID[reading.pid] = .failure(.notSupported)
                 unidentified += 1
-            case let .success(facts):
+            case let .success(read):
+                let facts = completing(read)
+                byPID[reading.pid] = .success(facts)
                 identified.append(facts)
-            case .failure(.gone):
-                break
-            case .failure:
-                unidentified += 1
+            case let .failure(failure):
+                byPID[reading.pid] = .failure(failure)
+                unidentified += failure == .gone ? 0 : 1
             }
         }
     }

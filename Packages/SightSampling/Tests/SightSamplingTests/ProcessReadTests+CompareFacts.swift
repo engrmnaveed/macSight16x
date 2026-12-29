@@ -34,6 +34,7 @@ extension ProcessCompareTests {
             script.records[40] = [Kernel.record(tool, parent: 77)]
         },
         PartRead(fact: "path") { $0.paths[40] = .failure(.notSupported) },
+        PartRead(fact: "program's identifier") { $0.identifiers[40] = .failure(.notSupported) },
     ]
 
     @Test(arguments: partReads)

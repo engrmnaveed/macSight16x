@@ -44,6 +44,8 @@ public struct SamplingState: Sendable, Equatable {
     var running: [ProcessKey: ObservedProcess] = [:]
     /// Running processes seen but not reported, waiting over the limit.
     var waiting: [ProcessKey: ObservedProcess] = [:]
+    /// For each process of either that has a path, the identifier of the program read beside it, where one was read.
+    var programIdentifiers: [ProcessKey: UUID] = [:]
     /// The open connections the stream has reported, as they stand.
     var open: [ConnectionKey: OpenConnection] = [:]
     /// Open connections seen but not reported, waiting over the limit.
@@ -156,7 +158,7 @@ public struct SamplingState: Sendable, Equatable {
             pendingConnectionCauses.formUnion(causes.union(.sourceFailed))
             return .notCompleted
         }
-        let census = ProcessCensus(list)
+        let census = ProcessCensus(list) { keepingPath($0) }
         // A round of the fork watch since the last look sent events stamped after it: no gap starts before them.
         let processGap = GapRules.gap(
             lastCompletedLook: lastCompletedLook,

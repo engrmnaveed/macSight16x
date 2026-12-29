@@ -216,8 +216,10 @@ struct SampledWorld {
             key: process.key,
             parent: parent,
             ownerUserID: ownerUserID(of: process),
-            executablePath: random.chance(2) ? .unknown(.notReported) : .known(ObservedString(path)),
-            name: .known(ObservedString(SimulatedMac.programs[process.program])),
+            executablePath: random.chance(5) ? .unknown(.notReported) : .known(ObservedString(path)),
+            programIdentifier: random.chance(3)
+                ? .unknown(.notReported) : .known(SimulatedMac.identifier(process.program)),
+            name: .known(ObservedString(SimulatedMac.name(process.program))),
             workingDirectory: workingDirectory
         )
     }
