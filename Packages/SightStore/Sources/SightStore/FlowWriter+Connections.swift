@@ -40,8 +40,8 @@ extension FlowWriter {
     // MARK: - The first record
 
     /// Writes a connection's row. Whether it is a first contact is worked out here, before the row's own destination
-    /// and contact are written. The row of its session is written and taught before that row is asked whether where the
-    /// connection goes may be kept.
+    /// and contact are written. The rows of its session and its process are written and taught before one of them is
+    /// asked whether where the connection goes may be kept.
     mutating func open(_ given: FlowOpening) throws {
         let attribution = given.attribution
         try check(given.facts, run: given.run)
@@ -50,11 +50,11 @@ extension FlowWriter {
             attribution.actor, firstSeen: given.facts.firstSeen, lastSeen: given.facts.lastSeen
         )
         let session = try sessionRow(of: attribution, firstSeen: given.facts.firstSeen)
-        let opening = try allowed(given, session: session)
-        let facts = opening.facts
         let process = try attribution.process.map {
-            try processRow($0, actor: actor, session: session, firstSeen: facts.firstSeen)
+            try processRow($0, actor: actor, session: session, firstSeen: given.facts.firstSeen)
         }
+        let opening = try allowed(given, session: session, process: process)
+        let facts = opening.facts
         let destination = try destination(of: opening)
         let contact = try firstContact(of: opening, actor: actor, destination: destination)
         let links: FlowColumns = [
@@ -167,7 +167,8 @@ extension FlowWriter {
     /// Writes the one revision of a provisional answer. What its place says is then what it would have said had the
     /// connection been written with the final answer: its contact and its first contact are those of the actor the
     /// revision names, and the actor first named keeps only what its own connections show. A revision that does not
-    /// keep the far end, or names a session whose row does not let it be kept, clears it here, in the same transaction.
+    /// keep the far end, or names a session or a program whose row does not let it be kept, clears it here, in the same
+    /// transaction.
     mutating func revise(_ revision: FlowRevision) throws {
         let attribution = revision.attribution
         let stored = try attribution.process.flatMap {
@@ -181,17 +182,20 @@ extension FlowWriter {
         }
         let actor = try actorRow(attribution.actor, firstSeen: row.firstSeen, lastSeen: row.lastSeen)
         let session = try sessionRow(of: attribution, firstSeen: row.firstSeen)
-        let keepsFarEnd = try revision.keepsFarEnd && rowLetsKeepFarEnd(of: attribution, session: session)
+        if let process = attribution.process, let id = stored {
+            try learn(process, id: id)
+        }
+        let keepsFarEnd = try revision.keepsFarEnd
+            && rowLetsKeepFarEnd(of: attribution, session: session, process: stored)
         if revision.keepsFarEnd, !keepsFarEnd, row.destination != Self.notKeptDestination {
             memory.farEndsLeftOut += 1
         }
         let links: FlowColumns = ["id": row.id, "actor": actor, "session": session, "rev": takeRevision()]
         try connection.cachedStatement(sql: StoreSQL.flowRevise)
             .execute(arguments: (attribution.columns + links).arguments)
-        if let process = attribution.process, let id = stored {
-            try learn(process, id: id)
+        if let stored {
             try connection.cachedStatement(sql: StoreSQL.processReattribute)
-                .execute(arguments: ["id": id, "actor": actor, "session": session])
+                .execute(arguments: ["id": stored, "actor": actor, "session": session])
         }
         if !keepsFarEnd {
             try forgetFarEnd(of: row)
