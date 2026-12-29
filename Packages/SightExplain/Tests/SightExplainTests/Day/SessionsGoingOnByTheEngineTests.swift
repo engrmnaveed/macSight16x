@@ -185,6 +185,36 @@ struct SessionsGoingOnByTheEngineTests {
         #expect(sessions.map(\.subject.basis.rule) == [.codeSignature, .codeSignature])
     }
 
+    /// An agent runs inside its terminal for as long as the terminal runs, and one that the system started inside
+    /// nothing.
+    @Test func `an agent runs inside its terminal until that has quit`() async throws {
+        var mac = try MadeMac()
+        let terminal = mac.start(mac.key(200), MadeMac.terminalPath + "/Contents/MacOS/terminal", at: 0)
+        let inside = mac.start(mac.key(300, started: 1), MadeMac.agentPath, of: terminal, at: 0)
+        let alone = mac.start(mac.key(310, started: 1), MadeMac.agentPath, at: 0)
+        mac.open()
+        let rows = try [
+            MadeDay.row(of: mac.root(inside), id: Self.id(1)), MadeDay.row(of: mac.root(alone), id: Self.id(2)),
+        ]
+        var page = try Self.page(rows)
+        let telling = try await page.read(at: 100)
+        let today = page.actors(at: 100)
+        // What each is inside of, as the list's row and the session's page have it.
+        func hosts() throws -> [SessionID?: AgentRun.Host] {
+            let sessions = try #require(telling.sessionsGoingOn(in: mac.snapshot).named)
+            return try Dictionary(uniqueKeysWithValues: sessions.map { session in
+                let run = try session.run(
+                    today: today, at: #require(today.watermark), countedSince: .unknown(.notCovered)
+                )
+                #expect(run.host == session.host)
+                return (session.subject.session, run.host)
+            })
+        }
+        #expect(try hosts() == [Self.id(1): .app(ObservedString("Example Terminal")), Self.id(2): .none])
+        mac.exit(terminal, at: 60)
+        #expect(try hosts() == [Self.id(1): .none, Self.id(2): .none])
+    }
+
     /// What the app's own keeper of the day gives of all this, read by read (`AgentsReader`).
     @Test func `the pages' keeper follows the engine from no pass to an agent that is listed`() async throws {
         var mac = try MadeMac()

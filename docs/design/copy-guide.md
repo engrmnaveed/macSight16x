@@ -63,6 +63,7 @@ Two entries in the list of agents for one product, such as an agent and its help
 | Inherited access | {Agent} can {ability} through {app}. | Claude Code can read all your files through Terminal. |
 | Unused grant | {App} can use your {thing} and hasn't in {n} days. | Loom can use your camera and hasn't in 90 days. |
 | Not visible | Sight can see that {App} has {permission}, not what it does with it. | Sight can see that Raycast has Accessibility, not what it does with it. |
+| Where an agent runs | {project} · Inside {app} | acme-api · Inside Terminal |
 | Session summary | In this session {Agent} talked to {n} services ({m} new), sent {x}, received {y}, and ran {k} commands. | In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, received 61 MB, and ran 212 commands. |
 
 ## 4. Status sentences

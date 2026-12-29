@@ -48,6 +48,8 @@ enum AgentRowKey: WordsKey {
     case projectNotKnown
     /// "No readable name": a project with nothing readable left (copy guide §5).
     case noReadableName
+    /// "acme-api · Inside Terminal" (copy guide §3): where an agent works, and what it runs inside.
+    case projectInside
     /// "14 services, 2 new". Part of B6's "14 services, 2 new · sent 3.4 MB".
     case servicesNew
     /// "1 service, 1 new". Proposal.
@@ -167,6 +169,11 @@ enum AgentRowKey: WordsKey {
             LocalizedStringResource("Project not known", comment: "An agent's project: where it works can't be read.")
         case .noReadableName:
             LocalizedStringResource("No readable name", comment: "A project whose name has nothing readable left.")
+        case .projectInside:
+            LocalizedStringResource(
+                "\(first) · Inside \(second)",
+                comment: "Where an agent works. Args: its project ('acme-api'), then the app it runs in ('Terminal')."
+            )
         case .servicesNew:
             LocalizedStringResource(
                 "\(first) services, \(second) new",

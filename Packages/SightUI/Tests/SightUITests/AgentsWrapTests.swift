@@ -122,6 +122,27 @@ struct AgentsWrapTests {
         #expect(abs(last.minY - reason.maxY) <= 0.5)
     }
 
+    /// Where an agent works is names, so the line is cut and never wraps, and what it runs inside makes no row taller.
+    @Test(arguments: windows)
+    func `the app an agent runs inside stays on the project's line`(size: CGSize) throws {
+        let long = AgentRow(
+            id: AgentRow.Identity(3),
+            kind: .agent,
+            name: AgentsSamples.name("Claude Code"),
+            state: AgentsSamples.plain("Working for 50 min"),
+            project: AgentsSamples.place("storefront-web", inside: String(repeating: "Example ", count: 40)),
+            totals: AgentsSamples.plain("6 services")
+        )
+        let page = AgentsPage.list(AgentsList(status: "s", agents: [AgentsSamples.inTerminal, long]))
+        let rects = WindowCheck.rects(of: AgentsPreviewContent.content(page, size: size))
+        for row in 0 ... 1 {
+            let line = try #require(rects["row.\(row).middle.0"])
+            let middle = try #require(rects["row.\(row).middle"])
+            #expect(abs(line.height - TypeStyle.body.lineHeight) <= 0.5 && line.maxX <= middle.maxX + 0.5)
+            expectRect(rects, "row.\(row)", height: 44)
+        }
+    }
+
     @Test func `a row whose words fit is 44, as before`() {
         let rects = WindowCheck.rects(of: AgentsPreviewContent.content(.list(AgentsSamples.list)))
         for place in 0 ..< 3 {

@@ -7,7 +7,7 @@ import Testing
 
 /// The lead's rulings N6 and G8 on M2-10, extended to the Agents list's slots that take an observed name (M2-12,
 /// A2a): the sheet's title and a possible agent's row (the program), the tools it ran, an agent's or a bot's row (the
-/// agent), a project and the parent folder beside it.
+/// agent), a project and the parent folder beside it, and the app an agent runs inside.
 ///
 /// The properties are `NameRulePropertyTests`' own, read by its `LineReader` with its fold and its pairing, over its
 /// noted names and names generated as it generates them, with the Agents list's own sentences among the fragments:
@@ -27,7 +27,7 @@ import Testing
 /// plain readings, is the view's (A4).
 struct AgentsNameRulePropertyTests {
     enum Slot: CaseIterable, Sendable {
-        case program, tool, agent, project, parent
+        case program, tool, agent, project, parent, host
     }
 
     /// The Agents list's phrases, as whole words, beside `LineReader.phrases`.
@@ -38,6 +38,7 @@ struct AgentsNameRulePropertyTests {
         "reachable from your network", "may be reachable", "online now", "last active", "no project",
         "project not known", "in your home folder", "no readable name", "and 1 more", "sight shows it",
         "tell apart the programs", "call one of them", "show what", "hide what", "is talking to", "was talking to",
+        "inside",
     ]
 
     /// Fragments of the Agents list's own sentences, which generated names carry beside the package's.
@@ -48,13 +49,14 @@ struct AgentsNameRulePropertyTests {
         "Talks to a model provider and runs other tools", "Reachable from your network",
         "14 services, 2 new · sent 3.4 MB", "Last active 03:10", "No project", "Sight shows it with your agents",
         "runs, so it can't call one of them an agent", "is talking to in acme-api", "Hide what Codex was talking to",
+        "acme-api · Inside Terminal",
     ] + NameRulePropertyTests.fragments
 
     /// The names the reviews found, and the shapes the Agents list's slots invite, each in a slot.
     static let noted: [(String, Slot)] = NameRulePropertyTests.noted.flatMap { name, slot -> [(String, Slot)] in
         switch slot {
         case .tool: [(name, .tool)]
-        case .actor, .owner: [(name, .program), (name, .agent), (name, .parent)]
+        case .actor, .owner: [(name, .program), (name, .agent), (name, .parent), (name, .host)]
         case .agent: [(name, .agent)]
         }
     } + [
@@ -176,6 +178,11 @@ struct AgentsNameRulePropertyTests {
                 project: .named(ObservedString("acme-api"), parent: .named(ObservedString(name)))
             )
             return try [Sentence.agentProject(run, context: context)] + glance(run)
+        case .host:
+            return try [AgentRun.Host.app(ObservedString(name)), .program(ObservedString(name))].map { host in
+                let run = try Agents.run(Subjects.registered("Claude Code"), host: host)
+                return Sentence.agentPlace(run, context: context)
+            }
         }
     }
 

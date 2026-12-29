@@ -7,9 +7,9 @@ import Testing
 
 /// A session's page against reference images, in light and dark: B7 at 10:02 with its Files lane, with Increase
 /// Contrast (X3), at the smallest window, with files not watched, with every row of the ledger, a bot's day with what
-/// is not known, a session whose connections were read less far than now, one that could not be read again, and one
-/// seen with no system extension (views.md §5.2, §14.8). This guards against change only: the lead compares each
-/// reference with its frame (B7, X3) when it is recorded. See `ReferenceImages`.
+/// is not known, a session whose connections were read less far than now, one that could not be read again, one seen
+/// with no system extension, and one that runs inside an app (views.md §5.2, §14.8). This guards against change only:
+/// the lead compares each reference with its frame (B7, X3) when it is recorded. See `ReferenceImages`.
 @MainActor
 struct SessionReferenceTests {
     /// What a reference shows.
@@ -34,11 +34,13 @@ struct SessionReferenceTests {
         "session-behind": Shot(page: SessionSamples.behind),
         "session-not-read-again": Shot(page: SessionSamples.notReadAgain),
         "session-sampled": Shot(page: SessionSamples.sampled, size: tall),
+        "session-inside": Shot(page: SessionSamples.inTerminal, size: AgentsPreviewContent.minimum),
     ]
 
     nonisolated static let names = [
         "session-b7", "session-b7-contrast", "session-b7-minimum", "session-files-off", "session-files-off-contrast",
         "session-show-all", "session-bot", "session-behind", "session-not-read-again", "session-sampled",
+        "session-inside",
     ]
 
     static func render(_ name: String, scheme: ColorScheme) throws -> CGImage {

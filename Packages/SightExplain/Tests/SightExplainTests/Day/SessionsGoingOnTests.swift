@@ -38,7 +38,8 @@ struct SessionsGoingOnTests {
         firstSeen: Double = 0,
         in folder: String? = nil,
         life: SessionLife = .running(heldOpenBy: .root),
-        agent: SessionAgentFacts? = nil
+        agent: SessionAgentFacts? = nil,
+        host: HostApp = .launchd
     ) throws -> AgentSession {
         let rule = try #require(ProjectRule(home: "/Users/example"))
         let digest = try #require(RegistryDigest(bytes: Array(repeating: 1, count: 32)))
@@ -57,7 +58,7 @@ struct SessionsGoingOnTests {
             strength: .observed,
             firstSeen: Clock.at(firstSeen - offset),
             firstSeenIsStart: false,
-            host: .launchd,
+            host: host,
             project: project,
             projectID: nil,
             life: life,
@@ -350,5 +351,41 @@ extension SessionsGoingOnTests {
             .none,
             .notKnown,
         ])
+    }
+
+    // MARK: - What it runs inside
+
+    static func process(_ path: String?) -> HostProcess {
+        HostProcess(
+            process: ProcessKey(pid: 40, startMicroseconds: 1_796_750_000_000_000),
+            executablePath: path.map { .known(ObservedString($0)) } ?? .unknown(.notReported),
+            signing: .unknown(.notReported)
+        )
+    }
+
+    static func app(_ bundle: String) -> HostApp {
+        .app(process(nil), bundlePath: ObservedString(bundle))
+    }
+
+    /// Where the engine found an app or a program, it is named, and nothing else is ever taken for one. A path that was
+    /// cut may have lost some of the name.
+    @Test(arguments: [
+        (app("/Applications/Example Editor.app"), .app(ObservedString("Example Editor"))),
+        (app("/opt/\u{200B}.app"), .notKnown),
+        (app("/opt/" + String(repeating: "n", count: ObservedString.byteLimit) + ".app"), .notKnown),
+        (.program(process("/opt/example/bin/tmux")), .program(ObservedString("tmux"))),
+        (.program(process(nil)), .notKnown),
+        (.launchd, AgentRun.Host.none),
+        (.notKnown(.parentGone), .notKnown),
+    ] as [(HostApp, AgentRun.Host)])
+    func `a session runs inside what it was started from, while that runs`(
+        host: HostApp, told: AgentRun.Host
+    ) async throws {
+        var session = try Self.session(5, host: host)
+        let telling = try await Self.telling([Self.row(5)])
+        #expect(telling.sessionsGoingOn(in: Self.snapshot([session])).named?.map(\.host) == [told])
+        guard host.process != nil else { return }
+        session.hostHasExited = true
+        #expect(telling.sessionsGoingOn(in: Self.snapshot([session])).named?.map(\.host) == [AgentRun.Host.none])
     }
 }

@@ -17,6 +17,15 @@ struct AgentsSpokenTests {
             == "Codex, Idle 22 min · active 1 h 35 min today, “infra-scripts”, 4 services · sent 210 KB")
     }
 
+    /// Two sessions of one agent are told apart by where each works, and the help tag has it whole where it is cut.
+    @Test func `the app an agent runs inside is read with its project, in every form of the row`() {
+        #expect(AgentsSpoken.row(Samples.inXcode, showsScope: false).label
+            == "Claude Code, Working for 1 h 15 min, “storefront-web” · Inside Xcode, 6 services · sent 1.1 MB")
+        #expect(AgentsSpoken.compact(Samples.inXcode).label
+            == "Claude Code, “storefront-web” · Inside Xcode, Working for 1 h 15 min, sent 1.1 MB")
+        #expect(AgentsSpoken.help(Samples.inXcode) == "Claude Code, “storefront-web” · Inside Xcode")
+    }
+
     @Test func `a bot's row ends with its exposure, in words`() {
         #expect(AgentsSpoken.row(Samples.openClaw, showsScope: false).label
             == "OpenClaw, Always on · 19 days, 9 services · sent 640 KB, Reachable from your network")
