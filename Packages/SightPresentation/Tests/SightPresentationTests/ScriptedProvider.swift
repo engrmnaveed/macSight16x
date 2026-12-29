@@ -16,6 +16,7 @@ actor ScriptedProvider: VitalsProvider {
     private var knownFacts: [MetricSourceID: any VitalsFacts] = [:]
     private var unknownFacts: [MetricSourceID: UnknownReason] = [:]
     private let keepsTimeOrder: Bool
+    private var leavesOutPointsAsked = false
     private var attentionWaiters: [(count: Int, waiter: AsyncStream<Void>.Continuation)] = []
     private var holding: Held?
     private var held: [CheckedContinuation<Void, Never>] = []
@@ -121,6 +122,12 @@ actor ScriptedProvider: VitalsProvider {
         }
     }
 
+    /// From now on gives only the points after a time asked from, and not the one at it, as no provider should: asked
+    /// from the newest point it gave, it never gives that point again.
+    func leaveOutPointsAsked() {
+        leavesOutPointsAsked = true
+    }
+
     /// Forgets the reads of points asked so far.
     func forgetPointReads() {
         pointReads = []
@@ -207,7 +214,9 @@ actor ScriptedProvider: VitalsProvider {
     /// Held, it answers with what there was when it was asked.
     func points(of metric: MetricID, since date: Date) async -> [MetricPoint] {
         pointReads.append((metric, date))
-        let points = recording.points[metric, default: []].filter { $0.time >= date }
+        let points = recording.points[metric, default: []].filter { point in
+            point.time > date || (point.time == date && !leavesOutPointsAsked)
+        }
         await waitIfHeld(.points)
         return points
     }
