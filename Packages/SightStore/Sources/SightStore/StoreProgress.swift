@@ -27,17 +27,33 @@ struct StoreProgress: Sendable, Equatable {
         retainedOn = retainedOn.map { min($0, floorDivide(minute, 86400) * 86400 - 86400) }
     }
 
-    /// Reads the row. Of the clocks' state only store time and the skew are kept: each run of the app starts its
-    /// monotonic reckoning afresh (`ClockGuard`).
+    /// The times the row may hold, in Unix seconds: from the day before 1970 began, to which `restart(at:)` can set
+    /// `retainedOn` back, to the end of the year 9999.
+    static let times: ClosedRange<Double> = -86400 ... 253_402_300_799
+
+    /// Whether every time is one of those. What is worked out from any other can be more than its type holds, which
+    /// would end the app, so the row is neither read nor written with one.
+    private var isWithinTimes: Bool {
+        let cursors = [pulledThrough, movedThrough, downsampledThrough, retainedOn].compactMap { $0.map(Double.init) }
+        let moments = [retentionReference, clock.lastStoreTime].compactMap(\.self)
+        return (cursors + moments).allSatisfy(Self.times.contains) && abs(clock.skew) <= Self.times.upperBound
+    }
+
+    /// Reads the row, every value checked. It throws where there is none, and where one is nothing Sight writes. Of the
+    /// clocks' state only store time and the skew are kept: each run of the app starts its monotonic reckoning afresh
+    /// (`ClockGuard`).
     static func load(_ connection: Database) throws -> StoreProgress {
-        var progress = StoreProgress()
-        guard let row = try Row.fetchOne(connection, sql: StoreSQL.progressRead) else { return progress }
-        progress.pulledThrough = row[0]
-        progress.movedThrough = row[1]
-        progress.downsampledThrough = row[2]
-        progress.retainedOn = row[3]
-        progress.retentionReference = row[4]
-        progress.clock = ClockState(lastStoreTime: row[5], skew: row[6] ?? 0)
+        let statement = try connection.cachedStatement(sql: StoreSQL.progressRead)
+        guard let row = try FlowRow.fetchOne(statement, [:]) else { throw FlowRowRefusal.missing }
+        let progress = try StoreProgress(
+            pulledThrough: row.optional("pulled_through"),
+            movedThrough: row.optional("moved_through"),
+            downsampledThrough: row.optional("downsampled_through"),
+            retainedOn: row.optional("retained_on"),
+            retentionReference: row.optional("retention_reference"),
+            clock: ClockState(lastStoreTime: row.optional("clock_last_store_time"), skew: row.value("clock_skew"))
+        )
+        guard progress.isWithinTimes else { throw FlowRowRefusal.malformed }
         return progress
     }
 
@@ -48,8 +64,10 @@ struct StoreProgress: Sendable, Equatable {
         return try Self.load(connection) == row
     }
 
-    /// Writes the row.
+    /// Writes the row, and throws where `load(_:)` would not read it again, as when the Mac's clock is thousands of
+    /// years ahead: the file would be refused at the next start.
     func save(_ connection: Database) throws {
+        guard isWithinTimes else { throw FlowRowRefusal.malformed }
         try connection.execute(sql: StoreSQL.progressWrite, arguments: [
             pulledThrough, movedThrough, downsampledThrough, retainedOn, retentionReference,
             clock.lastStoreTime, clock.skew,

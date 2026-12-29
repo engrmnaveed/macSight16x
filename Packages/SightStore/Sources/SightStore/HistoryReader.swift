@@ -17,6 +17,8 @@ enum HistoryReader {
         let resolution: HistoryResolution
         let start: Int64
         let end: Int64
+        /// Where its downsampled buckets end, and those grouped from minutes begin.
+        let cut: Int64
     }
 
     /// Where the jobs had reached when the read's snapshot was taken, and the wall clock minus store time then.
@@ -27,8 +29,12 @@ enum HistoryReader {
     }
 
     static func reached(in connection: Database) throws -> Reached {
-        let row = try Row.fetchOne(connection, sql: StoreSQL.progressForReads)
-        return Reached(pulledThrough: row?[0], downsampledThrough: row?[1], skew: row?[2] ?? 0)
+        let progress = try StoreProgress.load(connection)
+        return Reached(
+            pulledThrough: progress.pulledThrough,
+            downsampledThrough: progress.downsampledThrough,
+            skew: progress.clock.skew
+        )
     }
 
     /// The buckets, in store time, of a range asked for in wall-clock time.
@@ -40,46 +46,53 @@ enum HistoryReader {
         (skew / resolution.interval).rounded() * resolution.interval
     }
 
-    static func grid(for range: DateInterval, resolution: HistoryResolution, skew rawSkew: TimeInterval) -> Grid {
-        let skew = shift(rawSkew, for: resolution)
+    static func grid(for range: DateInterval, resolution: HistoryResolution, reached: Reached) -> Grid {
+        let skew = shift(reached.skew, for: resolution)
         let shifted = DateInterval(
             start: range.start.addingTimeInterval(-skew),
             end: range.end.addingTimeInterval(-skew)
         )
         let starts = resolution.bucketStarts(covering: shifted)
         let first = starts.first.map { Int64($0.timeIntervalSince1970) } ?? 0
+        let end = first + Int64(starts.count) * resolution.seconds
         return Grid(
             starts: starts,
             resolution: resolution,
             start: first,
-            end: first + Int64(starts.count) * resolution.seconds
+            end: end,
+            cut: reached.downsampledThrough.map { min(max($0, first), end) } ?? first
         )
     }
 
-    /// One metric's history over a grid, with its times given back in wall-clock time.
+    /// One metric's history over a grid, with its times given back in wall-clock time, or `nil` where a row of it could
+    /// not be read, which is counted: a chart made of the others would not say that something is missing from it.
     static func history(
         of metric: MetricID,
         grid: Grid,
         reached: Reached,
-        in connection: Database
-    ) throws -> RecordedHistory {
+        in connection: Database,
+        leavingOut unreadable: inout Int
+    ) throws -> RecordedHistory? {
         let skew = shift(reached.skew, for: grid.resolution)
         let recordedShift = shift(reached.skew, for: .minute)
         let recorded = reached.pulledThrough.map { Date(timeIntervalSince1970: TimeInterval($0) + recordedShift) }
-        let key = SeriesKey(metric)
+        let before = unreadable
+        let lookup = try connection.cachedStatement(sql: StoreSQL.seriesLookup)
+        let found = try series(lookup, with: SeriesKey(metric).lookupArguments, leavingOut: &unreadable).first
         var contents: [Int64: HistoryBucket.Content] = [:]
         var gaps: [ObservationGap] = []
-        if let row = try Row.fetchOne(connection, sql: StoreSQL.seriesLookup, arguments: key.lookupArguments) {
-            let series: Int64 = row[0]
-            let source: String = row[1]
-            gaps = try self.gaps(of: source, from: grid.start, to: grid.end, in: connection)
-            switch grid.resolution {
+        if let (series, source) = found {
+            gaps = try self.gaps(
+                of: source, from: grid.start, to: grid.end, in: connection, leavingOut: &unreadable
+            )
+            contents = switch grid.resolution {
             case .minute:
-                contents = try minuteContents(of: series, grid: grid, gaps: gaps, in: connection)
+                try minuteContents(of: series, grid: grid, gaps: gaps, in: connection, leavingOut: &unreadable)
             case .quarterHour, .hour:
-                contents = try coarseContents(of: series, grid: grid, reached: reached, gaps: gaps, in: connection)
+                try coarseContents(of: series, grid: grid, gaps: gaps, in: connection, leavingOut: &unreadable)
             }
         }
+        guard unreadable == before else { return nil }
         return RecordedHistory(
             metric: metric,
             resolution: grid.resolution,
@@ -104,10 +117,14 @@ enum HistoryReader {
         of series: Int64,
         grid: Grid,
         gaps: [ObservationGap],
-        in connection: Database
+        in connection: Database,
+        leavingOut unreadable: inout Int
     ) throws -> [Int64: HistoryBucket.Content] {
         var contents: [Int64: HistoryBucket.Content] = [:]
-        for row in try minutes(of: series, from: grid.start, to: grid.end, in: connection) {
+        let minutes = try minutes(
+            of: series, from: grid.start, to: grid.end, in: connection, leavingOut: &unreadable
+        )
+        for row in minutes {
             contents[row.start] = row.content(overlapsGap: row.isQuiet && row.overlaps(gaps))
         }
         return contents
@@ -119,17 +136,20 @@ enum HistoryReader {
     private static func coarseContents(
         of series: Int64,
         grid: Grid,
-        reached: Reached,
         gaps: [ObservationGap],
-        in connection: Database
+        in connection: Database,
+        leavingOut unreadable: inout Int
     ) throws -> [Int64: HistoryBucket.Content] {
-        let cut = reached.downsampledThrough.map { min(max($0, grid.start), grid.end) } ?? grid.start
-        let arguments: StatementArguments = [series, grid.start, cut]
-        var rows = try (grid.resolution == .hour
-            ? Row.fetchAll(connection, sql: StoreSQL.hours, arguments: arguments)
-            : Row.fetchAll(connection, sql: StoreSQL.quarters, arguments: arguments)).map(coarseRow)
-        if cut < grid.end {
-            let minutes = try minutes(of: series, from: cut, to: grid.end, in: connection)
+        let tier = try grid.resolution == .hour
+            ? connection.cachedStatement(sql: StoreSQL.hours)
+            : connection.cachedStatement(sql: StoreSQL.quarters)
+        var rows = try FlowRow.read(tier, with: [series, grid.start, grid.cut], leavingOut: &unreadable) {
+            try $0.coarseRow()
+        }
+        if grid.cut < grid.end {
+            let minutes = try minutes(
+                of: series, from: grid.cut, to: grid.end, in: connection, leavingOut: &unreadable
+            )
             rows += CoarseRow.combine(
                 MinuteRow.droppingQuietUnderGaps(minutes, gaps: gaps),
                 every: grid.resolution.seconds
@@ -142,18 +162,38 @@ enum HistoryReader {
         return contents
     }
 
+    // MARK: - Rows, for the charts and for downsampling
+
+    // Each leaves out a row that cannot be read, and counts it.
+
+    /// The series a statement gives, each with its source.
+    static func series(
+        _ statement: Statement,
+        with arguments: StatementArguments,
+        leavingOut unreadable: inout Int
+    ) throws -> [(id: Int64, source: String)] {
+        try FlowRow.read(statement, with: arguments, leavingOut: &unreadable) {
+            try ($0.value("id"), $0.value("source"))
+        }
+    }
+
     /// A series' minutes in a range, sealed and recent, oldest first. Where a minute is in both, the recent row wins
     /// as the newer write, as sealing does, unless it only says no read was due and the sealed one has readings.
     static func minutes(
         of series: Int64,
         from start: Int64,
         to end: Int64,
-        in connection: Database
+        in connection: Database,
+        leavingOut unreadable: inout Int
     ) throws -> [MinuteRow] {
+        let (sealed, recent) = try (
+            connection.cachedStatement(sql: StoreSQL.sealedMinutes),
+            connection.cachedStatement(sql: StoreSQL.recentMinutes)
+        )
+        let read = try FlowRow.read(sealed, with: [series, start, end], leavingOut: &unreadable) { try $0.minuteRow() }
+            + FlowRow.read(recent, with: [start, end, series], leavingOut: &unreadable) { try $0.minuteRow() }
         var rows: [Int64: MinuteRow] = [:]
-        let sealed = try Row.fetchAll(connection, sql: StoreSQL.sealedMinutes, arguments: [series, start, end])
-        let recent = try Row.fetchAll(connection, sql: StoreSQL.recentMinutes, arguments: [start, end, series])
-        for row in (sealed + recent).map(minuteRow) where !row.isQuiet || rows[row.start]?.isQuiet ?? true {
+        for row in read where !row.isQuiet || rows[row.start]?.isQuiet ?? true {
             rows[row.start] = row
         }
         return rows.values.sorted { $0.start < $1.start }
@@ -165,43 +205,12 @@ enum HistoryReader {
         of source: String,
         from start: Int64,
         to end: Int64,
-        in connection: Database
+        in connection: Database,
+        leavingOut unreadable: inout Int
     ) throws -> [ObservationGap] {
-        try Row.fetchAll(connection, sql: StoreSQL.gapsOfSource, arguments: [source, Double(start), Double(end)])
-            .compactMap { row in
-                let reason: String = row[2]
-                return GapReason(rawValue: reason).flatMap { reason in
-                    ObservationGap(
-                        from: Date(timeIntervalSince1970: row[0]),
-                        to: Date(timeIntervalSince1970: row[1]),
-                        reason: reason
-                    )
-                }
-            }
-    }
-
-    private static func minuteRow(_ row: Row) -> MinuteRow {
-        MinuteRow(
-            start: row[0],
-            mean: row[1],
-            lowest: row[2],
-            highest: row[3],
-            latest: row[4],
-            readings: row[5],
-            unknown: row[6]
-        )
-    }
-
-    private static func coarseRow(_ row: Row) -> CoarseRow {
-        CoarseRow(
-            start: row[0],
-            mean: row[1],
-            lowest: row[2],
-            highest: row[3],
-            latest: row[4],
-            minutes: row[5],
-            unknownMinutes: row[6],
-            quietMinutes: row[7]
-        )
+        let statement = try connection.cachedStatement(sql: StoreSQL.gapsOfSource)
+        return try FlowRow.read(statement, with: [source, Double(start), Double(end)], leavingOut: &unreadable) {
+            try $0.observationGap()
+        }
     }
 }

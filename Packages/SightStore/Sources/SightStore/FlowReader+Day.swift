@@ -21,7 +21,6 @@ extension FlowReader {
             intervals[run.id] = milliseconds.map { .milliseconds($0) }
         }
         let earliest = try connection.cachedStatement(sql: StoreSQL.earliestRun)
-        let clock = try connection.cachedStatement(sql: StoreSQL.clockSkew)
         return try FlowDayFrame(
             runs: looked.runs.values,
             runsOfThisStart: Set(looked.runs.values.map(\.id).filter { $0.rawValue > runsBefore ?? .max }),
@@ -31,7 +30,7 @@ extension FlowReader {
             earliestRun: FlowRow.fetchOne(earliest, [:])?.optionalTime("started"),
             sessions: sessions(during: day, limit: Self.sessionsOfDay),
             lastErased: lastErased(),
-            clockAhead: FlowRow.fetchOne(clock, [:])?.optional("clock_skew") ?? 0
+            clockAhead: StoreProgress.load(connection).clock.skew
         )
     }
 }

@@ -166,7 +166,8 @@ public final class SightDatabase: Sendable {
     }
 
     /// Checks a copy of the file and its WAL, so nothing of the real file changes, not even SQLite's shared-memory
-    /// index of it: SQLite's quick check, and whether a newer version has migrated it further than this one knows.
+    /// index of it: SQLite's quick check, whether a newer version has migrated it further than this one knows, and
+    /// whether the row that every pull goes out from can be read (`StoreProgress.load(_:)`).
     /// On APFS the copy is a clone that shares the file's blocks, so it costs neither time nor space. On a volume
     /// without clones it is a full copy, which takes as much free space as the database for the length of the check.
     /// It is removed afterwards, and a copy left by a check that never finished is removed before the next. So is a
@@ -197,27 +198,38 @@ public final class SightDatabase: Sendable {
         }
         var configuration = Configuration()
         configuration.label = "SightStore.check"
-        let passed: Bool
-        let superseded: Bool
+        let refusal: StoreError?
         do {
             let queue = try DatabaseQueue(path: clone.path(percentEncoded: false), configuration: configuration)
             defer { try? queue.close() }
-            (passed, superseded) = try queue.read { connection in
-                let results = try String.fetchAll(connection, sql: StoreSQL.quickCheck)
-                whileChecking()
-                return try (results == ["ok"], StoreMigrations.migrator().hasBeenSuperseded(connection))
-            }
+            refusal = try queue.read { try Self.refusal(of: $0, whileChecking) }
         } catch {
             throw storeError(error)
         }
-        guard passed else {
+        if let refusal {
+            throw refusal
+        }
+    }
+
+    /// Why a database may not be used, or `nil` where it may.
+    private static func refusal(of connection: Database, _ whileChecking: () -> Void) throws -> StoreError? {
+        let results = try String.fetchAll(connection, sql: StoreSQL.quickCheck)
+        whileChecking()
+        guard results == ["ok"] else {
             log.error("The database failed its integrity check and was left as it was")
-            throw .failedIntegrityCheck
+            return .failedIntegrityCheck
         }
-        guard !superseded else {
+        let migrator = StoreMigrations.migrator()
+        guard try !migrator.hasBeenSuperseded(connection) else {
             log.error("The database was written by a newer version and was left as it was")
-            throw .newerSchema
+            return .newerSchema
         }
+        // A file that no migration was run on has no table yet.
+        guard try migrator.appliedIdentifiers(connection).isEmpty || (try? StoreProgress.load(connection)) != nil else {
+            log.error("How far the store got cannot be read, and the database was left as it was")
+            return .failedIntegrityCheck
+        }
+        return nil
     }
 
     /// Narrows an existing file and its companions to their owner, in case they were made before this rule.
