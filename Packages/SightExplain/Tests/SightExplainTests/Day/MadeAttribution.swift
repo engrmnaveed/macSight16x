@@ -74,7 +74,8 @@ extension FlowAttribution {
         _ maker: MadeDay.Maker,
         account: FlowFact<FlowAccount> = .known(.person),
         strength: AttributionStrength = .observed,
-        joinFlags: JoinFlags = []
+        joinFlags: JoinFlags = [],
+        isRuleKnown: Bool = true
     ) throws -> FlowAttribution {
         let path = FlowFact.known(ObservedString(maker.path))
         return try FlowAttribution(
@@ -88,7 +89,7 @@ extension FlowAttribution {
             ),
             actor: maker.actor,
             rootProgram: maker.session.map {
-                FlowRootProgram(session: $0, path: path, signing: maker.signing)
+                FlowRootProgram(session: $0, path: path, signing: maker.signing, isRuleKnown: isRuleKnown)
             },
             strength: strength,
             chainComplete: maker.session.map { _ in true },

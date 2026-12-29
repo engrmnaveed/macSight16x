@@ -219,13 +219,27 @@ struct SessionBeginningsTests {
             == [.unknown(.notReported), .unknown(.notReported), .known(ObservedString("example-app"))])
         #expect(begun.allSatisfy { $0.subject.name == .observed(ObservedString("Stored Agent")) })
     }
+
+    /// Of one whose row does not say by what rule its agent was recognized no rule is told, and so not the registry's
+    /// name.
+    @Test func `a session that started has the registry's name by the rule that is known of it`() async throws {
+        var day = try Self.day([])
+        day.sessions = try [
+            Self.session(7, start: Self.microseconds(401), found: 405),
+            Self.session(8, start: Self.microseconds(411), found: 415, isRuleKnown: false),
+        ]
+        let entry = try Registry.entry("example-agent")
+        let begun = try await Self.begun(day, at: 5000, names: .made(agents: [entry]))
+        #expect(begun.map(\.subject.name) == [.registered(entry), .observed(ObservedString("Stored Agent"))])
+        #expect(begun.map(\.subject.basis.rule) == [.codeSignature, nil])
+    }
 }
 
 // MARK: - The day
 
 private extension SessionBeginningsTests {
-    static func begun(_ day: MadeDay, at moment: Double) async throws -> [SessionStart] {
-        var page = DayPage(over: DayStore(day))
+    static func begun(_ day: MadeDay, at moment: Double, names: DayNames = .made) async throws -> [SessionStart] {
+        var page = DayPage(over: DayStore(day), names: names)
         return try await page.read(at: moment).begun
     }
 
@@ -253,7 +267,8 @@ private extension SessionBeginningsTests {
         start: Int64,
         found: Double,
         isStart: Bool = false,
-        in project: String? = nil
+        in project: String? = nil,
+        isRuleKnown: Bool = true
     ) throws -> FlowSessionRecord {
         let root = SessionRoot(
             process: ProcessKey(pid: pid, startMicroseconds: start),
@@ -265,7 +280,10 @@ private extension SessionBeginningsTests {
             actorID: ActorID(rawValue: MadeDay.uuid(of: [1])),
             outerID: nil,
             session: FlowSession(
-                rootProgram: .notKnown(root),
+                rootProgram: FlowRootProgram(
+                    session: root, path: .unknown(.notReported), signing: .unknown(.notReported),
+                    isRuleKnown: isRuleKnown
+                ),
                 actor: FlowActor(of: .session(root), sessionKind: .agent, registryName: ObservedString("Stored Agent")),
                 outer: nil,
                 isChainComplete: true,
