@@ -150,9 +150,10 @@ struct ComponentPowerSourceTests {
         #expect(capabilities.rule.otherwise == nil)
         // One look was enough, and one subscription holds every channel.
         #expect(reports.asked.subscriptions == [Self.allowed])
-        #expect(reports.asked.reports == 1)
-        _ = try await source.sample(context: Self.first)
+        // Every counter had moved by the second report, so it made no third.
         #expect(reports.asked.reports == 2)
+        _ = try await source.sample(context: Self.first)
+        #expect(reports.asked.reports == 3)
     }
 
     @Test func `a part without counters is not covered, and the others are`() async throws {

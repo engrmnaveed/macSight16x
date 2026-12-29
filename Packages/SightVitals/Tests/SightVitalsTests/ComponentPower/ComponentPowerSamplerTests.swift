@@ -69,7 +69,8 @@ struct ComponentPowerSamplerTests {
         await run.stop()
         await run.sampler.setAttention(.background)
         await reader.drained()
-        #expect(reports.asked.reports == 2)
+        // Two of the look, which waits for the counters to move, and one of the read.
+        #expect(reports.asked.reports == 3)
         #expect(reports.held == 0)
 
         run.start()
@@ -80,7 +81,7 @@ struct ComponentPowerSamplerTests {
         await run.stop()
         await reader.drained()
         #expect(reports.asked.groups.count == 1)
-        #expect(reports.asked.reports == 2)
+        #expect(reports.asked.reports == 3)
     }
 
     /// A look made when the source is, in a task of its own, could come after any test has stopped looking. And no
@@ -104,6 +105,7 @@ struct ComponentPowerSamplerTests {
         private var subscription: EnergySubscription?
         private var baseline: (report: EnergyReport, age: Duration)?
         private var whole: [PowerComponent: Int] = [:]
+        private var moving: Set<PowerComponent> = []
         private var readsSinceRequest = readsBetweenRequests
         private var beginnings = 0
         public init() {
@@ -152,7 +154,7 @@ struct ComponentPowerSamplerTests {
             #expect(await run.next(1) == [Self.sampled(run, at: second, readings)])
         }
         #expect(reports.asked.subscriptions.count == 1)
-        #expect(reports.asked.reports == 5)
+        #expect(reports.asked.reports == 6)
 
         await run.clock.waitForSleepers(until: [120])
         await run.sampler.setAttention(.background)
@@ -164,7 +166,7 @@ struct ComponentPowerSamplerTests {
         await reports.untilHeld(0)
         await run.clock.waitForSleepers(until: [3725])
         await Self.settled(run)
-        #expect(reports.asked.reports == 5)
+        #expect(reports.asked.reports == 6)
 
         // Someone looks again, in a slot's own second.
         run.clock.advance(to: 199.5)

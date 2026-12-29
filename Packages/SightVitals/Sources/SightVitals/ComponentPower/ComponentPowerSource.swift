@@ -8,6 +8,9 @@ import SightCore
 /// The interface is not documented, so a macOS release can take it away, and a Mac whose counters have other names has
 /// no figures here. Either way the source is unavailable, or covers fewer parts.
 ///
+/// A Mac can also have a counter that stands still: a processor's that never moves says nothing of its power. So a part
+/// that always uses some is covered only once its counter has been seen to move, which the first look waits for.
+///
 /// It is used only while watched (docs/decisions.md #42 D): it subscribes to the counters when someone first looks at
 /// one of its figures, and drops the subscription soon after they stop. A read takes milliseconds of work inside macOS,
 /// so every one runs off the shared pool (`OffPoolReader`).
@@ -22,6 +25,10 @@ public actor ComponentPowerSource: MetricSource {
 
     /// How many times a request looks before it concludes that macOS does not give the counters.
     static let attempts = 3
+
+    /// How many times a look reads its subscription again, a pause before each, for a counter that has not moved yet:
+    /// four and a half seconds with the pauses of the app. The counters move every two seconds or so.
+    static let glances = 18
 
     /// How many reads the source makes, at the least, between two times it asks to be asked again: a minute's.
     static let readsBetweenRequests = 12
@@ -59,6 +66,8 @@ public actor ComponentPowerSource: MetricSource {
     /// part with fewer counters than that is not whole, and unknown until it has as many again: the figure would be too
     /// small, and neither a reading nor the row that shows one can say "at least".
     private var whole: [PowerComponent: Int] = [:]
+    /// The parts of which a counter has moved in this run. One that cannot be off is covered only once it is here.
+    private var moving: Set<PowerComponent> = []
     /// How many reads were made since the source last asked to be asked.
     private var readsSinceRequest = readsBetweenRequests
     /// How many times the source was connected or let go, so that nothing a call from before brings is kept.
@@ -90,6 +99,7 @@ public actor ComponentPowerSource: MetricSource {
     public func connect(_ requests: SourceRequests) async {
         self.requests = requests
         whole = [:]
+        moving = []
         readsSinceRequest = Self.readsBetweenRequests
         drop()
         beginnings += 1
@@ -101,8 +111,8 @@ public actor ComponentPowerSource: MetricSource {
         beginnings += 1
     }
 
-    /// Reports which parts have counters, subscribing to them to know. Unavailable when three looks find none, and no
-    /// request in this run has found any before.
+    /// Reports which parts have counters that count, subscribing to them to know. Unavailable when three looks find
+    /// none, or one finds only counters that stand still, and no request in this run has found any before.
     ///
     /// While there is a subscription the last answer stands and macOS is not asked: the reads show when it is of no
     /// more use. The last answer is also repeated by a request that could not look. Before there is one, that request
@@ -114,7 +124,8 @@ public actor ComponentPowerSource: MetricSource {
         case .didNotLook:
             return repeatLast(as: ask)
         case let .found(new):
-            let most = whole.merging(new.channels, uniquingKeysWith: max)
+            let most = whole.merging(counting(in: new.channels), uniquingKeysWith: max)
+            guard !most.isEmpty else { return noFigures(because: .standingStill, as: ask) }
             let answer = SourceCapabilities(
                 coverage: Dictionary(uniqueKeysWithValues: most.keys.map { ($0.metric, .exact) }), rule: Self.rule
             )
@@ -125,11 +136,7 @@ public actor ComponentPowerSource: MetricSource {
             }
             return answer
         case let .nothing(failure):
-            guard whole.isEmpty else { return repeatLast(as: ask) }
-            logMissing(failure)
-            let answer = SourceCapabilities.unavailable(.interfaceMissing)
-            latest.answer(ask, with: answer)
-            return answer
+            return noFigures(because: failure, as: ask)
         }
     }
 
@@ -145,7 +152,10 @@ public actor ComponentPowerSource: MetricSource {
         guard beginning == beginnings else { throw .readFailed }
         let earlier = baseline
         baseline = report.map { ($0, .zero) }
-        let channels = report?.channels ?? [:]
+        if let report, let earlier {
+            moving.formUnion(report.moved(since: earlier.report))
+        }
+        let channels = counting(in: report?.channels ?? [:])
         askAgainIfDue(after: channels)
         guard let report, !channels.isEmpty else { throw .readFailed }
         guard let earlier, let elapsed = context.continuousElapsed else { return EnergyReport.unknown(whole.keys) }
@@ -191,8 +201,18 @@ public actor ComponentPowerSource: MetricSource {
         baseline = nil
     }
 
-    /// Subscribes, up to `attempts` times, with a pause between two, until that gives a counter that can be used. The
-    /// pause suspends; it holds no thread.
+    /// Whether a part is one to give figures of: it can be off, or its counters have been seen to move in this run.
+    private func isCounting(_ component: PowerComponent) -> Bool {
+        component.canBeOff || moving.contains(component)
+    }
+
+    /// The parts of these that are counting.
+    private func counting(in channels: [PowerComponent: Int]) -> [PowerComponent: Int] {
+        channels.filter { isCounting($0.key) }
+    }
+
+    /// Subscribes, up to `attempts` times, with a pause between two, until that gives a counter that can be used, and
+    /// sees which of them count. The pause suspends; it holds no thread.
     private func look() async -> Look {
         let subscribe = subscribe
         let beginning = beginnings
@@ -208,11 +228,32 @@ public actor ComponentPowerSource: MetricSource {
                   beginning == beginnings
             else { return .didNotLook }
             switch result {
-            case let .success(new): return .found(new)
+            case let .success(new): return await seesWhatCounts(in: new, since: beginning) ? .found(new) : .didNotLook
             case let .failure(reason): failure = reason
             }
         }
         return .nothing(failure)
+    }
+
+    /// Reads a new subscription, a pause before each time, until every part in it is known to count, `glances` times at
+    /// the most. A part seen to count in this run is not waited for again. Returns whether it could look all that time.
+    private func seesWhatCounts(in new: EnergySubscription, since beginning: Int) async -> Bool {
+        for _ in 0 ..< Self.glances {
+            guard !new.channels.keys.allSatisfy(isCounting) else { return true }
+            await pause()
+            guard beginning == beginnings else { return false }
+            let report: EnergyReport?
+            do {
+                report = try await reads.run { new.report() }
+            } catch {
+                return false
+            }
+            guard beginning == beginnings else { return false }
+            if let report {
+                moving.formUnion(report.moved(since: new.first))
+            }
+        }
+        return true
     }
 
     // MARK: - Answers
@@ -223,6 +264,16 @@ public actor ComponentPowerSource: MetricSource {
         return last
     }
 
+    /// The answer of a look that found nothing to read: the last one again once a request in this run has found
+    /// something, and otherwise that the interface is missing.
+    private func noFigures(because failure: ReportFailure, as ask: Int) -> SourceCapabilities {
+        guard whole.isEmpty else { return repeatLast(as: ask) }
+        logMissing(failure)
+        let answer = SourceCapabilities.unavailable(.interfaceMissing)
+        latest.answer(ask, with: answer)
+        return answer
+    }
+
     /// Says why there are no figures, once: not again for each request that finds the same.
     private func logMissing(_ failure: ReportFailure) {
         guard latest.reported != .unavailable(.interfaceMissing) else { return }
@@ -231,6 +282,7 @@ public actor ComponentPowerSource: MetricSource {
         case .noChannels: Self.log.notice("No component power: no counter has a name the project knows")
         case .refused: Self.log.notice("No component power: macOS gave no report")
         case .noFigures: Self.log.notice("No component power: the counters gave nothing that can be used")
+        case .standingStill: Self.log.notice("No component power: the counters stand still")
         }
     }
 }

@@ -120,7 +120,7 @@ struct ComponentPowerWholePartTests {
         #expect(await source.capabilities() == Source.every)
     }
 
-    /// The look that makes a subscription sees its first report only. The reads after it show the part is larger.
+    /// A look takes from its first report how many counters a part has. The reads after it show the part is larger.
     @Test func `a counter that only the later reports have still counts as one of its part's`() async throws {
         let reports = ScriptedReports(PowerFixtures.all)
         reports.leaveOutOfFirstReports(["DRAM1"])

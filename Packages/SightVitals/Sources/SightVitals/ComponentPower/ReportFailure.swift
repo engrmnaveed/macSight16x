@@ -10,4 +10,6 @@ enum ReportFailure: Error, Equatable {
     case refused
     /// None of the channels gives a figure that can be used.
     case noFigures
+    /// There are counters, of parts that always use power, and they stand still: they count nothing on this Mac.
+    case standingStill
 }

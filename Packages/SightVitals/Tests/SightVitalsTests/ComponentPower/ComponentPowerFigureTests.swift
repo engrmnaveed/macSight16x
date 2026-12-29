@@ -57,7 +57,7 @@ struct ComponentPowerFigureTests {
         let names: [PowerComponent: String] = [.cpu: "CPU Energy", .neural: "ANE0", .memory: "DRAM0"]
         let name = try #require(names[component])
         let other = component == .neural ? "DRAM0" : "ANE0"
-        let reports = ScriptedReports([MadeUpChannel(name: name), MadeUpChannel(name: other, step: 5000)])
+        let reports = ScriptedReports([MadeUpChannel(name: name, step: 1), MadeUpChannel(name: other, step: 5000)])
         let (source, _) = try await Source.begun(reports)
         let expected: KeyValuePairs<Int64, Observed<Double>> = [
             1: .known(0.0002), Int64(most * 5000): .known(most), Int64(most * 5000) + 1: Source.unknown,

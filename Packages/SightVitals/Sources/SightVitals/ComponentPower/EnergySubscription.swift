@@ -4,15 +4,20 @@
 /// does not have what the source counts on.
 struct EnergySubscription: Sendable {
     private let read: ReportLibrary.Reader
+    /// The report made when the subscription was.
+    let first: EnergyReport
+
     /// The parts that gave a counter that can be used when the subscription was made, each with how many it gave.
-    let channels: [PowerComponent: Int]
+    var channels: [PowerComponent: Int] {
+        first.channels
+    }
 
     /// Subscribes to the channels in the project's table, and to no other, and makes one report to see what they give.
     init(from subscribe: ReportLibrary.Opener) throws(ReportFailure) {
         read = try subscribe(PowerComponent.group) { PowerComponent(channelNamed: $0) != nil }
         guard let given = read() else { throw .refused }
-        channels = EnergyReport(given).channels
-        guard !channels.isEmpty else { throw .noFigures }
+        first = EnergyReport(given)
+        guard !first.channels.isEmpty else { throw .noFigures }
     }
 
     /// The counters as they are now, or `nil` when the system makes no report.

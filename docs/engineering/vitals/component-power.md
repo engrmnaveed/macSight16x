@@ -4,7 +4,7 @@ Ticket M1-07, requirement VIT-6 in [`PRD.md`](../../product/PRD.md). The code is
 
 **`ComponentPowerSource`**, id `component.power`, gives the power that the processor, the Neural Engine and the memory use. No documented interface does. It comes from the energy counters macOS keeps, read through libIOReport, **an undocumented library**, which decision #42 (group D) in [`../../decisions.md`](../../decisions.md) allows, after spike S2 ([`../spikes/S2-sensors.md`](../spikes/S2-sensors.md) §4.4): the channels of whole components only, every five seconds, and only while someone looks.
 
-Everything here was seen on one Mac. **Verify** marks what was not tested.
+Everything here was seen on one Mac, but for §1.1, which says what a second one gave. **Verify** marks what was not tested.
 
 ## 1. Metrics
 
@@ -17,9 +17,26 @@ All in watts, on average over the time since the read before.
 | `component.power.memory` | What the memory uses | `DRAM` and a number, added up |
 
 - **Rule:** every five seconds while watched, and not at all otherwise, as the decision says. So there is no history from the time when nobody looks, and no alert can rest on these figures. The power of the whole Mac is another metric, of another source, read all the time ([battery.md](battery.md)).
-- **The first figure comes five to ten seconds after someone looks.** A counter says how much energy was used in all, so a figure takes two reads. The sampler's first two reads of a source can be one to four seconds apart. Over so short a time these counters give nothing or far too much (§4), so the source gives no figure for less than five seconds, and the next read covers the whole time.
+- **The first figure comes five to ten seconds after the source has answered**, which it does at once but for the first look of a run: that one waits for the counters to move (§5), two seconds or so. A counter says how much energy was used in all, so a figure takes two reads. The sampler's first two reads of a source can be one to four seconds apart. Over so short a time these counters give nothing or far too much (§4), so the source gives no figure for less than five seconds, and the next read covers the whole time.
 - **A figure is the average of a few steps of the counters**, so it swings while the load stays the same (§4).
 - **Zero is a reading for the Neural Engine and for nothing else.** It is off while no program uses it. The processor and the memory always use some power while the Mac is awake.
+
+### 1.1 A Mac that gives none: a laptop with an M1
+
+Seen on 29 December 2026, on a laptop with an M1 and no fan, with spike S2's probe (`Scripts/spikes/s2-probe`) and with the app at 4×:
+
+| Asked | Answer |
+|---|---|
+| The group `Energy Model` | 97 channels |
+| `ANE` or `DRAM` and a number | None |
+| `CPU Energy` | There, and 0.00 W over a second |
+| The app's reads, five seconds apart | No figure for the processor in half a minute. The source had found its counter, so it stood above zero, and it did not move from one read to the next |
+
+- **The second alone would prove nothing**, since these counters move every two seconds or so (§4). Five seconds hold a step wherever they count, and the app had none either.
+- **No other channel of the group gives the processor's power, and none counts in a unit the source does not know.** So there is nothing to add to the table of §1.
+- **So a counter that is there can count nothing.** The source takes such a part as one without a counter (§5), and this Mac has no power of any part.
+
+**Verify** on another Mac with an M1, and on this one after an update of macOS: whether that is so of the chip, or of one release on it.
 
 ## 2. What is asked of macOS, and what is not
 
@@ -57,7 +74,7 @@ These read the sources of the `SightVitals` target and nothing else, as [gpu.md]
 - **The unit must be one of the three known:** `mJ`, `uJ` or `nJ`. Each channel says its own, and here all three say `mJ`. One that says anything else gives no figure.
 - **A part is unknown when any of its channels is odd:** below zero, listed twice, in another unit, or a counter lower than at the read before. A sum with one of them left out would be another figure under the same name.
 - **A part is unknown while one of its channels is missing**, for the same reason. On a Mac with several `DRAM` or `ANE` channels the source remembers, for the run, the most a part had in one report, whether a look or a read made it, and gives the part only while it has as many. It does not give the sum of the rest as "at least" so much: neither a reading nor the row on the screen, which shows an average of several, has a way to say so.
-- **A counter of the processor or of the memory that has never moved counts nothing**, so the part is not covered. One that stands still between two reads makes the figure unknown.
+- **A counter of the processor or of the memory that is at zero, or that has not been seen to move, counts nothing**, so the part is not covered (§5). Once it has moved in a run, one that stands still between two reads makes the figure unknown: that is a figure that did not come, and the part stays.
 - **A wrong figure that is still possible passes.** Nothing compares it with the one before it, or with another source.
 
 **Do the figures mean what their names say?** Nothing macOS ships shows them without an administrator's rights, and nobody has compared them with a tool that does. What there is, from S2 §4.4 and §4.6: `CPU Energy` was the sum of the counters of the processor's clusters at the same moment, and rose from 7 to 8 W to between 12 and 27 W when the processor was given work.
@@ -82,9 +99,13 @@ Measured on 23 December 2026, in one run, on one Mac with Apple silicon and macO
 | What a look finds | What the source does |
 |---|---|
 | Counters for at least one part | Covers the parts it found. The others are not covered, and their tiles are absent |
+| A counter of the processor or of the memory that stands still for the whole look | Does not cover that part, as if it had no counter. With no other part it reports `interfaceMissing`, without looking twice more |
 | No library, no channel with a name of §1, a refusal, no report, or nothing that can be used | Looks twice more, a quarter of a second apart, then reports `interfaceMissing` |
 | The same, after a request in this run has found counters | The last answer stands and the reads leave gaps, until the counters are back or the run ends (decision #30 d) |
 
+- **A look waits for a counter to move.** On one Mac the processor's stands still for good (§1.1), and one report cannot tell. So after its first report a look makes up to 18 more, a quarter of a second apart, until each of those two parts has moved once. That is four and a half seconds at the most, where the counters were never seen to stand for longer than 2.4 (§4). It is done once: a part that has moved is known to count for the rest of the run, so only the first look of a run waits. The Neural Engine is not waited for, since it can be off.
+- **What the screen makes of it.** Until the source has answered, System shows no row for any power, and after that a row for each part covered ([../views.md](../views.md) §11.5). So a Mac that gives none never has one, not even a block; and "No reading" is left for a part that has counted in this run and gives no figure now.
+- **A part left out this way is found when it moves.** Beside a part that is read, the next report shows it, and the source asks to be asked again as for any part that turns up later. Alone, the look a minute later finds it.
 - **Unavailable, the source is asked again every minute** while someone looks, as every unavailable source is.
 - **A read that gets no report** is a failed read, and so is one in which no part has a counter that can be used. The subscription is dropped, and the source asks to be asked again, which makes another.
 - **A read in which a part, or one channel of a part, has gone** gives the parts that are whole, and the source looks again in the same way: at once, and then about once a minute (every 12 reads) for as long as it is gone and someone looks. The part stays covered and is unknown until it is whole again or the run ends. The first read after each of these looks gives no figure for any part, since a new subscription has nothing to compare with.
@@ -105,7 +126,7 @@ Measured in the same run as §4:
 
 - **Is a subscription to the energy group alone cheaper than what S2's probe did? It looks so, by about a third.** The probe measured 7.8 ms a report at the same rate, on five channels, one of them in the group for the GPU's states. The two were measured on different days, with the Mac under different loads, so the difference is no more than an indication. S2's run was not repeated, since the app may not read that group.
 - **The cost is a report's, not a channel's.** Three channels cost what one does, as S2 found for 5 and 315.
-- **The look is the dearest step.** It is made once each time someone looks again after ten seconds or more. A Mac where no counter can be used makes three a minute while such a figure would be on screen, which is about 0.3% of a core. One where a part, or a channel of it, has gone makes one a minute, about 0.1%.
+- **The look is the dearest step.** It is made once each time someone looks again after ten seconds or more. A Mac where no counter can be used makes three a minute while such a figure would be on screen, which is about 0.3% of a core. One whose counters stand still (§1.1) makes one a minute, and 18 more reports with it, which by the figures above comes to about 0.25%. The first look of a run on a Mac whose counters count makes some ten reports more, once. One where a part, or a channel of it, has gone makes one a minute, about 0.1%.
 - **Reads and looks leave nothing behind.** The test's process is measured before and after 1,000 reads and after 100 looks, three times over, with both of the system's ways to allocate small blocks. Over several runs of it, 1,000 reads or 100 looks added less than 1 MB each time, other rounds gave as much back, and neither grew from one round to the next. A subscription that is dropped closes its connection to the system: 50 looks left no Mach port open.
 - Every call runs off Swift's shared pool, on an `OffPoolReader` of the source's own ([README.md](README.md) rule 10).
 
@@ -126,8 +147,8 @@ It is the only test that subscribes to the counters. It prints costs, when the c
 
 ## 8. **Verify** items
 
-- **Verify** on every other chip: that the channels are there under these names. A chip made of two may count each half under a name of its own, with something before `ANE` or `DRAM`, and another chip may leave the number out. The table has neither. The part is then not covered, rather than shown at half.
+- **Verify** on every other chip: that the channels are there under these names, and that they move. On an M1 they are not, or do not (§1.1). A chip made of two may count each half under a name of its own, with something before `ANE` or `DRAM`, and another chip may leave the number out. The table has neither. The part is then not covered, rather than shown at half.
 - **Verify** on every new macOS release: that the seven functions are there and take what they took. A function that is gone, or that gives something of another type, makes the source unavailable. What a function takes cannot be checked: one that takes something else could end the app, and only a run of the measurement test before a release would show it.
 - **Verify** against `powermetrics`, which reads the same library with an administrator's rights: the processor's and the Neural Engine's power, on a quiet Mac and under a load.
-- **Verify** from the signed app with the hardened runtime: that the library loads, and that macOS asks the person for nothing. S2 and the tests ran from a terminal.
+- **Seen in the signed app** with the hardened runtime, on 29 December 2026: the library loads, and macOS asks the person for nothing. **Verify** both again on every new macOS release.
 - **Verify** the Neural Engine's figure under a known load. Its counter moves as the others do, but nothing is known about what used it when it did (§4).

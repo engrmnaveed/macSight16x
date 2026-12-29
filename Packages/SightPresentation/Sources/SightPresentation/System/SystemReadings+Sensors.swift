@@ -13,6 +13,7 @@ import SightVitals
 /// - **The fans** are said to be none only when their source says that this Mac has none: a source that has found fans
 ///   has the facts of one at least. Before it has answered, or with no such source, nothing is said of them.
 /// - **The power of the parts** is read, and so shown, only at a depth that shows it (`SystemRoute.showsPartPower`).
+///   And only once its source has said which parts it has: a Mac can give none, so nothing is promised before.
 extension SystemReadings {
     /// The Sensors panel, from its line as the chart draws it; `nil` when the provider reads neither temperatures nor
     /// fans.
@@ -61,12 +62,12 @@ extension SystemReadings {
     }
 
     /// The power of the three parts, each a mean of its last figures and judged as one figure is; `nil` at a depth that
-    /// does not show it.
+    /// does not show it, and until its source has answered. A part the source does not cover is unavailable.
     private func partPower() async -> SystemPartPower? {
         let source = ComponentPowerMetric.source
-        guard showsPartPower, sources.contains(source) else { return nil }
+        guard showsPartPower, sources.contains(source), let answer = capabilities[source] else { return nil }
         let average = PartPowerAverage(
-            interval: capabilities[source].map { $0.rule.whileWatched / .seconds(1) } ?? 5,
+            interval: answer.rule.whileWatched / .seconds(1),
             watchedSince: watches[source]?.since,
             now: now
         )
