@@ -5,12 +5,14 @@ import GRDB
 import SightCore
 
 /// The rows of the vitals' tables. SQLite lets any value into most of their columns, so each is checked here: a figure
-/// is a finite number, a count one that a sum of two can hold, and a time one that a clock gives.
+/// is a finite number, a count one that a sum of two can hold, a time one that a clock gives, and a bucket starts on a
+/// multiple of its length. One more start between them would make sixteen minutes in a quarter of an hour, which the
+/// coarse table refuses, and with it the whole day.
 extension FlowRow {
     /// A row of `StoreSQL.sealedMinutes` or `StoreSQL.recentMinutes`.
     func minuteRow() throws -> MinuteRow {
         try MinuteRow(
-            start: value("start"),
+            start: start(every: 60),
             mean: figure("mean"),
             lowest: figure("lowest"),
             highest: figure("highest"),
@@ -20,10 +22,10 @@ extension FlowRow {
         )
     }
 
-    /// A row of `StoreSQL.quarters` or `StoreSQL.hours`.
-    func coarseRow() throws -> CoarseRow {
+    /// A row of `StoreSQL.quarters` or `StoreSQL.hours`, whose buckets are so many seconds long.
+    func coarseRow(every seconds: Int64) throws -> CoarseRow {
         try CoarseRow(
-            start: value("start"),
+            start: start(every: seconds),
             mean: figure("mean"),
             lowest: figure("lowest"),
             highest: figure("highest"),
@@ -45,6 +47,15 @@ extension FlowRow {
         return ObservationGap(
             from: Date(timeIntervalSince1970: start), to: Date(timeIntervalSince1970: finish), reason: reason
         )
+    }
+
+    /// When a bucket of so many seconds starts.
+    private func start(every seconds: Int64) throws -> Int64 {
+        let start: Double = try value("start")
+        guard StoreProgress.times.contains(start), start.truncatingRemainder(dividingBy: Double(seconds)) == 0 else {
+            throw FlowRowRefusal.malformed
+        }
+        return Int64(start)
     }
 
     /// A finite number, or `nil` where it is NULL.

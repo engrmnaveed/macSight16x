@@ -65,7 +65,8 @@ enum HistoryReader {
     }
 
     /// One metric's history over a grid, with its times given back in wall-clock time, or `nil` where a row of it could
-    /// not be read, which is counted: a chart made of the others would not say that something is missing from it.
+    /// not be read, which is counted: a chart made of the others would not say that something is missing from it. A gap
+    /// that could not be read is counted too, and does not cost the chart: it would be every one of its source.
     static func history(
         of metric: MetricID,
         grid: Grid,
@@ -76,23 +77,24 @@ enum HistoryReader {
         let skew = shift(reached.skew, for: grid.resolution)
         let recordedShift = shift(reached.skew, for: .minute)
         let recorded = reached.pulledThrough.map { Date(timeIntervalSince1970: TimeInterval($0) + recordedShift) }
-        let before = unreadable
+        var ofChart = 0
+        defer { unreadable += ofChart }
         let lookup = try connection.cachedStatement(sql: StoreSQL.seriesLookup)
-        let found = try series(lookup, with: SeriesKey(metric).lookupArguments, leavingOut: &unreadable).first
+        let found = try series(lookup, with: SeriesKey(metric).lookupArguments, leavingOut: &ofChart).first
         var contents: [Int64: HistoryBucket.Content] = [:]
         var gaps: [ObservationGap] = []
-        if let (series, source) = found {
+        if let found, let source = found.source {
             gaps = try self.gaps(
                 of: source, from: grid.start, to: grid.end, in: connection, leavingOut: &unreadable
             )
             contents = switch grid.resolution {
             case .minute:
-                try minuteContents(of: series, grid: grid, gaps: gaps, in: connection, leavingOut: &unreadable)
+                try minuteContents(of: found.id, grid: grid, gaps: gaps, in: connection, leavingOut: &ofChart)
             case .quarterHour, .hour:
-                try coarseContents(of: series, grid: grid, gaps: gaps, in: connection, leavingOut: &unreadable)
+                try coarseContents(of: found.id, grid: grid, gaps: gaps, in: connection, leavingOut: &ofChart)
             }
         }
-        guard unreadable == before else { return nil }
+        guard ofChart == 0 else { return nil }
         return RecordedHistory(
             metric: metric,
             resolution: grid.resolution,
@@ -144,7 +146,7 @@ enum HistoryReader {
             ? connection.cachedStatement(sql: StoreSQL.hours)
             : connection.cachedStatement(sql: StoreSQL.quarters)
         var rows = try FlowRow.read(tier, with: [series, grid.start, grid.cut], leavingOut: &unreadable) {
-            try $0.coarseRow()
+            try $0.coarseRow(every: grid.resolution.seconds)
         }
         if grid.cut < grid.end {
             let minutes = try minutes(
@@ -166,15 +168,19 @@ enum HistoryReader {
 
     // Each leaves out a row that cannot be read, and counts it.
 
-    /// The series a statement gives, each with its source.
+    /// The series a statement gives, each with its source, or with `nil` where that cannot be read, which is counted.
     static func series(
         _ statement: Statement,
         with arguments: StatementArguments,
         leavingOut unreadable: inout Int
-    ) throws -> [(id: Int64, source: String)] {
-        try FlowRow.read(statement, with: arguments, leavingOut: &unreadable) {
-            try ($0.value("id"), $0.value("source"))
+    ) throws -> [(id: Int64, source: String?)] {
+        let series: [(id: Int64, source: String?)] = try FlowRow.read(
+            statement, with: arguments, leavingOut: &unreadable
+        ) {
+            try (id: $0.value("id"), source: try? $0.value("source"))
         }
+        unreadable += series.count { $0.source == nil }
+        return series
     }
 
     /// A series' minutes in a range, sealed and recent, oldest first. Where a minute is in both, the recent row wins

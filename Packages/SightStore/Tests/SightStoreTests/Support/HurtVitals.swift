@@ -32,7 +32,10 @@ struct HurtVitals {
         let database = try await SightDatabase.open(at: file.url)
         try await database.pool.write { try insertHistory(in: $0) }
         database.close()
-        let other = try DatabaseQueue(path: file.url.path(percentEncoded: false))
+        // As another program opens it: SQLite looks at no reference unless it is told to.
+        var configuration = Configuration()
+        configuration.foreignKeysEnabled = false
+        let other = try DatabaseQueue(path: file.url.path(percentEncoded: false), configuration: configuration)
         try await other.write { try $0.execute(sql: change) }
         try other.close()
         return file
@@ -76,13 +79,40 @@ struct HurtVitals {
         )
     }
 
-    /// Opens the store over it, ten seconds after its last minute.
-    func open() async throws -> MetricsStore {
-        try await MetricsStore.open(at: url, clock: Self.clock())
+    /// Opens the store over it, ten seconds after its last minute if no clock is given.
+    func open(_ clock: ManualStoreClock = Self.clock()) async throws -> MetricsStore {
+        try await MetricsStore.open(at: url, clock: clock)
     }
 
     static func clock() -> ManualStoreClock {
         ManualStoreClock(wall: range.end.addingTimeInterval(10))
+    }
+
+    /// Pulls past the first quarter of an hour and then once a day for three days, so that every job runs, and leaves
+    /// the clock there. A job that stops fails its pull.
+    static func pullThreeDays(_ store: MetricsStore, _ clock: ManualStoreClock) async throws {
+        let provider = ScriptedProvider(clock: clock)
+        for wait in [0, 16 * 60, 86400, 86400, 86400] {
+            clock.advance(by: TimeInterval(wait))
+            try await store.pull(from: provider)
+        }
+    }
+
+    /// How many rows are left that the jobs should have moved or deleted by a time: minutes past their 48 hours, and
+    /// gaps with an end that is no time.
+    static func overdue(in store: MetricsStore, at time: Date) async throws -> Int {
+        let cut = Int64(time.timeIntervalSince1970) - 48 * 3600
+        return try await store.database.pool.read { connection in
+            try Int.fetchOne(
+                connection,
+                sql: """
+                SELECT (SELECT count(*) FROM metric_1m WHERE start < :cut)
+                  + (SELECT count(*) FROM metric_1m_recent WHERE start < :cut)
+                  + (SELECT count(*) FROM metric_gap WHERE typeof(finish) <> 'real' OR abs(finish) > 1e12)
+                """,
+                arguments: ["cut": cut]
+            ) ?? -1
+        }
     }
 
     /// How many of a metric's minutes a table of coarse rows counts in the day that a test downsampled.

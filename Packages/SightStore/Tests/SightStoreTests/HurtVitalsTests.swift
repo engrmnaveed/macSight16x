@@ -71,9 +71,12 @@ struct HurtVitalsTests {
         let resolution: HistoryResolution
         /// How many of the metric's 25 minutes the coarse rows count all the same.
         let counted: Int
+        /// Whether the metric's chart is told that its history could not be read. A row that is no longer of the metric
+        /// does not tell, nor does a gap.
+        var costsTheChart = true
 
         var testDescription: String {
-            name
+            "\(name): \(columns.keys.sorted().joined(separator: ", "))"
         }
 
         static let figures = Dictionary(uniqueKeysWithValues: ["mean", "lowest", "highest", "latest"].map {
@@ -97,15 +100,50 @@ struct HurtVitalsTests {
             Table(name: "metric_1h", row: "series = 1", columns: figures, resolution: .hour, counted: 25),
             Table(
                 name: "metric_gap", row: "source = 'cpu'",
-                columns: ["start": ["-9e999", "-1e300"], "finish": ["'\(HurtVitals.text)'", "x'ff'", "9e999", "1e300"]],
-                resolution: .minute, counted: 25
+                columns: ["finish": ["'\(HurtVitals.text)'", "x'ff'", "9e999", "1e300"]],
+                resolution: .minute, counted: 25, costsTheChart: false
             ),
-            Table(name: "metric_series", row: "id = 1", columns: ["source": ["x'ff'"]], resolution: .hour, counted: 0),
+            Table(
+                name: "metric_gap", row: "source = 'cpu'", columns: ["start": ["-9e999", "-1e300"]],
+                resolution: .minute, counted: 25, costsTheChart: false
+            ),
+            Table(name: "metric_series", row: "id = 1", columns: ["source": ["x'ff'"]], resolution: .hour, counted: 25),
+        ] + ofNoBucketOrSeries
+
+        /// A start between two buckets: the first quarter of an hour of the day has fifteen minutes, and gets one more.
+        /// And a row that names a series that is not there.
+        static let ofNoBucketOrSeries = [
+            Table(
+                name: "metric_1m", row: "series = 1 AND start = \(HurtVitals.day + 19 * 60)",
+                columns: ["start": ["\(HurtVitals.day + 30)", "\(HurtVitals.day + 19 * 60).5"]],
+                resolution: .minute, counted: 24
+            ),
+            Table(
+                name: "metric_1m_recent", row: "series = 1 AND start = \(HurtVitals.day + 6 * 3600 + 60)",
+                columns: ["start": ["\(HurtVitals.day + 30)"]], resolution: .minute, counted: 24
+            ),
+            Table(
+                name: "metric_15m", row: "series = 1", columns: ["start": ["\(HurtVitals.day - 86400 + 60)"]],
+                resolution: .quarterHour, counted: 25
+            ),
+            Table(
+                name: "metric_1h", row: "series = 1", columns: ["start": ["\(HurtVitals.day - 86400 + 900)"]],
+                resolution: .hour, counted: 25
+            ),
+            Table(
+                name: "metric_1m_recent", row: "series = 1 AND start = \(HurtVitals.day + 6 * 3600 + 60)",
+                columns: ["series": ["999", "'\(HurtVitals.text)'", "x'ff'", "1e300"]],
+                resolution: .minute, counted: 24, costsTheChart: false
+            ),
+            Table(
+                name: "metric_series", row: "id = 1", columns: ["id": ["77"]],
+                resolution: .minute, counted: 0, costsTheChart: false
+            ),
         ]
     }
 
     @Test(arguments: Table.all)
-    func `a hurt row costs its metric the chart, and the day's work only that row`(table: Table) async {
+    func `a hurt row costs its metric the chart at the most, and the day's work only that row`(table: Table) async {
         let result = await #expect(processExitsWith: .success, observing: Self.printed) { [table = table as Table] in
             for (column, values) in table.columns {
                 for value in values {
@@ -120,18 +158,20 @@ struct HurtVitalsTests {
 
     static func expectLeftOut(_ change: String, of table: Table) async throws {
         let file = try await HurtVitals.make(change)
-        let store = try await file.open()
+        let clock = HurtVitals.clock()
+        let store = try await file.open(clock)
         let (hurt, sound) = (HurtVitals.hurt.metric, HurtVitals.sound.metric)
         let read = try await store.history(of: [hurt, sound], in: HurtVitals.range, resolution: table.resolution)
-        #expect(read[hurt] == nil, "\(change): its chart is told that history could not be read")
+        #expect((read[hurt] == nil) == table.costsTheChart, "\(change): whether its chart is told")
         #expect(read[sound]?.buckets.contains { $0.summary != nil } == true, "\(change): the other metric's is whole")
         #expect(try await store.recordedThrough() == HurtVitals.range.end, "\(change)")
 
-        _ = try await store.loadedProgress()
-        try await store.downsampleIfDue(at: HurtVitals.day + 2 * 86400)
-        try await store.retainIfDue(at: HurtVitals.day + 2 * 86400)
-        let counted = try await HurtVitals.minutesCounted(in: store, of: 1)
-        #expect(counted == table.counted, "\(change)")
+        try await HurtVitals.pullThreeDays(store, clock)
+        let progress = try await store.loadedProgress()
+        #expect(progress.movedThrough == HurtVitals.day + 3 * 86400 + 6 * 3600, "\(change)")
+        #expect(progress.downsampledThrough == HurtVitals.day + 3 * 86400, "\(change)")
+        #expect(try await HurtVitals.overdue(in: store, at: clock.wall) == 0, "\(change)")
+        #expect(try await HurtVitals.minutesCounted(in: store, of: 1) == table.counted, "\(change)")
         #expect(try await HurtVitals.minutesCounted(in: store, of: 2) == 25, "\(change)")
         #expect(await store.close())
     }
@@ -174,7 +214,9 @@ struct HurtVitalsTests {
 
     // MARK: - While Sight runs
 
-    @Test func `a row that is hurt while the store is open fails what reads it, until the vitals are erased`(
+    @Test(arguments: ["UPDATE metric_progress SET pulled_through = 'text'", "DELETE FROM metric_progress"])
+    func `a row that is hurt while the store is open fails what reads it, until the vitals are erased`(
+        change: String
     ) async throws {
         let fixture = try await StoreFixture()
         let source = TestSource.cpu
@@ -182,9 +224,7 @@ struct HurtVitalsTests {
         await fixture.provider.record(source.metric, of: source.id, StoreFixture.points(from: 0, to: 600, every: 5))
         fixture.clock.advance(by: 310)
         try await fixture.store.pull(from: fixture.provider)
-        try await fixture.store.database.pool.write { connection in
-            try connection.execute(sql: "UPDATE metric_progress SET pulled_through = '\(HurtVitals.text)'")
-        }
+        try await fixture.store.database.pool.write { try $0.execute(sql: change) }
         fixture.clock.advance(by: 60)
         await #expect(throws: StoreError.writeFailed) { try await fixture.store.pull(from: fixture.provider) }
         await #expect(throws: HistoryReadError.readFailed) { try await fixture.store.recordedThrough() }
@@ -193,6 +233,8 @@ struct HurtVitalsTests {
         fixture.clock.advance(by: 60)
         try await fixture.store.pull(from: fixture.provider)
         #expect(try await fixture.store.recordedThrough() == StoreFixture.at(420))
+        await fixture.store.close()
+        #expect(try await fixture.reopened().recordedThrough() == StoreFixture.at(420), "and the next start opens it")
     }
 
     /// What a day's page is told of the clock comes from the same row.
