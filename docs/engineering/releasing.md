@@ -350,6 +350,8 @@ The list of versions that the app asks for updates is written after that, by a c
 
 **A release that is out is never taken off that list.** An app that has seen a signed list is to refuse a later one whose newest release is older (M6-13), since with an old list somebody could keep people on a version with a known fault. So if the newest release were taken off, the apps that saw it would refuse the list until a newer one is on it. The command that writes the list is to refuse to leave out any release that the list before it named.
 
+**No list is signed that names a higher build than the one that is published.** Somebody could keep such a list and show it later, and every app that saw it would then refuse the true one. So the list is signed after the release is out, and only for a release whose build number was read out of the app in its own disk image: not out of the tag, `facts.txt` or `project.yml`. A trial (§6.2) never goes on it, since its build number may never come out.
+
 ### 6.5 When something goes wrong
 
 - **Apple has not answered within four hours.** It goes on looking, and the script has given up. Ask now and then:
