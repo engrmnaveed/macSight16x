@@ -119,7 +119,7 @@ enum BrowserRule {
     /// Decides for every connection of a session, by what the list says of it.
     private static func decision(forSessionOf standing: SessionBrowserStanding) -> BrowserDecision {
         switch standing {
-        case .listedBySignature, .opensWebLinks: .browser
+        case .listedBySignature, .inDefaultBrowser, .inAddedApp: .browser
         case .notABrowser: .kept(.session)
         // Only the store lets go of a path, so no answer of the session engine has the second.
         case .mayBeABrowser, .pathGoneByAge: .mayBeBrowser
@@ -149,6 +149,20 @@ enum BrowserRule {
     /// Whether a program's signature names a listed browser and may be true.
     static func isListed(_ signing: SigningIdentity, in list: BrowserList) -> Bool {
         list.signatures.contains { names($0, signing) }
+    }
+
+    /// Whether a program is a listed browser's by where it is or by its signature, and not only what connects for the
+    /// web pages of other apps.
+    static func isBrowsersOwn(
+        _ path: FlowFact<ObservedString>,
+        _ signing: FlowFact<SigningIdentity>,
+        in list: BrowserList
+    ) -> Bool {
+        if let path = path.value, list.holds(path.untrusted.utf8) {
+            return true
+        }
+        guard let signing = signing.value else { return false }
+        return list.signatures.contains { $0.kind == .browser && names($0, signing) }
     }
 
     /// Whether a program whose signature is missing could be a listed one, by what its file is called.

@@ -42,7 +42,7 @@ enum PossibleAgentReference {
         }
         let reasons: [(Bool, PossibleAgentFinding.NotProposed)] = [
             (activity.isAnotherPersons == .known(true), .anotherPersons),
-            (activity.browser == .known(.inTheRegistry) || activity.browser == .known(.opensWebLinks), .browser),
+            (activity.browser == .known(.listedBySignature) || activity.browser == .known(.inListedApp), .browser),
             (signing?.isPlatformBinary == true && signing?.validity == .anchoredToApple, .partOfMacOS),
             (answer?.attribution.session != nil, .inASession),
             (PersonsAnswer.allCases.contains { activity.personsAnswer == .known($0) }, .answered),
@@ -237,7 +237,7 @@ struct PossibleAgentWorld {
     ]
 
     static let browsers: [Observed<BrowserStanding>] = [
-        .known(.opensWebLinks), .known(.inTheRegistry), .unknown(.notReported),
+        .known(.inListedApp), .known(.listedBySignature), .unknown(.notReported),
     ]
 
     /// Other answers than the usual one, which is an app and a whole walk.

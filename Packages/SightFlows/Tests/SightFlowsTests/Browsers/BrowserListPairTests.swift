@@ -21,8 +21,10 @@ struct BrowserListPairTests {
         )
     }
 
-    /// Whether a list says that a program so signed is a browser, wherever it is.
-    private static func names(_ list: BrowserList, _ team: String?, _ identifier: String) -> Bool {
+    /// Whether a list says that a program so signed is a browser, there or wherever it is.
+    private static func names(
+        _ list: BrowserList, _ team: String?, _ identifier: String, at path: String = "/opt/example/program"
+    ) -> Bool {
         let signing = SigningIdentity(
             signingIdentifier: ObservedString(identifier),
             teamIdentifier: team.map { ObservedString($0) },
@@ -30,18 +32,23 @@ struct BrowserListPairTests {
             isAdHoc: false,
             validity: .anchoredToApple
         )
-        return !list.keepsFarEnds(ofProgramAt: .known(ObservedString("/opt/example/program")), signing: .known(signing))
+        return !list.keepsFarEnds(ofProgramAt: .known(ObservedString(path)), signing: .known(signing))
     }
 
-    @Test func `a list has the bundles it is given and the signatures of the pair`() throws {
-        let bundle = "/Applications/Example Opener.app"
-        let list = try BrowserList(bundlePaths: [ObservedString(bundle)], signaturesOf: Self.pair())
+    /// The three ways an app comes to the list (`../decisions.md` #175). There is no fourth to hand anything in by.
+    @Test func `a list has the default browser, the apps the person added and the signatures of the pair`() throws {
+        let list = try BrowserList(
+            defaultBrowser: ObservedString("/Applications/Example Default.app"),
+            added: [ObservedString("/Applications/Example Added.app")],
+            signaturesOf: Self.pair()
+        )
         #expect(Self.names(list, "EXAMPLETM2", "com.example.web"))
         #expect(Self.names(list, nil, "com.example.web-part"))
         #expect(!Self.names(list, "EXAMPLETM1", "com.example.agent"))
-        #expect(!list.keepsFarEnds(
-            ofProgramAt: .known(ObservedString(bundle + "/Contents/MacOS/Opener")), signing: .unknown(.notCovered)
-        ))
+        for (app, isListed) in [("Default", true), ("Added", true), ("Other", false)] {
+            let program = "/Applications/Example \(app).app/Contents/MacOS/Example"
+            #expect(Self.names(list, "EXAMPLETM9", "com.example.app", at: program) == isListed, "\(app)")
+        }
     }
 
     /// The registry in use changes, and with it what a list made from the pair names and what recognizes its agents.
@@ -54,7 +61,7 @@ struct BrowserListPairTests {
         ))
         #expect(pair.checkedMatcher.registry.sequence == 2)
         #expect(pair.checkedMatcher.identity == pair.agents.inUse?.identity)
-        let list = BrowserList(bundlePaths: [], signaturesOf: pair)
+        let list = BrowserList(defaultBrowser: nil, added: [], signaturesOf: pair)
         #expect(Self.names(list, "EXAMPLETM1", "com.example.agent"))
         #expect(!Self.names(list, "EXAMPLETM2", "com.example.web"))
     }
@@ -62,6 +69,7 @@ struct BrowserListPairTests {
     @Test func `with no registry in use nothing is recognized, and the browsers listed elsewhere stay`() {
         let pair = AgentsAndBrowsers(withNoRegistryBeside: [listed("EXAMPLETM2", "com.example.web")])
         #expect(pair.checkedMatcher.registry.entries.isEmpty)
-        #expect(Self.names(BrowserList(bundlePaths: [], signaturesOf: pair), "EXAMPLETM2", "com.example.web"))
+        let list = BrowserList(defaultBrowser: nil, added: [], signaturesOf: pair)
+        #expect(Self.names(list, "EXAMPLETM2", "com.example.web"))
     }
 }

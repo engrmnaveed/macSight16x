@@ -12,7 +12,7 @@ enum RootKind: CaseIterable, CustomTestStringConvertible {
     case agent
     /// One of the registry's, whose program has a listed browser's signature.
     case listed
-    /// One the person added, whose program is in an app that opens web links.
+    /// One the person added, whose program is in an app on the list.
     case toldOpener
     /// One of the registry's in such an app, which is no browser's by that alone.
     case registryOpener
@@ -48,8 +48,8 @@ enum RootKind: CaseIterable, CustomTestStringConvertible {
         switch self {
         case .agent: "an agent"
         case .listed: "an agent with a listed browser's signature"
-        case .toldOpener: "an agent the person added, in an app that opens web links"
-        case .registryOpener: "an agent of the registry, in an app that opens web links"
+        case .toldOpener: "an agent the person added, in a listed app"
+        case .registryOpener: "an agent of the registry, in a listed app"
         }
     }
 

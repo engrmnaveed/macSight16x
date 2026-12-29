@@ -81,7 +81,7 @@ struct SinkModelTests {
             kind: .agent, answered: unread(MadeSession.listedProgram), stored: MadeSession.listedProgram,
             outcome: .leftOut
         ),
-        // One the person added, in an app that opens web links: the answer says so by itself.
+        // One the person added, in a listed app: the answer says so by itself.
         Handed(
             kind: .toldOpener, answered: unread(MadeSession.openerProgram), stored: MadeSession.openerProgram,
             outcome: .refused

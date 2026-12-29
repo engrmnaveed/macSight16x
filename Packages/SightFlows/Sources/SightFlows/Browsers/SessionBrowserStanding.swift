@@ -10,9 +10,12 @@ import SightCore
 public enum SessionBrowserStanding: Sendable, Hashable, CaseIterable {
     /// The program's signature is a listed browser's.
     case listedBySignature
-    /// The person added the agent, and its program is in an app that macOS lists as able to open web links. An app
-    /// says that of itself, so it is never enough for an agent of the registry.
-    case opensWebLinks
+    /// The person added the agent, and its program is in their default browser. That is never enough for an agent of
+    /// the registry, whose places are kept whatever app its program is in.
+    case inDefaultBrowser
+    /// The person added the agent, and its program is in an app that is on the list by their hand: one they added, or
+    /// an earlier default browser.
+    case inAddedApp
     /// The program is no listed browser's.
     case notABrowser
     /// It could be one's: a fact of the program that would say so is missing.
@@ -25,7 +28,10 @@ public enum SessionBrowserStanding: Sendable, Hashable, CaseIterable {
 
     /// Whether the list says that the session is a browser's.
     public var isBrowser: Bool {
-        self == .listedBySignature || self == .opensWebLinks
+        switch self {
+        case .listedBySignature, .inDefaultBrowser, .inAddedApp: true
+        case .notABrowser, .mayBeABrowser, .rootNotKnown, .pathGoneByAge: false
+        }
     }
 
     /// Whether where the session connects may be stored: only where it is known to be no browser's.
@@ -45,8 +51,9 @@ public extension BrowserList {
     /// pipeline, the store and the screens.
     ///
     /// - A listed signature names it, whoever listed the agent and whatever rule recognized it.
-    /// - An agent the person added is asked about the apps that open web links too. For it a path that is missing or
-    ///   was cut settles nothing. An agent of the registry is never asked about them, and needs no path.
+    /// - An agent the person added is asked about the listed apps too, the default browser before those they added. For
+    ///   it a path that is missing or was cut settles nothing. An agent of the registry is never asked about them, and
+    ///   needs no path.
     /// - A signature that is still to come is waited for, whatever the program's file is called. One that cannot be
     ///   read leaves only that name, as for any program (`keepsFarEnds(ofProgramAt:signing:)`).
     /// - Where the store let go of the path, what would be a doubt without it is `pathGoneByAge`.
@@ -64,7 +71,7 @@ public extension BrowserList {
         if program.session.agent.isTold {
             guard let path = program.path.value else { return .mayBeABrowser }
             if holds(path.untrusted.utf8) {
-                return .opensWebLinks
+                return Self.lies(path.untrusted.utf8, in: defaultBrowsers) ? .inDefaultBrowser : .inAddedApp
             }
             guard !path.isTruncated else { return .mayBeABrowser }
         }

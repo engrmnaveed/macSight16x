@@ -11,7 +11,7 @@ import Testing
 struct ListedLife {
     /// Who listed the agent that turns out to be a browser, and what the longer list knows its program by.
     enum Kind: CaseIterable {
-        /// The person added it, and its program is in an app that comes to open web links. The other is a second
+        /// The person added it, and its program is in an app that comes to be on the list. The other is a second
         /// session of the same agent, whose program is elsewhere.
         case addedInAnApp
         /// The person added it, and its signature is one that comes to be listed.

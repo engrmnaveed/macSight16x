@@ -154,7 +154,7 @@ extension SeamWorld {
             switch Int.random(in: 0 ..< 3, using: &random) {
             case 0: next.isSecondRegistry = true
             case 1: next.told.formSymmetricDifference([SeamProgram.mayBeTold.randomElement(using: &random) ?? .plain])
-            default: newList.opensMoreLinks.toggle()
+            default: newList.hasAddedApp.toggle()
             }
             newList.isSecondRegistry = next.isSecondRegistry
             change = [.both(newList), .recognizer(next), .alone(newList)]

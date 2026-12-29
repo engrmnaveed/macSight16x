@@ -37,6 +37,18 @@ struct BrowserListTests {
         #expect(Self.list("/Applications/One.app") != Self.list("/Applications/Two.app"))
     }
 
+    /// Why an app is on the list is told to a person, so a list that only says that otherwise is another one.
+    @Test func `the default browser is held like any app, and told from one the person added`() {
+        let one = ObservedString("/Applications/One.app/")
+        let list = BrowserList(defaultBrowser: one, bundlePaths: [one], signatures: [])
+        #expect(list.bundles == Self.list("/Applications/One.app").bundles)
+        #expect(list != Self.list("/Applications/One.app"))
+        #expect(list == BrowserList(defaultBrowser: one, bundlePaths: [], signatures: []))
+        #expect(list.union(Self.list("/Applications/One.app")) == list)
+        let none = BrowserList(defaultBrowser: ObservedString("One.app"), bundlePaths: [], signatures: [])
+        #expect(none == Self.list())
+    }
+
     /// An app and a program are held by where they are. Nothing else is ever a browser, whatever its key's bytes say.
     @Test func `an actor is held when it is a listed bundle or inside one`() {
         let list = Self.list("/Applications/One.app")

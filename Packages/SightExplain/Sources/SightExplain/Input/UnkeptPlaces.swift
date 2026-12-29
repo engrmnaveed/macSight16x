@@ -10,6 +10,10 @@ public enum UnkeptPlaces: Sendable, Hashable {
     public enum BrowserGround: Sendable, Hashable, CaseIterable {
         /// Its signature is on Sight's list of browsers.
         case listedSignature
+        /// It is in the person's default browser.
+        case defaultBrowser
+        /// It is in an app that is on the list by the person's hand: one they added, or an earlier default browser.
+        case addedApp
     }
 
     /// Sight treats the program that started the session as a browser, and keeps no place a browser connects to
@@ -25,13 +29,14 @@ public enum UnkeptPlaces: Sendable, Hashable {
     /// longer keeps where the program is. These are the standings `notABrowser` and `pathGoneByAge`.
     case noReasonNow
 
-    /// Why, by what the list of browsers in use says of a session's program. That its app says it opens web links is no
-    /// ground that a page could give, though no place is kept of it while it stands on the list.
+    /// Why, by what the list of browsers in use says of a session's program.
     init(_ standing: SessionBrowserStanding) {
         self = switch standing {
         case .listedBySignature: .treatedAsBrowser(.listedSignature)
+        case .inDefaultBrowser: .treatedAsBrowser(.defaultBrowser)
+        case .inAddedApp: .treatedAsBrowser(.addedApp)
         case .mayBeABrowser, .rootNotKnown: .notToldInTime
-        case .notABrowser, .pathGoneByAge, .opensWebLinks: .noReasonNow
+        case .notABrowser, .pathGoneByAge: .noReasonNow
         }
     }
 }

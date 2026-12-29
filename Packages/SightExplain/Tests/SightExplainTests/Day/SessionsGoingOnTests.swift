@@ -309,10 +309,10 @@ extension SessionsGoingOnTests {
         ])
     }
 
-    /// Only a listed signature is a ground that a page can give.
     @Test func `why no place is kept goes by what the list says of the program`() {
         let reasons: [SessionBrowserStanding: UnkeptPlaces] = [
-            .listedBySignature: .treatedAsBrowser(.listedSignature), .opensWebLinks: .noReasonNow,
+            .listedBySignature: .treatedAsBrowser(.listedSignature),
+            .inDefaultBrowser: .treatedAsBrowser(.defaultBrowser), .inAddedApp: .treatedAsBrowser(.addedApp),
             .notABrowser: .noReasonNow, .mayBeABrowser: .notToldInTime, .rootNotKnown: .notToldInTime,
             .pathGoneByAge: .noReasonNow,
         ]

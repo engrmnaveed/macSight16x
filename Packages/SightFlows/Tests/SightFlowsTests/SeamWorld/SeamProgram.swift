@@ -10,11 +10,11 @@ import SightCore
 enum SeamProgram: CaseIterable {
     /// No agent and no browser.
     case shell, tool
-    /// An app that opens web links.
+    /// The default browser.
     case browser
     /// A program outside that app, whose signature the registry lists as a browser's.
     case webHelper
-    /// An app that opens web links only by the longer list, and is a browser of the second registry by its signature.
+    /// An app the person adds in the longer list, and a browser of the second registry by its signature.
     case app
     /// No browser. The person may say that it is an agent.
     case plain
@@ -100,11 +100,11 @@ enum SeamProgram: CaseIterable {
     }
 
     /// Whether a session that it started is a browser's by a list. Those the person may say are agents are agents only
-    /// by their word, so the apps that open web links count for them.
+    /// by their word, so the apps on the list count for them.
     func isBrowser(by list: SeamList) -> Bool {
         switch self {
         case .browser, .webHelper, .placedBrowser: true
-        case .app: list.opensMoreLinks || list.isSecondRegistry
+        case .app: list.hasAddedApp || list.isSecondRegistry
         case .shell, .tool, .plain, .signedAgent, .placedAgent, .laterAgent: false
         }
     }
@@ -124,13 +124,14 @@ struct SeamKnowledge: Equatable {
     }
 }
 
-/// A list of browsers that may be in use: what opens web links, and which registry it is of.
+/// A list of browsers that may be in use: the default browser, whether the person added an app, and which registry it
+/// is of.
 struct SeamList: Hashable {
-    var opensMoreLinks = false
+    var hasAddedApp = false
     var isSecondRegistry = false
 
-    static let all = [false, true].flatMap { more in
-        [false, true].map { SeamList(opensMoreLinks: more, isSecondRegistry: $0) }
+    static let all = [false, true].flatMap { added in
+        [false, true].map { SeamList(hasAddedApp: added, isSecondRegistry: $0) }
     }
 
     /// The registry's files: the second knows one agent and one browser more.
@@ -153,16 +154,17 @@ struct SeamList: Hashable {
     }
 
     func browsers() throws -> BrowserList {
-        let apps = ["/Applications/Example Browser.app"] + (opensMoreLinks ? ["/Applications/Example.app"] : [])
-        return try BrowserList(
-            bundlePaths: apps.map { ObservedString($0) }, signaturesOf: Self.pair(isSecond: isSecondRegistry)
+        try BrowserList(
+            defaultBrowser: ObservedString("/Applications/Example Browser.app"),
+            added: hasAddedApp ? [ObservedString("/Applications/Example.app")] : [],
+            signaturesOf: Self.pair(isSecond: isSecondRegistry)
         )
     }
 
     /// What names everything that either names: the second registry's file has all of the first's.
     func with(_ other: SeamList) -> SeamList {
         SeamList(
-            opensMoreLinks: opensMoreLinks || other.opensMoreLinks,
+            hasAddedApp: hasAddedApp || other.hasAddedApp,
             isSecondRegistry: isSecondRegistry || other.isSecondRegistry
         )
     }

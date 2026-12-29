@@ -24,7 +24,9 @@ struct FlowStoreSessionFarEndTests {
     private static func program(_ standing: SessionBrowserStanding) -> FlowRootProgram {
         switch standing {
         case .listedBySignature: Made.program(signing: .known(Made.signing("com.example.web-helper")))
-        case .opensWebLinks:
+        case .inDefaultBrowser:
+            Made.program(of: told, path: .known(ObservedString(PipelineProgram.defaultBundle + "/Contents/MacOS/x")))
+        case .inAddedApp:
             Made.program(of: told, path: .known(ObservedString(PipelineProgram.browserBundle + "/Contents/MacOS/x")))
         case .notABrowser: Made.program(of: told)
         case .mayBeABrowser: Made.program(signing: .unknown(.notReported))

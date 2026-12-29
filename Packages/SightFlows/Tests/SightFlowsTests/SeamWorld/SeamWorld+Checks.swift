@@ -103,7 +103,7 @@ extension SeamWorld {
 
     func stored() -> Stored {
         var stored = Stored()
-        let longest = SeamList(opensMoreLinks: true, isSecondRegistry: true)
+        let longest = SeamList(hasAddedApp: true, isSecondRegistry: true)
         for (id, row) in bench.sink.rows {
             guard let flow = flows[id] else { continue }
             let isKept = !row.facts.isFarEndNotKept
