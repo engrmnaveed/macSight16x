@@ -136,7 +136,7 @@ Each job is one transaction, safe to run again after a crash, and runs in the st
 
   What it cannot promise: an SSD may keep old blocks until it reuses them, and no program can reach those. The disk's own encryption (FileVault) is what protects them.
 
-  And what it does not do yet, nor do the erases of the connections (§15.11) and of the answers (§16): look for what another program put into the file. Each deletes Sight's rows from Sight's tables. A table that isn't Sight's stays with what it holds, and a trigger can copy a row into it as the row is deleted. So does a column that was added to a row that stays, such as the one of `metric_progress`. The erases answer as if nothing were left. That has to change before the app calls them (M2-32).
+  And what it does not do yet, nor do the erases of the connections (§15.11) and of the answers (§16): look for what another program put into the file. Each deletes Sight's rows from Sight's tables. A table that isn't Sight's stays with what it holds, and a trigger can copy a row into it as the row is deleted. So does a column that was added to a row that stays, such as the one of `flow_progress`. The erases answer as if nothing were left. That has to change before the app calls them (M2-32).
 
 The **single writer** is the `MetricsStore` actor; its writes go through GRDB's asynchronous write on GRDB's own queue, so nothing blocks Swift's shared pool. One pull runs at a time: another that is asked for meanwhile does nothing. **Readers** use GRDB's `DatabasePool` (WAL): each read takes its own snapshot and never waits for the writer. A read sees a consistent pair of progress and tiers, because both come from the same snapshot.
 
