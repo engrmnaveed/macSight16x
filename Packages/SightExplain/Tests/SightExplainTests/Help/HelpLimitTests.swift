@@ -88,6 +88,7 @@ struct HelpLimitTests {
         ("Do damage that needs no network at all", "Do harm without a connection"),
         ("Race the scanner for process lineage", "Be too quick to place"),
         ("Use a granted permission", "Use what you've let it use"),
+        ("Read, change or delete what Sight recorded, quit Sight", "Read or change what Sight recorded"),
     ]
 
     @Test func `every point of what a program can still do is on its page`() throws {
@@ -103,10 +104,9 @@ struct HelpLimitTests {
                 #expect(headings.contains(heading), "the page lacks: \(heading)")
             }
         }
-        // One more is from the document's section 2: malware that runs as the person.
-        #expect(headings.count == Self.points.compactMap(\.heading).count + 1)
-        // It can read the record, change it and delete it, and quit Sight. "Most", since macOS keeps some apps to
-        // files of their own.
+        #expect(headings.count == Self.points.compactMap(\.heading).count)
+        // A program can read the record, change it and delete it, and quit Sight. "Most", since macOS keeps some apps
+        // to files of their own.
         #expect(headings.last == "Read or change what Sight recorded")
         #expect(HelpPages.whole.text(.programs, "Read or change what Sight recorded") == """
         Most programs that run in your account can read what Sight recorded, and can change or delete it. They can \
