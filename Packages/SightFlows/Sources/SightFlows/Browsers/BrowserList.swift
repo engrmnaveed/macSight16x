@@ -17,51 +17,83 @@ public struct BrowserSignature: Sendable, Hashable {
     /// signature is missing could be this one. `nil` says any could.
     public let programName: String?
 
-    /// Makes a signature to match.
-    public init(teamIdentifier: String?, signingIdentifier: String, programName: String?) {
+    /// What it is the signature of. Where what connects for the web pages of other apps goes is not kept either, but no
+    /// connection is called a browser's for it.
+    public let kind: BrowserEntry.Kind
+
+    /// Makes a signature to match, a browser's where nothing else is said.
+    public init(
+        teamIdentifier: String?,
+        signingIdentifier: String,
+        programName: String?,
+        kind: BrowserEntry.Kind = .browser
+    ) {
         self.teamIdentifier = teamIdentifier
         self.signingIdentifier = signingIdentifier
         self.programName = programName
+        self.kind = kind
     }
 }
 
-/// Which apps and programs Sight treats as web browsers (`../decisions.md` #98, #175): those of Sight's own list, by
-/// the signatures read with the probe (`BrowserCatalog`); and as bundles, handed in as paths, the person's default
-/// browser and the apps they added. That an app has registered itself as able to open web links puts it on no list.
+/// Which apps and programs Sight treats as web browsers (`../decisions.md` #98, #175), in three ways and no other:
+/// those of Sight's own list, by the signatures read with the probe (`BrowserCatalog`); the person's default browser;
+/// and the apps they added. That an app has registered itself as able to open web links puts it on no list.
 ///
 /// A path is observed text and is compared by its bytes, with no resolving of links and no folding: whoever makes the
 /// list gives each path in the form a provider reports it. A browser that is not on the list is stored like any app
 /// until the list is fixed (store.md §15.8).
 public struct BrowserList: Sendable, Hashable {
-    /// Where the bundles are, without a trailing slash. Untrusted.
+    /// Where the bundles are, the default browser's among them, without a trailing slash. Untrusted.
     let bundles: Set<[UInt8]>
+
+    /// Which of the bundles is the default browser's: one at the most, or two while a list takes another's place.
+    let defaultBrowsers: Set<[UInt8]>
 
     /// The signatures.
     let signatures: Set<BrowserSignature>
 
-    /// Makes the list to use with a registry: the bundles given, and the signatures of the pair they are used in, which
-    /// was asked whether an agent and a browser are one program (`AgentsAndBrowsers`). No other way gives a list its
-    /// signatures.
-    public init(bundlePaths: some Sequence<ObservedString>, signaturesOf pair: AgentsAndBrowsers) {
-        self.init(bundlePaths: bundlePaths, signatures: pair.browsers)
+    /// Makes the list to use with a registry: where the person's default browser is, or `nil` when it could not be
+    /// told; where the apps are that they added, an earlier default browser among them (`../decisions.md` #185); and
+    /// the signatures of the pair they are used in, which was asked whether an agent and a browser are one program
+    /// (`AgentsAndBrowsers`). No other way gives a list its signatures.
+    public init(
+        defaultBrowser: ObservedString?,
+        added: some Sequence<ObservedString>,
+        signaturesOf pair: AgentsAndBrowsers
+    ) {
+        self.init(defaultBrowser: defaultBrowser, bundlePaths: added, signatures: pair.browsers)
     }
 
     /// Makes a list. A path that cannot name a bundle is left out: a relative one, `/` itself, or one that was cut.
     ///
     /// Only for tests and for the initializer above: signatures given here were asked about by nobody.
-    init(bundlePaths: some Sequence<ObservedString>, signatures: some Sequence<BrowserSignature>) {
-        self.init(bundles: Set(bundlePaths.compactMap(Self.bundle)), signatures: Set(signatures))
+    init(
+        defaultBrowser: ObservedString? = nil,
+        bundlePaths: some Sequence<ObservedString>,
+        signatures: some Sequence<BrowserSignature>
+    ) {
+        let defaultBrowsers = Set([defaultBrowser].compactMap { $0.flatMap(Self.bundle) })
+        self.init(
+            bundles: defaultBrowsers.union(bundlePaths.compactMap(Self.bundle)),
+            defaultBrowsers: defaultBrowsers,
+            signatures: Set(signatures)
+        )
     }
 
-    private init(bundles: Set<[UInt8]>, signatures: Set<BrowserSignature>) {
+    private init(bundles: Set<[UInt8]>, defaultBrowsers: Set<[UInt8]>, signatures: Set<BrowserSignature>) {
         self.bundles = bundles
+        self.defaultBrowsers = defaultBrowsers
         self.signatures = signatures
     }
 
     /// Everything that either of two lists names. It is in use only while one takes the other's place
     /// (`FlowPipeline.change(to:agents:recognizing:)`).
     func union(_ other: BrowserList) -> BrowserList {
-        BrowserList(bundles: bundles.union(other.bundles), signatures: signatures.union(other.signatures))
+        BrowserList(
+            bundles: bundles.union(other.bundles),
+            defaultBrowsers: defaultBrowsers.union(other.defaultBrowsers),
+            signatures: signatures.union(other.signatures)
+        )
     }
 
     /// Whether an actor is a listed browser: an app or a program that is one of the bundles or lies inside one. An
@@ -87,11 +119,13 @@ public struct BrowserList: Sendable, Hashable {
     /// Whether a stored connection may be called a browser's: Sight knows that its actor is a program on the list. The
     /// actor of an agent's session is the agent, and never one. That a far end was not kept does not say so: a program
     /// that could not be told from a browser has none kept either, and neither has a web view, whose connections a
-    /// listed program makes for an app that is no browser and goes elsewhere itself.
+    /// listed program makes for an app that is no browser and goes elsewhere itself. Where nothing says for which app
+    /// that program connects it is the actor itself, and no browser all the same (`BrowserEntry.Kind.webViews`).
     public func isKnownBrowser(_ attribution: FlowAttribution) -> Bool {
         let evidence = BrowserEvidence(attribution)
-        return BrowserRule.decision(for: evidence, in: self) == .browser
-            && (holds(evidence.actor) || evidence.isActorsOwnProgram)
+        guard BrowserRule.decision(for: evidence, in: self) == .browser else { return false }
+        return holds(evidence.actor)
+            || (evidence.isActorsOwnProgram && BrowserRule.isBrowsersOwn(evidence.path, evidence.signing, in: self))
     }
 
     /// Whether nobody may be told where a stored connection went, by what this list says of it today: it is a

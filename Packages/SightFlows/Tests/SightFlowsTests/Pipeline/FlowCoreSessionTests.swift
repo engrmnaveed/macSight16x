@@ -48,7 +48,7 @@ struct FlowCoreSessionTests {
     @Test(arguments: RootKind.allCases)
     func `a connection is held until its root's signature is known`(kind: RootKind) {
         var (bench, flows) = CoreBench.handedOver(kind.process(10, root: kind.unsigned))
-        // An app that opens web links is one's whatever its signature will say.
+        // One in a listed app is a browser's whatever its signature will say.
         #expect(bench.core.waiting.count == (kind == .toldOpener ? 0 : 1))
         bench.pass(4)
         #expect(bench.core.waiting.count == (kind == .toldOpener ? 0 : 1))

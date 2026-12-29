@@ -7,12 +7,11 @@ import Testing
 
 /// Sight's own list in use: what the bundled file makes a browser, and what it does not (`../decisions.md` #175).
 ///
-/// The list here is the one the app has on a Mac whose default browser is one of the seven and whose person added no
-/// app: it is made from the bundled files and no bundle.
+/// The list here is made from the bundled files alone, with no default browser and no app that the person added.
 @Suite("Sight's own list of browsers in use")
 struct OwnListTests {
     private static func list() throws -> BrowserList {
-        try BrowserList(bundlePaths: [], signaturesOf: BundledListsTests.pair())
+        try BrowserList(defaultBrowser: nil, added: [], signaturesOf: BundledListsTests.pair())
     }
 
     private static func signature(
@@ -60,15 +59,31 @@ struct OwnListTests {
         let name = "com.apple.WebKit.Networking"
         let service = "/System/Volumes/Preboot/Cryptexes/\(place)/System/Library/Frameworks/WebKit.framework"
             + "/Versions/A/XPCServices/\(name).xpc/Contents/MacOS/\(name)"
-        let attribution = try Self.attribution(.system, at: service, Self.signature(name, team: nil))
+        // It is macOS's to all appearances, or itself where nothing says what started it, or it connects for an app.
+        let app = ObservedString("/Applications/Example Mail.app")
+        let actors: [AttributedActor] = [.system, .program(path: ObservedString(service)), .app(bundlePath: app)]
+        for actor in actors {
+            let attribution = try Self.attribution(actor, at: service, Self.signature(name, team: nil))
+            #expect(list.clearsFarEnd(of: attribution))
+            #expect(!list.isKnownBrowser(attribution))
+        }
+    }
 
-        #expect(list.clearsFarEnd(of: attribution))
-        #expect(!list.isKnownBrowser(attribution))
+    /// The other side of it: a listed browser's own program is one, macOS's own browser among them.
+    @Test func `every program of a listed browser is called one, and nothing else on the list is`() throws {
+        let list = try Self.list()
+        for entry in try BundledListsTests.ownList().entries {
+            for program in entry.programs {
+                let path = "/opt/example/program"
+                let signing = Self.signature(program.signingIdentifier.untrusted, team: program.team?.untrusted)
+                let attribution = try Self.attribution(.program(path: ObservedString(path)), at: path, signing)
+                #expect(list.isKnownBrowser(attribution) == (entry.kind == .browser), "\(entry.name.untrusted)")
+            }
+        }
     }
 
     /// An app and all that it can say of itself. That it opens web links is one more such thing, and nothing takes it:
-    /// the list has signatures from the bundled file, and as bundles only the default browser and what the person
-    /// added, of which there is none here.
+    /// a list is given the signatures of the bundled file, the default browser and what the person added.
     struct Claimant: Sendable, CustomTestStringConvertible {
         let testDescription: String
         var bundle = "/Applications/Example Links.app"

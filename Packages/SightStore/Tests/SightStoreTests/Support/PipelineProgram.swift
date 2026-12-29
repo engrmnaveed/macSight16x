@@ -47,9 +47,12 @@ struct PipelineProgram {
         ))
     )
 
-    /// The browser of the tests, by its bundle, and a program that connects for it from outside the bundle.
+    /// The browser of the tests, by its bundle, and a program that connects for it from outside the bundle. The default
+    /// browser is another app, which runs nothing here.
     static let browserBundle = "/Applications/Browser.app"
+    static let defaultBundle = "/Applications/Default Browser.app"
     static let browsers = BrowserList(
+        defaultBrowser: ObservedString(defaultBundle),
         bundlePaths: [ObservedString(browserBundle)],
         signatures: [BrowserSignature(
             teamIdentifier: "EXAMPLETEAM", signingIdentifier: "com.example.web-helper", programName: "web-helper"

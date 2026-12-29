@@ -60,7 +60,7 @@ public enum PossibleAgentRule {
         if activity.isAnotherPersons == .known(true) {
             return .anotherPersons
         }
-        // Also one that is there only because it opens web links, which an app says of itself: a stated limit (§5).
+        // Also one that is there by the person's word alone: a stated limit (§5).
         if case let .known(standing) = activity.browser, standing.isBrowser {
             return .browser
         }

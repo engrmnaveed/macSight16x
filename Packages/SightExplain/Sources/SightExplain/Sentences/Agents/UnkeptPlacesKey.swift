@@ -21,6 +21,11 @@ enum UnkeptPlacesKey: WordsKey {
     case sessionTreatedAsBrowser
     /// "Its signature is on Sight's list of browsers.": the reason. Proposal.
     case listedSignature
+    /// "It's part of your default browser.": the reason, for an agent the person named. Proposal.
+    case inDefaultBrowser
+    /// "It's part of an app on your list of browsers.": the reason, for an agent the person named. It has to be true of
+    /// an earlier default browser too, which nobody added. Proposal.
+    case inAddedApp
     /// "Sight couldn't check in time which program started this session, so it didn't keep what the session was
     /// connected to." Proposal: it says nothing of a browser. It also stands where the program was known and its
     /// signature was not.
@@ -53,11 +58,8 @@ enum UnkeptPlacesKey: WordsKey {
                 """,
                 comment: "On an agent session's page, in place of what it was connected to. Args: the agent."
             )
-        case .listedSignature:
-            LocalizedStringResource(
-                "Its signature is on Sight's list of browsers.",
-                comment: "Why Sight treats an agent as a browser."
-            )
+        case .listedSignature, .inDefaultBrowser, .inAddedApp:
+            ground
         case .startNotToldInTime:
             LocalizedStringResource(
                 """
@@ -70,6 +72,30 @@ enum UnkeptPlacesKey: WordsKey {
             LocalizedStringResource(
                 "Sight didn't keep what this session was connected to.",
                 comment: "On an agent session's page, in place of what it was connected to, with no reason to give."
+            )
+        }
+    }
+
+    /// Why Sight treats an agent as a browser.
+    private var ground: LocalizedStringResource {
+        switch self {
+        case .inDefaultBrowser:
+            LocalizedStringResource(
+                "It's part of your default browser.",
+                comment: "Why Sight treats an agent as a browser. “It” is the agent's program."
+            )
+        case .inAddedApp:
+            LocalizedStringResource(
+                "It's part of an app on your list of browsers.",
+                comment: """
+                Why Sight treats an agent as a browser. “It” is the agent's program. The person added the app in \
+                Settings, or it was their default browser before.
+                """
+            )
+        default:
+            LocalizedStringResource(
+                "Its signature is on Sight's list of browsers.",
+                comment: "Why Sight treats an agent as a browser."
             )
         }
     }

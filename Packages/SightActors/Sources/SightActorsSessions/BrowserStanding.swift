@@ -6,11 +6,11 @@ public enum BrowserStanding: Sendable, Hashable, CaseIterable {
     /// It is on neither part of the list.
     case notABrowser
 
-    /// The registry lists it as a browser, by a signature that verifies.
-    case inTheRegistry
+    /// Its signature verifies and is a listed one.
+    case listedBySignature
 
-    /// It is there only because it is registered to open web links, which any app can say of itself.
-    case opensWebLinks
+    /// It is in the person's default browser or in an app they added to the list.
+    case inListedApp
 
     /// Whether it is on the list, whatever put it there.
     public var isBrowser: Bool {

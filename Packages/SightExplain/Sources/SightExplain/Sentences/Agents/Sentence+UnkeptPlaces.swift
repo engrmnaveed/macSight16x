@@ -17,10 +17,13 @@ public extension Sentence {
     }
 
     /// What makes Sight treat the session's agent as a browser, for more detail than the page's sentence has: "Its
-    /// signature is on Sight's list of browsers." `nil` where Sight does not treat it as one.
+    /// signature is on Sight's list of browsers.", or which app of the person's it is part of. `nil` where Sight does
+    /// not treat it as one.
     static func whyTreatedAsBrowser(_ why: UnkeptPlaces) -> Sentence? {
         switch why {
         case .treatedAsBrowser(.listedSignature): Sentence(body: UnkeptPlacesKey.listedSignature.text())
+        case .treatedAsBrowser(.defaultBrowser): Sentence(body: UnkeptPlacesKey.inDefaultBrowser.text())
+        case .treatedAsBrowser(.addedApp): Sentence(body: UnkeptPlacesKey.inAddedApp.text())
         case .notToldInTime, .noReasonNow: nil
         }
     }

@@ -52,11 +52,11 @@ struct PossibleAgentRuleTests {
         Row(name: "another person's login", expected: .notProposed(.anotherPersons)) {
             $0.isAnotherPersons = .known(true)
         },
-        Row(name: "a browser the registry lists", expected: .notProposed(.browser)) {
-            $0.browser = .known(.inTheRegistry)
+        Row(name: "a browser listed by its signature", expected: .notProposed(.browser)) {
+            $0.browser = .known(.listedBySignature)
         },
-        Row(name: "an app registered to open web links", expected: .notProposed(.browser)) {
-            $0.browser = .known(.opensWebLinks)
+        Row(name: "a program in the default browser or in an added app", expected: .notProposed(.browser)) {
+            $0.browser = .known(.inListedApp)
         },
         Row(name: "part of macOS", expected: .notProposed(.partOfMacOS)) {
             $0.candidate.signing = EngineProgram.shell.signing

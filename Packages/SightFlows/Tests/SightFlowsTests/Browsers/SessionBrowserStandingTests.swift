@@ -44,9 +44,12 @@ struct SessionBrowserStandingTests {
         }
     }
 
-    /// A bundle, a program with a team, and a part of macOS.
+    /// An app the person added, the default browser, an app inside that one that they added too, a program with a team,
+    /// and a part of macOS.
     static let list = BrowserList(
-        bundlePaths: [ObservedString("/Applications/Example Browser.app")],
+        defaultBrowser: ObservedString("/Applications/Example Default.app"),
+        bundlePaths: ["/Applications/Example Browser.app", "/Applications/Example Default.app/Contents/Inner.app"]
+            .map { ObservedString($0) },
         signatures: MadeProcess.browsers.signatures.union([
             BrowserSignature(teamIdentifier: nil, signingIdentifier: "com.example.web-part", programName: "web-part"),
         ])
@@ -85,7 +88,17 @@ struct SessionBrowserStandingTests {
             .known(MadeProcess.signature("com.example.web-helper", team: "EXAMPLEWEB", validity: .notChecked)),
             .listedBySignature
         ),
-        Case("one inside an app that opens web links", bundled, honest, .notABrowser, told: .opensWebLinks),
+        Case("one inside an app the person added", bundled, honest, .notABrowser, told: .inAddedApp),
+        Case(
+            "one inside the default browser",
+            known("/Applications/Example Default.app/Contents/MacOS/Example"), honest,
+            .notABrowser, told: .inDefaultBrowser
+        ),
+        Case(
+            "one inside both",
+            known("/Applications/Example Default.app/Contents/Inner.app/Contents/MacOS/Inner"), honest,
+            .notABrowser, told: .inDefaultBrowser
+        ),
         Case("one inside it with a listed signature", bundled, listed, .listedBySignature),
         Case(
             "one beside such an app, whose name begins alike",
@@ -99,15 +112,15 @@ struct SessionBrowserStandingTests {
             known(String(repeating: "/abcdefg", count: 2000)), honest, .notABrowser, told: .mayBeABrowser
         ),
         Case(
-            "one whose path was cut inside an app that opens web links",
+            "one whose path was cut inside an app the person added",
             known("/Applications/Example Browser.app" + String(repeating: "/abcdefg", count: 2000)), honest,
-            .notABrowser, told: .opensWebLinks
+            .notABrowser, told: .inAddedApp
         ),
         // A signature that is still to come is waited for, whatever the file is called.
         Case("one whose signature is still to come", elsewhere, notReported, .mayBeABrowser),
         Case(
             "one inside such an app whose signature is still to come",
-            bundled, notReported, .mayBeABrowser, told: .opensWebLinks
+            bundled, notReported, .mayBeABrowser, told: .inAddedApp
         ),
         // One that never comes leaves the name of the file, as for any program.
         Case("one whose signature cannot be read", elsewhere, notCovered, .notABrowser),
@@ -148,7 +161,7 @@ struct SessionBrowserStandingTests {
         let program = Self.program(test, agent, .codeSignature)
         let standing = agent == .told ? test.told : test.registry
         let expected: BrowserDecision = switch standing {
-        case .listedBySignature, .opensWebLinks: .browser
+        case .listedBySignature, .inDefaultBrowser, .inAddedApp: .browser
         case .notABrowser: .kept(.session)
         case .mayBeABrowser, .pathGoneByAge: .mayBeBrowser
         case .rootNotKnown: .rootNotKnown
@@ -211,9 +224,9 @@ struct SessionBrowserStandingTests {
         let browsers = SessionBrowserStanding.allCases.filter(\.isBrowser)
         let kept = SessionBrowserStanding.allCases.filter(\.keepsFarEnds)
         let cleared = SessionBrowserStanding.allCases.filter(\.clearsFarEnds)
-        #expect(browsers == [.listedBySignature, .opensWebLinks])
+        #expect(browsers == [.listedBySignature, .inDefaultBrowser, .inAddedApp])
         #expect(kept == [.notABrowser])
-        #expect(cleared == [.listedBySignature, .opensWebLinks, .mayBeABrowser, .rootNotKnown])
+        #expect(cleared == [.listedBySignature, .inDefaultBrowser, .inAddedApp, .mayBeABrowser, .rootNotKnown])
     }
 
     @Test func `a root that is not known keeps nothing and settles nothing`() {

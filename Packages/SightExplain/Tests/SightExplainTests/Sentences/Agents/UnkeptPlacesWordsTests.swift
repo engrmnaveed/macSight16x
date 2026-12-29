@@ -9,6 +9,9 @@ import Testing
 struct UnkeptPlacesWordsTests {
     static let every: [UnkeptPlaces] = [.treatedAsBrowser(.listedSignature), .notToldInTime, .noReasonNow]
 
+    /// Each ground there can be to treat a session's program as a browser.
+    static let grounds = UnkeptPlaces.BrowserGround.allCases.map(UnkeptPlaces.treatedAsBrowser)
+
     /// An agent by the person's word, named as observed.
     static func told(_ name: String) throws -> Subject {
         try Subject(
@@ -44,6 +47,18 @@ struct UnkeptPlacesWordsTests {
     @Test func `the reason is said where there is one`() {
         #expect(Self.every.map { Sentence.whyTreatedAsBrowser($0)?.text }
             == ["Its signature is on Sight's list of browsers.", nil, nil])
+    }
+
+    /// An app says of itself that it opens web links, and that is no reason (`../decisions.md` #175). The last one
+    /// stands for an earlier default browser too, so it does not say that the person added the app.
+    @Test func `each ground is said in its own words, and the page's sentence is the same for all`() throws {
+        #expect(Self.grounds.map { Sentence.whyTreatedAsBrowser($0)?.text } == [
+            "Its signature is on Sight's list of browsers.",
+            "It's part of your default browser.",
+            "It's part of an app on your list of browsers.",
+        ])
+        let agent = try Self.told("Example Browser")
+        #expect(Set(Self.grounds.map { Self.page($0, agent) }).count == 1)
     }
 
     @Test func `the agent's row in the list says it too`() throws {

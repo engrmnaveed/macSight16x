@@ -99,8 +99,9 @@ public actor FlowPipeline {
         await Task { await writeAndClose(rebuilding: rebuilding) }.value
     }
 
-    /// Changes the browsers and the agents, as when the registry is refreshed or an app that opens web links comes or
-    /// goes. What was stored of where a new browser connected is cleared, and nothing more is written until it is.
+    /// Changes the browsers and the agents, as when the registry is refreshed, the person adds a browser or another app
+    /// becomes their default one. What was stored of where a new browser connected is cleared, and nothing more is
+    /// written until it is.
     ///
     /// `recognizing` is to change what recognizes the agents. A program may leave one list for the other, and until it
     /// is recognized by the new registry it must not be taken for neither. So while `recognizing` runs, the old list
