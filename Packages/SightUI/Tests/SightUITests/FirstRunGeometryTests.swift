@@ -119,7 +119,9 @@ struct FirstRunGeometryTests {
         // The first screen has one button and the most room. A notice that is narrower elsewhere is cut there.
         #expect(try notice.width == part(rects(Self.demo(FirstRunSamples.welcome)), "notice").width)
         #expect(plain["notice"] == nil)
-        for (name, rect) in plain {
+        // Demo mode has another line under the login item's name, which begins where the other one does.
+        #expect(noticed["login.caption"]?.origin == plain["login.caption"]?.origin)
+        for (name, rect) in plain where name != "login.caption" {
             #expect(noticed[name] == rect, "\(name)")
         }
     }
@@ -131,6 +133,29 @@ struct FirstRunGeometryTests {
             insteadOfChoices: page.insteadOfChoices, notes: page.notes, buttons: page.buttons, step: page.step,
             notice: FirstRunSamples.demoMode
         )
+    }
+
+    /// Settings' own rows in one card, 44 and 62 high as there, with a line between them.
+    @Test func `the choices are two rows of one card, as wide as the screen`() {
+        let rects = rects(FirstRunSamples.menuBar())
+        expectRect(rects, "login", left: 40, top: 228, width: 600, height: 48)
+        expectRect(rects, "updates.automatic", left: 40, top: 276, width: 600, height: 62)
+        expectRect(rects, "login.switch", width: 44, height: 20, right: 624)
+        expectRect(rects, "updates.switch", width: 44, height: 20, right: 624)
+        expectRect(rects, "choices", left: 40, top: 228, width: 600, height: 110)
+    }
+
+    /// Whatever macOS says of the login item, also with the button to System Settings beside the line.
+    @Test(arguments: LoginItemRow.Line.allCases)
+    func `the choices stay clear of the footer with every line`(line: LoginItemRow.Line) throws {
+        let view = FirstRunPreviewContent.screen(FirstRunSamples.menuBar(), login: line)
+        let rects = WindowCheck.rects(of: view)
+        #expect(try part(rects, "choices").maxY <= 420 - SightSpacing.space6)
+        #expect((rects["login.open"] != nil) == SettingsPreviewContent.loginItem(line).offersLoginItems)
+        for name in ["login.caption", "login.switch", "updates.automatic.caption", "updates.switch"] {
+            let rect = try part(rects, name)
+            #expect(rect.minX >= 40 && rect.maxX <= 640, "\(name)")
+        }
     }
 
     /// The choices have room to grow: a line more under each, as when macOS stands in the way.

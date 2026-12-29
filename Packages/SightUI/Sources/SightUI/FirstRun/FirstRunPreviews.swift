@@ -11,54 +11,23 @@ import SwiftUI
         /// Callbacks that do nothing.
         static let ignored = FirstRunActions(forward: {}, back: {})
 
-        /// A screen, with the sample vitals or with none read yet.
+        /// A screen, with the sample vitals or with none read yet, and with the choices of a new copy on the last one:
+        /// in demo mode, which the page's notice says, those of demo mode.
         static func screen(
             _ page: FirstRunPage,
             vitals: GlanceVitalsModel? = GlanceSamples.calm,
+            login: LoginItemRow.Line? = nil,
             actions: FirstRunActions = ignored
         ) -> some View {
-            FirstRunView(page, vitals: vitals, actions: actions) { StandInChoices() }
-        }
-
-        /// The last screen's choices in outline: a card with a row for each, as high as Settings' rows are, whose
-        /// switches are neither on nor off. The rows themselves are Settings', and the window gives them.
-        struct StandInChoices: View {
-            private static let rows = [
-                (name: SettingsText.loginItem, line: SettingsText.loginItem(.caption)),
-                (name: "Check for updates automatically", line: FirstRunSamples.whatACheckSays),
-            ]
-
-            var body: some View {
-                VStack(spacing: 0) {
-                    ForEach(Self.rows.indices, id: \.self) { index in
-                        if index > 0 {
-                            HairlineDivider()
-                        }
-                        row(Self.rows[index].name, line: Self.rows[index].line)
-                    }
-                }
-                .systemCard()
-            }
-
-            private func row(_ name: String, line: String) -> some View {
-                HStack(spacing: SightSpacing.space3) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(verbatim: name)
-                            .sightType(.body)
-                            .foregroundStyle(SightColor.ink)
-                        Text(verbatim: line)
-                            .sightType(.caption)
-                            .foregroundStyle(SightColor.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Capsule()
-                        .strokeBorder(SightColor.lineStrong, lineWidth: HairlineDivider.width)
-                        .frame(width: SightSize.sizeRow2, height: SightSpacing.space5)
-                }
-                .padding(.horizontal, SightSpacing.space4)
-                .padding(.vertical, SightSpacing.space2)
-                .frame(minHeight: SightSize.sizeRow2)
+            let isDemo = page.notice != nil
+            return FirstRunView(page, vitals: vitals, actions: actions) {
+                FirstRunChoices(
+                    loginItem: SettingsPreviewContent.loginItem(login ?? (isDemo ? .demoMode : .caption)),
+                    updates: (isDemo ? UpdateSamples.settingsInDemoMode : UpdateSamples.settings).automatic,
+                    actions: FirstRunChoiceActions(
+                        setLoginItem: { _ in }, openLoginItems: {}, setAutomaticUpdates: { _ in }
+                    )
+                )
             }
         }
 

@@ -57,11 +57,6 @@
         static let moveToApplications = "Move Sight to Applications first. Then it can open at login and get updates."
         static let demoMode = "Demo mode: sample data, not this Mac"
 
-        /// What stands under the switch for updates. To be replaced: its one home is `UpdateText` (`SightExplain`,
-        /// M6-02), whose row takes the stand-in's place. Until then `FirstRunPageTests` holds the two to each other.
-        static let whatACheckSays = "Once a day. A check says which version of Sight you have, and nothing else about "
-            + "this Mac. The server also sees your internet address, as any server does."
-
         /// The last screen, with the choices or a line in their place, and with a notice.
         static func menuBar(insteadOfChoices: String? = nil, notice: String? = nil) -> FirstRunPage {
             FirstRunPage(
