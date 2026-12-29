@@ -109,8 +109,10 @@ final class StatusItemController: NSObject, MeterDisplay, NSMenuDelegate, NSMenu
 
     /// Shows the item pressed while Glance is open, as a menu bar item whose menu is open looks.
     func setHighlighted(_ isHighlighted: Bool) {
-        statusItem.button?.highlight(isHighlighted)
+        pressedLook?.set(isHighlighted)
     }
+
+    private lazy var pressedLook = statusItem.button.map { PressedLook(of: $0) }
 
     // MARK: - Clicks and the menu
 
