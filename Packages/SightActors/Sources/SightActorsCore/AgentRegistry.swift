@@ -57,13 +57,9 @@ extension AgentRegistry {
 
 extension AgentRegistry {
     private enum Field {
-        static let schema = "schema"
-        static let kind = "kind"
-        static let sequence = "sequence"
-        static let updated = "updated"
         static let agents = "agents"
-        static let root = [schema, kind, sequence, updated, agents]
 
+        static let kind = "kind"
         static let key = "key"
         static let name = "name"
         static let vendor = "vendor"
@@ -82,21 +78,11 @@ extension AgentRegistry {
     }
 
     private init(root: JSONNode) throws(RegistryRefusal) {
-        let file = try Fields(root)
-        guard case let .number(schemaText) = try file.value(Field.schema) else { throw .wrongType }
-        guard let schema = Self.wholeNumber(schemaText), schema >= 1 else { throw .unsupportedSchema }
-        guard schema <= Self.schema else { throw .newerSchema }
-        guard !Self.hasPlaceholder(root) else { throw .placeholder }
-        try file.allow(Field.root)
+        let head = try RegistryFileHead(root, kind: Self.fileKind, schema: Self.schema, listField: Field.agents)
+        let (entries, index) = try Self.entries(head.list)
 
-        guard try file.string(Field.kind).utf8.elementsEqual(Self.fileKind.utf8) else { throw .wrongFileKind }
-        guard case let .number(sequenceText) = try file.value(Field.sequence) else { throw .wrongType }
-        guard let sequence = Self.wholeNumber(sequenceText), sequence >= 1 else { throw .badSequence }
-        guard let updated = try RegistryDate(text: file.string(Field.updated)) else { throw .badDate }
-        let (entries, index) = try Self.entries(file.array(Field.agents))
-
-        self.sequence = sequence
-        self.updated = updated
+        sequence = head.sequence
+        updated = head.updated
         self.entries = entries
         self.index = index
     }
@@ -126,7 +112,7 @@ extension AgentRegistry {
     /// rules; its model hosts, each counted after its own rules; its default scope. Whether its key, name or rules
     /// came before is checked by the caller, after this.
     private static func entry(_ node: JSONNode, cost: inout PoolCost) throws(RegistryRefusal) -> RegistryEntry {
-        let fields = try Fields(node)
+        let fields = try RegistryFields(node)
         try fields.allow(Field.entry)
 
         let key = try fields.string(Field.key)
@@ -221,7 +207,7 @@ extension AgentRegistry {
     }
 
     private static func rule(_ node: JSONNode) throws(RegistryRefusal) -> RegistryRule {
-        let fields = try Fields(node)
+        let fields = try RegistryFields(node)
         let kind = try fields.string(Field.kind)
         if kind.utf8.elementsEqual(MatchRule.codeSignature.rawValue.utf8) {
             try fields.allow(Field.signatureRule)
@@ -249,61 +235,5 @@ extension AgentRegistry {
         where Value.RawValue == String
     {
         DataFileText.oneOf(text)
-    }
-
-    /// A whole number of at least 0 written with digits only, or `nil`. Eighteen digits at most, so it fits
-    /// (`DataFileText.wholeNumber`).
-    private static func wholeNumber(_ text: String) -> Int? {
-        DataFileText.wholeNumber(text)
-    }
-
-    /// Whether the placeholder appears in any key or string, looked for without recursion
-    /// (`DataFileText.hasPlaceholder(in:)`).
-    private static func hasPlaceholder(_ root: JSONNode) -> Bool {
-        DataFileText.hasPlaceholder(in: root)
-    }
-}
-
-/// The members of one JSON object, read by exact key: the fields every kind of data file shares (`DataFileFields` in
-/// SightCore), with each of its refusals put as the registry's case of the same name.
-private struct Fields {
-    let fields: DataFileFields
-
-    /// The object's members, or a refusal if the value is not an object.
-    init(_ node: JSONNode) throws(RegistryRefusal) {
-        fields = try Self.mapped { () throws(DataFileFieldRefusal) in try DataFileFields(node) }
-    }
-
-    /// Refuses a member whose key is not one of these.
-    func allow(_ keys: [String]) throws(RegistryRefusal) {
-        try Self.mapped { () throws(DataFileFieldRefusal) in try fields.allow(keys) }
-    }
-
-    /// The value under a key, compared byte for byte, or a refusal if there is none.
-    func value(_ key: String) throws(RegistryRefusal) -> JSONNode {
-        try Self.mapped { () throws(DataFileFieldRefusal) in try fields.value(key) }
-    }
-
-    func string(_ key: String) throws(RegistryRefusal) -> String {
-        try Self.mapped { () throws(DataFileFieldRefusal) in try fields.string(key) }
-    }
-
-    func bool(_ key: String) throws(RegistryRefusal) -> Bool {
-        try Self.mapped { () throws(DataFileFieldRefusal) in try fields.bool(key) }
-    }
-
-    func array(_ key: String) throws(RegistryRefusal) -> [JSONNode] {
-        try Self.mapped { () throws(DataFileFieldRefusal) in try fields.array(key) }
-    }
-
-    /// What `read` gives, or its refusal as the registry's case of the same name.
-    private static func mapped<Value>(_ read: () throws(DataFileFieldRefusal) -> Value) throws(RegistryRefusal)
-        -> Value
-    {
-        do throws(DataFileFieldRefusal) {
-            return try read()
-        } catch {
-            throw RegistryRefusal(error)
-        }
     }
 }
