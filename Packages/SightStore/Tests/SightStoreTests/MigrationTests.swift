@@ -49,11 +49,22 @@ struct MigrationTests {
             "INSERT INTO program_answer VALUES ('EXAMPLETM2', 'com.example.helper', 0, 1796342401, '2027.1')",
         ]),
         "flows-2": SampleRows(rows: [TableRow(table: "session", columns: FlowRows.fresh("session"))]),
+        "browsers-1": SampleRows(statements: [
+            """
+            INSERT INTO persons_browser VALUES (1, '/Applications/Example Web.app', 'EXAMPLETM1', 'com.example.web', \
+            'Example Web', 'Example Web', 0, 1796342400.5)
+            """,
+            """
+            INSERT INTO persons_browser VALUES (2, '/Applications/Example Old.app', NULL, NULL, NULL, \
+            'made-up; DROP TABLE x', 1, 1796342401)
+            """,
+            "INSERT INTO own_browsers_used VALUES (1, 1)",
+        ]),
     ]
 
     /// The rows each migration makes itself: `metrics-1` its progress row; `flows-1` its progress row and the one
     /// destination not kept, id 1; the others none.
-    static let rowsMade = ["metrics-1": 1, "flows-1": 2, "answers-1": 0, "flows-2": 0]
+    static let rowsMade = ["metrics-1": 1, "flows-1": 2, "answers-1": 0, "flows-2": 0, "browsers-1": 0]
 
     static func pool(_ folder: TemporaryFolder) throws -> DatabasePool {
         try DatabasePool(path: folder.file("Sight.sqlite").path(percentEncoded: false))
@@ -106,8 +117,8 @@ struct MigrationTests {
         #expect(state.secureDelete == 1, "what is deleted is overwritten")
     }
 
-    @Test func `the migrations are metrics-1, then flows-1, then answers-1, then flows-2`() {
-        #expect(StoreMigrations.identifiers == ["metrics-1", "flows-1", "answers-1", "flows-2"])
+    @Test func `the migrations are metrics-1, then flows-1, then answers-1, then flows-2, then browsers-1`() {
+        #expect(StoreMigrations.identifiers == ["metrics-1", "flows-1", "answers-1", "flows-2", "browsers-1"])
         #expect(StoreMigrations.migrator().migrations == StoreMigrations.identifiers)
     }
 

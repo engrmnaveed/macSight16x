@@ -6,8 +6,8 @@ import GRDB
 import Testing
 
 /// "Delete everything" is one erase after another, each of its own tables. A table that none of them empties would
-/// outlive it, and nobody would be told. So every table there is belongs to one of them here, and a migration that
-/// adds a table fails this test until it does.
+/// outlive it, and nobody would be told. So every table there is belongs to one of them here, or is one of the few that
+/// are to stay and that the documents name, and a migration that adds a table fails this test until it does.
 struct EraseCoverageTests {
     /// The tables of the vitals, which `MetricsStore.eraseAll()` empties. Its progress keeps its one row, cleared.
     private static let vitals: Set = [
@@ -22,7 +22,11 @@ struct EraseCoverageTests {
     /// one is left.
     private static let answers: Set = ["program_answer", "program_answer_debt"]
 
-    @Test func `every table is emptied by one erase`() async throws {
+    /// The person's own browsers, and the number of the last list of Sight's own (`../decisions.md` #196 d; store.md
+    /// §19). Without them Sight would store at once where those browsers connect.
+    private static let stays: Set = ["persons_browser", "own_browsers_used"]
+
+    @Test func `every table is emptied by one erase, but for the person's browsers`() async throws {
         let fixture = try await AnswerFixture.make()
         let pool = fixture.flows.pool
         try await pool.write { connection in
@@ -32,7 +36,7 @@ struct EraseCoverageTests {
             try connection.execute(sql: StoreSQL.answersDebtOwed)
         }
         let filled = try await pool.read(MigrationTests.contents)
-        let known = Self.vitals.union(Self.connections).union(Self.answers)
+        let known = Self.vitals.union(Self.connections).union(Self.answers).union(Self.stays)
         #expect(Set(filled.keys).subtracting(known) == [], "tables that no erase empties")
         #expect(known.subtracting(filled.keys) == [], "tables that are not there")
         #expect(filled.filter(\.value.isEmpty).keys.sorted() == [], "tables with no row to erase")
@@ -48,8 +52,10 @@ struct EraseCoverageTests {
         #expect(Self.changed(withoutVitals, withoutConnections) == Self.connections)
 
         let rowStays: Set = ["metric_progress", "flow_progress", "destination"]
-        #expect(Set(withoutConnections.filter(\.value.isEmpty).keys) == known.subtracting(rowStays))
+        let emptied = known.subtracting(rowStays).subtracting(Self.stays)
+        #expect(Set(withoutConnections.filter(\.value.isEmpty).keys) == emptied)
         #expect(rowStays.allSatisfy { withoutConnections[$0]?.count == 1 })
+        #expect(Self.changed(filled, withoutConnections) == known.subtracting(Self.stays))
     }
 
     private typealias Contents = [String: [[DatabaseValue]]]

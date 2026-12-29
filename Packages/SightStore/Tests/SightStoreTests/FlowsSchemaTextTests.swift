@@ -161,9 +161,11 @@ struct FlowsSchemaTextTests {
             "contact", "flow_coverage", "flow_gap", "program_answer",
         ])
         #expect(names(tables) { $0.contains(") STRICT") }
-            == (FlowRows.tables + ["program_answer", "program_answer_debt"]).sorted())
+            == (FlowRows.tables + ["program_answer", "program_answer_debt", "persons_browser", "own_browsers_used"])
+            .sorted())
         #expect(names(indexes) { $0.contains(" WHERE ") } == [
             "flow_minute_destination", "flow_open_connection", "flow_process", "flow_session_first_seen",
+            "persons_browser_unsigned",
         ])
         #expect(names(indexes) { $0.contains("ifnull(") } == ["flow_hour_key", "flow_minute_key"])
 
