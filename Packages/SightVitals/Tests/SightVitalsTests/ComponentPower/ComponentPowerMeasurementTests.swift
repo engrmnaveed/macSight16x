@@ -63,6 +63,23 @@ struct ComponentPowerMeasurementTests {
         #expect(cpu / 5 < 0.005)
     }
 
+    /// The first look of a run waits for the counters to move, and on a Mac whose counters stand still it takes all the
+    /// time it may.
+    @Test func `the first look of a run takes as long as the counters do to move`() async {
+        let clock = ContinuousClock()
+        for round in 1 ... 5 {
+            let source = ComponentPowerSource()
+            var looks: [String] = []
+            for _ in 0 ..< 2 {
+                let start = clock.now
+                let parts = await source.capabilities().coverage.count
+                looks.append(String(format: "%.2f s, %d parts", start.duration(to: clock.now) / .seconds(1), parts))
+                await source.letGo()
+            }
+            print("Round \(round): the first look \(looks[0]); the next \(looks[1])")
+        }
+    }
+
     /// When the counters move decides how even a figure over five seconds can be.
     @Test func `the counters go up and never down, a step at a time`() async throws {
         let read = try ReportLibrary.subscribe(to: PowerComponent.group) { PowerComponent(channelNamed: $0) != nil }
