@@ -205,7 +205,7 @@ Not hidden, and said otherwise: a connection still waiting for its first bytes r
 | Inside a gap, the last read gave nothing, or the newest reading is older than its source's interval allows | "No reading" | "no reading right now" |
 | A value that cannot be right, a share above 100% among them | "—" (section 7) | "no valid reading" |
 
-**A figure on its way** (**proposal**; ruled on 23 December 2026, not on `main` yet). Temperatures and power are read only while someone looks, so the first figure takes some seconds. Until it comes, its place shows the block of "Not read yet", for at most 31 seconds, and after that "No reading". So a figure that is only on its way never reads "No reading". A sensor that stops while someone looks goes back to the block in the same way: its last figure is never shown as the current one.
+**A figure on its way** (**proposal**; ruled on 23 December 2026). Temperatures and power are read only while someone looks, so the first figure takes some seconds. Until it comes, its place shows the block of "Not read yet", for at most 31 seconds, and after that "No reading". So a figure that is only on its way never reads "No reading". A sensor that stops while someone looks goes back to the block in the same way: its last figure is never shown as the current one.
 
 A name read from the system (a volume, an interface, later a process) is shown without control, direction or other invisible characters. If nothing readable is left (only spaces, no-break spaces included, or characters that draw nothing), it reads "No readable name", never an empty space.
 
@@ -285,7 +285,8 @@ VoiceOver reads each of these as one element, its label and then its value, in t
 |---|---|
 | Beside the hottest temperature | "hottest", then the fastest fan: "hottest · fans 2,350 rpm". VoiceOver reads "hottest sensor". Help tag: "The hottest of the sensors Sight can read." |
 | The fans in that line | "fans 2,350 rpm", or "fan 2,350 rpm" on a Mac with one; "fans off" or "fan off" when none turns; nothing on a Mac without a fan |
-| The rows | "SSD", "Battery", "Other sensors"; from 4× also "Fan 1" and "Fan 2" ("Fan" when there is one), "Processor", "Memory" and "Neural Engine" |
+| The rows | "SSD", "Battery", "Other sensors"; from 4× also "Fan 1" and "Fan 2" ("Fan" when there is one), "Processor", "Memory" and "Neural Engine". A part the Mac gives no figure of has no row |
+| Under the rows, where the fans' speed cannot be read | "This Mac doesn't report fan speed. Temperatures still work." It is also what a Mac with no fan reads when it does not say that it has none: the sentence never claims that there is no fan |
 | Beside each power | How long it is an average over so far: "over 5 seconds", then up to "over 30 seconds". Never more time than was read |
 | A figure on its way | The block and the words of "Not read yet" above, until 31 seconds after the panel is seen or after the last figure, whichever is later. Only then "No reading", and after a minute the row is gone. When a figure stops coming, the last one stands for a few seconds first: 4 for a temperature, 12 for a power |
 | Under the chart | "Read only while on screen." |
