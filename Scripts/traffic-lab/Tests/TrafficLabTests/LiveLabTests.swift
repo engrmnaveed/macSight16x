@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Darwin
+import Foundation
+import SightActorsCore
+import SightCore
+import SightSampling
+import SightSamplingLive
+import Testing
+@testable import TrafficLab
+
+/// The parts of the lab that open sockets and start processes, and one short run of the whole. Everything is on
+/// 127.0.0.1, and every process is the test's own.
+@Suite(.serialized)
+struct LiveLabTests {
+    /// Marks the bundle the tests are in, beside which the lab's program is built.
+    private final class Here {}
+
+    /// The lab's own program.
+    static func program() throws -> String {
+        var folder = Bundle(for: Here.self).bundleURL
+        for _ in 0 ..< 4 {
+            folder = folder.deletingLastPathComponent()
+            let path = folder.appending(path: "traffic-lab").path(percentEncoded: false)
+            if FileManager.default.isExecutableFile(atPath: path) {
+                return path
+            }
+        }
+        throw LabFailure.notMade("the lab's program was not built beside the tests")
+    }
+
+    /// Asks the server for something, and gives the client's socket.
+    private static func ask(_ bytes: [UInt8], port: UInt16) throws -> Int32 {
+        let socket = try Loopback.connect(to: port)
+        _ = bytes.withUnsafeBytes { write(socket, $0.baseAddress, $0.count) }
+        return socket
+    }
+
+    /// Everything the server sends until it closes, or `nil` if it takes longer than anything should.
+    private static func answer(on socket: Int32) -> [UInt8]? {
+        defer { close(socket) }
+        var received: [UInt8] = []
+        var ready = pollfd(fd: socket, events: Int16(POLLIN), revents: 0)
+        while poll(&ready, 1, 120_000) == 1 {
+            var chunk = [UInt8](repeating: 0, count: 256)
+            let count = chunk.withUnsafeMutableBytes { read(socket, $0.baseAddress, $0.count) }
+            guard count > 0 else { return received }
+            received += chunk[..<count]
+        }
+        return nil
+    }
+
+    // MARK: The server
+
+    @Test(.timeLimit(.minutes(5)))
+    func `the server holds a connection as long as it is asked to, and notes when it was open`() async throws {
+        let clock = LabClock()
+        let server = try LabServer(for: [.first, .program], clock: clock)
+        defer { server.stop() }
+        let port = try #require(server.ports[.program])
+        let request = try #require(LabRequest(token: server.token, number: 5, hold: 200))
+        let before = clock.now
+        #expect(try Self.answer(on: Self.ask(request.bytes, port: port)) == LabRequest.answer)
+        var all = server.takeServed()
+        while all.isEmpty, clock.now < .seconds(120) {
+            try await Task.sleep(for: .milliseconds(5))
+            all = server.takeServed()
+        }
+        let served = try #require(all.first)
+        #expect(served.owner == .program)
+        #expect(served.number == 5)
+        #expect(served.accepted >= before)
+        #expect(served.life >= .milliseconds(200))
+        #expect(served.closed >= served.answered && served.closed <= clock.now)
+        #expect(server.answered == 1 && server.refused == 0)
+    }
+
+    @Test(.timeLimit(.minutes(5)))
+    func `the server closes a connection that is not the lab's, and counts none`() throws {
+        let server = try LabServer(for: [.first], clock: LabClock())
+        defer { server.stop() }
+        let port = try #require(server.ports[.first])
+        #expect(try Self.answer(on: Self.ask(Array("GET / HTTP/1.0\r\n\r\n".utf8), port: port)) == [])
+        #expect(server.takeServed().isEmpty)
+        #expect(server.answered == 0 && server.refused == 1)
+    }
+
+    @Test func `a listener is on the loopback address alone`() throws {
+        let (listener, port) = try Loopback.listener()
+        defer { close(listener) }
+        var found = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let named = withUnsafeMutablePointer(to: &found) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(listener, $0, &length) }
+        }
+        #expect(named == 0)
+        #expect(UInt32(bigEndian: found.sin_addr.s_addr) == INADDR_LOOPBACK)
+        #expect(UInt16(bigEndian: found.sin_port) == port)
+    }
+
+    // MARK: The list of processes
+
+    /// A shell that starts a child and exits: the child has no parent of the lab's any more, and is listed all the
+    /// same.
+    @Test(.timeLimit(.minutes(5)))
+    func `the list holds the lab's own processes, those that lost their parent too, and no other`() async throws {
+        let processes = LabProcesses()
+        let clock = LabClock()
+        var shell = try LabChild("/bin/sh", ["-c", "/bin/sleep 900 & read line"], hasInput: true, output: .nothing)
+        let parent = try #require(processes.add(shell.pid))
+        func listed() throws -> [ProcessFacts] {
+            try processes.readProcessList().get().processes.map { try $0.facts.get() }
+        }
+        func waitForList(_ isSo: ([ProcessFacts]) -> Bool) async throws -> [ProcessFacts] {
+            while clock.now < .seconds(120) {
+                let list = try listed()
+                if isSo(list) {
+                    return list
+                }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            throw LabFailure.notInTime("the list")
+        }
+        let three = try await waitForList { $0.count == 3 && $0.contains { $0.parent == .known(parent) } }
+        let child = try #require(three.first { $0.parent == .known(parent) }).key
+        #expect(try Set(three.map(\.key)) == [parent, child, #require(processes.add(getpid()))])
+        #expect(!three.contains { $0.key.pid == getppid() })
+
+        kill(shell.pid, SIGKILL)
+        var status: Int32 = 0
+        waitpid(shell.pid, &status, 0)
+        let two = try await waitForList { $0.count == 2 }
+        #expect(two.contains { $0.key == child && $0.parent != .known(parent) })
+
+        kill(child.pid, SIGKILL)
+        shell.closeInput()
+        _ = try await waitForList { $0.count == 1 }
+    }
+
+    // MARK: All of it
+
+    /// A short run of the whole lab, held to what does not depend on how fast the Mac is. It says little of the
+    /// sampler that its own tests do not; it says that the lab runs, on GitHub's Macs too.
+    @Test(.timeLimit(.minutes(10)))
+    func `a short run holds`() async throws {
+        let check = LabCheck(
+            interval: .seconds(1),
+            length: .seconds(8),
+            size: LabPlan.Size(lives: [500, 2000], perLife: 12, childHolds: [300], perChildHold: 8, bursts: [8]),
+            hasDrill: true,
+            rules: LabRules(holdsShares: false)
+        )
+        let outcome = try await check.run(program: Self.program())
+        #expect(outcome.broken.isEmpty, "\(check.lines(outcome).joined(separator: "\n"))")
+        #expect(outcome.findings.right > 12)
+        #expect(outcome.findings.browserSeen > 0)
+        #expect(outcome.findings.serverEnds > 0)
+        #expect(outcome.findings.spansWithoutALook >= 2)
+        #expect(outcome.memoryEvictions == 0)
+    }
+}
