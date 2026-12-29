@@ -9,8 +9,10 @@
 /// tested without a window. The owner may still decide otherwise (the plan's O2); this is the one place the rule is
 /// written.
 public struct WindowPresence: Sendable, Equatable {
-    /// A window of Sight's. The first run (D1) adds its own when it is built.
+    /// A window of Sight's.
     public enum Window: Sendable, Hashable, CaseIterable {
+        /// The window of the first run (M1-16).
+        case firstRun
         /// The main window (M1-13).
         case main
         /// The Settings window (M1-15).

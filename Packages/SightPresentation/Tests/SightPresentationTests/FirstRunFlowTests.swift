@@ -15,9 +15,13 @@ struct FirstRunFlowTests {
     /// What is known at a start: a release build in Applications, opened for the first time, unless a test says
     /// otherwise.
     static func start(
-        _ mode: Start.Mode = .live, kept: Int? = nil, login: Bool = false, lasts: Bool = true, updates: Bool = true
+        _ mode: Start.Mode = .live, isTrue: Bool = true, kept: Int? = nil, login: Bool = false, lasts: Bool = true,
+        updates: Bool = true
     ) -> Start {
-        Start(mode: mode, kept: kept, opensAtLogin: login, isInPlaceThatLasts: lasts, asksForUpdates: updates)
+        Start(
+            mode: mode, isTrueOfLiveMode: isTrue, kept: kept, opensAtLogin: login, isInPlaceThatLasts: lasts,
+            asksForUpdates: updates
+        )
     }
 
     /// Every start there can be, with the numbers that a settings file could hold.
@@ -25,9 +29,10 @@ struct FirstRunFlowTests {
         let flags = [true, false]
         let modes: [Start.Mode] = [.live, .demo(isAskedFor: true), .demo(isAskedFor: false)]
         let kept: [Int?] = [nil, .min, -1, 0, 1, 2, .max]
-        return modes.flatMap { mode in kept.flatMap { kept in flags.flatMap { login in flags.flatMap { lasts in
+        let known = modes.flatMap { mode in kept.flatMap { kept in flags.flatMap { login in flags.flatMap { lasts in
             flags.map { start(mode, kept: kept, login: login, lasts: lasts, updates: $0) }
         }}}}
+        return known + flags.flatMap { login in kept.map { start(isTrue: false, kept: $0, login: login) } }
     }()
 
     /// Runs events as the app would: an action to close the window is followed by the window's closing.
@@ -61,6 +66,15 @@ struct FirstRunFlowTests {
         #expect(flow.screen == nil)
         #expect(flow.actionsAtStart == [.keep(1), .startUpdater])
         #expect(FirstRunFlow(Self.start(kept: 1, login: false)).screen == nil)
+    }
+
+    /// Nobody is counted as told by a build whose live mode does not do what the screens say, or the first build that
+    /// does would never tell them.
+    @Test(arguments: [nil, 1] as [Int?], [true, false])
+    func `where the screens are not true of live mode yet, a live start does nothing`(kept: Int?, login: Bool) {
+        let flow = FirstRunFlow(Self.start(isTrue: false, kept: kept, login: login))
+        #expect(flow.screen == nil && flow.actionsAtStart.isEmpty && !flow.mayStartUpdater)
+        #expect(FirstRunFlow(Self.start(.demo(isAskedFor: true), isTrue: false)).screen == .welcome)
     }
 
     @Test func `demo mode shows it only when asked, whatever is kept`() {
@@ -153,7 +167,7 @@ struct FirstRunFlowTests {
                     actions += Self.run(&flow, [event])
                     isTold = isTold || (before == .menuBar && flow.screen == nil)
                 }
-                let mayAct = start.mode == .live && start.isInPlaceThatLasts && isTold
+                let mayAct = start.mode == .live && start.isTrueOfLiveMode && start.isInPlaceThatLasts && isTold
                 let expected: [Action] = (mayAct && (start.kept ?? 0) < 1 ? [.keep(1)] : [])
                     + (mayAct && start.asksForUpdates ? [.startUpdater] : [])
                 if actions.filter({ $0 != .closeWindow }) != expected

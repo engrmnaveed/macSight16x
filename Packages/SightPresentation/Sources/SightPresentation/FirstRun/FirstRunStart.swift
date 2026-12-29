@@ -13,6 +13,10 @@ public struct FirstRunStart: Sendable, Equatable {
     /// What Sight runs on.
     public let mode: Mode
 
+    /// Whether live mode does what the screens say of it: it keeps a record, and Settings has the place where the
+    /// record can be deleted. Until it does, a live start shows nothing and counts nobody as told.
+    public let isTrueOfLiveMode: Bool
+
     /// The number kept under `FirstRunFlow.key`, or `nil` when there is none, or none that can be read.
     public let kept: Int?
 
@@ -26,8 +30,12 @@ public struct FirstRunStart: Sendable, Equatable {
     public let asksForUpdates: Bool
 
     /// Makes what is known at a start.
-    public init(mode: Mode, kept: Int?, opensAtLogin: Bool, isInPlaceThatLasts: Bool, asksForUpdates: Bool) {
+    public init(
+        mode: Mode, isTrueOfLiveMode: Bool, kept: Int?, opensAtLogin: Bool, isInPlaceThatLasts: Bool,
+        asksForUpdates: Bool
+    ) {
         self.mode = mode
+        self.isTrueOfLiveMode = isTrueOfLiveMode
         self.kept = kept
         self.opensAtLogin = opensAtLogin
         self.isInPlaceThatLasts = isInPlaceThatLasts
