@@ -156,13 +156,13 @@ if [ -n "$signed" ]; then
     log="$logs/build-app-$(date -u +%Y%m%d-%H%M%S)-$$.log"
     (umask 077 && set -C && : >"$log")
 
-    # Without the last one Xcode lets a debugger attach to the app (com.apple.security.get-task-allow), as it does with
-    # every app that is signed and not archived.
     # A signed build names no Mac as its destination (Xcode's Any Mac), never this one: Xcode refuses a development
     # profile that does not list the Mac a build names, and a profile may list the test Mac alone
     # (docs/product/landscape.md §2). The architecture repeats what project.yml sets, so that the command line says in
     # full what is built.
     destination='generic/platform=macOS'
+    # Without the last one Xcode lets a debugger attach to the app (com.apple.security.get-task-allow), as it does with
+    # every app that is signed and not archived.
     signing=("ARCHS=arm64" "SIGHT_SIGN=YES" "CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO")
     # Ask the build what team and certificate it would sign with, and stop before it builds if there is none. The
     # values are only tested here, never printed. No setting goes to the log either, whatever else Xcode says: one can hold
