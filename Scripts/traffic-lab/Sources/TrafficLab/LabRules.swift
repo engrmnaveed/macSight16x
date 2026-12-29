@@ -9,10 +9,14 @@ struct LabRules: Sendable {
     /// How many connections of one length of life it takes to hold their share to the rule.
     static let fewest = 40
 
-    /// The share of the connections of a watched session's short children that has to be seen, in per cent, by how many
-    /// of them a shell starts at once, at the pace of `LabCheck.all`. Thirty-two at once are told and have no floor:
-    /// one such burst alone asks for more than the fork watch's budget holds.
-    static let floors: [Int: Double] = [1: 90, 8: 90]
+    /// The share of the connections of one kind that has to be seen, in per cent, at the pace of `LabCheck.all`, or
+    /// `nil` where the share is only told. Set from the first runs (the README has them): at 20 ms a busy Mac comes too
+    /// late now and then. Thirty-two at once have none, since the fork watch reads no more than 32 children at a time,
+    /// and the shell that starts them is one.
+    static func floor(of kind: Findings.ChildKind) -> Double? {
+        guard kind.isWatched, kind.atOnce <= 8 else { return nil }
+        return kind.hold < 100 ? 80 : 90
+    }
 
     /// Whether the shares are held to the rule and the floors, or only told: they need enough connections of a kind.
     let holdsShares: Bool
@@ -48,9 +52,7 @@ struct LabRules: Sendable {
             life.made >= Self.fewest && abs(life.share - life.rule) > Self.tolerance
         }
         let children = found.children.sorted { ($0.key.hold, $0.key.atOnce) < ($1.key.hold, $1.key.atOnce) }
-            .filter { kind, children in
-                kind.isWatched && Self.floors[kind.atOnce].map { children.share < $0 } ?? false
-            }
+            .filter { kind, children in Self.floor(of: kind).map { children.share < $0 } ?? false }
         return lives.map { hold, life in
             "the share missed of those held \(hold) ms is \(LabReport.percent(life.share)), and the rule gives "
                 + LabReport.percent(life.rule)

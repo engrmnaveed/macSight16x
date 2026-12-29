@@ -47,12 +47,15 @@ struct LabRulesTests {
     }
 
     @Test func `the floor holds for the watched sessions' short children`() {
-        for (atOnce, isWatched, holds) in [(1, true, false), (8, true, false), (32, true, true), (1, false, true)] {
-            var found = Self.good
-            let kind = Findings.ChildKind(hold: 100, atOnce: atOnce, isWatched: isWatched)
-            found.children[kind] = Findings.Children(made: 100, seen: 50)
-            #expect(LabRules(holdsShares: true).broken(found).isEmpty == holds)
+        for (hold, atOnce, floor) in [(20, 1, 80), (100, 1, 90), (300, 1, 90), (100, 8, 90)] {
+            for (seen, isWatched, holds) in [(floor, true, true), (floor - 1, true, false), (0, false, true)] {
+                var found = Self.good
+                let kind = Findings.ChildKind(hold: hold, atOnce: atOnce, isWatched: isWatched)
+                found.children[kind] = Findings.Children(made: 100, seen: seen)
+                #expect(LabRules(holdsShares: true).broken(found).isEmpty == holds)
+            }
         }
+        #expect(LabRules.floor(of: Findings.ChildKind(hold: 100, atOnce: 32, isWatched: true)) == nil)
     }
 
     @Test func `the report names counts and owners`() {
