@@ -87,6 +87,7 @@ struct FlowCodeTests {
         )
         #expect([FlowStream.connections, .processes].map(\.code) == [0, 1])
         #expect([CoverageState.looking, .overdue, .switchedOff].map(\.code) == [0, 1, 2])
+        #expect([PersonsBrowser.Ground.added, .defaultBrowser].map(\.code) == [0, 1])
         #expect(DestinationKey.Kind.allCases.map(\.rawValue) == [0x01, 0x02, 0x03, 0x04])
         #expect(
             [JoinFlags.provisional, .insideProcessGap, .afterWait, .mayHaveLostSession, .revised].map(\.code)
@@ -97,6 +98,7 @@ struct FlowCodeTests {
     @Test func `every code reads back, and a code no case has is refused`() throws {
         try roundTrip(ConnectionProviderID.self)
         try roundTrip(Transport.self)
+        try roundTrip(PersonsBrowser.Ground.self)
         try roundTrip(Direction.self)
         try roundTrip(AttributionStrength.self)
         try roundTrip(GapReason.self)

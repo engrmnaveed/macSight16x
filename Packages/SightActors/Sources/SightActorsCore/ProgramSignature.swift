@@ -4,7 +4,7 @@ import SightCore
 
 /// What the person's answer about a program is kept by: who signed it, and under which identifier.
 ///
-/// It is made only from a program that ran with such a signature, or from one that was stored, by the same rules. So
+/// It is made only from a program with such a signature, or from one that was stored, by the same rules. So
 /// whoever holds one cannot have made it from a path, a name or a signature that anyone can make. Two are equal only
 /// byte for byte: both texts are ASCII by the rules, where Swift's `==` on text is exact.
 ///
@@ -22,8 +22,16 @@ public struct ProgramSignature: Sendable, Hashable {
     /// The program is no listed shell, interpreter or launcher (`ScriptRunner`), since those run whatever they are
     /// given; so one whose whole path is not known has none.
     public init?(of process: ObservedProcess) {
-        guard case let .known(path) = process.executablePath, !path.isTruncated, ScriptRunner(programAt: path) == nil,
-              case let .known(signing) = process.signing,
+        guard case let .known(path) = process.executablePath, case let .known(signing) = process.signing else {
+            return nil
+        }
+        self.init(ofProgramAt: path, signing: signing)
+    }
+
+    /// The signature the program at a path is known by, whether it runs or not, by the same checks: `signing` is what a
+    /// check of that file gave.
+    public init?(ofProgramAt path: ObservedString, signing: SigningIdentity) {
+        guard !path.isTruncated, ScriptRunner(programAt: path) == nil,
               signing.validity == .anchoredToApple, !signing.isAdHoc, !signing.isPartOfMacOS,
               let team = signing.teamIdentifier
         else { return nil }
