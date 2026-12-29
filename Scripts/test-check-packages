@@ -45,6 +45,9 @@ import types
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.realpath(__file__))
 SCRIPT = os.path.join(HERE, "check-packages")
+# The packages that Scripts/check tests besides those under Packages/.
+OTHER_FOLDERS = [os.path.join(HERE, "probe"), os.path.join(HERE, "traffic-lab"),
+                 os.path.join(HERE, "spikes", "s3-capture")]
 
 SWIFT = r"""#!/bin/bash
 phase=$1
@@ -463,8 +466,7 @@ def case_longest_first():
     expect("the list of the longest packages names each one once", len(listed) > 1 and len(set(listed)) == len(listed),
            str(listed))
     top = os.path.dirname(HERE)
-    folders = glob.glob(os.path.join(top, "Packages", "*")) + [
-        os.path.join(HERE, "probe"), os.path.join(HERE, "spikes", "s3-capture")]
+    folders = glob.glob(os.path.join(top, "Packages", "*")) + OTHER_FOLDERS
     present = {os.path.basename(folder) for folder in folders if os.path.isfile(os.path.join(folder, "Package.swift"))}
     gone = [name for name in listed if name not in present]
     expect("every name in it is a package Scripts/check tests", not gone, "no such package: {}".format(gone))
@@ -1166,8 +1168,7 @@ def case_limits_of_tests():
     expect("the time limits of a file are read, but for those of tests that run only when asked for",
            time_limits(TIME_LIMITS) == [1, 2, 3, 4, None], str(time_limits(TIME_LIMITS)))
     module, root, read = script(), os.path.dirname(HERE), 0
-    for folder in sorted(glob.glob(os.path.join(root, "Packages", "*"))) + [
-            os.path.join(HERE, "probe"), os.path.join(HERE, "spikes", "s3-capture")]:
+    for folder in sorted(glob.glob(os.path.join(root, "Packages", "*"))) + OTHER_FOLDERS:
         name, limits = os.path.basename(folder), []
         for path in glob.glob(os.path.join(folder, "Tests", "**", "*.swift"), recursive=True):
             with open(path, "r", encoding="utf-8") as handle:

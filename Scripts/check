@@ -76,8 +76,10 @@
 #                       the test of the workflow in which GitHub builds a tag without a signature
 #                       (Scripts/test-build-to-compare)
 #  18. package tests    swift build --build-tests and swift test, with no warnings, in every folder under Packages/,
-#                       in the probe tool (Scripts/probe) and in spike S3's tools (Scripts/spikes/s3-capture; neither
-#                       tool is run and nothing is captured), a few packages side by side (Scripts/check-packages, and
+#                       in the probe tool (Scripts/probe), in the traffic lab (Scripts/traffic-lab: its tests make one
+#                       short run of it, on the loopback address and with processes of their own) and in spike S3's
+#                       tools (Scripts/spikes/s3-capture; neither that tool nor the probe is run and nothing is
+#                       captured), a few packages side by side (Scripts/check-packages, and
 #                       its own tests: Scripts/test-check-packages). Each runs in a folder that holds only the files it
 #                       may read, which Scripts/package-files lists: under .build/check-packages, and on GitHub in the
 #                       runner's temporary folder, outside this checkout. They start before step 1 and run beside steps
@@ -175,7 +177,7 @@ fi
 left_out="Not run: this pull request changes nothing this step reads. A build of main always runs it."
 
 step "Files each package may read (Scripts/package-files)"
-package_folders=(Packages/*/ Scripts/probe Scripts/spikes/s3-capture)
+package_folders=(Packages/*/ Scripts/probe Scripts/traffic-lab Scripts/spikes/s3-capture)
 package_files="$log_dir/package-files.json"
 package_output="$log_dir/check-packages.out"
 package_failures="$log_dir/package-failures.txt"
