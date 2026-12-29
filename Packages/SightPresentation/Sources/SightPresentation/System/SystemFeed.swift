@@ -31,8 +31,6 @@ import SightVitals
 ///
 /// **Nothing waits for the store.** It is read beside the rounds (`SystemChartKeeper`): a wakeup's model has its charts
 /// from the store's last answer, and the next answer gives a model of its own.
-///
-/// "Now" is the provider's clock: the Mac's live, the demo clock in demo mode.
 @MainActor
 @Observable
 public final class SystemFeed {
@@ -43,11 +41,11 @@ public final class SystemFeed {
     public private(set) var cpuDetail: CPUDetail?
 
     @ObservationIgnored private let provider: any VitalsProvider
-    @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored let now: @Sendable () -> Date
     @ObservationIgnored private let sources: @MainActor () async -> Set<MetricSourceID>
     @ObservationIgnored private let history: VitalsHistoryHandle
     @ObservationIgnored private let processes: (any ProcessUsageProvider)?
-    @ObservationIgnored private let board: AttentionBoard
+    @ObservationIgnored let board: AttentionBoard
     @ObservationIgnored private let onClose: @MainActor () -> Void
 
     @ObservationIgnored private var range: SystemRange
@@ -60,6 +58,8 @@ public final class SystemFeed {
     @ObservationIgnored var epoch = 0
     /// Whether the hour was erased since the model shown was made: such a model is not kept to show again.
     @ObservationIgnored var isFromBeforeErase = false
+    /// When the hour was last erased: every look begins anew then (`watches(of:)`).
+    @ObservationIgnored var erasedAt: Date?
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
 
     @ObservationIgnored private var sourceList: Set<MetricSourceID> = []
@@ -87,7 +87,7 @@ public final class SystemFeed {
     ///
     /// - Parameters:
     ///   - provider: Where vitals are read from.
-    ///   - now: The provider's clock.
+    ///   - now: The provider's clock, which is "now": the Mac's live, the demo clock in demo mode.
     ///   - sources: The provider's list of sources (`VitalsWiring.sources()`): a panel for each, none for any other.
     ///   - history: Where history older than the hour is read (`VitalsWiring.history`).
     ///   - processes: Where per-process figures are read, or `nil` when there are none: the lists are left out.
@@ -353,7 +353,7 @@ extension SystemFeed {
             range: range,
             sources: sourceList,
             capabilities: capabilities,
-            watches: Dictionary(uniqueKeysWithValues: page.sources(at: depth).map { ($0, board.watch(of: [$0])) }),
+            watches: watches(of: page.sources(at: depth)),
             lists: lists?.shown(at: time),
             showsPartPower: page.showsPartPower(at: depth)
         )
