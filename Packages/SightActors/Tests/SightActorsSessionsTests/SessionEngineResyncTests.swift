@@ -51,7 +51,7 @@ struct SessionEngineResyncTests {
         #expect(engine.session(node)?.counts.joined == 0)
     }
 
-    @Test func `a root the resync left out ended inside the gap; one it reports ended ends at that exit`() throws {
+    @Test func `a root the resync left out ended inside the gap, and one it reports not before its exit`() throws {
         var world = EngineWorld()
         let leftOut = world.start(700, .agent)
         let reported = world.start(701, .agent)
@@ -70,7 +70,10 @@ struct SessionEngineResyncTests {
         #expect(engine.session(leftOut)?.end == AgentSession.End(
             lastSeen: lastSeen, foundGone: world.time, isExact: false, isInsideGap: true
         ))
-        #expect(engine.session(reported)?.end == AgentSession.End(lastSeen: exit, foundGone: exit, isExact: true))
+        // Another process of its agent may have held it open after that, and left inside the gap too.
+        #expect(engine.session(reported)?.end == AgentSession.End(
+            lastSeen: exit, foundGone: world.time, isExact: false, isInsideGap: true
+        ))
     }
 
     @Test func `a member that stopped running the agent while the subscriber was behind left inside the gap`() throws {
@@ -251,9 +254,9 @@ struct SessionEngineResyncTests {
         ))
     }
 
-    @Test func `an end the resync carries, found when the subscriber was last given, stops short of the gap`() throws {
+    @Test func `an exit the resync carries, found when the subscriber was last given, may not be the end`() throws {
         // A provider that looks at intervals finds the agent gone at the look the subscriber was given last; that exit
-        // is lost with the rest, and the resync carries it. The end was found before the gap began: not inside it.
+        // is lost with the rest, and the resync carries it. A process it had started may have run the agent on, unseen.
         var world = EngineWorld()
         let root = world.start(700, .agent)
         let other = world.start(701, .shell)
@@ -275,7 +278,7 @@ struct SessionEngineResyncTests {
         ])
 
         #expect(engine.session(root)?.end == AgentSession.End(
-            lastSeen: sighted, foundGone: found, isExact: false, isInsideGap: false
+            lastSeen: sighted, foundGone: world.time, isExact: false, isInsideGap: true
         ))
     }
 }

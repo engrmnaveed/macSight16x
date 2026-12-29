@@ -118,9 +118,12 @@ struct SessionEngineLeavingTests {
     }
 
     /// Two processes that held the session open left at two moments the subscriber was not given. The engine reads
-    /// both at the resync, the one that started first before the other, whichever left first.
+    /// both at the resync, the one that started first before the other, whichever left first. Only the root is known to
+    /// have held it until it left: the child may have stopped and begun again unseen.
     @Test(arguments: [true, false])
-    func `of two that left at two lost moments, the later one gives the end`(rootLeavesFirst: Bool) throws {
+    func `of two that left at two lost moments, the end lies between the root's exit and the span's end`(
+        rootLeavesFirst: Bool
+    ) throws {
         var world = EngineWorld()
         var engine = Engine.fixture()
         var applied = 0
@@ -130,6 +133,7 @@ struct SessionEngineLeavingTests {
         let given = world.time
         world.tick()
         world.exit(rootLeavesFirst ? root : child)
+        let sooner = world.time
         world.tick()
         world.exit(rootLeavesFirst ? child : root)
         let later = world.time
@@ -137,26 +141,27 @@ struct SessionEngineLeavingTests {
         try SessionEngineResyncTests.resync(&engine, &world, since: given, restating: [
             .exited(#require(world.records[root])), .exited(#require(world.records[child])),
         ])
-        // How far the end may lie past it is for the rules of a resync.
-        #expect(engine.session(root)?.end?.lastSeen == later)
+        #expect(engine.session(root)?.end == AgentSession.End(
+            lastSeen: rootLeavesFirst ? sooner : later, foundGone: world.time, isExact: false, isInsideGap: true
+        ))
     }
 
-    /// The shortest streams of two lost moments after which an end is exact and wrong. The agent exits at the first,
-    /// and a shell it started runs the agent: at the second, so that the session had ended and the shell's run is a
-    /// session of its own, or at the first, so that it held the session open.
+    /// The shortest streams of two lost moments in which the last process seen to leave does not give the end. The
+    /// agent exits at the first, and a shell it started runs the agent: at the second, so that the session had ended
+    /// and the shell's run is a session of its own, or at the first, so that it held the session open.
     enum LostMoments: CaseIterable {
-        /// The resync shows the shell as if it had held the session open, until it left inside the gap: too late.
+        /// The resync shows the shell as if it had held the session open, until it left inside the gap.
         case theShellHeldNothingAndLeftInside
-        /// The same, until it leaves long after the gap: too late.
+        /// The same, until it leaves long after the gap.
         case theShellHeldNothingAndLeavesAfterwards
-        /// It runs a shell again at the second. The resync shows it as it was before the gap: too early.
+        /// It runs a shell again at the second. The resync shows it as it was before the gap.
         case theShellHeldItAndStoppedInside
     }
 
     /// One whole lost moment cannot do it: what leaves and what joins at one moment is one session
     /// (actors-and-agents §4, "A resync").
     @Test(arguments: LostMoments.allCases)
-    func `after two lost moments an end can be exact and wrong`(lost: LostMoments) throws {
+    func `after two lost moments the end is a window that holds the true one`(lost: LostMoments) throws {
         var world = EngineWorld()
         var live = Engine.fixture()
         var applied = 0
@@ -197,8 +202,6 @@ struct SessionEngineLeavingTests {
         }
         #expect(live.session(root)?.end == AgentSession.End(lastSeen: ended, foundGone: ended, isExact: true))
         let end = try #require(given.session(root)?.end)
-        withKnownIssue("Nothing yet marks a process that may have held a session open inside a gap only.") {
-            #expect(!end.isExact && end.lastSeen <= ended && ended <= end.foundGone)
-        }
+        #expect(!end.isExact && end.lastSeen <= ended && ended <= end.foundGone)
     }
 }

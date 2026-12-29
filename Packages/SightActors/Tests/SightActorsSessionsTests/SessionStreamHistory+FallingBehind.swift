@@ -10,7 +10,8 @@ extension SessionStreamHistory {
     /// the last moment it was given, a resync of every process running at that moment as it stands and of the final
     /// record of each it held that exited (some left out, as over the limit), and the marker. Sometimes a resync is
     /// voided part-way by falling behind again before the world moves. The same world without falling behind gets the
-    /// lost moment's events: one moment, so that what it shows is what a resync can tell.
+    /// lost moment's events: one moment, so that what it shows is what a resync can tell. Where the stream loses more
+    /// than one at once (`lostMoments`), the gap ends at the last of them, and a resync cannot tell all of it.
     mutating func fallBehind() {
         guard let given = deliveredLatest else { return }
         let held = Set(running)
@@ -26,14 +27,11 @@ extension SessionStreamHistory {
             world.tick(Double(1 + random.below(30)) / 10)
             cases.insert("a resync voided by falling behind again")
         }
-        var touched: Set<ProcessKey> = []
-        let lostFrom = world.events.count
-        for _ in 0 ..< 1 + random.below(6) {
-            lostStep(held: held, touched: &touched)
-        }
-        // At least one event, so that the clock of the same world without falling behind reaches the lost moment too.
-        if world.events.count == lostFrom {
-            start()
+        loseMoment()
+        for _ in 1 ..< drawnLostMoments() {
+            world.tick(Double(1 + random.below(30)) / 10)
+            loseMoment()
+            cases.insert("several moments lost at once")
         }
         guard let gap = ObservationGap(from: from, to: world.time, reason: .subscriberFellBehind) else { return }
         // A final record left out, as over the resync's limit: unless a process running now holds its pid, or it
@@ -61,11 +59,31 @@ extension SessionStreamHistory {
         cases.insert("a resync")
     }
 
-    /// One thing the world does at the lost moment: a start that stays running, a change of program or folder, or the
-    /// exit of a process the subscriber held. Nothing both starts and exits there, and a process the subscriber held
-    /// changes once at most, which no resync could tell from no change: one that ran another program and came back to
-    /// its own.
-    mutating func lostStep(held: Set<ProcessKey>, touched: inout Set<ProcessKey>) {
+    /// How many moments are lost now. A stream that always loses one draws nothing for it, so it is as it was before
+    /// streams could lose more.
+    private mutating func drawnLostMoments() -> Int {
+        lostMoments.lowerBound + (lostMoments.count > 1 ? random.below(lostMoments.count) : 0)
+    }
+
+    /// What the world does at one lost moment.
+    private mutating func loseMoment() {
+        let held = Set(running)
+        var touched: Set<ProcessKey> = []
+        let lostFrom = world.events.count
+        for _ in 0 ..< 1 + random.below(6) {
+            lostStep(held: held, touched: &touched)
+        }
+        // At least one event, so that the clock of the same world without falling behind reaches the lost moment too.
+        if world.events.count == lostFrom {
+            start()
+        }
+    }
+
+    /// One thing the world does at a lost moment: a start that stays running past it, a change of program or folder, or
+    /// the exit of a process that was `held` running before it. Nothing both starts and exits there, and one that was
+    /// held changes once at most, which no resync could tell from no change: one that ran another program and came back
+    /// to its own. Over several lost moments a process can do either.
+    private mutating func lostStep(held: Set<ProcessKey>, touched: inout Set<ProcessKey>) {
         let roll = random.below(100)
         let free = running.filter { !touched.contains($0) }
         let exitable = free.filter { held.contains($0) }

@@ -69,6 +69,10 @@ struct SessionReferenceModel {
     var holderExits: [SessionRoot: AgentSession.End] = [:]
     /// The session each process held open when last resolved, as a member that runs its agent.
     var holding: [ProcessKey: SessionRoot] = [:]
+    /// Moments at which each session is known to have gone on.
+    var knownOn: [SessionRoot: [Date]] = [:]
+    /// Whether a gap that a resync makes good has come, and the resync's marker has not.
+    var isBehind = false
     /// Its own statement of what a program read late changes, with every walk it ever made.
     var past = PastWalks()
     /// What is still promised once a program read late has come to where the document says an answer is not exact.

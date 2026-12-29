@@ -76,7 +76,7 @@ struct SessionEngineEndTests {
         ))
     }
 
-    @Test func `a child a resync ends with another program left inside the gap, by its exit`() throws {
+    @Test func `a child a resync ends with another program left inside the gap`() throws {
         var held = HeldByChild()
         let from = held.world.time
         held.world.tick()
@@ -84,7 +84,7 @@ struct SessionEngineEndTests {
         held.world.tick()
         try SessionEngineResyncTests.resync(&held.engine, &held.world, since: from, restating: [.exited(last)])
         #expect(held.session?.end == AgentSession.End(
-            lastSeen: held.sighted, foundGone: last.lastSeen, isExact: false, isInsideGap: true
+            lastSeen: held.sighted, foundGone: held.world.time, isExact: false, isInsideGap: true
         ))
     }
 

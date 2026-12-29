@@ -13,14 +13,19 @@ public struct AgentSession: Sendable, Hashable {
     /// How a session ended: the window from the last sighting of the process whose exit ended it to the moment it was
     /// found gone. If the engine saw no process leave it, the window is all it knows: from the session's first sighting
     /// to the moment it was found ended, never exact.
+    ///
+    /// Once a gap counts against the session, which process ended it is not known for sure. Its end is then exact only
+    /// if it was its root's own exit, after the gap; any other is a window from the last moment the session is known to
+    /// have gone on.
     public struct End: Sendable, Hashable {
-        /// When that process was last seen running.
+        /// When that process was last seen running, or, after a gap, the last moment the session is known to have gone
+        /// on, if that is earlier.
         public let lastSeen: Date
 
-        /// When it was found gone: the moment it exited if `isExact`, else some time after.
+        /// When it was found gone: the moment the session ended if `isExact`, else some time after.
         public let foundGone: Date
 
-        /// Whether `foundGone` is the moment it exited.
+        /// Whether `foundGone` is the moment the session ended.
         public let isExact: Bool
 
         /// Whether the window reaches over a gap in observation: the end may have come while nothing was observed, as
@@ -138,6 +143,10 @@ public struct AgentSession: Sendable, Hashable {
     /// The gaps in observation it may have been going on during. Idle is never counted from before the latest's end.
     public internal(set) var gaps = Gaps()
 
+    /// The last moment it is known to have gone on, whatever a gap hid: as a gap began, if its root ran then or if it
+    /// was the first to count against it, and as its root left. `nil` before either.
+    var knownOnUntil: Date?
+
     /// When its root process started, from its key: the kernel's wall clock, for display only.
     public var rootStarted: Date {
         root.process.startDate
@@ -165,6 +174,42 @@ public struct AgentSession: Sendable, Hashable {
 }
 
 extension AgentSession {
+    /// Notes that it is known to have gone on at a moment.
+    mutating func noteKnownOn(at time: Date) {
+        knownOnUntil = max(knownOnUntil ?? firstSeen, time)
+    }
+
+    /// Notes that its root left: it is known to have gone on until then, or until its root was last seen where the exit
+    /// is not exact. That it went on as a gap began before rested on its root too, so an earlier last sighting takes it
+    /// back. A root that a resync left out has no last sighting but the one it had before, which takes nothing back.
+    mutating func noteRootLeft(_ exit: ProcessExit, lastSeen: Date, isLeftOut: Bool) {
+        if isLeftOut {
+            noteKnownOn(at: lastSeen)
+        } else {
+            knownOnUntil = exit.isExact ? exit.time : lastSeen
+        }
+    }
+
+    /// Its end, given how the last process seen to hold it open left it.
+    ///
+    /// With no gap counted against it, that is its end. A gap can have hidden a process that held it open and stopped,
+    /// and one that seems to have held it since may have begun a session of its own there. So after a gap it ended at
+    /// some time between the last moment it is known to have gone on and that leaving, or the gap's end if the process
+    /// left before that. Where the two are one moment, that is the exact end: its root's own exit, no earlier than the
+    /// gap's end.
+    func end(leftIn window: End) -> End {
+        guard let gap = gaps.latest else { return window }
+        let known = knownOnUntil ?? firstSeen
+        if window.isExact, window.foundGone == known, known >= gap.to {
+            return window
+        }
+        var end = End.window(
+            lastSeen: min(window.lastSeen, known), foundGone: max(window.foundGone, gap.to), isExact: false, gap: gap
+        )
+        end.isInsideGap = end.isInsideGap || window.isInsideGap
+        return end
+    }
+
     /// Takes in the chain of another answer that names this session. A chain that says it may be incomplete, or that
     /// differs, makes this one say it may be incomplete; nothing makes it complete again.
     mutating func take(_ other: SessionChain?) {
