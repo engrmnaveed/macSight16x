@@ -280,12 +280,14 @@ struct SettingsWindowSourceTests {
         #expect(try Self.files(with: "func beginSheet(") == ["SightWindow.swift"])
     }
 
-    /// Nothing of the two windows is kept, so nothing of them can come back after an uninstall.
+    /// Nothing of these windows is kept, so nothing of them can come back after an uninstall. That the first run is
+    /// done is its rules' to keep (`FirstRunModelTests`).
     @Test(arguments: ["UserDefaults", "AutosaveName", "saveFrame", "setFrameUsingName", "AppStorage", "SceneStorage"])
-    func `the Settings window and the update window save nothing`(text: String) throws {
+    func `the windows of Settings, of updates and of the first run save nothing`(text: String) throws {
         for file in [
             "SettingsWindowController.swift", "GeneralSettings.swift", "MenuBarSettings.swift",
             "PrivacyAndDataSettings.swift", "SettingsRoom.swift", "SightWindow.swift", "UpdateWindowController.swift",
+            "OnePressWindow.swift", "FirstRunWindowController.swift",
         ] {
             #expect(try !HoldWindowSourceTests.code(file).contains { $0.contains(text) }, "\(file)")
         }
@@ -296,6 +298,7 @@ struct SettingsWindowSourceTests {
         ("MainWindowController.swift", "windows", ".main"),
         ("SettingsWindowController.swift", "shared.windows", ".settings"),
         ("UpdateWindowController.swift", "windows", ".update"),
+        ("FirstRunWindowController.swift", "windows", ".firstRun"),
     ])
     func `each window is counted`(file: String, count: String, window: String) throws {
         #expect(try Self.holds(["\(count).opened(\(window))"], in: file))
@@ -313,6 +316,7 @@ struct SettingsWindowSourceTests {
             "switch mainWindow?.windows.front {",
             "case .settings: settingsWindow?.show()",
             "case .update: updateWindow?.show()",
+            "case .firstRun: firstRunWindow?.show()",
             "case .main, nil: mainWindow?.show()",
             "}",
             "return false",

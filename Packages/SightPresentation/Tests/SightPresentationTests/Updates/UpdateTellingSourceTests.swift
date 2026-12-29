@@ -14,9 +14,10 @@ import Testing
 struct UpdateTellingSourceTests {
     private typealias App = SettingsWindowSourceTests
 
-    /// Every line of the app that tells the updates something. The first run (M1-16) adds the one that says `told`.
+    /// Every line of the app that tells the updates something. The first is the first run's (M1-16): it says that the
+    /// person was told, as they leave the last screen or at a start after that (`FirstRunModelTests`).
     private static let telling = [
-        "AppDelegate.swift: updates?.handle(.launched)",
+        "AppDelegate.swift: tellUpdates: { [weak updates] in updates?.handle(.told(isAutomatic: $0)) }",
         "AppDelegate.swift: async let updatesEnd = updatesHandle.updates?.stopUpdates(within: Self.stopLimit)",
         "GeneralSettings.swift: setAutomaticUpdates: { [updates] in updates?.handle(.turned(isAutomatic: $0)) },",
         "GeneralSettings.swift: pressUpdates: { [updates] in updates?.pressSettingsRow() }",

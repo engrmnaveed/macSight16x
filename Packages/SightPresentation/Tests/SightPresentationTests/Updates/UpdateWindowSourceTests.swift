@@ -19,14 +19,15 @@ struct UpdateWindowSourceTests {
         ("UpdateAnswerStore(", "AppUpdates+App.swift"),
         ("SightProduct.downloadPage", "AppUpdates+App.swift"),
         ("UpdateWindowController(", "AppDelegate.swift"),
-        (".handle(.launched)", "AppDelegate.swift"),
+        (".handle(.told(", "AppDelegate.swift"),
         (".windowPage(", "UpdateWindowController.swift"),
     ])
     func `one file of the app does it`(text: String, file: String) throws {
         #expect(try App.files(with: text) == [file])
     }
 
-    /// Nobody was told what a check sends before the first run says it, so no start of the app starts the updater yet.
+    /// Nobody was told what a check sends before the first run says it, in this run of the app or an earlier one. So
+    /// that alone, which begins last, has a start of the app start the updater (`FirstRunModelTests`).
     @Test func `the updates of the app begin with nobody told, and with a sample for demo mode`() throws {
         #expect(try App.holds([
             "launch: isDemo ? .demo : .live, info: Bundle.main.infoDictionary ?? [:], isInApplications: AppPlace.lasts",
@@ -42,9 +43,9 @@ struct UpdateWindowSourceTests {
             "makeService: { SparkleUpdater(storage: UserDefaults.standard) }",
             ")",
         ], in: "AppUpdates+App.swift"))
-        // Told last, once everything that shows them is in place.
+        // Last, once everything that shows them is in place.
         #expect(try App.holds([
-            "wiring.start()", "feed.start(following: shared.settings)", "updates?.handle(.launched)", "}",
+            "wiring.start()", "feed.start(following: shared.settings)", "firstRunWindow?.begin()", "}",
         ], in: "AppDelegate.swift"))
     }
 
@@ -160,34 +161,14 @@ struct UpdateWindowSourceTests {
     }
 
     /// AppKit sends a key that is held down again and again. A Return that was meant for "Try again" would go on to
-    /// press what comes in its place. Only the keys that press nothing may go on.
+    /// press what comes in its place. The app's own tests hold what such a window does with a key
+    /// (`OnePressWindowTests`).
     @Test func `a key that is held down presses nothing`() throws {
-        for lines in [
-            [
-                "let window = UpdateWindow("
-                    + "contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)",
-            ],
-            [
-                "override func sendEvent(_ event: NSEvent) {",
-                "guard !Self.isHeld(event) else { return }",
-                "super.sendEvent(event)",
-            ],
-            [
-                "override func performKeyEquivalent(with event: NSEvent) -> Bool {",
-                "Self.isHeld(event) || super.performKeyEquivalent(with: event)",
-            ],
-            [
-                "guard event.type == .keyDown, event.isARepeat else { return false }",
-                "return event.specialKey.map { !moving.contains($0) } ?? true",
-            ],
-            [
-                "private static let moving: Set<NSEvent.SpecialKey> = [",
-                ".upArrow, .downArrow, .leftArrow, .rightArrow, .pageUp, .pageDown, .home, .end, .tab, .backTab,",
-                "]",
-            ],
-        ] {
-            #expect(try App.holds(lines, in: "UpdateWindowController.swift"), "\(lines[0])")
-        }
+        #expect(try App.holds([
+            "let window = OnePressWindow(",
+            "contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true",
+            ")",
+        ], in: "UpdateWindowController.swift"))
     }
 
     /// The time to read an offer begins as it is drawn, and again as the window comes to the front. The page is made

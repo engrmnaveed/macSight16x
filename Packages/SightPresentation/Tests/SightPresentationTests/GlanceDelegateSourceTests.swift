@@ -45,6 +45,7 @@ struct GlanceDelegateSourceTests {
                 "self?.glance?.meterVisibilityChanged($0)",
                 "self?.mainWindow?.visibilityChanged($0)",
                 "self?.holdPrompt?.visibilityChanged($0)",
+                "self?.firstRunWindow?.visibilityChanged($0)",
                 "},",
                 "increasedContrastChanged: { [weak self] in self?.presenter?.setIncreasedContrast($0) }",
                 ")",
