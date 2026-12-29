@@ -352,7 +352,7 @@ SIGHT_MEASURE=sampler swift test -c release -Xswiftc -enable-testing \
 
 ## 8. Storage
 
-SQLite through GRDB, WAL mode, in the user's Application Support folder. One file, and one writer for each group of tables, a store actor (`MetricsStore` for vitals, `FlowStore` for connections; the person's answers have `ProgramAnswerStore`, which holds nothing between calls and is no actor); many readers.
+SQLite through GRDB, WAL mode, in the user's Application Support folder. One file, and one writer for each group of tables, a store actor (`MetricsStore` for vitals, `FlowStore` for connections; the person's answers have `ProgramAnswerStore` and their browsers `PersonsBrowserStore`, which hold nothing between calls and are no actors); many readers.
 
 | Table | Purpose |
 |---|---|
@@ -371,6 +371,8 @@ SQLite through GRDB, WAL mode, in the user's Application Support folder. One fil
 | `event` | The timeline: session start and end, bursts, new, held, stopped, sensitive reads, exposure findings |
 | `program_answer` | What the person said a program is (agent, bot or just an app), by the program's team and signing identifier (M2-28, [store.md](store.md) §16). No path and no name |
 | `program_answer_debt` | One row while the files may still hold a copy of an answer that was taken back, changed or erased, and none otherwise |
+| `persons_browser` | The apps that are on the list of browsers by the person's hand (M2-34, [store.md](store.md) §19): where each is, its program's checked signature and file name where there is one, what it calls itself, whether the person added it or it was their default browser, and since when. "Delete everything" leaves it |
+| `own_browsers_used` | The number of the last list of Sight's own that was used, in one row. It stays too |
 | `scope`, `scope_entry`, `rule` | Policy as authored |
 | `review_item` | Notes and resolved holds |
 | `metric_series`, `metric_1m_recent`, `metric_1m`, `metric_15m`, `metric_1h`, `metric_gap`, `metric_progress` | Vitals history (M1-09, [store.md](store.md)) |

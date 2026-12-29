@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import GRDB
+import SightActorsCore
+import SightCore
+import SightFlows
+@testable import SightStore
+import Testing
+
+/// What is kept of the apps that are on the list of browsers by the person's hand, for how long, and what a caller is
+/// told when nothing was (store.md §19). Every app is made up.
+struct PersonsBrowserStoreTests {
+    private struct Fixture {
+        let flows: FlowsDatabase
+        let clock = ManualStoreClock(wall: Made.time(0))
+        let store: PersonsBrowserStore
+
+        init() async throws {
+            flows = try await FlowsDatabase.make(withGraph: false)
+            store = PersonsBrowserStore(database: flows.database, clock: clock)
+        }
+    }
+
+    /// An app at a place, signed under an identifier or by nobody Sight can tell.
+    private static func app(
+        _ folder: String = "/Applications", _ name: String = "Example Web", _ identifier: String? = "com.example.web"
+    ) throws -> BrowserApp {
+        let place = "\(folder)/\(name).app"
+        return try #require(BrowserApp(
+            place: ObservedString(place),
+            name: ObservedString(name),
+            program: ObservedString("\(place)/Contents/MacOS/\(name)"),
+            signing: identifier.map { identifier in
+                SigningIdentity(
+                    signingIdentifier: ObservedString(identifier),
+                    teamIdentifier: ObservedString("EXAMPLETM1"),
+                    isPlatformBinary: false,
+                    isAdHoc: false,
+                    validity: .anchoredToApple
+                )
+            }
+        ))
+    }
+
+    private static func refusal(of call: () async throws -> Void) async -> PersonsBrowserRefusal? {
+        do {
+            try await call()
+        } catch {
+            return error as? PersonsBrowserRefusal
+        }
+        return nil
+    }
+
+    // MARK: - Keeping
+
+    @Test func `a new database has no app of the person's, and has used no list of Sight's own`() async throws {
+        let fixture = try await Fixture()
+        #expect(try await fixture.store.browsers() == [])
+        #expect(try await fixture.store.ownListUsed() == nil)
+    }
+
+    @Test func `each app is read back as it was kept, also after Sight was opened again`() async throws {
+        let fixture = try await Fixture()
+        let first = try await fixture.store.keep(Self.app(), as: .added)
+        fixture.clock.advance(by: 90.5)
+        // A name is what an app calls itself, so it can be anything.
+        let odd = try Self.app("/Applications", "x'; DROP TABLE persons_browser; \u{202E}\u{1F9ED}", nil)
+        let second = try await fixture.store.keep(odd, as: .defaultBrowser)
+        try await fixture.store.noteOwnList(3)
+        #expect(first.app.signature == BrowserSignature(
+            teamIdentifier: "EXAMPLETM1", signingIdentifier: "com.example.web", programName: "Example Web"
+        ))
+        #expect(second.app.signature == nil)
+        #expect([first.since, second.since] == [Made.time(0), Made.time(90.5)])
+
+        fixture.flows.database.close()
+        let database = try await SightDatabase.open(at: fixture.flows.database.url)
+        defer { database.close() }
+        let reopened = PersonsBrowserStore(database: database)
+        #expect(try await reopened.browsers() == [first, second])
+        #expect(try await reopened.ownListUsed() == 3)
+    }
+
+    @Test func `an app that is there already stays there for the reason and since the time it has`() async throws {
+        let fixture = try await Fixture()
+        let added = try await fixture.store.keep(Self.app(), as: .added)
+        fixture.clock.advance(by: 60)
+        for ground in PersonsBrowser.Ground.allCases {
+            #expect(try await fixture.store.keep(Self.app(), as: ground) == added)
+        }
+        #expect(try await fixture.store.browsers() == [added])
+    }
+
+    /// Were the first place dropped, where the copy there connects would be stored, and nobody would be told.
+    @Test func `a copy of an app at another place is one more, and so is one that was moved`() async throws {
+        let fixture = try await Fixture()
+        let first = try await fixture.store.keep(Self.app(), as: .added)
+        let second = try await fixture.store.keep(Self.app("/Volumes/Work"), as: .defaultBrowser)
+        #expect(try await fixture.store.browsers() == [first, second])
+    }
+
+    @Test func `an app that calls itself something else now is the same app under its new name`() async throws {
+        let fixture = try await Fixture()
+        let before = try await fixture.store.keep(Self.app(), as: .defaultBrowser)
+        let renamed = try #require(BrowserApp(
+            storedPlace: before.app.place.untrusted,
+            name: ObservedString("Example Web 2"),
+            signature: before.app.signature
+        ))
+        let after = try await fixture.store.keep(renamed, as: .added)
+        #expect(after == PersonsBrowser(id: before.id, app: renamed, ground: .defaultBrowser, since: before.since))
+        #expect(try await fixture.store.browsers() == [after])
+    }
+
+    @Test func `a signature that is read later is learned, and one that cannot be read is not lost`() async throws {
+        let fixture = try await Fixture()
+        let unsigned = try await fixture.store.keep(Self.app("/Applications", "Example Web", nil), as: .added)
+        let signed = try await fixture.store.keep(Self.app(), as: .added)
+        #expect(signed.id == unsigned.id && signed.app.signature != nil)
+        #expect(try await fixture.store.keep(Self.app("/Applications", "Example Web", nil), as: .added) == signed)
+        #expect(try await fixture.store.browsers() == [signed])
+    }
+
+    /// Another app in the place of one that has a signature is another app. Both stay: in doubt less is kept.
+    @Test func `another app at the same place is one more`() async throws {
+        let fixture = try await Fixture()
+        let first = try await fixture.store.keep(Self.app(), as: .added)
+        let second = try await fixture.store.keep(Self.app("/Applications", "Example Web", "com.example.b"), as: .added)
+        #expect(try await fixture.store.browsers() == [first, second])
+    }
+
+    /// Two ways to write one letter are two folders to a list of browsers, which goes by bytes.
+    @Test func `a place is kept by its bytes`() async throws {
+        let fixture = try await Fixture()
+        try await fixture.store.keep(Self.app("/Applications", "Caf\u{E9}"), as: .added)
+        try await fixture.store.keep(Self.app("/Applications", "Cafe\u{301}"), as: .added)
+        let places = try await fixture.store.browsers().map { Array($0.app.place.untrusted.utf8) }
+        #expect(places == ["Caf\u{E9}", "Cafe\u{301}"].map { Array("/Applications/\($0).app".utf8) })
+    }
+
+    @Test func `one app over the limit is refused, and a default browser is not`() async throws {
+        let fixture = try await Fixture()
+        try await fixture.flows.pool.write { connection in
+            for number in 0 ..< PersonsBrowserStore.addedLimit {
+                try connection.execute(
+                    sql: "INSERT INTO persons_browser (place, name, ground, since) VALUES (?, 'x', 0, 0)",
+                    arguments: ["/Applications/Example \(number).app"]
+                )
+            }
+        }
+        #expect(await Self.refusal { try await fixture.store.keep(Self.app(), as: .added) } == .tooMany)
+        #expect(try await fixture.store.browsers().count == PersonsBrowserStore.addedLimit)
+        try await fixture.store.keep(Self.app(), as: .defaultBrowser)
+        #expect(try await fixture.store.browsers().count == PersonsBrowserStore.addedLimit + 1)
+    }
+
+    // MARK: - Taking off
+
+    @Test func `an app that is taken off is gone, and the files are then to be rebuilt without it`() async throws {
+        let fixture = try await Fixture()
+        let first = try await fixture.store.keep(Self.app(), as: .added)
+        let second = try await fixture.store.keep(Self.app("/Applications", "Other", "com.example.b"), as: .added)
+        let mark = { try await fixture.flows.pool.read(SightDatabase.owedCompaction) }
+        try await fixture.store.takeOff(PersonsBrowser.ID(rawValue: second.id.rawValue + 1))
+        #expect(try await mark() == nil, "nothing was there to take off")
+
+        try await fixture.store.takeOff(first.id)
+        #expect(try await fixture.store.browsers() == [second])
+        #expect(try await mark() == .cleared)
+        #expect(fixture.flows.database.debt.withLock(\.reason) == .cleared)
+    }
+
+    // MARK: - What it is told, and what it tells
+
+    @Test func `the number of the own list is the last one noted`() async throws {
+        let fixture = try await Fixture()
+        for sequence in [1, 4, 2] {
+            try await fixture.store.noteOwnList(sequence)
+            #expect(try await fixture.store.ownListUsed() == sequence)
+        }
+        #expect(await Self.refusal { try await fixture.store.noteOwnList(0) } == .notWritten)
+    }
+
+    /// A list that lacked an app, with nothing said, would have Sight store where that app connects.
+    @Test func `a row that cannot be read fails the whole`() async throws {
+        let fixture = try await Fixture()
+        try await fixture.store.keep(Self.app(), as: .added)
+        try await fixture.flows.pool.write { connection in
+            try connection.execute(sql: """
+            PRAGMA ignore_check_constraints = ON;
+            INSERT INTO persons_browser (place, name, ground, since) VALUES ('nowhere', 'x', 0, 0);
+            PRAGMA ignore_check_constraints = OFF
+            """)
+        }
+        #expect(await Self.refusal { _ = try await fixture.store.browsers() } == .notRead)
+    }
+
+    @Test func `a closed database says so to every call`() async throws {
+        let fixture = try await Fixture()
+        fixture.flows.database.close()
+        let store = fixture.store
+        #expect(await Self.refusal { _ = try await store.browsers() } == .notOpen)
+        #expect(await Self.refusal { _ = try await store.ownListUsed() } == .notOpen)
+        #expect(await Self.refusal { try await store.keep(Self.app(), as: .added) } == .notOpen)
+        #expect(await Self.refusal { try await store.takeOff(PersonsBrowser.ID(rawValue: 1)) } == .notOpen)
+        #expect(await Self.refusal { try await store.noteOwnList(1) } == .notOpen)
+    }
+}

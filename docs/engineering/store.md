@@ -1,6 +1,6 @@
 # Metrics store
 
-`Packages/SightStore` keeps vitals history beyond the sampler's hour in memory, so charts can show 1 h, 24 h, 7 d and 30 d (VIT-8), and keeps a year of it (NFR-5). This file is the store's design and its measurements. Ticket M1-09; the decisions behind it are in the M1-09 review (`../decisions.md`, once recorded). The tables of connections that M2-07 adds to the same file are outlined in §15, the person's answers about programs (M2-28) are in §16, and what the store leaves on the disk, and deleting it for an uninstall (M6-03), is in §18.
+`Packages/SightStore` keeps vitals history beyond the sampler's hour in memory, so charts can show 1 h, 24 h, 7 d and 30 d (VIT-8), and keeps a year of it (NFR-5). This file is the store's design and its measurements. Ticket M1-09; the decisions behind it are in the M1-09 review (`../decisions.md`, once recorded). The tables of connections that M2-07 adds to the same file are outlined in §15, the person's answers about programs (M2-28) are in §16, what the store leaves on the disk, and deleting it for an uninstall (M6-03), is in §18, and the person's own browsers (M2-34) are in §19.
 
 **In the app** (M1-10), live only: demo mode opens no store. The app opens the store at launch, off the main actor, at `Sight.sqlite` in a folder named for the app's bundle identifier in Application Support (`VitalsWiring.storeLocation`, from the `SightProduct` constants), feeds it from the sampler with `run(reading:)`, and closes it when the app quits, waiting for it at most two seconds ([architecture.md](architecture.md) §7). If the store cannot be opened, one log line names the failure's case (`StoreError`, which may be logged in the clear) and nothing else, and the app runs without history; the meter and the sampler's hour do not need it. Nothing in the app reads history yet: the meter and Glance read only the sampler's hour in memory. There is no control to erase it (E5).
 
@@ -14,6 +14,7 @@
 | `MetricsStore` | SightStore | An actor: the single writer of the vitals tables, and a `VitalsHistoryProvider` whose reads run outside the actor |
 | `FlowStore` | SightStore | An actor over the same database: the single writer of the connection tables, whose reads run outside the actor (§15.7) |
 | `ProgramAnswerStore` | SightStore | A value over the same database: the only reader and writer of what the person said programs are (§16) |
+| `PersonsBrowserStore` | SightStore | A value over the same database: the only reader and writer of which apps are on the list of browsers by the person's hand (§19) |
 | `StoreFiles` | SightStore | The database's files by name, and deleting them for an uninstall (§18) |
 
 `SightStore` may import `SightCore`, the model packages and GRDB. Nothing else may import GRDB: not the app, and never the network filter or the helper, which may import no third-party module at all. `Scripts/check-imports.swift` checks it (§12).
@@ -310,7 +311,7 @@ Every read is one key range per series, so the times depend on the rows of that 
 - **A file that cannot be used.** Before the database is opened, a copy of it and of its WAL is checked, so nothing of the real file changes, not even SQLite's shared-memory index of it, which even a read-only connection rewrites. The copy is made in a folder of its own beside the database, named for it (`Sight check copy` beside `Sight.sqlite`), so it is never taken for the database. On APFS the copy is a clone that shares the file's blocks, so it costs neither time nor space. On a volume without clones it is a full copy, which takes as much free space as the database while the check runs. The folder is removed afterwards; if the app dies during the check it is left behind, and the next open removes it before checking. The check is SQLite's `quick_check`, and whether the file has migrations this version does not know (a newer version wrote it). A file that fails either, or is not a database, or cannot be opened, gives a typed `StoreError`, and the database, its WAL and its shared memory are left exactly as they were, byte for byte. The store never deletes or replaces a database on its own: later tables in the same file will hold things a person cannot get back. Only an uninstall deletes the files, when the person chose that (§18).
 - **A compaction still owed** for something that was cleared before a crash or a forced quit runs after the migrations and before anything else has the database (§15.8). So does the clean-up after an answer that was taken back or erased, if it is still owed (§16). Neither keeps the database from opening when it cannot run.
 - **Opening is asynchronous** and runs away from the caller's actor (`@concurrent`), never on the main one, because the check reads the whole file. At full size (250 series for a year, written directly in the order the jobs write it: 188 MB) opening took 1.27 s with a warm file cache. That is too long to keep at every launch. Proposed, and not built: open at once and run the check in the background before the store's first write; the intake waits for it, losing nothing because the sampler keeps an hour, so a damaged file is still never written to.
-- **Migrations** use GRDB's `DatabaseMigrator`. Each is named and its SQL is fixed text in `StoreSQL`. A released migration is never edited; a change is a new migration at the end of `StoreMigrations.identifiers`, with sample rows for it in `MigrationTests.sampleRows` and a new schema snapshot. The database is never erased because its schema changed. The list today: `metrics-1` (§3), then `flows-1` (§15), then `answers-1` (§16), then `flows-2` (§15.4). `EraseCoverageTests` fails when a migration adds a table that no erase empties. By default the migrator checks every reference in the file before it commits a migration, so one old row that names nothing would keep the whole file from opening. A migration that only adds tables holds its own references as it runs instead (`foreignKeyChecks: .immediate`), as `answers-1` does, and so does one that only adds columns which name no row, as `flows-2`; the old row stays as it was.
+- **Migrations** use GRDB's `DatabaseMigrator`. Each is named and its SQL is fixed text in `StoreSQL`. A released migration is never edited; a change is a new migration at the end of `StoreMigrations.identifiers`, with sample rows for it in `MigrationTests.sampleRows` and a new schema snapshot. The database is never erased because its schema changed. The list today: `metrics-1` (§3), then `flows-1` (§15), then `answers-1` (§16), then `flows-2` (§15.4), then `browsers-1` (§19). `EraseCoverageTests` fails when a migration adds a table that no erase empties, but for the two of `browsers-1`, which it names. By default the migrator checks every reference in the file before it commits a migration, so one old row that names nothing would keep the whole file from opening. A migration that only adds tables holds its own references as it runs instead (`foreignKeyChecks: .immediate`), as `answers-1` and `browsers-1` do, and so does one that only adds columns which name no row, as `flows-2`; the old row stays as it was.
 - **Tests:** an empty database brought to the latest version (integrity, foreign keys, the pragmas); a database at each earlier version, with that version's sample rows, migrated to the latest with every row kept unchanged, value for value; a database migrated from `metrics-1` and a new one ending at the same schema; the schema after each migration compared with its own committed snapshot (`Tests/SightStoreTests/Fixtures/schema-after-<migration>.sql`), so editing a released migration fails even once later ones exist; a newer, a damaged and a non-database file each refused and left untouched, the newer one also with a live WAL, all three of its files compared byte for byte. From the first public release on, a fixture database made by each released version is committed and migrated in tests.
 
 ## 12. Observed text and SQL
@@ -477,7 +478,7 @@ The references retention deletes through each day, a process's from `flow` and a
 
 The schema uses partial indexes (SQLite 3.8.0), `WITHOUT ROWID` (3.8.2), indexes on expressions (3.9.0) and `STRICT` tables (3.37.0, the newest it needs); the store's statements use UPSERT (3.24.0). The metrics tables of `metrics-1` are not `STRICT`, and stay as released. A later migration that adds a column to a flow table with `ALTER TABLE … ADD COLUMN` must name its type, as `STRICT` requires. It can add no rule of the table's own either, so in `flows-2` a rule over several columns stands on the last of them, where SQLite holds it for the whole row. The system SQLite on macOS 27.2 is 3.54.0; a test reads the version and the features the schema uses. On macOS 26.6.2 it is 3.51.0, read there in a virtual machine on 24 December 2026, as the macOS 26 SDK's headers say. That is newer than all of these ask for. The store's tests have not been run on macOS 26. **Verify** there that it takes `flows-2` on a table with rows and keeps the same text of the table, which SQLite puts together itself when a column is added.
 
-Later pieces of M2-07 add the size cap and the live wiring. M3-07 and M4-09 add their migrations after `flows-2`.
+Later pieces of M2-07 add the size cap and the live wiring. M3-07 and M4-09 add their migrations after `browsers-1`.
 
 ### 15.7 The writer and the reads
 
@@ -1323,3 +1324,38 @@ The erase and the weekly deletion write on a connection of their own (`writeUnch
 `OwedClearingTests`, `OwedSearchTests`, `AnotherOpenerTests` and `FarEndGateTests` hold these.
 
 **What it does not do.** What is deleted inside the file is overwritten (§15.8); a file that is deleted is not, and FileVault is what protects what the disk still holds. A backup, and a copy, a second hard link or a moved file that somebody made of the record, are theirs and stay.
+
+## 19. The person's own browsers
+
+Migration `browsers-1` (M2-34) adds two tables to the same file, after `flows-2` (`../decisions.md` #185, #196). `persons_browser` holds the apps that are on the list of browsers by the person's hand: those they added, and those Sight saw as their default browser, which stay once another is. `own_browsers_used` holds one number. `PersonsBrowserStore` is their only reader and writer. **Nothing in the app calls it yet,** and nothing is cleared by it. The tables and every statement that names one are in `StoreSQL+PersonsBrowsers.swift`; `schema-after-browsers-1.sql` is the snapshot. In `persons_browser`:
+
+| Column | Holds |
+|---|---|
+| `id` | The store's number for the row, a `PersonsBrowserID` |
+| `place` | Where the app's bundle is: an absolute path with no slash at its end, compared byte for byte |
+| `team_id`, `signing_id`, `program` | Who signed the app's own program, under which identifier, and what its file is called. All three or none |
+| `name` | What the app calls itself, to be shown and nothing else |
+| `ground` | 0 the person added it, 1 it was seen as the default browser |
+| `since` | When it came to the list, in Unix seconds by the Mac's own clock. Nothing is measured from it or deleted by it |
+
+**What is known of an app** is a `BrowserApp`, which is made in one way from what was found on the disk. A signature is kept only where it passed the checks that a person's answer needs (`ProgramSignature`, §16), and only of a program that lies in the bundle. An app with none is known by its place alone. The table's CHECKs refuse whatever such an app cannot hold, whoever writes the row.
+
+**An app is its place and its signature together.** So a copy at another place is a row of its own, and so is an app that was moved: the old place stays until it is taken off. Were a known app given its new place instead, the copy at the old one would leave the list with nobody told, and Sight would store where it connects. For an app that is there already:
+- *Its reason and its time stay,* whichever way it comes again. The default browser of today is the caller's to know and is not in the table.
+- *What it is called now is taken on,* the file name of its program too.
+- *A signature that is read later is learned.* One that can't be read this time is not lost: the row stays as it was.
+- *Another app at the same place, with another signature,* is one more.
+
+**The number** is the `sequence` of the last list of Sight's own that was used (`browsers.json`). A later version of Sight can so tell that its own list is longer than the one before, and that something is to be cleared for it. It is what the caller last noted, also where that is a smaller one.
+
+**"Delete everything" leaves both tables** (#196 d), and so does every retention and every clearing. Without them Sight would store at once where those apps connect. `EraseCoverageTests` names the two as the only ones that no erase empties, and holds that none changes them. An uninstall takes them only with the whole file (§18).
+
+**Taking an app off** deletes its row. That is something a person takes back, so the same transaction owes the rebuild of the files that §15.8 describes, and the log is emptied after it. The store of connections begins the rebuild ten minutes after its next write, and otherwise the next start does it. A clean-up of its own, as the answers have, would save rewriting the file each time, and an app is taken off too seldom for that. A name that was replaced by a newer one owes nothing.
+
+**Limits.** 256 apps may be added by the person. One that was the default browser is kept over any limit, since a refusal would store where it connects.
+
+**What the caller is told** (`PersonsBrowserRefusal`): too many, not written, not read, not open. One row that can't be read fails the whole reading: a list that lacks an app without a word would have Sight store where that app connects. What the caller then does is not decided here; it must not take it for an empty list.
+
+**Not here:** whether an app may be added or taken off (`BrowserListRefusal`, [views.md](views.md) §20.4), whether it is still where it was, and what is cleared for it. The table changes what is kept and not what runs.
+
+**An older Sight** does not know `browsers-1` and refuses the whole file as a newer one (§11).

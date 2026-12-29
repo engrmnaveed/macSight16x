@@ -16,10 +16,10 @@ struct FlowStoreEraseTests {
     """
 
     /// The tables another erase empties: the vitals' (`MetricsStore.eraseAll()`), and those of the person's answers
-    /// (`ProgramAnswerStore.eraseAll()`).
+    /// (`ProgramAnswerStore.eraseAll()`). And the two that none does (`EraseCoverageTests`).
     private static let erasedElsewhere: Set = [
         "metric_series", "metric_1m_recent", "metric_1m", "metric_15m", "metric_1h", "metric_gap", "metric_progress",
-        "program_answer", "program_answer_debt",
+        "program_answer", "program_answer_debt", "persons_browser", "own_browsers_used",
     ]
 
     private static let progress = """
