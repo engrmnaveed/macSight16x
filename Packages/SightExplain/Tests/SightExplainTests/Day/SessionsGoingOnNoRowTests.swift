@@ -37,6 +37,30 @@ struct SessionsGoingOnNoRowTests {
         #expect(try Self.notices(going) == [.notListedYet(AgentsNotice.count(1))])
     }
 
+    /// Its row is there, and says in no way this version knows by what rule the agent was recognized. So it is not
+    /// found by the root that the engine has, and nothing says that another row comes.
+    @Test func `one is not said to come while a row does not say by what rule its agent was recognized`() async throws {
+        let going = try await Self.going { day in
+            let last = day.sessions.removeLast()
+            var root = last.session.root
+            root.rule = .executablePath
+            let program = FlowRootProgram(
+                session: root, path: last.session.rootProgram.path, signing: last.session.rootProgram.signing,
+                isRuleKnown: false
+            )
+            try day.sessions.append(FlowSessionRecord(
+                id: last.id, actorID: last.actorID, outerID: nil,
+                session: FlowSession(
+                    rootProgram: program, actor: last.session.actor, outer: nil, isChainComplete: true,
+                    project: .absent, hostName: .absent, firstSeen: last.session.firstSeen, firstSeenIsStart: false,
+                    end: nil
+                )
+            ))
+        }
+        #expect(going.notStored == 1 && !going.mayChangeSoon && !going.isNone)
+        #expect(try Self.notices(going) == [.notListed(AgentsNotice.count(1))])
+    }
+
     /// The oldest are left out at every read, so none of them ever comes.
     @Test func `one that is left out of a day with too many sessions is not said to come`() async throws {
         let going = try await Self.going { $0.sessionsRead = 2 }

@@ -21,10 +21,10 @@ struct FlowStoreConnectionTests {
         var bare = try MadeFlow(2, Made.attribution(of: .notKnown(.notReported), process: nil))
         bare.local = .unknown(.notReported)
         bare.direction = .unknown(.notReported)
-        bare.transport = .other
+        bare.transport = .known(.other)
         var inbound = try MadeFlow(3, Made.attribution(of: .system, process: Made.bareProcess(1)))
         inbound.direction = .known(.inbound)
-        inbound.transport = .udp
+        inbound.transport = .known(.udp)
         inbound.remote = .known(Endpoint(address: .ipv6(high: 0x2001_0DB8_0000_0000, low: 7), port: 65535))
         inbound.sighted = false
         let program = ObservedString("/opt/example/bin/example-tool")
@@ -153,7 +153,7 @@ struct FlowStoreConnectionTests {
         later.bytes = .known(ByteCounts(sent: UInt64(Int64.max), received: 0))
         later.lastSeen = 30
         later.direction = .known(.inbound)
-        later.transport = .udp
+        later.transport = .known(.udp)
         later.firstSeen = 8
         later.firstSeenIsStart = false
         try await fixture.write(later.updated())

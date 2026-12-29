@@ -23,13 +23,20 @@ public struct FlowRootProgram: Sendable {
         let session: SessionRoot
         let path: FlowFact<ObservedString>
         let signing: FlowFact<SigningIdentity>
+        let isRuleKnown: Bool
     }
 
     private let box: Box
 
-    /// Makes one from its parts.
-    public init(session: SessionRoot, path: FlowFact<ObservedString>, signing: FlowFact<SigningIdentity>) {
-        box = Box(Facts(session: session, path: path, signing: signing))
+    /// Makes one from its parts. `isRuleKnown` is `false` only for a stored session whose row does not say by what
+    /// kind of rule the agent was recognized (`recognizedBy`).
+    public init(
+        session: SessionRoot,
+        path: FlowFact<ObservedString>,
+        signing: FlowFact<SigningIdentity>,
+        isRuleKnown: Bool = true
+    ) {
+        box = Box(Facts(session: session, path: path, signing: signing, isRuleKnown: isRuleKnown))
     }
 
     /// The program the session engine gives for a session.
@@ -45,6 +52,13 @@ public struct FlowRootProgram: Sendable {
     /// The session: its root process, its agent and the kind of rule that recognized it.
     public var session: SessionRoot {
         box.facts.session
+    }
+
+    /// The kind of rule that recognized the session's agent, which is what a reader may say of it. It is not known
+    /// where the store's row holds a code for it that this version does not have. A session is always named by a rule,
+    /// so `session` then has the weaker kind in its place.
+    public var recognizedBy: FlowFact<MatchRule> {
+        box.facts.isRuleKnown ? .known(session.rule) : .unknown(.notReported)
     }
 
     /// Where the program is. Untrusted.

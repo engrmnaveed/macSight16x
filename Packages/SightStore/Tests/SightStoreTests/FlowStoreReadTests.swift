@@ -169,8 +169,9 @@ struct FlowStoreReadTests {
     // MARK: - What cannot be read
 
     /// The codes `flows-1` leaves room for: a later version may have written them, and this one must not guess.
-    /// `FlowStoreUnknownCodeTests` takes each code of the runs, the gaps and the coverage by itself.
-    @Test func `a row with a reserved code is counted, and left out but for a gap`() async throws {
+    /// `FlowStoreUnknownCodeTests` takes each code of the runs, the gaps and the coverage by itself, and
+    /// `FlowStoreUnknownFactTests` each of the connections. These two are those that the CHECKs let a connection have.
+    @Test func `a connection or a gap with a reserved code is kept, and a minute with one is not`() async throws {
         let fixture = try await FlowStoreFixture.make()
         try await fixture.write(
             MadeFlow(1).opened(fixture.looks),
@@ -187,14 +188,27 @@ struct FlowStoreReadTests {
             try connection.execute(sql: "UPDATE flow_gap SET reason = 12")
         }
         let page = try await fixture.store.changes(after: 0, limit: 10)
-        #expect(Self.numbers(page) == [2])
-        #expect(page.unreadable == 2)
-        #expect(page.revision == 3, "the cursor passes what could not be read")
+        #expect(Self.numbers(page) == [1, 2, 3])
+        #expect(page.records.map(\.facts.transport) == [.unknown(.notReported), .known(.tcp), .known(.tcp)])
+        #expect(page.records.map(\.facts.hostName) == [
+            .unknown(.notCovered), .unknown(.notCovered), .unknown(.notReported),
+        ])
+        #expect(page.unreadable == 0)
         let observation = try await fixture.store.observation(over: Self.day)
         #expect(observation.coverage.count == 2)
         #expect(observation.gaps.map(\.reason) == [.unknown(.notReported)])
         #expect(observation.unreadable == 1)
         #expect(observation.unrecognized == 1)
+    }
+
+    @Test func `a connection that cannot be read is counted, and the cursor passes it`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        try await fixture.write(MadeFlow(1).opened(fixture.looks), MadeFlow(2).opened(fixture.looks))
+        try await fixture.damage("UPDATE flow SET sighted = 2 WHERE rev = 2")
+        let page = try await fixture.store.changes(after: 0, limit: 10)
+        #expect(Self.numbers(page) == [1])
+        #expect(page.unreadable == 1)
+        #expect(page.revision == 2)
     }
 
     @Test func `a run that cannot be read is counted, and what it would hold is not said to be whole`() async throws {

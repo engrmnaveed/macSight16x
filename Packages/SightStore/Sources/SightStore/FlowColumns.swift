@@ -192,10 +192,11 @@ extension FlowFacts {
         ]
     }
 
-    /// What a record says at first sight, but the process, which is a row of its own.
+    /// What a record says at first sight, but the process, which is a row of its own. The table takes no connection
+    /// without its transport: that is not known only of one that was read back, and those are not written.
     var firstColumns: FlowColumns {
         [
-            "connection": connection.rawValue, "transport": transport.code, "direction": direction.value?.code,
+            "connection": connection.rawValue, "transport": transport.value?.code, "direction": direction.value?.code,
             "direction_unknown": direction.unknownCode?.code, "first_seen": firstSeen.stored,
             "first_seen_is_start": firstSeenIsStart, "process_unknown": process.unknownCode?.code,
         ]

@@ -9,8 +9,9 @@ public struct FlowPage: Sendable, Hashable {
     /// from its run (`FlowRunRecord.lastSeen(of:)`).
     public let runs: [FlowRunID: FlowRunRecord]
 
-    /// How many connections of the page could not be read, as when a later version wrote a code this one does not
-    /// know. They are left out of `records`, and a reader says so rather than showing a page that looks whole.
+    /// How many connections of the page could not be read, as when a row is damaged. They are left out of `records`,
+    /// and a reader says so rather than showing a page that looks whole. One that holds a code this version does not
+    /// know, as when a later one wrote it, is not among them: it is in `records`, with that one fact not known.
     public let unreadable: Int
 
     /// Where a reader goes on from with the store's changes. For a page of changes, every change up to this revision is
@@ -41,7 +42,8 @@ public struct FlowSessionPage: Sendable, Hashable {
     /// The sessions.
     public let sessions: [FlowSessionRecord]
 
-    /// How many could not be read. They are left out of `sessions`.
+    /// How many could not be read. They are left out of `sessions`. One that holds a code this version does not know is
+    /// in them, with that one fact not known.
     public let unreadable: Int
 
     /// Whether there was more than the read's limit.

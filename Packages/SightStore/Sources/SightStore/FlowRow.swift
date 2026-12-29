@@ -136,10 +136,17 @@ struct FlowRow {
         return try? Value(code: code)
     }
 
-    /// A flag that is 0 or 1. Another number is refused, where a plain `Bool` would read it as yes.
+    /// A flag that is 0 or 1. No later version can give it a third value, so another number is damage and costs the
+    /// row, where a plain `Bool` would read it as yes.
     func flag(_ column: String) throws -> Bool {
-        let stored: Int64 = try value(column)
-        guard stored == 0 || stored == 1 else { throw FlowValueRefusal.unknownCode }
+        guard let flag = try optionalFlag(column) else { throw FlowRowRefusal.missing }
+        return flag
+    }
+
+    /// A flag that may be NULL.
+    func optionalFlag(_ column: String) throws -> Bool? {
+        guard let stored: Int64 = try optional(column) else { return nil }
+        guard stored == 0 || stored == 1 else { throw FlowRowRefusal.malformed }
         return stored == 1
     }
 
@@ -157,7 +164,7 @@ struct FlowRow {
     /// Observed text with its mark, or `nil` where it is NULL.
     func text(_ column: String, truncated: String) throws -> ObservedString? {
         guard let text: String = try optional(column) else { return nil }
-        guard let observed = try ObservedString.stored(text, truncated: value(truncated)) else {
+        guard let observed = try ObservedString.stored(text, truncated: flag(truncated)) else {
             throw FlowRowRefusal.malformed
         }
         return observed

@@ -207,7 +207,7 @@ struct MadeFlow {
     var hostName: FlowFact<ObservedHostName> = .unknown(.notCovered)
     var bytes: FlowFact<ByteCounts> = .unknown(.notCovered)
     var process: FlowFact<ProcessKey>?
-    var transport = Transport.tcp
+    var transport: FlowFact<Transport> = .known(.tcp)
     var firstSeen = 5.0
     var firstSeenIsStart = false
     var lastSeen = 5.0

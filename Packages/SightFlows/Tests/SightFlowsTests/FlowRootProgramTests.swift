@@ -51,6 +51,19 @@ struct FlowRootProgramTests {
         #expect(nothing.session == Fixture.root)
     }
 
+    /// A session is always named by a rule, so of one whose stored row does not say which, this says that nobody knows.
+    @Test func `the rule that recognized it is known unless its row does not say`() {
+        #expect(FlowRootProgram.notKnown(Fixture.root).recognizedBy == .known(.codeSignature))
+        let notSaid = FlowRootProgram(
+            session: Fixture.root, path: .known(Self.path), signing: .known(Self.signing), isRuleKnown: false
+        )
+        #expect(notSaid.recognizedBy == .unknown(.notReported))
+        #expect(notSaid.session == Fixture.root)
+        #expect(notSaid != FlowRootProgram(
+            session: Fixture.root, path: .known(Self.path), signing: .known(Self.signing)
+        ))
+    }
+
     @Test func `it is equal by what it says, whichever box holds it`() {
         let one = FlowRootProgram(session: Fixture.root, path: .known(Self.path), signing: .known(Self.signing))
         let same = FlowRootProgram(session: Fixture.root, path: .known(Self.path), signing: .known(Self.signing))

@@ -9,44 +9,100 @@ import SightFlows
 import SightNet
 
 /// A stored connection as `SightFlows`' values. Each is made by its own checked initializer, so a row that breaks a
-/// rule, or that holds a code no case has, is refused here and never read as something else.
+/// rule is refused here and never read as something else. A code no case has costs a reader the one fact that holds it
+/// (`UnknownCodes`, store.md §15.7).
 extension FlowRow {
     /// A row of `StoreSQL.flowRecord`.
-    func flowRecord() throws -> FlowRecord {
+    ///
+    /// Where nothing says who made it, it may have been a browser. It is then read as the pipeline stores one of nobody
+    /// known: without where it went.
+    func flowRecord() throws -> SafeReading<FlowRecord> {
+        var codes = UnknownCodes()
+        var facts = try flowFacts(&codes)
+        var destination = try codes.fact(fact(destinationKey(), reason: "destination_unknown"))
+        var firstContact = try flowFirstContact(&codes)
+        if codes.wereMet, destination != .known(.notKept), destination != facts.destination {
+            // It follows from the far end and the direction, so it says no more than they still do. Whether it was new
+            // was said of the place that is stored.
+            destination = facts.destination
+            firstContact = try FlowFirstContact(forActor: .unknown(.notReported), forMac: .unknown(.notReported))
+        }
+        let program = try sessionProgram(&codes)
+        let actor = try flowActor(of: program?.session, &codes)
+        if actor == nil {
+            facts = facts.farEndNotKept()
+            destination = facts.destination
+            firstContact = try FlowFirstContact(forActor: .unknown(.notKept), forMac: .unknown(.notKept))
+        }
         let sessionID: UUID? = try optional("session_uuid")
-        let key: Data? = try optional("destination_key")
-        return try FlowRecord(
+        let record = try FlowRecord(
             revision: value("rev"),
             run: FlowRunID(rawValue: value("run")),
-            facts: flowFacts(),
+            facts: facts,
             actorID: ActorID(rawValue: value("actor_uuid")),
             sessionID: sessionID.map(SessionID.init(rawValue:)),
-            attribution: flowAttribution(),
-            destination: fact(key.map { try DestinationKey(bytes: Array($0)) }, reason: "destination_unknown"),
-            firstContact: FlowFirstContact(
-                forActor: fact(optional("new_for_actor"), reason: "new_for_actor_unknown"),
-                forMac: fact(optional("new_for_mac"), reason: "new_for_mac_unknown")
+            attribution: flowAttribution(actor, program, &codes),
+            destination: destination,
+            firstContact: firstContact
+        )
+        return SafeReading(value: record, hasUnknownCode: codes.wereMet)
+    }
+
+    private func flowFacts(_ codes: inout UnknownCodes) throws -> FlowFacts {
+        try FlowFacts(
+            connection: ConnectionID(rawValue: value("connection")),
+            source: coded("source"),
+            process: codes.fact(
+                fact(process("pid", "start"), reason: "process_unknown"), otherwise: reason("cov_process")
+            ),
+            transport: codes.fact(.known(coded("transport"))),
+            local: codes.fact(
+                fact(endpoint("local_address", "local_port"), reason: "local_unknown"), otherwise: farEndReason()
+            ),
+            remote: codes.fact(
+                fact(endpoint("remote_address", "remote_port"), reason: "remote_unknown"),
+                otherwise: farEndReason("cov_remote")
+            ),
+            direction: codes.fact(
+                codedFact("direction", reason: "direction_unknown"), otherwise: reason("cov_direction")
+            ),
+            hostName: codes.fact(fact(hostName(), reason: "host_unknown"), otherwise: farEndReason("cov_host")),
+            bytes: codes.fact(fact(byteCounts(), reason: "bytes_unknown"), otherwise: reason("cov_bytes")),
+            firstSeen: time("first_seen"),
+            firstSeenIsStart: flag("first_seen_is_start"),
+            lastSeen: time("last_seen"),
+            end: flowEnd(),
+            sighted: optionalFlag("sighted")
+        )
+    }
+
+    private func flowFirstContact(_ codes: inout UnknownCodes) throws -> FlowFirstContact {
+        try FlowFirstContact(
+            forActor: codes.fact(
+                fact(optionalFlag("new_for_actor"), reason: "new_for_actor_unknown"), otherwise: farEndReason()
+            ),
+            forMac: codes.fact(
+                fact(optionalFlag("new_for_mac"), reason: "new_for_mac_unknown"), otherwise: farEndReason()
             )
         )
     }
 
-    private func flowFacts() throws -> FlowFacts {
-        try FlowFacts(
-            connection: ConnectionID(rawValue: value("connection")),
-            source: coded("source"),
-            process: fact(process("pid", "start"), reason: "process_unknown"),
-            transport: coded("transport"),
-            local: fact(endpoint("local_address", "local_port"), reason: "local_unknown"),
-            remote: fact(endpoint("remote_address", "remote_port"), reason: "remote_unknown"),
-            direction: codedFact("direction", reason: "direction_unknown"),
-            hostName: fact(hostName(), reason: "host_unknown"),
-            bytes: fact(byteCounts(), reason: "bytes_unknown"),
-            firstSeen: time("first_seen"),
-            firstSeenIsStart: value("first_seen_is_start"),
-            lastSeen: time("last_seen"),
-            end: flowEnd(),
-            sighted: optional("sighted")
-        )
+    /// Why a fact of the connection is not known where its own row does not say it in a way this version knows: by the
+    /// column of the run's coverage of such facts, so that the record still agrees with its run (`FlowRun.allows(_:)`).
+    private func reason(_ coverage: String? = nil) throws -> UnknownCode {
+        guard let coverage else { return .notReported }
+        let covered: Coverage? = try codedIfKnown(coverage)
+        return covered == .unavailable ? .notCovered : .notReported
+    }
+
+    /// The same, for what is not kept with the far end. All of that goes together, and the destination says so too.
+    private func farEndReason(_ coverage: String? = nil) throws -> UnknownCode {
+        try destinationKey() == .notKept ? .notKept : reason(coverage)
+    }
+
+    private func destinationKey() throws -> DestinationKey? {
+        let key: Data? = try optional("destination_key")
+        return try key.map { try DestinationKey(bytes: Array($0)) }
     }
 
     private func endpoint(_ address: String, _ port: String) throws -> Endpoint? {
@@ -74,33 +130,51 @@ extension FlowRow {
 
     private func flowEnd() throws -> FlowEnd? {
         try optionalTime("end_time").map {
-            try FlowEnd(time: $0, isExact: value("end_exact"), isInsideGap: value("end_in_gap"))
+            try FlowEnd(time: $0, isExact: flag("end_exact"), isInsideGap: flag("end_in_gap"))
         }
     }
 
-    private func flowAttribution() throws -> FlowAttribution {
-        let root = try sessionRoot("root_pid", "root_start", "agent_key", "rule")
-        let running: Bool? = try optional("root_running")
+    /// Who the connection is attributed to, by the actor and the session's program as they were read, or by no actor
+    /// where nothing says who it is.
+    ///
+    /// How sure the answer is counts as the least it can be where that is not known, and where how it was joined is
+    /// not: each of the join's flags weakens the answer, and one that is not known may be any.
+    private func flowAttribution(
+        _ actor: FlowActor?,
+        _ program: FlowRootProgram?,
+        _ codes: inout UnknownCodes
+    ) throws -> FlowAttribution {
+        let isKnown = actor.map { $0.key.kind != .notKnown } ?? false
+        let weakest = isKnown ? AttributionStrength.incomplete : .none
+        let strength: AttributionStrength = try codes.read(coded("strength"), otherwise: weakest)
+        let joinFlags: JoinFlags? = try codes.read(JoinFlags(code: value("join_flags")), otherwise: nil)
+        let tool: FlowTool = try codes.read(
+            FlowTool(code: value("tool"), unknownCode: optional("tool_unknown")), otherwise: .notKnown(.notReported)
+        )
+        let running = try optionalFlag("root_running")
         return try FlowAttribution(
-            process: process("pid", "start").map(flowProcess),
-            actor: flowActor(),
-            rootProgram: root.map(rootProgram),
-            strength: coded("strength"),
-            chainComplete: optional("chain_complete"),
-            rootRunning: root == nil ? nil : fact(running, reason: "root_running_unknown"),
-            joinFlags: JoinFlags(code: value("join_flags")),
-            tool: FlowTool(code: value("tool"), unknownCode: optional("tool_unknown"))
+            process: process("pid", "start").map { try flowProcess($0, &codes) },
+            actor: actor ?? FlowActor(of: .notKnown(.notReported), sessionKind: nil),
+            rootProgram: program,
+            strength: actor == nil || joinFlags == nil ? min(strength, weakest) : strength,
+            chainComplete: optionalFlag("chain_complete"),
+            rootRunning: program == nil ? nil : codes.fact(fact(running, reason: "root_running_unknown")),
+            joinFlags: joinFlags ?? [],
+            tool: actor == nil ? .notKnown(.notReported) : tool
         )
     }
 
-    private func flowProcess(_ key: ProcessKey) throws -> FlowProcess {
-        try FlowProcess(
+    /// A process. A signature whose check is not known still says who may have signed, so that a browser is known by
+    /// it, and nothing more: it counts as one that was not checked.
+    private func flowProcess(_ key: ProcessKey, _ codes: inout UnknownCodes) throws -> FlowProcess {
+        let signing = try codes.read(signingIdentity(), otherwise: signature(named: "", checked: .notChecked))
+        return try FlowProcess(
             key: key,
-            path: fact(text("path", truncated: "path_truncated"), reason: "path_unknown"),
-            name: fact(text("name", truncated: "name_truncated"), reason: "name_unknown"),
-            signing: fact(signingIdentity(), reason: "signing_unknown"),
-            parent: fact(process("parent_pid", "parent_start"), reason: "parent_unknown"),
-            account: storedAccount()
+            path: codes.fact(fact(text("path", truncated: "path_truncated"), reason: "path_unknown")),
+            name: codes.fact(fact(text("name", truncated: "name_truncated"), reason: "name_unknown")),
+            signing: codes.fact(fact(signing, reason: "signing_unknown")),
+            parent: codes.fact(fact(process("parent_pid", "parent_start"), reason: "parent_unknown")),
+            account: codes.fact(storedAccount())
         )
     }
 
@@ -109,36 +183,46 @@ extension FlowRow {
         try signature(named: "")
     }
 
-    /// A signature, from the columns whose names begin so: a process's begin with nothing.
-    private func signature(named prefix: String) throws -> SigningIdentity? {
+    /// A signature, from the columns whose names begin so: a process's begin with nothing. `checked` stands for how far
+    /// its check went, where the row's own word for that is not to be asked.
+    private func signature(
+        named prefix: String,
+        checked: SignatureValidity? = nil
+    ) throws -> SigningIdentity? {
         guard let identifier = try text(prefix + "signing_id", truncated: prefix + "signing_id_truncated") else {
             return nil
         }
         return try SigningIdentity(
             signingIdentifier: identifier,
             teamIdentifier: text(prefix + "team_id", truncated: prefix + "team_id_truncated"),
-            isPlatformBinary: value(prefix + "platform"),
-            isAdHoc: value(prefix + "ad_hoc"),
-            validity: coded(prefix + "validity")
+            isPlatformBinary: flag(prefix + "platform"),
+            isAdHoc: flag(prefix + "ad_hoc"),
+            validity: checked ?? coded(prefix + "validity")
         )
     }
 
     // MARK: - Who
 
-    /// An actor, from the columns named `actor_…`.
-    func flowActor() throws -> FlowActor {
-        let key = try actorKey()
-        return try FlowActor(key: key, kind: coded("actor_kind"), fallbackName: fallbackName(of: key))
+    /// An actor, from the columns named `actor_…`, or `nil` where its key is of a kind this version does not have, so
+    /// that nothing says who it is. The actor of a session is its agent, whatever its own row's kind of key is.
+    ///
+    /// One of a kind this version does not have is what its key alone makes it, as when it was first met.
+    func flowActor(of session: SessionRoot?, _ codes: inout UnknownCodes) throws -> FlowActor? {
+        let byAgent = session == nil ? nil : ActorKey.Kind.registryAgent
+        let read = try codes.read(actorKey(), otherwise: byAgent.map(actorKey(of:)))
+        guard let key = read else { return nil }
+        let kind = try codes.read(coded("actor_kind"), otherwise: ActorKind(of: key.kind, sessionKind: nil))
+        return try FlowActor(key: key, kind: kind, fallbackName: fallbackName(of: key))
     }
 
     /// An actor's key, from the same columns.
     func actorKey() throws -> ActorKey {
+        try actorKey(of: coded("actor_key_kind"))
+    }
+
+    private func actorKey(of kind: ActorKey.Kind) throws -> ActorKey {
         let payload: Data = try value("actor_key")
-        return try ActorKey(
-            kind: coded("actor_key_kind"),
-            payload: Array(payload),
-            isTruncated: value("actor_key_truncated")
-        )
+        return try ActorKey(kind: kind, payload: Array(payload), isTruncated: flag("actor_key_truncated"))
     }
 
     /// An actor's name, made again as `FlowActor` made it: a registry agent's text carries its own mark, and any other
@@ -153,6 +237,21 @@ extension FlowRow {
     func sessionRoot(_ pid: String, _ start: String, _ agent: String, _ rule: String) throws -> SessionRoot? {
         guard let process = try process(pid, start) else { return nil }
         return try SessionRoot(process: process, agent: AgentKey(rawValue: value(agent)), rule: coded(rule))
+    }
+
+    /// A session and the program it was recognized by, or `nil` where its columns are NULL.
+    ///
+    /// Of a program with a code this version does not know nothing is said, as the writer and the clearing go by none
+    /// of it (`rootProgramIfReadable(of:)`): where such a session connected is then not told either.
+    func sessionProgram(_ codes: inout UnknownCodes) throws -> FlowRootProgram? {
+        guard let process = try process("root_pid", "root_start") else { return nil }
+        let rule: MatchRule? = try codes.read(coded("rule"), otherwise: nil)
+        let session = try SessionRoot(
+            process: process, agent: AgentKey(rawValue: value("agent_key")), rule: rule ?? .executablePath
+        )
+        let program = try codes.read(rootProgram(of: session), otherwise: .notKnown(session))
+        guard rule == nil else { return program }
+        return FlowRootProgram(session: session, path: program.path, signing: program.signing, isRuleKnown: false)
     }
 
     /// The program a session was recognized by, from the columns named `root_…`.
