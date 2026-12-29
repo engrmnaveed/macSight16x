@@ -8,6 +8,7 @@ import Testing
 
 /// How long a figure of an interface macOS does not document is on its way, when it is given up, and the mean its
 /// parts' power is shown as (`docs/decisions.md` #42), each by table and with no feed.
+@Suite(.hangCeiling)
 struct UndocumentedFigureTests {
     static let now = History.base
 

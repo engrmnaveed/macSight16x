@@ -55,7 +55,11 @@ struct ConnectionAttentionTests {
     /// to look at connections every second.
     @Test func `nothing Glance, the menu bar or System claims asks for connections`() {
         #expect(DropdownKind.allCases.allSatisfy { !$0.claim(keeping: [BatteryMetric.source]).connections })
-        #expect([SystemRoute.overview, .cpu, nil].allSatisfy { !SystemPresence.claim(for: $0).connections })
+        for depth in Depth.allCases {
+            #expect([SystemRoute.overview, .cpu, nil].allSatisfy {
+                !SystemPresence.claim(for: $0, at: depth).connections
+            })
+        }
         #expect(!Claim(sources: MeterSources.all, processes: true).connections)
     }
 

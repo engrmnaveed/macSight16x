@@ -11,7 +11,7 @@ import Testing
 /// sources read when the live ones are (`SensorReads`): a figure on its way is not read yet, a figure from before an
 /// absence never stands as one of now, and "No reading" is said only of one that has not come in 31 seconds
 /// (`UndocumentedFigure`).
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct SystemSensorsLookTests {
     /// A figure of the two panels, whose value is another one every second, so that a value says when it was read.
