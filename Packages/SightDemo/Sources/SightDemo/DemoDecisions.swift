@@ -16,13 +16,13 @@ struct DemoDecisions: Sendable {
     private let stages: [ConnectionID: [(from: Date, decision: DecisionFacts)]]
 
     /// Reads the day's records in their order, each with what the sample tables state of it, what each of the
-    /// scenario's actors is, the day's reads of a thing a person keeps secret, and the scopes.
+    /// scenario's actors is, the day's reads of a thing a person keeps secret, and the scopes by their sessions.
     init(
         records: [ConnectionActivity],
         origins: [ConnectionID: ConnectionOrigin],
         kinds: [ActorID: Subject.Kind],
         reads: [SensitiveRead],
-        scopes: [ActorID: Scope]
+        scopes: [SessionID: Scope]
     ) throws(DemoPolicyRefusal) {
         var stages: [ConnectionID: [(from: Date, decision: DecisionFacts)]] = [:]
         for record in records {
@@ -34,7 +34,7 @@ struct DemoDecisions: Sendable {
                     origin: origin,
                     // Another account's program is no actor of the scenario's.
                     actor: kinds[record.subject.id] ?? .program,
-                    onNew: scopes[record.subject.id]?.onNew,
+                    onNew: record.subject.session.flatMap { scopes[$0] }?.onNew,
                     reads: reads
                 )
             } catch {
@@ -63,7 +63,11 @@ struct DemoDecisions: Sendable {
         let policy = origin?.policy ?? .shownOnly
         let decided = policy.decision(hasScope: onNew != nil)
         let capabilities = origin?.isSampled == true ? ProviderCapabilities.sampling : ProviderCapabilities.demo
-        let read = reads.last { $0.subject.id == record.subject.id && $0.time <= record.firstSeen }
+        // What another session of the same agent read is no signal of this one's.
+        let read = reads.last { read in
+            read.subject.id == record.subject.id && read.subject.session == record.subject.session
+                && read.time <= record.firstSeen
+        }
         return try DecisionFacts(
             verdict: decided.verdict,
             reason: decided.reason,

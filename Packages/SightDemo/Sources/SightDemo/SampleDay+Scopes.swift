@@ -3,10 +3,10 @@
 import SightPolicy
 
 /// One sample scope: whose it is, the preset it was made from and what Sight learned for it.
-struct ScopeRow {
-    /// The actor it belongs to, by its name in `SampleDay.actorRows`. An actor that has a project there has its scope
-    /// for that project; any other, its default scope.
-    let actor: String
+struct ScopeRow: Equatable {
+    /// The session it is for, by the part its first process plays in `SampleDay.actorRows`. Where that session has a
+    /// project the scope is for the project, and otherwise it is its actor's default scope.
+    let session: SampleProcess
 
     /// The key the policy names the actor by where the bundled registry lists no such agent: the sample data's own,
     /// made up, and no real program's. `nil` for an agent the registry lists, which has its entry's key.
@@ -24,7 +24,7 @@ struct ScopeRow {
     /// The services its actor reached before the sample day and not on it.
     var earlier: [SampleService] = []
 
-    /// How many bytes its actor usually uploads to a new service, or `nil` where Sight has seen no such upload.
+    /// How many bytes its session usually uploads to a new service, or `nil` where Sight has seen no such upload.
     var usualUpload: UInt64?
 }
 
@@ -39,19 +39,19 @@ extension SampleDay {
     /// before (B14's card); nothing it reached in the sample day is outside its scope.
     static let scopeRows: [ScopeRow] = [
         ScopeRow(
-            actor: "Claude Code", preset: .codingAgent, learned: [.anthropic, .acmeStaging] + samples(1, 2, 3, 4, 5, 6),
+            session: .claudeCode, preset: .codingAgent, learned: [.anthropic, .acmeStaging] + samples(1, 2, 3, 4, 5, 6),
             usualUpload: 30000
         ),
         ScopeRow(
-            actor: "Cursor", preset: .codingAgent, learned: [.anthropic] + samples(1, 2, 3, 4, 6),
+            session: .cursor, preset: .codingAgent, learned: [.anthropic] + samples(1, 2, 3, 4, 6),
             earlier: [.pypi] + samples(4, 6)
         ),
         ScopeRow(
-            actor: "Codex", preset: .codingAgent, onNew: .stop, learned: samples(1, 2, 3, 4, 6),
+            session: .codex, preset: .codingAgent, onNew: .stop, learned: samples(1, 2, 3, 4, 6),
             earlier: [.npm, .pypi] + samples(4, 6)
         ),
         ScopeRow(
-            actor: "OpenClaw", sampleKey: "sample-openclaw", preset: .assistantBot,
+            session: .openClaw, sampleKey: "sample-openclaw", preset: .assistantBot,
             learned: [.gmail, .telegram] + samples(1, 2, 3, 4, 5, 6, 7)
         ),
     ]

@@ -5,32 +5,45 @@ import SightCore
 import SightExplain
 import SightPolicy
 
-/// The sample scopes (`SampleDay.scopeRows`) as a policy holds them, with what their rows say of their agents beside.
+/// The sample scopes (`SampleTables.scopes`) as a policy holds them, with what their rows say of their sessions beside.
 struct DemoScopes {
-    /// Each scope and the sample actor it belongs to, in the tables' order.
-    private(set) var scopes: [(actor: ActorID, scope: Scope)] = []
+    /// One scope, and whose it is.
+    struct Row {
+        let actor: ActorID
+        /// The session it is for. An actor with two has a scope for each.
+        let session: SessionID
+        let scope: Scope
+        /// How many bytes the session usually uploads to a new service, where that is known.
+        let usualUpload: UInt64?
+    }
+
+    /// Each scope, in the tables' order.
+    private(set) var rows: [Row] = []
 
     /// The actors a policy can name: each scope's owner, and macOS. An app is named by its signature, and the sample
-    /// apps have none.
+    /// apps have none. A policy names an agent and none of its sessions, so all of an agent's have one owner.
     private(set) var owners: [ActorID: ActorRef] = [:]
 
-    /// The places each owner had reached before the sample day and not on it.
+    /// The places each owner had reached before the sample day and not on it, in any session.
     private(set) var earlier: [ActorRef: [DemoPlace]] = [:]
 
-    /// How many bytes an owner usually uploads to a new service, where that is known.
-    private(set) var usualUpload: [ActorRef: UInt64] = [:]
-
-    /// Makes the scopes of the scenario's actors. `records` are the day's, which say where each sample service is.
-    init(scenario: DemoScenario, records: [ConnectionActivity]) throws(DemoPolicyRefusal) {
+    /// Makes the scopes of the scenario's sessions, which `attribution` says whose they are. `records` are the day's,
+    /// which say where each sample service is.
+    init(
+        scenario: DemoScenario,
+        attribution: DemoAttribution,
+        records: [ConnectionActivity]
+    ) throws(DemoPolicyRefusal) {
         for actor in scenario.actors where actor.kind == .system {
             owners[actor.id] = .system
         }
         let places = try Self.places(scenario: scenario, records: records)
-        for (index, row) in SampleDay.scopeRows.enumerated() {
-            guard let actor = scenario.actors.first(where: { $0.name.untrusted == row.actor }) else {
+        for (index, row) in scenario.tables.scopes.enumerated() {
+            guard let facts = attribution.facts(startedAs: row.session), let session = facts.session else {
                 throw .incompleteRecord
             }
-            let owner = try Self.owner(of: row)
+            let actor = facts.actor
+            let owner = try Self.owner(registryKey: facts.registryKey, sampleKey: row.sampleKey)
             var scope = row.preset.scope(
                 id: ScopeID(rawValue: DemoIdentifier.uuid(.scope, index)),
                 owner: owner,
@@ -49,9 +62,8 @@ struct DemoScopes {
                 guard let place = places[service] else { throw .incompleteRecord }
                 earlier[owner, default: []].append(place)
             }
-            scopes.append((actor.id, scope))
+            rows.append(Row(actor: actor.id, session: session, scope: scope, usualUpload: row.usualUpload))
             owners[actor.id] = owner
-            usualUpload[owner] = row.usualUpload
         }
     }
 
@@ -77,10 +89,9 @@ struct DemoScopes {
         return places
     }
 
-    /// Whose scope a row is: the agent by its registry key, or by the sample data's own where the registry has none.
-    private static func owner(of row: ScopeRow) throws(DemoPolicyRefusal) -> ActorRef {
-        let registryKey = SampleDay.actorRows.first { $0.name == row.actor }?.registryKey
-        guard let key = registryKey ?? row.sampleKey else { throw .incompleteRecord }
+    /// Whose a scope is: the agent by its registry key, or by the sample data's own where the registry has none.
+    private static func owner(registryKey: String?, sampleKey: String?) throws(DemoPolicyRefusal) -> ActorRef {
+        guard let key = registryKey ?? sampleKey else { throw .incompleteRecord }
         do {
             return try .agent(key: AgentKey(rawValue: key))
         } catch {

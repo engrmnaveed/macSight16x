@@ -19,7 +19,8 @@ import SightNet
 /// - **The subject** is the actor behind the connection's process. Its first process is the subject itself; any other
 ///   is a tool it ran, named by its process (`Tool.named`). An agent the agent registry lists is named by the
 ///   registry's entry, when the caller passes the registry; every other actor by its name as observed, and macOS by
-///   none. Agents and bots each have one session for the whole day.
+///   none. An agent or a bot has a session for each of its rows in the actors' table (`SampleTables`), one in the
+///   guide's day, and each is found by the process it started from.
 /// - **Where it went** is what the demo's knowledge base says of its far end and its name, read through the real reader
 ///   with the suffix list the caller passes (`SampleDay.knowledgeBaseFile`). A browser's, Safari's, is not kept
 ///   (decision 98): its inputs hold no far end and no first contact, though the stream reports the far end.

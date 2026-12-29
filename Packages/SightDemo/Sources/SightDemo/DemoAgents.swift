@@ -13,16 +13,16 @@ import SightNet
 /// subjects, with the same identifiers, sessions and names, so the two can never disagree. Demo mode runs neither the
 /// session engine nor the rule for possible agents, so what those would say is stated from the sample tables:
 ///
-/// - **The sessions** are the agents' and the bot's, each from its first process. One is given only while that process
-///   runs: an ended session has no row. Its activity is the starts and exits of its processes, which is what the
-///   session engine notes; its connections are added by whoever reads it
-///   (`OngoingSession.run(today:at:countedSince:)`).
+/// - **The sessions** are the agents' and the bot's, each from its first process, two of one agent apart
+///   (`SampleTables`). One is given only while that process runs: an ended session has no row. Its activity is the
+///   starts and exits of its processes, which is what the session engine notes; its connections are added by whoever
+///   reads it (`OngoingSession.run(today:at:countedSince:)`).
 /// - **Since when its connections are counted** is 07:41, when Sight started again: every one since is. Of the night
 ///   before it, some are as the sampling provider sees them (`TrafficRow.isSampled`), which counts no byte.
 /// - **How long an agent was active today** is from the start of its session to its latest activity, for a session that
 ///   began in the day: the guide's 1 h 35 min for Codex, from 08:05 to 09:40. The bot's, which began before, is not
 ///   known, and nothing says it.
-/// - **What each can be reached from** is the day's listeners (`SampleDay.listeners`).
+/// - **What each can be reached from** is the session's own among the day's listeners (`SampleTables.listeners`).
 /// - **The possible agent** is aider, once it had reached its model provider and started every program the day says it
 ///   ran. It is called an agent only when the person said that it is one: a day made with their answer has it among the
 ///   sessions or the apps, and as a possible agent no more. That it could be known by its signature, so that all four
@@ -63,21 +63,22 @@ public struct DemoAgents: Sendable {
             let processes = attribution.processes(of: facts.actor)
             switch facts.kind {
             case .agent, .bot:
-                guard let root = facts.root else { throw .incompleteRecord }
                 // A session is given only while its root runs, so its subject is the one named while it does.
-                let subject = try attribution.subject(of: facts.actor, at: root.firstSeen)
+                let subject = try attribution.subject(of: facts.actor, at: facts.root.firstSeen)
                 sessions.append(Session(
                     subject: subject,
                     project: facts.actor.project.map { .named($0, parent: nil) } ?? .none,
-                    root: root,
+                    root: facts.root,
                     processes: processes,
-                    exposure: Self.exposure(of: subject, named: facts.actor.name)
+                    exposure: Self.exposure(
+                        of: subject,
+                        by: scenario.tables.listeners.filter { $0.session == facts.part }
+                    )
                 ))
             case .possibleAgent:
-                guard let root = facts.root else { throw .incompleteRecord }
                 try programs.append(Program(
-                    subject: attribution.subject(of: facts.actor, at: root.firstSeen),
-                    root: root,
+                    subject: attribution.subject(of: facts.actor, at: facts.root.firstSeen),
+                    root: facts.root,
                     tools: Array(processes.dropFirst())
                 ))
             case .app, .system, .program, .notKnown:
@@ -236,9 +237,9 @@ public struct DemoAgents: Sendable {
         return nil
     }
 
-    /// How far the widest of an actor's listeners can be reached from.
-    private static func exposure(of subject: Subject, named name: ObservedString) -> AgentRun.Reach {
-        AgentRun.Reach(widestOf: SampleDay.listeners.filter { $0.name == name.untrusted }.map {
+    /// How far the widest of a session's listeners can be reached from.
+    private static func exposure(of subject: Subject, by listeners: [SampleListener]) -> AgentRun.Reach {
+        AgentRun.Reach(widestOf: listeners.map {
             Exposure(subject: subject, reach: .known($0.reach), port: .known($0.port))
         })
     }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// One sample process. Times are seconds from midnight of the sample day; negative is before it.
-struct ProcessRow {
+struct ProcessRow: Equatable {
     let role: SampleProcess
     let pid: Int32
     let start: Int
