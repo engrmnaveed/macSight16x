@@ -337,13 +337,15 @@ extension SystemFeedStoreTests {
     // MARK: - The clock
 
     /// The clock set back while a read is held: the chart worked out from the last answer holds nothing after "now".
+    /// The provider goes on holding what is after it. So the second is one that every source was read in: the newest
+    /// point of a line is then one it gives first, as the sampler's ring does, and the feed goes on from it.
     @Test func `with the clock set back and the store held, nothing is dated after now`() async throws {
         let (world, store) = await Self.world(range: .day)
         await world.show()
         await store.hold()
-        await world.wakeup(at: -1799, awaitingHistory: false)
+        await world.wakeup(at: -1800, awaitingHistory: false)
         let overview = try #require(world.overview)
-        #expect(overview.now == World.start.addingTimeInterval(-1799))
+        #expect(overview.now == World.start.addingTimeInterval(-1800))
         #expect(SystemFeedClockTests.series(of: overview).allSatisfy { series in
             series.points.allSatisfy { $0.time <= overview.now }
         })
