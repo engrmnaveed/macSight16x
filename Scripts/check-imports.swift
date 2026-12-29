@@ -11,7 +11,7 @@
 //   (`OutsideDependencyCheck`, in this script);
 // - no package holds built code (a binary target) except the archives listed in `binaryArchives`, each at its own
 //   address and pinned by its SHA-256, which SwiftPM compares with the bytes it fetched. That is proved on manifests of
-//   deliberate mistakes (`BinaryArchiveCheck`, in this script; in the probe tool's package and every spike's too);
+//   deliberate mistakes (`BinaryArchiveCheck`, in this script; in the two tools' packages and every spike's too);
 // - every Swift file imports only Sight modules its target may import, and third-party modules only where allowed. That
 //   is proved on a fixture read as a source of each module and of the app, the filter and the helper, of which the last
 //   two may not import a Sight module that links third-party code either (`OutsideImportCheck`,
@@ -19,7 +19,7 @@
 // - every Swift file of every target (sources, tests and executables) imports only its target's own module, modules
 //   its target declares as dependencies in the manifest, directly, and the system modules `DependencyCheck` lists:
 //   Scripts/check-packages builds packages into shared build folders, where an undeclared module another package
-//   built would still be found (`DependencyCheck`; in the probe tool's package and every spike's too);
+//   built would still be found (`DependencyCheck`; in the two tools' packages and every spike's too);
 // - interface frameworks (SwiftUI, AppKit and the like) are imported only where allowed:
 //   SwiftUI and CoreText in SightUI, nothing in any other module, and in the app everything but CoreText. That is
 //   proved on a fixture of deliberate mistakes, read as a source of each (`InterfaceImportCheck`,
@@ -2087,8 +2087,9 @@ enum LinkedProductCheck {
 /// after another, into each shared build folder, and every module built there can be found by every later compile in
 /// that folder. So a package could import a module its `Package.swift` never names, and still build, only because an
 /// earlier package in the same folder built it; on its own it would fail. The compiler cannot catch that there, so this
-/// rule does: in every package under Packages/, in the probe tool's (Scripts/probe) and in every package under
-/// Scripts/spikes/ (found by its Package.swift), every target (sources, tests and executables) may import only
+/// rule does: in every package under Packages/, in the tools' (Scripts/probe and Scripts/traffic-lab) and in every
+/// package under Scripts/spikes/ (found by its Package.swift), every target (sources, tests and executables) may import
+/// only
 /// - its own module;
 /// - a module of a target or product it declares as a dependency in its manifest: declared directly, as a dependency's
 ///   own dependencies do not count (a target that imports a module says so in its manifest);
@@ -2111,20 +2112,23 @@ enum DependencyCheck {
         "UIKit",
         "UniformTypeIdentifiers", "WebKit", "XCTest", "notify", "os",
     ]
-    /// The packages the shared build folders hold besides those under Packages/: Scripts/check builds these two there,
-    /// and the packages of spikes S1 and S6 each in a folder of its own.
-    static let builtOutsidePackages = ["Scripts/probe", "Scripts/spikes/s3-capture"]
+    /// The packages the shared build folders hold besides those under Packages/: Scripts/check builds these there, and
+    /// the packages of spikes S1 and S6 each in a folder of its own.
+    static let builtOutsidePackages = tools + ["Scripts/spikes/s3-capture"]
 
-    /// The probe tool's package and every package under Scripts/spikes/, found by their Package.swift.
+    /// The developer tools that are packages of their own: the probe and the traffic lab.
+    static let tools = ["Scripts/probe", "Scripts/traffic-lab"]
+
+    /// The tools' packages and every package under Scripts/spikes/, found by their Package.swift.
     static func otherPackageFolders(root: URL) -> [String] {
         let spikes = (try? FileManager.default.contentsOfDirectory(atPath: root.appending(path: "Scripts/spikes").path))
             ?? []
-        return (["Scripts/probe"] + spikes.map { "Scripts/spikes/\($0)" }).filter { folder in
+        return (tools + spikes.map { "Scripts/spikes/\($0)" }).filter { folder in
             FileManager.default.fileExists(atPath: root.appending(path: "\(folder)/Package.swift").path)
         }.sorted()
     }
 
-    /// The rule on the probe tool's package and the spikes' packages. It fails if it would not read a package that
+    /// The rule on the tools' packages and the spikes' packages. It fails if it would not read a package that
     /// the shared build folders hold.
     static func checkOtherPackages(root: URL, packages: [String: PackageManifest]) -> [Violation] {
         let folders = otherPackageFolders(root: root)

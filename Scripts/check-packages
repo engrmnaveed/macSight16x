@@ -132,6 +132,7 @@ LONGEST_FIRST = (
     "s3-capture",
     "SightCore",
     "SightFlows",
+    "traffic-lab",
     "probe",
     "SightIPC",
 )
