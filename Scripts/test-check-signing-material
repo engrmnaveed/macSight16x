@@ -166,6 +166,21 @@ def registry_team_in_context(folder):
     return repo
 
 
+def browser_team_in_context(folder):
+    repo = clean(folder)
+    repo.write("Resources/Registry/browsers.json", '{"browsers":[{"programs":[{"teamId":"' + TEAM + '"}]}]}\n')
+    repo.write("docs.md", "the publisher's team-id: " + TEAM + "\n")
+    repo.add("Resources", "docs.md")
+    return repo
+
+
+def team_in_another_list(folder):
+    repo = clean(folder)
+    repo.write("Resources/Registry/others.json", '{"others":[{"teamId":"' + TEAM + '"}]}\n')
+    repo.add("Resources")
+    return repo
+
+
 def made_up_fixture_team_outside_the_folder(folder):
     repo = clean(folder)
     repo.write("settings.yml", "DEVELOPMENT_" + "TEAM = " + FIXTURE_TEAM + " expect: team-id\n")
@@ -287,6 +302,8 @@ def cases():
     case("a Team ID after DEVELOPMENT_TEAM fails, with its line", team_in_context, 1, ["settings.yml:2: team-id"])
     case("a made-up EXAMPLE team in the same place passes", made_up_team_in_context, 0, ["none found"])
     case("a publisher's team that the registry lists passes", registry_team_in_context, 0, ["none found"])
+    case("a publisher's team that the list of browsers has passes", browser_team_in_context, 0, ["none found"])
+    case("a team in any other list fails", team_in_another_list, 1, ["others.json:1: team-id"])
     case("the made-up fixture team on a marked line fails outside the fixture folder",
          made_up_fixture_team_outside_the_folder, 1, ["settings.yml:1: team-id"])
     case("another team on a marked line fails inside the fixture folder", other_team_marked_inside_the_folder, 1,

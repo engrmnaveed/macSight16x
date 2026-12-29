@@ -15,8 +15,8 @@ import SightCore
 /// The registry lists browsers itself (`../decisions.md` #98). Those are read out of it here, so they come and go with
 /// it, and only signatures listed anywhere else are passed in.
 ///
-/// The bundles macOS lists as able to open web links are no part of it. They come from no file that could be refused,
-/// and any app can put itself among them.
+/// The person's default browser and the apps they added are no part of it: they come from no file that could be
+/// refused.
 public struct AgentsAndBrowsers: Sendable {
     /// The most signatures that may be passed in: as many as a registry could hold rules. A registry's own are bounded
     /// by its reader.

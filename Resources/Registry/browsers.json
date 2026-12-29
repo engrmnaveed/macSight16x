@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "kind": "browsers",
+  "sequence": 1,
+  "updated": "2026-12-29",
+  "browsers": [
+    {
+      "name": "Safari",
+      "kind": "browser",
+      "programs": [
+        {
+          "kind": "partOfMacOS",
+          "signingId": "com.apple.Safari",
+          "files": [
+            "Safari"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Google Chrome",
+      "kind": "browser",
+      "programs": [
+        {
+          "kind": "codeSignature",
+          "teamId": "EQHXZ8M8AV",
+          "signingId": "com.google.Chrome",
+          "files": [
+            "Google Chrome"
+          ]
+        },
+        {
+          "kind": "codeSignature",
+          "teamId": "EQHXZ8M8AV",
+          "signingId": "com.google.Chrome.helper",
+          "files": [
+            "Google Chrome Helper (Aperitif)"
+          ]
+        },
+        {
+          "kind": "codeSignature",
+          "teamId": "EQHXZ8M8AV",
+          "signingId": "com.google.Chrome.helper.renderer",
+          "files": [
+            "Google Chrome Helper (Aperitif Renderer)"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Firefox",
+      "kind": "browser",
+      "programs": [
+        {
+          "kind": "codeSignature",
+          "teamId": "43AQ936H96",
+          "signingId": "org.mozilla.firefox",
+          "files": [
+            "firefox"
+          ]
+        },
+        {
+          "kind": "codeSignature",
+          "teamId": "43AQ936H96",
+          "signingId": "org.mozilla.firefox-gpu-helper",
+          "files": [
+            "Firefox GPU Helper"
+          ]
+        },
+        {
+          "kind": "codeSignature",
+          "teamId": "43AQ936H96",
+          "signingId": "org.mozilla.plugincontainer",
+          "files": [
+            "plugin-container"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Microsoft Edge",
+      "kind": "browser",
+      "programs": [
+        {
+          "kind": "codeSignature",
+          "teamId": "UBF8T346G9",
+          "signingId": "com.microsoft.edgemac",
+          "files": [
+            "Microsoft Edge"
+          ]
+        },
+        {
+          "kind": "codeSignature",
+          "teamId": "UBF8T346G9",
+          "signingId": "com.microsoft.edgemac.helper",
+          "files": [
+            "Microsoft Edge Helper (Aperitif)"
+          ]
+        },
+        {
+          "kind": "codeSignature",
+          "teamId": "UBF8T346G9",
+          "signingId": "com.microsoft.edgemac.helper.renderer",
+          "files": [
+            "Microsoft Edge Helper (Aperitif Renderer)"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Brave",
+      "kind": "browser",
+      "programs": [
+        {
+          "kind": "codeSignature",
+          "teamId": "KL8N8XSYF4",
+          "signingId": "com.brave.Browser",
+          "files": [
+            "Brave Browser"
+          ]
+        },
+        {
+          "kind": "codeSignature",
+          "teamId": "KL8N8XSYF4",
+          "signingId": "com.brave.Browser.helper",
+          "files": [
+            "Brave Browser Helper (Aperitif)"
+          ]
+        },
+        {
+          "kind": "codeSignature",
+          "teamId": "KL8N8XSYF4",
+          "signingId": "com.brave.Browser.helper.renderer",
+          "files": [
+            "Brave Browser Helper (Aperitif Renderer)"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Arc",
+      "kind": "browser",
+      "programs": [
+        {
+          "kind": "codeSignature",
+          "teamId": "S6N382Y83G",
+          "signingId": "company.thebrowser.Browser",
+          "files": [
+            "Arc"
+          ]
+        },
+        {
+          "kind": "codeSignature",
+          "teamId": "S6N382Y83G",
+          "signingId": "company.thebrowser.browser.helper",
+          "files": [
+            "Browser Helper (Aperitif)"
+          ]
+        },
+        {
+          "kind": "codeSignature",
+          "teamId": "S6N382Y83G",
+          "signingId": "company.thebrowser.browser.helper.renderer",
+          "files": [
+            "Browser Helper (Aperitif Renderer)"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Opera",
+      "kind": "browser",
+      "programs": [
+        {
+          "kind": "codeSignature",
+          "teamId": "A2P9LX4JPN",
+          "signingId": "com.operasoftware.Opera",
+          "files": [
+            "Opera"
+          ]
+        },
+        {
+          "kind": "codeSignature",
+          "teamId": "A2P9LX4JPN",
+          "signingId": "com.operasoftware.Opera.helper",
+          "files": [
+            "Opera Helper",
+            "Opera Helper (Renderer)"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Web pages inside other apps",
+      "kind": "webViews",
+      "programs": [
+        {
+          "kind": "partOfMacOS",
+          "signingId": "com.apple.WebKit.Networking",
+          "files": [
+            "com.apple.WebKit.Networking"
+          ]
+        }
+      ]
+    }
+  ]
+}
