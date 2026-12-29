@@ -152,7 +152,7 @@ struct LabLedger {
 
     /// Notes where a connection was put, and says whether that is under no session though its owner is in one.
     private mutating func note(_ sighting: Sighting, of owner: LabOwner) -> Bool {
-        guard sighting.session != sessions[owner] else {
+        guard !Self.isSame(sighting.session, sessions[owner]) else {
             findings.right += 1
             return false
         }
@@ -162,6 +162,13 @@ struct LabLedger {
         }
         findings.underNone[owner, default: 0] += 1
         return true
+    }
+
+    /// Whether two sessions are one: the same agent, with the same process at its root. It is written out here, since
+    /// a comparison of Sight's own that took two for one would hide what it did from the lab.
+    private static func isSame(_ one: SessionRoot?, _ other: SessionRoot?) -> Bool {
+        one?.process.pid == other?.process.pid && one?.agent.rawValue == other?.agent.rawValue
+            && one?.process.startMicroseconds == other?.process.startMicroseconds
     }
 
     private mutating func count(_ planned: PlannedConnection, _ one: ServedConnection, isSeen: Bool) {
@@ -199,9 +206,8 @@ struct LabLedger {
     }
 
     /// Looks for the spans in which no look came for more than two intervals. A look that comes later than that is late
-    /// by the sampler's own rule, whatever the time it was due, and owes a gap. The gaps may leave two intervals of
-    /// such
-    /// a span at the most: a gap begins at the look before it, and one that was held up is stamped with its begin.
+    /// by the sampler's own rule, whatever the time it was due, and owes a gap. The gaps may leave two intervals of the
+    /// span at the most: a gap begins at the look before it, and a look that was held up is stamped with its begin.
     private mutating func countSpans(before time: Duration) {
         let last = looks.prefix { $0.end <= time }.count - 1
         guard last > spansCounted else { return }

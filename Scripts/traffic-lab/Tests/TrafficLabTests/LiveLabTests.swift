@@ -158,4 +158,28 @@ struct LiveLabTests {
         #expect(outcome.findings.spansWithoutALook >= 2)
         #expect(outcome.memoryEvictions == 0)
     }
+
+    // MARK: What the command runs, as tests that run only when asked for
+
+    /// Which of the lab's long runs was asked for (`SIGHT_MEASURE`), as the sampler's own measurements are:
+    ///
+    ///     SIGHT_MEASURE=traffic-lab swift test -c release -Xswiftc -enable-testing \
+    ///         --package-path Scripts/traffic-lab --filter LiveLabTests
+    ///
+    /// `traffic-lab` is the check, and `traffic-lab-soak` the soak, of `SIGHT_MEASURE_MINUTES` minutes (60).
+    static var measure: String? {
+        ProcessInfo.processInfo.environment["SIGHT_MEASURE"]
+    }
+
+    @Test(.enabled(if: measure == "traffic-lab"), .timeLimit(.minutes(30)))
+    func `the check holds`() async throws {
+        #expect(try await LabCommand.run(arguments: ["check"], program: Self.program()) { print($0) } == 0)
+    }
+
+    @Test(.enabled(if: measure == "traffic-lab-soak"), .timeLimit(.minutes(120)))
+    func `the soak holds`() async throws {
+        let minutes = ProcessInfo.processInfo.environment["SIGHT_MEASURE_MINUTES"] ?? "60"
+        let arguments = ["soak", "--minutes", minutes]
+        #expect(try await LabCommand.run(arguments: arguments, program: Self.program()) { print($0) } == 0)
+    }
 }

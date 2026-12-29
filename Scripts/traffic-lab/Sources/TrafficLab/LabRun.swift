@@ -18,9 +18,10 @@ final class LabRun {
     let stage: LabStage
     var ledger: LabLedger
 
-    /// The longest it took from an agent's start until Sight knew of its session. Until then nothing is said to be the
-    /// agent's, and its short children are seen by chance.
-    private(set) var longestUntilKnown = Duration.zero
+    /// How long it took from each agent's start until Sight knew of its session, in the order they started. Until then
+    /// nothing is said to be the agent's, and only a look sees its children. The first agent starts alone; the later
+    /// ones have dozens of the lab's other processes beside them, whose signatures are checked in the same queue.
+    private(set) var untilKnown: [Duration] = []
 
     private let folder: LabFolder
 
@@ -51,8 +52,7 @@ final class LabRun {
         stage = LabStage(folder: folder, clock: clock, processes: chain.processes)
         ledger = LabLedger(sessions: [:], browser: nil, interval: interval)
         do {
-            try await stage.start()
-            try await waitUntilKnown()
+            try await startStage()
             try await waitForLooks(2)
         } catch {
             await end()
@@ -93,16 +93,32 @@ final class LabRun {
         }
     }
 
-    /// Waits until every session on the stage is known, and notes how long that took.
-    private func waitUntilKnown() async throws {
-        var left = stage.started
-        try await wait("the sessions") {
-            let known = await Set(chain.sessions.snapshot().sessions.map(\.root))
-            for (session, started) in left where known.contains(session) {
-                longestUntilKnown = max(longestUntilKnown, clock.now - started)
-                left[session] = nil
+    /// When each session came to be known, once there are so many; those there are when it is given up as a hang.
+    private static func watch(_ chain: LabChain, untilThereAre count: Int) async -> [SessionRoot: Duration] {
+        let end = chain.clock.now + hangs
+        var known: [SessionRoot: Duration] = [:]
+        while known.count < count, chain.clock.now < end, !Task.isCancelled {
+            for session in await chain.sessions.snapshot().sessions where known[session.root] == nil {
+                known[session.root] = chain.clock.now
             }
-            return left.isEmpty
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return known
+    }
+
+    /// Starts the stand-ins, and comes back once the session of every agent among them is known.
+    private func startStage() async throws {
+        let watching = Task { [chain] in await Self.watch(chain, untilThereAre: LabStage.agents) }
+        do {
+            try await stage.start()
+        } catch {
+            watching.cancel()
+            throw error
+        }
+        let known = await watching.value
+        untilKnown = try stage.started.sorted { $0.value < $1.value }.map { session, started in
+            guard let moment = known[session] else { throw LabFailure.notInTime("a session") }
+            return moment - started
         }
     }
 

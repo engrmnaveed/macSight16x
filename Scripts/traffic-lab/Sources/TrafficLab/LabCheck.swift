@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightSampling
+
 /// One check at one rate of looks: a plan is made, carried out and compared.
 struct LabCheck: Sendable {
     /// The time between two looks: one second while a page of connections is open, five while none is.
@@ -13,13 +15,17 @@ struct LabCheck: Sendable {
 
     var rules: LabRules
 
-    /// What `traffic-lab check` runs, one after the other.
+    /// What `traffic-lab check` runs, one after the other. In both, the watched sessions start about two shells in
+    /// three
+    /// seconds, and a burst every twenty. That is a choice, and the floors hold for it alone: the fork watch spends no
+    /// more than its budget of reads (docs/engineering/architecture.md §16.9), and more shells than that spend it. The
+    /// README has what is then seen.
     static let all = [
         LabCheck(
             interval: .seconds(1),
-            length: .seconds(60),
+            length: .seconds(150),
             size: LabPlan.Size(
-                lives: [100, 250, 500, 1000, 2000, 3000], perLife: 60, childHolds: [20, 100, 300], perChildHold: 40,
+                lives: [100, 250, 500, 1000, 2000, 3000], perLife: 60, childHolds: [20, 100, 300], perChildHold: 30,
                 bursts: [8, 32, 8, 8, 32, 8, 8]
             ),
             hasDrill: true,
@@ -29,7 +35,7 @@ struct LabCheck: Sendable {
             interval: .seconds(5),
             length: .seconds(150),
             size: LabPlan.Size(
-                lives: [500, 1000, 2000, 3000, 5000, 7000], perLife: 60, childHolds: [20, 100, 300], perChildHold: 40,
+                lives: [500, 1000, 2000, 3000, 5000, 7000], perLife: 60, childHolds: [20, 100, 300], perChildHold: 30,
                 bursts: [8, 32, 8, 8, 32, 8, 8]
             ),
             hasDrill: false,
@@ -41,11 +47,11 @@ struct LabCheck: Sendable {
     struct Outcome: Sendable {
         let findings: Findings
         let broken: [String]
-        let longestUntilKnown: Duration
-        /// The connections that were planned and never served, by some fault of the lab's own.
-        let notMade: Int
-        /// The sessions that Sight's memory let go to make room, which it should never have to.
+        /// How long it took from each agent's start until Sight knew of its session, in the order they started.
+        let untilKnown: [Duration]
+        /// The processes that the memory of sessions let go to make room, which it should never have to.
         let memoryEvictions: Int
+        let forkWatch: ForkWatchCounts
     }
 
     /// Carries it out. `program` is the lab's own program, which the stand-ins are copies of.
@@ -82,14 +88,16 @@ struct LabCheck: Sendable {
         await run.chain.pipeline.stop(rebuilding: false)
         await run.settle(before: .seconds(1_000_000))
         let findings = run.ledger.findings
-        let notMade = planned - run.server.answered
         var broken = rules.broken(findings)
-        if notMade > 0 {
-            broken.append("\(notMade) planned and never made, which is the lab's own fault")
+        if run.server.answered < planned {
+            broken.append("\(planned - run.server.answered) planned and never made, which is the lab's own fault")
         }
-        return Outcome(
-            findings: findings, broken: broken, longestUntilKnown: run.longestUntilKnown, notMade: notMade,
-            memoryEvictions: evictions
+        if findings.browserSeen == 0 {
+            broken.append("none of the browser's was reported, so nothing is shown of what is kept of them")
+        }
+        return await Outcome(
+            findings: findings, broken: broken, untilKnown: run.untilKnown, memoryEvictions: evictions,
+            forkWatch: run.chain.provider.forkWatchCounts
         )
     }
 
@@ -121,8 +129,10 @@ struct LabCheck: Sendable {
             "",
             "## A look every \(Int(interval / .seconds(1))) s",
             "",
-            "An agent was known at most \(LabReport.seconds(outcome.longestUntilKnown)) after it had started. "
-                + "Sessions let go for want of room: \(outcome.memoryEvictions).",
+            "From an agent's start until its session was known, in the order they started: "
+                + outcome.untilKnown.map(LabReport.seconds).joined(separator: ", ") + ".",
+            "Processes let go for want of room in the memory of sessions: \(outcome.memoryEvictions).",
+            LabReport.line(outcome.forkWatch),
         ] + LabReport.lines(outcome.findings) + [""] + LabReport.verdict(outcome.broken)
     }
 }

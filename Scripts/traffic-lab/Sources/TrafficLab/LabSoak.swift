@@ -73,6 +73,10 @@ struct LabSoak: Sendable {
         if evictions > 0 {
             broken.append("\(evictions) processes let go for want of room in the memory of sessions")
         }
+        if run.server.answered < next - 1 {
+            broken.append("\(next - 1 - run.server.answered) planned and never made, which is the lab's own fault")
+        }
+        await say(LabReport.line(run.chain.provider.forkWatchCounts))
         return Outcome(findings: run.ledger.findings, broken: broken)
     }
 
@@ -83,7 +87,8 @@ struct LabSoak: Sendable {
         .first, .beside, .program, .first, .beside, .inside, .first, .program, .beside, .deep,
     ]
 
-    /// The orders of one second: a shell with one `curl` is two starts. One lasting connection comes with them.
+    /// The orders of one second: a shell with one `curl` is two starts. One lasting connection comes with them, and
+    /// every ten seconds one of the browser's.
     func orders(ofSecond second: Int, next: inout Int) -> [PlannedOrder] {
         let shells = max(1, startsPerSecond / 2)
         var orders = (0 ..< shells).map { index in
@@ -99,6 +104,12 @@ struct LabSoak: Sendable {
             maker: .lasting, hold: [500, 1000, 2500][second % 3], first: next + shells
         ))
         next += shells + 1
+        if second % 10 == 0 {
+            orders.append(PlannedOrder(
+                due: .seconds(second), owner: .browser, maker: .lasting, hold: 2500, first: next
+            ))
+            next += 1
+        }
         return orders
     }
 
