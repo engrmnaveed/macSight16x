@@ -40,6 +40,10 @@ public protocol BrowserListService: AnyObject, Observable {
     /// default browser changes.
     var browsers: [ListedBrowser]? { get }
 
+    /// Whether the list could not be read when it was last tried. `browsers` is then `nil`, never an empty list, and
+    /// nothing that connects is stored until it can be read.
+    var isUnreadable: Bool { get }
+
     /// Looks again at the list, and at which browser is the default.
     func refresh() async
 

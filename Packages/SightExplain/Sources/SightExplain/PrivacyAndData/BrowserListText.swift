@@ -58,6 +58,12 @@ public enum BrowserListText {
         comment: "Sheet with the list of browsers: why its buttons are off in demo mode."
     )
 
+    /// Where the list could not be read, which is never shown as an empty one. Nothing that connects is stored then.
+    public static let unreadable = String(
+        localized: "Sight couldn't read this list. Until it can, no connections are kept. It tries again every minute.",
+        comment: "Sheet with the list of browsers, in place of its rows: the list could not be read from the disk."
+    )
+
     /// The row's caption, with how many apps are on the list, or without it while the list is not known.
     ///
     /// What shows web pages inside other apps is not an app a person has, and is not counted.

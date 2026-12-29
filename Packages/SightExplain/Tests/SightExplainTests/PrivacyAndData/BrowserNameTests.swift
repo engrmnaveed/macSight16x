@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import SightActorsCore
+import SightActorsSessions
 import SightCore
 @testable import SightExplain
+@testable import SightFlows
 import Testing
 
 /// What an app on the list of browsers is called: a browser of Sight's own list by the list's name, and an app that
@@ -90,6 +92,44 @@ struct BrowserNameTests {
     @Test func `it is counted among the apps`() {
         let caption = BrowserListText.rowCaption(both, formatter: Formats.formatter)
         #expect(caption.hasSuffix("It treats 2 apps as browsers."))
+    }
+
+    // MARK: - The list as it was made for a Mac
+
+    /// Each entry gets its name from the entry itself. Named by hand, what shows web pages inside other apps would be
+    /// called a browser.
+    @Test func `a list that was made is told with each app once, and only a new one is being cleared`() throws {
+        func app(
+            _ number: Int64, _ reason: MadeBrowserList.Reason, isMissing: Bool = false, isNew: Bool = false
+        ) throws -> MadeBrowserList.App {
+            let name = "Orbit \(number)"
+            let app = try #require(BrowserApp(
+                storedPlace: "/Applications/\(name).app", name: ObservedString(name), signature: nil
+            ))
+            return MadeBrowserList.App(
+                id: PersonsBrowserID(rawValue: number), app: app, reason: reason, isMissing: isMissing, isNew: isNew
+            )
+        }
+        let made = try MadeBrowserList(
+            pair: AgentsAndBrowsers(
+                bundledBytes: [], compiledDigest: CompiledDigests.agents, accepted: AcceptedDataFiles(),
+                bundledBrowsers: []
+            ),
+            list: BrowserList(bundlePaths: [], signatures: []),
+            entries: [entry, pages],
+            apps: [app(1, .wasDefault, isMissing: true), app(2, .added), app(3, .isDefault, isNew: true)]
+        )
+        let list = ListedBrowser.list(made, clearing: .underWay)
+        #expect(list.map(\.name) == [.known(entry), .webPages] + (1 ... 3).map { .app(ObservedString("Orbit \($0)")) })
+        #expect(list.map(\.reason) == [.ownList, .ownList, .wasDefault, .added, .isDefault])
+        #expect(list.map(\.clearing) == [nil, nil, nil, nil, .underWay])
+        #expect(list.map(\.isMissing) == [false, false, true, false, false])
+        #expect(list.map(\.canRemove) == [false, false, true, true, false])
+        #expect(list.map { $0.place?.untrusted }
+            == [nil, nil] + (1 ... 3).map { "/Applications/Orbit \($0).app" })
+        #expect(Set(list.map(\.id)).count == list.count)
+        #expect(list.dropFirst(2).map(\.id.number) == [1, 2, 3], "the store's numbers, to take one off by")
+        #expect(ListedBrowser.list(made).allSatisfy { $0.clearing == nil })
     }
 
     @Test func `so is it when it is chosen again`() {
