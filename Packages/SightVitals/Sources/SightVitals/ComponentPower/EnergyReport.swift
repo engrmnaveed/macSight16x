@@ -47,6 +47,16 @@ struct EnergyReport: Sendable, Equatable {
         earlier.components.allSatisfy { joules($0, since: earlier) != nil }
     }
 
+    /// The parts of which a counter has gone up since an earlier report. A counter that never does counts nothing.
+    func moved(since earlier: EnergyReport) -> Set<PowerComponent> {
+        components.filter { component in
+            let before = earlier.counters[component] ?? [:]
+            return counters[component]?.contains { name, counter in
+                before[name].map { $0.unit == counter.unit && counter.value > $0.value } ?? false
+            } ?? false
+        }
+    }
+
     /// How many counters each part is the sum of. A part whose counters cannot be used is not in it.
     var channels: [PowerComponent: Int] {
         counters.mapValues(\.count)

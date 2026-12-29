@@ -109,7 +109,8 @@ struct SystemSensorsFeedTests {
 
     // MARK: - What a source says
 
-    /// Not answered is drawn loading, never left out and never given a reason.
+    /// Not answered is drawn loading, never left out and never given a reason. But for the parts' power: a Mac can give
+    /// none, so it has no row until its source has said which parts it has (`SystemSensorsTwoMacsTests`).
     @Test func `sources that have not answered are loading`() async throws {
         let undocumented = [TemperatureMetric.source, FanMetric.source, GPUMetric.source, ComponentPowerMetric.source]
         let table = SystemTable.laptop.filter { !undocumented.contains($0.key) }
@@ -119,7 +120,7 @@ struct SystemSensorsFeedTests {
             #expect(metric.availability == .notAnsweredYet)
         }
         #expect(sensors.fans == .notReadYet)
-        #expect(sensors.power?.processor.availability == .notAnsweredYet)
+        #expect(sensors.power == nil)
         #expect(world.overview?.gpu?.usage.now.availability == .notAnsweredYet)
         #expect(world.overview?.panels.suffix(2) == [.sensors, .gpu])
     }
