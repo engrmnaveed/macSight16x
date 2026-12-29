@@ -20,6 +20,7 @@ public final class SparkleUpdater: UpdaterService {
     private let address: URL
     private let version: UpdateVersion
     private let storage: any SettingsStorage
+    private let now: () -> ContinuousClock.Instant
 
     private var updater: SPUUpdater?
     private var conversation: UpdateConversation?
@@ -37,12 +38,17 @@ public final class SparkleUpdater: UpdaterService {
         self.init(bundle: .main, address: source.address, version: running.version, storage: storage)
     }
 
-    /// Makes the updater of an app at another place, for the tests, with that app's preferences.
-    init(bundle: Bundle, address: URL, version: UpdateVersion, storage: any SettingsStorage) {
+    /// Makes the updater of an app at another place, for the tests, with that app's preferences. `now` is the clock
+    /// that the wait for a list that is not signed goes by (`UnsignedLists`).
+    init(
+        bundle: Bundle, address: URL, version: UpdateVersion, storage: any SettingsStorage,
+        now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now }
+    ) {
         self.bundle = bundle
         self.address = address
         self.version = version
         self.storage = storage
+        self.now = now
         // Before the library reads them.
         UpdatePreferences.clean(storage)
     }
@@ -81,7 +87,8 @@ public final class SparkleUpdater: UpdaterService {
             report: { [weak self] in self?.report($0) },
             isAutomatic: { [weak self] in self?.isAutomatic ?? false },
             // Its answer will do for the question that waits.
-            beganByItself: { [weak self] in self?.isAsking = false }
+            beganByItself: { [weak self] in self?.isAsking = false },
+            now: now
         )
         let updater = SPUUpdater(
             hostBundle: bundle, applicationBundle: bundle, userDriver: conversation, delegate: conversation

@@ -20,6 +20,14 @@ final class MadeUpApp {
     /// Everything the updater said since it was last asked for, in order.
     private(set) var reports: [UpdateModel.Report] = []
 
+    /// The clock that the updater counts the days of a run by, which a test can move on.
+    @MainActor
+    private final class Clock {
+        var ahead = Duration.zero
+    }
+
+    private let clock = Clock()
+
     private let identifier = "sight-tests.updates.\(UUID().uuidString)"
     private let folder: URL
 
@@ -58,7 +66,10 @@ final class MadeUpApp {
         for (key, value) in preferences {
             defaults.set(value, forKey: key)
         }
-        updater = SparkleUpdater(bundle: bundle, address: address, version: version, storage: defaults)
+        updater = SparkleUpdater(
+            bundle: bundle, address: address, version: version, storage: defaults,
+            now: { [clock] in ContinuousClock.now + clock.ahead }
+        )
         updater.report = { [weak self] in self?.reports.append($0) }
         noteWrongSignature(.now)
     }
@@ -97,6 +108,11 @@ final class MadeUpApp {
     /// Whether the library was left with a version not to offer again.
     var hasSkipped: Bool {
         UpdatePreferences.skipped.contains { defaults.object(forKey: $0) != nil }
+    }
+
+    /// Has the app run for some days more, by the updater's own clock. The library's days stay as they are.
+    func run(forDays days: Int) {
+        clock.ahead += .seconds(days * 86400)
     }
 
     /// Makes the last check of the library's own more than a day old.
@@ -168,6 +184,12 @@ extension UpdateModel.Report {
     /// Whether a release was found, whatever it is.
     var isFind: Bool {
         offer != nil
+    }
+
+    /// Whether a list was read, whatever it names.
+    var isRead: Bool {
+        guard case .read = self else { return false }
+        return true
     }
 
     /// The newer release that can't be taken, and why, whenever it was found.

@@ -2,6 +2,7 @@
 
 import Foundation
 import SightExplain
+import Synchronization
 
 /// What a made-up server gives out: a list of versions, and the file of the new one, which never comes whole.
 struct MadeUpAnswers: Sendable {
@@ -16,6 +17,24 @@ struct MadeUpAnswers: Sendable {
     static let halfOfNewer = MadeUpAnswers(
         list: newer.list, newVersion: .init(body: Data(count: Int(newVersionLength / 2)), claims: Int(newVersionLength))
     )
+
+    /// A list for each request, one after the other, and the last one from then on.
+    static func inTurn(_ lists: [@Sendable (MadeUpLists) -> Data]) -> MadeUpAnswers {
+        let requests = Counter()
+        return MadeUpAnswers { .init(body: lists[min(requests.next(), lists.count - 1)]($0)) }
+    }
+
+    /// Counts from 0, for a server that is asked from any thread.
+    private final class Counter: Sendable {
+        private let count = Mutex(0)
+
+        func next() -> Int {
+            count.withLock { count in
+                defer { count += 1 }
+                return count
+            }
+        }
+    }
 
     /// How long the new version would be, in bytes. A few bytes alone would not be told of before the end.
     static let newVersionLength: Int64 = 2_000_000

@@ -131,12 +131,15 @@ extension LoopbackTests {
         }
 
         @Test func `the same version and an older one are nothing newer`() async throws {
-            for answers in [MadeUpAnswers.same, .init { .init(body: $0.older) }] {
+            let same = UpdateRelease(version: "1.0.0", build: "3")
+            let older = UpdateRelease(version: "9.0.0", build: "2")
+            for (answers, named) in [(MadeUpAnswers.same, same), (.init { .init(body: $0.older) }, older)] {
                 try await withMadeUpApp(answers) { app, _ in
                     app.updater.start()
                     let said = try await app.check()
-                    #expect(said.count == 2)
-                    #expect(said.first?.isNothingNewer == true)
+                    #expect(said.count == 3)
+                    #expect(said.first == .read(newest: named, isSigned: true))
+                    #expect(said.dropFirst().first?.isNothingNewer == true)
                 }
             }
         }
@@ -175,23 +178,6 @@ extension LoopbackTests {
                 }
                 let said = try await app.end()
                 #expect(said == [.failed(wrong.fault), .ended])
-            }
-        }
-
-        /// The library's way back for an app whose maintainer has lost the update key (docs/engineering/updates.md
-        /// §3.2): it notes the day of the first list that was not signed, and after 20 days offers what is in one. The
-        /// words of such a list are not shown. What it names must still be signed, or carry the app's own Developer ID.
-        @Test func `a list that was not signed for 20 days is read, without its words`() async throws {
-            for (days, isRead) in [(19, false), (21, true)] {
-                try await withMadeUpApp(WrongAnswer.unsigned.answers) { app, _ in
-                    app.noteWrongSignature(Date.now.addingTimeInterval(-Double(days) * 86400))
-                    app.updater.start()
-                    app.updater.check()
-                    let said = try await app.reports { $0.isFind || $0 == .ended }
-                    #expect(said.last?.offer?.release.build == (isRead ? 4 : nil))
-                    #expect(said.last?.offer?.notes.lines.isEmpty != false)
-                    #expect(said.contains(.failed(.listNotSigned)) != isRead)
-                }
             }
         }
 

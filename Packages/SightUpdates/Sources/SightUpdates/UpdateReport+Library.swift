@@ -27,16 +27,26 @@ extension ListedRelease {
         )
     }
 
-    /// The newest release in a list, where it is newer than this build, whatever it needs. One that is for another
-    /// system or on a channel is not for everybody and does not count. Build numbers are compared as the library does.
+    /// The newest release in a list, where it is newer than this build, whatever it needs. Build numbers are compared
+    /// as the library does.
     static func newest(in list: SUAppcast, above build: String) -> ListedRelease? {
         func isNewer(_ one: String, than other: String) -> Bool {
             SUStandardVersionComparator.default.compareVersion(one, toVersion: other) == .orderedDescending
         }
-        return list.items
-            .filter { $0.channel == nil && $0.isMacOsUpdate && isNewer($0.versionString, than: build) }
-            .max { isNewer($1.versionString, than: $0.versionString) }
-            .map { ListedRelease($0) }
+        return forEverybody(in: list)
+            .filter { isNewer($0.build, than: build) }
+            .max { isNewer($1.build, than: $0.build) }
+    }
+
+    /// The newest release in a list that can be named, whichever runs here. It says how old the list is
+    /// (docs/engineering/updates.md §4.4).
+    static func newestNamed(in list: SUAppcast) -> UpdateRelease? {
+        forEverybody(in: list).compactMap(\.release).max { $1.isNewer(than: $0) }
+    }
+
+    /// The releases that count: one that is for another system or on a channel is not for everybody.
+    private static func forEverybody(in list: SUAppcast) -> [ListedRelease] {
+        list.items.filter { $0.channel == nil && $0.isMacOsUpdate }.map { ListedRelease($0) }
     }
 }
 

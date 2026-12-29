@@ -26,7 +26,8 @@ struct UpdateConversationTests {
                 address: URL(filePath: "/"), storage: MemoryStorage(),
                 report: { [weak self] in self?.reports.append($0) },
                 isAutomatic: { [weak self] in self?.isAutomatic == true },
-                beganByItself: { [weak self] in self?.beginnings += 1 }
+                beganByItself: { [weak self] in self?.beginnings += 1 },
+                now: { ContinuousClock.now }
             )
         }
 
