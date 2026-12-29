@@ -2,11 +2,13 @@
 
 **Everything your Mac does, in plain sight.**
 
-> **Status: pre-alpha.** The design is finished, and the first version, 1.0, is being built. **There is nothing to download or install yet.** An app can be built from source: it shows a menu bar meter, Glance (the panel that opens from it) and the main window's System overview, with this Mac's vitals. In demo mode it shows them with sample data, and with them the Now, Activity, Agents and Network pages of a made-up day. Everything else this page describes is planned.
+> **Status: pre-alpha.** Version 1.0 is being built. **There is nothing to download yet**, but you can [build the app from source](docs/building-from-source.md), with no Apple developer account. Today it shows your Mac's vitals. Who is connected to where can be seen in demo mode only, on sample data.
 
 ## What it is
 
-16x Sight is a planned open-source menu bar app for macOS, made and maintained by Muhammad Naveed. It is affiliated with 16xBrains, which shows it in its portfolio. It is meant to show what software does on your Mac after it has been given access: how the machine is doing, who is talking to whom (with AI agents and bots as first-class actors), what each one has been granted and how it uses it, and limits you set per agent. Everything it records will stay on your Mac.
+16x Sight is an open-source menu bar app for macOS. It is being made to show what the software on your Mac does after you have given it access, with AI agents and bots shown as clearly as apps. What it records stays on your Mac.
+
+16x Sight is made and maintained by Muhammad Naveed. It is affiliated with 16xBrains, which shows it in its portfolio.
 
 ## The gap it fills
 
@@ -20,98 +22,155 @@ AI agents and always-on bots make that gap harder to live with. They act on thei
 
 > macOS is the authority. The decision is yours. Sight is the guard that stays at its post.
 
-Sight will not replace macOS security, grant permissions or decide for you. It is meant to see, remember, tell, and hold the limits you set.
+## What it shows
 
-## What is planned
+Version 1.0 is to have two parts. It only watches.
 
-Of this section, most of the vitals exist, without the temperatures. Parts of Activity exist in demo mode only: the app does not show the connections of your own Mac yet.
+| Part | What 1.0 is to show | Today, in a build from source |
+|---|---|---|
+| **Vitals** | CPU, memory, disk, network and battery: a small meter in the menu bar, a panel that opens from it (Glance), and a window with their history | Works, with your own Mac's figures |
+| **Connections** | Which apps and agents are connected, and to which addresses, now and on earlier days | In demo mode only. For your own Mac, the pages say that connections aren't visible yet |
 
-| Ring | What it covers |
+Connections are to be shown by who is behind them. What a tool does that an agent started is shown as the agent's: "Claude Code, working in acme-api", and not only the name of a process.
+
+**The agents Sight recognizes** are on a list that comes with the app. An agent that is not on the list is not shown as one. An entry is made only from a real installation, never from a guess. There are seven so far: two agents, Claude Code and Codex, and five apps, ChatGPT, Claude, Cursor, Ollama and Visual Studio Code.
+
+There are no pictures here yet. We will show some once the app can show for a real Mac everything that is in them.
+
+## What it cannot see
+
+This comes before how to get the app, on purpose.
+
+**What 1.0 will leave out.** It will look at connections every few seconds, so what it shows is a sample.
+
+- **Short connections.** One that opens and closes between two looks can be missed.
+- **Names.** It will show the address a program is connected to. It will not show the name the program asked for, such as that of a website, or who operates the address.
+- **Amounts.** It will not show how much was sent or received over a connection, or by any one app. The network figures are for the whole Mac.
+- **Other accounts.** Connections of programs in other accounts on the Mac are not included. Many of macOS's own services run in such accounts.
+- **Permissions.** It will not show which permissions your apps have.
+- **Times it did not look.** While Sight is not running, or the Mac sleeps, it sees nothing.
+- **It cannot stop anything.** 1.0 will not block, hold or pause a connection, a program or an agent.
+
+**What no planned version will see:**
+
+- **What was said.** Sight does not read what goes over an encrypted connection.
+- **Work done through another program** that has access of its own, such as a browser that is open already, or a service that does the work on its own servers.
+- **What happens inside a proxy, a container or a virtual machine.** Its traffic appears as the proxy's or the virtual machine's.
+- **Agents that run in the cloud.** Sight sees only what runs on this Mac.
+- **What an app does with some permissions.** We know of no signal from macOS when Accessibility or Automation is used.
+- **Intent.** Sight can show that something is new or unusual. That does not prove it is harmful.
+
+Sight is not antivirus and not a sandbox. A program can delete files or change code without any connection at all. The longer lists are in [security and privacy](docs/engineering/security-privacy.md) §3 and [landscape](docs/product/landscape.md) §5.
+
+## Status
+
+- **Works today, in a build from source:** the meter, Glance with its details, the System section with history, the vitals in the Now section, and settings for how the app looks and starts.
+- **In demo mode only:** the pages for connections and agents, on a made-up day.
+- **Tested on:** macOS 27, where all tests run. On macOS 26 a development build was started once, in a virtual machine, and its main screens came up. More of that is to be done before 1.0.
+- **Needs:** macOS 26 or later, on a Mac with Apple silicon.
+
+**Planned for later versions.** None has a date, and a part may move from one version to another.
+
+- **1.1:** a network extension that still only watches, and adds the names and sizes of connections where they can be seen.
+- **1.2:** control: limits for each agent, and a way to hold, stop or pause.
+- **1.3:** inspection: recording an agent's packets, and a view of them.
+- **1.4:** access: what each app and agent has been given, and its use where macOS gives a signal.
+
+The [roadmap](docs/planning/roadmap.md) has the details, and [the record of decisions](docs/decisions.md) has the reasons.
+
+## Install
+
+There is nothing to install yet, and no official build of 16x Sight exists. If you find an app to download under that name today, it is not from this project.
+
+Version 1.0 is to be a disk image, signed and notarized by Muhammad Naveed. The one place for it will be [this repository's Releases page](https://github.com/engrmnaveed/macSight16x/releases). It is to come with its checksums, and with a comparison to a build that one of GitHub's machines makes from the same source. How that comparison works is in [releasing.md](docs/engineering/releasing.md). There will be no Mac App Store edition.
+
+## Build from source
+
+You need a Mac with Apple silicon, Xcode 27 or later, and [Homebrew](https://brew.sh) for one tool. You do not need an Apple developer account.
+
+```bash
+brew install xcodegen
+git clone https://github.com/engrmnaveed/macSight16x.git
+cd macSight16x
+Scripts/build-app
+```
+
+Then start it in demo mode, with sample data:
+
+```bash
+open ".build/DerivedData/Build/Products/Debug/16x Sight.app" --args --demo
+```
+
+No window opens. Look for the small grid of cells in the menu bar, and click it. To see your own Mac's vitals, quit the app and open it again without `--args --demo`.
+
+Demo mode shows sample data, not your Mac's. It also shows parts that are planned for later versions, such as a connection that was stopped: no build can stop one.
+
+**[The build guide](docs/building-from-source.md)** has every step, what you should see, what to do when a step fails, how to remove it all again, and what does need an Apple developer account: only parts that are planned for later versions.
+
+## What it asks of your Mac
+
+| | Today, and planned for 1.0 |
 |---|---|
-| **Vitals** | CPU, memory, disk, network, battery and temperatures in the menu bar |
-| **Activity** | Who is talking to whom: each connection attributed to an app, an agent, a bot or the system, down to packets on request |
-| **Accountability** | What each one has been granted and how it uses it: permissions, keys, connected tools, exposure to the network, startup items. Limits per agent |
+| **macOS permissions** | None. Sight does not ask for files, the screen, the microphone, Accessibility or notifications |
+| **An administrator's password** | Not needed to run it |
+| **System extension, helper with system rights** | None |
+| **Opening at login** | Off until you turn it on, in Settings under General |
 
-Two ideas run through all of it. Activity is shown by actor ("Claude Code, working in acme-api"), not by raw process. And lists and details open at three depths: plain sentences at 1×, names and numbers at 4×, connections and packets at 16×.
+Later versions will need more. The network extension of 1.1, for example, will run only after you have approved it in System Settings.
 
-It is planned to come out version by version ([decision 169](docs/decisions.md)):
+## Privacy
 
-| Version | What it is planned to add |
-|---|---|
-| **1.0** (being built) | Vitals: the menu bar meter, Glance, the System section and history. And who is connected to where, by app and agent, with its history. It only watches, and it needs no system extension and no helper |
-| **1.1** | A network extension that still only watches: connections with their names and sizes, where they can be seen. And the 4× and 16× depths of the pages that show connections, which 1.0 shows at 1× alone |
-| **1.2** | Control: scopes per agent, Watch, Guard and Lockdown modes, a review queue, a hold prompt, pause |
-| **1.3** | Inspection: packet recording scoped to one agent session, a packet view, export in the pcapng format Wireshark opens |
-| **1.4** | Access and the permission watch: keys (names and locations only, never values), connected tools, programs reachable from the network, startup items. Permission grants and observed use where macOS gives a signal, which depends on an entitlement from Apple, granted on 15 December 2026 |
+**What is stored today:** your Mac's vitals, and the choices you make in Settings. The vitals are kept by the minute for 2 days, by the quarter of an hour for 31 days, and by the hour for a year. They are in your own Library folder, in files that only your account can open. Sight does not encrypt them. If FileVault is on, they are encrypted with the rest of the disk. Demo mode records nothing.
 
-**What 1.0 will not see.** It will look at connections every few seconds, so what it shows will be a sample, and short connections can be missed. "Where" will be an address alone, without who operates it: the names that programs asked for, and how much each connection sent and received, come with 1.1. System services and other accounts will not be included, and 1.0 will not be able to stop anything.
+**What 1.0 is to store besides:** which program was connected to which address, and when, for 30 days, or longer if Sight seldom runs. What browsers are connected to is not to be stored, unless an agent opened the browser. The full table is in [security and privacy](docs/engineering/security-privacy.md) §4.
 
-No version has a date, and a part of one may move to a later one. The areas of work behind the versions are in the [roadmap](docs/planning/roadmap.md).
+**What leaves your Mac:** nothing that Sight records. An app built from source makes no network request of its own. Version 1.0 is to make two kinds: a check for updates, which you can turn off, and the download of an update when you ask for it.
 
-What needs nothing from Apple comes first. The network filter needs a paid Apple developer account, which the maintainer now has. So far only a test filter that can do nothing but watch has run, on a dedicated test Mac; the product's filter is not built yet. The permission watch needs the Endpoint Security entitlement, which Apple grants case by case and granted to this project on 15 December 2026; nothing that uses it has run yet. Both are planned behind a seam, so they can be added without reshaping the app, and the app should be useful without them. Nothing in the repository depends on the account: it builds, tests and runs with no team, and signing with a team is local and optional ([CONTRIBUTING.md](CONTRIBUTING.md#signing)).
+## How it works
 
-The target is macOS 26 or later on Apple silicon. Its tests run on macOS 27. On macOS 26 it has had one short look so far, in a virtual machine: an unsigned development build started, and its menu bar meter, Glance and its pages came up. The rest of that smoke test is planned before 1.0 ([decision 188](docs/decisions.md)). Releases are planned as a signed, notarized direct download, beside building from source; there will be no Mac App Store edition ([decision 46](docs/decisions.md)). Details are in the [requirements](docs/product/PRD.md) and the [roadmap](docs/planning/roadmap.md).
+```mermaid
+flowchart LR
+    mac["macOS"] -->|"at short intervals"| vitals["Vitals"]
+    mac -. "every few seconds,<br>not joined yet" .-> looks["Connections"]
+    vitals --> record[("Record<br>on this Mac")]
+    looks -.-> record
+    vitals --> screens["Meter, Glance<br>and window"]
+    record --> screens
+```
 
-## Commitments
+Sight is one ordinary app that runs as you. At short intervals it asks macOS for figures, keeps them in a database on your Mac, and draws them. The part that looks at connections is built and tested, and the app does not start it yet. The code is Swift 6, with SwiftUI and AppKit, in small packages that can each be tested alone. [The architecture](docs/engineering/architecture.md) describes them.
+
+## Our commitments
 
 - **Free and complete.** No protection or visibility feature is held back for a paid tier.
-- **No telemetry.** No accounts, no advertising, no sale of data. The only network calls planned are checks for app updates and for the lists Sight uses to name agents and services, each with an off switch and each shown in the app's own activity, and a lookup of your public address made only when you ask for it.
-- **Watches software, never people.** No screen contents, keystrokes, clipboard, messages or browsing history. No hidden mode: while it runs, its menu bar item is visible. It reports only to the person at the Mac.
-- **A helper, not a guarantee.** It is meant to give you better oversight of your own Mac and to do its best to assist. It will miss things, it will say where, and it never claims that abuse is impossible.
-- **Open to inspection.** Every component that ships will be in this repository. Support, if the project ever takes it, is voluntary and never buys influence over what the product reports.
+- **No telemetry.** No accounts, no advertising, no sale of data.
+- **Watches software, never people.** No screen contents, keystrokes, clipboard, messages or browsing history. No hidden mode: while it runs, its menu bar item is there. It reports only to the person at the Mac.
+- **A helper, not a guarantee.** It is meant to give you better oversight of your own Mac. It will miss things, and it says where. It never claims that abuse is impossible.
+- **Open to inspection.** Every component that ships will be in this repository. Support, if the project ever takes it, is voluntary and never buys influence over what Sight reports.
 
-## What it will not be able to see
+## Contributing
 
-Stated before the product is built, on purpose. Even when every planned version is out:
+The two easiest ways to help need no code:
 
-- **What was said.** Most traffic is encrypted. Sight is planned to show who talked to whom and how much, not the content.
-- **Some names.** Encrypted DNS, Encrypted Client Hello and connections to bare addresses hide where a connection goes. Sight will say "name hidden".
-- **What is sent to an allowed place.** Scopes narrow where data can go. They do not judge the data. An agent can still push to a repository it is allowed to reach.
-- **Work done through another program** that has its own access: a browser, a cloud command-line tool with a saved login, a connected tool that runs on the provider's side.
-- **Inside proxies, containers and virtual machines.** Their traffic appears as the proxy or the virtual machine.
-- **Agents that run in the cloud.** Only what runs on this Mac.
-- **The use of some permissions.** macOS gives no signal we know of when Accessibility or Automation is used. Sight can show that an app has the permission, not what it does with it.
-- **Harm that needs no network**, such as deleting files or changing code. Sight is not a sandbox and not antivirus.
-- **Intent.** Signals show that something is unusual. They do not prove it is malicious.
+- **[Tell us about an agent](https://github.com/engrmnaveed/macSight16x/issues/new?template=agent.yml)** that Sight should recognize.
+- **[Tell us about a service](https://github.com/engrmnaveed/macSight16x/issues/new?template=service.yml)** that a later version should know by name.
 
-The full lists are in [docs/engineering/security-privacy.md](docs/engineering/security-privacy.md) §3 and [docs/product/landscape.md](docs/product/landscape.md) §5.
+Adding them to the lists yourself is planned, and not open yet. It also helps to build the app and tell us where [the guide](docs/building-from-source.md) failed you, or to read the [vision](docs/product/VISION.md) and say what is wrong or unclear.
 
-## Follow or help today
+For code, start with [CONTRIBUTING.md](CONTRIBUTING.md). Every commit carries a sign-off (`git commit -s`). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md), and [GOVERNANCE.md](GOVERNANCE.md) says how decisions are made.
 
-There is no app to download yet. You can:
+The maintainer sets the direction and makes the product decisions, and AI coding agents (Claude Code) do much of the writing. The instructions they follow are in [CLAUDE.md](CLAUDE.md) and [HANDOFF.md](HANDOFF.md). Every change reaches `main` through a reviewed pull request. All plans and design documents are listed in [docs/README.md](docs/README.md).
 
-- **Build it from source** by following [CONTRIBUTING.md](CONTRIBUTING.md), and run it with `--demo` to see the meter, Glance and the main window's System, Now, Activity, Agents and Network pages on sample data (`--demo --demo-no-battery` for a sample Mac without a battery, `--demo --demo-hold` for the prompt about a held connection, `--demo --demo-sampled` for the day as Sight sees it without a network extension). Demo mode shows sample data, not your Mac's, and parts that are planned for later versions, such as that prompt: no build can hold or stop a connection yet. No Apple developer account is needed.
-- **Read the plans** and tell us what is wrong or unclear by opening an issue. Start with the [vision](docs/product/VISION.md), then the [requirements](docs/product/PRD.md) and the [roadmap](docs/planning/roadmap.md).
-- **Watch the repository.** Work arrives as pull requests.
-- **Contribute** by following [CONTRIBUTING.md](CONTRIBUTING.md). Every commit carries a Developer Certificate of Origin sign-off (`git commit -s`). Later, the easiest way to help will be adding agents and services to the lists Sight uses to name them. That path is not open yet.
-- **Report a security problem privately**, as [SECURITY.md](SECURITY.md) describes. Please never in a public issue.
+## Security
 
-Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). How decisions are made is in [GOVERNANCE.md](GOVERNANCE.md).
+Please report a security problem privately, as [SECURITY.md](SECURITY.md) describes, and never in a public issue.
 
-## How the work is done
+## License and name
 
-The product will be native: Swift 6, SwiftUI and AppKit. The maintainer sets the direction and makes the product decisions, and AI coding agents (Claude Code) do much of the writing. The instructions they follow are in [CLAUDE.md](CLAUDE.md) and [HANDOFF.md](HANDOFF.md). Every change reaches `main` through a reviewed pull request, and decisions are recorded in [docs/decisions.md](docs/decisions.md).
-
-## Documentation
-
-| Document | What it covers |
-|---|---|
-| [docs/README.md](docs/README.md) | Index of every planning and design document |
-| [Vision](docs/product/VISION.md) | Why the project exists, its role, and how to decide when the plan does not say |
-| [Requirements](docs/product/PRD.md) | What will be built, with requirement IDs and priorities |
-| [Roadmap](docs/planning/roadmap.md) | Versions, areas of work, spikes, the steps that need a person, risks |
-| [Architecture](docs/engineering/architecture.md) | Processes, packages, storage, failure handling |
-| [Security and privacy](docs/engineering/security-privacy.md) | Threat model, the data it will hold, engineering rules, limits |
-| [Open-source plan](docs/product/open-source.md) | How the project is run in the open |
-| [Decisions](docs/decisions.md) | What has been decided, when, and by whom |
-| [Design](docs/design/handoff/design-outcome.md) | The final design: a reference for the native build, not the product |
-
-## License
-
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The license does not grant rights to the name "16x Sight". See [TRADEMARKS.md](TRADEMARKS.md).
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Copyright 2026 Muhammad Naveed. The license does not grant rights to the name "16x Sight": see [TRADEMARKS.md](TRADEMARKS.md).
 
 ## Credits
 
-16x Sight is made and maintained by Muhammad Naveed. It is affiliated with [16xBrains](https://16xbrains.com/), which shows it in its portfolio. Copyright 2026 Muhammad Naveed.
+16x Sight is made and maintained by Muhammad Naveed. It is affiliated with [16xBrains](https://16xbrains.com/), which shows it in its portfolio.
 
-The plans learn from public documentation and from other people's work in this space, including Apple's developer documentation and forums, Objective-See's research and tools, Wireshark, iStat Menus, Stats and LuLu. The project does not copy or adapt code from GPL-licensed projects.
+The app contains [GRDB](https://github.com/groue/GRDB.swift) and [Sparkle](https://github.com/sparkle-project/Sparkle). The plans learn from public documentation and from other people's work, including Apple's developer documentation and forums, Objective-See's research and tools, Wireshark, iStat Menus, Stats and LuLu. The project does not copy or adapt code from GPL-licensed projects.
