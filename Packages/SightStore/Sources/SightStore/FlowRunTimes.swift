@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import GRDB
+
 /// From when to when one run of Sight watched connections, by its own record, in Unix seconds. It is what the retention
 /// has to tell a Mac on which Sight was off from a clock that is wrong (store.md §15.11).
 ///
@@ -18,6 +20,18 @@ struct FlowRunTimes: Equatable {
     let source: Int64
     let started: Double
     let readThrough: Double
+
+    /// Every run that is stored, in the order in which they were begun.
+    static func stored(_ connection: Database) throws -> [FlowRunTimes] {
+        let statement = try connection.cachedStatement(sql: StoreSQL.retentionRuns)
+        return try FlowRow.fetchAll(statement, [:]).map { row in
+            try FlowRunTimes(
+                source: row.value("source"),
+                started: row.value("started"),
+                readThrough: row.value("read_through")
+            )
+        }
+    }
 
     /// A time that has come, whatever the clock shows now, or `nil` when no run says so. The runs are in the order in
     /// which they were begun, so a run that a wrong clock put far ahead is passed over by those that came after it.

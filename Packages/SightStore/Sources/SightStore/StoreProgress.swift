@@ -13,7 +13,7 @@ struct StoreProgress: Sendable, Equatable {
     /// The UTC day retention last ran for.
     var retainedOn: Int64?
 
-    /// Where retention last measured from, in Unix seconds. It never goes back, and one run moves it at most two days.
+    /// Where retention last measured from, in Unix seconds. It never goes back (`FlowRetention.reference`).
     var retentionReference: Double?
     var clock = ClockState()
 

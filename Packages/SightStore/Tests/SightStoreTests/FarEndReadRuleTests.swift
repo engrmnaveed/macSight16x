@@ -71,8 +71,8 @@ struct FarEndReadRuleTests {
     }
 
     /// What else reads outside a write: what tells of no far end, the vitals, when the provider runs were, for the
-    /// store's clock, what a person answered about programs, and the daily searches, which give numbers of rows to the
-    /// store alone.
+    /// store's clock and the vitals' retention, what a person answered about programs, and the daily searches, which
+    /// give numbers of rows to the store alone.
     @Test func `the database is read in the known places only`() throws {
         let files = try Self.files(Self.sources()) { $0.contains(/pool\s*\.\s*(read|unsafe\w*Read|makeSnapshot\w*)/) }
         #expect(files == [

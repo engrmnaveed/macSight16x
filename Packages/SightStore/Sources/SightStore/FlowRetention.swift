@@ -82,7 +82,9 @@ struct FlowRetention {
         let day = try Self.lastDay(connection)
         // Before the first is done, a reference is there only because it was begun.
         let isBegunAgain = try reference != nil && (day == nil || Self.storedDay(connection) != day)
-        let next = try Self.reference(after: reference, at: time, isBegunAgain: isBegunAgain, runs: runs)
+        let next = try Self.reference(after: reference, at: time, isBegunAgain: isBegunAgain) {
+            try FlowRunTimes.stored(connection)
+        }
         try connection.cachedStatement(sql: StoreSQL.retentionBegin)
             .execute(arguments: ["reference": next, "begun": day.map { $0 + 1 }])
     }
@@ -93,6 +95,8 @@ struct FlowRetention {
     ///
     /// With two days alone it would stay behind for as long as a clock had been behind when Sight first ran, and would
     /// fall further behind each time on a Mac on which Sight runs less than every other day.
+    ///
+    /// The vitals' retention goes by this rule too, with a reference of its own (`MetricsStore.retainIfDue`).
     static func reference(
         after last: Double?,
         at time: Double,
@@ -105,17 +109,6 @@ struct FlowRetention {
             next = max(next, vouched + furthestMove)
         }
         return max(last, min(time, next))
-    }
-
-    private func runs() throws -> [FlowRunTimes] {
-        let statement = try connection.cachedStatement(sql: StoreSQL.retentionRuns)
-        return try FlowRow.fetchAll(statement, [:]).map { row in
-            try FlowRunTimes(
-                source: row.value("source"),
-                started: row.value("started"),
-                readThrough: row.value("read_through")
-            )
-        }
     }
 
     /// Saves that a day's work is done. In the first of every thirty days it makes a compaction owed, if anything is

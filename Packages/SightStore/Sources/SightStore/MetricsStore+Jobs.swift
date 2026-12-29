@@ -7,11 +7,9 @@ import SightVitals
 
 /// Sealing, downsampling, retention and erasing. Each job is one transaction, safe to run again after a crash.
 extension MetricsStore {
-    /// How many days one pull downsamples at most, so catching up never makes one long pause.
+    /// How many days one pull downsamples at most, so catching up never makes one long pause. Days with no minutes are
+    /// none of them.
     static let daysPerPull = 7
-
-    /// The furthest one retention run moves its reference past the previous one.
-    static let retentionStep: Int64 = 2 * 86400
 
     /// Runs whichever jobs are due, by store time, for as long as a wait for the writer allows, if one is given.
     func runJobs(at time: Date, within wait: WriterWait?) async throws(StoreError) {
@@ -37,37 +35,30 @@ extension MetricsStore {
 
     /// Adds each finished UTC day to the fifteen-minute and hourly tiers, an hour after the day ends by store time, so
     /// minutes judged quiet late still count.
+    ///
+    /// A day with no minutes adds nothing and is passed over, so weeks in which Sight did not run take one pull and not
+    /// one for every seven days. Where each visit is short, the days would otherwise never be caught up with, and no
+    /// minute is deleted before its day was added.
     func downsampleIfDue(at time: Int64, within wait: WriterWait? = nil) async throws(StoreError) {
-        guard var stored = progress, var day = try await firstDayToDownsample(stored) else { return }
-        var days = 0
-        while day + 86400 + 3600 <= time, days < Self.daysPerPull {
-            let start = day
+        guard var stored = progress else { return }
+        let end = floorDivide(time - 3600, 86400) * 86400
+        for _ in 0 ..< Self.daysPerPull {
+            let through = stored.downsampledThrough
+            guard through ?? Int64.min < end else { return }
+            let minute = try await look { connection in
+                try Int64.fetchOne(connection, sql: StoreSQL.firstMinuteFrom, arguments: [through ?? Int64.min])
+            }
+            let day = minute.map { floorDivide($0, 86400) * 86400 }.flatMap { $0 < end ? $0 : nil }
+            guard day != nil || through != nil else { return }
             var next = stored
-            next.downsampledThrough = day + 86400
+            next.downsampledThrough = day.map { $0 + 86400 } ?? end
             guard try await transaction("downsample", from: stored, to: next, within: wait, { connection in
-                try Self.downsample(day: start, in: connection)
+                if let day {
+                    try Self.downsample(day: day, in: connection)
+                }
             }) else { return }
             stored = next
-            day += 86400
-            days += 1
         }
-    }
-
-    private func firstDayToDownsample(_ progress: StoreProgress) async throws(StoreError) -> Int64? {
-        if let through = progress.downsampledThrough {
-            return through
-        }
-        let earliest: Int64?
-        do {
-            earliest = try await database.pool.read { connection in
-                let sealed = try Int64.fetchOne(connection, sql: StoreSQL.earliestSealedMinute)
-                let recent = try Int64.fetchOne(connection, sql: StoreSQL.earliestRecentMinute)
-                return [sealed, recent].compactMap(\.self).min()
-            }
-        } catch {
-            throw .writeFailed
-        }
-        return earliest.map { floorDivide($0, 86400) * 86400 }
     }
 
     /// Writes one day's fifteen-minute and hourly rows from its minutes. A quiet minute that a gap of its source
@@ -95,19 +86,26 @@ extension MetricsStore {
     }
 
     /// Once a UTC day of store time, deletes what is past its retention. The coarse tiers and gaps are measured from a
-    /// reference that never goes back and moves at most two days a run, so even a store time taken from a wrong clock
-    /// at a start cannot erase much at once. Minutes are measured from store time itself, so the minute table stays
-    /// bounded whatever the clock does, and are never deleted before their day has been downsampled: what goes is
-    /// detail the coarse tiers already hold.
+    /// reference that goes by the connections' rule (store.md §15.11): it never goes back, and moves at most two days a
+    /// run past where it stood, or past the time that Sight's own runs vouch for. So a store time taken from a clock
+    /// that is far ahead at a start cannot erase much at once, and on a Mac where Sight is seldom opened the old rows
+    /// go all the same. Minutes are measured from store time itself, so the minute table stays bounded whatever the
+    /// clock does, and are never deleted before their day has been downsampled: what goes is detail the coarse tiers
+    /// already hold.
     func retainIfDue(at time: Int64, within wait: WriterWait? = nil) async throws(StoreError) {
         guard let stored = progress else { return }
         let today = floorDivide(time, 86400) * 86400
         guard today > stored.retainedOn ?? Int64.min else { return }
-        let previous = stored.retentionReference.map { Int64($0) }
-        let reference = max(previous ?? time, min(time, (previous ?? time) + Self.retentionStep))
+        // A day's work is one transaction here, with the mark that it is done, so none is ever begun again.
+        let measured = try await look { connection in
+            try FlowRetention.reference(after: stored.retentionReference, at: Double(time), isBegunAgain: false) {
+                try FlowRunTimes.stored(connection)
+            }
+        }
         var next = stored
         next.retainedOn = today
-        next.retentionReference = Double(reference)
+        next.retentionReference = measured
+        let reference = Int64(measured.rounded(.down))
         let retention = retention
         guard try await transaction("retention", from: stored, to: next, within: wait, { connection in
             if let downsampled = stored.downsampledThrough {
@@ -127,6 +125,18 @@ extension MetricsStore {
             try connection.execute(sql: StoreSQL.seriesDeleteEmpty)
         }) else { return }
         seriesIDs = [:]
+    }
+
+    /// Reads what a job goes out from, in a snapshot, while the writer is free.
+    private func look<Value: Sendable>(
+        _ work: @escaping @Sendable (Database) throws -> Value
+    ) async throws(StoreError) -> Value {
+        guard !database.isClosed else { throw .closed }
+        do {
+            return try await database.pool.read(work)
+        } catch {
+            throw .writeFailed
+        }
     }
 
     /// Does a job's work and saves how far the store got with it, in one transaction, and says whether it did. It does

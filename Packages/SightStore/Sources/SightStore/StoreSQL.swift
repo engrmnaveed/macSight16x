@@ -152,9 +152,14 @@ enum StoreSQL {
 
     static let sealedDeleteBefore = "DELETE FROM metric_1m WHERE start < ?"
 
-    static let earliestSealedMinute = "SELECT min(start) FROM metric_1m"
-
-    static let earliestRecentMinute = "SELECT min(start) FROM metric_1m_recent"
+    /// The first minute stored at or after a time, in either table. It is looked up series by series, since the sealed
+    /// minutes are in no order of time.
+    static let firstMinuteFrom = """
+    SELECT min(start) FROM (
+      SELECT min(start) AS start FROM metric_1m_recent WHERE start >= ?1
+      UNION ALL
+      SELECT (SELECT min(start) FROM metric_1m WHERE series = metric_series.id AND start >= ?1) FROM metric_series)
+    """
 
     // MARK: - Coarse tiers
 
