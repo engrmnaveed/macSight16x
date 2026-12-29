@@ -19,6 +19,8 @@ enum StoredFlow: UInt8, CaseIterable, Sendable {
     case browsers
     /// Of an app, to a port of this Mac.
     case thisMac
+    /// Of a program that is of no app and in no session.
+    case macOS
 
     func made() throws -> MadeFlow {
         let process = try Made.process(4240 + Int32(rawValue))
@@ -38,6 +40,8 @@ enum StoredFlow: UInt8, CaseIterable, Sendable {
             flow.remote = .known(Endpoint(address: .ipv4(127, 0, 0, 1), port: 8080))
             flow.local = .known(Endpoint(address: .ipv4(127, 0, 0, 1), port: 50000))
             return flow
+        case .macOS:
+            return try MadeFlow.seen(rawValue, at: 5, to: 10, Made.attribution(of: .system, process: process))
         }
     }
 
@@ -287,16 +291,22 @@ extension UnknownFact {
         },
     ]
 
-    /// What an actor is follows from its key, and who a session's is from the session. Of any other whose key cannot be
-    /// read nothing says that it was no browser.
+    /// What an actor is follows from its key, and who a session's is from the session. A key that is a path is an app's
+    /// or a program's, and is read as a program's. Any other says of nobody who it is. Where the connection went is
+    /// told all the same: it is in the store, and no list of browsers can hold what is no path.
     private static let ofActors: [[UnknownFact]] = [
-        of(.agents, "actor.kind"), of(.apps, "actor.kind"), of(.agents, "actor.key_kind"),
+        of(.agents, "actor.kind"), of(.apps, "actor.kind"), of(.macOS, "actor.kind"), of(.agents, "actor.key_kind"),
         of(.apps, "actor.key_kind") {
+            let app = $0.who.actor
+            $0.who.actor = try FlowActor(
+                key: ActorKey(kind: .programPath, payload: app.key.payload, isTruncated: false), kind: .program,
+                fallbackName: app.fallbackName
+            )
+        },
+        of(.macOS, "actor.key_kind") {
             $0.who.actor = FlowActor(of: .notKnown(.notReported), sessionKind: nil)
             $0.who.strength = .none
             $0.who.tool = .notKnown(.notReported)
-            $0.isFarEndKept = false
-            $0.firstContact = try FlowFirstContact(forActor: .unknown(.notKept), forMac: .unknown(.notKept))
         },
     ]
 }

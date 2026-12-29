@@ -13,12 +13,9 @@ import SightNet
 /// (`UnknownCodes`, store.md §15.7).
 extension FlowRow {
     /// A row of `StoreSQL.flowRecord`.
-    ///
-    /// Where nothing says who made it, it may have been a browser. It is then read as the pipeline stores one of nobody
-    /// known: without where it went.
     func flowRecord() throws -> SafeReading<FlowRecord> {
         var codes = UnknownCodes()
-        var facts = try flowFacts(&codes)
+        let facts = try flowFacts(&codes)
         var destination = try codes.fact(fact(destinationKey(), reason: "destination_unknown"))
         var firstContact = try flowFirstContact(&codes)
         if codes.wereMet, destination != .known(.notKept), destination != facts.destination {
@@ -28,12 +25,7 @@ extension FlowRow {
             firstContact = try FlowFirstContact(forActor: .unknown(.notReported), forMac: .unknown(.notReported))
         }
         let program = try sessionProgram(&codes)
-        let actor = try flowActor(of: program?.session, &codes)
-        if actor == nil {
-            facts = facts.farEndNotKept()
-            destination = facts.destination
-            firstContact = try FlowFirstContact(forActor: .unknown(.notKept), forMac: .unknown(.notKept))
-        }
+        let actor = try flowActor(isAgent: program != nil, &codes)
         let sessionID: UUID? = try optional("session_uuid")
         let record = try FlowRecord(
             revision: value("rev"),
@@ -203,26 +195,44 @@ extension FlowRow {
 
     // MARK: - Who
 
-    /// An actor, from the columns named `actor_…`, or `nil` where its key is of a kind this version does not have, so
-    /// that nothing says who it is. The actor of a session is its agent, whatever its own row's kind of key is.
+    /// An actor, from the columns named `actor_…`, or `nil` where its key is of a kind this version does not have and
+    /// nothing else says who it is.
     ///
-    /// One of a kind this version does not have is what its key alone makes it, as when it was first met.
-    func flowActor(of session: SessionRoot?, _ codes: inout UnknownCodes) throws -> FlowActor? {
-        let byAgent = session == nil ? nil : ActorKey.Kind.registryAgent
-        let read = try codes.read(actorKey(), otherwise: byAgent.map(actorKey(of:)))
-        guard let key = read else { return nil }
-        let kind = try codes.read(coded("actor_kind"), otherwise: ActorKind(of: key.kind, sessionKind: nil))
-        return try FlowActor(key: key, kind: kind, fallbackName: fallbackName(of: key))
+    /// Something else does in two cases. The actor of a session is its agent. And only an app's key and a program's are
+    /// paths. Which of the two it is, nobody knows then, so it is read as a program, which says less. A list of
+    /// browsers is asked by the path alone, here as in a clearing (`actorPlace()`).
+    ///
+    /// An actor of a kind this version does not have is what its key alone makes it, as when it was first met.
+    func flowActor(isAgent: Bool, _ codes: inout UnknownCodes) throws -> FlowActor? {
+        let kindOfKey: ActorKey.Kind? = try codes.read(coded("actor_key_kind"), otherwise: nil)
+        let byTheRest: ActorKey.Kind? = try isAgent ? .registryAgent : isActorKeyPath() ? .programPath : nil
+        guard let known = kindOfKey ?? byTheRest else { return nil }
+        let key = try actorKey(of: known, isTruncated: flag("actor_key_truncated"))
+        let byKey = ActorKind(of: known, sessionKind: nil)
+        let kind = try codes.read(coded("actor_kind"), otherwise: byKey)
+        return try FlowActor(
+            key: key, kind: kindOfKey == nil && !kind.fits(known) ? byKey : kind, fallbackName: fallbackName(of: key)
+        )
     }
 
-    /// An actor's key, from the same columns.
-    func actorKey() throws -> ActorKey {
-        try actorKey(of: coded("actor_key_kind"))
+    /// Where the app or the program is that an actor may be, for a clearing to ask a list of browsers about, or `nil`
+    /// where it can be neither. The list is asked by the bytes of the path alone. So nothing that is damaged beside
+    /// them hides a browser: not the mark, and not of what kind the key is.
+    func actorPlace() throws -> ActorKey? {
+        let kindOfKey: ActorKey.Kind? = try codedIfKnown("actor_key_kind")
+        guard let kind = try kindOfKey ?? (isActorKeyPath() ? .programPath : nil) else { return nil }
+        let mark: Int64 = try value("actor_key_truncated")
+        return try? actorKey(of: kind, isTruncated: mark != 0)
     }
 
-    private func actorKey(of kind: ActorKey.Kind) throws -> ActorKey {
+    private func isActorKeyPath() throws -> Bool {
         let payload: Data = try value("actor_key")
-        return try ActorKey(kind: kind, payload: Array(payload), isTruncated: flag("actor_key_truncated"))
+        return payload.first == UInt8(ascii: "/")
+    }
+
+    private func actorKey(of kind: ActorKey.Kind, isTruncated: Bool) throws -> ActorKey {
+        let payload: Data = try value("actor_key")
+        return try ActorKey(kind: kind, payload: Array(payload), isTruncated: isTruncated)
     }
 
     /// An actor's name, made again as `FlowActor` made it: a registry agent's text carries its own mark, and any other
