@@ -18,12 +18,20 @@ refusal, by its step and its sentence; that the caller's git settings, rules and
 are never printed; and that a refusal, an interrupt or a kill at any call leaves no folder with a finished name. Then the
 script is broken in one place at a time, and a case must notice each.
 
+The half that signs is held in the same way, with no key, no certificate and no keychain: `security`, `codesign`,
+`notarytool` and the others are stand-ins, which this test's copy of the script looks for in their folder, and the account's
+home folder is a made-up one. They keep what matters of the real ones. Nothing signs and nothing asks Apple while the
+made-up keychain file is locked. A signature covers what lies inside, so an app that is signed before a program in it does
+not verify. A ticket is there only once it was stapled. After every run the file must be locked again, and no made-up team,
+certificate or name may be on the screen.
+
 A few cases run on this repository's own files, as they are on the disk, so that a file here that the script cannot read is
 found by them. Only what fetches and what builds is a stand-in there, and the app that it "builds" has what
 Scripts/check-release-app asks for: these cases run that check itself. In all others it is a stand-in as well, since it has
 a test of its own (Scripts/test-check-release-app, from which the made-up archives and programs come).
 
-What it cannot show is that the real tools answer as the stand-ins do. GitHub's own run of the script shows that.
+What it cannot show is that the real tools answer as the stand-ins do. GitHub's own run of the script shows that for the
+half without a signature, and the owner's first trial for the other.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
@@ -53,6 +61,15 @@ XCODEGEN = "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcode
 OUTSIDE = "https://example.com/made-up/Outside.git"
 SPARKLE = "https://example.com/made-up/Sparkle.zip"
 TOOLS = ("git", "curl", "unzip", "xcodebuild", "swift", "sw_vers")
+# The ones that sign, ask Apple and make the disk image.
+SIGNING_TOOLS = ("codesign", "security", "ditto", "hdiutil", "xcrun")
+# A made-up team, as Scripts/check-signing-material lets one stand here, another one, and a made-up certificate.
+TEAM, OTHER_TEAM, PERSON, CERTIFICATE = "EXAMPLETM1", "EXAMPLETM2", "Somebody Made Up", "A1" * 20
+LOCAL_FILE = "// made up\nSIGHT_LOCAL_TEAM = " + TEAM + " // the team\n"
+KEYCHAIN = "account/Library/Keychains/sight-release.keychain-db"
+SUBMISSION = "0f0f0f0f-1234-4abc-8def-0123456789ab"
+# What the script says when it could not lock the keychain file.
+LEFT_OPEN = "Lock it yourself now"
 
 
 # The made-up archives and programs are made by the test of the app's own check, which has to read them.
@@ -65,6 +82,8 @@ def packed(files):
     def what(name, text):
         if text.startswith("-> "):
             return OF_AN_APP["Link"](text[3:])
+        if text.startswith("hex "):
+            return OF_AN_APP["Program"](bytes.fromhex(text[4:]))
         return text if "." in name or name.isupper() else OF_AN_APP["Program"](text.encode())
 
     return OF_AN_APP["zipped"]({path: what(os.path.basename(path), text) for path, text in files.items()})
@@ -114,8 +133,9 @@ OUTSIDES_FILES = {
 LIST = "Config/tags-that-do-not-count.txt"
 CHANGES = "# Changes\n\n## 1.0.0\n\nThe first version.\n\n## 0.9.0\n\nTried by a few.\n"
 
-STAND_IN = "#!" + sys.executable + """ -I
-import json, os, plistlib, re, shutil, signal, subprocess, sys, time
+# How every stand-in begins: it writes its call down, says its words, and does what the case has for it.
+START = "#!" + sys.executable + """ -I
+import hashlib, json, os, plistlib, re, shutil, signal, subprocess, sys, time
 # Every tool is given TMPDIR, and each case has a folder of its own there.
 FOLDER = os.environ["TMPDIR"]
 OWN = os.path.join(FOLDER, "stand-ins")
@@ -126,13 +146,19 @@ with open(os.path.join(OWN, "calls.jsonl"), "a+", encoding="utf-8") as handle:
     handle.seek(0)
     number = len(handle.read().splitlines())
     handle.write(json.dumps([name, args, os.getcwd(), dict(os.environ)]) + "\\n")
-print({words!r}, file=sys.stderr, flush=True)
+# The one tool that has the terminal, and whose words go there.
+if args[:1] != ["unlock-keychain"]:
+    print({words!r}, file=sys.stderr, flush=True)
 if plan["signal"] and plan["signal"][0] == number:
     os.kill(os.getppid(), plan["signal"][1])
-    time.sleep(plan["sleep"] if plan["signal"][1] != signal.SIGKILL else 0.2)
-    with open(os.path.join(OWN, "went-on"), "w") as handle:
-        handle.write(name)
-    sys.exit(1)
+    if plan["goes_on"]:
+        # Its work takes a moment, so that a script that ends it on the signal is seen to.
+        time.sleep(1)
+    else:
+        time.sleep(plan["sleep"] if plan["signal"][1] != signal.SIGKILL else 0.2)
+        with open(os.path.join(OWN, "went-on"), "w") as handle:
+            handle.write(name)
+        sys.exit(1)
 
 def option(flag):
     return args[args.index(flag) + 1]
@@ -160,7 +186,8 @@ def write_all(folder, files):
         # The made-up programs have names without a dot. Three texts have that too: two in capitals, and one of Xcode's.
         last = path.split("/")[-1]
         os.chmod(path, 0o644 if "." in last or last.isupper() or last == "PkgInfo" else 0o755)
-
+""".format(words=TOOLS_WORDS)
+STAND_IN = START + """
 def filled(text):
     "As Xcode fills in a value: from the inside out, a name that has no value with nothing."
     while True:
@@ -269,7 +296,149 @@ elif name == "xcodebuild":
     for command in plan["building_runs"]:
         subprocess.run(command, check=True)
     change(plan["building"])
-""".format(git=GIT, address=ADDRESS, releases=RELEASES, outside=OUTSIDE, words=TOOLS_WORDS)
+""".format(git=GIT, address=ADDRESS, releases=RELEASES, outside=OUTSIDE)
+# The stand-ins for the tools that sign. A signature stands at the end of a program or of a disk image, as a line of its own:
+# the team, whether it has the hardened runtime and a time stamp, and a digest of all that lies beside the program in its
+# bundle. A disk image is a list of its files.
+SIGNING_STAND_IN = START + """
+KEYS, OPEN = os.path.join(FOLDER, {keychain!r}), os.path.join(OWN, "open")
+MARK = b"\\nsigned "
+
+def end(status, out="", err=""):
+    print(out)
+    print(err, file=sys.stderr)
+    sys.exit(status)
+
+for place, its in enumerate(plan["answers"]):
+    # What the case has this call do in place of its own work, or before it: the first `times` calls that hold the words.
+    if all(word in " ".join([name, *args]) for word in its["to"]):
+        mark = os.path.join(OWN, "answered-{{}}".format(place))
+        done = os.path.getsize(mark) if os.path.exists(mark) else 0
+        if done < its.get("times", 1000):
+            with open(mark, "a") as handle:
+                handle.write("x")
+            top = option(its["in"]) if "in" in its else args[-1]
+            change({{os.path.join(top, path): text for path, text in its.get("changes", {{}}).items()}})
+            if "status" in its:
+                end(its["status"], its.get("out", ""), its.get("err", ""))
+
+def kept_in(path):
+    "The file that holds the signature of what lies at a path, and the bundle's list of files, or None."
+    if os.path.isfile(path):
+        return path, None
+    if path.endswith("/Versions/B"):
+        return path + "/Sparkle", path + "/_CodeSignature/CodeResources"
+    programs = path + "/Contents/MacOS"
+    return os.path.join(programs, os.listdir(programs)[0]), path + "/Contents/_CodeSignature/CodeResources"
+
+def signature(file):
+    with open(file, "rb") as handle:
+        held, _, its = handle.read().partition(MARK)
+    return held, json.loads(its) if its else None
+
+def keep(file, held, its):
+    with open(file, "wb") as handle:
+        handle.write(held + MARK + json.dumps(its).encode())
+
+def seal(path):
+    file, its_list = kept_in(path)
+    digest = hashlib.sha256(signature(file)[0])
+    for folder, folders, names in sorted(os.walk(path)):
+        for other in sorted(os.path.join(folder, its) for its in names):
+            if other not in (file, its_list, path + "/Contents/CodeResources") and not os.path.islink(other):
+                with open(other, "rb") as handle:
+                    digest.update(other[len(path):].encode() + handle.read())
+    return digest.hexdigest()
+
+path = args[-1]
+if name == "security":
+    if args == ["list-keychains", "-d", "user"]:
+        end(0, "".join('    "{{}}"\\n'.format(its) for its in (os.path.dirname(KEYS) + "/login.keychain-db", KEYS)))
+    if args == ["unlock-keychain", KEYS] and os.isatty(0):
+        write(OPEN, "")
+        sys.exit(0)
+    if args == ["lock-keychain", KEYS]:
+        os.path.exists(OPEN) and os.remove(OPEN)
+        end(0)
+    if args == ["find-identity", "-v", "-p", "codesigning", KEYS]:
+        end(0, "".join('  {{}}) {{}} "Developer ID Application: {person} ({{}})"\\n'.format(number, *its)
+                       for number, its in enumerate(plan["certificates"], start=1)) + "     made up valid identities found")
+if name == "codesign" and "--sign" in args:
+    teams = dict(plan["certificates"])
+    if not os.path.exists(OPEN) or option("--keychain") != KEYS or option("--sign") not in teams or "--force" not in args:
+        end(1, err=path + ": errSecInternalComponent")
+    file, its_list = kept_in(path)
+    if its_list:
+        write(its_list, "made up")
+    keep(file, signature(file)[0], {{"team": teams[option("--sign")], "stamp": "--timestamp" in args, "seal": seal(path),
+                                    "runtime": "--options" in args and option("--options") == "runtime"}})
+    end(0)
+if name == "codesign":
+    its = signature(kept_in(path)[0])[1]
+    if its is None:
+        end(1, err=path + ": code object is not signed at all")
+    if "--check-notarization" in args:
+        end(0 if option("-R") == "=notarized" and (its.get("ticket") or os.path.exists(path + "/Contents/CodeResources")) else 3)
+    if "--verify" in args:
+        end(0 if its["seal"] == seal(path) and '[subject.OU] = "{{}}"'.format(its["team"]) in option("-R") else 3)
+    if "--entitlements" in args:
+        sys.exit(0)
+    end(0, err="CodeDirectory v=20500 size=1 flags={{}} hashes=1+7 location=embedded\\nAuthority=Developer ID Application: "
+        "{person} ({{}})\\n{{}}=Dec 30, 2026 at 1:00:00 AM\\nTeamIdentifier={{}}".format(
+            "0x10000(runtime)" if its["runtime"] else "0x0(none)", its["team"],
+            "Timestamp" if its["stamp"] else "Signed Time", its["team"]))
+if name == "ditto":
+    write(path, "made up")
+    end(0)
+if name == "hdiutil" and args[0] == "create":
+    source, held = option("-srcfolder"), {{}}
+    for folder, folders, names in os.walk(source):
+        for its in names + [its for its in folders if os.path.islink(os.path.join(folder, its))]:
+            its = os.path.join(folder, its)
+            if os.path.islink(its):
+                held[its[len(source) + 1:]] = "-> " + os.readlink(its)
+            else:
+                with open(its, "rb") as handle:
+                    held[its[len(source) + 1:]] = [os.stat(its).st_mode & 0o777, handle.read().hex()]
+    write(path, json.dumps(held))
+    end(0)
+if name == "hdiutil" and args[0] == "attach":
+    for its, what in json.loads(signature(path)[0]).items():
+        its = os.path.join(option("-mountpoint"), its)
+        os.makedirs(os.path.dirname(its), exist_ok=True)
+        if isinstance(what, str):
+            os.symlink(what[3:], its)
+        else:
+            write(its, bytes.fromhex(what[1]))
+            os.chmod(its, what[0])
+    end(0)
+if name == "hdiutil" and args[0] == "detach":
+    for its in os.listdir(args[1]):
+        its = os.path.join(args[1], its)
+        os.remove(its) if os.path.islink(its) or os.path.isfile(its) else shutil.rmtree(its)
+    end(0)
+if name == "xcrun" and args[0] == "stapler":
+    file, _ = kept_in(path)
+    held, its = signature(file)
+    if args[1] == "validate":
+        end(0 if its and (its.get("ticket") or os.path.exists(path + "/Contents/CodeResources")) else 65)
+    if os.path.isdir(path):
+        write(path + "/Contents/CodeResources", "ticket")
+    else:
+        keep(file, held, {{**its, "ticket": True}})
+    end(0)
+if name == "xcrun" and args[0] == "notarytool":
+    if not os.path.exists(OPEN) or option("--keychain") != KEYS or option("--keychain-profile") != "sight-notary":
+        end(69, err="Error: No Keychain password item found for profile: made up")
+    its = {{"id": {number!r}, "path": args[2]}}
+    if args[1] == "submit" and os.path.isfile(args[2]):
+        end(0, json.dumps({{**its, "message": "Successfully uploaded file"}}))
+    if args[1:3] == ["wait", {number!r}]:
+        end(0, json.dumps({{**its, "status": plan["verdict"], "message": "Processing complete"}}))
+    if args[1:3] == ["log", {number!r}]:
+        end(0, json.dumps({{"status": plan["verdict"], "issues": plan["issues"]}}))
+end(64, err="the stand-in does not know this call")
+""".format(keychain=KEYCHAIN, person=PERSON, number=SUBMISSION)
 ZIP = packed({"xcodegen/bin/xcodegen": STAND_IN})
 
 
@@ -318,21 +487,20 @@ def replaced(text, edit):
 
 def the_script(edits=()):
     """The script, with the digest of the made-up archive for XcodeGen's, the stand-ins' folder for the one of macOS's
-    tools, the Python that runs this test for the one its first line names, and with more changes when there are any."""
+    tools, a made-up home folder for the account's, no wait between two tries, the Python that runs this test for the one
+    its first line names, and with more changes when there are any."""
     text = read(os.path.join(HERE, "make-release"))
     text = replaced(text, ("#!/usr/bin/python3 -I\n# SPDX", "#!{} -I\n# SPDX".format(sys.executable)))
     digest = re.search(r'^XCODEGEN_SHA256 = "([0-9a-f]{64})"$', text, re.MULTILINE).group(1)
     text = replaced(text, (digest, hashlib.sha256(ZIP).hexdigest()))
     text = replaced(text, ('SYSTEM = "/usr/bin/"', "SYSTEM = {!r}".format(Sandbox.tools + "/")))
+    text = replaced(text, ("return pwd.getpwuid(os.getuid()).pw_dir", 'return os.environ["TMPDIR"] + "/account"'))
+    text = replaced(text, ("TRIES = (0, 30, 60, 120)", "TRIES = (0, 0, 0, 0)"))
     for edit in edits:
         text = replaced(text, edit)
     # A change that is no Python would be noticed for the wrong reason.
     compile(text, "make-release", "exec")
     return text
-
-
-# A release cannot be made yet. With this change step 0 lets it through, so that what step 1 asks of it can be tested.
-AS_A_RELEASE = ("\n    if not request.unsigned:\n        raise Failed(", "\n    if False:\n        raise Failed(")
 
 
 class Sandbox:
@@ -387,8 +555,11 @@ class Sandbox:
         write(os.path.join(self.home, "hooks/hooks/post-checkout"), "#!/bin/sh\ntouch {}/hooked\n".format(self.home), True)
         write(os.path.join(self.home, ".gitconfig"), "[init]\ntemplateDir = {0}/hooks\n[core]\nhooksPath = {0}/hooks/hooks\n"
               "[url \"file:///nowhere/\"]\ninsteadOf = https://github.com/\n".format(self.home))
-        for name in (*TOOLS, "xcodegen", "assetutil"):
+        for name in (*TOOLS, *SIGNING_TOOLS, "xcodegen", "assetutil"):
             write(os.path.join(self.planted, name), "#!/bin/sh\ntouch {}/planted\nexit 1\n".format(self.home), True)
+        # What a release needs of its owner: the team, and a keychain file, which is empty here.
+        write(os.path.join(self.own, "Config/Signing.local.xcconfig"), LOCAL_FILE)
+        write(os.path.join(folder, KEYCHAIN), "")
         write(os.path.join(self.home, "settings.xcconfig"), "SIGHT_UPDATES = YES\n"
               "SIGHT_UPDATE_FEED_YES = https://elsewhere.example.com/1/list.xml\nSIGHT_UPDATE_KEY_YES = another\n")
         os.makedirs(self.stand_ins)
@@ -467,7 +638,7 @@ class Sandbox:
             its = "{}Resources/{}.bundle/Contents/".format(inside, bundle)
             products.update({its + "Info.plist": OF_AN_APP["bundle_info"](bundle).decode(), its + "Resources/" + path: text})
         # The notices must hold the text of an archive's license. They hold their own.
-        library = {**LIBRARY, "LICENSE": notice}
+        library = {**SIGNABLE, "LICENSE": notice}
         for package in os.listdir(os.path.join(self.origin, "Packages")):
             pins, manifest = (os.path.join(self.origin, "Packages", package, name)
                               for name in ("Package.resolved", "Package.swift"))
@@ -482,7 +653,8 @@ class Sandbox:
                 write(manifest, re.sub(r'checksum: "[0-9a-f]{64}"', 'checksum: "{}"'.format(
                     hashlib.sha256(packed(library)).hexdigest()), read(manifest)))
                 artifacts.update({package.lower() + "/Sparkle/" + path: text for path, text in library.items()})
-                products.update({product + path[len("Made Up"):]: text for path, text in library_in_the_app().items()})
+                products.update({product + path[len("Made Up"):]: text
+                                 for path, text in library_in_the_app(SIGNABLE).items()})
                 self.plan["library_of"] = package
         self.plan.update(downloads=downloads, artifacts=artifacts, products=products, macos=None)
         git(self.origin, "init", "--quiet", "--initial-branch=main")
@@ -524,8 +696,8 @@ class Sandbox:
     def put_tools(cls, folder):
         """The stand-ins for the tools, in a folder of their own, before the first sandbox is made."""
         cls.tools = os.path.join(os.path.realpath(folder), "tools")
-        for name in TOOLS:
-            write(os.path.join(cls.tools, name), STAND_IN, True)
+        for name in (*TOOLS, *SIGNING_TOOLS):
+            write(os.path.join(cls.tools, name), SIGNING_STAND_IN if name in SIGNING_TOOLS else STAND_IN, True)
 
     def tell(self, plan):
         """What the stand-ins are to do in the next run. Scripts/test-build-to-compare uses this too."""
@@ -534,9 +706,12 @@ class Sandbox:
             "building": {}, "building_runs": [], "building_says": "note: made up", "address": UPDATES, "key": KEY,
             "xcode": "Xcode 27.3\nBuild version 27C47", "library_of": "Updates", "published": ["v0.9.0"], "answer": None,
             "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t26.4.1\nBuildVersion:\t\t25E253",
-            "resolved": self.pinned, "artifacts": {}, "products": APP, **self.plan, **plan}))
+            "resolved": self.pinned, "artifacts": {}, "products": APP, "goes_on": False, "answers": [],
+            "certificates": [[CERTIFICATE, TEAM]], "verdict": "Accepted", "issues": None, **self.plan, **plan}))
 
-    def run(self, arguments, plan, isolated=True, script=None, by_itself=False, out=subprocess.PIPE, unset=()):
+    def run(self, arguments, plan, isolated=True, script=None, by_itself=False, out=subprocess.PIPE, unset=(),
+            terminal=False):
+        """With `terminal`, the script has one for its standard input, as a person's does: nobody types there."""
         self.tell(plan)
         env = {"PATH": self.planted + ":/usr/bin:/bin", "HOME": self.home, "USER": "made-up", "TMPDIR": self.folder,
                # None of these may reach a tool, and nor may any other name that ALLOWED does not hold. SDKROOT and
@@ -554,9 +729,14 @@ class Sandbox:
                    *[self.commits.get(argument, argument) for argument in arguments]]
         if not by_itself:
             command = [sys.executable, *(["-I"] if isolated else []), *command]
-        # In a group of its own: a signal that a stand-in sends to the script does not reach this test.
-        result = subprocess.run(command, cwd="/", env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.PIPE,
-                                text=True, start_new_session=True, timeout=MINUTES * 60)
+        ends = os.openpty() if terminal else ()
+        try:
+            # In a group of its own: a signal that a stand-in sends to the script does not reach this test.
+            result = subprocess.run(command, cwd="/", env=env, stdin=ends[1] if terminal else subprocess.DEVNULL, stdout=out,
+                                    stderr=subprocess.PIPE, text=True, start_new_session=True, timeout=MINUTES * 60)
+        finally:
+            for end in ends:
+                os.close(end)
         return result.returncode, result.stdout, result.stderr
 
     def calls(self):
@@ -572,16 +752,21 @@ class Sandbox:
             text = text.replace(folder, "WORK").replace(folder.replace("/work-", "/unfinished-"), "UNFINISHED")
         for name, commit in self.commits.items():
             text = text.replace(commit, name.upper()).replace(commit[:7], name.upper() + "7")
-        return text
+        return text.replace(os.path.join(self.folder, KEYCHAIN), "KEYS")
+
+
+def finished_folders(sandbox):
+    return [folder for kind in ("unsigned", "trial", "release") for folder in sandbox.folders(kind)]
 
 
 class Case:
     def __init__(self, name, arguments, code, says=(), step=None, plan=None, look=None, before=None, isolated=True,
-                 script=None, by_itself=False, edits=(), **sandbox):
+                 script=None, by_itself=False, edits=(), terminal=None, **sandbox):
         """`says` are texts that must be printed. A refusal gives its `step`, and no finished folder may be there.
         `look` gets the sandbox and what was printed, and gives what it finds wrong. `before` changes the sandbox, and
-        `edits` the script."""
+        `edits` the script. What is to be signed is started at a terminal, unless `terminal` says otherwise."""
         self.name, self.arguments, self.code, self.step = name, arguments, code, step
+        self.terminal = "--unsigned" not in arguments if terminal is None else terminal
         self.says = [says] if isinstance(says, str) else list(says)
         self.plan, self.look, self.before = plan or {}, look, before
         self.isolated, self.script, self.by_itself, self.sandbox = isolated, script, by_itself, sandbox
@@ -592,10 +777,10 @@ class Case:
             sandbox = Sandbox(folder, edits=[*self.edits, *([edit] if edit else [])], **self.sandbox)
             if self.before:
                 self.before(sandbox)
-            there = sandbox.folders("unsigned")
+            there = finished_folders(sandbox)
             plan = {key: value(sandbox) if callable(value) else value for key, value in self.plan.items()}
             script = self.script(sandbox) if self.script else None
-            code, out, err = sandbox.run(self.arguments, plan, self.isolated, script, self.by_itself)
+            code, out, err = sandbox.run(self.arguments, plan, self.isolated, script, self.by_itself, terminal=self.terminal)
             said = out + err
             found = []
             if code != self.code:
@@ -603,7 +788,7 @@ class Case:
             found += ["does not say: " + text for text in self.says if text not in said]
             if self.step is not None and "REFUSED at step {},".format(self.step) not in err:
                 found.append("does not refuse at step {}".format(self.step))
-            if self.code != 0 and sandbox.folders("unsigned") != there:
+            if self.code != 0 and finished_folders(sandbox) != there:
                 found.append("a folder with a finished name was left")
             if self.code == 0 and sandbox.folders("unfinished"):
                 found.append("a folder with an unfinished name was left")
@@ -611,6 +796,12 @@ class Case:
                 found.append("something of the app was put aside before step 4")
             if TOOLS_WORDS in said or sandbox.folder in said or "Traceback" in said:
                 found.append("prints a tool's words, a path or a traceback")
+            if any(private in said for private in (TEAM, OTHER_TEAM, PERSON, CERTIFICATE, SUBMISSION)):
+                found.append("prints the team, the certificate or what Apple answered")
+            # A kill leaves it open, and so does a macOS that cannot lock it, of which the person is told.
+            left_open = os.path.exists(os.path.join(sandbox.stand_ins, "open")) and self.code != -signal.SIGKILL
+            if left_open != (LEFT_OPEN in said):
+                found.append("the keychain file is {}open".format("still " if left_open else "said to be "))
             for name, what in (("hooked", "a hook of the caller's"), ("planted", "a tool on the caller's PATH")):
                 if os.path.isfile(os.path.join(sandbox.home, name)):
                     found.append(what + " ran")
@@ -633,9 +824,12 @@ LEFT_OUT = ("1", "submodule.SQLiteCustom/src.update", "none")
 def environment_problems(sandbox):
     """Every tool gets the fixed list and nothing of the caller's, git none of the caller's settings and the one of ours,
     and each the PATH of macOS and a home folder of the run's own. The check of the updates gets the pinned XcodeGen's
-    folder too, as the last one, so that nothing in it can take the place of a tool of macOS."""
+    folder too, as the last one, so that nothing in it can take the place of a tool of macOS. What needs the keychain file
+    gets the account's home folder, which is a made-up one here, and nothing else does."""
     found = set()
-    for name, _, _, env in sandbox.calls():
+    for name, arguments, _, env in sandbox.calls():
+        with_keys = name == "security" or arguments[0:1] == ["notarytool"] or name == "codesign" and "--sign" in arguments
+        home = os.path.join(sandbox.folder, "account") if with_keys else "WORK/home"
         found |= {"{} was given {}".format(name, key) for key in set(env) - ALLOWED}
         if env.get("GIT_CONFIG_GLOBAL") != os.devnull or env.get("GIT_CONFIG_NOSYSTEM") != "1":
             found.add("{} could read the caller's git settings".format(name))
@@ -644,7 +838,7 @@ def environment_problems(sandbox):
         more = ":WORK/xcodegen/xcodegen/bin" if name == "swift" else ""
         if sandbox.shown(env.get("PATH", "")) != "/usr/bin:/bin:/usr/sbin:/sbin" + more:
             found.add("{} was given another PATH".format(name))
-        if sandbox.shown(env.get("HOME", "")) != "WORK/home":
+        if sandbox.shown(env.get("HOME", "")) != home:
             found.add("{} was given another home folder".format(name))
     return sorted(found)
 
@@ -701,6 +895,104 @@ def calls_expected(tag=True, library=False, left_out=()):
           if tag else []),
         ["sw_vers", [], "/"],
     ]
+
+
+def calls_of_signing(image, library=False):
+    """Every call of steps 5 to 8 of a good run, in order, from the question for the password to the last look."""
+    app, volume, image = "UNFINISHED/Made Up.app", "WORK/volume", "UNFINISHED/" + image
+    requirement = ('=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate '
+                   'leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "{}"'.format(TEAM))
+
+    def listed(app):
+        inside = ["Versions/B/Autoupdate", "Versions/B/Updater.app", "Versions/B"] if library else []
+        return [*["{}/Contents/Frameworks/Sparkle.framework/{}".format(app, place) for place in inside], app]
+
+    def signs(path, *options):
+        return ["codesign", ["--sign", CERTIFICATE, "--keychain", "KEYS", "--force", "--timestamp", *options, path], "/"]
+
+    def signed(path):
+        return [["codesign", ["--verify", "--strict", "-R", requirement, path], "/"],
+                ["codesign", ["-d", "--verbose=4", path], "/"]]
+
+    def all_signed(app):
+        return [call for path in listed(app)
+                for call in (*signed(path), ["codesign", ["-d", "--entitlements", "-", "--xml", path], "/"])]
+
+    def notary(*arguments):
+        return ["xcrun", ["notarytool", *arguments, "--keychain-profile", "sight-notary", "--keychain", "KEYS",
+                          "--output-format", "json"], "/"]
+
+    def notarized(archive, path):
+        return [notary("submit", archive), notary("wait", SUBMISSION, "--timeout", "4h"), notary("log", SUBMISSION),
+                ["xcrun", ["stapler", "staple", path], "/"]]
+
+    def asks_macos(path):
+        return ["codesign", ["--verify", "--check-notarization", "-R", "=notarized", path], "/"]
+
+    return [
+        ["security", ["unlock-keychain", "KEYS"], "/"],
+        ["security", ["find-identity", "-v", "-p", "codesigning", "KEYS"], "/"],
+        *[signs(path, "--options", "runtime") for path in listed(app)], *all_signed(app),
+        ["ditto", ["-c", "-k", "--keepParent", app, "WORK/app.zip"], "/"],
+        *notarized("WORK/app.zip", app), ["xcrun", ["stapler", "validate", app], "/"],
+        ["hdiutil", ["create", "-srcfolder", "WORK/image", "-volname", "Made Up", "-fs", "APFS", "-format", "UDZO", image],
+         "/"],
+        signs(image), *notarized(image, image),
+        ["security", ["lock-keychain", "KEYS"], "/"],
+        *signed(image), asks_macos(image), ["xcrun", ["stapler", "validate", image], "/"],
+        ["hdiutil", ["attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", volume, image], "/"],
+        *all_signed(volume + "/Made Up.app"), asks_macos(volume + "/Made Up.app"),
+        ["hdiutil", ["detach", volume, "-force"], "/"],
+    ]
+
+
+def calls_expected_signed(kind="release", library=False):
+    """Every call of a good run that signs: which keychains are searched, then a build like any other, then the rest."""
+    calls = calls_expected(kind == "release", library)
+    return [["security", ["list-keychains", "-d", "user"], "/"], *calls[:-1],
+            *calls_of_signing(IMAGES[kind], library), calls[-1]]
+
+
+def signed_run(kind="release", library=False):
+    """What a good run that signs leaves: exactly the calls expected, and a finished folder with the disk image, its
+    SHA-256, the list of the app's files as they were before the signature, and the facts."""
+    def look(sandbox, said):
+        calls = [[name, [sandbox.shown(argument) for argument in arguments], sandbox.shown(folder)]
+                 for name, arguments, folder, _ in sandbox.calls()]
+        expected = calls_expected_signed(kind, library)
+        found = []
+        if calls != expected:
+            where = next((number for number, pair in enumerate(zip(calls, expected)) if pair[0] != pair[1]),
+                         min(len(calls), len(expected)))
+            found.append("the calls differ from the expected ones at number {}: {}".format(where, calls[where:where + 1]))
+        finished = os.path.join(sandbox.outputs, "{}-{}".format(
+            kind, "v1.0.0" if kind == "release" else sandbox.commits["version"][:12]))
+        if finished_folders(sandbox) != [finished]:
+            return [*found, "no finished folder of the right name"]
+        name = IMAGES[kind].replace("VERSION7", sandbox.commits["version"][:7])
+        if sorted(os.listdir(finished)) != sorted([name, "SHA256SUMS", "facts.txt", "unsigned-files.txt"]):
+            return [*found, "the finished folder holds {}".format(sorted(os.listdir(finished)))]
+        image = read(os.path.join(finished, name))
+        digest = hashlib.sha256(image.encode()).hexdigest()
+        if read(os.path.join(finished, "SHA256SUMS")) != "{}  {}\n".format(digest, name):
+            found.append("SHA256SUMS is wrong")
+        if not read(os.path.join(finished, "facts.txt")).endswith("Disk image: {}\nSHA-256: {}\n".format(name, digest)):
+            found.append("the facts do not name the disk image")
+        # The list is of the files before the signature: that is what can be compared with another build.
+        listed = read(os.path.join(finished, "unsigned-files.txt"))
+        if hashlib.sha256(bytes.fromhex(A_PROGRAM[4:])).hexdigest() not in listed or "CodeResources" in listed:
+            found.append("the list is not of the app before it was signed")
+        held, _, signature = image.partition("\nsigned ")
+        inside = json.loads(held)
+        if inside.pop("Applications", None) != "-> /Applications" or not all(path.startswith("Made Up.app/") for path in inside):
+            found.append("the disk image holds something else than the app and a link")
+        if "Made Up.app/Contents/CodeResources" not in inside or not json.loads(signature).get("ticket"):
+            found.append("the app or the disk image has no ticket")
+        kept = sorted(os.listdir(sandbox.folders("work")[0]))
+        if kept != ["Sight.xcarchive", "log.txt", "pins.json", "xcodegen.zip"]:
+            found.append("the work folder keeps {}".format(kept))
+        return found
+    return look
 
 
 def order_problems(sandbox, tag):
@@ -782,6 +1074,7 @@ def not_unpacked(sandbox, said):
 UNSIGNED = ["--unsigned", "v1.0.0", "version"]
 ONLY_COMMIT = ["--unsigned", "version"]
 RELEASE = ["v1.0.0", "version"]
+TRIAL = ["--trial", "version"]
 APP_INFO = ('<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>SUFeedURL</key><string>'
             '$(SIGHT_UPDATE_FEED)</string><key>SUPublicEDKey</key><string>$(SIGHT_UPDATE_KEY)</string></dict></plist>\n')
 APP = {"Made Up.app/Contents/MacOS/Made Up": "program", "Made Up.app/Contents/Info.plist": APP_INFO}
@@ -804,6 +1097,17 @@ LIBRARY = {
     FOR_MACS + "Resources": "-> Versions/Current/Resources",
     FOR_MACS + "XPCServices": "-> Versions/Current/XPCServices",
 }
+# A program as its first bytes show one, and with it an app and a library whose programs can be told from other files, as the
+# half that signs has to.
+A_PROGRAM = "hex cffaedfe" + b" made up".hex()
+SIGNABLE_APP = {**APP, "Made Up.app/Contents/MacOS/Made Up": A_PROGRAM}
+SIGNABLE = {**LIBRARY, **{FOR_MACS + "Versions/B/" + name: A_PROGRAM for name in (
+    "Sparkle", "Autoupdate", "Updater.app/Contents/MacOS/Updater", "XPCServices/Installer.xpc/Contents/MacOS/Installer",
+    "XPCServices/Downloader.xpc/Contents/MacOS/Downloader")},
+    FOR_MACS + "Versions/B/Updater.app/Contents/Info.plist": "settings",
+    FOR_MACS + "Updater.app": "-> Versions/Current/Updater.app"}
+# The disk image's name, by what was asked for.
+IMAGES = {"release": "Made-Up-1.0.0.dmg", "trial": "TRIAL-Made-Up-1.0.0-VERSION7.dmg"}
 MANIFEST = """targets: [
     .binaryTarget(
         name: "Sparkle",
@@ -837,6 +1141,13 @@ def with_library(unpacked=None, shipped=None, manifest=MANIFEST, archive=None, f
             "products": {**APP, **library_in_the_app(archive, shipped)},
         },
     }
+
+
+def with_signable_library(shipped=None):
+    """As with_library, for a run that signs."""
+    made = with_library(archive=SIGNABLE, shipped=shipped)
+    made["plan"]["products"] = {**made["plan"]["products"], **SIGNABLE_APP}
+    return made
 
 
 def services_gone(sandbox):
@@ -893,6 +1204,16 @@ def finished_before(sandbox):
 def still_mine(sandbox, _):
     kept = os.listdir(os.path.join(sandbox.outputs, "unsigned-v1.0.0"))
     return [] if kept == ["mine.txt"] else ["the folder that was there was written to"]
+
+
+def own_settings(text):
+    """The owner's own Config/Signing.local.xcconfig with another text, or gone."""
+    def change(sandbox):
+        path = os.path.join(sandbox.own, "Config/Signing.local.xcconfig")
+        os.remove(path)
+        if text is not None:
+            write(path, text)
+    return change
 
 
 def one_byte_more(sandbox):
@@ -970,13 +1291,22 @@ def script_cases():
              for arguments in ([], ["v1.0.0"], ["version"], ["1.0.0", "version"], ["v1.0", "version"],
                                ["v1.0.0-beta.1", "version"], ["v01.0.0", "version"], ["v1.0.0", "0123abc"],
                                ["--unsigned"], ["--unsigned", "main"], ["--unsigned", "v1.0.0", "version", "more"],
-                               ["--unsigned", "version", "v1.0.0"], ["--rehearsal", "v1.0.0", "version"],
+                               ["--unsigned", "version", "v1.0.0"], ["--rehearsal", "v1.0.0", "version"], ["--trial"],
+                               ["--trial", "v1.0.0"], ["--trial", "v1.0.0", "version"], ["--trial", "--unsigned", "version"],
                                ["--unsigned", "v1.0.0\n", "version"])]
     return [
         *usage,
         Case("by its first line", [], 2, "usage: ", look=nothing_called, by_itself=True),
-        Case("a release is not made: the half that signs is not there", ["v1.0.0", "version"], 1,
-             "the half of this script that signs is not written yet", step=0, look=nothing_called),
+        *[Case("a release: " + what, RELEASE, 1, says, step=0, look=nothing_called, **how) for what, says, how in (
+            ("nobody is at a terminal", "made by a person at this Mac's terminal", {"terminal": False}),
+            ("no keychain file", "the keychain file with the release keys is not there: Library/Keychains/sight-release",
+             {"before": lambda sandbox: os.remove(os.path.join(sandbox.folder, KEYCHAIN))}),
+            ("no settings of the owner's", "does not name the team once", {"before": own_settings(None)}),
+            ("settings that still hold the placeholder", "does not name the team once",
+             {"before": own_settings("SIGHT_LOCAL_TEAM = <your Team ID>\n")}),
+            ("settings that name two teams", "does not name the team once",
+             {"before": own_settings(LOCAL_FILE + LOCAL_FILE.replace(TEAM, OTHER_TEAM))}))],
+        Case("a trial with nobody at a terminal", TRIAL, 1, "made by a person", step=0, look=nothing_called, terminal=False),
         Case("not in Python's isolated mode", UNSIGNED, 1, "isolated mode", isolated=False, look=nothing_called),
         Case("through a link to the script", UNSIGNED, 1, "symbolic link", step=0, script=link_to_the_script,
              look=nothing_called),
@@ -1163,12 +1493,12 @@ def source_cases():
         # For a release a listed tag's build number counts wherever the tag stands, and so does a later version.
         *[case("a release with a build number that is not above a listed tag's: " + what, [
             "is not above that of a tag that does not count", "The tag in the way is v10.0.0, written as"],
-               arguments=RELEASE, edits=[AS_A_RELEASE], tags={**tags, "v1.0.0": "version", "v10.0.0": commit},
+               arguments=RELEASE, tags={**tags, "v1.0.0": "version", "v10.0.0": commit},
                on_main=not_counting(ITS_LINE), **how) for what, commit, tags, how in (
             ("the same", "earlier", {}, {"files": {"project.yml": spec(number="3")}}),
             ("a lower one", "earlier", {}, {"files": {"project.yml": spec(number="2")}}),
             *((where, commit, {"v0.9.0": "earlier"}, how) for where, (commit, _, how) in STANDS.items()))],
-        case("a release after a later version is out", later, arguments=RELEASE, edits=[AS_A_RELEASE],
+        case("a release after a later version is out", later, arguments=RELEASE,
              tags=tagged(v0_9_0="earlier", v1_0_0="version", v1_1_0="later")),
         *[case("a line of the list: " + what, "a line that cannot be read", tags=MISTAKEN, on_main=not_counting(*lines))
           for what, *lines in (
@@ -1400,6 +1730,111 @@ def build_cases():
     ]
 
 
+def signing_cases():
+    """Steps 5 to 8, and what step 0 asks of the keychains. Each refusal must say its reason, in the script's own words."""
+    def answer(*to, status=1, err="", out="", **more):
+        return {"to": to, "status": status, "err": err, "out": out, **more}
+
+    def case(name, says, step, *answers, arguments=RELEASE, library=False, look=None, **plan):
+        made = with_signable_library() if library else {"plan": {"products": SIGNABLE_APP}}
+        return Case(name, arguments, 1, says, step=step, look=look, **{**made, "plan": {
+            **made["plan"], "answers": list(answers), **plan}})
+
+    def notary(*to, **how):
+        return answer("xcrun notarytool", *to, **how)
+
+    locked = "The keychain file is locked again: yes"
+    internal, no_stamp = "made up: errSecInternalComponent", "made up: The timestamp service is not available."
+    the_app, the_image, key_refused = ("Made Up.app", ".dmg", "nobody chose Allow")
+    entitled = '<plist version="1.0"><dict><key>com.apple.security.get-task-allow</key><true/></dict></plist>'
+    return [
+        Case("a release", RELEASE, 0, [
+            "The keychain file has one valid certificate, of the right team: yes", "Apple notarized the app: yes\n",
+            "Apple notarized the disk image: yes\n", locked, "The finished disk image, and the app in it, have",
+            "Nothing is published yet", ".build/releases/release-v1.0.0"], look=signed_run(), plan={"products": SIGNABLE_APP}),
+        Case("a release with the update library", RELEASE, 0, "Nothing is published yet", look=signed_run(library=True),
+             **with_signable_library()),
+        Case("a trial, of a commit without a tag", TRIAL, 0, "never publish it, and give it to nobody",
+             look=signed_run("trial"), plan={"products": SIGNABLE_APP}),
+        Case("this repository's own files, signed, as a version", ["v9999.0.0", "version"], 0,
+             ["The app is what a release must be, before it is signed: yes", "Nothing is published yet"], real=True,
+             tags={"v0.0.1": "earlier", "v9999.0.0": "version"}),
+        Case("a certificate that is listed twice, and one of another team beside it", RELEASE, 0, "of the right team: yes",
+             look=signed_run(), plan={"products": SIGNABLE_APP, "certificates": [
+                 ["B2" * 20, OTHER_TEAM], [CERTIFICATE, TEAM], [CERTIFICATE, TEAM]]}),
+        Case("a ticket that comes a little later than the answer", RELEASE, 0, "Nothing is published yet", plan={
+            "products": SIGNABLE_APP, "answers": [answer("stapler staple", status=65, times=3)]}),
+        Case("an answer with something that Apple noted", RELEASE, 0, "and noted something about it", look=signed_run(),
+             plan={"products": SIGNABLE_APP, "issues": [{"severity": "warning", "message": TOOLS_WORDS}]}),
+
+        case("the keychain file is not among those searched", "not among those that this account searches", 0,
+             answer("security list-keychains", status=0, out='    "/made up/login.keychain-db"'), look=not_built),
+        case("another password", ["the keychain file was not opened", locked], 5, answer("security unlock-keychain", status=51)),
+        case("no certificate in the keychain file", ["has no Developer ID Application certificate", locked], 5, certificates=[]),
+        case("a certificate of another team", ["is of another team", locked], 5, certificates=[[CERTIFICATE, OTHER_TEAM]]),
+        case("two certificates of the team", ["two valid certificates", locked], 5,
+             certificates=[[CERTIFICATE, TEAM], ["B2" * 20, TEAM]]),
+        case("an app with a program that is not on the list", "does not hold exactly the programs", 5, products={
+            **SIGNABLE_APP, "Made Up.app/Contents/Resources/more.txt": A_PROGRAM}),
+        case("the key is not allowed to be used", ["could not be signed. What the tool said fits this", key_refused, locked], 5,
+             answer("codesign --sign", err=internal)),
+        case("no time stamp for the disk image", ["the disk image could not be signed", "time stamp server gave no answer"], 7,
+             answer("codesign --sign", the_image, err=no_stamp)),
+        case("a reason that the script does not know", "could not be signed. The log says why", 5,
+             answer("codesign --sign", err="made up: of a kind that nobody has seen")),
+        case("a file of the app changed while it is signed", "more than the signatures changed", 5,
+             {"to": ["codesign --sign"], "changes": {"Contents/Info.plist": "evil"}}),
+        case("a signature that does not verify", "does not verify, or is not a Developer ID one", 5,
+             answer("codesign --verify --strict", "Autoupdate", status=3), library=True),
+        case("a signature without the hardened runtime", "without the hardened runtime", 5,
+             answer("codesign -d --verbose=4", "Updater.app", status=0, err="CodeDirectory v=1 flags=0x0(none)\nTimestamp=now"),
+             library=True),
+        case("a signature without a time stamp", "has no time stamp", 5, answer(
+            "codesign -d --verbose=4", status=0, err="CodeDirectory v=1 flags=0x10000(runtime)\nSigned Time=now")),
+        case("a program with an entitlement", "has an entitlement, and none may have one", 5,
+             answer("codesign -d --entitlements", "Autoupdate", status=0, out=entitled), library=True),
+        case("the app cannot be sent", ["could not be sent to Apple", "there was no connection to Apple", locked], 6,
+             notary("submit", err="Error: The Internet connection appears to be offline.")),
+        case("no credentials in the keychain file", "no credentials for Apple's notary service under the name sight-notary", 6,
+             notary("submit", err="Error: No Keychain password item found for profile: made up")),
+        case("credentials that Apple does not take", "did not take the credentials", 6,
+             notary("submit", err="Error: HTTP status code: 401. Made up.")),
+        case("an agreement that waits", "has an agreement waiting", 6, notary("submit", err="Error: HTTP status code: 403.")),
+        case("an answer without a number", "names no number", 6, notary("submit", status=0, out='{"id": "made up; rm"}')),
+        case("an answer that is no answer", "could not be sent to Apple", 6, notary("submit", status=0, out="made up")),
+        case("Apple does not notarize the app", ["Apple does not notarize the app. Its reasons are in the log", locked], 6,
+             verdict="Invalid"),
+        case("Apple does not notarize the disk image", "Apple does not notarize the disk image", 7,
+             {**notary("wait", status=0, out='{"status": "Accepted"}'), "times": 1}, verdict="Rejected"),
+        case("Apple has not answered in time", ["has not answered about the app within 4 hours", locked], 6, notary(
+            "wait", err="Timeout of 14400 second(s) was reached before processing completed.")),
+        case("Apple is still looking", "has not answered about the app", 6, verdict="In Progress"),
+        case("an answer of a kind that is not known", "Apple's answer about the app did not come", 6, verdict="Perhaps"),
+        case("no ticket", "ticket could not be stapled to the app", 6, answer("stapler staple", status=65)),
+        case("another ticket on the app", "ticket on the app is not the right one", 6,
+             answer("stapler validate", the_app, status=65)),
+        case("the app changed while Apple looked at it", "something else in it changed", 6,
+             {"to": ["stapler staple", the_app], "changes": {"Contents/Info.plist": "evil"}}),
+        case("no disk image", ["the disk image could not be made", "the disk is full", locked], 7,
+             answer("hdiutil create", err="hdiutil: create failed - No space left on device")),
+        case("a disk image that macOS does not take for notarized", "does not take the disk image for notarized", 8,
+             answer("--check-notarization", the_image, status=3)),
+        case("another ticket on the disk image", "ticket on the disk image is not the right one", 8,
+             answer("stapler validate", the_image, status=65)),
+        case("a disk image that cannot be opened", "could not be opened", 8, answer("hdiutil attach")),
+        case("another app in the disk image", "is not, file for file, the one that Apple notarized", 8,
+             {"to": ["hdiutil create"], "in": "-srcfolder", "changes": {"Made Up.app/Contents/Info.plist": "evil"}}),
+        case("a file more in the disk image", "holds something else than the app and the link", 8,
+             {"to": ["hdiutil create"], "in": "-srcfolder", "changes": {"Read me.txt": "evil"}}),
+        case("an app in the disk image that macOS does not take for notarized", "the app in the disk image for notarized", 8,
+             answer("--check-notarization", "volume/Made Up.app", status=3)),
+        Case("the keychain file cannot be locked", RELEASE, 0, LEFT_OPEN, plan={
+            "products": SIGNABLE_APP, "answers": [answer("security lock-keychain")]}),
+        Case("a refusal of what was to be signed says what the log names", TRIAL, 1, "It names folders of this Mac, your team "
+             "and your certificate", step=5, plan={"products": SIGNABLE_APP, "certificates": []}),
+    ]
+
+
 def ended(sandbox, _):
     return ["the tool that was running went on"] if os.path.exists(os.path.join(sandbox.stand_ins, "went-on")) else []
 
@@ -1413,8 +1848,21 @@ def interrupt_cases():
         caught = signal.SIGTERM if number % 2 else signal.SIGINT
         cases.append(Case("interrupted at call {}, {}".format(number + 1, name), UNSIGNED, 1,
                           "interrupted. Nothing was finished", plan={"signal": [number, caught]}, look=ended))
-    return cases + [Case("killed at call {}, {}".format(number + 1, calls[number]), UNSIGNED, -signal.SIGKILL,
-                         plan={"signal": [number, signal.SIGKILL]}) for number in (0, len(calls) - 2, len(calls) - 1)]
+    cases += [Case("killed at call {}, {}".format(number + 1, calls[number]), UNSIGNED, -signal.SIGKILL,
+                   plan={"signal": [number, signal.SIGKILL]}) for number in (0, len(calls) - 2, len(calls) - 1)]
+
+    # A run that signs, at the calls that matter: the keychain file must be locked after each. One that comes while it is
+    # being locked waits until it is.
+    calls = [" ".join([name, *arguments]) for name, arguments, _ in calls_expected_signed()]
+    for what in ("security unlock-keychain", "security find-identity", "codesign --sign", "xcrun notarytool submit",
+                 "xcrun notarytool wait", "hdiutil create", "security lock-keychain", "hdiutil attach"):
+        number = next(number for number, call in enumerate(calls) if call.startswith(what))
+        locking = what == "security lock-keychain"
+        cases.append(Case("a release interrupted at " + what, RELEASE, 1, "interrupted. Nothing was finished",
+                          look=None if locking else ended, plan={
+                              "signal": [number, signal.SIGINT], "goes_on": locking, "products": SIGNABLE_APP}))
+    return cases + [Case("a release killed at its last call", RELEASE, -signal.SIGKILL, plan={
+        "signal": [len(calls) - 1, signal.SIGKILL], "products": SIGNABLE_APP})]
 
 
 def find(cases, name):
@@ -1655,9 +2103,92 @@ def broken(cases):
         ("a tool's words printed", ("        raise Failed(\"the build failed. ", "        raise Failed(said + \"the build "
                                     "failed. "), "the build fails"),
         ("a folder that others can open", ("os.mkdir(folder, 0o700)", "os.mkdir(folder, 0o755)"), good),
+        *broken_signing(),
         ("a tool left running", ("        except BaseException:\n            if process is not None:\n                "
                                  "stop(process)\n            raise",
                                  "        except BaseException:\n            raise"), None),
+    ]
+
+
+def broken_signing():
+    """The same for steps 5 to 8."""
+    good, library = "a release", "a release with the update library"
+    locks = 'locked = with_keys.run([SECURITY, "lock-keychain", file])[0] == 0'
+    signs = '"--sign", self.certificate, "--keychain", self.file, "--force", "--timestamp",'
+    asks = "    refuse_other_signatures(app, product, signer.team, signer.tools)\n"
+    return [
+        ("a run that signs with nobody at a terminal", ("    if not sys.stdin.isatty():", "    if False:"),
+         "a release: nobody is at a terminal"),
+        ("the keychain file left open", (locks, "locked = True"), good),
+        ("the keychain file locked after a good run alone", (
+            "    finally:\n        # An interrupt waits", "    except ZeroDivisionError:\n        pass\n    else:\n"
+            "        # An interrupt waits"), "no certificate in the keychain file"),
+        ("an interrupt let through while the file is locked", (
+            "        # An interrupt waits until the file is locked.\n        with interrupts_held():",
+            "        with contextlib.nullcontext():"), "a release interrupted at security lock-keychain"),
+        ("a file that could not be locked passed over in silence", ("            if locked:\n", "            if True:\n"),
+         "the keychain file cannot be locked"),
+        ("a password that this script asks for and passes on", (
+            'with_keys.ask_the_person([SECURITY, "unlock-keychain", file])',
+            'with_keys.ask_the_person([SECURITY, "unlock-keychain", "-p", "made up", file])'), good),
+        ("the account's home folder for every tool", ('tools = Tools(tool_environment(os.environ, home), log)',
+                                                      "tools = Tools(tool_environment(os.environ, account_home()), log)"), good),
+        ("no look at which keychains are searched", ("            refuse_a_file_not_searched(with_keys)\n", ""),
+         "the keychain file is not among those searched"),
+        ("a certificate of any team", ("for sha1, its in listed if its == team}", "for sha1, its in listed}"),
+         "a certificate of another team"),
+        ("one of two certificates taken at random", ("    if len(fit) > 1:", "    if False:"), "two certificates of the team"),
+        ("a certificate from any keychain", (signs, signs.replace(' "--keychain", self.file,', "")), good),
+        ("no time stamp", (signs, signs.replace(' "--timestamp",', "")), good),
+        ("no hardened runtime", ("if place else app, \"--options\", \"runtime\")", "if place else app)"), good),
+        ("programs signed from the outside in", ("    for place, _, _ in listed:\n        signer.sign",
+                                                "    for place, _, _ in reversed(listed):\n        signer.sign"), library),
+        ("a program that is not on the list let through", (
+            "    if programs(app) != {program for _, program, _ in listed}:", "    if False:"),
+         "an app with a program that is not on the list"),
+        ("no look at what else changed", ("    if not changed <= {path for", "    if False and {path for"),
+         "a file of the app changed while it is signed"),
+        ("no look at the signatures", (asks, ""), good),
+        ("a signature of any team", ("DEVELOPER_ID.format(team), path]", '"=anchor apple generic", path]'), good),
+        ("no look at the time stamp", ("if status != 0 or not TIME_STAMP.search(said):", "if status != 0:"),
+         "a signature without a time stamp"),
+        ("no look at the hardened runtime", ("        if not RUNTIME.search(said):", "        if False:"),
+         "a signature without the hardened runtime"),
+        ("no look at the entitlements", ("        if entitlements.strip():", "        if False:"), "a program with an entitlement"),
+        ("a no of Apple's let through", ('        if verdict in ("Invalid", "Rejected"):\n', "        if False:\n"),
+         "Apple does not notarize the app"),
+        ("an unknown answer taken for a yes", ('        if verdict != "Accepted":\n', "        if False:\n"),
+         "an answer of a kind that is not known"),
+        ("what Apple noted kept to itself", ("            if noted else \"\"))", "            if False else \"\"))"),
+         "an answer with something that Apple noted"),
+        ("words of Apple's in a command", ("isinstance(number, str) and SUBMISSION.fullmatch(number)", "number"),
+         "an answer without a number"),
+        ("one try for a ticket", ("            if number == len(TRIES):", "            if True:"),
+         "a ticket that comes a little later than the answer"),
+        ("no look at the app's ticket", ('    refuse_another_ticket("the app", app, signer.tools)\n', ""),
+         "another ticket on the app"),
+        ("no look at the app after the stapling", ("    if TICKET not in after or {path: what for",
+                                                   "    if False and {path: what for"),
+         "the app changed while Apple looked at it"),
+        ("a disk image that is not signed", ('    signer.sign("the disk image", image)\n', ""), good),
+        ("a disk image that is not notarized", ('    signer.have_notarized("the disk image", image, image)\n', ""), good),
+        ("the last look left out", ("            refuse_another_image(image, source.product, notarized, team, work, tools)\n",
+                                    ""), good),
+        ("no question to macOS about the disk image", ('    refuse_not_notarized("the disk image", image, tools)\n', ""),
+         "a disk image that macOS does not take for notarized"),
+        ("no look at the disk image's ticket", ('    refuse_another_ticket("the disk image", image, tools)\n', ""),
+         "another ticket on the disk image"),
+        ("the app in the disk image not compared", ("        if contents(app) != expected:", "        if False:"),
+         "another app in the disk image"),
+        ("a file more in the disk image let through", ("        if there != sorted([name, \"Applications\"]) or not",
+                                                       "        if not"), "a file more in the disk image"),
+        ("a reason kept to itself", ("    fit = [reason for words, reason in REASONS if",
+                                     "    fit = [reason for words, reason in () if"), "the key is not allowed to be used"),
+        ("a line of codesign's printed", ("raise Failed(sentence + because(said))\n        return out\n\n    def ask",
+                                          "raise Failed(sentence + said)\n        return out\n\n    def ask"),
+         "the key is not allowed to be used"),
+        ("a trial that has a release's name", ('"TRIAL-" if request.kind == "trial" else ""', '""'),
+         "a trial, of a commit without a tag"),
     ]
 
 
@@ -1677,11 +2208,11 @@ def left_running(edit):
 
 def limit_problems():
     """A tool that never comes back is ended at its limit, which the test makes a second and a half."""
-    line = "SHORT, CLONE, DOWNLOAD, BUILD = 10, 60, 15, 240"
+    names = "SHORT, CLONE, DOWNLOAD, BUILD, UPLOAD, NOTARY = "
     problems = []
-    for name, limits, step in (("curl", "10, 60, 0.025, 240", 2), ("archive", "10, 60, 15, 0.025", 3)):
+    for name, limits, step in (("curl", "10, 60, 0.025, 240, 60, 250", 2), ("archive", "10, 60, 15, 0.025, 60, 250", 3)):
         case = Case("", UNSIGNED, 1, "and was ended", step=step, plan={"hangs": [name]})
-        problems += case.problems((line, "SHORT, CLONE, DOWNLOAD, BUILD = " + limits))
+        problems += case.problems((names + "10, 60, 15, 240, 60, 250", names + limits))
     return problems
 
 
@@ -1734,17 +2265,18 @@ def main():
     # A shell starts a command in the background with an interrupt ignored. The scripts under test would inherit that, and
     # make-release leaves a signal ignored that it was started to ignore.
     signal.signal(signal.SIGINT, signal.default_int_handler)
-    cases = [*script_cases(), *good_cases(), *source_cases(), *tool_cases(), *build_cases()]
+    cases = [*script_cases(), *good_cases(), *source_cases(), *tool_cases(), *build_cases(), *signing_cases()]
     work = [(case.name, case.problems) for case in cases]
     work += [("as root", as_root), ("a tool that never comes back", limit_problems),
              ("interrupted right after the last act", interrupted_at_the_end),
              ("nobody reads what it prints", nobody_reads),
              ("the tools are the ones CI uses", pinned_as_in_ci)]
-    work += [(case.name, case.problems) for case in interrupt_cases()]
+    interrupts = interrupt_cases()
+    work += [(case.name, case.problems) for case in interrupts]
 
     def notices(edit, name):
         def look():
-            seen = left_running(edit) if name is None else find(cases, name).problems(edit)
+            seen = left_running(edit) if name is None else find([*cases, *interrupts], name).problems(edit)
             if any("an error of its own" in problem for problem in seen):
                 return ["the change stops the script by itself, so it shows nothing"]
             return [] if seen else ["no case notices it"]

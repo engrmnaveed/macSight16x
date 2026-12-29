@@ -2,7 +2,7 @@
 
 Version 1.0 of 16x Sight is to be built and signed on the maintainer's Mac, not by GitHub ([decisions](../decisions.md) #172). So nobody but the maintainer sees it being made. What anybody can do instead is build the same commit with the same script, and compare the two builds file by file. This document says how both work.
 
-**What there is today (M6-01, the first three pieces):** the half of the script that needs no certificate. It builds the app from a commit on `main`, checks that the app is what a release must be, and lists its files. A workflow has GitHub do the same for a version's tag, to compare with (§2). No version has been released, and the half that signs, sends the app to Apple and packs it is not written. Asked for a release, the script says so and stops. The runbook for a release will be added here with that half.
+**What there is today (M6-01, the first four pieces):** the script, both halves of it. The first needs no certificate. It builds the app from a commit on `main`, checks that the app is what a release must be, and lists its files. A workflow has GitHub do the same for a version's tag, to compare with (§2). The second signs the app, has Apple notarize it, and packs it into a disk image (§6). **No version has been released, and the second half has never run with a real certificate.** It was tested with stand-ins for Apple's tools. What only a first run can show is marked **Verify** in §6. The words of a release's page on GitHub are not written yet.
 
 ## 1. The script
 
@@ -10,7 +10,8 @@ Version 1.0 of 16x Sight is to be built and signed on the maintainer's Mac, not 
 |---|---|
 | `Scripts/make-release --unsigned v1.0.0 COMMIT` | The app of a version's tag, without a signature |
 | `Scripts/make-release --unsigned COMMIT` | The app of any commit on `main`, tag or none |
-| `Scripts/make-release v1.0.0 COMMIT` | A release. Not written yet |
+| `Scripts/make-release v1.0.0 COMMIT` | A release: the signed and notarized disk image. Only the maintainer can make one (§6) |
+| `Scripts/make-release --trial COMMIT` | The same of a commit without a tag, to try the way. It is never published (§6) |
 
 `COMMIT` is all 40 characters. A tag is only a name, and can be moved to another commit; the script refuses a tag that is not at the commit given.
 
@@ -21,7 +22,9 @@ What it does, step by step, and everything it refuses, is at the top of [`Script
 1. **The source.** It clones the public repository anew, so it builds what everybody can fetch. It refuses a commit that is not on `main`. For a tag it also asks the questions below.
 2. **The tools.** It refuses another Xcode than CI's, and fetches the XcodeGen that CI uses, by its SHA-256.
 3. **The build.** Release, for any Apple silicon Mac, with signing off, in new folders that only this run uses. A warning stops it, and so does a third-party package at another commit than the pinned one ([store.md](store.md) §13). Before the build and after it, the script digests every file of the checkout itself and holds each to the digest that the commit has of it; one that was changed, added or removed stops it. It does not ask git what changed, because a person's own settings can make git say that nothing did.
-4. **The app.** It takes the app out of the archive, takes out what Sight does not use, holds the libraries in it to their archives, refuses an app that is not what a release must be (§4), and holds it to the address and the key for its updates. After that nothing in the app is changed. Then it writes the list of its files (§2).
+4. **The app.** It takes the app out of the archive, takes out what Sight does not use, holds the libraries in it to their archives, refuses an app that is not what a release must be (§4), and holds it to the address and the key for its updates. After that nothing in the app is changed but by its signatures. Then it writes the list of its files (§2).
+
+Without a signature that is all. For a release and a trial, §6 says what comes then.
 
 **What it asks of a tag:**
 
@@ -48,7 +51,7 @@ If something was published from it, it counts, and the next version gets a numbe
 - **What the check starts must be on its `PATH`.** It has XcodeGen make the project, and XcodeGen does not come with macOS. So `make-release` gives it macOS's own four folders (`/usr/bin:/bin:/usr/sbin:/sbin`) and, as the last, the folder of the XcodeGen it fetched by its SHA-256. If the check is to start any other program that is not macOS's, `make-release` must hand it that one too, or every tag is refused. `Scripts/test-make-release` reads the names of the programs out of the check itself, so it fails when one is missing. It finds them by the way the check writes them, `of: ["name", …]`.
 - **Which files may name the settings.** The check refuses the names of the updates' build settings, `SIGHT_UPDATES` among them, anywhere but in documents and in the files of its list `mayNameTheSwitch`. `Scripts/make-release` passes that switch and reads the two places, and `Scripts/test-make-release` holds it to that. So both are in the list.
 
-**What a tool is given.** Every tool gets an environment that starts empty and that the script fills: a fixed `PATH`, an empty home folder of the run's own, no settings of the caller's for git and one of ours (what it leaves out, below), and of the caller's own variables only the name, the folder for temporary files and `DEVELOPER_DIR`. No other variable reaches a tool, whatever it is called. The one that matters most is `XCODE_XCCONFIG_FILE`: it names a file whose build settings win over all others, so it could switch the updates on and give them another address with no file of the repository changed. Apple's tools are run by their full paths. What the script takes on trust is macOS, Python, and the Xcode that `DEVELOPER_DIR` names, of which it asks only the version.
+**What a tool is given.** Every tool gets an environment that starts empty and that the script fills: a fixed `PATH`, an empty home folder of the run's own, no settings of the caller's for git and one of ours (what it leaves out, below), and of the caller's own variables only the name, the folder for temporary files and `DEVELOPER_DIR`. No other variable reaches a tool, whatever it is called. The one that matters most is `XCODE_XCCONFIG_FILE`: it names a file whose build settings win over all others, so it could switch the updates on and give them another address with no file of the repository changed. Apple's tools are run by their full paths. What the script takes on trust is macOS, Python, and the Xcode that `DEVELOPER_DIR` names, of which it asks only the version. One exception, for a release and a trial alone: a tool that needs the keychain file gets the account's own home folder, since macOS keeps there the list of keychains that it searches. No tool that fetches, builds or looks at the app gets it.
 
 **What it does not shut out.** The script does not protect against somebody who can already change files in your account. New folders and an empty environment keep out what lies there by accident. Four things they do not keep out:
 
@@ -66,7 +69,8 @@ If something was published from it, it counts, and the next version gets a numbe
 What it leaves in `.build/releases/`:
 
 - **`unsigned-v1.0.0/`**, or `unsigned-` and the first 12 characters of the commit: the app, `unsigned-files.txt` with its files, and `facts.txt` with the tag, the commit and the versions of the tools. The folder gets this name as the script's last act. After a refusal, an interrupt or a power cut there is none.
-- **`work-…/`**: the archive and `log.txt`, with all that the tools said. The log names folders of your Mac, so do not post it whole. Delete the folder when you do not need it.
+- **`release-v1.0.0/`**, or `trial-` and the first 12 characters of the commit: the disk image, `SHA256SUMS`, and the same two files. The list is of the app as it was before the signature, since only that can be compared with another build. `facts.txt` also has the disk image's name and SHA-256.
+- **`work-…/`**: the archive and `log.txt`, with all that the tools said. The log names folders of your Mac and, of a release, the team and the certificate, so do not post it whole. Delete the folder when you do not need it. Keep a published version's archive: a crash report of that version can be read only with it.
 - **`unfinished-…/`** after a run that did not finish. Delete it.
 
 **An app built this way is not a release.** Nobody's name is on it: it has only the signature that the linker gives every program for Apple silicon. Give it to nobody as 16x Sight ([TRADEMARKS.md](../../TRADEMARKS.md)).
@@ -265,4 +269,96 @@ The versions of Xcode and XcodeGen, and XcodeGen's SHA-256, stand in `.github/wo
 
 **The list of tags that do not count keeps its place, its name and the way its lines are written.** The script of a version that is out already reads that file on `main` when somebody builds the version again.
 
+**A new Xcode or a new macOS can also change what Apple's signing tools say.** The script knows some reasons for a failed step by the tools' own words (`REASONS` in `Scripts/make-release`, and `reason` in `Scripts/build-app` for a development build). They were read out of the tools of Xcode 27.3 and macOS 27.2. When the words change, the script says that it does not know the reason and points to its log, and never names a wrong one.
+
 `Scripts/check` runs the tests of all three scripts, with made-up repositories and stand-ins for the tools. They show what the scripts do with an answer, not that the real tools give it. The cases on the project's own icon are the exception: they ask Xcode's compiler and `assetutil`, and run only with the Xcode that was measured. So do those of `Scripts/measure-icons.swift`, which stand with them in `Scripts/test-compare-builds`. Three cases run `make-release` on this repository's own files, with stand-ins only for what fetches and builds: as they are, by their commit alone; with a made-up version, a change log and what a tag needs; and with an app that lacks its notices, which must be refused. The check of §4 is the real one in all three. So a file here that the script cannot read, or a version in `project.yml` that it would refuse, fails a test before anybody needs a release. The workflow has a test too, `Scripts/test-build-to-compare`: it holds what may start the workflow, that its token can only read, and what it offers, and it runs the workflow's own steps with the same stand-ins. Only a run on GitHub shows that GitHub does what the file asks.
+
+## 6. Making a release
+
+Only the maintainer can do this, on their own Mac and at its terminal. A release carries the maintainer's name ([decisions](../decisions.md) #179), and the keys for it never leave that Mac (#172, #181).
+
+**None of this has been done yet.** What is marked **Verify** is what Apple's documents and the tools' own manuals say, or what we expect, and not what we have seen.
+
+### 6.1 What is set up once
+
+1. **The certificate:** a Developer ID Application certificate of the project's team, from Apple's newer authority, G2. It ends after a time, and then a new one is needed.
+2. **The keychain file.** In Keychain Access, choose File > New Keychain, name it `sight-release`, leave it in the folder that is offered (`Library/Keychains` in the home folder), and give it a password that is used nowhere else. The script looks for the file at that place and under that name. In its settings, let it lock when the Mac sleeps, and not after some minutes: Apple's answer can take longer than that.
+3. **The certificate and its key go into that file, and stand in no other keychain.** Look at both after moving them. The file that they were moved with, if there was one, is deleted.
+4. **Apple's own certificate,** "Developer ID Certification Authority" (G2), is in a keychain that the account searches. `codesign` needs it to finish a signature. Apple offers it at <https://www.apple.com/certificateauthority/>.
+5. **The credentials for Apple's notary service,** in the same file:
+
+   ```bash
+   xcrun notarytool store-credentials sight-notary --keychain ~/Library/Keychains/sight-release.keychain-db
+   ```
+
+   The tool asks for everything itself. Give it nothing on the command line, since that stays in the shell's history. The name `sight-notary` is the one the script asks for.
+6. **The team,** in `Config/Signing.local.xcconfig` of the clone that the script is run from ([CONTRIBUTING.md](../../CONTRIBUTING.md), "Signing"). Git ignores that file. The script holds every signature to this team, so a certificate of another team is noticed. A second worktree has no copy of the file.
+
+The keychain file must be one that the account searches. Keychain Access should see to that for a file it makes (**Verify**), and the script refuses to start when it is not so. `codesign` does not find a certificate in any other file, even when the file is named to it, and then says only that there is none.
+
+### 6.2 A trial, before the first tag
+
+A trial signs and notarizes the app of a commit on `main`, as a release does, but asks nothing about a tag, a change log or updates. It is there so that the first answer from Apple, which can take days for a new developer, does not come in the week of a release. **It is never published and given to nobody:** it is a real, notarized app with the maintainer's name on it. Its disk image begins with `TRIAL-`, and it never asks for an update.
+
+```bash
+git switch --detach COMMIT
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/make-release --trial COMMIT
+```
+
+Before it, look that the list of Custom Paths in Xcode's settings, under Locations, is empty (§1). The Mac must not sleep during the run.
+
+**What the first trial has to show** (**Verify**, each):
+
+- that `codesign` signs with the certificate from this file, and how often macOS asks whether it may. "Allow" answers once, and "Always Allow" for good, for `codesign` and this key alone; the file is locked between runs either way;
+- that `notarytool` answers in the form that the script reads, and that a ticket can be stapled right after a yes;
+- that macOS takes the finished image, and the app in it, for notarized (`codesign --check-notarization`);
+- that the update library's two programs still work with our signature (M6-02);
+- that a Mac which has never run Sight opens the app from the image with no detour through System Settings. The script does not ask macOS's own judge of downloads, `spctl`, since that tool can also change a Mac's security settings and no script of ours calls it. So a person tries it.
+
+### 6.3 What the second half does
+
+After the four steps of §1, on the very app that they looked at:
+
+| Step | What it does | What stops it, for example |
+|---|---|---|
+| 5, the signatures | Asks for the keychain file's password. Signs the programs one by one, from the inside out: in the update library `Autoupdate`, `Updater.app` and the library itself, then the app. Each gets the hardened runtime, Apple's time stamp and no entitlement. Then it asks `codesign` about each | No certificate in the file, two of them, or one of another team; a program in the app that is not on that list; anything in the app that changed beside the signatures; a signature that is not a Developer ID one of the team, or lacks the hardened runtime or the time stamp; an entitlement |
+| 6, the notarization | Sends the app to Apple, waits for up to four hours, has Apple's reasons or notes written to the log, and staples the ticket to the app | A no from Apple, no answer in time, or anything in the app that changed beside the ticket |
+| 7, the disk image | Makes an image with the app and a link to Applications, signs it, and has it notarized and stapled too. Then the keychain file is locked | As above |
+| 8, the last look | Asks the finished image for its team, its notarization and its ticket. Opens it, read-only and where nobody sees it, and compares the app in it, file for file, with the one of step 6. Asks that app for its signatures and its notarization again. Writes `SHA256SUMS` | Any no; another file in the image |
+
+**When the keychain file is open.** From the question in step 5 to the end of step 7, and at no other time. The build is over by then, so no code of the commit or of a package should still run (§1 says what cannot be ruled out). The file is locked again after a refusal, an error or Ctrl-C too, and the script says so each time. It asks for the password through macOS's own `security`, at the terminal, and never sees it.
+
+**What is sent to Apple:** the app and the disk image, to the notary service; for each signature a digest, to the time stamp server, without which Apple notarizes nothing; and the question for each ticket. Nothing is published.
+
+**When a step fails,** the script says at which step and why, in its own words, when the reason is one it knows: the key was not allowed, no answer from the time stamp server, no credentials or withdrawn ones, an agreement to accept, no connection, a full disk. Otherwise it says that the log has it. It never prints the team, the certificate or a line of a tool. It mends nothing: the next run begins at step 1.
+
+### 6.4 A release
+
+1. Do what §2 asks before a version's tag is pushed. Push the tag alone.
+2. Take the tag and the commit from the message that announces them, and not from GitHub's page: the script holds the one to the other.
+
+   ```bash
+   git switch --detach COMMIT
+   DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/make-release v1.0.0 COMMIT
+   ```
+
+3. Compare `unsigned-files.txt` with that of GitHub's build of the same tag, and write the reason for every file that is different (§2). One's own `Assets.car` and `AppIcon.icns`, for the comparison on one Mac, are in the app of the work folder's archive, as they were before the signature.
+4. Open the disk image on a Mac that has never run Sight.
+5. Only then publish, in the browser: the disk image, `SHA256SUMS`, the list, the commit, and what was compared. A release that is out is never changed. What its page says is still to be written (M6-01).
+
+The list of versions that the app asks for updates is written after that, by a command of its own (M6-02). This script signs nothing with the update key and does not know it.
+
+### 6.5 When something goes wrong
+
+- **Apple has not answered within four hours.** It goes on looking, and the script has given up. Ask now and then:
+
+  ```bash
+  xcrun notarytool history --keychain-profile sight-notary --keychain ~/Library/Keychains/sight-release.keychain-db
+  ```
+
+  When the submission reads "Accepted", start the script again. It builds and sends anew, since it takes over nothing from a run that did not finish.
+- **Apple says no.** Its reasons are in the work folder's `log.txt`, after `notarytool log`. Each names a file in the app.
+- **The Mac went off, or the script was killed,** between steps 5 and 7. Then the keychain file may still be open: lock it in Keychain Access. The folder `unfinished-…` is not a release, whatever lies in it. Delete it.
+- **The script says that the keychain file could not be locked.** Lock it in Keychain Access at once. The release itself is as good as any other.
+
+**What the disk image does not have yet:** a background, places for the two things in it, or an icon of its own (M6-17). It shows the app and the link as any folder would.
