@@ -111,7 +111,7 @@ Scripts/check
 Scripts/check-license-headers
 ```
 
-`Scripts/check` builds the app, and runs the lint, the project's own rules and every package's tests. It does not look for the license line at the top of each source file: that is the second command, and on GitHub a run of its own. The first takes long: about 40 minutes on GitHub's machine in December 2026. [CONTRIBUTING.md](../CONTRIBUTING.md#building-from-source) says what it does and where its logs are.
+`Scripts/check` builds the app, and runs the lint, the project's own rules and every package's tests. The second command looks for the license line at the top of the Swift files and the scripts, and on GitHub it is a run of its own. The first takes long: about 40 minutes on GitHub's machine in December 2026. [CONTRIBUTING.md](../CONTRIBUTING.md#building-from-source) says what it does and where its logs are.
 
 ## 9. What works without an Apple developer account
 
