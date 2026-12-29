@@ -200,6 +200,10 @@ Some apps can be made to run code that isn't theirs. Sight shows that code's con
 
 Sight works out who started a program from what is running when it looks. If the one that started it has ended by then, the program can be shown without its agent. [looks]
 
+#### Delete its own file
+
+If a program deletes its own file before Sight first looks at it, Sight can't tell which program it is. What it was connected to is then not kept, unless a recognized agent started it: it could be a browser. A program that takes another one's place, and then deletes its own file, can be shown as the other one. [looks]
+
 #### Do harm without a connection
 
 Deleting files or changing code needs no network. Sight doesn't watch for it.

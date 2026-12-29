@@ -87,6 +87,7 @@ struct HelpLimitTests {
         ("Run an Electron app's own signed program as Node", "Go under another app's name"),
         ("Do damage that needs no network at all", "Do harm without a connection"),
         ("Race the scanner for process lineage", "Be too quick to place"),
+        ("Remove its own program's file", "Delete its own file"),
         ("Use a granted permission", "Use what you've let it use"),
         ("Read, change or delete what Sight recorded, quit Sight", "Read or change what Sight recorded"),
     ]
