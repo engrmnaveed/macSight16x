@@ -10,7 +10,9 @@ struct FirstRunSourceTests {
     static let folder = NetworkSourceTests.folder.deletingLastPathComponent().appending(path: "FirstRun")
 
     /// The sources that draw, where a literal size or color would be a defect. The wordmark is a component.
-    static let drawing = ["FirstRunParts.swift", "FirstRunView.swift", "../Components/SightWordmark.swift"]
+    static let drawing = [
+        "FirstRunChoices.swift", "FirstRunParts.swift", "FirstRunView.swift", "../Components/SightWordmark.swift",
+    ]
 
     /// Every other source of the folder. `FirstRunLayout` is where the sizes stand.
     static let values = [

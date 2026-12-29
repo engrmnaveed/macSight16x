@@ -96,6 +96,56 @@ struct FirstRunAccessibilityTests {
         #expect(!words.contains("AXButton | A choice"))
     }
 
+    // MARK: The choices
+
+    private func choices(_ login: LoginItemRow, updates: UpdateSettings.Switch?) -> AccessibilityTree {
+        let view = FirstRunChoices(loginItem: login, updates: updates, actions: FirstRunChoiceActions(
+            setLoginItem: { [pressed] in pressed.log.append("login \($0)") },
+            openLoginItems: { [pressed] in pressed.log.append("open") },
+            setAutomaticUpdates: { [pressed] in pressed.log.append("updates \($0)") }
+        ))
+        return AccessibilityTree(view.environment(\.drawsSystemControls, true), size: FirstRunLayout.size)
+    }
+
+    /// Each row as Settings reads it, and each switch with its row's line, since the Tab key leads to it alone.
+    @Test func `each choice is read before its switch, which says its line`() {
+        let tree = choices(SettingsPreviewContent.loginItem(.caption), updates: UpdateSamples.settings.automatic)
+        let sentence = "Once a day. A check says which version of Sight you have, and nothing else about this Mac. "
+            + "The server also sees your internet address, as any server does."
+        #expect(tree.elements.map(\.words) == [
+            "AXStaticText | Open 16x Sight at login | It starts in the menu bar. No window opens.",
+            "AXCheckBox | Open 16x Sight at login",
+            "AXStaticText | Check for updates automatically | \(sentence)",
+            "AXCheckBox | Check for updates automatically",
+        ])
+        let switches = tree.elements.filter { $0.role == "AXCheckBox" }
+        #expect(switches.map(\.help) == [SettingsText.loginItem(.caption), sentence])
+        #expect(switches.map(\.isOn) == [false, true] && switches.allSatisfy(\.isEnabled))
+        for control in switches {
+            control.press()
+        }
+        #expect(pressed.log == ["login true", "updates false"])
+    }
+
+    @Test func `in demo mode neither can be used`() {
+        let tree = choices(
+            SettingsPreviewContent.loginItem(.demoMode), updates: UpdateSamples.settingsInDemoMode.automatic
+        )
+        let switches = tree.elements.filter { $0.role == "AXCheckBox" }
+        #expect(switches.count == 2 && !switches.contains(where: \.isEnabled))
+        for control in switches {
+            control.press()
+        }
+        #expect(pressed.log.isEmpty)
+    }
+
+    @Test func `a copy with no updates has the one choice, and the way to System Settings where it helps`() {
+        let tree = choices(SettingsPreviewContent.loginItem(.offInSystemSettings), updates: nil)
+        #expect(tree.elements.map(\.role) == ["AXStaticText", "AXButton", "AXCheckBox"])
+        #expect(tree.button("Open Login Items")?.press() == true)
+        #expect(pressed.log == ["open"])
+    }
+
     // MARK: The buttons and the keyboard
 
     @Test(arguments: FirstRunPage.Kind.allCases)

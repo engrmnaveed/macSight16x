@@ -44,21 +44,12 @@ struct FirstRunPageTests {
         #expect(pages.last == FirstRunSamples.menuBar(notice: FirstRunSamples.demoMode))
     }
 
-    /// The sentence under the switch for updates is the updates' own (`UpdateText`, M6-02), and the pictures have a
-    /// copy of it. Every source of `SightExplain` that has such a sentence has to have this one, word for word. While
-    /// none has, there is nothing to compare; once `UpdateText` is here, the two can be compared as values.
-    @Test func `the pictures say of a check what the updates' own sentence says`() throws {
-        let copy = FirstRunSamples.whatACheckSays
-        #expect(copy == "Once a day. A check says which version of Sight you have, and nothing else about this Mac. "
-            + "The server also sees your internet address, as any server does.")
-        let sources = try ProductSources.files(in: "Packages/SightExplain/Sources")
-        for source in sources where ["let whatACheckSends", "Once a day. "].contains(where: source.text.contains) {
-            // As the sentence reads: a line that goes on in the next, and the product's name filled in.
-            let read = source.text.replacing(/\\\n */, with: "").replacing(#"\(SightProduct.shortName)"#, with: "Sight")
-            for sentence in copy.split(separator: ". ") {
-                #expect(read.contains(sentence), "\(source.path) says otherwise than: \(sentence)")
-            }
-        }
+    /// The pictures draw the switch for updates as a new copy has it, and as demo mode does: the updates' own switch
+    /// (`UpdateModel`), whose sentence says what a check sends.
+    @Test func `the pictures have the switch for updates that the window has`() {
+        #expect(UpdateFixtures.model(isTold: false).automaticSwitch() == UpdateSamples.settings.automatic)
+        let demo = UpdateFixtures.model(UpdateFixtures.setup(.demo), isTold: false)
+        #expect(demo.automaticSwitch() == UpdateSamples.settingsInDemoMode.automatic)
     }
 
     @Test func `there is no page while the window is not open`() {
