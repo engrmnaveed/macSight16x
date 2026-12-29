@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Darwin
+import SightCore
+import SightSampling
+import SightSamplingLive
+import Synchronization
+
+/// The processes the lab may look at: itself, those it started, and all that descend from them. The sampler reads each
+/// of them as it does in the app (`LiveProcessReader`), but the list it reads them from is made here, by asking each
+/// process for its children. The system's own list is never asked for, so nothing else that runs on this Mac is read,
+/// but for the record of the lab's own parent, whose key the lab's names.
+///
+/// A process that lost its parent is no longer any other's child. So every process found once is asked about until it
+/// is gone. One whose parent ended before anybody asked for its children is not found, where the system's list has it.
+final class LabProcesses: ProcessReader {
+    private let live = LiveProcessReader(personUserID: LiveProcessReader.currentUserID)
+    private let known = Mutex<Set<ProcessKey>>([])
+
+    /// Knows of the lab's own process alone.
+    init() {
+        add(getpid())
+    }
+
+    /// The key of a process of the lab's that runs, which is listed from now on; `nil` when it cannot be read.
+    @discardableResult
+    func add(_ pid: Int32) -> ProcessKey? {
+        guard let key = try? live.readProcess(pid).facts.get().key else { return nil }
+        known.withLock { _ = $0.insert(key) }
+        return key
+    }
+
+    func readProcessList() -> Result<ProcessList, ReadFailure> {
+        var found: [ProcessKey: ProcessReading] = [:]
+        var queue = Array(known.withLock(\.self))
+        while let key = queue.popLast() {
+            guard found[key] == nil, let reading = reading(of: key) else { continue }
+            found[key] = reading
+            for child in (try? live.readChildren(of: key).get()) ?? [] {
+                if let facts = try? live.readProcess(child).facts.get(), isOwn(facts, child: key) {
+                    queue.append(facts.key)
+                }
+            }
+        }
+        let keys = Set(found.keys)
+        known.withLock { $0 = keys }
+        return .success(ProcessList(
+            processes: found.values.sorted { $0.pid > $1.pid },
+            isComplete: true
+        ))
+    }
+
+    /// Every process is read whole at each look: what a comparison keeps from the look before is the live reader's own.
+    func scanProcesses(comparedWith _: ProcessBaseline?) -> Result<ProcessScan, ReadFailure> {
+        readProcessList().map { list in
+            ProcessScan(list: list, baseline: ProcessBaseline(), readWhole: list.processes.count, unchanged: 0)
+        }
+    }
+
+    /// A child that the fork watch found is one of the lab's from then on.
+    func readProcess(_ pid: Int32) -> ProcessReading {
+        let reading = live.readProcess(pid)
+        if case let .success(facts) = reading.facts {
+            known.withLock { _ = $0.insert(facts.key) }
+        }
+        return reading
+    }
+
+    func readChildren(of process: ProcessKey) -> Result<[Int32], ReadFailure> {
+        live.readChildren(of: process)
+    }
+
+    /// What can be read of a process, or `nil` once it is gone: its number may be another process's by then.
+    private func reading(of key: ProcessKey) -> ProcessReading? {
+        let reading = live.readProcess(key.pid)
+        guard case let .success(facts) = reading.facts, facts.key == key else { return nil }
+        return reading
+    }
+
+    /// Whether what was read of a child is still that child. Its parent may have ended just now, and `launchd` have
+    /// taken it; any other parent says that the number went to another process.
+    private func isOwn(_ facts: ProcessFacts, child parent: ProcessKey) -> Bool {
+        guard case let .known(now) = facts.parent else { return false }
+        return now == parent || now.pid == 1
+    }
+}

@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+import SightCore
+import Testing
+@testable import TrafficLab
+
+/// The comparing itself, on made-up connections and records: each fault that a run could have is planted once, and is
+/// found as what it is.
+struct LabLedgerTests {
+    static let one = SessionRoot(
+        process: ProcessKey(pid: 100, startMicroseconds: 1), agent: AgentKey(rawValue: "lab-agent-one"),
+        rule: .codeSignature
+    )
+    static let other = SessionRoot(
+        process: ProcessKey(pid: 200, startMicroseconds: 2), agent: AgentKey(rawValue: "lab-agent-one"),
+        rule: .codeSignature
+    )
+    static let browser = ProcessKey(pid: 300, startMicroseconds: 3)
+    static let end = Duration.seconds(1_000_000)
+
+    /// Looks every second from the first to the thirtieth, each reading for ten milliseconds.
+    static let looks = (1 ... 30).map { Look(start: .seconds($0), end: .seconds($0) + .milliseconds(10)) }
+
+    static func ledger() -> LabLedger {
+        var ledger = LabLedger(sessions: [.first: one, .beside: other], browser: browser, interval: .seconds(1))
+        ledger.take(looks: looks)
+        return ledger
+    }
+
+    /// A connection that was open from one time to another.
+    static func served(
+        _ number: Int,
+        _ owner: LabOwner,
+        from: Double,
+        to end: Double,
+        port: UInt16 = 50000
+    ) -> ServedConnection {
+        ServedConnection(
+            owner: owner, number: number, clientPort: port, accepted: .seconds(from), answered: .seconds(end),
+            closed: .seconds(end) + .milliseconds(1)
+        )
+    }
+
+    /// The record of one.
+    static func sighting(
+        _ end: Sighting.End,
+        under session: SessionRoot?,
+        from: Double,
+        to last: Double,
+        isOver: Bool = true,
+        process: ProcessKey? = nil
+    ) -> Sighting {
+        Sighting(
+            end: end, process: process, session: session, firstSeen: .seconds(from), lastSeen: .seconds(last),
+            isOver: isOver, isProvisional: false
+        )
+    }
+
+    /// What is found of one lasting connection of an owner and the records given.
+    static func findings(
+        _ owner: LabOwner,
+        from: Double,
+        to end: Double,
+        _ sightings: [Sighting],
+        gaps: [LabGap] = []
+    ) -> Findings {
+        var ledger = ledger()
+        ledger.take(planned: [PlannedConnection(number: 1, owner: owner, maker: .lasting, hold: 100)])
+        ledger.take(served: [served(1, owner, from: from, to: end)])
+        ledger.take(gaps: gaps)
+        ledger.take(sightings: sightings)
+        ledger.settle(before: Self.end)
+        return ledger.findings
+    }
+
+    @Test func `a connection under its owner's session is where it belongs`() {
+        let found = Self.findings(.first, from: 2.5, to: 4.5, [
+            Self.sighting(.client(.first, port: 50000), under: Self.one, from: 3, to: 5),
+        ])
+        #expect(found.made == 1)
+        #expect(found.right == 1)
+        #expect(found.openAcrossALook == 1)
+        #expect(found.long == 1)
+        #expect(LabRules(holdsShares: false).broken(found).isEmpty)
+    }
+
+    @Test func `so is one of a program in no session under none`() {
+        let found = Self.findings(.program, from: 2.5, to: 4.5, [
+            Self.sighting(.client(.program, port: 50000), under: nil, from: 3, to: 5),
+        ])
+        #expect(found.right == 1)
+        #expect(LabRules(holdsShares: false).broken(found).isEmpty)
+    }
+
+    /// The two sessions are of one agent: a mistake between them is one all the same.
+    @Test(arguments: [(LabOwner.first, other), (.program, one)])
+    func `a connection under another session is wrong`(owner: LabOwner, session: SessionRoot) {
+        let found = Self.findings(owner, from: 2.5, to: 3.5, [
+            Self.sighting(.client(owner, port: 50000), under: session, from: 3, to: 4),
+        ])
+        #expect(found.wrong == [owner: 1])
+        #expect(found.right == 0)
+        #expect(LabRules(holdsShares: false).broken(found).count == 1)
+    }
+
+    @Test func `one under no session counts, and breaks the rule only where a look could see it`() {
+        for (from, breaks) in [(2.5, true), (3.1, false)] {
+            let found = Self.findings(.first, from: from, to: 3.5, [
+                Self.sighting(.client(.first, port: 50000), under: nil, from: 3, to: 4),
+            ])
+            #expect(found.underNone == [.first: 1])
+            #expect(found.openAcrossALookUnderNone == (breaks ? 1 : 0))
+            #expect(LabRules(holdsShares: false).broken(found).isEmpty == !breaks)
+        }
+    }
+
+    /// A look has to read while the connection is surely open, from its first moment to its last.
+    @Test(arguments: [(2.5, 3.5, true), (3.005, 3.9, false), (2.5, 3.005, false), (3.1, 3.9, false)])
+    func `one that no record tells of breaks the rule only where a look could see it`(
+        from: Double, to end: Double, breaks: Bool
+    ) {
+        let found = Self.findings(.first, from: from, to: end, [])
+        #expect(found.seen == 0)
+        #expect(found.openAcrossALookUnseen == (breaks ? 1 : 0))
+        #expect(LabRules(holdsShares: false).broken(found).isEmpty == !breaks)
+    }
+
+    @Test func `one that lives long enough for every look is missed only inside a gap`() {
+        // No look came between the thirtieth second and the end.
+        #expect(Self.findings(.first, from: 40, to: 42.5, []).longUnseenOutsideGaps == 1)
+        let gap = LabGap(from: .seconds(30), to: .seconds(45))
+        let excused = Self.findings(.first, from: 40, to: 42.5, [], gaps: [gap])
+        #expect(excused.long == 1)
+        #expect(excused.longUnseenOutsideGaps == 0)
+        #expect(excused.livesInAGap == 1)
+        #expect(excused.lives.isEmpty)
+        #expect(Self.findings(.first, from: 40, to: 41.5, []).long == 0)
+    }
+
+    @Test func `what is reported twice, or was never made, matches nothing`() {
+        let record = Self.sighting(.client(.first, port: 50000), under: Self.one, from: 3, to: 4)
+        #expect(Self.findings(.first, from: 2.5, to: 3.5, [record, record]).unmatched == 1)
+        let elsewhere = Self.sighting(.client(.first, port: 50001), under: Self.one, from: 3, to: 4)
+        let found = Self.findings(.first, from: 2.5, to: 3.5, [elsewhere])
+        #expect(found.unmatched == 1)
+        #expect(found.openAcrossALookUnseen == 1)
+        let later = Self.sighting(.client(.first, port: 50000), under: Self.one, from: 20, to: 21)
+        #expect(Self.findings(.first, from: 2.5, to: 3.5, [later]).unmatched == 1)
+        let neither = Self.sighting(.other, under: nil, from: 3, to: 4)
+        #expect(Self.findings(.first, from: 3.1, to: 3.5, [neither]).unmatched == 1)
+    }
+
+    @Test func `a port used again goes with the connection of its time`() {
+        var ledger = Self.ledger()
+        ledger.take(planned: [1, 2].map { PlannedConnection(number: $0, owner: .first, maker: .lasting, hold: 100) })
+        ledger.take(served: [
+            Self.served(1, .first, from: 2.5, to: 3.5), Self.served(2, .first, from: 12.5, to: 13.5),
+        ])
+        ledger.take(sightings: [
+            Self.sighting(.client(.first, port: 50000), under: Self.other, from: 13, to: 14),
+            Self.sighting(.client(.first, port: 50000), under: Self.one, from: 3, to: 4),
+        ])
+        ledger.settle(before: Self.end)
+        #expect(ledger.findings.right == 1)
+        #expect(ledger.findings.wrong == [.first: 1])
+        #expect(ledger.findings.unmatched == 0)
+    }
+
+    @Test func `the server's own end belongs under no session`() {
+        var ledger = Self.ledger()
+        ledger.take(sightings: [
+            Self.sighting(.server(.first, port: 50000), under: nil, from: 3, to: 4),
+            Self.sighting(.server(.first, port: 50001), under: Self.one, from: 3, to: 4),
+        ])
+        #expect(ledger.findings.serverEnds == 2)
+        #expect(ledger.findings.wrongInAll == 1)
+    }
+
+    @Test func `the browser's are stored without where they went, and nobody else's`() {
+        var ledger = Self.ledger()
+        ledger.take(sightings: [
+            Self.sighting(.notKept, under: nil, from: 3, to: 4, process: Self.browser),
+            Self.sighting(.notKept, under: nil, from: 3, to: 4, process: Self.one.process),
+            Self.sighting(.notKept, under: nil, from: 3, to: 4),
+            Self.sighting(.client(.browser, port: 50000), under: nil, from: 3, to: 4, process: Self.browser),
+        ])
+        #expect(ledger.findings.browserSeen == 1)
+        #expect(ledger.findings.farEndsLost == 2)
+        #expect(ledger.findings.browserFarEnds == 1)
+    }
+
+    @Test func `a record that never ended is told of`() {
+        let found = Self.findings(.first, from: 2.5, to: 3.5, [
+            Self.sighting(.client(.first, port: 50000), under: Self.one, from: 3, to: 3, isOver: false),
+        ])
+        #expect(found.neverEnded == 1)
+        #expect(found.right == 1)
+    }
+
+    /// The looks stop for five seconds. The gap begins at the look before, or a second later where that one was held
+    /// up.
+    @Test(arguments: [(nil, 1), (30.0, 0), (31.9, 0), (32.5, 1)])
+    func `a span without a look has to have a gap`(gapFrom: Double?, untold: Int) {
+        var ledger = Self.ledger()
+        ledger.take(looks: [Look(start: .seconds(35), end: .seconds(35.01))])
+        ledger.take(gaps: gapFrom.map { [LabGap(from: .seconds($0), to: .seconds(35))] } ?? [])
+        ledger.settle(before: Self.end)
+        #expect(ledger.findings.spansWithoutALook == 1)
+        #expect(ledger.findings.spansWithoutAGap == untold)
+        #expect(LabLedger.uncovered(
+            LabGap(from: .seconds(10), to: .seconds(20)),
+            by: [
+                LabGap(from: .seconds(15), to: .seconds(16)), LabGap(from: .seconds(5), to: .seconds(11)),
+                LabGap(from: .seconds(14), to: .seconds(15.5)), LabGap(from: .seconds(19), to: .seconds(30)),
+            ]
+        ) == .seconds(6))
+    }
+
+    /// A soak compares a minute at a time and a check all at once, and both have to come to the same.
+    @Test func `compared in parts it comes to the same as at once`() {
+        var generator = SystemRandomNumberGenerator()
+        let made = (1 ... 400).map { number in
+            let from = Double.random(in: 0 ... 290, using: &generator)
+            return Self.served(
+                number, [.first, .beside, .program].randomElement(using: &generator)!, from: from,
+                to: from + Double.random(in: 0.05 ... 3, using: &generator), port: UInt16(40000 + number % 300)
+            )
+        }
+        let looks = (1 ... 300).filter { $0 % 50 > 4 }.map { Look(
+            start: .seconds($0),
+            end: .milliseconds($0 * 1000 + 20)
+        ) }
+        let gaps = (1 ... 5).map { LabGap(from: .seconds($0 * 50 - 1), to: .seconds($0 * 50 + 5)) }
+        let records = made.enumerated().filter { $0.offset % 5 != 0 }.map { index, one in
+            Self.sighting(
+                .client(one.owner, port: one.clientPort), under: [Self.one, Self.other, nil][index % 3],
+                from: one.accepted / .seconds(1), to: one.closed / .seconds(1)
+            )
+        }
+        func compared(at times: [Duration]) -> Findings {
+            var ledger = LabLedger(
+                sessions: [.first: Self.one, .beside: Self.other],
+                browser: nil,
+                interval: .seconds(1)
+            )
+            ledger.take(planned: made.map {
+                PlannedConnection(number: $0.number, owner: $0.owner, maker: .lasting, hold: $0.number % 4)
+            })
+            var from = Duration.zero
+            for time in times {
+                let isNew = { (moment: Duration) in moment > from && moment <= time }
+                ledger.take(served: made.filter { isNew($0.closed) })
+                ledger.take(looks: looks.filter { isNew($0.end) })
+                ledger.take(gaps: gaps.filter { isNew($0.to) })
+                ledger.take(sightings: records.filter { isNew($0.firstSeen) })
+                ledger.settle(before: time - .seconds(10))
+                from = time
+            }
+            ledger.settle(before: Self.end)
+            return ledger.findings
+        }
+        let atOnce = compared(at: [Self.end])
+        var inParts = compared(at: (1 ... 11).map { .seconds($0 * 30) })
+        #expect(atOnce.made == 400)
+        #expect(atOnce.wrongInAll > 0 && atOnce.openAcrossALookUnseen > 0 && atOnce.spansWithoutALook > 0)
+        // The sums of chances are added up in another order.
+        for (hold, life) in atOnce.lives {
+            #expect(abs(life.rule - (inParts.lives[hold]?.rule ?? 0)) < 1e-6)
+            inParts.lives[hold]?.expected = life.expected
+        }
+        #expect(inParts == atOnce)
+    }
+}
