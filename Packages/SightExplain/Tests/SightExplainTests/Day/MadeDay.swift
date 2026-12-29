@@ -289,7 +289,7 @@ struct MadeFacts: Sendable {
             connection: id,
             source: source,
             process: .known(FlowAttribution.process),
-            transport: .tcp,
+            transport: .known(.tcp),
             local: local,
             remote: remote,
             direction: direction,

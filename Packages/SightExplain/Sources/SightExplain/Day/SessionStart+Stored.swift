@@ -25,7 +25,10 @@ extension SessionStart {
     ) throws(InputRefusal) -> SessionStart {
         let session = record.session
         let subject = try Subject.stored(
-            StoredActor(id: record.actorID, actor: session.actor, session: record.id, rule: session.root.rule),
+            StoredActor(
+                id: record.actorID, actor: session.actor, session: record.id,
+                rule: session.rootProgram.recognizedBy.value
+            ),
             strength: .observed,
             // It is told of as it starts.
             rootRunning: .known(true),

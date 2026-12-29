@@ -65,7 +65,7 @@ enum Fixture {
             connection: connectionID(1),
             source: .sampling,
             process: process,
-            transport: .tcp,
+            transport: .known(.tcp),
             local: local,
             remote: remote,
             direction: direction,

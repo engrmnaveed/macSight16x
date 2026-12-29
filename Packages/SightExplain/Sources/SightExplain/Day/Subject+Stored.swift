@@ -9,7 +9,8 @@ struct StoredActor {
     let id: ActorID
     let actor: FlowActor
     let session: SessionID?
-    /// The kind of rule that recognized the session's agent.
+    /// The kind of rule that recognized the session's agent, or `nil` where there is no session, or where nothing says
+    /// which it was (`FlowRootProgram.recognizedBy`). Such an agent then has the name that is stored with it.
     let rule: MatchRule?
     /// Whose account it is, of an actor told by its connection. The row of a session says nothing of that, so a
     /// session's is the person's, or one that Sight cannot tell from it.
@@ -50,7 +51,7 @@ extension Subject {
                 id: record.actorID,
                 actor: attribution.actor,
                 session: record.sessionID,
-                rule: attribution.session?.rule,
+                rule: attribution.rootProgram?.recognizedBy.value,
                 account: account
             ),
             strength: isWeak ? min(attribution.strength, .incomplete) : attribution.strength,

@@ -3,9 +3,10 @@
 extension StoreSQL {
     // MARK: - Reading connections
 
-    /// One connection with everything a `FlowRecord` holds.
+    /// One connection with everything a `FlowRecord` holds, and how far its run covers what may not be known of it.
     static let flowRecord = """
-    SELECT flow.rev, flow.connection, flow.run, flow_run.source, flow.process_unknown, flow.strength,
+    SELECT flow.rev, flow.connection, flow.run, flow_run.source, flow_run.cov_process, flow_run.cov_remote,
+      flow_run.cov_host, flow_run.cov_bytes, flow_run.cov_direction, flow.process_unknown, flow.strength,
       flow.chain_complete, flow.root_running, flow.root_running_unknown, flow.join_flags, flow.tool, flow.tool_unknown,
       flow.transport, flow.local_address, flow.local_port, flow.local_unknown, flow.remote_address, flow.remote_port,
       flow.remote_unknown, flow.direction, flow.direction_unknown, flow.host, flow.host_truncated, flow.host_source,

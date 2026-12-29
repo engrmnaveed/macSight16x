@@ -11,37 +11,49 @@ import SightNet
 extension FlowRow {
     // MARK: - Sessions
 
-    /// A row of `StoreSQL.sessionByID` or `StoreSQL.sessionsDuring`.
-    func sessionRecord() throws -> FlowSessionRecord {
-        guard let root = try sessionRoot("root_pid", "root_start", "agent_key", "rule") else {
+    /// A row of `StoreSQL.sessionByID` or `StoreSQL.sessionsDuring`. A code this version does not know costs the one
+    /// fact that holds it (`UnknownCodes`). Where it is the outer session's, none is known and the chain may be
+    /// incomplete.
+    func sessionRecord() throws -> SafeReading<FlowSessionRecord> {
+        var codes = UnknownCodes()
+        guard let program = try sessionProgram(&codes), let actor = try flowActor(of: program.session, &codes) else {
             throw FlowRowRefusal.missing
         }
         let outerID: UUID? = try optional("outer_uuid")
-        let host: String? = try optional("host_name")
+        let outer = try codes.read(
+            sessionRoot("outer_pid", "outer_start", "outer_agent_key", "outer_rule"), otherwise: nil
+        )
+        let isChainComplete = try flag("chain_complete")
         let session = try FlowSession(
-            rootProgram: rootProgram(of: root),
-            actor: flowActor(),
-            outer: sessionRoot("outer_pid", "outer_start", "outer_agent_key", "outer_rule"),
-            isChainComplete: value("chain_complete"),
-            project: FlowSessionFact(
-                value: project(),
-                isAbsent: value("project_none"),
-                unknownCode: optional("project_unknown")
-            ),
-            hostName: FlowSessionFact(
-                value: host.map { ObservedString($0) },
-                isAbsent: value("host_none"),
-                unknownCode: optional("host_unknown")
-            ),
+            rootProgram: program,
+            actor: actor,
+            outer: outer,
+            isChainComplete: isChainComplete && (outer == nil) == (outerID == nil),
+            project: sessionFact(project(), "project", &codes),
+            hostName: sessionFact(optional("host_name").map { ObservedString($0) }, "host", &codes),
             firstSeen: time("first_seen"),
-            firstSeenIsStart: value("first_seen_is_start"),
+            firstSeenIsStart: flag("first_seen_is_start"),
             end: sessionEnd()
         )
-        return try FlowSessionRecord(
+        let record = try FlowSessionRecord(
             id: SessionID(rawValue: value("uuid")),
             actorID: ActorID(rawValue: value("actor_uuid")),
-            outerID: outerID.map(SessionID.init(rawValue:)),
+            outerID: outer == nil ? nil : outerID.map(SessionID.init(rawValue:)),
             session: session
+        )
+        return SafeReading(value: record, hasUnknownCode: codes.wereMet)
+    }
+
+    /// A fact that has three states, by its value and the columns whose names begin so.
+    private func sessionFact<Value>(
+        _ value: Value?,
+        _ name: String,
+        _ codes: inout UnknownCodes
+    ) throws -> FlowSessionFact<Value> {
+        let isAbsent = try flag(name + "_none")
+        return try codes.read(
+            FlowSessionFact(value: value, isAbsent: isAbsent, unknownCode: optional(name + "_unknown")),
+            otherwise: .unknown(.notReported)
         )
     }
 
@@ -54,7 +66,7 @@ extension FlowRow {
 
     private func sessionEnd() throws -> FlowSessionEnd? {
         guard let lastSeen = try optionalTime("end_last_seen") else { return nil }
-        return try FlowSessionEnd(lastSeen: lastSeen, foundGone: time("end_found_gone"), isExact: value("end_exact"))
+        return try FlowSessionEnd(lastSeen: lastSeen, foundGone: time("end_found_gone"), isExact: flag("end_exact"))
     }
 
     // MARK: - Runs, gaps and coverage

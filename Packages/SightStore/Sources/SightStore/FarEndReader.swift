@@ -68,7 +68,8 @@ struct FarEndReader {
         return try page(rows[...], isCut: false)
     }
 
-    /// The records of some rows, with their runs. A row that cannot be read is counted and left out.
+    /// The records of some rows, with their runs. A row that cannot be read is counted and left out. One that holds a
+    /// code this version does not know is there, with that one fact not known.
     func page(_ rows: ArraySlice<FlowRow>, isCut: Bool, revision: Int64? = nil) throws -> FlowPage {
         let next = try Int64.fetchOne(connection.cachedStatement(sql: StoreSQL.nextRevision)) ?? 1
         let statement = try connection.cachedStatement(sql: StoreSQL.flowRecord)
@@ -76,7 +77,7 @@ struct FarEndReader {
             let id: Int64 = try row.value("id")
             return try FlowRow.fetchOne(statement, ["id": id])
         }
-        let records = try reader.readable(found) { try $0.flowRecord() }
+        let records = try reader.safelyReadable(found, "connections") { try $0.flowRecord() }
         var runs: [FlowRunID: FlowRunRecord] = [:]
         for id in Set(records.values.map(\.run)) {
             runs[id] = try reader.run(id)

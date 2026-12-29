@@ -169,29 +169,33 @@ struct FlowStoreSessionProgramTests {
     // MARK: - A row that cannot be read
 
     /// Nothing is stood in for what cannot be read, nothing is written over it, and no other row is lost for it. What
-    /// it says of the session cannot be asked, so where the session connects is not stored either.
-    @Test func `a program that cannot be read costs its row alone`() async throws {
+    /// it says of the session cannot be asked, so where the session connects is not stored either. A code says only
+    /// that the program is not known. A flag that is none is damage, and costs the session and its connections.
+    @Test(arguments: ["root_validity", "root_ad_hoc"])
+    func `a program that cannot be read costs its row alone`(column: String) async throws {
         let fixture = try await FlowStoreFixture.make()
         let other = Made.root(5000)
         try await fixture.store.write(FlowBatch(sessions: [
             MadeSession().session(), MadeSession(root: other, firstSeen: 1).session(),
         ]))
-        try await fixture.damage("UPDATE session SET root_validity = 9 WHERE root_pid = 4000")
+        try await fixture.damage("UPDATE session SET \(column) = 9 WHERE root_pid = 4000")
+        let isKept = column == "root_validity"
         let page = try await fixture.store.sessions(during: Made.time(-10) ..< Made.time(10), limit: 10)
-        #expect(page.sessions.map(\.session.root) == [other])
-        #expect(page.unreadable == 1)
+        #expect(page.sessions.map(\.session.rootProgram) == [Made.program(of: other)]
+            + (isKept ? [.notKnown(Made.root())] : []))
+        #expect(page.unreadable == (isKept ? 0 : 1))
 
         let flow = try MadeFlow(1, Made.agent(process: Made.process(4242)))
         let beside = try MadeFlow(2, Made.agent(other, process: Made.process(4243)))
         try await fixture.write(flow.opened(fixture.looks), beside.opened(fixture.looks))
         #expect(fixture.store.farEndsLeftOut == 1)
         let changes = try await fixture.store.changes(after: 0, limit: 10)
-        #expect(changes.records.map(\.facts.connection) == [beside.id])
-        #expect(changes.records.first?.facts.isFarEndNotKept == false)
-        #expect(changes.unreadable == 1)
+        #expect(changes.records.map(\.facts.connection) == (isKept ? [flow.id, beside.id] : [beside.id]))
+        #expect(changes.records.map(\.facts.isFarEndNotKept) == (isKept ? [true, false] : [false]))
+        #expect(changes.unreadable == (isKept ? 0 : 1))
         #expect(try await fixture.rows("""
-        SELECT session.root_pid, session.root_validity, flow.destination FROM session
+        SELECT session.root_pid, session.\(column), flow.destination FROM session
         JOIN flow ON flow.session = session.id ORDER BY 1
-        """) == [["4000", "9", "1"], ["5000", "3", "2"]])
+        """) == [["4000", "9", "1"], ["5000", isKept ? "3" : "0", "2"]])
     }
 }
