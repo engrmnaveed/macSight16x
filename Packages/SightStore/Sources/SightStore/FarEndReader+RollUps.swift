@@ -7,18 +7,21 @@ import SightFlows
 import SightNet
 
 /// Reads the roll-ups, none of them stale: what changed since the job last ran is made again in the same snapshot.
+///
+/// What an actor did is counted though its row holds a code this version does not know. Where nothing then says who it
+/// is, it may have been a browser, and where it connected is not told, as for one connection (`FlowRow.flowRecord()`).
 extension FarEndReader {
     /// The minutes that begin in a span.
     func minutes(in span: Range<Date>, classifier: DestinationClassifier) throws -> FlowRollUpPage<FlowMinute> {
-        var names = RollUpNames(connection)
-        return try page(.minute, in: span, classifier: classifier, &names) { start, key, counts, names in
+        try page(.minute, in: span, classifier: classifier) { start, key, counts, actor, names in
             guard case let .destination(id) = key.place else { throw FlowRowRefusal.malformed }
+            let destination = try id.map { try FlowMinute.Destination.known(names.destination($0)) } ?? .notKnown
             return try FlowMinute(
                 minute: start,
                 source: ConnectionProviderID(code: key.source),
-                actorID: names.actor(key.actor),
+                actorID: actor.id,
                 sessionID: key.session.map { try names.session($0) },
-                destination: id.map { try .known(names.destination($0)) } ?? .notKnown,
+                destination: actor.isLost ? .known(.notKept) : destination,
                 tally: FlowTally(counts)
             )
         }
@@ -26,17 +29,16 @@ extension FarEndReader {
 
     /// The hours that begin in a span. A class this version does not have is read as not known, and its row is kept.
     func hours(in span: Range<Date>, classifier: DestinationClassifier) throws -> FlowRollUpPage<FlowHour> {
-        var names = RollUpNames(connection)
-        return try page(.hour, in: span, classifier: classifier, &names) { start, key, counts, names in
+        try page(.hour, in: span, classifier: classifier) { start, key, counts, actor, names in
             guard case let .kind(code, service) = key.place else { throw FlowRowRefusal.malformed }
-            let destinations = try? DestinationClass(code: code)
+            let destinations = actor.isLost ? .notKept : try? DestinationClass(code: code)
             return try FlowHour(
                 hour: start,
                 source: ConnectionProviderID(code: key.source),
-                actorID: names.actor(key.actor),
+                actorID: actor.id,
                 sessionID: key.session.map { try names.session($0) },
                 destinations: destinations.map { .known($0) } ?? .unknown(.notReported),
-                serviceKey: service,
+                serviceKey: actor.isLost ? nil : service,
                 tally: FlowTally(counts)
             )
         }
@@ -46,25 +48,35 @@ extension FarEndReader {
         _ tier: RollUpTier,
         in span: Range<Date>,
         classifier: DestinationClassifier,
-        _ names: inout RollUpNames,
-        _ entry: (Int64, RollUpKey, RollUpCounts, inout RollUpNames) throws -> Entry
+        _ entry: (Int64, RollUpKey, RollUpCounts, RollUpNames.Actor, inout RollUpNames) throws -> Entry
     ) throws -> FlowRollUpPage<Entry> {
+        var names = RollUpNames(connection)
         var rollUps = try FlowRollUps(connection, classifier: classifier)
-        var entries: [Entry] = []
-        var unreadable = 0
-        for (start, rows) in try rollUps.current(tier, in: tier.starts(in: span)).sorted(by: { $0.key < $1.key }) {
-            let read = try reader.readable(rows) { try entry(start, $0.key, $0.value, &names) }
-            entries += read.values
-            unreadable += read.unreadable
+        let rows = try rollUps.current(tier, in: tier.starts(in: span)).sorted { $0.key < $1.key }
+            .flatMap { start, rows in rows.map { (start: start, key: $0.key, counts: $0.value) } }
+        let read = try reader.safelyReadable(rows, "roll-ups") { row in
+            let actor = try names.actor(row.key.actor)
+            return try SafeReading(
+                value: entry(row.start, row.key, row.counts, actor, &names), hasUnknownCode: actor.hasUnknownCode
+            )
         }
-        return FlowRollUpPage(entries: entries, actors: names.actors, unreadable: unreadable)
+        return FlowRollUpPage(entries: read.values, actors: names.actors, unreadable: read.unreadable)
     }
 }
 
 /// Who and where the ids of roll-up rows stand for, each read once.
 private struct RollUpNames {
+    /// An actor by the store's identifier for it.
+    struct Actor {
+        let id: ActorID
+        /// Whether its row holds a code this version does not know.
+        let hasUnknownCode: Bool
+        /// Whether nothing says who it is, for that reason.
+        let isLost: Bool
+    }
+
     private let connection: Database
-    private var actorIDs: [Int64: ActorID] = [:]
+    private var known: [Int64: Actor] = [:]
     private var sessions: [Int64: SessionID] = [:]
     private var destinations: [Int64: DestinationKey] = [:]
 
@@ -75,15 +87,18 @@ private struct RollUpNames {
         self.connection = connection
     }
 
-    mutating func actor(_ row: Int64) throws -> ActorID {
-        if let known = actorIDs[row] {
+    mutating func actor(_ row: Int64) throws -> Actor {
+        if let known = known[row] {
             return known
         }
         let found = try self.row(connection.cachedStatement(sql: StoreSQL.rollUpActor), row)
+        var codes = UnknownCodes()
+        let read = try found.flowActor(of: nil, &codes)
         let id = try ActorID(rawValue: found.value("actor_uuid"))
-        actors[id] = try found.flowActor()
-        actorIDs[row] = id
-        return id
+        let actor = Actor(id: id, hasUnknownCode: codes.wereMet, isLost: read == nil)
+        actors[id] = read ?? FlowActor(of: .notKnown(.notReported), sessionKind: nil)
+        known[row] = actor
+        return actor
     }
 
     mutating func session(_ row: Int64) throws -> SessionID {

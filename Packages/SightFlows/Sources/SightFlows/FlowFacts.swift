@@ -20,8 +20,9 @@ public struct FlowFacts: Sendable, Hashable {
     /// The process that opened or accepted it.
     public let process: FlowFact<ProcessKey>
 
-    /// The protocol it runs over.
-    public let transport: Transport
+    /// The protocol it runs over. A provider always gives it. It is not known only where a stored row holds a code this
+    /// version does not have, and the store writes no such facts.
+    public let transport: FlowFact<Transport>
 
     /// The end on this Mac, or `notKept` exactly when `remote` is.
     public private(set) var local: FlowFact<Endpoint>
@@ -60,7 +61,7 @@ public struct FlowFacts: Sendable, Hashable {
         connection: ConnectionID,
         source: ConnectionProviderID,
         process: FlowFact<ProcessKey>,
-        transport: Transport,
+        transport: FlowFact<Transport>,
         local: FlowFact<Endpoint>,
         remote: FlowFact<Endpoint>,
         direction: FlowFact<Direction>,
@@ -105,7 +106,7 @@ public struct FlowFacts: Sendable, Hashable {
             connection: record.id,
             source: record.source,
             process: FlowFact(record.process),
-            transport: record.transport,
+            transport: .known(record.transport),
             local: FlowFact(record.local),
             remote: FlowFact(record.remote),
             direction: FlowFact(record.direction),

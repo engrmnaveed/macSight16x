@@ -60,7 +60,9 @@ public struct DaySessions: Sendable {
         recognizesNone = names.recognizesNone
         stored = Stored(
             rows: Dictionary(sessions.map { ($0.session.root, $0) }, uniquingKeysWith: { first, _ in first }),
-            isWhole: frame.sessions.unreadable == 0 && !frame.sessions.isCut,
+            // One whose rule is not known is not found by the root the engine has for it.
+            isWhole: frame.sessions.unreadable == 0 && !frame.sessions.isCut
+                && sessions.allSatisfy(\.session.rootProgram.recognizedBy.isKnown),
             names: names,
             clock: clock,
             engineOffset: latest.map { $0.run.streamOffset + clock.ahead } ?? 0
@@ -73,7 +75,8 @@ public struct DaySessions: Sendable {
     }
 
     /// Whether every one that the store has of the day was read, so that one that goes on and is not here has no row
-    /// yet. Not so where one could not be read, nor where there are more than are read of a day.
+    /// yet. Not so where one could not be read, or not by what rule its agent was recognized, nor where there are more
+    /// than are read of a day.
     public var wereAllRead: Bool {
         stored?.isWhole ?? false
     }

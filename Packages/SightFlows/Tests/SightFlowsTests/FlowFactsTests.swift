@@ -133,7 +133,7 @@ struct FlowFactsTests {
         )
         let facts = try FlowFacts(record, sighted: false) { $0.addingTimeInterval(1000) }
         #expect(facts.connection == record.id)
-        #expect(facts.transport == .udp)
+        #expect(facts.transport == .known(.udp))
         #expect(facts.remote == .known(Fixture.endpoint(Fixture.documentation6, 443)))
         #expect(facts.firstSeen == Date(timeIntervalSince1970: 1100))
         #expect(facts.lastSeen == Date(timeIntervalSince1970: 1105))

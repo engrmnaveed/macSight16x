@@ -90,7 +90,7 @@ struct FlowReader {
     /// A session, or `nil` when the store has none by that identifier or cannot read it.
     func session(_ id: SessionID) throws -> FlowSessionRecord? {
         let statement = try connection.cachedStatement(sql: StoreSQL.sessionByID)
-        return try readable(FlowRow.fetchAll(statement, ["uuid": id.rawValue])) { try $0.sessionRecord() }.values.first
+        return try sessions(FlowRow.fetchAll(statement, ["uuid": id.rawValue])).values.first
     }
 
     /// The sessions going on at some time in a span, the latest first.
@@ -99,7 +99,7 @@ struct FlowReader {
         let rows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.sessionsDuring), [
             "from": span.lowerBound.stored, "to": span.upperBound.stored, "limit": Self.oneMore(than: limit),
         ])
-        let sessions = try readable(rows.prefix(limit)) { try $0.sessionRecord() }
+        let sessions = try sessions(rows.prefix(limit))
         return FlowSessionPage(
             sessions: sessions.values,
             unreadable: sessions.unreadable,
@@ -107,12 +107,23 @@ struct FlowReader {
         )
     }
 
+    private func sessions(_ rows: some Sequence<FlowRow>) throws -> Readable<FlowSessionRecord> {
+        try safelyReadable(rows, "sessions") { try $0.sessionRecord() }
+    }
+
     // MARK: - What a start ends
 
-    /// The runs, connections and sessions with no end. One that cannot be read is left out, and stays as it is.
+    /// The runs, connections and sessions with no end. One that cannot be read is left out, and stays as it is. So is a
+    /// session with a code this version does not know: its end is written with all that was read of it, and what stands
+    /// for such a code is never to be written over it.
     func leftovers() throws -> FlowLeftovers {
         let open = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.flowsLeftOpen), [:])
-        let sessions = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.sessionsLeftOpen), [:])
+        let rows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.sessionsLeftOpen), [:])
+        let sessions = try safelyReadable(rows, "sessions with no end") { row in
+            let session = try row.sessionRecord()
+            guard !session.hasUnknownCode else { throw FlowValueRefusal.unknownCode }
+            return session
+        }
         return try FlowLeftovers(
             runs: unfinishedRuns(),
             connections: open.map { row in
@@ -121,7 +132,7 @@ struct FlowReader {
                     run: FlowRunID(rawValue: row.value("run"))
                 )
             },
-            sessions: readable(sessions) { try $0.sessionRecord() }.values.map(\.session)
+            sessions: sessions.values.map(\.session)
         )
     }
 
@@ -135,12 +146,12 @@ struct FlowReader {
         var unrecognized = 0
     }
 
-    /// Reads the rows that say when Sight was looking, and logs how many of them were not read, or not wholly: only the
-    /// numbers, never what a row holds.
-    private func safelyReadable<Value>(
-        _ rows: [FlowRow],
+    /// Reads rows of which some may hold a code this version does not know, and logs how many of them were not read, or
+    /// not wholly: only the numbers, never what a row holds.
+    func safelyReadable<Row, Value>(
+        _ rows: some Sequence<Row>,
         _ what: StaticString,
-        _ read: (FlowRow) throws -> SafeReading<Value>
+        _ read: (Row) throws -> SafeReading<Value>
     ) throws -> Readable<Value> {
         let readings = try readable(rows, read)
         let unrecognized = readings.values.count(where: \.hasUnknownCode)
