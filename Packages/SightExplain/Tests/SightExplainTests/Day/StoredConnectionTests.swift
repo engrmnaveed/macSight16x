@@ -221,6 +221,29 @@ struct StoredConnectionTests {
         #expect(listed.basis.rule == .codeSignature)
     }
 
+    /// The registry's name goes with the rule that recognized the agent. Where its row does not say which that was, no
+    /// rule is told, and the agent has the name that was stored.
+    @Test(arguments: [true, false])
+    func `an agent whose rule is not known is told without one`(isRuleKnown: Bool) throws {
+        let entry = try #require(BundledRegistry.registry?.entries.first { $0.kind == .agent })
+        let maker = MadeDay.Maker.agent(SessionRoot(
+            process: Self.root.process, agent: entry.key, rule: .executablePath
+        ))
+        var day = MadeDay()
+        let run = try day.open(at: 0)
+        try day.add(1, by: maker, in: run, at: 10)
+        let row = try #require(day.rows[MadeDay.id(1)]).record
+        let record = try FlowRecord(
+            revision: 1, run: run, facts: row.facts, actorID: row.actorID, sessionID: row.sessionID,
+            attribution: FlowAttribution.made(maker, isRuleKnown: isRuleKnown), destination: row.destination,
+            firstContact: row.firstContact
+        )
+        let subject = try Subject.stored(record, account: .person, names: .made(agents: [entry]))
+        #expect(subject.basis.rule == (isRuleKnown ? .executablePath : nil))
+        #expect(subject.name == (isRuleKnown ? .registered(entry) : .observed(ObservedString("Stored Agent"))))
+        #expect(subject.kind == .agent && subject.session != nil)
+    }
+
     /// The join says what it could not see. An answer made without it names nothing for certain.
     @Test(arguments: [
         (.provisional, .incomplete), (.insideProcessGap, .incomplete), (.afterWait, .incomplete),
