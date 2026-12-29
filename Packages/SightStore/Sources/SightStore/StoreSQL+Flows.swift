@@ -87,10 +87,12 @@ extension StoreSQL {
 
     // MARK: - The browser scrub
 
-    /// Every app and program, by the unique index on their keys. Which of them a list holds is not for SQL to say.
+    /// Every actor but those whose key is an agent's (0), macOS's (3) or of nobody known (4): the apps, the programs,
+    /// and any whose kind of key is a code this version does not know. Which of them a list holds is not for SQL to
+    /// say.
     static let scrubActors = """
     SELECT id, key_kind AS actor_key_kind, key AS actor_key, key_truncated AS actor_key_truncated
-    FROM actor WHERE key_kind IN (1, 2) ORDER BY id
+    FROM actor WHERE key_kind NOT IN (0, 3, 4) ORDER BY id
     """
 
     /// Every destination an actor's stored rows name, but the one that stands for what is not kept. With each, whether
