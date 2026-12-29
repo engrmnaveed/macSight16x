@@ -10,7 +10,8 @@ public extension UpdateModel {
     enum Event: Sendable, Hashable {
         /// The app was opened.
         case launched
-        /// The person left the last screen of the first run, with the switch for automatic checks as it stood there.
+        /// The person left the last screen of the first run, with the switch for automatic checks as it stood there. Or
+        /// the app was opened by someone who had left it in an earlier run, with the switch as it stands now.
         case told(isAutomatic: Bool)
         /// The person turned the switch in Settings.
         case turned(isAutomatic: Bool)

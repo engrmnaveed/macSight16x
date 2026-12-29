@@ -16,13 +16,20 @@ public extension UpdateModel {
     func updateSettings(now: Date, formatter: SightFormatter) -> UpdateSettings {
         let row = settingsRow(now: now, formatter: formatter)
         return UpdateSettings(
-            automatic: hasSwitch ? UpdateSettings.Switch(
-                label: UpdateText.checkAutomatically, line: UpdateText.whatACheckSends, isOn: isAutomatic,
-                canChange: isSwitchEnabled
-            ) : nil,
+            automatic: automaticSwitch(),
             version: UpdateText.versionTitle(setup.running),
             line: row.text,
             button: row.action.map { UpdateSettings.Button(title: $0.title, isEnabled: row.isEnabled) }
+        )
+    }
+
+    /// The switch for automatic checks with what a check sends, or `nil` where a copy has none. It stands where the
+    /// model does, or at what a person chose on the first run's last screen, which the model hears of as they leave it.
+    func automaticSwitch(chosen: Bool? = nil) -> UpdateSettings.Switch? {
+        guard hasSwitch else { return nil }
+        return UpdateSettings.Switch(
+            label: UpdateText.checkAutomatically, line: UpdateText.whatACheckSends, isOn: chosen ?? isAutomatic,
+            canChange: isSwitchEnabled
         )
     }
 

@@ -18,6 +18,10 @@ public enum DemoMode {
     /// nothing. Nothing is held on such a day, so beside it `--demo-hold` changes nothing either.
     public static let sampledArgument = "--demo-sampled"
 
+    /// The launch argument that, beside `--demo`, opens the window of the first run, which demo mode does not open by
+    /// itself: `open -a "16x Sight" --args --demo --demo-first-run`. Without `--demo` it changes nothing.
+    public static let firstRunArgument = "--demo-first-run"
+
     /// Whether a process's arguments ask for demo mode. The first argument is the program itself and is not
     /// read as a request.
     public static func isRequested(in arguments: [String]) -> Bool {
@@ -41,5 +45,10 @@ public enum DemoMode {
     public static func showsHold(in arguments: [String]) -> Bool {
         isRequested(in: arguments) && arguments.dropFirst().contains(holdArgument)
             && observer(in: arguments).capabilities.canEnforce
+    }
+
+    /// Whether a process's arguments ask for demo mode with the window of the first run, in any order.
+    public static func showsFirstRun(in arguments: [String]) -> Bool {
+        isRequested(in: arguments) && arguments.dropFirst().contains(firstRunArgument)
     }
 }

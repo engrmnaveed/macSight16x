@@ -50,7 +50,21 @@ struct DemoModeTests {
         #expect(expected == .everything || !DemoMode.showsHold(in: arguments))
     }
 
+    /// Demo mode opens no window by itself, so the first run is asked for beside `--demo`, and alone it is not.
+    @Test(arguments: [
+        (["16x Sight", "--demo", "--demo-first-run"], true),
+        (["16x Sight", "--demo-first-run", "--demo-sampled", "--demo"], true),
+        (["16x Sight", "--demo"], false),
+        (["16x Sight", "--demo-first-run"], false),
+        (["--demo-first-run", "--demo"], false),
+        ([], false),
+    ])
+    func `the first run is asked for beside the demo argument`(arguments: [String], expected: Bool) {
+        #expect(DemoMode.showsFirstRun(in: arguments) == expected)
+    }
+
     @Test func `each launch argument has one name`() {
+        #expect(DemoMode.firstRunArgument == "--demo-first-run")
         #expect(DemoMode.launchArgument == "--demo")
         #expect(DemoMode.noBatteryArgument == "--demo-no-battery")
         #expect(DemoMode.sampledArgument == "--demo-sampled")

@@ -70,12 +70,15 @@ public struct FirstRunFlow: Sendable, Equatable {
     /// Opening at login counts as having been through it, though nothing was kept: the switch for it stands beside the
     /// one for updates, here and in Settings. And a login then opens no window, as that switch says. The number is
     /// kept there and then, so that turning the switch off some day does not bring the first run back.
+    ///
+    /// Where the screens are not true of live mode yet, a live start shows none of them, keeps nothing and starts
+    /// nothing, whatever is known, so that whoever ran such a build is still told by the first one that can.
     public init(_ start: FirstRunStart) {
         self.start = start
-        isDone = start.isKept || start.opensAtLogin
+        isDone = start.isTrueOfLiveMode && (start.isKept || start.opensAtLogin)
         switch start.mode {
         case .live:
-            screen = isDone ? nil : .welcome
+            screen = isDone || !start.isTrueOfLiveMode ? nil : .welcome
             actionsAtStart = isDone ? Self.actionsOnceDone(start) : []
         case let .demo(isAskedFor):
             screen = isAskedFor ? .welcome : nil
