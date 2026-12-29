@@ -85,6 +85,23 @@ struct HourErasedTests {
         #expect(Self.points(of: world.overview).isEmpty)
     }
 
+    /// The figures macOS does not document are given up after a minute without one, and their rows and panels go. An
+    /// erase leaves none, however long someone has looked: that is a look that begins, and nothing has stopped.
+    @Test func `the sensors, the powers and the GPU are not read yet after an erase, and keep their places`() async {
+        let world = await SystemSensorsLookTests.shown(SystemSensorsLookTests.values())
+        await SystemSensorsLookTests.run(world, from: 1, through: 90)
+        await world.feed.take(world.provider.eraseHistory())
+        await world.feed.settle()
+        for row in SystemSensorsLookTests.Row.allCases {
+            let state = world.overview.flatMap { row.metric(in: $0)?.state(at: $0.now) }
+            #expect(state == .notReadYet, "\(row)")
+        }
+        #expect(world.overview?.panels.suffix(2) == [.sensors, .gpu])
+        await world.wakeup(at: 91)
+        #expect(world.overview.map { SystemSensorsLookTests.Row.gpu.metric(in: $0)?.state(at: $0.now) }
+            == .value(SystemSensorsLookTests.Row.gpu.value(at: 91)))
+    }
+
     /// The update lost, as by a subscriber that fell behind: the next wakeup finds that the sampler does not hold the
     /// newest point kept, though it holds a newer one. That is so of every line of the CPU's page, which are all read
     /// each second; one with nothing newer would tell it by itself.

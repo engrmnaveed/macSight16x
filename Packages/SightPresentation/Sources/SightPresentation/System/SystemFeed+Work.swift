@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import SightVitals
 
 extension SystemFeed {
@@ -79,6 +80,7 @@ extension SystemFeed: HourHolder {
     /// closing. A round under way is dropped with what it had read.
     func hourErased() {
         epoch += 1
+        erasedAt = now()
         charts.reset()
         if page == nil || isBeginning {
             letGoOfAll()
@@ -86,5 +88,16 @@ extension SystemFeed: HourHolder {
             isFromBeforeErase = true
         }
         request(.charts)
+    }
+
+    /// Whether each of these sources is watched, and since when there can be readings of it: since it was set to be
+    /// watched, or since the hour was erased, if that was later. So a figure of which the erase left nothing is on its
+    /// way, as at a first look, and is not given up as one that stopped (`UndocumentedFigure`).
+    func watches(of sources: Set<MetricSourceID>) -> [MetricSourceID: MeterWatch] {
+        Dictionary(uniqueKeysWithValues: sources.map { source in
+            var watch = board.watch(of: [source])
+            watch.since = watch.since.map { max($0, erasedAt ?? $0) }
+            return (source, watch)
+        })
     }
 }
