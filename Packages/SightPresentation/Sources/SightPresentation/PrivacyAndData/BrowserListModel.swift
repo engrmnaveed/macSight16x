@@ -60,6 +60,11 @@ public final class BrowserListModel {
         return service.browsers
     }
 
+    /// Whether the list is not there because it could not be read.
+    public var isUnreadable: Bool {
+        browsers == nil && service?.isUnreadable == true
+    }
+
     /// Whether it is demo mode's list.
     public var isDemo: Bool {
         service == nil

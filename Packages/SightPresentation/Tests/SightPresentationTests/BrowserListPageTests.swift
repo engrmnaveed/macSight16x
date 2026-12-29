@@ -133,6 +133,18 @@ struct BrowserListPageTests {
         #expect(page(BrowserListModel(service: ScriptedBrowserList(nil))) == Samples.page([], canChange: false))
     }
 
+    /// An empty sheet would say that nothing is treated as a browser.
+    @Test func `a list that could not be read says so, until it is there`() {
+        let service = ScriptedBrowserList(nil)
+        service.isUnreadable = true
+        let model = BrowserListModel(service: service)
+        #expect(page(model).line == .always(BrowserListText.unreadable))
+        #expect(!model.canChange && page(model).rows.isEmpty)
+        service.browsers = Self.all
+        #expect(page(model).line == nil)
+        #expect(!BrowserListModel(demo: []).isUnreadable)
+    }
+
     /// The place is said only where another row shows the same name.
     private static func withoutPlace(_ row: BrowserListPage.Row) -> BrowserListPage.Row {
         BrowserListPage.Row(

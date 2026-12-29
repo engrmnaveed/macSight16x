@@ -87,6 +87,7 @@ final class ScriptedBrowserList: BrowserListService {
     }
 
     var browsers: [ListedBrowser]?
+    var isUnreadable = false
 
     /// What the person chooses next, or `nil` when they choose nothing.
     @ObservationIgnored var choice: BrowserChoice?

@@ -59,6 +59,8 @@ struct BrowserListWordsTests {
         #expect([BrowserListText.add, BrowserListText.remove, BrowserListText.done]
             == ["Add an app…", "Remove…", "Done"])
         #expect(BrowserListText.demoMode == "Demo mode doesn't change the list.")
+        #expect(BrowserListText.unreadable == "Sight couldn't read this list. Until it can, no connections are kept. "
+            + "It tries again every minute.")
     }
 
     // MARK: The rows
