@@ -11,7 +11,7 @@ import Testing
 @Suite("Sight's own list of browsers in use")
 struct OwnListTests {
     private static func list() throws -> BrowserList {
-        try BrowserList(defaultBrowser: nil, added: [], signaturesOf: BundledListsTests.pair())
+        try BrowserList(own: [], defaultBrowser: [], added: [], signaturesOf: BundledListsTests.pair())
     }
 
     private static func signature(

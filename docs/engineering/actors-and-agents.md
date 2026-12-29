@@ -259,7 +259,7 @@ Candidate list for launch, to confirm each is current and to fingerprint: Claude
 
 ### Sight's own list of browsers
 
-`Resources/Registry/browsers.json` holds the browsers that Sight knows by itself (`../decisions.md` #175 a, #190) and what connects for the web pages shown inside other apps (#158). `BrowserCatalog` in `SightActorsCore` reads it as the registry is read: the same strict reader and limits, the same refusals, and the whole file or nothing. Its digest is compiled into the app (architecture §11.1). `BrowserCatalog.signatures` in `SightFlows` gives it to `AgentsAndBrowsers`. **The app does not read it yet** (M2-34).
+`Resources/Registry/browsers.json` holds the browsers that Sight knows by itself (`../decisions.md` #175 a, #190) and what connects for the web pages shown inside other apps (#158). `BrowserCatalog` in `SightActorsCore` reads it as the registry is read: the same strict reader and limits, the same refusals, and the whole file or nothing. Its digest is compiled into the app (architecture §11.1). `BrowserCatalog.signatures` in `SightFlows` gives it to `AgentsAndBrowsers`. With it, the default browser and the apps the person added, `BrowserListMaker` makes the list for this Mac ([store.md](store.md) §19.1). The file is in the app, and **nothing in the app reads it yet**: the live start will (architecture §17.1).
 
 | Field | What it holds |
 |---|---|
@@ -291,7 +291,7 @@ Candidate list for launch, to confirm each is current and to fingerprint: Claude
 - **A browser's helpers are listed one by one,** each under its own identifier, since they run apart from the app's own program and can connect for it. Identifiers are compared byte for byte: Arc's helpers write theirs with a small letter where the app has a capital.
 - **Never by team.** A maker signs other programs too: Microsoft Edge's team is that of Visual Studio Code. The updater that Chrome starts has Chrome's team, is no part of the browser and is not listed.
 - **WebKit's process has one signature whichever app shows the page,** a browser or not. So the list says of it that its far ends are not kept (#98, point 2), and nothing says on that ground that a browser connected, not even where nothing tells what the process connects for (`BrowserList.isKnownBrowser`). It was read at two places, once beside Safari and once beside an app that is no browser. One reading each does not show that the place tells them apart, so nothing rests on it.
-- **What is missing.** Only the programs that ran during the reading are listed, and Safari's own process is all that was read of Safari besides WebKit's. A helper that did not run then is not known by its signature. **Verify** with the next reading, and with a later version of each browser.
+- **What is missing.** Only the programs that ran during the reading are listed, and Safari's own process is all that was read of Safari besides WebKit's. A helper that did not run then is not known by its signature, only by where it is: in its browser's app, whose place is on the list where the app there passes the check of its listed signature ([store.md](store.md) §19.1). **Verify** with the next reading, and with a later version of each browser.
 
 ### Verify
 

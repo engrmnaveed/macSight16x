@@ -12,7 +12,7 @@ import SightFlows
 /// those apps connect. Taking an app off the list is the person's own act and the one thing that deletes a row. What
 /// is on the list and what is cleared for it is not this store's: it says what was saved. How it works is in
 /// docs/engineering/store.md §19.
-public struct PersonsBrowserStore: Sendable {
+public struct PersonsBrowserStore: PersonsBrowserKeeper {
     private static let log = SightLog(.store)
 
     /// The most apps a person may add. One that was the default browser is always kept.
@@ -170,18 +170,6 @@ public struct PersonsBrowserStore: Sendable {
     private static func logFailure(_ job: StaticString, _ error: any Error) {
         log.error("Could not \(job, privacy: .public) (code \(SightDatabase.resultCode(error), privacy: .public))")
     }
-}
-
-/// Why the store of the person's browsers did not do what it was asked. Nothing is half done.
-public enum PersonsBrowserRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLoggable {
-    /// The database is closed.
-    case notOpen
-    /// The apps could not be read. It never stands for an empty list.
-    case notRead
-    /// Nothing was kept of the change.
-    case notWritten
-    /// The person has added as many apps as they may (`PersonsBrowserStore.addedLimit`).
-    case tooMany
 }
 
 private extension BrowserApp {

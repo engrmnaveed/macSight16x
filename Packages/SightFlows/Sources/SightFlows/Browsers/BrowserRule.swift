@@ -148,7 +148,12 @@ enum BrowserRule {
 
     /// Whether a program's signature names a listed browser and may be true.
     static func isListed(_ signing: SigningIdentity, in list: BrowserList) -> Bool {
-        list.signatures.contains { names($0, signing) }
+        list.hasSignature { names($0, signing) }
+    }
+
+    /// Whether a program's signature is one of these and may be true.
+    static func isAmong(_ signatures: Set<BrowserSignature>, _ signing: SigningIdentity) -> Bool {
+        signatures.contains { names($0, signing) }
     }
 
     /// Whether a program is a listed browser's by where it is or by its signature, and not only what connects for the
@@ -162,11 +167,16 @@ enum BrowserRule {
             return true
         }
         guard let signing = signing.value else { return false }
-        return list.signatures.contains { $0.kind == .browser && names($0, signing) }
+        return list.hasSignature { $0.kind == .browser && names($0, signing) }
     }
 
     /// Whether a program whose signature is missing could be a listed one, by what its file is called.
     static func couldBeListed(_ path: ObservedString, in list: BrowserList) -> Bool {
+        list.hasSignature { couldBe($0, path) }
+    }
+
+    /// The same, of Sight's own list alone.
+    static func couldBeOnOwnList(_ path: ObservedString, of list: BrowserList) -> Bool {
         list.signatures.contains { couldBe($0, path) }
     }
 
