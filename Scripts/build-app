@@ -21,11 +21,18 @@
 # developer account is needed. With --signed it is signed with the team and certificate named in
 # Config/Signing.local.xcconfig, a file that is never committed (copy Config/Signing.local.xcconfig.example and fill it
 # in; docs/engineering/architecture.md §12). The script refuses --signed when that file is missing or gives no team or
-# certificate, and it never prints the team, the certificate or the file's contents. When the build is done it says, in
-# yes and no lines on standard error, whether the app is signed with a team and whether that is the local one. A signed
-# build goes to .build/DerivedData-signed unless DERIVED_DATA_PATH says otherwise, so it never replaces the unsigned app
-# that Scripts/check builds. It names no Mac as its destination (Xcode's Any Mac), so a development profile need not
-# list the Mac it is built on. macOS may ask whether codesign can use your signing key: Allow is enough.
+# certificate. When the build is done it says, in yes and no lines on standard error, whether the app is signed with a
+# team, whether that is the local one, and whether the app carries no entitlement, as it must: not the one either that
+# lets a debugger attach, which Xcode adds by itself to an app that is signed and not archived. A signed build goes to
+# .build/DerivedData-signed unless DERIVED_DATA_PATH says otherwise, so it never replaces the unsigned app that
+# Scripts/check builds. It names no Mac as its destination (Xcode's Any Mac), so a development profile need not list the
+# Mac it is built on. macOS may ask whether codesign can use your signing key: Allow is enough.
+#
+# What Xcode says in a signed build can name the team, the certificate, a profile or a device. So none of it is printed,
+# nor the local file's contents (M0-29). It goes to a log under .build/signed-logs that only its owner can read. When a
+# step fails, the script looks in the log for the reasons it knows, says each in a sentence of its own, and names the log.
+# The log is private: read it, and never paste it whole. Xcode keeps logs of its own in the build's folder, which only
+# its owner can open either. A build without --signed prints what Xcode says, as it always did.
 #
 # Needs Xcode 27 or later and xcodegen. If Xcode is not the selected developer directory, point DEVELOPER_DIR at it for
 # this command only:
@@ -100,17 +107,66 @@ done <<<"$settings_text"
 # The one repository that no build of ours fetches is left out.
 . Scripts/git-settings.sh || exit 1
 
+# Why a step of a signed build failed, from the log and in this script's own words: a line of the log can name the team or
+# the certificate, so none is ever printed. Each reason is looked for by words that the tools of Xcode 27.3 and macOS 27.2
+# hold, whatever their case.
+known=""
+reason() {
+    if grep -Eiq -- "$1" "$log"; then
+        known=1
+        printf -- '- %s\n' "$2" >&2
+    fi
+}
+explain() {
+    echo "$1 What Xcode said is not shown, since it can name your team or your certificate." >&2
+    # SwiftPM writes "Couldn’t" with a curly apostrophe, which is three bytes where the language is not set.
+    reason 'could not resolve package|failed to clone|couldn.{1,3}t (fetch|check out|get)|resolved file|does not match checksum|could not resolve host|unable to access|transport .* not allowed|failed downloading' \
+        "A package that the app is built with could not be fetched, or is not the one this repository pins. That has nothing to do with the signing. Look at the internet connection. Scripts/build-app without --signed stops at the same place, and shows which package it is."
+    reason 'error: .*(no signing certificate|requires a development team|no certificate for team)|no identity found' \
+        "No certificate, with its key, fits the team and the name in Config/Signing.local.xcconfig. Look at SIGHT_LOCAL_TEAM and SIGHT_LOCAL_IDENTITY there, and in Keychain Access at whether the certificate has its key and has not expired."
+    reason 'ambiguous \(matches' \
+        "More than one certificate fits the name in Config/Signing.local.xcconfig. Give the full name of the one to use (SIGHT_LOCAL_IDENTITY)."
+    reason 'errSecInternalComponent|user interaction is not allowed|user canceled|passphrase you entered is not correct' \
+        "codesign was not allowed to use the signing key: the keychain is locked, or macOS asked and nobody chose Allow. Start again, stay at the Mac, and choose Allow."
+    reason 'timestamp (service is not available|was expected but was not found)' \
+        "Apple's time stamp server gave no answer. Look at the internet connection and try again."
+    reason 'error: .*(provisioning profile|no profiles for)' \
+        "A provisioning profile is missing, or does not fit the certificate, the app or this Mac. Look at SIGHT_APP_PROFILE in Config/Signing.local.xcconfig."
+    reason '\.swift:[0-9]+:[0-9]+: error: ' \
+        "The sources do not compile. Scripts/build-app without --signed shows the errors."
+    reason 'license agreement' "Xcode is waiting for its license to be accepted. Open Xcode once."
+    reason 'no space left on device' "The disk is full."
+    if [ -z "$known" ]; then
+        echo "- The reason is none that this script knows. The lines with \"error:\" in the log say it, and" >&2
+        echo "  Scripts/build-app without --signed shows it too when it has nothing to do with the signing." >&2
+    fi
+    echo "The log is private, so never paste it whole: ${log#"$root"/}" >&2
+    exit 1
+}
+
 destination='platform=macOS,arch=arm64'
 team=""
+log=""
 if [ -n "$signed" ]; then
+    # The folder is for its owner alone, and so is every file in it from the moment it is made. Xcode's own logs lie in
+    # the build's folder, with the lines of the signing in them.
+    logs="$root/.build/signed-logs"
+    mkdir -p "$logs" "$derived/Logs"
+    chmod 700 "$logs" "$derived/Logs"
+    log="$logs/build-app-$(date -u +%Y%m%d-%H%M%S)-$$.log"
+    (umask 077 && set -C && : >"$log")
+
+    # Without the last one Xcode lets a debugger attach to the app (com.apple.security.get-task-allow), as it does with
+    # every app that is signed and not archived.
     # A signed build names no Mac as its destination (Xcode's Any Mac), never this one: Xcode refuses a development
     # profile that does not list the Mac a build names, and a profile may list the test Mac alone
     # (docs/product/landscape.md §2). The architecture repeats what project.yml sets, so that the command line says in
     # full what is built.
     destination='generic/platform=macOS'
-    signing=("ARCHS=arm64" "SIGHT_SIGN=YES")
+    signing=("ARCHS=arm64" "SIGHT_SIGN=YES" "CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO")
     # Ask the build what team and certificate it would sign with, and stop before it builds if there is none. The
-    # values are only tested here, never printed.
+    # values are only tested here, never printed. No setting goes to the log either, whatever else Xcode says: one can hold
+    # words that explain() looks for.
     resolved=$(xcodebuild \
         -project Sight.xcodeproj \
         -scheme Sight \
@@ -118,11 +174,9 @@ if [ -n "$signed" ]; then
         -destination "$destination" \
         -onlyUsePackageVersionsFromResolvedFile \
         -showBuildSettings \
-        "${signing[@]}" 2>/dev/null) || {
-        echo "Xcode did not give the project's settings, so the team and the certificate were not looked at. What it" >&2
-        echo "said is not shown, since it can name them. Run Scripts/build-app without --signed: it stops too, and" >&2
-        echo "shows why, when the reason is not the signing. Packages that are not the pinned ones are such a reason." >&2
-        exit 1
+        "${signing[@]}" 2>>"$log") || {
+        printf '%s\n' "$resolved" | grep -Ev '^ +[A-Za-z0-9_]+ = ' >>"$log" || true
+        explain "Xcode did not give the project's settings, so the team and the certificate were not looked at."
     }
     team=$(printf '%s\n' "$resolved" | awk -F' = ' '$1 ~ /^ *DEVELOPMENT_TEAM$/ { print $2; exit }')
     identity=$(printf '%s\n' "$resolved" | awk -F' = ' '$1 ~ /^ *CODE_SIGN_IDENTITY$/ { print $2; exit }')
@@ -137,16 +191,23 @@ if [ -n "$signed" ]; then
     settings+=("${signing[@]}")
 fi
 
-xcodebuild \
-    -quiet \
-    -project Sight.xcodeproj \
-    -scheme Sight \
-    -configuration Debug \
-    -destination "$destination" \
-    -derivedDataPath "$derived" \
-    -onlyUsePackageVersionsFromResolvedFile \
-    build \
-    "${settings[@]}"
+build() {
+    xcodebuild \
+        -quiet \
+        -project Sight.xcodeproj \
+        -scheme Sight \
+        -configuration Debug \
+        -destination "$destination" \
+        -derivedDataPath "$derived" \
+        -onlyUsePackageVersionsFromResolvedFile \
+        build \
+        "${settings[@]}"
+}
+if [ -n "$signed" ]; then
+    build >>"$log" 2>&1 || explain "The build failed."
+else
+    build
+fi
 
 products="$derived/Build/Products/Debug"
 apps=()
@@ -172,9 +233,18 @@ if [ -n "$signed" ]; then
             is_local=yes
         fi
     fi
+    # The app has no entitlement in 1.0, so the set it must have is the empty one. codesign writes nothing for a signature
+    # without any, and a list of settings with no key in it for an empty list. When the app gets its first entitlement,
+    # this is where the whole set is compared.
+    has_none=no
+    if entitlements=$(codesign -d --entitlements - --xml "${apps[0]}" 2>/dev/null) \
+        && [[ $entitlements != *"<key>"* ]]; then
+        has_none=yes
+    fi
     echo "The app is signed with a team: $has_team" >&2
     echo "The team is the one in Config/Signing.local.xcconfig: $is_local" >&2
-    if [ "$has_team" != yes ] || [ "$is_local" != yes ]; then
+    echo "The app carries no entitlement: $has_none" >&2
+    if [ "$has_team" != yes ] || [ "$is_local" != yes ] || [ "$has_none" != yes ]; then
         exit 1
     fi
 fi

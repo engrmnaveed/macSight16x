@@ -12,10 +12,12 @@ that is not, argument for argument, one that the test expects (expected_calls): 
 (generic/platform=macOS) and one architecture, arm64; without it, a build for this Mac, given no signing setting. It
 asks the real git what git was told, and refuses a call on the project for which git would fetch the one repository that
 no build of ours fetches. So the test covers what the script itself does: whether it refuses to sign without a local
-team, whether it asks for signing only with --signed, which Mac each build names, the yes and no lines it prints at the
-end, and that no team or certificate is ever shown. It also breaks a copy of the script in one place at a time, to show
-that the stand-in refuses what the break changes. Signing with a real certificate is not tested here: that takes the
-owner's certificate, and is the one check made by hand.
+team, whether it asks for signing only with --signed, which Mac each build names, and the yes and no lines it prints at
+the end. In a signed build the stand-in names a made-up team, certificate, profile and Mac on both of its outputs at every
+call: none may reach the terminal, all of it must be in a log that only its owner can read, and a failed step must be
+explained all the same, by the words that Apple's tools use for each reason. The test also breaks a copy of the script in
+one place at a time, to show that the stand-in or a case notices the break. Signing with a real certificate is not tested
+here: that takes the owner's certificate, and is the one check made by hand.
 
 Exit status: 0 when every case passes, 1 when any fails.
 
@@ -35,6 +37,13 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 TEAM = "Z9Z9Z9Z9" + "Z9"
 OTHER_TEAM = "Y8Y8Y8Y8" + "Y8"
 IDENTITY = "Made-up Identity"
+PROFILE = "Made-up Profile"
+DEVICE = "Mac of Somebody"
+# What a signed build may never show, and what the stand-ins say of it.
+PRIVATE = (TEAM, OTHER_TEAM, IDENTITY, PROFILE, DEVICE)
+WORDS = 'note: signs with "{}: Somebody ({})", profile "{}", for "{}"'.format(IDENTITY, TEAM, PROFILE, DEVICE)
+# What they say in a build without --signed, which goes to the terminal as it always did.
+PLAIN = "note: made-up words of Xcode"
 LOCAL_FILE = "// made up\nSIGHT_LOCAL" + "_TEAM = " + TEAM + "\n"
 
 PROJECT = ["-project", "Sight.xcodeproj", "-scheme", "Sight", "-configuration", "Debug"]
@@ -42,7 +51,8 @@ THIS_MAC = ["-destination", "platform=macOS,arch=arm64"]
 ANY_MAC = ["-destination", "generic/platform=macOS"]
 # What Scripts/build-settings prints in a folder that is not a git checkout.
 RECORD = ["SIGHT_BUILD_COMMIT=", "SIGHT_BUILD_MODIFIED="]
-SIGNING = ["ARCHS=arm64", "SIGHT_SIGN=YES"]
+# The last one keeps Xcode from letting a debugger attach to the app.
+SIGNING = ["ARCHS=arm64", "SIGHT_SIGN=YES", "CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO"]
 # Xcode builds with the packages the repository pins, and asks nobody for newer ones.
 BY_THE_PINS = "-onlyUsePackageVersionsFromResolvedFile"
 # What git must say it was told in every call on the project: the one repository that no build of ours fetches is left
@@ -86,13 +96,18 @@ if call is None:
     sys.exit(70)
 if call == "version":
     print("Xcode 27.0")
-if call == "settings" and os.environ["STUB_SETTINGS_STATUS"] != "0":
-    print("error: made-up: the pins disagree; DEVELOPMENT_TEAM = " + os.environ["STUB_TEAM"], file=sys.stderr)
-    sys.exit(int(os.environ["STUB_SETTINGS_STATUS"]))
+    sys.exit(0)
+for output in (sys.stdout, sys.stderr):
+    print(os.environ["STUB_WORDS"], file=output, flush=True)
 if call == "settings":
     print("Build settings for action build and target Sight:")
     print("    DEVELOPMENT_TEAM = " + os.environ["STUB_TEAM"])
     print("    CODE_SIGN_IDENTITY = " + os.environ["STUB_IDENTITY"])
+    # A setting with words of a reason in it: a step that fails later must not be explained by it.
+    print("    MADE_UP = error: No profiles for this were found")
+if call == os.environ["STUB_FAILS"]:
+    print(os.environ["STUB_REASON"], file=sys.stderr)
+    sys.exit(65)
 if call == "build":
     derived = args[args.index("-derivedDataPath") + 1]
     os.makedirs(os.path.join(derived, "Build", "Products", "Debug", "Stand In.app"))
@@ -101,9 +116,45 @@ XCODEGEN = """#!/bin/bash
 echo "xcodegen $*" >>"$STUB_LOG"
 """
 CODESIGN = """#!/bin/bash
+if [ "$1 $2 $3 $4" = "-d --entitlements - --xml" ]; then
+    [ "$STUB_ENTITLEMENTS" != unread ] || exit 1
+    printf '%s' "$STUB_ENTITLEMENTS"
+    exit 0
+fi
 echo "Identifier=com.example.stand-in" >&2
+echo "Authority=$STUB_WORDS" >&2
 echo "TeamIdentifier=$STUB_SIGNED_TEAM" >&2
 """
+# What codesign writes of a signature with no entitlement in its list, and of one that lets a debugger attach.
+NO_KEY = '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict></dict></plist>'
+DEBUGGED = NO_KEY.replace("<dict>", "<dict><key>com.apple.security.get-task-allow</key><true/>")
+
+# Each reason that the script knows: words of Apple's tools for it, as the programs of Xcode 27.3 and macOS 27.2 hold them,
+# with made-up values, and how the script's own sentence begins.
+PACKAGE, CERTIFICATE, KEY = ("A package that the app is built with could not be fetched", "No certificate, with its key, fits",
+                             "codesign was not allowed to use the signing key")
+REASONS = (
+    ("a package cannot be fetched", "xcodebuild: error: Could not resolve package dependencies:\n  Failed to clone "
+     "repository https://example.com/made-up.git:\n    fatal: transport 'https' not allowed", PACKAGE),
+    ("an update of a package cannot be fetched", "error: Couldn\u2019t fetch updates from remote repositories", PACKAGE),
+    ("the pins disagree", "error: an out-of-date resolved file was detected at /made up", PACKAGE),
+    ("a library is not the pinned one", "error: artifact of binary target 'Made' does not match checksum", PACKAGE),
+    ("no certificate", 'error: No signing certificate "{}" found: No "{}" signing certificate matching team ID "{}" with a '
+     'private key was found.'.format(IDENTITY, IDENTITY, TEAM), CERTIFICATE),
+    ("no certificate, as codesign says it", IDENTITY + ": no identity found", CERTIFICATE),
+    ("two certificates", '{0}: ambiguous (matches "{0}" and "{0} 2" in /made up)'.format(IDENTITY),
+     "More than one certificate fits"),
+    ("the key was not allowed", "/made up/Stand In.app: errSecInternalComponent", KEY),
+    ("nobody could be asked", "/made up/Stand In.app: User interaction is not allowed.", KEY),
+    ("the person said no", "/made up/Stand In.app: User canceled the operation.", KEY),
+    ("no time stamp", "/made up/Stand In.app: The timestamp service is not available.", "Apple's time stamp server"),
+    ("no profile", "error: No profiles for 'com.example.made-up' were found", "A provisioning profile is missing"),
+    ("the profile does not fit", 'error: Provisioning profile "{}" doesn\'t include the currently selected device "{}"'.format(
+        PROFILE, DEVICE), "A provisioning profile is missing"),
+    ("the sources", "/made up/App/App.swift:12:3: error: cannot find 'made up' in scope", "The sources do not compile"),
+    ("the license of Xcode", "You have not agreed to the Xcode license agreements.", "Xcode is waiting for its license"),
+    ("the disk", "error: made up: No space left on device", "The disk is full"),
+)
 
 failures = []
 
@@ -147,12 +198,19 @@ class Sandbox:
             os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
         self.log = os.path.join(folder, "calls.log")
 
-    def run(self, arguments, team=TEAM, identity=IDENTITY, signed_team="not set", settings_status=0, given=None):
+    def run(self, arguments, team=TEAM, identity=IDENTITY, signed_team="not set", fails="", reason="", entitlements="",
+            given=None):
+        """`fails` is the call to xcodebuild that ends with an error, and `reason` what it says then."""
         signed = "--signed" in arguments
         folders = [argument for argument in arguments if not argument.startswith("-")]
         derived = folders[0] if folders else ".build/DerivedData-signed" if signed else ".build/DerivedData"
+        self.derived = os.path.join(self.folder, derived)
         env = {
-            "STUB_EXPECTED": json.dumps(expected_calls(signed, os.path.join(self.folder, derived))),
+            "STUB_EXPECTED": json.dumps(expected_calls(signed, self.derived)),
+            "STUB_WORDS": WORDS if signed else PLAIN,
+            "STUB_FAILS": fails,
+            "STUB_REASON": reason,
+            "STUB_ENTITLEMENTS": entitlements,
             "STUB_REFUSED": REFUSED,
             "STUB_LEFT_OUT": LEFT_OUT + "\n",
             "PATH": self.bin + ":/usr/bin:/bin",
@@ -160,7 +218,6 @@ class Sandbox:
             "STUB_LOG": self.log,
             "STUB_TEAM": team,
             "STUB_IDENTITY": identity,
-            "STUB_SETTINGS_STATUS": str(settings_status),
             "STUB_SIGNED_TEAM": signed_team,
             "GIT_CONFIG_NOSYSTEM": "1",
             **(given or {}),
@@ -177,32 +234,68 @@ class Sandbox:
             return ""
 
 
-def case(name, arguments, status, *, local_file=LOCAL_FILE, edit=None, stdout_has=(), stderr_has=(), stderr_lacks=(),
-         calls_have=(), calls_lack=(), **stubs):
-    """Runs the script and checks how it ended. The stand-in xcodebuild must have refused a call when the script was
-    broken by `edit`, and none when it was not."""
+def log_problems(sandbox, arguments, calls, err, failed):
+    """Where Xcode's words went. In a signed build: into one log that only its owner can read, with every word of both
+    outputs of every call that builds or that fails, and what the settings step said on standard error; and a failed step
+    names that log. Xcode's own logs lie in a folder that only its owner can open. Without --signed there is no log."""
+    folder = os.path.join(sandbox.folder, ".build", "signed-logs")
+    logs = os.listdir(folder) if os.path.isdir(folder) else []
+    if "--signed" not in arguments:
+        return ["a build that is not signed wrote a log"] if logs else []
+    if "-showBuildSettings" not in calls:
+        return []
+    if len(logs) != 1:
+        return ["{} logs, and not one".format(len(logs))]
+    path = os.path.join(folder, logs[0])
+    modes = [stat.S_IMODE(os.stat(its).st_mode) for its in (folder, path, os.path.join(sandbox.derived, "Logs"))]
+    with open(path, "r", encoding="utf-8") as handle:
+        said = handle.read().count(WORDS)
+    expected = 3 if "xcodebuild -quiet" in calls else 2 if failed == "settings" else 1
+    found = ["others can read the log, its folder or Xcode's logs"] if modes != [0o700, 0o600, 0o700] else []
+    found += ["the log has Xcode's words {} times and not {}".format(said, expected)] if said != expected else []
+    found += ["the log is not named"] if failed and "whole: .build/signed-logs/" + logs[0] not in err else []
+    return found
+
+
+def problems_of(arguments, status, *, local_file=LOCAL_FILE, edit=None, refused=False, stdout_has=(), stderr_has=(),
+                stderr_lacks=(), calls_have=(), calls_lack=(), **stubs):
+    """Runs the script and says what is wrong with how it ended. The stand-in xcodebuild must have refused a call only
+    when `refused` says so."""
     with tempfile.TemporaryDirectory() as folder:
-        try:
-            sandbox = Sandbox(folder, local_file, edit)
-        except ValueError as error:
-            expect(name, False, str(error))
-            return
+        sandbox = Sandbox(folder, local_file, edit)
         code, out, err = sandbox.run(arguments, **stubs)
         calls = sandbox.calls()
-    problems = []
+        problems = [] if refused else log_problems(sandbox, arguments, calls, err, stubs.get("fails"))
     if code != status:
         problems.append("exit {} instead of {}".format(code, status))
-    if (REFUSED in calls) != (edit is not None):
-        problems.append("a call to xcodebuild that is not expected" if edit is None else "no call was refused")
+    if (REFUSED in calls) != refused:
+        problems.append("no call was refused" if refused else "a call to xcodebuild that is not expected")
     problems += ["stdout lacks " + text for text in stdout_has if text not in out]
     problems += ["stderr lacks " + text for text in stderr_has if text not in err]
     problems += ["stderr has " + text for text in stderr_lacks if text in err]
     problems += ["not called: " + text for text in calls_have if text not in calls]
     problems += ["called: " + text for text in calls_lack if text in calls]
-    shown = [secret for secret in (TEAM, OTHER_TEAM, IDENTITY) if secret in out + err]
-    if shown:
-        problems.append("shows a value from the settings")
-    expect(name, not problems, "; ".join(problems) + " | " + (out + err).strip().replace("\n", " | ")[:300])
+    if any(secret in out + err for secret in PRIVATE):
+        problems.append("shows a value from the settings, or what Xcode said of one")
+    return ["{} | {}".format("; ".join(problems), (out + err).strip().replace("\n", " | ")[:300])] if problems else []
+
+
+def case(name, arguments, status, **how):
+    """The script must do what is said. With an `edit` that breaks it, the stand-in must refuse the call it changes."""
+    try:
+        problems = problems_of(arguments, status, refused="edit" in how, **how)
+    except ValueError as error:
+        problems = [str(error)]
+    expect(name, not problems, "".join(problems))
+
+
+def broken(what, edit, arguments, status, **how):
+    """A break that changes no call to xcodebuild: what is said of the whole script must not hold of the broken one."""
+    try:
+        whole, its = problems_of(arguments, status, **how), problems_of(arguments, status, edit=edit, **how)
+    except ValueError as error:
+        whole, its = [str(error)], [str(error)]
+    expect("noticed: a script that " + what, its and not whole, "".join(whole) or "no case notices it")
 
 
 def main():
@@ -231,13 +324,35 @@ def main():
          stderr_has=["gives no Team ID"], calls_lack=["xcodebuild -quiet"])
     case("--signed refuses when the build has no certificate", ["--signed"], 1, identity="-",
          stderr_has=["gives no certificate"], calls_lack=["xcodebuild -quiet"])
-    # As when the pins disagree, for one. What the tool says is not shown: it can name the team.
-    case("--signed does not blame the local file when Xcode gives no settings", ["--signed"], 1, settings_status=74,
-         stderr_has=["Xcode did not give the project's settings", "without --signed"],
-         stderr_lacks=["gives no", "made-up"], calls_lack=["xcodebuild -quiet"])
+    case("without --signed, what Xcode says goes to the terminal, on both outputs", [], 0, stdout_has=[PLAIN],
+         stderr_has=[PLAIN])
+    case("without --signed, so does what it says of a failure", [], 65, fails="build", reason="error: made up",
+         stderr_has=["error: made up"])
     case("--signed asks for signing, and reports a team that is the local one", ["--signed"], 0,
          signed_team=TEAM, calls_have=["SIGHT_SIGN=YES"], stdout_has=["DerivedData-signed", "Stand In.app\n"],
-         stderr_has=["signed with a team: yes", "is the one in Config/Signing.local.xcconfig: yes"])
+         stderr_has=["signed with a team: yes", "is the one in Config/Signing.local.xcconfig: yes",
+                     "carries no entitlement: yes"])
+    case("--signed: an empty list of entitlements is none", ["--signed"], 0, signed_team=TEAM, entitlements=NO_KEY,
+         stderr_has=["carries no entitlement: yes"])
+    case("--signed fails when a debugger could attach to the app", ["--signed"], 1, signed_team=TEAM,
+         entitlements=DEBUGGED, stderr_has=["signed with a team: yes", "carries no entitlement: no"],
+         stderr_lacks=["get-task-allow"])
+    case("--signed fails when the entitlements cannot be read", ["--signed"], 1, signed_team=TEAM, entitlements="unread",
+         stderr_has=["carries no entitlement: no"])
+
+    # Why a step failed must reach the person, by the script's own sentence and by nothing that the tool said.
+    for what, says, sentence in REASONS:
+        case("--signed says why it failed: " + what, ["--signed"], 1, fails="build", reason=says,
+             stderr_has=["The build failed.", "\n- " + sentence], stderr_lacks=["none that this script knows", "made up"])
+    case("--signed says that it does not know why, and never guesses", ["--signed"], 1, fails="build",
+         reason="error: made up, of a kind that nobody has seen", stderr_has=["none that this script knows"],
+         stderr_lacks=["made up", *[sentence for _, _, sentence in REASONS]])
+    case("--signed says each of two reasons", ["--signed"], 1, fails="build", reason=REASONS[0][1] + "\n" + REASONS[-1][1],
+         stderr_has=[REASONS[0][2], REASONS[-1][2]])
+    # As on 29 December 2026, when a script said that there is no Team ID, and a package could not be fetched.
+    case("--signed does not blame the local file when a package cannot be fetched", ["--signed"], 1, fails="settings",
+         reason=REASONS[0][1], stderr_has=["Xcode did not give the project's settings", REASONS[0][2]],
+         stderr_lacks=["gives no", "certificate or its key"], calls_lack=["xcodebuild -quiet"])
     case("--signed builds for any Mac and one architecture, and names no Mac in any call", ["--signed"], 0,
          signed_team=TEAM, calls_have=["-destination generic/platform=macOS " + BY_THE_PINS
                                        + " -showBuildSettings ARCHS=arm64",
@@ -255,10 +370,10 @@ def main():
     # One break of the script at a time. The stand-in refuses the call it changes, so the script fails.
     any_mac = "destination='generic/platform=macOS'"
     this_mac = "destination='platform=macOS,arch=arm64'"
-    signing = 'signing=("ARCHS=arm64" "SIGHT_SIGN=YES")'
+    signing = 'signing=("ARCHS=arm64" "SIGHT_SIGN=YES" "CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO")'
     settings_call = '-destination "$destination" \\\n        ' + BY_THE_PINS + ' \\\n        -showBuildSettings'
-    build_call = '-destination "$destination" \\\n    -derivedDataPath "$derived"'
-    pins = "\n    " + BY_THE_PINS + " \\\n    build"
+    build_call = '-destination "$destination" \\\n        -derivedDataPath "$derived"'
+    pins = "\n        " + BY_THE_PINS + " \\\n        build"
     for what, edit in (
         ("names this Mac", (any_mac, this_mac)),
         ("names this Mac by name", (any_mac, "destination='platform=macOS,name=Made-up Mac'")),
@@ -268,16 +383,16 @@ def main():
         ("adds a second destination that names this Mac",
          (build_call, "-destination 'platform=macOS' " + build_call)),
         ("names no destination, so that Xcode picks one", (build_call, '-derivedDataPath "$derived"')),
-        ("leaves out the architecture", (signing, 'signing=("SIGHT_SIGN=YES")')),
-        ("adds a second architecture", (signing, 'signing=("ARCHS=arm64 x86_64" "SIGHT_SIGN=YES")')),
+        ("leaves out the architecture", (signing, signing.replace('"ARCHS=arm64" ', ""))),
+        ("adds a second architecture", (signing, signing.replace("ARCHS=arm64", "ARCHS=arm64 x86_64"))),
         ("names an architecture with -arch", (build_call, "-arch x86_64 " + build_call)),
-        ("does not ask for signing", (signing, 'signing=("ARCHS=arm64")')),
+        ("does not ask for signing", (signing, signing.replace('"SIGHT_SIGN=YES" ', ""))),
+        ("lets a debugger attach to the app", (signing, signing.replace(' "CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO"', ""))),
         ("does not go by the pins when it reads the signing settings",
          (settings_call, settings_call.replace(BY_THE_PINS + " \\\n        ", ""))),
         ("does not read the settings for git", (READS_SETTINGS, "")),
     ):
-        case("a script that {} fails (--signed)".format(what), ["--signed"], 70 if edit[0] == build_call else 1,
-             edit=edit, signed_team=TEAM)
+        case("a script that {} fails (--signed)".format(what), ["--signed"], 1, edit=edit, signed_team=TEAM)
     for what, edit in (
         ("builds for any Mac", (this_mac, any_mac)),
         ("names no destination", (build_call, '-derivedDataPath "$derived"')),
@@ -287,6 +402,33 @@ def main():
         ("does not read the settings for git", (READS_SETTINGS, "")),
     ):
         case("a script that {} fails (without --signed)".format(what), [], 70, edit=edit)
+
+    # And breaks that change no call: what is shown, what is kept, who can read it, and what is asked of the app.
+    signs, fails = {"signed_team": TEAM}, {"fails": "build", "reason": REASONS[4][1]}
+    to_the_log, settings_errors = 'build >>"$log" 2>&1 ||', '"${signing[@]}" 2>>"$log") || {'
+    kept_out = "| grep -Ev '^ +[A-Za-z0-9_]+ = ' "
+    for what, edit, status, how in (
+        ("shows what Xcode says of a build", (to_the_log, "build ||"), 0, signs),
+        ("shows Xcode's errors", (to_the_log, 'build >>"$log" ||'), 0, signs),
+        ("throws Xcode's errors away", (to_the_log, 'build >>"$log" 2>/dev/null ||'), 0, signs),
+        ("shows what Xcode says as it gives the settings", (settings_errors, '"${signing[@]}") || {'), 0, signs),
+        ("throws away why there are no settings", (settings_errors, '"${signing[@]}" 2>/dev/null) || {'), 1,
+         {"fails": "settings", "reason": REASONS[0][1], "stderr_has": [REASONS[0][2]]}),
+        ("reads a reason out of the settings", (kept_out, ""), 1,
+         {"fails": "settings", "reason": REASONS[0][1], "stderr_lacks": ["profile"]}),
+        ("shows the line that gave the reason", ("grep -Eiq --", "grep -Ei --"), 1, fails),
+        ("lets others read the log", ("(umask 077 && ", "(umask 022 && "), 0, signs),
+        ("lets others open the folders", ('chmod 700 "$logs" "$derived/Logs"', ":"), 0, signs),
+        ("goes on after a build that failed", (to_the_log + ' explain "The build failed."', 'build >>"$log" 2>&1 || true'), 1,
+         {**fails, "stderr_has": ["The build failed."]}),
+        ("does not look at the entitlements", ("!= *\"<key>\"* ]]", "!= *nothing* ]]"), 1,
+         {**signs, "entitlements": DEBUGGED, "stderr_has": ["carries no entitlement: no"]}),
+        ("takes entitlements that cannot be read for none", (
+            '--xml "${apps[0]}" 2>/dev/null) \\', '--xml "${apps[0]}" 2>/dev/null || true) \\'), 1,
+         {**signs, "entitlements": "unread", "stderr_has": ["carries no entitlement: no"]}),
+        ("passes an app with an entitlement", (' || [ "$has_none" != yes ]', ""), 1, {**signs, "entitlements": DEBUGGED}),
+    ):
+        broken(what, edit, ["--signed"], status, **how)
 
     print()
     if failures:
