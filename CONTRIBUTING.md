@@ -12,7 +12,7 @@ The first version, 1.0, is being built, and there has been no release. The repos
 - **Check platform facts.** Statements marked **Verify** in the docs are hypotheses about how macOS behaves. If you know the answer, open an issue with a source or an observation someone else can repeat.
 - **Tell us which agents and services Sight should recognize.** Use the "Add or correct an agent" and "Add or correct a service" issue forms. The tool that collects agent fingerprints exists (`Scripts/probe`), and the bundled list holds its first seven entries, read on real installs. The way to contribute to the data files is planned (M2-19), so for now a request records what is needed and where it is documented.
 - **Review the design.** The screens and their notes are in [docs/design/](docs/design/). Interface wording follows [the copy guide](docs/design/copy-guide.md).
-- **Build the app** by following [Building from source](#building-from-source), and open an issue if a step does not work on your Mac.
+- **Build the app** by following [the build guide](docs/building-from-source.md), and open an issue if a step does not work on your Mac.
 - **Propose an idea** with the idea form. Section 8 of the vision explains how close calls are decided.
 
 ## Ground rules
@@ -91,6 +91,8 @@ A build of `main` that is stopped at its limit, cancelled, or given no machine c
 `gh run list --branch main` shows the builds. One that was given no machine stands there as failed, like a red one. Only `gh run view` with its number tells them apart: it shows no steps, and says that no runner took the job.
 
 ## Building from source
+
+If you only want to build the app and run it, [the build guide](docs/building-from-source.md) is shorter and goes step by step. This section is for changing the code.
 
 What builds today is the app and the Swift packages from [the architecture](docs/engineering/architecture.md), some of them still empty. No Apple developer account is needed.
 
