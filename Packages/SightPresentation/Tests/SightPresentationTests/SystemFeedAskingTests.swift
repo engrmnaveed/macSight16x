@@ -59,6 +59,27 @@ struct SystemFeedAskingTests {
         }
     }
 
+    /// A battery that is gone, whose readings of the last minutes the sampler still holds: the hour's charts are worked
+    /// out without it once, and then drawn on as ever, not worked out from the store again at every wakeup.
+    @Test func `a source that can no longer read does not make the hour's charts due at every wakeup`() async {
+        var world = await Self.world(range: .hour)
+        await world.show()
+        #expect(world.feed.storeReads == 1)
+        world.stopped = [BatteryMetric.source: 0]
+        await world.feed.take(world.provider.set(.unavailable(.hardwareAbsent), of: BatteryMetric.source))
+        await world.feed.settle()
+        for second in 1 ... 58 {
+            await world.wakeup(at: TimeInterval(second))
+        }
+        #expect(world.feed.storeReads == 2)
+        #expect(world.feed.chartsWorkedOut == 3)
+        for second in 59 ... 65 {
+            await world.wakeup(at: TimeInterval(second))
+        }
+        #expect(world.feed.storeReads == 3)
+        #expect(world.feed.chartsWorkedOut == 5)
+    }
+
     /// The answer comes during the first wakeup at which the store is to be asked again: that round draws it and does
     /// not ask, so the charts are due still, and the next wakeup asks.
     @Test func `charts that are due when an answer is drawn are asked for at the next wakeup`() async {
