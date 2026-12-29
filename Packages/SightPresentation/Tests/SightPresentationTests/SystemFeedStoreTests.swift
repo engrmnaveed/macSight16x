@@ -200,12 +200,20 @@ struct SystemFeedStoreTests {
     /// no model of its own after it.
     @Test func `an answer that comes during a round is drawn by it, once`() async {
         let (world, store) = await Self.world(range: .day)
+        await Self.showAnswered(world, by: store, duringWakeupAt: 1)
+        #expect(world.feed.overviewsBuilt == 1)
+        #expect(Self.usage(world)?.history.points.first?.reading == .known(0.4))
+    }
+
+    /// Shows the overview with the store held, and lets the store answer while the round of a wakeup so many seconds
+    /// after the start reads the sampler.
+    static func showAnswered(_ world: World, by store: FixtureHistory, duringWakeupAt second: TimeInterval) async {
         await store.hold()
         await world.show(awaitingHistory: false)
         await store.waitUntilHeld()
         await world.provider.hold()
-        let updates = await world.provider.record(world.samples(at: 1))
-        world.clock.set(World.start.addingTimeInterval(1))
+        let updates = await world.provider.record(world.samples(at: second))
+        world.clock.set(World.start.addingTimeInterval(second))
         for update in updates {
             world.feed.take(update)
         }
@@ -216,8 +224,6 @@ struct SystemFeedStoreTests {
         }
         await world.provider.release()
         await world.feed.settle()
-        #expect(world.feed.overviewsBuilt == 1)
-        #expect(Self.usage(world)?.history.points.first?.reading == .known(0.4))
     }
 }
 

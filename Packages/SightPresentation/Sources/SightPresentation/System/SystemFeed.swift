@@ -74,7 +74,7 @@ public final class SystemFeed {
     @ObservationIgnored private var pending: Work = []
     @ObservationIgnored private(set) var isBeginning = false
     @ObservationIgnored private var isWorking = false
-    @ObservationIgnored private var waiters: [(awaitsHistory: Bool, waiter: CheckedContinuation<Void, Never>)] = []
+    @ObservationIgnored private var waiters: [(awaitsHistory: Bool, waiter: AsyncStream<Void>.Continuation)] = []
 
     /// How many overviews and CPU details were built, and how many were published (differed from the one shown): for
     /// tests and measurement, as `chartsWorkedOut` and `storeReads` are.
@@ -170,10 +170,11 @@ public final class SystemFeed {
     }
 
     /// Returns once the feed is idle: its first model after coming into sight is built, no work is waiting and, unless
-    /// told not to wait for it, no answer of the store is awaited.
+    /// told not to wait for it, no answer of the store is awaited; or once the waiting task is cancelled, by a limit.
     func settle(awaitingHistory: Bool = true) async {
         guard !isIdle(awaitingHistory: awaitingHistory) else { return }
-        await withCheckedContinuation { waiters.append((awaitingHistory, $0)) }
+        let idle = AsyncStream<Void> { waiters.append((awaitingHistory, $0)) }
+        for await _ in idle {}
     }
 
     // MARK: - Running
@@ -304,11 +305,10 @@ public final class SystemFeed {
     }
 
     private func resumeIfIdle() {
-        let ready = waiters.filter { isIdle(awaitingHistory: $0.awaitsHistory) }
-        waiters.removeAll { isIdle(awaitingHistory: $0.awaitsHistory) }
-        for entry in ready {
-            entry.waiter.resume()
+        for entry in waiters where isIdle(awaitingHistory: entry.awaitsHistory) {
+            entry.waiter.finish()
         }
+        waiters.removeAll { isIdle(awaitingHistory: $0.awaitsHistory) }
     }
 }
 

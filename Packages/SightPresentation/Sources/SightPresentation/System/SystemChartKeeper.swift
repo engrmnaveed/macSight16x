@@ -71,6 +71,10 @@ final class SystemChartKeeper {
     /// or a pass's, then has its charts worked out from the store's last answer for the range. A round asked for the
     /// charts alone is put off: the store's answer asks for the round that publishes, unless a wakeup comes first.
     ///
+    /// **A round that draws an answer never asks the store**, whatever it finds due: the answer would ask for a round,
+    /// which would ask the store, without end when each round finds the charts due. It leaves the time the store was
+    /// last asked as it was, so what is due by time is asked for at the next wakeup or refresh.
+    ///
     /// - Returns: whether to publish: not when the round is put off, nor when the page has gone meanwhile.
     func bringUpToDate(
         _ readings: SystemReadings,
@@ -95,14 +99,16 @@ final class SystemChartKeeper {
         let begun = epoch
         let lineTails = await SystemCharts.lineTails(readings, tails: tails)
         guard begun == epoch else { return false }
-        if isDue {
-            charts.markAsked(question, at: readings.now)
-        }
-        var stored = answered ?? [:]
-        if isDue || answered == nil {
+        let stored: [SystemLine: StoredHistory]
+        if let answered {
+            stored = answered
+        } else {
+            if isDue {
+                charts.markAsked(question, at: readings.now)
+            }
             let known = known(for: question, at: readings.now, tails: lineTails, state: state)
-            guard mustPublish || answered != nil || !known.isAsked else { return false }
-            stored = answered ?? known.stored
+            guard mustPublish || !known.isAsked else { return false }
+            stored = known.stored
         }
         let worked = await charts.workedOut(
             readings,
