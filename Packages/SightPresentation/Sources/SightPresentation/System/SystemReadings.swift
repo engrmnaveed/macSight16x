@@ -82,10 +82,13 @@ struct SystemReadings {
         return (recent, HistoryTail(series: series, rule: capabilities.rule))
     }
 
-    /// Where a line's tail begins now, as `line(_:tails:from:)` would make it, read without making it; and how late
-    /// after a window's start it may begin and still reach it (`HistoryTail.startTolerance`).
+    /// Where a line's tail begins now, as a working-out would take it (`SystemCharts.lineTails(_:tails:)`), read
+    /// without making it; and how late after a window's start it may begin and still reach it
+    /// (`HistoryTail.startTolerance`). A source that cannot read has no tail, though the sampler still holds what it
+    /// read within the hour: else its chart, worked out from none, would be due again at every round.
     func tailStart(of line: SystemLine, tails: SystemTails) -> (start: SystemChart.TailStart, tolerance: TimeInterval) {
-        guard sources.contains(line.source), let capabilities = capabilities[line.source] else {
+        guard sources.contains(line.source), let capabilities = capabilities[line.source], capabilities.isAvailable
+        else {
             return (SystemChart.TailStart(reading: nil, record: nil), HistoryTail.empty.startTolerance)
         }
         let reading = tails.points[line]?.first.flatMap { $0.time <= now ? $0.time : nil }
