@@ -14,6 +14,7 @@ struct WordsKeyTests {
         static let all: [Key] = [
             SentenceKey.allCases.map { Key(key: $0) },
             SessionStartKey.allCases.map { Key(key: $0) },
+            ObserverStateKey.allCases.map { Key(key: $0) },
             PhraseKey.allCases.map { Key(key: $0) },
             ActorPhraseKey.allCases.map { Key(key: $0) },
             ConnectionPhrase.allCases.map { Key(key: $0) },

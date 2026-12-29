@@ -29,7 +29,9 @@ public struct ObserverState: Sendable, Hashable {
     /// What it is doing.
     public let activity: Activity
 
-    /// Since when, or `nil` where there is no moment to name.
+    /// The moment of its latest look that came to an end, by the Mac's clock, or `nil` before the first. What came
+    /// after it may not have been seen, so a page says since when (`Sentence.observing(_:now:context:)`). It is not
+    /// the moment from which the next look was late, which comes some seconds after it.
     public let since: Date?
 
     /// How many of the person's processes the latest look could not use, or why that is not known.

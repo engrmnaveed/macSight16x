@@ -220,12 +220,7 @@ public enum StatusSentence {
             guard case let .known(read) = facts.watermark.observedThrough(stream), read >= now else { return nil }
         }
         guard !facts.gaps.contains(where: { $0.to > since }) else { return nil }
-        let clock = formatter.clockTime(since)
-        guard clock != SightFormatter.placeholder else { return nil }
-        guard !formatter.calendar.isDate(since, inSameDayAs: now) else { return StatusKey.nothingNewSince.text(clock) }
-        let day = formatter.day(since, now: now, context: .middleOfSentence)
-        guard day != SightFormatter.placeholder else { return nil }
-        return StatusKey.nothingNewSince.text(WhenPhrase.dayAtTime.text(day, clock))
+        return WhenPhrase.since(since, now: now, formatter: formatter).map { StatusKey.nothingNewSince.text($0) }
     }
 
     /// "It stopped at 10:01, 1 min ago." within the hour (C6); "It stopped at 08:01." or "It stopped yesterday at
