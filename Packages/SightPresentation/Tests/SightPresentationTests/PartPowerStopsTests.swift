@@ -8,7 +8,7 @@ import Testing
 /// What the three power rows say second by second when the power stops coming while someone looks at System at 4×: a
 /// mean stands for two of the source's intervals and two seconds, 12 seconds, and never goes on over a longer stop
 /// (`PartPowerAverage`). The power is read as the live source is (`SensorReads`).
-@Suite(.timeLimit(.minutes(10)))
+@Suite(.hangCeiling)
 @MainActor
 struct PartPowerStopsTests {
     typealias Row = SystemSensorsLookTests.Row
