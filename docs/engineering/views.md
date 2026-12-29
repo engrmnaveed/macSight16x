@@ -4752,6 +4752,7 @@ And in live mode, once it opens there:
 - The vitals move on the second screen, and the meter on the last with the menu bar's.
 - Tab reaches both switches, and the one for opening at login says what macOS answered.
 - With Sight opening at login, a login opens no window.
+- Quit on the last screen without "Done", Sight shows the first run again at the next start: whether AppKit tells a window that it closes as the app quits was not tried.
 - From the disk image the last screen has its line in the place of the switches, and the copy that was moved to Applications opens the first run again.
 
 ## 19. Updates (M6-02)
