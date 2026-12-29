@@ -81,42 +81,26 @@ struct FlowStoreUnknownFactTests {
 
     // MARK: - Roll-ups
 
-    /// What an actor did is counted, whatever its row says of it. Where nothing says who it is, nor is it told where
-    /// it connected, since nothing says that it was no browser.
-    @Test(arguments: ["kind", "key_kind"])
-    func `the minutes and hours of an actor with an unknown code are kept`(column: String) async throws {
+    /// What an actor did is counted, whatever its row says of it, and the actor is the one its connections tell of.
+    @Test(arguments: StoredFlow.allCases, ["kind", "key_kind"])
+    func `the minutes and hours of an actor with an unknown code are kept`(
+        flow: StoredFlow,
+        column: String
+    ) async throws {
         let fixture = try await StoredFlow.stored()
         let span = Made.time(0) ..< Made.time(3600)
         let minutes = try await fixture.store.minutes(in: span)
         let hours = try await fixture.store.hours(in: span)
-        let app = try await fixture.records()[1]
-        #expect(minutes.actors[app.actorID] == app.attribution.actor)
-        try await fixture.damage("UPDATE actor SET \(column) = 99 WHERE \(StoredFlow.apps.row(in: "actor"))")
+        try await fixture.damage("UPDATE actor SET \(column) = 99 WHERE \(flow.row(in: "actor"))")
 
         let nowMinutes = try await fixture.store.minutes(in: span)
         let nowHours = try await fixture.store.hours(in: span)
         #expect(nowMinutes.unreadable == 0 && nowHours.unreadable == 0)
-        let isLost = column == "key_kind"
-        let notKnown = FlowActor(of: .notKnown(.notReported), sessionKind: nil)
-        for actors in [nowMinutes.actors, nowHours.actors] {
-            var expected = minutes.actors
-            expected[app.actorID] = isLost ? notKnown : app.attribution.actor
-            #expect(actors == expected)
-        }
-        #expect(Set(nowMinutes.entries) == Set(minutes.entries.map { entry in
-            guard isLost, entry.actorID == app.actorID else { return entry }
-            return FlowMinute(
-                minute: entry.minute, source: entry.source, actorID: entry.actorID, sessionID: nil,
-                destination: .known(.notKept), tally: entry.tally
-            )
-        }))
-        #expect(Set(nowHours.entries) == Set(hours.entries.map { entry in
-            guard isLost, entry.actorID == app.actorID else { return entry }
-            return FlowHour(
-                hour: entry.hour, source: entry.source, actorID: entry.actorID, sessionID: nil,
-                destinations: .known(.notKept), serviceKey: nil, tally: entry.tally
-            )
-        }))
+        #expect(Set(nowMinutes.entries) == Set(minutes.entries))
+        #expect(Set(nowHours.entries) == Set(hours.entries))
+        let told = try await fixture.records().map { ($0.actorID, $0.attribution.actor) }
+        #expect(nowMinutes.actors == Dictionary(uniqueKeysWithValues: told))
+        #expect(nowHours.actors == nowMinutes.actors)
     }
 
     // MARK: - Sessions

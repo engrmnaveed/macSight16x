@@ -16,7 +16,7 @@ extension FlowRow {
     /// incomplete.
     func sessionRecord() throws -> SafeReading<FlowSessionRecord> {
         var codes = UnknownCodes()
-        guard let program = try sessionProgram(&codes), let actor = try flowActor(of: program.session, &codes) else {
+        guard let program = try sessionProgram(&codes), let actor = try flowActor(isAgent: true, &codes) else {
             throw FlowRowRefusal.missing
         }
         let outerID: UUID? = try optional("outer_uuid")

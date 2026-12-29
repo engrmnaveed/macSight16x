@@ -75,11 +75,12 @@ struct FlowScrub {
         return cleared
     }
 
-    /// The rows of the apps and programs that a list holds. One whose key cannot be read is no path it could hold.
+    /// The rows of the apps and programs that a list holds. One whose key cannot be read is no path it could hold. What
+    /// is damaged beside the path hides none.
     private func actors(in browsers: BrowserList) throws -> [Int64] {
         let rows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.scrubActors), [:])
         return try rows.compactMap { row in
-            guard let key = try? row.actorKey(), browsers.holds(key) else { return nil }
+            guard let key = try row.actorPlace(), browsers.holds(key) else { return nil }
             return try row.value("id")
         }
     }
