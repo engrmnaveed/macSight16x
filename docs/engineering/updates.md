@@ -110,16 +110,18 @@ They are in `App/Info.plist`, the same in every build.
 
 | Key | Value | Why |
 |---|---|---|
-| `SURequireSignedFeed` | yes | A list that the update key did not sign is not believed, for the first 20 days (below) |
+| `SURequireSignedFeed` | yes | A list that the update key did not sign is not believed, but for the way back after a lost key (below) |
 | `SUVerifyUpdateBeforeExtraction` | yes | A download is checked before it is unpacked. The library needs it for the line above |
 | `SUAllowsAutomaticUpdates` | no | Nothing is downloaded or installed before the person asks for it |
 | `SUEnableAutomaticChecks` | yes | The check is on until the person turns it off, and the library does not ask in a window of its own |
 | `SUScheduledCheckInterval` | 86400 | Once a day |
 
-- **The first three and the public key are read from the app itself**, and from no preference. The last two are what holds until the person chooses otherwise.
+- **The first three and the public key are read from the app itself**, and from no preference. What the library makes of the first one after 20 days does hang on a preference, and Sight has a lock of its own for that (below). The last two are what holds until the person chooses otherwise.
 - **The address is not.** The library looks in the app's preferences first, where another program of the same person could write one. So the updater answers with the address in this file, and none is made where the file has none (§4.2).
 - **In the app, two other files go before `Info.plist`.** The library asks for each setting with `objectForInfoDictionaryKey:`, and that call gives the text of a localized `InfoPlist.strings` first, or of the `InfoPlist.loctable` that Xcode may make of it. (`infoDictionary` gives the value in `Info.plist` whatever a strings file says, so a test that reads that one would see nothing wrong.) The library takes a text for a yes or no as well, so `"NO"` there would turn a lock off. And the system reads a whole `Info-macos.plist`, if there is one, in place of `Info.plist`. All of this but the library's own reading was tried on a made-up app on December 24, 2026; what the library does is read in its source at the pinned tag. So no strings file, in any language, may hold a name of the library's settings, nor a build number or a version, which the library reads the same way; and no such second file may exist (§3.3).
 - **What happens after 20 days.** When a list fails its signature, the library notes the day. If every list since then has failed too, and 20 days (1,728,000 seconds) have passed, it reads the list all the same: without its words and links, and with no update marked as urgent. This is its way back for an app whose maintainer has lost the update key. What such a list offers must still be a newer version, and the download must still be signed with the update key or, failing that, with a Developer ID of the app's own team. `SUSignedFeedFailureExpirationInterval` could change the wait. It is left out on purpose, and the check refuses it.
+- **Sight counts the 20 days itself too, and nothing in the preferences shortens them.** The library keeps its day in the app's preferences. Any program of the same person can write an early one there, and the library then reads the next unsigned list at the first try. So Sight looks at what the library found of each list's signature (`SUAppcast.signingValidationStatus`). It refuses a list that is not signed until 20 days have passed, in one run of Sight, since the first of them, with no signed list in between (`UnsignedLists`). It counts in memory, by a clock that goes on while the Mac sleeps and that does not move when the time is set.
+- **What that costs.** After a lost key, the way back opens only where Sight has run for 20 days without being closed. Everywhere else the row in Settings goes on saying that the list was not signed, and the person gets the new version from the download page.
 - **Two settings are owed.** `SURequireFeedBundleIdentifier` and `SUAllowsPackageUpdates` come with 2.11.0 (§2.2). The check refuses them while 2.10.1 is pinned, and asks for them once the pin moves.
 - **One is left out on purpose.** `SUAllowsKeyRotationBeforeExtraction` would close the way back from a lost update key: a new key, brought by an update that is signed with the same Developer ID and notarized.
 
@@ -190,8 +192,10 @@ The library reads its settings from the app's preferences before the app's own f
 | Another interval (`SUScheduledCheckInterval`), "send facts about the Mac" (`SUSendProfileInfo`), "download by itself" (`SUAutomaticallyUpdate`) | The right value takes its place before the updater is made, at each start and after each check. It always stands there, so what is written into the preferences of every app of the account, which can't be removed, never gets through. Were the facts asked for all the same, the updater names none that may be sent |
 | A version to skip | Removed at the same moments. Sight never offers to skip a version. One in the preferences of every app is not covered: the daily check then passes that version over and Sight says that it is available, and "Check now" finds it |
 | The switch as a text, "NO" or "0", as `defaults write` and an argument at the start leave it | It is read as the library reads it, so the switch says what the updater does |
+| An early day as the first on which a list was not signed (`SUInitialFailedFeedSigningValidationDate_` and the app's identifier) | The library then hands on a list that is not signed. Sight refuses it, whatever day stands there (§3.2) |
+| Another record of the last answer (`Updates.answer`, Sight's own) | What is written there is what Sight knows, until the next answer. For the newest release that a list has named, see "An old list" in §4.4 |
 
-**The library keeps values of its own there**: when it last checked, and `SUUpdateGroupIdentifier`, a random number for this Mac. With it a new version could be given out to some Macs first. Sight's list never asks for that (§4.4), and the number is never sent. Removing Sight takes these away with the app's other settings. "Delete everything" deletes the record and leaves the settings, these among them (`../decisions.md` #196 d).
+**The library keeps values of its own there**: when it last checked, the first day on which a list was not signed, and `SUUpdateGroupIdentifier`, a random number for this Mac. With it a new version could be given out to some Macs first. Sight's list never asks for that (§4.4), and the number is never sent. Removing Sight takes these away with the app's other settings. "Delete everything" deletes the record and leaves the settings, these among them (`../decisions.md` #196 d).
 
 This keeps the sentence true against a stray value. It is no defense against a program that means harm and runs as the person: that one can replace the app.
 
@@ -245,7 +249,18 @@ Where one newer release can be taken and one that is newer still can't, the firs
 
 **The second lock is on our side**: the list of versions never holds `sparkle:minimumUpdateVersion`, `sparkle:phasedRolloutInterval`, `sparkle:channel` or `sparkle:informationalUpdate`, and the script that will write it has to refuse them. The sentence that claims no reason is there for the day somebody writes one all the same.
 
-An error of the library's is a fault by where the check or the update was when it came (`UpdateFault+Library`). The library's own words are never shown: they can hold an address, and were not written for this app. A list that was not signed, was signed with another key or was changed is told apart from one that did not come. A list that has not been signed for 20 days is read without its words (§3.2), which a test holds with a date in the past.
+**An old list is not believed.** Whoever controls the host of the list, or its name, can't sign a list, but could go on giving out an old one, which is signed. A security fix would then never arrive, and nothing would look wrong. A list carries no date that Sight could go by, but it has build numbers, and they only rise:
+
+- **Sight keeps the newest release that a signed list has named**, in the record of the last answer (`UpdateAnswer.listed`). The updater says of every list what its newest release is, before it says what came of the check (`UpdateModel.Report.read`).
+- **A list whose newest release is older than that one, or that names none, is refused.** The check counts as one with no answer ("Couldn't check."), nothing from the list is offered, and what Sight knew stays, a newer version above all.
+- The releases that count are the ones above: not one on a channel or for another system, and not one that can't be named.
+- A list that is read without a signature after 20 days (§3.2) is held to this too, and is not kept as the newest. Otherwise a single one with a very high build number would have every signed list after it refused.
+
+**What this does not find.** On a Mac that never had the newer list, an old one is a list like any other, and Sight says that no newer version was found. Two lists with the same newest release are of the same age to Sight. And the record stands in the preferences: a program of the person's can take it away, or write a very high build number there. With such a number every list is refused and no update is offered; the update window then says "Couldn't check."
+
+**So a release that is out is never taken off the list.** One that turns out bad is followed by a newer one. Every copy that has seen it would else refuse the list until a newer one is out. The script that will write the list has to keep to this. There is one address today; a release that asks another one (§3.1) has to settle what an older copy does that is put back after it, since that copy's own list may never name what the record holds.
+
+An error of the library's is a fault by where the check or the update was when it came (`UpdateFault+Library`). The library's own words are never shown: they can hold an address, and were not written for this app. A list that was not signed, was signed with another key or was changed is told apart from one that did not come. Once no list has been signed for 20 days, one is read without its words (§3.2), which a test holds with a date in the past and a clock of its own.
 
 ### 4.5 When Sight is uninstalled or quits during an update
 

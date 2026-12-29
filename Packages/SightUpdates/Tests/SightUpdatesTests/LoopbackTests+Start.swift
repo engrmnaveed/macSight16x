@@ -13,7 +13,7 @@ extension LoopbackTests {
     struct Start {
         /// Joins an app with the model. The app was opened by a person, is in Applications and has an address, unless
         /// a test says otherwise.
-        private static func updates(
+        static func updates(
             of app: MadeUpApp, _ launch: UpdateSetup.Launch = .live, isTold: Bool
         ) throws -> AppUpdates {
             let running = try #require(UpdateRelease(version: "1.0.0", build: "3"))

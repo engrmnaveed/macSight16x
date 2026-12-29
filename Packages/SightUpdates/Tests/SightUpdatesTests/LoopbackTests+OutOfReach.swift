@@ -53,9 +53,9 @@ extension LoopbackTests {
         private static let next = UpdateRelease(version: "1.0.1", build: "4")
         private static let later = UpdateRelease(version: "1.0.2", build: "5")
 
-        /// What a check said beside that it began and ended, which is one thing.
+        /// What a check said beside that it began, read a list and ended, which is one thing.
         private static func answer(in said: [UpdateModel.Report]) throws -> UpdateModel.Report {
-            let answers = said.filter { ![.began, .ended].contains($0) }
+            let answers = said.filter { ![.began, .ended].contains($0) && !$0.isRead }
             #expect(answers.count == 1)
             return try #require(answers.first)
         }
