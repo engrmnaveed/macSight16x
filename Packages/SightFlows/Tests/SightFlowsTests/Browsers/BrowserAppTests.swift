@@ -12,12 +12,13 @@ struct BrowserAppTests {
 
     private static func signing(
         team: String? = "EXAMPLETM1",
+        id: String = "com.example.web",
         _ validity: SignatureValidity = .anchoredToApple,
         platform: Bool = false,
         adHoc: Bool = false
     ) -> SigningIdentity {
         SigningIdentity(
-            signingIdentifier: ObservedString("com.example.web"),
+            signingIdentifier: ObservedString(id),
             teamIdentifier: team.map { ObservedString($0) },
             isPlatformBinary: platform,
             isAdHoc: adHoc,
@@ -100,6 +101,15 @@ struct BrowserAppTests {
         }
         #expect(Self.app(program: "/opt/example/Example Web")?.signature == nil, "no program of the app's")
         #expect(Self.app(program: Self.place + " 2.app/Contents/MacOS/Example Web")?.signature == nil)
+    }
+
+    /// It runs whatever it is given, wherever it is. By its signature the app would make a browser of everything that
+    /// the same interpreter runs elsewhere.
+    @Test(arguments: [("node", "com.example.web"), ("Example Web", "node"), ("Example Web", "python3")])
+    func `an app whose program is an interpreter is known by its place alone`(file: String, identifier: String) {
+        let app = Self.app(program: Self.place + "/Contents/MacOS/" + file, signing: Self.signing(id: identifier))
+        #expect(app?.place.untrusted == Self.place)
+        #expect(app?.signature == nil)
     }
 
     @Test func `two are one only byte for byte`() {

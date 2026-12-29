@@ -58,6 +58,48 @@ struct ScriptRunnerTests {
         #expect(Self.runner(path) == nil)
     }
 
+    /// A program by its file's name and its signature, and what it is.
+    struct Signed: CustomTestStringConvertible, Sendable {
+        var testDescription: String
+        var file = "example-helper"
+        var signing: Observed<SigningIdentity>
+        var kind: ScriptRunner?
+    }
+
+    @Test(arguments: [
+        Signed(testDescription: "its file's name says it", file: "zsh", signing: Record.signing(), kind: .shell),
+        Signed(testDescription: "both do", file: "zsh", signing: Record.signing(id: "node"), kind: .shell),
+        Signed(testDescription: "not read yet", file: "node", signing: .unknown(.notReported), kind: .interpreter),
+        Signed(testDescription: "signed as node", signing: Record.signing(id: "node"), kind: .interpreter),
+        Signed(testDescription: "signed as python3", signing: Record.signing(id: "python3"), kind: .interpreter),
+        Signed(testDescription: "signed as a shell", signing: Record.signing(id: "bash"), kind: .shell),
+        Signed(testDescription: "signed as a launcher", signing: Record.signing(id: "env"), kind: .launcher),
+        Signed(testDescription: "neither says it", signing: Record.signing()),
+        Signed(testDescription: "no signature read", signing: .unknown(.notReported)),
+        // Anyone can write an identifier into these.
+        Signed(testDescription: "ad hoc", signing: Record.signing(id: "node", adHoc: true)),
+        Signed(testDescription: "no anchor", signing: Record.signing(id: "node", validity: .validWithoutAppleAnchor)),
+        Signed(testDescription: "not checked", signing: Record.signing(id: "node", validity: .notChecked)),
+    ])
+    func `a program is a runner by its file's name, or by what a trusted signature calls it`(_ row: Signed) {
+        #expect(ScriptRunner(of: Record.at("/opt/example/bin/" + row.file, row.signing)) == row.kind)
+    }
+
+    @Test func `an identifier that was cut says nothing, and a trusted one is asked where the path is not known`() {
+        let identity = { (id: ObservedString) in
+            SigningIdentity(
+                signingIdentifier: id, teamIdentifier: ObservedString("EXAMPLETM1"), isPlatformBinary: false,
+                isAdHoc: false, validity: .anchoredToApple
+            )
+        }
+        let cut = Record.process(signing: .known(identity(Record.truncated("node"))))
+        let unseen = Record.process(
+            path: .unknown(.notReported), signing: .known(identity(ObservedString("node")))
+        )
+        #expect(ScriptRunner(of: cut) == nil)
+        #expect(ScriptRunner(of: unseen) == .interpreter)
+    }
+
     @Test func `a path that was cut is no runner, since its file's name may be cut with it`() {
         let cut = ObservedString("/" + String(repeating: "a", count: ObservedString.byteLimit - 4) + "/sh" + "-agent")
         #expect(cut.isTruncated)

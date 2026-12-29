@@ -91,6 +91,18 @@ struct OwnProgramTests {
         #expect(Self.top(of: helper, in: tree) == editor)
     }
 
+    @Test func `an interpreter in an app's bundle under another name is known by its signature, and stands alone`() {
+        let path = "/Applications/Example Editor.app/Contents/Resources/bin/example-tool"
+        for (identifier, isTheApp) in [("node", false), ("com.example.tool", true)] {
+            var tree = Tree()
+            let editor = tree.add(450, at: 8, parent: Tree.launchd, .editor)
+            let tool = tree.add(451, at: 9, parent: editor, .team(path, id: identifier, team: "EXAMPLETM3"))
+            #expect(Self.top(of: tool, in: tree) == (isTheApp ? editor : tool))
+            #expect(tree.snapshot.process(tool).map(OwnProgram.actor(of:)) == (isTheApp
+                    ? Fixture.app("/Applications/Example Editor.app") : .program(path: ObservedString(path))))
+        }
+    }
+
     @Test func `the highest process of an app is never an interpreter in its bundle`() {
         var tree = Tree()
         let shell = Fixture.terminalShell(in: &tree)

@@ -29,7 +29,7 @@ public struct PossibleAgentProposal: Sendable, Hashable {
         init(of candidate: ObservedProcess) {
             if let signature = ProgramSignature(of: candidate) {
                 self = .signature(signature)
-            } else if case let .known(path) = candidate.executablePath, ScriptRunner(programAt: path) != nil {
+            } else if ScriptRunner(of: candidate) != nil {
                 self = .sharedInterpreter
             } else {
                 self = .noTrustedSignature

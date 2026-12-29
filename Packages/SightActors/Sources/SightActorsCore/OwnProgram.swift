@@ -63,7 +63,6 @@ public enum OwnProgram {
 
     /// Whether a process runs a program that runs whatever it is given.
     private static func isRunner(_ record: ObservedProcess) -> Bool {
-        guard case let .known(path) = record.executablePath else { return false }
-        return ScriptRunner(programAt: path) != nil
+        ScriptRunner(of: record) != nil
     }
 }
