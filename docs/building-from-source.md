@@ -43,7 +43,7 @@ open ".build/DerivedData/Build/Products/Debug/16x Sight.app" --args --demo
 - **Click it** for Glance, the panel with the vitals and the sample day's agents.
 - **Right-click it** for a menu. Its first line reads "Demo mode: sample data, not this Mac". "Open 16x Sight" opens the window, with the sections Now, Activity, Agents, Network and System.
 
-Everything you see is a made-up day. Demo mode records nothing. It also shows parts that are planned for later versions, such as a connection that was stopped: no build can hold or stop one.
+Everything you see is a made-up day. Demo mode stores nothing of it, only where the window was. It also shows parts that are planned for later versions, such as a connection that was stopped: no build can hold or stop one.
 
 You can add one of these after `--demo`:
 
@@ -64,7 +64,7 @@ open ".build/DerivedData/Build/Products/Debug/16x Sight.app"
 - **What works:** the grid in the menu bar, Glance, the System section with its history, and the vitals in Now. History begins with the first start, so the longer charts fill over the following days.
 - **What does not yet:** your own connections and agents. Activity, Agents and Network say that they aren't visible yet.
 - **What it asks for:** nothing. It needs no permission and no administrator's password.
-- **What it stores:** your Mac's vitals, in `~/Library/Application Support/com.16xbrains.sight`.
+- **What it stores:** your Mac's vitals, in `~/Library/Application Support/com.16xbrains.sight`. Your choices in Settings, and where the window was and which section it showed, in `~/Library/Preferences/com.16xbrains.sight.plist`.
 - **What it sends:** nothing. A copy built from source has no address to ask for updates.
 
 ## 5. When a step fails
@@ -84,7 +84,7 @@ If it still fails, [open an issue](https://github.com/engrmnaveed/macSight16x/is
 1. If you turned on opening at login, turn it off, in Sight's Settings under General.
 2. Quit Sight.
 3. Move the folder `macSight16x` to the Trash.
-4. If you ran it on your own Mac's figures, two things are left: what it recorded, in `~/Library/Application Support/com.16xbrains.sight`, and its settings, in `~/Library/Preferences/com.16xbrains.sight.plist`. In Finder, "Go to Folder…" in the Go menu takes you there. macOS may have kept a few small files under the same name in other folders of your Library, and Xcode's tools keep copies of the two libraries in their own cache.
+4. Move what it stored to the Trash. However you ran it, demo mode included, look for its settings file, `~/Library/Preferences/com.16xbrains.sight.plist`, which also holds where the window was. If you ran it on your own Mac's figures, what it recorded is in the folder `~/Library/Application Support/com.16xbrains.sight`. In Finder, "Go to Folder…" in the Go menu takes you there. macOS may have kept a few small files under the same name in other folders of your Library, and Xcode's tools keep copies of the two libraries in their own cache.
 
 ## 7. In Xcode
 
@@ -103,14 +103,15 @@ One package, with nothing but Xcode:
 swift test --package-path Packages/SightCore
 ```
 
-Everything a change must pass:
+The two checks that GitHub runs on every pull request:
 
 ```bash
 brew install swiftformat swiftlint
 Scripts/check
+Scripts/check-license-headers
 ```
 
-That takes long: about 40 minutes on GitHub's machine in December 2026. [CONTRIBUTING.md](../CONTRIBUTING.md#building-from-source) says what it does and where its logs are.
+`Scripts/check` builds the app, and runs the lint, the project's own rules and every package's tests. It does not look for the license line at the top of each source file: that is the second command, and on GitHub a run of its own. The first takes long: about 40 minutes on GitHub's machine in December 2026. [CONTRIBUTING.md](../CONTRIBUTING.md#building-from-source) says what it does and where its logs are.
 
 ## 9. What works without an Apple developer account
 
@@ -128,10 +129,12 @@ That takes long: about 40 minutes on GitHub's machine in December 2026. [CONTRIB
 
 | Step | What checks it |
 |---|---|
-| Fetching the code and the two libraries | GitHub does both on a new machine for every pull request and every change to `main` ([ci.yml](../.github/workflows/ci.yml)) |
+| Fetching the code and the two libraries | GitHub does both on a new machine, for every pull request and for `main` ([ci.yml](../.github/workflows/ci.yml)). When several changes reach `main` in a row, one run can stand for all of them |
 | Making the project and building the app | The same run, by `Scripts/check`, with the commands that `Scripts/build-app` uses, on macOS 27 with Xcode 27.3 and a fixed version of XcodeGen. It also checks that the app carries no team, no profile and no entitlement that Apple grants |
 | The tests | The same run, for every package that the change can affect, and for all of them on `main` |
-| `Scripts/build-app` itself | Its options and its messages are tested there, with stand-ins for Xcode. No job runs it for real |
+| `Scripts/build-app` itself | Its options, and what it asks of Xcode, are tested there with stand-ins. The two messages of its own in section 5 are not tested. No job runs it for real |
 | Installing the tools with Homebrew | No job. GitHub's run fetches fixed versions instead, and Homebrew gives you the newest |
 | Starting the app, and what you see then | No job. This is looked at by hand |
+| Removing it (section 6) | No job. The places come from reading the code |
+| Building and running it in Xcode's own window (section 7) | No job. GitHub's run makes the project with `xcodegen generate` and two more options, and never opens it in Xcode |
 | The whole guide, by someone who has never seen the project | Not yet. If you are the first, please [tell us](https://github.com/engrmnaveed/macSight16x/issues) how it went |
