@@ -89,7 +89,7 @@ Because the repository is public from the start (`../decisions.md` #1), "first p
 
 In this order. Keep it under about 250 lines and link out for depth.
 
-Until there is a build to show, the README follows this blueprint only as far as the truth allows: no screenshots, no install or build steps, and every capability labeled planned. Design mock-ups are never shown as if they were the product.
+Until there is a release, the README follows this blueprint only as far as the truth allows. It has the steps to build from source, since the app can be built, and [the build guide](../building-from-source.md) has them in full. It has no screenshots (§7) and no steps to install, and it says of each part whether it works today or is planned. Design mock-ups are never shown as if they were the product.
 
 The product comes out version by version (`../decisions.md` #169; `../planning/roadmap.md` §2.1), and the README describes the version that can be downloaded: what it shows, what it does not see, and what it asks for. What a later version adds is one short list, labeled planned, with no date.
 
