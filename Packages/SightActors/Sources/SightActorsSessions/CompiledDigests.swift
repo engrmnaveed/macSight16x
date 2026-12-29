@@ -15,6 +15,12 @@ public enum CompiledDigests {
         sha256: "238d7d5690bbdb8ee34ea8317981abad9819ea37fec6f287b1e4bdef11b60d6f"
     )
 
+    /// Sight's own list of browsers.
+    public static let browsers = CompiledDigest(
+        file: "Resources/Registry/browsers.json",
+        sha256: "7a6f6c13d8b11d4545a1ef89d1b9d0e964e0ef76db3b629cf1563ef68710cfaa"
+    )
+
     /// Every entry.
-    static let all = [agents]
+    static let all = [agents, browsers]
 }

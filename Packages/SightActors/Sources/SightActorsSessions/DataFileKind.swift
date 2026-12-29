@@ -8,10 +8,13 @@ public struct DataFileKind: Sendable, Hashable, CustomStringConvertible, Publicl
     /// The agent registry, `agents.json` (actors-and-agents §3).
     public static let agents = DataFileKind("agents")
 
+    /// Sight's own list of browsers, `browsers.json` (actors-and-agents §3).
+    public static let browsers = DataFileKind("browsers")
+
     /// Every kind there is: the one list a test holds to names of lower-case ASCII letters, no two alike. A kind added
     /// is added here, or that test cannot see it. Two kinds with one name would share one record of files used and
     /// one signed message, and a zero byte in a name would let a message be read two ways.
-    static let all: [DataFileKind] = [agents]
+    static let all: [DataFileKind] = [agents, browsers]
 
     /// The kind's name: lower-case ASCII letters, the bytes a signature covers.
     let name: [UInt8]

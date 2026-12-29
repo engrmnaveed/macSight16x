@@ -170,7 +170,7 @@ There is no `config` field: a data file that tells the app which files to open g
 
 There is no bundle-identifier kind: under a signature anchored to Apple the bundle identifier is in practice the signing identifier, and without one any program can claim it. There is no argument kind: a process record carries no arguments, by design (hard rule 5). A name alone matches nothing.
 
-**Open: where WebKit's networking helper is listed.** It counts as a browser (`../decisions.md` #98), and no entry can list it: it is part of macOS, whose programs are signed with no team, and a signature rule needs one. A path rule cannot stand in, since the folders macOS owns are refused and a path lists no browser. Decision #158 puts its signature beside the registry, among the browsers that are listed elsewhere, and nothing lists it there yet. Its identity is a **Verify** for the test Mac, so nothing is written for it here until it has been read there.
+**Browsers are not listed here.** They are in a file of their own beside the registry (Sight's own list of browsers, below), Safari and WebKit's networking process among them: both are part of macOS, whose programs are signed with no team, and a signature rule needs one.
 
 **What "valid" means.** A file is valid when every rule above holds. The first rule it breaks refuses the whole file, and no entry is ever dropped, so what is used is exactly what was reviewed and signed. The steps, in order:
 
@@ -185,7 +185,7 @@ There is no bundle-identifier kind: under a signature anchored to Apple the bund
 
 Each refusal is one value of a fixed list (`RegistryRefusal`) that carries nothing from the file, and a person is told one of three things: the file is too large, it needs a newer Sight, or it could not be checked. The words belong to the copy guide, never come from the file, and never say the file was tampered with or that every agent is recognized. M2-19's validation in CI is meant to call this same code, so CI and the app read a file one way.
 
-**Beside the list of browsers.** No program is meant to be both an agent that starts sessions and a listed browser (`../decisions.md` #98). The browsers a registry lists are its entries of surface `browser`, by each signature they have; the file name of each path in the same entry is taken for the program's name, and an entry with paths alone lists none. Inside one file the reader keeps the two apart by signature: such an entry starts no session, and no two entries have one signature. The rest is asked by `AgentsAndBrowsers` in `SightFlows`, the first package that knows both. It reads the registry's own browsers itself, takes the signatures listed anywhere else beside them, and refuses the registry and the whole list together (`AgentsAndBrowsersRefusal`) for one of four reasons:
+**Beside the list of browsers.** No program is meant to be both an agent that starts sessions and a listed browser (`../decisions.md` #98). The browsers a registry lists are its entries of surface `browser`, by each signature they have; the file name of each path in the same entry is taken for the program's name, and an entry with paths alone lists none. The bundled registry has no such entry, and a test keeps it so: its browsers are in Sight's own list (below), which is given beside it. Inside one file the reader keeps the two apart by signature: such an entry starts no session, and no two entries have one signature. The rest is asked by `AgentsAndBrowsers` in `SightFlows`, the first package that knows both. It reads the registry's own browsers itself, takes the signatures listed anywhere else beside them, and refuses the registry and the whole list together (`AgentsAndBrowsersRefusal`) for one of four reasons:
 
 - `sharedSignature`: a signature rule of an entry that starts sessions has the team and the signing identifier of a listed browser, byte for byte. A listed browser with no team is a part of macOS, which no rule names.
 - `sharedProgramName`: a path rule of such an entry has the file name of a listed browser's program, byte for byte. The list does not say where a browser's program is, so an agent whose program only has the same name is refused as well: it needs another rule. A listed browser whose program's name was not read is compared by its signature alone.
@@ -195,7 +195,7 @@ Two more reasons are not about what the two name (architecture §11.1): with `no
 
 **What it cannot see:** a path rule does not say who signed the program at the path. So a listed browser's program under another file name can still be found as an agent by its path, and this check lets such a pair through. What is stored of that agent's connections is for the rule on far ends to decide (`BrowserRule`, store.md §15.9), as for every connection: it asks the program the session was recognized by, and one with a listed signature makes the session a browser's, whatever rule found it.
 
-An entry that starts no session may share anything with the list, since the registry is one place where a browser is listed. What happens to a new file that is refused here is in architecture §11.1. The person's default browser, and the apps they added as browsers (`../decisions.md` #175), are no part of this check: they are known on each Mac alone and come from no file. No bundled file lists a browser yet, since none has been read with the probe. `BundledListsTests` reads the bundled files at each run, so it compares them from the first entry on.
+An entry that starts no session may share anything with the list, since the registry is one place where a browser is listed. What happens to a new file that is refused here is in architecture §11.1. The person's default browser, and the apps they added as browsers (`../decisions.md` #175), are no part of this check: they are known on each Mac alone and come from no file. `BundledListsTests` reads the bundled files at each run and compares them.
 
 **The matcher.** `AgentMatcher` is an immutable value that conforms to `SessionRootRecognizer`. It reads a process's signature and the path of its program, and nothing else: not its name (anyone can name a file anything), its working folder, its parent (lineage is the resolver's) or its arguments. It builds nothing from observed text.
 
@@ -256,6 +256,38 @@ Candidate list for launch, to confirm each is current and to fingerprint: Claude
     - the roles of `codex-code-mode-host`, `node_repl`, `bare-modifier-monitor` and the computer-use service;
     - whether a Codex app installed on its own carries the ChatGPT app's pair (it would be shown as "ChatGPT");
     - each app's helpers and display name.
+
+### Sight's own list of browsers
+
+`Resources/Registry/browsers.json` holds the browsers that Sight knows by itself (`../decisions.md` #175 a, #190) and what connects for the web pages shown inside other apps (#158). `BrowserCatalog` in `SightActorsCore` reads it as the registry is read: the same strict reader and limits, the same refusals, and the whole file or nothing. Its digest is compiled into the app (architecture §11.1). `BrowserCatalog.signatures` in `SightFlows` gives it to `AgentsAndBrowsers`. **The app does not read it yet** (M2-34).
+
+| Field | What it holds |
+|---|---|
+| `schema`, `kind`, `sequence`, `updated` | As in the registry, with the kind `browsers` |
+| `browsers` | 0 to 256 entries |
+| `name` | Shown to people, by the registry's rule for names. No two are alike |
+| `kind` of an entry | `browser`, or `webViews` for what connects for the web pages inside other apps |
+| `programs` | 1 to 8: the app's own first, then its helpers |
+| `kind` of a program | `codeSignature`, signed by a team, or `partOfMacOS`, signed with none. An entry of kind `webViews` takes only the second |
+| `teamId` | Ten upper-case letters and digits. A program of kind `partOfMacOS` has no such field |
+| `signingId` | As in the registry. No two programs have the same signature |
+| `files` | 1 to 8 names the program's file was read under, none an interpreter's. They never make a match: they only say which programs whose signature is not read could be this one (store.md §15.9). Without one, every such program could be, and nothing of it would be kept |
+
+**Why not in the registry.** Its signature rules need a team, which neither Safari nor WebKit's process has. It has no place for a file name beside a signature, except a path rule, and those are for programs with no signature. And a scope, model hosts and sessions mean nothing for a browser.
+
+**The entries.** Each was read with the probe from one real installation. A browser that is not here counts as one when it is the person's default browser or when they add it.
+
+| Entry | Signed | Where its programs are |
+|---|---|---|
+| Safari | Part of macOS, no team | Under `/System/Volumes/Preboot/Cryptexes/App/` |
+| Google Chrome, Microsoft Edge, Brave, Opera | One team each | In the app in `/Applications`, the helpers in a folder named after the version |
+| Firefox, Arc | One team each | In the app in `/Applications` |
+| Web pages inside other apps: WebKit's networking process | Part of macOS, no team | Under `/System/Volumes/Preboot/Cryptexes/`, in `OS/` or in `Incoming/OS/` |
+
+- **A browser's helpers are listed one by one,** each under its own identifier, since they run apart from the app's own program and can connect for it. Identifiers are compared byte for byte: Arc's helpers write theirs with a small letter where the app has a capital.
+- **Never by team.** A maker signs other programs too: Microsoft Edge's team is that of Visual Studio Code. The updater that Chrome starts has Chrome's team, is no part of the browser and is not listed.
+- **WebKit's process has one signature whichever app shows the page,** a browser or not. So the list says of it that its far ends are not kept (#98, point 2), and nothing may say on that ground that a browser connected. It was read at two places, once beside Safari and once beside an app that is no browser. One reading each does not show that the place tells them apart, so nothing rests on it.
+- **What is missing.** Only the programs that ran during the reading are listed, and Safari's own process is all that was read of Safari besides WebKit's. A helper that did not run then is not known by its signature. **Verify** with the next reading, and with a later version of each browser.
 
 ### Verify
 

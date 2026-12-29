@@ -22,9 +22,9 @@ The rules (the rule names are what a report and a fixture's "expect:" marker use
                    example next to it
 
 Two kinds of Team ID are not the project's own, and the team-id rule accepts them wherever they stand: the publishers'
-public IDs that the bundled agent registry lists as a "teamId" (a maintainer reviews every change to that file), and
-made-up values for tests and documents, which start with EXAMPLE, such as EXAMPLETM1. The local-team rule still holds
-for every file, the registry included.
+public IDs that the bundled lists of agents and of browsers give as a "teamId" (a maintainer reviews every change to
+those files), and made-up values for tests and documents, which start with EXAMPLE, such as EXAMPLETM1. The local-team
+rule still holds for every file, those two included.
 
 Before anything is scanned, the check runs on the made-up files in Scripts/fixtures/signing-material and fails unless
 it reports exactly the lines marked "expect: <rule>" there. Those files hold only the made-up team Z9Z9Z9Z9Z9; inside
@@ -107,10 +107,10 @@ LOCAL_TEAM_LINE = re.compile(
 TEAM_SHAPE = re.compile(rb"^[A-Z0-9]{10}$")
 
 # Two kinds of Team ID are not the project's own and are accepted wherever they stand. The publishers' public IDs that
-# the bundled agent registry lists as a "teamId" (a fingerprint comes from a real install, and a maintainer reviews
-# every change to the file). And made-up values for tests and documents, which all start with EXAMPLE, such as
-# EXAMPLETM1. Every other Team ID in one of the contexts above is reported.
-REGISTRY_FILE = "Resources/Registry/agents.json"
+# the bundled lists of agents and of browsers give as a "teamId" (a fingerprint comes from a real install, and a
+# maintainer reviews every change to the files). And made-up values for tests and documents, which all start with
+# EXAMPLE, such as EXAMPLETM1. Every other Team ID in one of the contexts above is reported.
+REGISTRY_FILES = ("Resources/Registry/agents.json", "Resources/Registry/browsers.json")
 REGISTRY_KEY = "teamId"
 MADE_UP = re.compile(rb"^EXAMPLE[A-Z0-9]{3}$")
 
@@ -371,10 +371,13 @@ def main(argv):
     report = []
     try:
         paths = staged_files(root) if staged else tracked_files(root)
-        registry = read_staged(root, REGISTRY_FILE) if staged else None
-        if registry is None:
-            registry = read_working(root, REGISTRY_FILE)
-        listed = registry_team_ids(registry) if registry is not None else frozenset()
+        listed = frozenset()
+        for path in REGISTRY_FILES:
+            registry = read_staged(root, path) if staged else None
+            if registry is None:
+                registry = read_working(root, path)
+            if registry is not None:
+                listed |= registry_team_ids(registry)
         local = None
         # The local file may be a link to a copy kept elsewhere, so this read follows links.
         local_data = read_working(root, LOCAL_FILE, follow_links=True)

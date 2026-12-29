@@ -2,7 +2,8 @@
 
 import SightCore
 
-/// Why a registry file was refused. Each case is fixed text and carries nothing from the file.
+/// Why a registry file was refused, the agents' (`AgentRegistry`) or the browsers' (`BrowserCatalog`). Each case is
+/// fixed text and carries nothing from the file.
 ///
 /// Any one of these refuses the whole file: no entry is ever dropped, so what is used is exactly what was reviewed.
 /// The cases say which rule refused it, for tests and for a contributor checking a file. What a person is told rests

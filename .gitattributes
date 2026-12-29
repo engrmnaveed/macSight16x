@@ -2,9 +2,10 @@
 # -text keeps git from ever changing its line endings or treating it as text to normalize.
 Resources/Registry/public_suffix_list.dat -text
 
-# The bundled agent registry: the app checks its exact bytes against a digest compiled into it
-# (docs/engineering/architecture.md §11.1), so no tool may change its line endings.
+# The bundled agent registry and Sight's own list of browsers: their exact bytes are checked against digests compiled
+# into the app (docs/engineering/architecture.md §11.1), so no tool may change their line endings.
 Resources/Registry/agents.json -text
+Resources/Registry/browsers.json -text
 
 # The digest check's fixture files: their digests are written in Scripts/fixtures/digests/CompiledDigests-violations.swift.
 Scripts/fixtures/digests/*.txt -text

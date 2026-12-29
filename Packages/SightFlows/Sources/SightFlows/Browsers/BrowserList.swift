@@ -25,8 +25,9 @@ public struct BrowserSignature: Sendable, Hashable {
     }
 }
 
-/// Which apps and programs are web browsers (`../decisions.md` #98): the union of the bundles the system lists as able
-/// to open web links, read by the app and handed in as paths, and the signatures read with the probe.
+/// Which apps and programs Sight treats as web browsers (`../decisions.md` #98, #175): those of Sight's own list, by
+/// the signatures read with the probe (`BrowserCatalog`); and as bundles, handed in as paths, the person's default
+/// browser and the apps they added. That an app has registered itself as able to open web links puts it on no list.
 ///
 /// A path is observed text and is compared by its bytes, with no resolving of links and no folding: whoever makes the
 /// list gives each path in the form a provider reports it. A browser that is not on the list is stored like any app

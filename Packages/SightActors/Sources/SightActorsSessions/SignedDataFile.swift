@@ -39,3 +39,21 @@ extension AgentRegistry: SignedDataFile {
         try AgentRegistry(decoding: bytes)
     }
 }
+
+/// Sight's own list of browsers is a signed data file of kind `browsers`, read by its strict reader.
+extension BrowserCatalog: SignedDataFile {
+    /// The list's kind.
+    public static var kind: DataFileKind {
+        .browsers
+    }
+
+    /// The registry's size limit, `RegistryLimits.fileBytes`, which the list shares.
+    public static var byteLimit: Int {
+        RegistryLimits.fileBytes
+    }
+
+    /// Reads a list whole, or refuses it.
+    public static func read(_ bytes: [UInt8]) throws(RegistryRefusal) -> BrowserCatalog {
+        try BrowserCatalog(decoding: bytes)
+    }
+}
