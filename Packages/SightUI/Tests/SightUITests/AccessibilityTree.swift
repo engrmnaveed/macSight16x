@@ -223,6 +223,34 @@ final class AccessibilityTree {
         window.sheetsKeepingTheApp
     }
 
+    /// Has the window put up a sheet of a test's own, with no view behind it.
+    func putUpSheet(keepingTheApp: Bool) {
+        let sheet = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
+        sheet.isReleasedWhenClosed = false
+        sheet.preventsApplicationTerminationWhenModal = keepingTheApp
+        window.beginSheet(sheet)
+    }
+
+    /// A change of the Mac's that every view in a process hears of.
+    enum SystemNotice: CaseIterable {
+        case timeZone, accessibilityOptions
+    }
+
+    /// Tells this process of such a change, as macOS does, and lays the view out again. Nothing on the Mac changes, and
+    /// no other process hears of it.
+    func hear(_ notice: SystemNotice) {
+        switch notice {
+        case .timeZone:
+            NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        case .accessibilityOptions:
+            let workspace = NSWorkspace.shared
+            workspace.notificationCenter.post(
+                name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: workspace
+            )
+        }
+        settle()
+    }
+
     // MARK: The process
 
     private static let hostsNothing = NSHostingView(rootView: EmptyView())
@@ -234,9 +262,22 @@ final class AccessibilityTree {
 }
 
 /// A window that is never shown, whatever it says. It notes the sheets it is given, and puts none up.
+///
+/// **The same sheet given again is one sheet.** SwiftUI goes by the sheet's `sheetParent`, which a window that puts a
+/// sheet up sets. This one doesn't, so SwiftUI gives it the same sheet again whenever something around the view
+/// changes, for as long as the test waits for its turn (macOS 27.2). With a parent to be found it gave the sheet once.
+/// On GitHub's machine, which is on macOS 27.0, a sheet was counted twice, two runs in a row, in December 2026, by this
+/// as it seems. What changed there is not known: here it took a notice of the system's, which a test has to send
+/// (`AccessibilityTree.hear(_:)`).
 private final class UnshownWindow: NSWindow {
     var saysItIsShown = false
-    private(set) var sheetsKeepingTheApp: [Bool] = []
+    /// Kept, so that no later sheet can stand where one of them stood in memory and be taken for it.
+    private var given: [(sheet: NSWindow, keepsTheApp: Bool)] = []
+
+    /// One for each sheet, as it was when it was first given.
+    var sheetsKeepingTheApp: [Bool] {
+        given.map(\.keepsTheApp)
+    }
 
     override var isVisible: Bool {
         saysItIsShown || super.isVisible
@@ -245,6 +286,8 @@ private final class UnshownWindow: NSWindow {
     override func beginSheet(
         _ sheetWindow: NSWindow, completionHandler _: ((NSApplication.ModalResponse) -> Void)? = nil
     ) {
-        sheetsKeepingTheApp.append(sheetWindow.preventsApplicationTerminationWhenModal)
+        if !given.contains(where: { $0.sheet === sheetWindow }) {
+            given.append((sheetWindow, sheetWindow.preventsApplicationTerminationWhenModal))
+        }
     }
 }
