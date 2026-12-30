@@ -251,8 +251,8 @@ public struct BrowserListMaker: Sendable {
     /// are the person's browser all the same, and by the signers that are kept they would be somebody else's.
     ///
     /// One that may still be a kept app is left out, and that is also one that isn't valid today or can't be read. The
-    /// place has its signer already. With nobody known to sign there, whoever puts a program into the person's browser
-    /// would have it covered, since putting it there breaks the browser's seal.
+    /// place has its signer already. With nobody known to sign there, every program that somebody put into the person's
+    /// browser would be covered while the browser is in that state.
     private static func otherBuilds(
         among kept: [PersonsBrowser],
         now: [PersonsBrowserID: InstalledApp]
