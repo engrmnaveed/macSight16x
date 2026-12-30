@@ -105,11 +105,15 @@ struct GlanceChromeTests {
     @Test(arguments: [ColorScheme.light, .dark])
     func `without Increase Contrast the rim is glass and has no outline`(scheme: ColorScheme) throws {
         let glass = Color.clear.glassEffect(.regular, in: Rectangle()).frame(height: 40)
-        let alone = try #require(Self.render(glass, scheme: scheme)[360, 40])
-        try #require(alone[3] == 255, "cannot tell: macOS \(ReferenceImages.release) draws no glass into an image")
-        let pixels = try Self.render(Self.inApp(), scheme: scheme)
+        let alone = try #require(Self.renderGlass(glass, scheme: scheme, at: [(360, 40)])[360, 40])
+        try #require(
+            alone[3] == 255,
+            "cannot tell: macOS \(ReferenceImages.release) drew no glass into any of \(Self.glassTries) images"
+        )
         // At the side and at the top: the glass covers what is behind it, and where there is none nothing is drawn.
-        for (column, row) in [(6, Self.stripRow), (360, 6)] {
+        let rims = [(6, Self.stripRow), (360, 6)]
+        let pixels = try Self.renderGlass(Self.inApp(), scheme: scheme, at: rims)
+        for (column, row) in rims {
             let rim = try #require(pixels[column, row])
             #expect(rim[3] == 255, "no glass at (\(column), \(row)): \(rim)")
             #expect(rim != rgba(.surface0, scheme), "the rim is drawn as opaque surface-0")
@@ -240,6 +244,23 @@ struct GlanceChromeTests {
         renderer.scale = 2
         let image = try #require(renderer.cgImage)
         return try #require(Pixels(image))
+    }
+
+    /// How many images are drawn at most before one without its glass counts as having none.
+    static let glassTries = 10
+
+    /// A view with glass at some pixels, drawn again until every one of them is covered.
+    ///
+    /// The graphics processor draws the glass. When Metal can't make what it needs for that, SwiftUI leaves the glass
+    /// out of that image, says nothing, and tries again at the next (views.md §5.1). A view that has no glass there has
+    /// none in any image.
+    static func renderGlass(_ view: some View, scheme: ColorScheme, at places: [(Int, Int)]) throws -> Pixels {
+        var pixels = try render(view, scheme: scheme)
+        for _ in 1 ..< glassTries where !places.allSatisfy({ pixels[$0, $1]?[3] == 255 }) {
+            SpareTime.wait()
+            pixels = try render(view, scheme: scheme)
+        }
+        return pixels
     }
 
     /// The rectangles of the probed parts, in Glance's coordinates.
