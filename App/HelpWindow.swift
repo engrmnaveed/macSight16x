@@ -13,7 +13,7 @@ import SwiftUI
 final class HelpWindow: SightWindow {
     /// Makes the window over its content, at the first size and in the middle of the screen, not shown.
     static func make(showing content: some View) -> HelpWindow {
-        let hosting = NSHostingController(rootView: content)
+        let hosting = SidebarHosting(rootView: content)
         // The window's size is set here and by the person, never taken from the page that is shown.
         hosting.sizingOptions = []
         // SwiftUI's toolbar item and title become the window's own, as the main window's do (views.md §7).

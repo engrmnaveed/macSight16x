@@ -50,25 +50,37 @@ struct MainWindowTests {
         defer { shown.close() }
         for section in shown.state.sections {
             await shown.show(section)
-            #expect(try shown.sidebarWidth == SightSize.sizeSidebar, "\(section)")
+            #expect(try shown.sidebar.width == SightSize.sizeSidebar, "\(section)")
             // The page begins at the line between the two.
             #expect(try abs(#require(shown.parts["detail"]).minX - SightSize.sizeSidebar) <= 1, "\(section)")
         }
     }
 
-    /// AppKit hides a sidebar that is dragged past about half its width, and nothing in the window would show it again.
-    @Test(arguments: sizes, [90, 10, 400])
-    func `the sidebar stays as it is when the line at its side is dragged`(
-        size: CGSize, to width: CGFloat
+    /// Nothing in the window would show the sidebar again. SwiftUI lets AppKit hide it again at each change of page, so
+    /// there is one first.
+    @Test(arguments: sizes, SidebarOfAWindow.Way.allCases)
+    func `nothing hides the sidebar or moves the line at its side`(
+        size: CGSize, way: SidebarOfAWindow.Way
     ) async throws {
         let shown = WindowOnTheSampleDay(size: size)
         defer { shown.close() }
+        await shown.show(.agents)
         await shown.show(.system)
-        try shown.dragSidebar(to: width)
-        #expect(try shown.sidebarWidth == SightSize.sizeSidebar)
+        try shown.ask(toHideTheSidebarBy: way)
+        #expect(try shown.sidebar.width == SightSize.sizeSidebar)
         // The page has the rest: not the room under the sidebar, nor any past the window's edge.
         let page = try #require(shown.parts["detail"])
         #expect(abs(page.minX - SightSize.sizeSidebar) <= 1 && page.maxX == size.width)
+    }
+
+    /// The system's own is larger than Sight's fill and stood round it as a band in a window in front.
+    @Test func `the selected section has Sight's fill alone behind it`() async throws {
+        let shown = WindowOnTheSampleDay(size: WindowLayout.firstSize)
+        defer { shown.close() }
+        for section in shown.state.sections {
+            await shown.show(section)
+            #expect(try shown.sidebar.systemSelections() == 0, "\(section)")
+        }
     }
 
     @Test(arguments: sizes)

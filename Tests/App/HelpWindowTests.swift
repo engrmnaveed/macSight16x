@@ -38,13 +38,23 @@ struct HelpWindowTests {
         }
     }
 
-    /// Nothing in the window would show the list again if a drag hid it (`MainWindowTests`).
-    @Test(arguments: sizes, [90, 10, 400])
-    func `the list stays as it is when the line at its side is dragged`(size: CGSize, to width: CGFloat) throws {
+    /// As in the main window (`MainWindowTests`).
+    @Test(arguments: sizes, SidebarOfAWindow.Way.allCases)
+    func `nothing hides the list or moves the line at its side`(size: CGSize, way: SidebarOfAWindow.Way) throws {
         let shown = HelpWindowOfEveryPage(size: size)
-        try shown.dragTheList(to: width)
+        shown.show(.meter)
+        try shown.ask(toHideTheListBy: way)
+        #expect(try shown.sidebar.width == HelpLayout.sidebarWidth)
         let page = try #require(shown.parts["detail"])
         #expect(abs(page.minX - HelpLayout.sidebarWidth) <= 1 && page.maxX == size.width)
+    }
+
+    @Test func `the chosen page has Sight's fill alone behind it`() throws {
+        let shown = HelpWindowOfEveryPage(size: HelpLayout.firstSize)
+        for page in HelpPage.Subject.allCases {
+            shown.show(page)
+            #expect(try shown.sidebar.systemSelections() == 0, "\(page.title)")
+        }
     }
 
     @Test(arguments: sizes)

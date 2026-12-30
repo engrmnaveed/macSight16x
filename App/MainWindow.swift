@@ -51,7 +51,7 @@ final class MainWindow: SightWindow {
     static func make(
         showing content: some View, state: MainWindowState, subtitle: String?
     ) -> MainWindow {
-        let hosting = NSHostingController(rootView: content)
+        let hosting = SidebarHosting(rootView: content)
         // The window's size is set here and kept by AppKit, not taken from the content.
         hosting.sizingOptions = []
         // SwiftUI's toolbar items and title become the window's own (views.md §7, **Verify**).

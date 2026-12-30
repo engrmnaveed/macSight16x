@@ -151,26 +151,14 @@ final class WindowOnTheSampleDay {
         fromTheTop(window.contentLayoutRect)
     }
 
-    /// The split view between the sidebar and the page.
-    private var split: NSSplitView {
-        get throws {
-            let splits = views.compactMap { $0 as? NSSplitView }
-            return try #require(splits.count == 1 ? splits.first : nil)
-        }
+    /// The sidebar, as AppKit has it.
+    var sidebar: SidebarOfAWindow {
+        get throws { try SidebarOfAWindow(window) }
     }
 
-    /// How wide the sidebar is: nothing where it is hidden, though its view keeps its width there.
-    var sidebarWidth: CGFloat {
-        get throws {
-            let split = try split
-            let sidebar = try #require(split.arrangedSubviews.first)
-            return split.isSubviewCollapsed(sidebar) ? 0 : sidebar.frame.width
-        }
-    }
-
-    /// Drags the line between the sidebar and the page elsewhere, with the mouse.
-    func dragSidebar(to width: CGFloat) throws {
-        try split.dragLine(to: width)
+    /// Asks AppKit to hide the sidebar.
+    func ask(toHideTheSidebarBy way: SidebarOfAWindow.Way) throws {
+        try sidebar.ask(toHideBy: way)
         settle()
     }
 
