@@ -269,7 +269,7 @@ The versions of Xcode and XcodeGen, and XcodeGen's SHA-256, stand in `.github/wo
 
 **The list of tags that do not count keeps its place, its name and the way its lines are written.** The script of a version that is out already reads that file on `main` when somebody builds the version again.
 
-**A new Xcode or a new macOS can also change what Apple's signing tools say.** The script knows some reasons for a failed step by the tools' own words (`REASONS` in `Scripts/make-release`, and `reason` in `Scripts/build-app` for a development build). They were read out of the tools of Xcode 27.3 and macOS 27.2. When the words change, the script says that it does not know the reason and points to its log, and never names a wrong one.
+**A new Xcode or a new macOS can also change what Apple's signing tools say.** The script knows some reasons for a failed step by the tools' own words (`REASONS` in `Scripts/make-release`, and `reason` in `Scripts/build-app` for a development build). Most were read out of the tools of Xcode 27.3 and macOS 27.2. A sentence of ours says no more than the tool's words do, and names both when they can mean two things. When the words change, the script says that it does not know the reason and points to its log.
 
 `Scripts/check` runs the tests of all three scripts, with made-up repositories and stand-ins for the tools. They show what the scripts do with an answer, not that the real tools give it. The cases on the project's own icon are the exception: they ask Xcode's compiler and `assetutil`, and run only with the Xcode that was measured. So do those of `Scripts/measure-icons.swift`, which stand with them in `Scripts/test-compare-builds`. Three cases run `make-release` on this repository's own files, with stand-ins only for what fetches and builds: as they are, by their commit alone; with a made-up version, a change log and what a tag needs; and with an app that lacks its notices, which must be refused. The check of §4 is the real one in all three. So a file here that the script cannot read, or a version in `project.yml` that it would refuse, fails a test before anybody needs a release. The workflow has a test too, `Scripts/test-build-to-compare`: it holds what may start the workflow, that its token can only read, and what it offers, and it runs the workflow's own steps with the same stand-ins. Only a run on GitHub shows that GitHub does what the file asks.
 
@@ -281,20 +281,47 @@ Only the maintainer can do this, on their own Mac and at its terminal. A release
 
 ### 6.1 What is set up once
 
-1. **The certificate:** a Developer ID Application certificate of the project's team, from Apple's newer authority, G2. It ends after a time, and then a new one is needed.
-2. **The keychain file.** In Keychain Access, choose File > New Keychain, name it `sight-release`, leave it in the folder that is offered (`Library/Keychains` in the home folder), and give it a password that is used nowhere else. The script looks for the file at that place and under that name. In its settings, let it lock when the Mac sleeps, and not after some minutes: Apple's answer can take longer than that.
-3. **The certificate and its key go into that file, and stand in no other keychain.** Look at both after moving them. The file that they were moved with, if there was one, is deleted.
+1. **The keychain file.** In Keychain Access, choose File > New Keychain, name it `sight-release`, leave it in the folder that is offered (`Library/Keychains` in the home folder), and give it a password that is used nowhere else. The script looks for the file at that place and under that name. In its settings, let it lock when the Mac sleeps, and not after some minutes: Apple's answer can take longer than that.
+2. **The certificate:** a Developer ID Application certificate of the project's team, from Apple's newer authority, G2. Only the holder of the developer account can make one.
+   - In Keychain Access, choose Certificate Assistant > Request a Certificate From a Certificate Authority, and save the request to the disk. This makes the private key. It lies in the login keychain for now (**Verify**).
+   - Sign in to the developer account at <https://developer.apple.com/account>. Under Certificates, add one of the kind Developer ID Application, choose G2, and give the page the request.
+   - Fetch the certificate and open it. Keychain Access puts it beside its key.
+   - Delete the request and the fetched file. The certificate ends after a time, and then all of this is done again.
+3. **The certificate and its key go into the keychain file, and stand in no other keychain.** In Keychain Access, drag the certificate, with the key under it, from the login keychain to `sight-release`. Look at both keychains afterwards.
 4. **Apple's own certificate,** "Developer ID Certification Authority" (G2), is in a keychain that the account searches. `codesign` needs it to finish a signature. Apple offers it at <https://www.apple.com/certificateauthority/>.
-5. **The credentials for Apple's notary service,** in the same file:
+5. **The credentials for Apple's notary service,** in the same file. First make an app-specific password for the Apple Account on Apple's page, <https://account.apple.com>: it is shown once, and can be withdrawn there at any time. Then:
 
    ```bash
    xcrun notarytool store-credentials sight-notary --keychain ~/Library/Keychains/sight-release.keychain-db
    ```
 
-   The tool asks for everything itself. Give it nothing on the command line, since that stays in the shell's history. The name `sight-notary` is the one the script asks for.
+   The tool asks for what it needs, one after the other: the path of a key for App Store Connect, which is left empty here; the address of the Apple Account; the app-specific password; and the Team ID. Give it nothing on the command line, since that stays in the shell's history. The name `sight-notary` is the one the script asks for.
 6. **The team,** in `Config/Signing.local.xcconfig` of the clone that the script is run from ([CONTRIBUTING.md](../../CONTRIBUTING.md), "Signing"). Git ignores that file. The script holds every signature to this team, so a certificate of another team is noticed. A second worktree has no copy of the file.
+7. **Lock the keychain file.** Steps 1, 3 and 5 leave it open.
 
-The keychain file must be one that the account searches. Keychain Access should see to that for a file it makes (**Verify**), and the script refuses to start when it is not so. `codesign` does not find a certificate in any other file, even when the file is named to it, and then says only that there is none.
+   ```bash
+   security lock-keychain ~/Library/Keychains/sight-release.keychain-db
+   ```
+
+   This asks for nothing. A run begins with the file locked: the script locks it itself before anything else, and stops when it cannot. But until then every program of the account could use what lies in an open one.
+
+The keychain file must be one that the account searches. Keychain Access should see to that for a file it makes (**Verify**), and the script refuses to go on when it is not so. `codesign` does not find a certificate in any other file, even when the file is named to it, and then says only that there is none.
+
+**Where you are asked for a password or for Touch ID.** All of it is **Verify**:
+
+| When | Who asks | For what |
+|---|---|---|
+| Step 1 | Keychain Access | The new password of the keychain file, twice |
+| Steps 2 and 5, on Apple's pages | The page, in the browser | The password of the Apple Account and the code that Apple shows on another device. The browser may offer Touch ID in their place |
+| Step 3, moving the key | macOS, in a window | The password of the login keychain, which is the Mac account's, since the key comes out of there; perhaps more than once. And that of the keychain file, if it is locked |
+| Step 5, at the terminal | `notarytool` | What step 5 names. Nothing shows as the app-specific password is typed. And macOS asks for the keychain file's password, if it is locked |
+| A run, once, after the build | `security`, at the terminal | The keychain file's password. There is no Touch ID here |
+| A run, at each signature | macOS, in a window that names `codesign` | Whether it may use the key, and with that the keychain file's password, not the Mac's. **Four times one after the other, right after the line above, and a fifth time for the disk image, only after Apple's answer about the app.** That can be hours later |
+| §6.5, asking Apple by hand | macOS or `notarytool` | The keychain file's password |
+
+A password is typed there and nowhere else. No script, document or person needs one from you. If another window asks for one during a run, choose Deny and look at what it is.
+
+**"Allow" or "Always Allow".** "Allow" answers for one signature. With "Always Allow" macOS should not ask again for this key, so nobody has to be there for the fifth signature. The price: as long as the file is open, any program of the account can then have `codesign` sign with the key, and no question shows it. The file is open from step 5 of a run to the end of step 7 (§6.3).
 
 ### 6.2 A trial, before the first tag
 
@@ -302,18 +329,21 @@ A trial signs and notarizes the app of a commit on `main`, as a release does, bu
 
 ```bash
 git switch --detach COMMIT
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/make-release --trial COMMIT
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer caffeinate -i Scripts/make-release --trial COMMIT
 ```
 
-Before it, look that the list of Custom Paths in Xcode's settings, under Locations, is empty (§1). The Mac must not sleep during the run.
+Before it, look that the list of Custom Paths in Xcode's settings, under Locations, is empty (§1). `caffeinate -i` keeps the Mac from going to sleep by itself for as long as the run takes. A laptop sleeps all the same when it is closed, and that locks the keychain file.
+
+**When to be at the Mac.** After the build, which takes some minutes, for the password and the first four questions. And once Apple has answered about the app, for the fifth. `codesign` waits for four hours at a question, and then the run ends: all of it begins anew. Do not halt the run with Ctrl-Z, since the keychain file would stay open for as long as it stands still.
 
 **What the first trial has to show** (**Verify**, each):
 
-- that `codesign` signs with the certificate from this file, and how often macOS asks whether it may. "Allow" answers once, and "Always Allow" for good, for `codesign` and this key alone; the file is locked between runs either way;
+- that `codesign` signs with the certificate from this file, and how often macOS asks whether it may, and for which password;
 - that `notarytool` answers in the form that the script reads, and that a ticket can be stapled right after a yes;
 - that macOS takes the finished image, and the app in it, for notarized (`codesign --check-notarization`);
-- that the update library's two programs still work with our signature (M6-02);
 - that a Mac which has never run Sight opens the app from the image with no detour through System Settings. The script does not ask macOS's own judge of downloads, `spctl`, since that tool can also change a Mac's security settings and no script of ours calls it. So a person tries it.
+
+**What a trial cannot show: that an update works.** The app of a trial has no address and no key for updates, so it never starts the update library's two programs, `Autoupdate` and `Updater.app`. The trial shows that they carry our signature and that Apple notarized them, and not that they do their work with it. For that, one app with updates switched on has to replace itself with a newer one, and that takes two such builds (M6-02). Nor does a trial go through what step 1 asks of a tag, since it has none.
 
 ### 6.3 What the second half does
 
@@ -326,11 +356,19 @@ After the four steps of §1, on the very app that they looked at:
 | 7, the disk image | Makes an image with the app and a link to Applications, signs it, and has it notarized and stapled too. Then the keychain file is locked | As above |
 | 8, the last look | Asks the finished image for its team, its notarization and its ticket. Opens it, read-only and where nobody sees it, and compares the app in it, file for file, with the one of step 6. Asks that app for its signatures and its notarization again. Writes `SHA256SUMS` | Any no; another file in the image |
 
-**When the keychain file is open.** From the question in step 5 to the end of step 7, and at no other time. The build is over by then, so no code of the commit or of a package should still run (§1 says what cannot be ruled out). The file is locked again after a refusal, an error or Ctrl-C too, and the script says so each time. It asks for the password through macOS's own `security`, at the terminal, and never sees it.
+**When the keychain file is open.** From the question in step 5 to the end of step 7. The build is over by then, so no code of the commit or of a package should still run (§1 says what cannot be ruled out).
+
+- **At the start the script locks the file itself,** whether it was open or not, before it fetches or builds anything. It stops when macOS does not do so.
+- **It locks the file again after step 7,** and says so.
+- **It locks it once more as the last thing it does,** however the run ends from there on: finished, with a refusal in any step, with an error of its own, with Ctrl-C or Ctrl-\, with the window closed, or with any other signal that a program can catch. So a file that somebody opened while the app was built is not left open either. When macOS does not lock it, the script says so, each time.
+- **What is left** is a kill (`kill -9`), a crash of Python itself and a power cut (§6.5).
+- **What it does not hold:** somebody who opens the file while the app is built. Do not use Keychain Access on it during a run.
+
+The script asks for the password through macOS's own `security`, at the terminal, and never sees it.
 
 **What is sent to Apple:** the app and the disk image, to the notary service; for each signature a digest, to the time stamp server, without which Apple notarizes nothing; and the question for each ticket. Nothing is published.
 
-**When a step fails,** the script says at which step and why, in its own words, when the reason is one it knows: the key was not allowed, no answer from the time stamp server, no credentials or withdrawn ones, an agreement to accept, no connection, a full disk. Otherwise it says that the log has it. It never prints the team, the certificate or a line of a tool. It mends nothing: the next run begins at step 1.
+**When a step fails,** the script says at which step and why, in its own words, when the reason is one it knows: the key could not be used, a question that nobody answered, no time stamp, no credentials or ones that Apple does not take, an agreement that is missing, no connection, a full disk. Otherwise it says that the log has it. It never prints the team, the certificate or a line of a tool. It mends nothing: the next run begins at step 1.
 
 ### 6.4 A release
 
@@ -339,8 +377,10 @@ After the four steps of §1, on the very app that they looked at:
 
    ```bash
    git switch --detach COMMIT
-   DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/make-release v1.0.0 COMMIT
+   DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer caffeinate -i Scripts/make-release v1.0.0 COMMIT
    ```
+
+   §6.2 says when to be at the Mac.
 
 3. Compare `unsigned-files.txt` with that of GitHub's build of the same tag, and write the reason for every file that is different (§2). One's own `Assets.car` and `AppIcon.icns`, for the comparison on one Mac, are in the app of the work folder's archive, as they were before the signature.
 4. Open the disk image on a Mac that has never run Sight.
@@ -360,10 +400,18 @@ The list of versions that the app asks for updates is written after that, by a c
   xcrun notarytool history --keychain-profile sight-notary --keychain ~/Library/Keychains/sight-release.keychain-db
   ```
 
-  When the submission reads "Accepted", start the script again. It builds and sends anew, since it takes over nothing from a run that did not finish.
-- **Apple says no.** Its reasons are in the work folder's `log.txt`, after `notarytool log`. Each names a file in the app.
-- **The Mac went off, or the script was killed,** between steps 5 and 7. Then the keychain file may still be open: lock it in Keychain Access. The folder `unfinished-…` is not a release, whatever lies in it. Delete it.
-- **The script says that the keychain file could not be locked.** Lock it in Keychain Access at once. The release itself is as good as any other.
+  This opens the keychain file, and nothing locks it afterwards. **Lock it each time,** as in step 7 of §6.1. When the submission reads "Accepted", start the script again. It builds and sends anew, since it takes over nothing from a run that did not finish.
+- **Apple says no.** When the script says that Apple's reasons are in the log, they are in the work folder's `log.txt`, after `notarytool log`. Each names a file in the app.
+- **The script says that Apple's reasons, or its notes, could not be fetched.** Ask by hand. NUMBER is the `id` in `log.txt` after `notarytool submit`:
+
+  ```bash
+  xcrun notarytool log NUMBER --keychain-profile sight-notary --keychain ~/Library/Keychains/sight-release.keychain-db
+  ```
+
+  Then lock the keychain file. A release whose notes were not read is not published.
+- **The script says that something was not signed within four hours.** Most likely macOS asked whether `codesign` may use the key, and nobody answered. Start again, and be there (§6.2).
+- **The Mac went off, or the script was killed,** between steps 5 and 7. Then the keychain file may still be open: lock it as in step 7 of §6.1. The folder `unfinished-…` is not a release, whatever lies in it. Delete it.
+- **The script says that the keychain file could not be locked.** At the start of a run nothing was built. At its end the release itself is as good as any other. Lock the file at once in either case.
 - **A release that is out turns out to be bad.** It is followed by a newer one, with a higher version and a higher build number. It stays on GitHub and on the list of versions (§6.4), and its tag does not go into `Config/tags-that-do-not-count.txt`: that file is for a tag that was pushed by mistake and from which nothing was published.
 
 **What the disk image does not have yet:** a background, places for the two things in it, or an icon of its own (M6-17). It shows the app and the link as any folder would.
