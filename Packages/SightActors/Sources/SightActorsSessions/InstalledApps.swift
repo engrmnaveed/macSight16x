@@ -8,9 +8,8 @@ import SightCore
 ///
 /// Only the app has one that asks macOS. Tests answer with apps they made up, and never read what is installed.
 public protocol InstalledApps: Sendable {
-    /// The app that opens web links: the person's default browser, or `nil` where macOS names none, and only then. One
-    /// that macOS names and that cannot be read is given at its place, with no signature.
-    func defaultBrowser() async -> InstalledApp?
+    /// The app that opens web links: the person's default browser.
+    func defaultBrowser() async -> DefaultBrowser
 
     /// Every copy that macOS knows of an app with this identifier. Any app can claim one, so whoever asks looks at who
     /// signed each.

@@ -10,8 +10,8 @@ import SightCore
 /// It clears nothing and tells nobody. Whoever asks hands the list to the pipeline, and the store then clears by it.
 ///
 /// **It gives no list that lacks one of the person's own apps.** Where those cannot be read, or a new default browser
-/// cannot be saved, it throws, and nothing that connects is to be stored until it does not. A list without them would
-/// be taken at its word: those apps' places would be stored, and nobody would be told.
+/// cannot be saved or has no place that is its own, it throws, and nothing that connects is to be stored until it does
+/// not. A list without them would be taken at its word: those apps' places would be stored, and nobody would be told.
 ///
 /// **Of Sight's own it can lack the place of one, and does not say so.** A copy whose signature did not pass, or could
 /// not be read, is left off as one that only claims to be that browser is. Then those of its programs that the own list
@@ -33,22 +33,20 @@ public struct BrowserListMaker: Sendable {
     ///
     /// The default browser is saved as soon as it is seen and not only once another is: Sight may be off when that
     /// happens, and would then never have known. One of Sight's own is on the list anyway and is not saved.
-    public func make() async throws(PersonsBrowserRefusal) -> MadeBrowserList {
+    public func make() async throws(NoBrowserList) -> MadeBrowserList {
         // First, so that nothing is looked for where there can be no list.
-        let before = try await persons.browsers()
-        let earlierOwnList = try await numberUsedBeforeThis()
-
-        var current: PersonsBrowser?
-        var own: [BrowserApp] = []
-        if let found = await apps.defaultBrowser() {
-            if let app = ownBrowser(found) {
-                own.append(app)
-            } else if let app = BrowserApp(found) {
-                // The last step that can fail. Were there one after it, the app would be saved and no list given, and
-                // the next list would not call it new.
-                current = try await persons.keep(app, as: .defaultBrowser)
-            }
+        let before: [PersonsBrowser]
+        let earlierOwnList: Int?
+        do {
+            before = try await persons.browsers()
+            earlierOwnList = try await numberUsedBeforeThis()
+        } catch {
+            throw .persons(error)
         }
+        // The last step that can fail. Were there one after it, the default browser would be saved and no list given,
+        // and the next list would not call it new.
+        let (ownDefault, current) = try await defaultBrowser()
+        var own = ownDefault
         for program in ownPrograms {
             own += await apps.copies(of: program.signingIdentifier).compactMap(ownBrowser)
         }
@@ -127,6 +125,27 @@ public struct BrowserListMaker: Sendable {
     }
 
     // MARK: - The person's
+
+    /// The default browser: as one of Sight's own, or saved as the person's, or neither where macOS names none.
+    private func defaultBrowser() async throws(NoBrowserList) -> (own: [BrowserApp], persons: PersonsBrowser?) {
+        switch await apps.defaultBrowser() {
+        case .notNamed:
+            return ([], nil)
+        case .notOneApp:
+            throw .defaultBrowserIsNotOneApp
+        case let .app(found):
+            if let app = ownBrowser(found) {
+                return ([app], nil)
+            }
+            // Its place may name no bundle, such as `/` itself. That is no app either.
+            guard let app = BrowserApp(found) else { throw .defaultBrowserIsNotOneApp }
+            do {
+                return try await ([], persons.keep(app, as: .defaultBrowser))
+            } catch {
+                throw .persons(error)
+            }
+        }
+    }
 
     /// Where each app is now, for those that still are somewhere.
     private func currentPlaces(of kept: [PersonsBrowser]) async -> [PersonsBrowserID: ObservedString] {
