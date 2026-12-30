@@ -81,6 +81,10 @@ Environment. swift gets every variable of this script's but those that hold the 
 GITHUB_WORKSPACE on GitHub. And it gets one setting for git, after those that the caller has there: to leave out the one
 repository that no build of ours fetches (Scripts/git-settings.sh says which and why, for the shell scripts).
 
+Open files. A Terminal lets a process have 256 files open, and the tests of a package run side by side: SightStore's have
+about 5,000 open together. So swift, and with it the tests, may have OPEN_FILES below, or more where the caller allows
+more. Where the system does not let this script raise the limit, it goes on with the one there is.
+
 Stopping. SIGTERM, SIGHUP (the terminal closed) or SIGINT (Control-C) stops every package under way, with what it
 started, as far as that can be found. So does the end of the process that started this script, seen within two seconds,
 so that a Scripts/check that is killed does not leave its packages running. `swift test` starts the test process in a
@@ -105,12 +109,15 @@ import ctypes
 import json
 import os
 import re
+import resource
 import shutil
 import signal
 import subprocess
 import sys
 import time
 
+# The most open files that setrlimit(2) names for a process on macOS (OPEN_MAX).
+OPEN_FILES = 10240
 MAX_DEFAULT_JOBS = 4
 # Every package by how long its build and its tests take together on GitHub's runner, the longest first: the averages of
 # 16 green builds in a row on 23 December 2026, from the times this script prints. It was copied from there by hand, so
@@ -253,6 +260,16 @@ def parse(arguments):
         usage("on GitHub the packages' folders must lie outside the repository, not in {}".format(
             options["scratch_dir"]))
     return options, folders
+
+
+def allow_open_files():
+    """Lets this process, and all that it starts from here on, have OPEN_FILES open, where that is more than now."""
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if soft < OPEN_FILES:
+        try:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (OPEN_FILES, hard))
+        except (ValueError, OSError):
+            pass
 
 
 def is_same(path, copy):
@@ -686,6 +703,7 @@ def main(arguments):
     jobs = max(1, min(options["jobs"], len(folders) - len(left_out)))
     os.makedirs(log_dir, exist_ok=True)
     os.makedirs(scratch_dir, exist_ok=True)
+    allow_open_files()
 
     # Each package's build gets its share of the cores, so that the builds under way together run about one compile
     # job a core: more would cost memory and switching, and buy nothing.

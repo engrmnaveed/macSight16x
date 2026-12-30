@@ -33,6 +33,7 @@ import importlib.util
 import json
 import os
 import re
+import resource
 import shlex
 import signal
 import stat
@@ -715,6 +716,32 @@ def case_git_settings():
         expect("swift's git leaves out the one repository" + what, result.returncode == 0 and
                said == [phase + " " + value for phase in ("build", "test") for value in wanted],
                "exit {}: {}".format(result.returncode, said))
+
+
+def case_open_files():
+    """How many files swift may have open, in a build and in its tests, by the shell that the script is started from."""
+    most = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
+    higher = min(most, 12000)
+    for what, limits, wanted in (
+            ("may have 10,240 files open where a Terminal allows 256", "ulimit -S -n 256", min(most, 10240)),
+            ("keeps a higher limit", "ulimit -S -n {}".format(higher), higher),
+            ("keeps a lower one where the system allows no more, and nothing is said of it",
+             "ulimit -S -n 256 && ulimit -H -n 4096", 256)):
+        with tempfile.TemporaryDirectory() as folder:
+            box = Sandbox(folder)
+            package = box.package("A")
+            with open(os.path.join(box.folder, package, "behaviour"), "a", encoding="utf-8") as handle:
+                handle.write('echo "$phase $(ulimit -S -n)" >>"$STUB_RUNNING/../given"\n')
+            command, env = box.command([package])
+            result = subprocess.run(["/bin/bash", "-c", limits + ' && exec "$@"', "bash", *command], cwd=box.folder,
+                                    env=env, capture_output=True, timeout=120)
+            given = []
+            if os.path.exists(os.path.join(folder, "given")):
+                with open(os.path.join(folder, "given"), "r", encoding="utf-8") as handle:
+                    given = handle.read().splitlines()
+        expect("swift " + what, result.returncode == 0 and result.stderr == b"" and
+               given == ["{} {}".format(phase, wanted) for phase in ("build", "test")],
+               "exit {}: {} {}".format(result.returncode, given, result.stderr.decode(errors="replace")))
 
 
 def seen(box, name, phase):
@@ -1434,6 +1461,8 @@ USED = {
     # For the folder a package is tested in: these look at files, copy them and remove them.
     "json.load", "os.listdir", "os.lstat", "os.path.islink", "os.path.lexists", "os.rmdir", "os.unlink", "os.walk",
     "shutil.copy2",
+    # For how many files a process may have open: its own limit, which what it starts inherits.
+    "resource.RLIMIT_NOFILE", "resource.getrlimit", "resource.setrlimit",
 }
 
 
@@ -1448,8 +1477,8 @@ def case_starts_nothing_else():
     nodes = list(ast.walk(tree))
     imports = {ast.unparse(node) for node in nodes if isinstance(node, (ast.Import, ast.ImportFrom))}
     expect("the script imports the modules it is known to, each by its own name", imports == {
-        "import " + name for name in ("ctypes", "json", "os", "re", "shutil", "signal", "subprocess", "sys", "time")},
-           str(imports))
+        "import " + name for name in ("ctypes", "json", "os", "re", "resource", "shutil", "signal", "subprocess", "sys",
+                                      "time")}, str(imports))
     within = {id(node.value) for node in nodes if isinstance(node, ast.Attribute)}
     names = {ast.unparse(node) for node in nodes if isinstance(node, (ast.Attribute, ast.Name)) and
              id(node) not in within}
@@ -1577,6 +1606,7 @@ def main():
     case_timer()
     case_environment()
     case_git_settings()
+    case_open_files()
     case_its_files()
     case_missing_file()
     case_advice()

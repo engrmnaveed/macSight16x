@@ -38,6 +38,7 @@ Uses only the Python 3 standard library.
 import json
 import os
 import re
+import resource
 import stat
 import subprocess
 import sys
@@ -199,6 +200,35 @@ printf '%s|%s|%s\\n' "$(basename "$0")" "$*" "$(git config --get-regexp '^submod
                   if tool == "check-packages" or tool == "xcodebuild" and "-project" in arguments.split()}
         expect(name, result.returncode == 1 and builds == {"check-packages": known, "xcodebuild": known},
                "exit {}: {}".format(result.returncode, builds))
+
+
+def open_files():
+    """Runs copies of this script and of Scripts/check from shells that allow a process so many open files. Stand-ins for
+    all that the two start write down how many they may have."""
+    note = "#!/bin/bash\nulimit -S -n >>\"$STUB_LOG\"\n"
+    started = ["bin/" + name for name in ("xcodebuild", "swift", "xcodegen", "swiftformat", "swiftlint")]
+    most = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
+    higher = min(most, 12000)
+    for name in (SCRIPT, "check"):
+        for what, limits, wanted in (
+                ("allows 10,240 open files where a Terminal allows 256", "ulimit -S -n 256", min(most, 10240)),
+                ("leaves a higher limit as it is", "ulimit -S -n {}".format(higher), higher),
+                ("goes on with a lower one where the system allows no more, and says nothing of it",
+                 "ulimit -S -n 256 && ulimit -H -n 4096", 256)):
+            with tempfile.TemporaryDirectory() as folder:
+                root = os.path.realpath(folder)
+                fill(root, {"Scripts/" + name: script_text(name, None), "Scripts/" + SETTINGS: script_text(SETTINGS, None),
+                            **{place: note for place in [*started, "Scripts/check-packages"]}})
+                log = os.path.join(root, "calls.log")
+                env = {"PATH": os.path.join(root, "bin") + ":/usr/bin:/bin", "HOME": root, "LANG": "en_US.UTF-8",
+                       "STUB_LOG": log}
+                result = subprocess.run(["/bin/bash", "-c", limits + ' && exec "$0"', os.path.join(root, "Scripts", name)],
+                                        cwd="/", env=env, capture_output=True, timeout=300)
+                allowed = set(open(log, encoding="utf-8").read().split()) if os.path.exists(log) else set()
+            # The stand-ins do nothing, so neither script passes.
+            expect("Scripts/{} {}".format(name, what), result.returncode == 1 and allowed == {str(wanted)} and
+                   b"ulimit" not in result.stderr, "exit {}: {} {}".format(
+                       result.returncode, sorted(allowed), result.stderr.decode(errors="replace")[:300]))
 
 
 def commands_that_test(text):
@@ -415,6 +445,7 @@ def main():
     case("a script that does not read the settings for git is refused", 1, edit=(READS_SETTINGS, ""))
     case("a script that does not find them runs nothing", 1, called=False, settings_there=False)
     whole_check()
+    open_files()
 
     planted_build()
     found, wrong = builds_in(ROOT)
