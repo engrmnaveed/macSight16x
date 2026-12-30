@@ -31,6 +31,14 @@ public struct LookLimit: Sendable, Equatable {
         cutSince = isCut ? began : nil
     }
 
+    /// Notes a round of the fork watch that sent its events. The gap of a late look begins at the latest of them, so
+    /// what lies between the look that stopped there and that round is told now: where the late look stops there too,
+    /// a minute on or more, its own span takes this one's place.
+    public mutating func note(roundAt began: Duration) {
+        guard let cutSince else { return }
+        join(LimitSpan(from: cutSince, to: began))
+    }
+
     private mutating func join(_ sign: LimitSpan) {
         span = span?.joined(with: sign) ?? sign
     }

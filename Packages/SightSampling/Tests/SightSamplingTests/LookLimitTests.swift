@@ -80,18 +80,23 @@ struct LookLimitTests {
         #expect(bench.gaps().isEmpty)
     }
 
-    /// Nobody looked after the look at 5 s until the one at 30 s, which is what the stream's gap says. It begins at the
-    /// latest event sent, and until then the look at 5 s was the latest word on what it left unread.
-    @Test(arguments: [(Double?.none, 5.0), (9.9, 9.9)])
-    func `where a look came late after one, it ends where the stream's own gap begins`(round: Double?, end: Double) {
+    /// Nobody looked after the look at 5 s until the late one, which is what the stream's gap says. It begins at the
+    /// latest event sent, and until then the look at 5 s was the latest word on what it left unread. A late look that
+    /// stops there too, a minute on or more, begins a span of its own: the one before it has to be whole by then.
+    @Test(arguments: [nil, 9.9], [(30.0, false), (100, false), (100, true)])
+    func `where a look came late after one, it ends where the stream's own gap begins`(
+        round: Double?, late: (at: Double, isCut: Bool)
+    ) {
         var bench = Bench()
+        let end = round ?? 5
         bench.look(at: 5, isCut: true)
         if let round {
             bench.round(at: round)
         }
-        bench.look(at: 30)
-        #expect(bench.gaps() == Self.gap(end, 30, .notRunning))
         #expect(bench.span == Self.span(5, end))
+        bench.look(at: late.at, isCut: late.isCut)
+        #expect(bench.gaps() == Self.gap(end, late.at, .notRunning))
+        #expect(bench.span == (late.isCut ? Self.span(late.at, late.at) : Self.span(5, end)))
     }
 
     @Test func `so it does before a look that failed, and before a time turned off`() {
