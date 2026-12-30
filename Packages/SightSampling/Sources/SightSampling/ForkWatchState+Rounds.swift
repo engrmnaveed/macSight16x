@@ -7,8 +7,8 @@ import SightCore
 extension ForkWatchState {
     /// Plans the round that begins at `now`, and takes out the notices and the processes to watch it carries; `nil`,
     /// with nothing taken out, when nothing is due then or the budget holds too little for any of it. A poll that the
-    /// budget held back past its slot, or cannot pay for now, is a sign that the watch is at its limit
-    /// (`WatchLimitSpan`).
+    /// budget held back past its slot, or cannot pay for now, and work that it leaves for a later round are signs that
+    /// the watch is at its limit (`WatchLimitSpan`).
     ///
     /// Within the budget, in this order: the exits noticed; the execs; the forks, each a listing of the parent's
     /// children and a read of the parent; the processes a look asked to watch; then, only while the budget's reserve
@@ -30,6 +30,10 @@ extension ForkWatchState {
         var left = budget.available(at: now) - budget.perRound
         guard left >= 0 else { return nil }
         let work = takeWaitingWork(within: &left)
+        // No notice waits with the system for it and no poll is late, so nothing else says that this work is.
+        if !(forked.isEmpty && execed.isEmpty && starting.isEmpty) {
+            noteLimit(from: now, to: now)
+        }
         let duePolls = polled.filter { $0.value.next <= now }
             .sorted { ($0.value.found, $0.key.pid) > ($1.value.found, $1.key.pid) }
         guard !(work.isEmpty && duePolls.isEmpty) else { return nil }

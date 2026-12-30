@@ -6,7 +6,7 @@ import SightCore
 @testable import SightSampling
 import Testing
 
-/// When the fork watch says that it was at its limit (`WatchLimitSpan`): each of the five signs, none where a look
+/// When the fork watch says that it was at its limit (`WatchLimitSpan`): each of the six signs, none where a look
 /// alone was the reason, what makes two signs one span, and what the status says of it.
 struct WatchLimitTests {
     static let shell = Fixture.key(10)
@@ -37,7 +37,7 @@ struct WatchLimitTests {
         return watch
     }
 
-    // MARK: - The five signs
+    // MARK: - The six signs
 
     @Test func `a poll the budget holds past its slot is a sign, from the slot until the budget holds it`() throws {
         // 150 are left at one second, so the poll of 2 ms waits until 12 ms: read late, and never put off.
@@ -107,6 +107,48 @@ struct WatchLimitTests {
         _ = driver.core.takesNotices(at: .seconds(2), waiting: true)
         driver.core.switchOff(at: .seconds(4))
         #expect(driver.core.forkWatch.limited == WatchLimitSpan(from: .seconds(2), to: .seconds(4)))
+    }
+
+    /// The work that waits in the watch for a round.
+    enum Work: CaseIterable {
+        case forks, execs, starts
+
+        var cost: Int {
+            switch self {
+            case .forks: ForkWatchState.Cost.forkedParent
+            case .execs: ForkWatchState.Cost.exec
+            case .starts: ForkWatchState.Cost.start
+            }
+        }
+
+        /// A watch with three such pieces waiting, whose budget holds a round and so many of them.
+        func waiting(holding pieces: Int) -> ForkWatchState {
+            var watch = ForkWatchState(
+                budget: WatchBudget(perSecond: 1000, burst: 10 + pieces * cost, reserve: 0, perRound: 10)
+            )
+            let keys = [shell, child, sibling]
+            switch self {
+            case .forks: watch.forked = Set(keys)
+            case .execs: watch.execed = Set(keys)
+            case .starts: watch.starting = Dictionary(uniqueKeysWithValues: keys.map { ($0, shell) })
+            }
+            return watch
+        }
+    }
+
+    /// No notice waits with the system then, and no poll is late: what a waiting fork started can be over unseen.
+    @Test(arguments: Work.allCases)
+    func `work that the budget leaves out of a round is a sign, at each round that leaves some`(work: Work) throws {
+        var watch = work.waiting(holding: 2)
+        let first = try #require(ForkWatchStateTests.plan(&watch, at: .seconds(1)))
+        #expect(watch.limited == WatchLimitSpan(at: .seconds(1)))
+        _ = watch.complete(first, read: WatchRoundRead(calls: 2 * work.cost), isOn: true)
+        // The next round has the last of it, and leaves nothing.
+        _ = try #require(ForkWatchStateTests.plan(&watch, at: .seconds(2)))
+        #expect(watch.limited == WatchLimitSpan(at: .seconds(1)))
+        var whole = work.waiting(holding: 3)
+        _ = try #require(ForkWatchStateTests.plan(&whole, at: .seconds(1)))
+        #expect(whole.limited == nil)
     }
 
     /// A core that watches at most two processes for the shell, after a look at which it had so many children.

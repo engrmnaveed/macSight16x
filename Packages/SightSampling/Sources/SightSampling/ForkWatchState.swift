@@ -114,7 +114,7 @@ public struct ForkWatchState: Sendable, Equatable {
 
     // MARK: - At its limit
 
-    /// Notes that the watch was at its limit from one moment to another: one of the five signs (`WatchLimitSpan`).
+    /// Notes that the watch was at its limit from one moment to another: one of the six signs (`WatchLimitSpan`).
     mutating func noteLimit(from: Duration, to: Duration) {
         let sign = WatchLimitSpan(from: from, to: to)
         limited = limited?.joined(with: sign) ?? sign
