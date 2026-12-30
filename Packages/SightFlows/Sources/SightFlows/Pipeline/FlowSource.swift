@@ -14,10 +14,20 @@ public struct FlowSourceStatus: Sendable, Hashable {
     /// The processes that wait over the limit, not reported.
     public let processesOverLimit: FlowFact<UInt32>
 
+    /// The latest span in which its watch on short-lived programs was at its limit, on its stream's clock, or `nil` for
+    /// a provider that never was, or that has no such watch. No event of its streams says so, since the looks went on.
+    /// It keeps its start while it grows, and the pipeline stores it as a gap of the process stream.
+    public let watchLimited: ObservationGap?
+
     /// Makes a status.
-    public init(state: CoverageState, processesOverLimit: FlowFact<UInt32>) {
+    public init(
+        state: CoverageState,
+        processesOverLimit: FlowFact<UInt32>,
+        watchLimited: ObservationGap? = nil
+    ) {
         self.state = state
         self.processesOverLimit = processesOverLimit
+        self.watchLimited = watchLimited
     }
 }
 
