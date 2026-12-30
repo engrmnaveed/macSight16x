@@ -6,10 +6,10 @@ public enum DefaultBrowser: Sendable, Hashable {
     /// macOS names no app.
     case notNamed
 
-    /// This app. One that cannot be read has its place and no signature.
+    /// This app. One that cannot be read, or that lies where Sight may not look, has its place and no signature.
     case app(InstalledApp)
 
-    /// macOS names something that cannot be shown to be one app, itself or where a link leads, such as a folder that
-    /// other apps lie in. Its place on the list of browsers would make each of them a browser.
+    /// macOS names something that is not there, or that cannot be shown to be one app, itself or where a link leads,
+    /// such as a folder that other apps lie in. Its place on the list of browsers would make each of them a browser.
     case notOneApp
 }

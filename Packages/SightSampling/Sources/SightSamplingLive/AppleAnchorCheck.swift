@@ -21,13 +21,15 @@ import Security
 /// matched to that code by the hash of its code directory. The requirement is evaluated on that file's certificates,
 /// and the identifiers and flags are read from the same file. So it is the signature of the file on disk, matched to
 /// what runs, not a reading of the process's memory. What a check of an app on the disk covers is said at
-/// `app(at:checkFileValidity:)`.
+/// `app(at:checking:checkFileValidity:)`.
 ///
 /// - The process is found by pid (`SecCodeCopyGuestWithAttributes`, `kSecGuestAttributePid`), never by opening a path.
 /// - One `SecCodeCheckValidity` call against a requirement: success means valid and anchored; `errSecCSReqFailed`
 ///   means valid but not anchored, since the signature is checked before the requirement; a failure of the signature
 ///   itself, or a running code the kernel no longer holds valid, means invalid; anything else means it was not
 ///   checked, among them a file on disk that no longer matches the running code (`errSecCSStaticCodeChanged`).
+/// - One kind of failure is read all the same: that of a certificate part that is none, in a signature that names no
+///   team (`withoutTeam(_:mayBeMacOS:reading:)`).
 /// - The check does no network work (`kSecCSNoNetworkAccess`, `<Security/CSCommon.h>`). Without it, validation may
 ///   check certificate revocation and notarization online, and Sight makes no network call but those hard rule 6
 ///   allows.
@@ -80,28 +82,62 @@ enum AppleAnchorCheck {
     /// The signature of the program the process on `pid` runs, checked, with the platform flag only if it stands.
     ///
     /// `checkValidity` is the system's own call, named here and nowhere else; a test hands over another to see what
-    /// the whole check asks the system.
+    /// the whole check asks the system. Another answer for `mayBeMacOS` shows a test what the system said.
     static func check(
         pid: pid_t,
-        checkValidity: ValidityCall = SecCodeCheckValidity
+        checkValidity: ValidityCall = SecCodeCheckValidity,
+        mayBeMacOS: (SecCode) -> Bool = mayBeMacOS
     ) -> Result<Signature, Failure> {
         guest(pid: pid).flatMap { guest in
             signature(
                 asking: { requirement in validity(of: guest, against: requirement, checkValidity: checkValidity) },
-                reading: { validity in information(of: guest, validity: validity) }
+                reading: { validity in information(of: guest, validity: validity) },
+                mayBeMacOS: { mayBeMacOS(guest) }
             )
         }
     }
 
     /// The signature `reading` gives for a validity, from what `asking` answers for each requirement: first who signed
-    /// it, then, for the platform flag, whether it is Apple's own.
+    /// it, then, for the platform flag, whether it is Apple's own. `mayBeMacOS` is asked only where the first question
+    /// got no answer.
     static func signature(
         asking: (Requirement) -> Result<Validity, Failure>,
+        reading: (Validity) -> Result<Signature, Failure>,
+        mayBeMacOS: () -> Bool = { true }
+    ) -> Result<Signature, Failure> {
+        switch asking(.appleIssued) {
+        case let .success(validity):
+            reading(validity).flatMap { read in confirmingFlag(of: read) { asking(.applesOwn) } }
+        case let .failure(failure):
+            withoutTeam(failure, mayBeMacOS: mayBeMacOS, reading: reading)
+        }
+    }
+
+    /// The signature of code whose check failed for its certificate part alone, where it names no team: not valid, and
+    /// not part of macOS. Every other failure stays what it is.
+    ///
+    /// macOS starts a program of its own architecture whose signature holds a few bytes of nonsense in place of
+    /// certificates, or a certificate that is not meant for signing code, as long as it names no team (seen on macOS
+    /// 27.2). Left as not read, it would pass for a browser's in a browser's folder, for as long as it runs
+    /// (docs/engineering/store.md §15.9).
+    ///
+    /// **What may be somebody's stays not read,** as these failures say nothing of who that is:
+    /// - *A signature that names a team.* Every browser's does but Safari's, also in a file that is half written.
+    /// - *Code that may be part of macOS* (`mayBeMacOS`), which names no team either. Some of these failures can pass,
+    ///   and Safari's programs would then be somebody else's.
+    ///
+    /// The system looks at the certificates before it compares the file with the code that runs. So this says who
+    /// signed the file at the program's path, as every answer of `invalid` does.
+    static func withoutTeam(
+        _ failure: Failure,
+        mayBeMacOS: () -> Bool,
         reading: (Validity) -> Result<Signature, Failure>
     ) -> Result<Signature, Failure> {
-        asking(.appleIssued).flatMap(reading).flatMap { read in
-            confirmingFlag(of: read) { asking(.applesOwn) }
-        }
+        guard case let .notChecked(status) = failure, badCertificateStatuses.contains(status), !mayBeMacOS(),
+              case var .success(signature) = reading(.invalid), signature.teamIdentifier == nil
+        else { return .failure(failure) }
+        signature.isPlatformBinary = false
+        return .success(signature)
     }
 
     /// The signature read, with its platform flag only where it stands: on a signature that is Apple's own.
@@ -129,25 +165,26 @@ enum AppleAnchorCheck {
 
     // MARK: - An app on the disk
 
-    /// The app in a bundle on the disk, whether it runs or not: its signature, checked against the same two
-    /// requirements, and what its own `Info.plist` says, which that signature covers.
-    ///
-    /// The check covers the app's own program and the files that the app's signature seals. It is the strict one
-    /// (`kSecCSStrictValidate`, `<Security/SecStaticCode.h>`): it also refuses an app with something beside its sealed
-    /// contents, and one whose seal leaves files out. But an app that says it is part of macOS gets the plain check,
-    /// since macOS's own leave files out. Of a copy of one nobody can say what was added: whoever asks goes by where
-    /// it is.
-    ///
-    /// **An app that passes can still hold a program that somebody else put there.** Code with a signature of its own
-    /// that lies in the app, such as a framework or a helper app, is looked at only from outside: what changed among
-    /// the files that it seals is not found. Nor is a change to the half of the app's program that is for the other
-    /// kind of processor (architecture §16.9). So a program is not its app's for lying in an app that passed.
+    /// What is looked at of an app on the disk.
+    enum Extent: Sendable {
+        /// Its own program, and the `Info.plist` that the program's signature covers: who signed the app. Nothing else
+        /// that lies in the app is looked at, so **what is known of the app says nothing of another program in it.**
+        case ownProgram
+
+        /// Every file that its signature seals too, by the strict check (`kSecCSStrictValidate`), which also refuses a
+        /// bundle with something beside its `Contents`: whether a folder is one app and holds nothing else. What
+        /// changed inside code with a signature of its own is not found (architecture §16.9).
+        case everything
+    }
+
+    /// The app in a bundle on the disk, whether it runs or not: the signature of its own program, checked against the
+    /// same two requirements, and what its `Info.plist` says. It is looked at as far as `extent` says.
     ///
     /// The bundle is opened by its path, unlike in `check(pid:)`, since there may be no process. A check that does not
-    /// run to an answer leaves the app without a signature, not without a place. That goes for a seal that the strict
-    /// check refuses, too.
+    /// run to an answer leaves the app without a signature, not without a place.
     static func app(
         at bundle: URL,
+        checking extent: Extent = .ownProgram,
         checkFileValidity: FileValidityCall = SecStaticCodeCheckValidity
     ) -> AppOnDisk? {
         var code: SecStaticCode?
@@ -157,16 +194,15 @@ enum AppleAnchorCheck {
         let saysMacOS = signature(from: values, validity: .invalid).isPlatformBinary
         let checked = signature(
             asking: { requirement in
-                fileValidity(
-                    of: code, against: requirement, isStrict: !saysMacOS, checkFileValidity: checkFileValidity
-                )
+                fileValidity(of: code, against: requirement, extent, checkFileValidity: checkFileValidity)
             },
-            reading: { validity in .success(signature(from: values, validity: validity)) }
+            reading: { validity in .success(signature(from: values, validity: validity)) },
+            mayBeMacOS: { saysMacOS }
         )
         let signature = try? checked.get()
         return AppOnDisk(
             signature: signature,
-            passedStrictCheck: !saysMacOS && signature?.validity == .anchoredToApple,
+            passedStrictCheck: extent == .everything && !saysMacOS && signature?.validity == .anchoredToApple,
             program: values[kSecCodeInfoMainExecutable] as? URL,
             properties: values[kSecCodeInfoPList] as? NSDictionary
         )
@@ -174,11 +210,10 @@ enum AppleAnchorCheck {
 
     /// What an app on the disk is. Every text of it is untrusted.
     struct AppOnDisk {
-        /// Its signature, or `nil` where the check did not run to an answer.
+        /// Who signed its own program, or `nil` where the check did not run to an answer.
         let signature: Signature?
-        /// Whether it passed the strict check, so that nothing lies beside its sealed contents. Never so for one that
-        /// says it is part of macOS, which gets the plain check, nor for one that no team signed: the system asks who
-        /// signed it first, and then looks no further.
+        /// Whether everything in it was looked at and passed the strict check. Never so for one that says it is part of
+        /// macOS, nor for one that no team signed: the system asks who signed it first, and then looks no further.
         let passedStrictCheck: Bool
         /// Where its own program is, or `nil` where it has none.
         let program: URL?
@@ -190,6 +225,9 @@ enum AppleAnchorCheck {
     /// see what it is given. Its requirement is not optional, as in `ValidityCall`.
     typealias FileValidityCall = (SecStaticCode, SecCSFlags, SecRequirement) -> OSStatus
 
+    /// The flag that leaves every file but the app's own program and its `Info.plist` alone.
+    static let ownProgramOnly = SecCSFlags(rawValue: kSecCSDoNotValidateResources)
+
     /// The flag for the strict check of a bundle's structure and seal.
     static let strict = SecCSFlags(rawValue: kSecCSStrictValidate)
 
@@ -197,15 +235,16 @@ enum AppleAnchorCheck {
     static func fileValidity(
         of code: SecStaticCode,
         against text: Requirement,
-        isStrict: Bool,
+        _ extent: Extent,
         checkFileValidity: FileValidityCall
     ) -> Result<Validity, Failure> {
         var requirement: SecRequirement?
         let made = text.make(&requirement)
         guard made == errSecSuccess, let requirement else { return .failure(.notChecked(made)) }
-        return validity(status: isStrict
-            ? checkFileValidity(code, [.noNetworkAccess, strict], requirement)
-            : checkFileValidity(code, [.noNetworkAccess], requirement))
+        return switch extent {
+        case .ownProgram: validity(status: checkFileValidity(code, [.noNetworkAccess, ownProgramOnly], requirement))
+        case .everything: validity(status: checkFileValidity(code, [.noNetworkAccess, strict], requirement))
+        }
     }
 
     // MARK: - The parts of a check
@@ -245,8 +284,21 @@ enum AppleAnchorCheck {
         }
     }
 
+    /// Whether the kernel holds the running code for a part of macOS (`kSecCodeStatusPlatform`), or does not say. It
+    /// goes by the code it started, where the platform flag in a file is what whoever signed the file wrote.
+    static func mayBeMacOS(_ guest: SecCode) -> Bool {
+        var information: CFDictionary?
+        // The call takes running code too, and only of that does it give this information (`<Security/SecCode.h>`).
+        // Swift knows it by its other type alone; both are the one type `__SecCode`.
+        let code = unsafeBitCast(guest, to: SecStaticCode.self)
+        let read = SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSDynamicInformation), &information)
+        guard read == errSecSuccess, let status = (information as NSDictionary?)?[kSecCodeInfoStatus] as? NSNumber
+        else { return true }
+        return SecCodeStatus(rawValue: status.uint32Value).contains(.platform)
+    }
+
     /// The identifiers and flags of the signature, read from the file at the running code's path, the same file the
-    /// validity check matched to the running code.
+    /// validity check looked at.
     static func information(of guest: SecCode, validity: Validity) -> Result<Signature, Failure> {
         var staticCode: SecStaticCode?
         let copied = SecCodeCopyStaticCode(guest, [], &staticCode)
@@ -293,6 +345,26 @@ enum AppleAnchorCheck {
         errSecCSResourcesNotSealed, errSecCSResourcesNotFound, errSecCSResourcesInvalid, errSecCSBadResource,
         errSecCSResourceRulesInvalid, errSecCSResourceDirectoryFailed, errSecCSNoMainExecutable,
         errSecCSUnsignedNestedCode, errSecCSBadNestedCode, errSecCSGuestInvalid,
+    ]
+
+    /// The statuses of a validity check that fails for the certificate part of a signature, and before anything else is
+    /// looked at (`<Security/SecBase.h>`, `cssmapple.h`, `cssmerr.h`). Each is one that a program made for it got that
+    /// ran, and no other is here (`BadCertificateTests`). `withoutTeam(_:mayBeMacOS:reading:)` says what they are for.
+    ///
+    /// The last two are the system's words for any failure of its own as well, and `CSSMERR_TP_NOT_TRUSTED` depends on
+    /// which certificates the Mac has. A failure of that kind can pass. A program that names no team is then taken for
+    /// not valid until it ends.
+    static let badCertificateStatuses: Set<OSStatus> = [
+        // Bytes that are no certificate part.
+        errSecUnknownFormat,
+        // A certificate that is not meant for signing code, or asks for what nobody knows or what it does not have.
+        OSStatus(CSSMERR_APPLETP_INVALID_KEY_USAGE), OSStatus(CSSMERR_APPLETP_INVALID_EXTENDED_KEY_USAGE),
+        OSStatus(CSSMERR_APPLETP_UNKNOWN_CRITICAL_EXTEN), OSStatus(CSSMERR_TP_INVALID_CERTIFICATE),
+        // One whose issuer is not there, or may not issue it.
+        OSStatus(CSSMERR_TP_NOT_TRUSTED), OSStatus(CSSMERR_APPLETP_INVALID_CA),
+        OSStatus(CSSMERR_APPLETP_NO_BASIC_CONSTRAINTS), OSStatus(CSSMERR_APPLETP_PATH_LEN_CONSTRAINT),
+        // A certificate part with nobody in it, and one that names a digest nobody knows.
+        errSecAllocate, errSecInternalComponent,
     ]
 
     /// The Security framework reports a missing process as `errSecCSNoSuchCode`, or as a system error number plus

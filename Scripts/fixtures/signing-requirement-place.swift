@@ -64,14 +64,19 @@ func fileValidity(
     checkFileValidity: FileValidityCall = SecStaticCodeCheckValidity
 ) -> [OSStatus] {
     [
-        checkFileValidity(code, [.noNetworkAccess], requirement),
+        checkFileValidity(code, [.noNetworkAccess, ownProgramOnly], requirement),
         checkFileValidity(code, [.noNetworkAccess, strict], requirement),
+        checkFileValidity(code, [.noNetworkAccess], requirement), // expect: validity-unchecked
+        checkFileValidity(code, [ownProgramOnly], requirement), // expect: validity-unchecked
         checkFileValidity(code, [strict], requirement), // expect: validity-unchecked
+        checkFileValidity(code, [.noNetworkAccess, ownProgramOnly, strict], requirement), // expect: validity-unchecked
         checkFileValidity(code, [.noNetworkAccess, loose], requirement), // expect: validity-unchecked
+        checkValidity(code, [.noNetworkAccess, ownProgramOnly], requirement), // expect: validity-unchecked
         checkValidity(code, [.noNetworkAccess, strict], requirement), // expect: validity-unchecked
         checkFileValidity(code, [], requirement), // expect: validity-unchecked
-        checkFileValidity(code, [.noNetworkAccess], nil), // expect: validity-unchecked
-        SecStaticCodeCheckValidity(code, [.noNetworkAccess], requirement), // expect: validity-second-use
+        checkFileValidity(code, [.noNetworkAccess, ownProgramOnly], nil), // expect: validity-unchecked
+        SecStaticCodeCheckValidity(code, [.noNetworkAccess, strict], requirement), // expect: validity-second-use
+        SecStaticCodeCheckValidity(code, [.noNetworkAccess], requirement), // expect: validity-unchecked
         SecStaticCodeCheckValidity(code, [], requirement), // expect: validity-unchecked
         SecStaticCodeCheckValidityWithErrors(code, [], requirement, nil), // expect: validity-unchecked
     ]
