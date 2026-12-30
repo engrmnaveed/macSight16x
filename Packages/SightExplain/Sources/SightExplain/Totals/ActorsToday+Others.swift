@@ -5,9 +5,9 @@ import SightCore
 /// Everything the Agents list has under its agents and bots (B6): the person's apps, macOS, and other accounts'
 /// programs.
 public extension ActorsToday {
-    /// The person's apps and programs that connected today, for the Apps row: neither agents nor bots, nor possible
-    /// agents, which have rows of their own, nor what Sight read as macOS's, nor another account's. One Sight knows
-    /// nothing about is among them, and so is, as one entry, all that only looks like part of macOS
+    /// The person's apps and programs that connected today, with the mark or without it: neither agents nor bots, nor
+    /// possible agents, which have rows of their own, nor what Sight read as macOS's, nor another account's. One Sight
+    /// knows nothing about is among them, and so is, as one entry, all that only looks like part of macOS
     /// (`looksLikeMacOS`). The one that sent the most comes first, by the least it may be where that is all Sight
     /// knows; one whose amount is not known at all comes after, and those that tie keep the order they first appeared
     /// in, with the entry for what looks like macOS last.
@@ -29,10 +29,22 @@ public extension ActorsToday {
         Self.mostSentFirst(actors.filter { $0.subject.account == .another })
     }
 
-    /// Every program the Apps row opens to, in its order: the person's apps, then other accounts' programs. The row's
-    /// title and its line are of these and no others (`appsSummary`), so that they agree with the rows under them.
+    /// Why one of the day's actors has the mark "Agent inside", or `nil` for one that has none.
+    func mark(of actor: ActorToday) -> AgentsInside.Mark? {
+        agentsInside.mark(of: actor.subject)
+    }
+
+    /// The apps with an agent inside, in the order of `apps`: a group of their own in the Agents list, always in sight,
+    /// and so not in the Apps row.
+    var markedApps: [ActorToday] {
+        apps.filter { mark(of: $0) != nil }
+    }
+
+    /// Every program the Apps row opens to, in its order: the person's apps but for those of `markedApps`, then other
+    /// accounts' programs. The row's title and its line are of these and no others (`appsSummary`), so that they agree
+    /// with the rows under them.
     var appsRow: [ActorToday] {
-        apps + otherAccounts
+        apps.filter { mark(of: $0) == nil } + otherAccounts
     }
 
     /// The Apps row's figures, over `appsRow`, or `nil` when it lists nothing. A place two programs reached is one, and

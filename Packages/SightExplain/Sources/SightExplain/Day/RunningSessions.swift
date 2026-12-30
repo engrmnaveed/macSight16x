@@ -22,4 +22,10 @@ public struct RunningSessions: Sendable {
     public func now(in day: DaySessions) async -> SessionsGoingOn {
         await day.goingOn(in: engine?.snapshot(), personUserID: personUserID)
     }
+
+    /// Which of the day's apps have an agent inside now, for a page that lists the day's programs and not who runs.
+    public func agentsInside(in day: DaySessions) async -> AgentsInside {
+        guard case let .known(sessions) = await now(in: day).sessions else { return .none }
+        return AgentsInside(sessions)
+    }
 }

@@ -17,8 +17,9 @@ public struct NameSpan: Sendable, Hashable {
         /// Code's scope.").
         case agent
         /// The one program that made the connections, in brackets or beside "through"; the app an agent's access is
-        /// inherited through ("Claude Code can read all your files through Terminal."); and what an agent runs inside
-        /// ("acme-api · Inside Terminal").
+        /// inherited through ("Claude Code can read all your files through Terminal."); what an agent runs inside
+        /// ("acme-api · Inside Terminal"); and an app with an agent of its own ("Cursor's own agent can't be told apart
+        /// from the app.").
         case tool
         /// Where a session works: "acme-api".
         case project

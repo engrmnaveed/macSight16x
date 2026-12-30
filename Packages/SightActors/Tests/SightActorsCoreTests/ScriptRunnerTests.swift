@@ -82,7 +82,11 @@ struct ScriptRunnerTests {
         Signed(testDescription: "not checked", signing: Record.signing(id: "node", validity: .notChecked)),
     ])
     func `a program is a runner by its file's name, or by what a trusted signature calls it`(_ row: Signed) {
-        #expect(ScriptRunner(of: Record.at("/opt/example/bin/" + row.file, row.signing)) == row.kind)
+        let process = Record.at("/opt/example/bin/" + row.file, row.signing)
+        #expect(ScriptRunner(of: process) == row.kind)
+        // What hosts a session is known by the same two.
+        let host = HostProcess(process: process.key, executablePath: process.executablePath, signing: process.signing)
+        #expect(ScriptRunner(of: host) == row.kind)
     }
 
     @Test func `an identifier that was cut says nothing, and a trusted one is asked where the path is not known`() {

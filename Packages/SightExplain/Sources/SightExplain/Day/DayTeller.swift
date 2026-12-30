@@ -81,6 +81,8 @@ struct DayTeller {
     private var unreadRows = 0
     /// How many runs and gaps it could not read, in the latest part.
     private var unreadFrame = 0
+    /// The identifier that the store gave each app of the day's connections, by where its bundle is.
+    private(set) var apps: [ActorKey: ActorID] = [:]
 
     /// Makes one for a book that has told nothing.
     init(book: DayBook, names: DayNames) {
@@ -202,6 +204,10 @@ private extension DayTeller {
     mutating func receive(_ record: FlowRecord) -> Bool {
         let facts = record.facts
         let id = facts.connection
+        let actor = record.attribution.actor.key
+        if actor.kind == .appBundle {
+            apps[actor] = record.actorID
+        }
         guard !refused.contains(id) else { return true }
         let known = followed[id]
         // It was told whole, and has changed since.

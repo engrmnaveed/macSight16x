@@ -96,6 +96,19 @@ struct AgentRegistryTests {
         ])
     }
 
+    /// What gives an app the mark "Agent inside" by itself (actors-and-agents §3).
+    @Test func `an app has an agent of its own where it is an editor, and an agent never has`() throws {
+        for kind in RegistryEntry.Kind.allCases {
+            for surface in RegistryEntry.Surface.allCases {
+                let entry = File.entry(
+                    kind: .string(kind.rawValue), surface: .string(surface.rawValue), sessionRoot: false
+                )
+                let read = try #require(File.read(File.file(agents: [entry])).entries.first)
+                #expect(read.hasOwnAgent == (kind == .app && surface == .ide), "\(kind), \(surface)")
+            }
+        }
+    }
+
     @Test func `a file with one bad entry among good ones is refused whole`() {
         let good = File.entry()
         let bad = File.entry(key: "other-agent", match: [File.signature(team: "EXAMPLETM", id: "com.example.other")])

@@ -14,6 +14,8 @@ import SightNet
 ///   is that of an agent's session Sight treats as a browser, which it could keep and does not.
 /// - **A count** says "at least" where the day does not name every program of a place or list every place. That short
 ///   connections can be missed is said once on the page, for every count on it.
+/// - **An app with an agent of its own** says that its places may be the agent's too, and never which of them are
+///   (`AgentsInside`).
 /// - **"Now"** is said only while the day is read up to now: where the connections were read less far, which the page
 ///   says, the row gives the time.
 ///
@@ -34,6 +36,9 @@ public struct ProgramRow: Sendable, Equatable {
     /// Its name, as it stands alone.
     public let name: Sentence
 
+    /// Whether it is an app with the mark "Agent inside" (`AgentsInside`).
+    public let hasAgentInside: Bool
+
     /// "38 addresses", or "Not kept" for a program whose places are none of them kept, and `nil` for one address.
     public let title: Sentence?
 
@@ -49,7 +54,8 @@ public struct ProgramRow: Sendable, Equatable {
     /// "2,900 more addresses": what it does not show even when it is opened, or `nil` where it shows every place.
     public let moreWhenOpened: Sentence?
 
-    /// What is said of its places that are not kept, a line each.
+    /// What is said of its places, a line each: of those that are not kept, and that an app's own agent may have
+    /// reached some.
     public let notes: [Sentence]
 
     /// "Now", while a connection is open, else when one was last seen: "9:31 AM".
@@ -69,7 +75,9 @@ public struct ProgramRow: Sendable, Equatable {
         linesWhenClosed = isShort ? places.count : Self.places - 1
         moreWhenClosed = isShort ? nil : Self.more(places.dropFirst(Self.places - 1), formatter)
         moreWhenOpened = Self.more(places.dropFirst(Self.placesOpened), formatter)
+        hasAgentInside = program.inside != nil
         notes = Self.notes(program, context).map { Sentence(body: $0) }
+            + (program.inside?.hasOwn == true ? [.mayIncludeOwnAgent(of: subject, context: context)] : [])
         lastSeen = program.user.lastSeenText(of: day, formatter)
     }
 

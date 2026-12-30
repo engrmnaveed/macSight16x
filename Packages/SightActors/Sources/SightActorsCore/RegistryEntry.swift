@@ -71,3 +71,11 @@ public struct RegistryEntry: Sendable, Hashable {
     /// The scope preset it starts with.
     public let defaultScope: ScopePreset
 }
+
+public extension RegistryEntry {
+    /// Whether it is an app with an agent of its own that nothing tells apart from the app: an editor. An app that is
+    /// none, such as a chat app or a model runtime, has no mark for what it is (actors-and-agents §3).
+    var hasOwnAgent: Bool {
+        kind == .app && surface == .ide
+    }
+}

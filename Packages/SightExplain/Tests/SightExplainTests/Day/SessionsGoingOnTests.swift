@@ -375,6 +375,12 @@ extension SessionsGoingOnTests {
         (app("/opt/" + String(repeating: "n", count: ObservedString.byteLimit) + ".app"), .notKnown),
         (.program(process("/opt/example/bin/tmux")), .program(ObservedString("tmux"))),
         (.program(process(nil)), .notKnown),
+        // A shell, an interpreter or a launcher with no app above it says nothing to a person.
+        (.program(process("/bin/zsh")), AgentRun.Host.none),
+        (.program(process("/opt/example/bin/python3.13")), AgentRun.Host.none),
+        (.program(process("/usr/bin/env")), AgentRun.Host.none),
+        // An app is named, whatever its folder is called.
+        (app("/Applications/fish.app"), .app(ObservedString("fish"))),
         (.launchd, AgentRun.Host.none),
         (.notKnown(.parentGone), .notKnown),
     ] as [(HostApp, AgentRun.Host)])

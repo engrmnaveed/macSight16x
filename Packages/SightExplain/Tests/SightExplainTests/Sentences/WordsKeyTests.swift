@@ -54,6 +54,7 @@ struct WordsKeyTests {
             AgentsNoticeKey.allCases.map { Key(key: $0) },
             AgentsNotListedKey.allCases.map { Key(key: $0) },
             AgentsListKey.allCases.map { Key(key: $0) },
+            AgentInsideKey.allCases.map { Key(key: $0) },
             SessionKey.allCases.map { Key(key: $0) },
             SessionSeenKey.allCases.map { Key(key: $0) },
             UnkeptPlacesKey.allCases.map { Key(key: $0) },

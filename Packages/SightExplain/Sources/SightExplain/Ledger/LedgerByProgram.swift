@@ -19,7 +19,8 @@ import SightCore
 /// - **What the day does not list** cannot be told by program. `mayMissPrograms` says that some may be missing.
 public struct LedgerByProgram: Sendable, Equatable {
     /// Every program with a connection off this Mac, in the order of the list: the agents and the bots, those that may
-    /// be agents, then the rest, within each the one with the most places first (`LedgerProgram`).
+    /// be agents, the apps with an agent inside, then the rest, within each the one with the most places first
+    /// (`LedgerProgram`).
     public let programs: [LedgerProgram]
 
     /// Every program but a browser that was connected to a port of this Mac, or by one of its own, as the users of one
@@ -32,8 +33,9 @@ public struct LedgerByProgram: Sendable, Equatable {
     /// more than so many places.
     public let mayMissPrograms: Bool
 
-    /// Turns a day round.
-    public init(_ day: LedgerDay) {
+    /// Turns a day round. `agentsInside` says which apps agents run inside now, which moves those apps up and counts
+    /// nothing anew.
+    public init(_ day: LedgerDay, agentsInside: AgentsInside = .none) {
         var reached: [LedgerProgram.Key: [Reached]] = [:]
         var local: [LedgerProgram.Key: [Reached]] = [:]
         let entries = day.entries.filter { $0.account == .person }
@@ -55,19 +57,23 @@ public struct LedgerByProgram: Sendable, Equatable {
         programs = Self.programs(
             reached,
             mayHaveMorePlaces: rest.contains { $0.places.number > $0.thisMacPorts }
-                || notAllNamed.contains { !$0.isThisMac && !$0.isNotKept }
+                || notAllNamed.contains { !$0.isThisMac && !$0.isNotKept },
+            agentsInside
         )
-        let users = Self.programs(local, mayHaveMorePlaces: false).map(\.user)
+        let users = Self.programs(local, mayHaveMorePlaces: false, agentsInside).map(\.user)
         thisMacOnly = users.isEmpty ? nil : LedgerUsers(named: users, leftOut: 0)
     }
 
     /// Each program with the places given for it, in the order of the list.
     private static func programs(
         _ reached: [LedgerProgram.Key: [Reached]],
-        mayHaveMorePlaces: Bool
+        mayHaveMorePlaces: Bool,
+        _ inside: AgentsInside
     ) -> [LedgerProgram] {
         reached
-            .compactMap { LedgerProgram($0.key, reached: $0.value, mayHaveMorePlaces: mayHaveMorePlaces) }
+            .compactMap {
+                LedgerProgram($0.key, reached: $0.value, mayHaveMorePlaces: mayHaveMorePlaces, agentsInside: inside)
+            }
             .sorted { $0.comesBefore($1) }
     }
 }
@@ -106,11 +112,12 @@ private extension [Reached] {
 }
 
 private extension LedgerProgram {
-    init?(_ key: Key, reached: [Reached], mayHaveMorePlaces: Bool) {
+    init?(_ key: Key, reached: [Reached], mayHaveMorePlaces: Bool, agentsInside: AgentsInside) {
         let inOrder = reached.inOrder
         guard let user = LedgerUser(ofPlaces: inOrder.map(\.user)) else { return nil }
         self.key = key
         self.user = user
+        inside = agentsInside.mark(of: user.subject)
         self.mayHaveMorePlaces = mayHaveMorePlaces
         func connections(_ site: LedgerPlace.Site) -> Int {
             inOrder.reduce(0) { $0 + ($1.entry.place.site == site ? $1.user.connections : 0) }

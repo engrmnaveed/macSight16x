@@ -48,26 +48,31 @@ public struct LedgerProgram: Sendable, Equatable {
     let ofBrowser: Int
     let notKept: Int
 
+    /// Why it has the mark "Agent inside", or `nil` where it has none.
+    let inside: AgentsInside.Mark?
+
     /// How many places it reached, or at least reached where `mayHaveMorePlaces`.
     public var placeCount: Int {
         places.count
     }
 
-    /// Whether it is an agent or a bot, or may be one until the person says what it is.
-    var mayBeAnAgent: Bool {
+    /// Whether it shows however many programs there are: an agent or a bot, one that may be an agent until the person
+    /// says what it is, and an app with an agent inside.
+    var isNeverFolded: Bool {
         rank < Self.rankOfTheRest
     }
 
-    /// Where it stands among the programs: an agent and a bot, one that may be an agent, then every other.
+    /// Where it stands among the programs: an agent and a bot, one that may be an agent, an app with an agent inside,
+    /// then every other.
     private var rank: Int {
         switch user.subject.kind {
         case .agent, .bot: 0
         case .possibleAgent: 1
-        case .app, .program, .system, .notKnown: Self.rankOfTheRest
+        case .app, .program, .system, .notKnown: inside == nil ? Self.rankOfTheRest : 2
         }
     }
 
-    private static let rankOfTheRest = 2
+    private static let rankOfTheRest = 3
 
     /// Whether it is listed before another: by its rank, then the one that reached the most places, then the one first
     /// seen earliest. So the list keeps its order while what is open now comes and goes.

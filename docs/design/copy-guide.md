@@ -64,6 +64,10 @@ Two entries in the list of agents for one product, such as an agent and its help
 | Unused grant | {App} can use your {thing} and hasn't in {n} days. | Loom can use your camera and hasn't in 90 days. |
 | Not visible | Sight can see that {App} has {permission}, not what it does with it. | Sight can see that Raycast has Accessibility, not what it does with it. |
 | Where an agent runs | {project} · Inside {app} | acme-api · Inside Terminal |
+| An agent in an app | {Agent} is running in it. | Claude Code is running in it. |
+| Several agents in an app | {Agent} and {Agent} are running in it. | Claude Code and Codex are running in it. |
+| An app with its own agent | {App}'s own agent can't be told apart from the app. | Cursor's own agent can't be told apart from the app. |
+| Its connections, in Network | This may include what {App}'s own agent connected to. | This may include what Cursor's own agent connected to. |
 | Session summary | In this session {Agent} talked to {n} services ({m} new), sent {x}, received {y}, and ran {k} commands. | In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, received 61 MB, and ran 212 commands. |
 
 ## 4. Status sentences
@@ -132,6 +136,11 @@ The Watch line is the owner's (`../decisions.md` #51): a pause and the person's 
 **A name Sight can't confirm.** A connection to an address can carry names that nothing ties to that address: the word of the program that opened it, or a DNS answer. They are no evidence of where it goes. The signal for a bare address then reads "It has no name Sight can confirm, only an address" (**proposal**): there is a name, so Sight never says there is none, and it never shows that name as the destination (policy-engine §3.1).
 
 **An agent's tools at 4×:** "Tools it ran and what each one contacted" and "Connected tools (MCP servers)" (B8). The resources heading at 1× is "Claude Code and the tools it ran" (B7). In top-users tables, an agent's process count reads "4 it ran" (B17).
+
+**An app with an agent inside** (M2-41; no artboard draws it). An app that a known agent runs in, for as long as both run, and an app with an agent of its own have a mark beside their name, "Agent inside": neutral, with the four-point spark, never in the accent, since the app is not an agent. The app stays an **app** in every count and every sentence.
+
+- Where the pointer rests on the mark: "An agent runs inside this app, or the app has one of its own. An agent Sight can tell apart has its own row. Everything else is shown as the app's."
+- In the Agents list these apps are a group, "Apps with an agent inside", and the row for the rest reads "Other apps (6)". With none of them it reads "Apps (6)".
 
 **Paused** (A6, C4):
 

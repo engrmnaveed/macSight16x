@@ -288,7 +288,7 @@ private extension StoredDays {
                 hasMore: hasMore
             ),
             begun: SessionStart.stored(given.frame, in: given.book, names: names),
-            sessions: DaySessions(given.frame, by: given.book.clock, names: names),
+            sessions: DaySessions(given.frame, by: given.book.clock, names: names, apps: given.teller.apps),
             coverage: DayCoverage(sources, runs: runs.map(\.run)),
             closed: closed,
             unreadable: given.teller.unreadable

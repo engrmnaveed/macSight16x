@@ -66,6 +66,9 @@ struct AgentsWordsSourceTests {
             "connection": ["1"], "anotherAccountAnd": ["1 connection · sent 12 KB"], "rowsNotShown": ["3"],
             "rowNotShown": ["1"], "programsMayBeAgents": ["2"], "programMayBeAnAgent": ["1"],
             "todaysPart": ["9 services · sent 640 KB"], "sentToday": ["640 KB"],
+            // AgentInsideKey
+            "isRunning": ["Claude Code"], "areRunning": ["Claude Code and Codex"], "ownNotToldApart": ["Cursor"],
+            "mayIncludeOwn": ["Cursor"], "otherAppsCount": ["6"],
             // SessionKey
             "placesNotKept": ["3"], "placeNotKept": ["1"], "moreInScope": ["6"], "oneMoreInScope": ["1"],
             "more": ["6"], "grouped": ["14 services"], "commands": ["212"], "command": ["1"],
@@ -86,6 +89,7 @@ struct AgentsWordsSourceTests {
             AgentsNoticeKey.allCases.map { Key(key: $0, file: "AgentsNoticeKey.swift") },
             AgentsNotListedKey.allCases.map { Key(key: $0, file: "AgentsNotListedKey.swift") },
             AgentsListKey.allCases.map { Key(key: $0, file: "AgentsListKey.swift") },
+            AgentInsideKey.allCases.map { Key(key: $0, file: "AgentInsideKey.swift") },
             SessionKey.allCases.map { Key(key: $0, file: "SessionKey.swift") },
             SessionSeenKey.allCases.map { Key(key: $0, file: "SessionSeenKey.swift") },
             UnkeptPlacesKey.allCases.map { Key(key: $0, file: "UnkeptPlacesKey.swift") },
