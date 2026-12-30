@@ -6,8 +6,8 @@ import Testing
 /// The sidebar of the main window or of the help's, as AppKit has it under SwiftUI's.
 @MainActor
 struct SidebarOfAWindow {
-    /// The ways to hide a sidebar that AppKit has, and a drag the other way. Each but that one hides a sidebar that may
-    /// be hidden (`SidebarHosting`).
+    /// The ways to hide a sidebar that are tried here, and a drag the other way. Each but that one hides a sidebar that
+    /// may be hidden (`SidebarHosting`).
     enum Way: CaseIterable, Sendable {
         /// The line at its side dragged past half its width, to the window's edge, and away from the sidebar.
         case drag, dragToTheEdge, dragAway
@@ -35,6 +35,13 @@ struct SidebarOfAWindow {
         item.isCollapsed ? 0 : item.viewController.view.frame.width
     }
 
+    /// Whether it can be hidden right after somebody allowed it, as SwiftUI does at a change of page, with no layout
+    /// in between.
+    func canBeHiddenOnceAllowed() -> Bool {
+        item.canCollapse = true
+        return item.canCollapse
+    }
+
     /// Asks AppKit to hide it.
     func ask(toHideBy way: Way) throws {
         switch way {
@@ -50,13 +57,14 @@ struct SidebarOfAWindow {
 
     // MARK: The selected row
 
-    /// How many selections the system draws in the selected row, told that the list has the keyboard in a window in
-    /// front, where the system draws its own in the Mac's accent color. Sight's own fill is none of these.
-    func systemSelections() throws -> Int {
+    /// Whether the system draws a selection of its own in the selected row, told that the list has the keyboard in a
+    /// window in front, where the system's is in the Mac's accent color. It draws one in every style but none: in that
+    /// of a sidebar with a view in the row, and in the regular one with no view at all.
+    func systemDrawsASelection() throws -> Bool {
         let row = try #require(list.rowView(atRow: list.selectedRow, makeIfNecessary: true))
         row.isEmphasized = true
         row.layoutSubtreeIfNeeded()
-        return row.subviews.count { $0 is NSVisualEffectView }
+        return row.selectionHighlightStyle != .none || row.subviews.contains { $0 is NSVisualEffectView }
     }
 
     // MARK: The mouse

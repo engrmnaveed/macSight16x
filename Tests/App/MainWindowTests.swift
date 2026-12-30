@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import CoreGraphics
+import AppKit
 import SightCore
 import SightDemo
 @testable import SightUI
@@ -79,8 +79,30 @@ struct MainWindowTests {
         defer { shown.close() }
         for section in shown.state.sections {
             await shown.show(section)
-            #expect(try shown.sidebar.systemSelections() == 0, "\(section)")
+            #expect(try !shown.sidebar.systemDrawsASelection(), "\(section)")
         }
+    }
+
+    /// The tests above lay the window out after a change of page, which alone puts the setting back here.
+    @Test func `the sidebar can't be hidden even for a moment after SwiftUI allows it`() async throws {
+        let shown = WindowOnTheSampleDay(size: WindowLayout.firstSize)
+        defer { shown.close() }
+        await shown.show(.system)
+        #expect(try !shown.sidebar.canBeHiddenOnceAllowed())
+    }
+
+    /// Neither window is one whose sidebar the app would call missing in the log.
+    @Test func `a sidebar that is not found is told of, and those of the two windows are found`() throws {
+        let shown = WindowOnTheSampleDay(size: WindowLayout.firstSize)
+        defer { shown.close() }
+        for window in [shown.window, HelpWindowOfEveryPage(size: HelpLayout.firstSize).window] {
+            let keeper = SidebarKeeper()
+            try keeper.tellOfAMiss(in: #require(window.contentView))
+            #expect(!keeper.hasToldOfAMiss, "\(window.title)")
+        }
+        let keeper = SidebarKeeper()
+        keeper.tellOfAMiss(in: NSView())
+        #expect(keeper.hasToldOfAMiss)
     }
 
     @Test(arguments: sizes)

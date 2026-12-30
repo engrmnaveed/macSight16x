@@ -53,7 +53,7 @@ struct HelpWindowTests {
         let shown = HelpWindowOfEveryPage(size: HelpLayout.firstSize)
         for page in HelpPage.Subject.allCases {
             shown.show(page)
-            #expect(try shown.sidebar.systemSelections() == 0, "\(page.title)")
+            #expect(try !shown.sidebar.systemDrawsASelection(), "\(page.title)")
         }
     }
 
