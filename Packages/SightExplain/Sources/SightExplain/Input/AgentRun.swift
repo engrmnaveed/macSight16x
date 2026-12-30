@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightActorsCore
 import SightActorsSessions
 import SightCore
 
@@ -128,9 +129,12 @@ public extension AgentRun {
     }
 
     /// What a run runs inside, for orientation only: the nearest app above it when it was found, or with none the
-    /// outermost program, for as long as that still runs (`HostApp`, `AgentSession.hostHasExited`). The name is a
-    /// folder's or a file's, and anybody can give a folder an app's name.
+    /// outermost program, for as long as that still runs (`HostApp`, `AgentSession.hostHasExited`). An observed name is
+    /// a folder's or a file's, and anybody can give a folder an app's name.
     enum Host: Sendable, Hashable {
+        /// An app that was recognized, by its entry in the registry: it has the entry's name, as it has in its own row.
+        /// The session engine recognizes no app yet, so only the sample day has one.
+        case recognized(RegistryEntry)
         /// An app of this name, as observed: a terminal, an editor, or an app that starts agents.
         case app(ObservedString)
         /// A program of this name, as observed, with no app above it, such as a terminal multiplexer.
@@ -139,6 +143,15 @@ public extension AgentRun {
         case none
         /// What it runs inside, or what that is called, cannot be told.
         case notKnown
+
+        /// An app by the name it has in its own row.
+        public static func app(named name: Subject.Name) -> Host {
+            switch name {
+            case let .registered(entry): .recognized(entry)
+            case let .observed(name): .app(name)
+            case .unnamed: .notKnown
+            }
+        }
     }
 
     /// When a run began, on the caller's clock.
