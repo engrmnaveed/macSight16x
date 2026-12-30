@@ -120,10 +120,7 @@ public extension SamplingCore {
     mutating func switchOff(at elapsed: Duration) -> [ProcessKey] {
         scheduler.switchOff()
         // Notices held back for want of budget waited until now: that time is counted before they are let go.
-        if let since = noticesHeldBackSince {
-            forkWatch.counts.noticesHeldBackFor += max(.zero, elapsed - since)
-            noticesHeldBackSince = nil
-        }
+        endNoticesHeldBack(at: elapsed)
         return forkWatch.stopAll()
     }
 
@@ -239,19 +236,24 @@ public extension SamplingCore {
     }
 
     /// What the fork watch watches follows each look: the focus in force, and what the stream now reports running.
-    /// Returns the processes to stop watching.
+    /// Returns the processes to stop watching. More descendants than are watched are a sign that the watch is at its
+    /// limit (`WatchLimitSpan`).
     private mutating func refocus(after plan: LookPlan, _ outcome: LookOutcome) -> [ProcessKey] {
         if scheduler.isSwitchedOff {
             return forkWatch.stopAll()
         }
         guard watchesForks, outcome.isCompleted else { return [] }
         let focus = plan.start.attention.focus
-        return forkWatch.refocus(
+        let stops = forkWatch.refocus(
             focus,
             running: state.running,
             exited: focus.isEmpty ? [] : state.table.exitedKeys.compactMap(state.table.process),
             personUserID: state.configuration.personUserID
         )
+        if forkWatch.counts.overWatchLimit > 0 {
+            forkWatch.noteLimit(from: plan.start.elapsed, to: plan.start.elapsed)
+        }
+        return stops
     }
 
     /// Gives every subscriber a look's or a round's events. Each buffer is taken out while it is changed, so its
