@@ -7,7 +7,8 @@ import SightCore
 
 /// The stand-ins at work, as one run of the lab has them: who was started by whom, and how an order reaches each.
 ///
-/// Every one is a child of the lab's, or below one. Their inputs are pipes that the lab holds, so they end when it
+/// Every one is a child of the lab's, or below one. The lab holds the writing end of their lifeline, so they end when
+/// it
 /// stops them, and when it is gone.
 final class LabStage {
     /// How many stand-ins are in the chain at whose end `LabOwner.deep` is. One walk of the resolver goes up 32.
@@ -26,6 +27,9 @@ final class LabStage {
     private let clock: LabClock
     private let processes: LabProcesses
     private var roots: [LabChild] = []
+    /// What tells the stand-ins that the lab is there (`StandIn`): they have the reading end. The system closes the
+    /// writing end when this process ends, however it does.
+    private let lifeline: (read: Int32, write: Int32)
     /// What each of the lab's own children wrote that was not read as a whole line yet.
     private var written: [[UInt8]] = []
 
@@ -40,7 +44,9 @@ final class LabStage {
     /// When each session's agent had started.
     private(set) var started: [SessionRoot: Duration] = [:]
 
-    init(folder: LabFolder, clock: LabClock, processes: LabProcesses) {
+    /// Makes an empty stage. Whoever makes one ends it with `stop()`.
+    init(folder: LabFolder, clock: LabClock, processes: LabProcesses) throws {
+        lifeline = try LabChild.pipe()
         self.folder = folder
         self.clock = clock
         self.processes = processes
@@ -94,7 +100,9 @@ final class LabStage {
     }
 
     private func startRoot(_ name: StandInName) async throws -> Started {
-        let child = try LabChild(folder.path(of: name), [StandIn.argument], hasInput: true, output: .pipe)
+        let child = try LabChild(
+            folder.path(of: name), [StandIn.argument], hasInput: true, output: .pipe, lifeline: lifeline.read
+        )
         roots.append(child)
         written.append([])
         return try await arrived(name, at: Route(root: roots.count - 1, path: []))
@@ -174,26 +182,33 @@ final class LabStage {
 
     // MARK: - Ending
 
-    /// Tells every stand-in to finish and exit, and waits for the lab's own children. One that has not ended in ten
-    /// seconds is killed, and what is below it ends by itself, its input closed. It blocks for as long: whatever ends a
-    /// run, a cancelled task too, what was started has to be ended.
+    /// Tells every stand-in to finish and exit, and waits ten seconds for the lab's own children. Then it lets go of
+    /// the
+    /// lifeline, at which every one that is left ends what it started and itself; one that has not after five more is
+    /// killed. It blocks for as long: whatever ends a run, a cancelled task too, what was started has to be ended.
     func stop() {
         for index in roots.indices {
             roots[index].closeInput()
             roots[index].closeOutput()
         }
-        let limit = clock.now + .seconds(10)
         var left = roots.map(\.pid)
-        while !left.isEmpty {
-            left.removeAll { pid in
+        waitFor(&left, atMost: .seconds(10))
+        close(lifeline.write)
+        close(lifeline.read)
+        waitFor(&left, atMost: .seconds(5))
+        left.forEach { kill($0, SIGKILL) }
+        waitFor(&left, atMost: .seconds(5))
+        roots = []
+    }
+
+    private func waitFor(_ children: inout [pid_t], atMost limit: Duration) {
+        let end = clock.now + limit
+        while !children.isEmpty, clock.now < end {
+            children.removeAll { pid in
                 var status: Int32 = 0
                 return waitpid(pid, &status, WNOHANG) != 0
             }
-            if clock.now > limit {
-                left.forEach { kill($0, SIGKILL) }
-            }
             usleep(5000)
         }
-        roots = []
     }
 }

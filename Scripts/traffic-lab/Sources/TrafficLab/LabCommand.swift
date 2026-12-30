@@ -48,29 +48,27 @@ public enum LabCommand: Sendable, Equatable {
                 return try await soak(minutes: minutes, program: program, say: say)
             }
         } catch {
-            say("The lab could not run: \(error)")
-            return 3
+            let told = LabFailure.told(error)
+            told.lines.forEach(say)
+            return told.status
         }
     }
 
     private static func check(program: String, say: (String) -> Void) async throws -> Int32 {
-        say("Load at the start: \(LabReport.load).")
         var holds = true
         for check in LabCheck.all {
             let outcome = try await check.run(program: program)
             check.lines(outcome).forEach(say)
             holds = holds && outcome.broken.isEmpty
         }
-        say("")
-        say("Load at the end: \(LabReport.load).")
         return holds ? 0 : 1
     }
 
     private static func soak(minutes: Int, program: String, say: (String) -> Void) async throws -> Int32 {
-        say("Load at the start: \(LabReport.load).")
+        let load = LabReport.load
         let outcome = try await LabSoak(minutes: minutes).run(program: program, say: say)
+        say(LabReport.line(loads: [load, LabReport.load]))
         (LabReport.lines(outcome.findings) + [""] + LabReport.verdict(outcome.broken)).forEach(say)
-        say("Load at the end: \(LabReport.load).")
         return outcome.broken.isEmpty ? 0 : 1
     }
 }

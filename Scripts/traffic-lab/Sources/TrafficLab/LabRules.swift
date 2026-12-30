@@ -10,16 +10,22 @@ struct LabRules: Sendable {
     static let fewest = 40
 
     /// The share of the connections of one kind that has to be seen, in per cent, at the pace of `LabCheck.all`, or
-    /// `nil` where the share is only told. Set from the first runs (the README has them): at 20 ms a busy Mac comes too
-    /// late now and then. Thirty-two at once have none, since the fork watch reads no more than 32 children at a time,
-    /// and the shell that starts them is one.
+    /// `nil` where the share is only told. Thirty-two at once have none, since the fork watch reads no more than 32
+    /// children at a time, and the shell that starts them is one.
     static func floor(of kind: Findings.ChildKind) -> Double? {
-        guard kind.isWatched, kind.atOnce <= 8 else { return nil }
-        return kind.hold < 100 ? 80 : 90
+        kind.isWatched && kind.atOnce <= 8 ? 90 : nil
     }
 
-    /// Whether the shares are held to the rule and the floors, or only told: they need enough connections of a kind.
-    let holdsShares: Bool
+    /// Whether the shares can be judged on a Mac with these loads, at the start and at the end of a run: not where more
+    /// threads want a core than there are cores, or where that is not known. The fork watch then comes too late for
+    /// children that end in milliseconds, with nothing wrong in Sight.
+    static func canJudgeShares(loads: [Double?], cores: Int) -> Bool {
+        loads.allSatisfy { load in load.map { $0 <= Double(cores) } ?? false }
+    }
+
+    /// Whether the shares are held to the rule and the floors, or only told: they need enough connections of a kind,
+    /// and a Mac that is not busy.
+    var holdsShares: Bool
 
     /// What does not hold, in words. Empty when everything does.
     func broken(_ found: Findings) -> [String] {
@@ -34,6 +40,7 @@ struct LabRules: Sendable {
         }
         hold(found.wrongInAll, "reported under a session that is not theirs")
         hold(found.openAcrossALookUnseen, "open across a whole look and not reported")
+        hold(found.serverEndsUnseen, "of the server's ends open across a whole look and not reported")
         hold(found.openAcrossALookUnderNone, "open across a whole look and reported under no session, though in one")
         hold(found.longUnseenOutsideGaps, "long enough for every look, not reported, and in no gap")
         hold(found.spansWithoutAGap, "spans without a look of which no gap tells")

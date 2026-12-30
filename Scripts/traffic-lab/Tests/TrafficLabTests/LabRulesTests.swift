@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import SightSampling
 import Testing
 @testable import TrafficLab
 
@@ -24,7 +25,7 @@ struct LabRulesTests {
         { $0.wrong[.first] = 1 }, { $0.serverEndsUnderASession = 1 }, { $0.openAcrossALookUnseen = 1 },
         { $0.openAcrossALookUnderNone = 1 }, { $0.longUnseenOutsideGaps = 1 }, { $0.spansWithoutAGap = 1 },
         { $0.unmatched = 1 }, { $0.neverEnded = 1 }, { $0.refused = 1 }, { $0.browserFarEnds = 1 },
-        { $0.farEndsLost = 1 },
+        { $0.farEndsLost = 1 }, { $0.serverEndsUnseen = 1 },
     ] as [@Sendable (inout Findings) -> Void])
     func `each fault breaks a rule`(plant: @Sendable (inout Findings) -> Void) {
         var found = Self.good
@@ -47,8 +48,8 @@ struct LabRulesTests {
     }
 
     @Test func `the floor holds for the watched sessions' short children`() {
-        for (hold, atOnce, floor) in [(20, 1, 80), (100, 1, 90), (300, 1, 90), (100, 8, 90)] {
-            for (seen, isWatched, holds) in [(floor, true, true), (floor - 1, true, false), (0, false, true)] {
+        for (hold, atOnce) in [(20, 1), (100, 1), (300, 1), (100, 8)] {
+            for (seen, isWatched, holds) in [(90, true, true), (89, true, false), (0, false, true)] {
                 var found = Self.good
                 let kind = Findings.ChildKind(hold: hold, atOnce: atOnce, isWatched: isWatched)
                 found.children[kind] = Findings.Children(made: 100, seen: seen)
@@ -57,6 +58,51 @@ struct LabRulesTests {
         }
         #expect(LabRules.floor(of: Findings.ChildKind(hold: 100, atOnce: 32, isWatched: true)) == nil)
     }
+
+    /// A load above the cores, at the start or at the end, or one that is not known, leaves the shares unjudged.
+    @Test(arguments: [
+        ([15, 15], true), ([15.1, 3], false), ([3, 15.1], false), ([nil, 3], false), ([3, nil], false),
+    ] as [([Double?], Bool)])
+    func `shares are judged on a Mac that is not busy`(loads: [Double?], canBeJudged: Bool) {
+        #expect(LabRules.canJudgeShares(loads: loads, cores: 15) == canBeJudged)
+    }
+
+    @Test func `a check on a busy Mac says that it did not judge the shares, and why`() {
+        func text(leftUnjudged: Bool, _ broken: [String] = []) -> String {
+            LabCheck.all[0].lines(LabCheck.Outcome(
+                findings: Self.good, broken: broken, untilKnown: [], memoryEvictions: 0, forkWatch: ForkWatchCounts(),
+                loads: [31.44, nil], leftSharesUnjudged: leftUnjudged
+            )).joined(separator: "\n")
+        }
+        #expect(text(leftUnjudged: true).contains("Load: 31.4 at the start, not known at the end, on "))
+        #expect(text(leftUnjudged: true).contains(LabCheck.unjudged))
+        #expect(text(leftUnjudged: true).hasSuffix("Holds, but for the shares, which were not judged."))
+        #expect(!text(leftUnjudged: false).contains(LabCheck.unjudged))
+        #expect(text(leftUnjudged: false).hasSuffix("\nHolds."))
+        #expect(text(leftUnjudged: true, ["one"]).hasSuffix("DOES NOT HOLD:\n  - one"))
+    }
+
+    // MARK: What ends a run early
+
+    /// What Sight failed to do is a finding, and not the lab's own fault.
+    @Test func `a session that Sight does not come to know does not hold`() {
+        let told = LabFailure.told(LabFailure.sightDidNot("come to know a session"))
+        #expect(told.status == 1)
+        #expect(told.lines == ["DOES NOT HOLD:", "  - Sight did not come to know a session, in 120.0 s"])
+        #expect(LabFailure.told(LabFailure.notMade("it")).status == 3)
+    }
+
+    /// The system's text of this error names the file, in a person's folder.
+    @Test func `an error of the system's is told without a path`() async {
+        var said: [String] = []
+        let status = await LabCommand.run(arguments: ["check"], program: "/Users/example/no-such-program") {
+            said.append($0)
+        }
+        #expect(status == 3)
+        #expect(said == ["The lab could not run: NSCocoaErrorDomain, error 260."])
+    }
+
+    // MARK: The report
 
     @Test func `the report names counts and owners`() {
         var found = Self.good

@@ -14,9 +14,22 @@ enum LabReport {
     }
 
     /// The load of this Mac over the last minute: how many threads ran or waited for a core.
-    static var load: String {
+    static var load: Double? {
         var averages = [0.0]
-        return getloadavg(&averages, 1) == 1 ? String(format: "%.1f", averages[0]) : "not known"
+        return getloadavg(&averages, 1) == 1 ? averages[0] : nil
+    }
+
+    /// How many cores this Mac has for them.
+    static let cores = ProcessInfo.processInfo.activeProcessorCount
+
+    static func text(load: Double?) -> String {
+        load.map { String(format: "%.1f", $0) } ?? "not known"
+    }
+
+    /// The loads at the start and at the end of a run.
+    static func line(loads: [Double?]) -> String {
+        "Load: " + zip(loads, ["at the start", "at the end"]).map { "\(text(load: $0)) \($1)" }.joined(separator: ", ")
+            + ", on \(cores) cores."
     }
 
     /// What the fork watch did, and what its budget kept it from.
@@ -31,9 +44,10 @@ enum LabReport {
         whose(found) + looks(found) + lives(found) + children(found)
     }
 
-    /// What does not hold, or that everything does.
-    static func verdict(_ broken: [String]) -> [String] {
-        broken.isEmpty ? ["Holds."] : ["DOES NOT HOLD:"] + broken.map { "  - " + $0 }
+    /// What does not hold, or that everything does that was judged.
+    static func verdict(_ broken: [String], isWhole: Bool = true) -> [String] {
+        guard broken.isEmpty else { return ["DOES NOT HOLD:"] + broken.map { "  - " + $0 } }
+        return [isWhole ? "Holds." : "Holds, but for the shares, which were not judged."]
     }
 
     private static func whose(_ found: Findings) -> [String] {
@@ -45,9 +59,10 @@ enum LabReport {
             "Open across a whole look: \(found.openAcrossALook), of which \(found.openAcrossALookUnseen) not reported "
                 + "and \(found.openAcrossALookUnderNone) under none though in one.",
             "Long enough for every look: \(found.long), of which \(found.longUnseenOutsideGaps) missed outside a gap.",
-            "The server's own ends: \(found.serverEnds) reported, \(found.serverEndsUnderASession) under a session.",
-            "The browser's: \(found.browserSeen) reported without where they went, \(found.browserFarEnds) with it. "
-                + "Others without it: \(found.farEndsLost).",
+            "The server's own ends: \(found.serverEnds) reported, \(found.serverEndsUnderASession) of them under a "
+                + "session. Open across a whole look and not reported: \(found.serverEndsUnseen).",
+            "The browser's: \(found.browserMade) made, \(found.browserSeen) reported, \(found.browserFarEnds) with "
+                + "where they went. Others without it: \(found.farEndsLost).",
             "Reported and not made: \(found.unmatched). Never ended: \(found.neverEnded). "
                 + "Refused changes: \(found.refused). Answers not final: \(found.provisional).",
         ].compactMap(\.self)

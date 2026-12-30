@@ -30,7 +30,17 @@ struct LabChild {
     private(set) var output: Int32 = -1
 
     /// Starts a program by its path. The arguments are the lab's own text, never anything read.
-    init(_ program: String, _ arguments: [String], hasInput: Bool, output kind: Output) throws(Failure) {
+    ///
+    /// With a `lifeline`, the child has that descriptor too, as `StandIn.lifeline`. With `leadsGroup` it begins a
+    /// process group of its own, so that whoever started it can end it with all that it started.
+    init(
+        _ program: String,
+        _ arguments: [String],
+        hasInput: Bool,
+        output kind: Output,
+        lifeline: Int32? = nil,
+        leadsGroup: Bool = false
+    ) throws(Failure) {
         let toChild = try hasInput ? Self.pipe() : (read: -1, write: -1)
         let fromChild = try kind == .pipe ? Self.pipe() : (read: -1, write: -1)
         var actions: posix_spawn_file_actions_t?
@@ -47,8 +57,14 @@ struct LabChild {
         case .pipe: posix_spawn_file_actions_adddup2(&actions, fromChild.write, STDOUT_FILENO)
         }
         posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0)
+        // Last of all: its number may be that of a pipe's end, which was needed until here.
+        if lifeline == StandIn.lifeline {
+            posix_spawn_file_actions_addinherit_np(&actions, StandIn.lifeline)
+        } else if let lifeline {
+            posix_spawn_file_actions_adddup2(&actions, lifeline, StandIn.lifeline)
+        }
         var started: pid_t = 0
-        let status = Self.spawn(&started, program, &actions, arguments)
+        let status = Self.spawn(&started, program, &actions, arguments, leadsGroup: leadsGroup)
         for descriptor in [toChild.read, fromChild.write] where descriptor >= 0 {
             close(descriptor)
         }
@@ -95,11 +111,15 @@ struct LabChild {
         }
     }
 
-    private static func pipe() throws(Failure) -> (read: Int32, write: Int32) {
+    /// A pipe. No child has either end but by being given it: each starts with nothing else open.
+    static func pipe() throws(Failure) -> (read: Int32, write: Int32) {
         var ends: [Int32] = [-1, -1]
         guard Darwin.pipe(&ends) == 0 else { throw Failure(call: "pipe", number: errno) }
         // A write to a child that is gone fails, and ends no process.
         _ = fcntl(ends[1], F_SETNOSIGPIPE, 1)
+        for end in ends {
+            _ = fcntl(end, F_SETFD, FD_CLOEXEC)
+        }
         return (ends[0], ends[1])
     }
 
@@ -107,18 +127,21 @@ struct LabChild {
         _ pid: inout pid_t,
         _ program: String,
         _ actions: inout posix_spawn_file_actions_t?,
-        _ arguments: [String]
+        _ arguments: [String],
+        leadsGroup: Bool
     ) -> Int32 {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
-        // A stand-in ignores the end of its children, and what it starts must not.
+        // Whatever the process that starts it does with these two, the child does what every program does.
         var defaults = sigset_t()
         sigemptyset(&defaults)
         sigaddset(&defaults, SIGCHLD)
         sigaddset(&defaults, SIGPIPE)
         posix_spawnattr_setsigdefault(&attributes, &defaults)
-        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF))
+        posix_spawnattr_setpgroup(&attributes, 0)
+        let group = leadsGroup ? POSIX_SPAWN_SETPGROUP : 0
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | group))
         let words: [UnsafeMutablePointer<CChar>?] = ([program] + arguments).map { strdup($0) } + [nil]
         defer { words.forEach { free($0) } }
         let environment: [UnsafeMutablePointer<CChar>?] = [nil]
