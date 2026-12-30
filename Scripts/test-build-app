@@ -134,14 +134,19 @@ OURS, LIBRARY = "https://example.com/made-up.git", "https://example.com/made-up/
 MANIFEST = '    .package(url: "{}", revision: "0"),\n    .binaryTarget(\n        name: "Made",\n        url: "{}",\n'.format(
     OURS, LIBRARY)
 # How each sentence of the script about a reason begins.
-NAMED, UNNAMED, BARRED, PINS = ("This package could not be fetched: ", "A package could not be fetched. This script cannot tell",
-                                "git may not use the network here", "The packages are not the ones that this repository pins")
+NAMED, UNNAMED, BARRED = ("This package could not be fetched: ", "A package could not be fetched. This script cannot tell",
+                          "git may not use the network here")
+NO_PINS, OLD_PINS, CHECKSUM = (
+    "The file with the pinned versions of the packages (Package.resolved) is not where Xcode looks for it.",
+    "Xcode calls the file with the pinned versions of the packages (Package.resolved) out of date.",
+    "A library that comes built does not have the checksum that its manifest names.")
 CERTIFICATE, TWO, KEY, STAMP = ("No certificate, with its key, was found", "More than one certificate fits",
                                 "codesign could not use the signing key, as when", "codesign got no time stamp")
 A_PROFILE, SOURCES, LICENSE, DISK, TOGETHER = (
     "Xcode found no provisioning profile, or did not accept", "The compiler found an error in a Swift file",
     "Xcode's license has not been agreed to", "The disk is full", "Xcode could not put the app's packages together")
-SENTENCES = (NAMED, UNNAMED, BARRED, PINS, CERTIFICATE, TWO, KEY, STAMP, A_PROFILE, SOURCES, LICENSE, DISK, TOGETHER)
+SENTENCES = (NAMED, UNNAMED, BARRED, NO_PINS, OLD_PINS, CHECKSUM, CERTIFICATE, TWO, KEY, STAMP, A_PROFILE, SOURCES, LICENSE,
+             DISK, TOGETHER)
 RESOLVING = "xcodebuild: error: Could not resolve package dependencies:\n  "
 # Words of Apple's tools for each reason, with made-up values, and the sentences that must come of them: these and no other.
 REASONS = (
@@ -155,9 +160,11 @@ REASONS = (
     ("a package that no manifest here names cannot be fetched", "Fetching " + OURS + "\n" + RESOLVING
      + "Failed to clone repository https://example.com/another.git:", (UNNAMED,)),
     ("updates cannot be fetched", "error: Couldn\u2019t fetch updates from remote repositories", (UNNAMED,)),
-    ("the pins disagree", RESOLVING + "an out-of-date resolved file was detected at /made up", (PINS,)),
+    ("the pins are missing", RESOLVING + "a resolved file is required when automatic dependency resolution is disabled and "
+     "should be placed at /made up/Package.resolved", (NO_PINS,)),
+    ("the pins disagree", RESOLVING + "an out-of-date resolved file was detected at /made up", (OLD_PINS,)),
     ("a library is not the pinned one", "error: artifact of binary target 'Made' does not match checksum specified by the "
-     "manifest (0)", (PINS,)),
+     "manifest (0)", (CHECKSUM,)),
     ("the packages, in words that are not known", RESOLVING + "made up", (TOGETHER,)),
     ("no certificate", 'error: No signing certificate "{}" found: No "{}" signing certificate matching team ID "{}" with a '
      'private key was found.'.format(IDENTITY, IDENTITY, TEAM), (CERTIFICATE,)),
