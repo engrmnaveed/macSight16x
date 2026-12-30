@@ -251,8 +251,8 @@ struct SinkModel {
     ///
     /// One whose answer names no session and may have lost one is refused: that session may have been a browser's.
     ///
-    /// Outside a session it asks of the program what the pipeline asked. The store does not yet: it still refuses
-    /// whatever is of an app in a listed place, and clears it (store.md §15.8).
+    /// Outside a session it asks the whole rule that the pipeline asked. The store refuses what a listed place covers
+    /// or may, and looks for the rest in what it has (store.md §15.8). The pipeline is to hand over none of either.
     private func keepsFarEnd(by attribution: FlowAttribution) throws(Refusal) -> Bool {
         guard let browsers else { throw .browserFarEnd }
         guard !attribution.joinFlags.contains(.mayHaveLostSession) else { throw .lostSessionFarEnd }
