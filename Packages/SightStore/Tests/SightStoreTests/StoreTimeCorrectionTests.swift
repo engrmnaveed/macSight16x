@@ -47,7 +47,7 @@ struct StoreTimeCorrectionTests {
 
     private static let year = 365.0 * 86400
 
-    @Test(arguments: [
+    @Test(.serialized, arguments: [
         [(0, 3600), (200, 0)],
         [(0, -3600), (200, 0)],
         [(0, year), (440, 0)],

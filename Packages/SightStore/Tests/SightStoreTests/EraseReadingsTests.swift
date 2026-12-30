@@ -19,7 +19,7 @@ struct EraseReadingsTests {
         (300, 0), (300, 30), (300, 3600), (300, -3600),
     ]
 
-    @Test(arguments: Self.sources, [0.0, 5.0, 30.0, 55.5])
+    @Test(.serialized, arguments: Self.sources, [0.0, 5.0, 30.0, 55.5])
     func `no row after an erase holds a reading from before it`(
         source: (every: Double, set: Double),
         second: Double

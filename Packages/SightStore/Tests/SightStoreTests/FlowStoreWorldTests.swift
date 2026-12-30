@@ -224,7 +224,7 @@ struct FlowStoreWorldTests {
     SELECT hex(connection), new_for_actor, new_for_actor_unknown, new_for_mac, new_for_mac_unknown FROM flow ORDER BY 1
     """
 
-    @Test(arguments: 1 ... 60, Ending.allCases)
+    @Test(.serialized, arguments: 1 ... 60, Ending.allCases)
     func `corrected answers store what answers known at once would have`(seed: UInt64, ending: Ending) async throws {
         var random = SeededGenerator(state: seed)
         let steps = Self.day(isOrdered: true, &random)
@@ -238,7 +238,7 @@ struct FlowStoreWorldTests {
 
     /// A connection may be written after one first seen later. Which of the two is the first contact may then differ,
     /// but exactly one is: for each actor at each place, and for this Mac.
-    @Test(arguments: 1 ... 60, Ending.allCases)
+    @Test(.serialized, arguments: 1 ... 60, Ending.allCases)
     func `one connection is an actor's first at a place whatever order they come in`(
         seed: UInt64,
         ending: Ending

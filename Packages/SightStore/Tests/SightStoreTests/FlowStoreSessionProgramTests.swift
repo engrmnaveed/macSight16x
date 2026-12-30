@@ -129,7 +129,7 @@ struct FlowStoreSessionProgramTests {
         case session, connection, revision
     }
 
-    @Test(arguments: lessons, Teller.allCases)
+    @Test(.serialized, arguments: lessons, Teller.allCases)
     func `what is known once stays, and only the same program's facts are added`(
         lesson: Lesson,
         teller: Teller

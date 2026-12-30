@@ -19,7 +19,7 @@ struct StoredAccountsTests {
     // MARK: - Two equal files
 
     /// The two files differ in nothing but the numbers the store draws at random.
-    @Test(arguments: days)
+    @Test(.serialized, arguments: days)
     func `a day with another login's agents is stored as the same day without them`(seed: UInt64) async throws {
         let day = AccountDay(seed: seed)
         let (with, without) = try await (day.stored(withTheirs: true), day.stored(withTheirs: false))

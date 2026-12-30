@@ -4,7 +4,7 @@ import Testing
 
 /// The roll-ups against a plain reading of what was written, in made-up stretches of some hours (store.md §15.10).
 struct FlowRollUpWorldTests {
-    @Test(arguments: 1 ... 200)
+    @Test(.serialized, arguments: 1 ... 200)
     func `every minute and hour reads as the connections stand, before the job and after it`(
         seed: UInt64
     ) async throws {
@@ -17,7 +17,7 @@ struct FlowRollUpWorldTests {
     }
 
     /// Months, with the job's own deletions in them (store.md §15.11).
-    @Test(arguments: 1 ... 40)
+    @Test(.serialized, arguments: 1 ... 40)
     func `what is too old goes, and everything else reads as if nothing had`(seed: UInt64) async throws {
         var world = try await RollUpWorld(seed: seed, pace: .months)
         for _ in 0 ..< 240 {
