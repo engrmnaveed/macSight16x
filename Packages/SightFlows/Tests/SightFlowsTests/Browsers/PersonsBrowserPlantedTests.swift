@@ -74,6 +74,76 @@ struct PersonsBrowserPlantedTests {
         #expect(try await Self.stored(mac.make().list) == [isTold, isTold, false])
     }
 
+    // MARK: - A browser that nobody could read when it came to the list
+
+    /// Its row had no signature, so everything in the browser was covered, and all that it started. That is to end once
+    /// the browser can be read, and it stays so when it can't be again.
+    @Test(arguments: [Today.notValid, .unread], [PersonsBrowser.Ground.added, .defaultBrowser])
+    func `a browser that can be read later learns who signs it, and hides nobody any more`(
+        first: Today, ground: PersonsBrowser.Ground
+    ) async throws {
+        let mac = try BrowserListMakerTests.Mac((first.app(), ground))
+        let rows = { mac.keeper.state.withLock(\.browsers) }
+        let before = rows()
+        #expect(before.map(\.app.signature) == [nil])
+        for (today, isTold) in [(first, false), (.untouched, true), (first, true)] {
+            mac.apps.state.withLock { $0.installed = [today.app()] }
+            let made = try await mac.make()
+            #expect(Self.stored(made.list) == [isTold, isTold, false], "\(today)")
+            #expect(made.apps.map(\.app) == rows().map(\.app) && made.apps.map(\.isNew) == [false])
+            let after = rows()
+            #expect(after.map(\.app.signature?.teamIdentifier) == [isTold ? "EXAMPLETM1" : nil])
+            #expect(after.map(\.id) == before.map(\.id) && after.map(\.ground) == [ground])
+        }
+    }
+
+    /// What stands at the browser's place, or where a link there leads, and is no word on who signs the browser.
+    enum NoWord: CaseIterable {
+        case notValid, notChecked, notApples, adHoc
+        /// It has the signature of a program that is not in it.
+        case ofAnotherProgram
+        /// Somebody else's app, to which a link leads.
+        case linked
+
+        var app: InstalledApp {
+            switch self {
+            case .notValid: MadeApps.app("Orbit", "com.example.orbit", validity: .invalid)
+            case .notChecked: MadeApps.app("Orbit", "com.example.orbit", validity: .notChecked)
+            case .notApples: MadeApps.app("Orbit", "com.example.orbit", validity: .validWithoutAppleAnchor)
+            case .adHoc: MadeApps.app("Orbit", "com.example.orbit", isAdHoc: true)
+            case .ofAnotherProgram: InstalledApp(
+                    place: BrowserListMakerTests.orbit.place, name: BrowserListMakerTests.orbit.name,
+                    program: ObservedString("/opt/example/orbit"), signing: BrowserListMakerTests.orbit.signing
+                )
+            case .linked: MadeApps.app("Orbit", "com.example.b", in: "/Volumes/Work")
+            }
+        }
+    }
+
+    @Test(arguments: NoWord.allCases)
+    func `a browser learns only from a checked app at its own place`(noWord: NoWord) async throws {
+        let mac = try BrowserListMakerTests.Mac((Today.unread.app(), .added))
+        let before = mac.keeper.state.withLock(\.browsers)
+        mac.apps.install(noWord.app)
+        if noWord == .linked {
+            mac.apps.link(Today.unread.app(), to: noWord.app)
+        }
+        #expect(try await Self.stored(mac.make().list) == [false, false, false])
+        #expect(mac.keeper.state.withLock(\.browsers) == before)
+    }
+
+    /// The list then only goes on covering more than it has to.
+    @Test func `a list is made though what a browser learned could not be saved`() async throws {
+        let mac = try BrowserListMakerTests.Mac((Today.unread.app(), .added))
+        mac.apps.install(Today.untouched.app())
+        mac.keeper.state.withLock { $0.refusing["learn"] = .notWritten }
+        #expect(try await Self.stored(mac.make().list) == [false, false, false])
+        mac.keeper.state.withLock { $0.refusing = [:] }
+        #expect(try await Self.stored(mac.make().list) == [true, true, false])
+    }
+
+    // MARK: - Two apps at one place
+
     /// An app has two rows where its maker changed the team. It is the one that was kept last, and not another one than
     /// the first.
     @Test(arguments: [Today.notValid, .unread], ["EXAMPLETM1", "EXAMPLETM2"])

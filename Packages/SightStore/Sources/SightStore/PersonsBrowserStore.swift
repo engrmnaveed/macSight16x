@@ -64,9 +64,7 @@ public struct PersonsBrowserStore: PersonsBrowserKeeper {
         return try await write("keep a browser") { connection in
             if let known = try Self.known(app, in: connection) {
                 guard app.signature != nil || known.app.signature == nil, known.app != app else { return known }
-                let columns = app.columns + ["id": known.id.rawValue]
-                try connection.execute(sql: StoreSQL.personsBrowserUpdate, arguments: columns.arguments)
-                return PersonsBrowser(id: known.id, app: app, ground: known.ground, since: known.since)
+                return try Self.update(known, to: app, in: connection)
             }
             if ground == .added {
                 let added = try Int.fetchOne(connection, sql: StoreSQL.personsBrowsersAdded) ?? 0
@@ -76,6 +74,26 @@ public struct PersonsBrowserStore: PersonsBrowserKeeper {
             try connection.execute(sql: StoreSQL.personsBrowserKeep, arguments: columns.arguments)
             let id = PersonsBrowser.ID(rawValue: connection.lastInsertedRowID)
             return PersonsBrowser(id: id, app: app, ground: ground, since: time)
+        }
+    }
+
+    /// Teaches an app that is kept without a signature who signs it, from the app that is at its place now, and gives
+    /// it as it is kept from then on, or `nil` where it taught nothing.
+    ///
+    /// The number says which app is meant. Making a list takes a while, and one that the person took off meanwhile
+    /// must not come back, as it would by `keep(_:as:)`. Nothing is learned from an app at another place, from one
+    /// with no checked signature, or from one that is kept at that place itself: the one without a signature is
+    /// another then.
+    @discardableResult
+    public func learn(
+        _ app: BrowserApp,
+        for id: PersonsBrowser.ID
+    ) async throws(PersonsBrowserRefusal) -> PersonsBrowser? {
+        try await write("learn who signs a browser") { connection in
+            guard app.signature != nil, let known = try Self.known(app, in: connection), known.id == id,
+                  known.app.signature == nil
+            else { return nil }
+            return try Self.update(known, to: app, in: connection)
         }
     }
 
@@ -116,6 +134,17 @@ public struct PersonsBrowserStore: PersonsBrowserKeeper {
                 && one.app.signature?.signingIdentifier == signature.signingIdentifier
         }
         return signed ?? there.first { $0.app.signature == nil }
+    }
+
+    /// Writes what an app that is kept is like now, and gives it as it is then kept.
+    private static func update(
+        _ known: PersonsBrowser,
+        to app: BrowserApp,
+        in connection: Database
+    ) throws -> PersonsBrowser {
+        let columns = app.columns + ["id": known.id.rawValue]
+        try connection.execute(sql: StoreSQL.personsBrowserUpdate, arguments: columns.arguments)
+        return PersonsBrowser(id: known.id, app: app, ground: known.ground, since: known.since)
     }
 
     private static func browser(_ row: FlowRow) throws -> PersonsBrowser {

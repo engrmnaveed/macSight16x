@@ -129,6 +129,18 @@ final class MadeKeeper: PersonsBrowserKeeper {
         return state.withLock { Self.keep(app, ground, in: &$0) }
     }
 
+    /// The app without a signature, and no other, and none that is not there any more.
+    func learn(_ app: BrowserApp, for id: PersonsBrowserID) async throws(PersonsBrowserRefusal) -> PersonsBrowser? {
+        try refuse("learn")
+        return state.withLock { state in
+            let there = state.browsers.filter { $0.app.place == app.place }
+            guard let signature = app.signature, there.contains(where: { $0.id == id && $0.app.signature == nil }),
+                  !there.contains(where: { $0.app.signature.map(Self.signer) == Self.signer(signature) })
+            else { return nil }
+            return Self.keep(app, .added, in: &state)
+        }
+    }
+
     func ownListUsed() async throws(PersonsBrowserRefusal) -> Int? {
         try refuse("ownListUsed")
         return state.withLock(\.ownListUsed)
@@ -148,6 +160,11 @@ final class MadeKeeper: PersonsBrowserKeeper {
         }
     }
 
+    /// What one signature is told from another by.
+    private static func signer(_ signature: BrowserSignature) -> [String?] {
+        [signature.teamIdentifier, signature.signingIdentifier]
+    }
+
     private static func keep(_ app: InstalledApp, _ ground: PersonsBrowser.Ground, in state: inout State) {
         if let app = BrowserApp(app) {
             _ = keep(app, ground, in: &state)
@@ -159,11 +176,8 @@ final class MadeKeeper: PersonsBrowserKeeper {
     private static func keep(
         _ app: BrowserApp, _ ground: PersonsBrowser.Ground, in state: inout State
     ) -> PersonsBrowser {
-        func signer(_ app: BrowserApp) -> [String?]? {
-            app.signature.map { [$0.teamIdentifier, $0.signingIdentifier] }
-        }
         let there = state.browsers.indices.filter { state.browsers[$0].app.place == app.place }
-        let signed = there.first { signer(state.browsers[$0].app) == signer(app) }
+        let signed = there.first { state.browsers[$0].app.signature.map(signer) == app.signature.map(signer) }
         let known = app.signature == nil
             ? there.first
             : signed ?? there.first { state.browsers[$0].app.signature == nil }
