@@ -57,6 +57,9 @@ public struct ForkWatchState: Sendable, Equatable {
     /// What the fork watch has done, in counts.
     public internal(set) var counts = ForkWatchCounts()
 
+    /// The latest span in which it was at its limit, or `nil` when it never was.
+    public private(set) var limited: WatchLimitSpan?
+
     /// Processes to watch at the next round, each with its focus process.
     var starting: [ProcessKey: ProcessKey] = [:]
     var forked: Set<ProcessKey> = []
@@ -98,12 +101,35 @@ public struct ForkWatchState: Sendable, Equatable {
     public func nextDue() -> Duration? {
         let urgent = cheapestWaitingWork().map { budget.ready(for: budget.perRound + $0) }
         guard let poll = polled.values.map(\.next).min() else { return urgent }
-        let affordable = ForkPolling.slot(
-            atOrAfter: budget.ready(for: budget.perRound + budget.reserve + Cost.poll),
-            step: ForkPolling.fastInterval
-        )
+        let affordable = ForkPolling.slot(atOrAfter: readyToPoll, step: ForkPolling.fastInterval)
         let polls = max(poll, affordable)
         return urgent.map { min($0, polls) } ?? polls
+    }
+
+    /// The first time at which the budget holds a round and a poll above its reserve, not before the last it was
+    /// counted at.
+    private var readyToPoll: Duration {
+        budget.ready(for: budget.perRound + budget.reserve + Cost.poll)
+    }
+
+    // MARK: - At its limit
+
+    /// Notes that the watch was at its limit from one moment to another: one of the five signs (`WatchLimitSpan`).
+    mutating func noteLimit(from: Duration, to: Duration) {
+        let sign = WatchLimitSpan(from: from, to: to)
+        limited = limited?.joined(with: sign) ?? sign
+    }
+
+    /// Notes that the budget held back the polls that are due at `now`, if it did: from the first one's slot until it
+    /// held a round for them. Asked before the budget is counted anew, it tells that from a look that held them: the
+    /// budget then held enough at the slot. A child polled alone is not put off, only read late, so nothing else says
+    /// so.
+    mutating func noteHeldPolls(at now: Duration) {
+        guard let slot = polled.values.map(\.next).min(), slot <= now else { return }
+        let ready = readyToPoll
+        if ready > slot {
+            noteLimit(from: slot, to: min(ready, now))
+        }
     }
 
     /// What the cheapest work a notice or a look asked for costs, in reads, or `nil` when none waits that needs a

@@ -18,6 +18,10 @@ public enum GapReason: String, Sendable, Codable, Hashable, CaseIterable {
     case subscriberFellBehind
     /// Sight was running and had not begun to look: from its start to its first look, where something held that up.
     case notLooking
+    /// The provider went on looking, but its watch on short-lived programs between two looks was at its limit, so a
+    /// program that ran only then may have been missed, and its connections with it. It is a gap of the process stream
+    /// alone: what the looks could see they saw, so no line ends at it, and none is parted by it (architecture §16.5).
+    case watchLimited
 }
 
 public extension GapReason {
@@ -30,12 +34,13 @@ public extension GapReason {
     /// Whether something may have happened that Sight did not see while observing had stopped for this reason, so that
     /// a total over a time that holds the gap is a lower bound.
     ///
-    /// Every reason there is today says only that Sight was not observing, a Mac that slept through it included
-    /// (architecture §6.2), so none tells of a time in which nothing could happen. A reason that does says `false`
-    /// here.
+    /// Every reason there is today says only that Sight was not observing, or not all it follows, a Mac that slept
+    /// through it included (architecture §6.2), so none tells of a time in which nothing could happen. A reason that
+    /// does says `false` here.
     var mayHaveMissed: Bool {
         switch self {
-        case .notRunning, .switchedOff, .fellBehind, .sourceFailed, .subscriberFellBehind, .notLooking: true
+        case .notRunning, .switchedOff, .fellBehind, .sourceFailed, .subscriberFellBehind, .notLooking,
+             .watchLimited: true
         }
     }
 }

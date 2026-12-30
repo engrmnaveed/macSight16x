@@ -6,7 +6,9 @@ import SightCore
 
 extension ForkWatchState {
     /// Plans the round that begins at `now`, and takes out the notices and the processes to watch it carries; `nil`,
-    /// with nothing changed, when nothing is due then or the budget holds too little for any of it.
+    /// with nothing taken out, when nothing is due then or the budget holds too little for any of it. A poll that the
+    /// budget held back past its slot, or cannot pay for now, is a sign that the watch is at its limit
+    /// (`WatchLimitSpan`).
     ///
     /// Within the budget, in this order: the exits noticed; the execs; the forks, each a listing of the parent's
     /// children and a read of the parent; the processes a look asked to watch; then, only while the budget's reserve
@@ -23,6 +25,7 @@ extension ForkWatchState {
         socketLimit: Int
     ) -> WatchRoundPlan? {
         guard let due = nextDue(), now >= due else { return nil }
+        noteHeldPolls(at: now)
         budget.refill(to: now)
         var left = budget.available(at: now) - budget.perRound
         guard left >= 0 else { return nil }
@@ -112,6 +115,7 @@ extension ForkWatchState {
     /// A poll due that the budget could not pay for: moved to its next slot, or let go once its second is over.
     private mutating func putOff(_ key: ProcessKey, _ poll: Poll, at now: Duration) {
         counts.pollsPutOff += 1
+        noteLimit(from: now, to: now)
         if let next = ForkPolling.next(found: poll.found, after: now) {
             polled[key]?.next = next
         } else {
@@ -191,6 +195,9 @@ extension ForkWatchState {
         counts.childrenLeftToPass += UInt64(read.childrenOverLimit)
         counts.childrenGone += UInt64(max(0, read.childrenGone))
         counts.watchesLeftToPass += UInt64(max(0, read.watchesOverLimit))
+        if read.childrenOverLimit > 0 || read.watchesOverLimit > 0 {
+            noteLimit(from: plan.elapsed, to: plan.elapsed)
+        }
         counts.rounds += 1
         if !isOn {
             stops.formUnion(stopAll())

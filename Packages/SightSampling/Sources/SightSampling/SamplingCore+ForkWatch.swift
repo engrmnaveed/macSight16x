@@ -69,21 +69,30 @@ public extension SamplingCore {
     /// `waiting` says notices wait. Left for want of budget, they are counted once until they are taken
     /// (`ForkWatchCounts.noticesHeldBack`), and the time they waited is added when they are, or when the provider is
     /// turned off (`ForkWatchCounts.noticesHeldBackFor`): a child that starts and ends while they wait is in no other
-    /// count. Left because a look failed, they are not counted there.
+    /// count. Left because a look failed, they are not counted there. Held back, they are a sign that the watch is at
+    /// its limit (`WatchLimitSpan`).
     mutating func takesNotices(at elapsed: Duration, waiting: Bool) -> Bool {
         guard !roundsWaitForLook else { return false }
         guard forkWatch.budget.available(at: elapsed) >= noticeRound else {
             if waiting, noticesHeldBackSince == nil {
                 forkWatch.counts.noticesHeldBack += 1
                 noticesHeldBackSince = elapsed
+                forkWatch.noteLimit(from: elapsed, to: elapsed)
             }
             return false
         }
-        if let since = noticesHeldBackSince {
-            forkWatch.counts.noticesHeldBackFor += max(.zero, elapsed - since)
-            noticesHeldBackSince = nil
-        }
+        endNoticesHeldBack(at: elapsed)
         return true
+    }
+
+    /// The notices the budget held back are taken, or let go, at `elapsed`: how long they waited is added. The watch
+    /// was at its limit for as long as the budget held no round for them, which a look that failed meanwhile does not
+    /// make longer.
+    internal mutating func endNoticesHeldBack(at elapsed: Duration) {
+        guard let since = noticesHeldBackSince else { return }
+        forkWatch.counts.noticesHeldBackFor += max(.zero, elapsed - since)
+        forkWatch.noteLimit(from: since, to: min(elapsed, forkWatch.budget.ready(for: noticeRound)))
+        noticesHeldBackSince = nil
     }
 
     /// What a round that takes a fork costs, in reads.

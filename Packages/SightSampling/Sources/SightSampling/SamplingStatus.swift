@@ -17,10 +17,14 @@ import SightCore
 /// - behind, when `overdueSince` is set and neither is: the look before overran and the next waits for its slot, or the
 ///   provider was not woken in time; and while the look that began late is itself under way (`lookUnderWayIsLate`),
 ///   until it completes and sends the gap;
-/// - not observing, when `latestLookFailed` is set; behind a cap, when `latestLookHitCap` is;
+/// - not observing, when `latestLookFailed` is set;
+/// - behind a cap, when `latestLookHitCap` is, or while the fork watch was at its limit less than a minute ago
+///   (`watchLimited`);
 /// - starting, when `turnedOnSince` is set: no look begun since the provider was turned on has completed;
 /// - and only otherwise a silent stream as quiet.
-/// Once a look has completed, every case but quiet has a gap coming over the span, sent when a look completes.
+/// Once a look has completed, every case but quiet has a gap coming over the span, sent when a look completes. The one
+/// exception is a fork watch at its limit: no look was lost, so the streams send no gap, and `watchLimited` alone says
+/// when it was, for whoever stores the day.
 public struct SamplingStatus: Sendable, Equatable {
     /// The stream moment this status describes: the provider's clock when it was taken, as its events are stamped.
     public var moment: Date
@@ -80,8 +84,14 @@ public struct SamplingStatus: Sendable, Equatable {
     /// How many children the fork watch polls now.
     public var childrenPolled: Int
 
-    /// Since when notices have waited with the fork watch for want of budget, so it is saturated; `nil` while none do.
+    /// Since when notices have waited with the fork watch for want of budget, so it is saturated; `nil` while none do,
+    /// which does not say that it keeps up: its polls are held back long before its notices are.
     public var noticesHeldBackSince: Date?
+
+    /// The latest span in which the fork watch was at its limit (`WatchLimitSpan`), in stream time and with the reason
+    /// `watchLimited`; `nil` when it never was. It grows under the same start while the watch stays there. A
+    /// short-lived program may have been missed in it, and its connections with it.
+    public var watchLimited: ObservationGap?
 }
 
 public extension SamplingStatus {
@@ -95,7 +105,7 @@ public extension SamplingStatus {
         case behind
         /// The latest look could not read the process list.
         case notObserving
-        /// The latest completed look stopped at a cap.
+        /// The latest completed look stopped at a cap, or the fork watch was at its limit less than a minute ago.
         case behindCap
         /// Turned on, and no look begun since has completed.
         case starting
@@ -114,7 +124,7 @@ public extension SamplingStatus {
             .behind
         } else if latestLookFailed {
             .notObserving
-        } else if latestLookHitCap {
+        } else if latestLookHitCap || isWatchLimited {
             .behindCap
         } else if turnedOnSince != nil {
             .starting
@@ -127,6 +137,12 @@ public extension SamplingStatus {
     /// begun in time. A late look under way is behind without being overdue: `reading` says so.
     var isOverdue: Bool {
         overdueSince != nil
+    }
+
+    /// Whether the fork watch is at its limit, or was less than a minute ago: a sign that comes within that time goes
+    /// on with the same span (`WatchLimitSpan.joinedWithin`).
+    var isWatchLimited: Bool {
+        watchLimited.map { moment.timeIntervalSince($0.to) < WatchLimitSpan.joinedWithin / .seconds(1) } ?? false
     }
 }
 
@@ -168,7 +184,14 @@ public extension SamplingCore {
             forkWatch: forkWatch.counts,
             processesWatched: forkWatch.watched.count,
             childrenPolled: forkWatch.polled.count,
-            noticesHeldBackSince: noticesHeldBackSince.map(time.moment(afterElapsed:))
+            noticesHeldBackSince: noticesHeldBackSince.map(time.moment(afterElapsed:)),
+            watchLimited: forkWatch.limited.flatMap { span in
+                ObservationGap(
+                    from: time.moment(afterElapsed: span.from),
+                    to: time.moment(afterElapsed: span.to),
+                    reason: .watchLimited
+                )
+            }
         )
     }
 }
