@@ -103,7 +103,8 @@ enum BrowserRule {
     ///   matches the file, since it could still be one. It is not one when the check showed that the signature does not
     ///   lead to Apple, or it is ad hoc: anyone can write any name in those. Of the signer of a place the same holds.
     /// - The program's path or signature missing, where knowing it could give one of the two above: not settled. What
-    ///   an app in a listed place started somewhere else is judged as any program is until its signature is read.
+    ///   an app in a listed place started somewhere else is judged as any program is until its signature is read, but
+    ///   not where it still stands under that app's name (`decision(for:storedFor:in:)`).
     /// - None of these, but the answer may have lost a session: not settled, since that may be a browser's. This is
     ///   asked last. What is a browser's by its own program is so whatever was lost, and is not waited for.
     static func decision(for evidence: BrowserEvidence, in list: BrowserList) -> BrowserDecision {
@@ -111,8 +112,23 @@ enum BrowserRule {
             return decision(forSessionOf: list.standing(of: program))
         }
         guard evidence.actor.kind != .notKnown else { return .actorNotKnown }
-        let byProgram = decision(for: evidence.program, of: evidence.actor, in: list)
+        let byProgram = decision(for: evidence.program, storedFor: evidence.actor, in: list)
         return byProgram.isKept && evidence.mayHaveLostSession ? .sessionMayBeLost : byProgram
+    }
+
+    /// Decides for a connection outside any session by the name that it stands under. Under a browser's own, that of an
+    /// actor in a listed place, only a program that was read and is somebody else's is kept: of any other nobody can
+    /// say that it isn't the browser's.
+    ///
+    /// It makes a difference only for what was attributed before the browser joined the list. Since then a program that
+    /// it started from elsewhere, and that nobody has read, stands under a name of its own (`FlowJoiner`).
+    static func decision(
+        for program: FlowProgram,
+        storedFor actor: ActorKey,
+        in list: BrowserList
+    ) -> BrowserDecision {
+        let decision = decision(for: program, of: actor, in: list)
+        return decision.isKept && !program.signing.isKnown && list.holds(actor) ? .mayBeBrowser : decision
     }
 
     /// Decides for every connection of a session, by what the list says of it.

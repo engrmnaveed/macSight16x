@@ -175,6 +175,30 @@ public struct BrowserList: Sendable, Hashable {
         BrowserRule.decision(for: FlowProgram(path: path, signing: signing), of: nil, in: self).isKept
     }
 
+    /// The same of a program that connected for an actor too. Where that is in a listed place, the browser there
+    /// started the program, and the place covers it by its signature wherever it is.
+    public func keepsFarEnds(of program: FlowProgram, startedBy actor: ActorKey) -> Bool {
+        BrowserRule.decision(for: program, of: actor, in: self).isKept
+    }
+
+    /// Whether where a program's connections went may stay with those that are stored for an actor. Under the name of
+    /// one in a listed place it may only where the program was read and is somebody else's.
+    public func keepsFarEnds(of program: FlowProgram, storedFor actor: ActorKey) -> Bool {
+        BrowserRule.decision(for: program, storedFor: actor, in: self).isKept
+    }
+
+    /// Whether the store has to refuse a connection that comes with its far end, as one that nobody may be told of: its
+    /// actor or its program is in a listed place, and the place covers the program or may. The pipeline asks the same
+    /// rule and hands over none.
+    ///
+    /// Of a session its row is asked (`SessionBrowserStanding`), and what is known by its signature alone, wherever it
+    /// is, a clearing finds (`keepsFarEnds(ofProgramAt:signing:)`).
+    public func refusesFarEnd(of attribution: FlowAttribution) -> Bool {
+        guard attribution.rootProgram == nil else { return false }
+        let isProgramInPlace = attribution.program.path.value.map { places.hold($0.untrusted.utf8) } ?? false
+        return (holds(attribution.actor.key) || isProgramInPlace) && clearsFarEnd(of: attribution)
+    }
+
     /// Whether a stored connection may be called a browser's: Sight knows that its actor is a program on the list. The
     /// actor of an agent's session is the agent, and never one. That a far end was not kept does not say so: a program
     /// that could not be told from a browser has none kept either, and neither has a web view, whose connections a
@@ -204,7 +228,7 @@ public struct BrowserList: Sendable, Hashable {
     /// Of a session its program says it (`SessionBrowserStanding.clearsFarEnds`).
     public func clearsFarEnd(of attribution: FlowAttribution) -> Bool {
         guard let program = attribution.rootProgram else {
-            return !BrowserRule.decision(for: attribution.program, of: attribution.actor.key, in: self).isKept
+            return !keepsFarEnds(of: attribution.program, storedFor: attribution.actor.key)
         }
         return standing(of: program).clearsFarEnds
     }

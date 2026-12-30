@@ -130,7 +130,8 @@ struct BrowserPlaceRuleTests {
         // Knowing where it is could still make it one.
         case (.anothers, .notKnown), (.nothing, .notKnown): .mayBeBrowser
         case (.anothers, _): .kept(isVerified ? .signature : .path)
-        case (.nothing, .elsewhere): .kept(.path)
+        // It stands under the browser's name, and nobody can say that it isn't the browser's.
+        case (.nothing, .elsewhere): .mayBeBrowser
         case (.nothing, _): .unreadInPlace
         }
     }
@@ -151,6 +152,59 @@ struct BrowserPlaceRuleTests {
                 #expect(list.keepsFarEnds(ofProgramAt: place.path, signing: signed.signing) == expected.isKept)
             }
         }
+    }
+
+    /// A program that a browser started from elsewhere has a name of its own, read or not. Under the browser's name it
+    /// stands only from before the browser joined the list, and then it has to be known for somebody else's.
+    @Test(arguments: signatures)
+    func `under a browser's own name only what is known to be another's is kept`(signed: Signed) throws {
+        let list = Self.list(.team("EXAMPLEWEB"))
+        let program = FlowProgram(path: Place.elsewhere.path, signing: signed.signing)
+        let app = ActorKey(of: Place.elsewhere.actor)
+        let itself = AttributedActor.program(path: ObservedString("/opt/example/bin/any"))
+        #expect(list.keepsFarEnds(of: program, startedBy: app) == (signed.toTeam != .itsOwn))
+        #expect(list.keepsFarEnds(of: program, storedFor: app) == (signed.toTeam == .anothers))
+        #expect(list.keepsFarEnds(of: program, storedFor: ActorKey(of: itself)))
+        let (old, own) = try (
+            Self.attribution(.elsewhere, signed.signing), Self.attribution(.elsewhere, signed.signing, actor: itself)
+        )
+        #expect(list.clearsFarEnd(of: old) == (signed.toTeam != .anothers))
+        #expect(!list.clearsFarEnd(of: own))
+    }
+
+    /// What the store refuses is what a place covers, or may. What is known by its signature alone, as what connects
+    /// for a web view, is looked for in the store and not refused.
+    @Test(arguments: signatures, Place.allCases)
+    func `the store refuses what a place covers or may cover, and nothing else`(signed: Signed, place: Place) throws {
+        let attribution = try Self.attribution(place, signed.signing)
+        for (signer, says) in [(BrowserSigner.team("EXAMPLEWEB"), signed.toTeam), (.macOS, signed.toMacOS)] {
+            let isKept = Self.expected(says, place, isVerified: true).isKept
+            #expect(Self.list(signer).refusesFarEnd(of: attribution) == !isKept, "\(signer)")
+        }
+        #expect(Self.list(.notKnown).refusesFarEnd(of: attribution))
+        let elsewhere = BrowserList(bundlePaths: [], signatures: [
+            BrowserSignature(teamIdentifier: "EXAMPLEWEB", signingIdentifier: "com.example.any", programName: nil),
+        ])
+        #expect(!elsewhere.refusesFarEnd(of: attribution))
+        #expect(elsewhere.clearsFarEnd(of: attribution) == (signed.toTeam != .anothers || place == .notKnown))
+    }
+
+    /// An agent's session is asked about by itself, whatever program of it connects.
+    @Test func `the store refuses nothing of a session for where its programs are`() throws {
+        let attribution = try FlowAttribution(
+            process: FlowProcess(
+                key: Fixture.processKey, path: Place.inside.path, name: .unknown(.notReported),
+                signing: Self.made(), parent: .unknown(.notReported), account: .unknown(.notReported)
+            ),
+            actor: FlowActor(of: .session(Fixture.root), sessionKind: .agent),
+            rootProgram: Fixture.rootProgram,
+            strength: .observed,
+            chainComplete: true,
+            rootRunning: .known(true),
+            joinFlags: [],
+            tool: .subjectItself
+        )
+        #expect(!Self.list(.team("EXAMPLEWEB")).refusesFarEnd(of: attribution))
     }
 
     /// An app that no team signed. There the place is all there is to go by, for what the app starts as well.

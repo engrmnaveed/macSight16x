@@ -310,3 +310,33 @@ struct FlowCorePlaceTests {
         #expect(bench.core.open[flow.id]?.owner.isShared(with: first) == true)
     }
 }
+
+/// What stands under the name of an app that then joins the list.
+extension FlowCorePlaceTests {
+    /// Under the app's name nobody can say that it isn't the browser's, so what is stored goes, and what waits is not
+    /// handed over, or the store would refuse it. From then on the program has a name of its own.
+    @Test func `an unread program that an app started goes along with the app, and has its own name after it`() {
+        let started = MadeProcess(pid: 13, bundle: "/Applications/Example.app", signedAt: nil)
+        var (bench, stored) = Self.bench(started)
+        bench.pass(1)
+        bench.commit()
+        #expect(bench.isFarEndKept(stored) == true)
+        let waits = MadeFlow(2, started, at: 101)
+        bench.look(.appeared(waits.record()))
+        bench.pass(1)
+        #expect(bench.core.queue.items.count == 1)
+        bench.core.use(Self.longer)
+        bench.commit()
+        #expect([stored, waits].map { bench.isFarEndKept($0) } == [false, false])
+        #expect(!bench.wasFarEndStored(waits))
+
+        let later = MadeFlow(3, started, at: bench.now)
+        bench.look(.appeared(later.record()), .updated(stored.record(lastSeen: bench.now)))
+        bench.pass(1)
+        bench.commit()
+        #expect(bench.isFarEndKept(later) == true)
+        #expect(bench.row(later)?.attribution.actor.key == Self.itself(started))
+        #expect([stored, waits].map { bench.isFarEndKept($0) } == [false, false])
+        #expect(bench.sink.refusals.isEmpty)
+    }
+}
