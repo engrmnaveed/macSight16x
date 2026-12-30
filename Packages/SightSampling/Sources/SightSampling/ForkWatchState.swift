@@ -10,8 +10,9 @@ import SightCore
 ///   itself a focus process is watched for its own. The rest are counted (`ForkWatchCounts.overWatchLimit`) and left to
 ///   the pass. A child the fork watch finds is watched at once if its focus process has room.
 /// - **Notices** for a watched process ask for a round: a fork lists its children (the notice does not say which), and
-///   reads it again, so an exec it made is reported no later than the children it started; an exec reads it again; an
-///   exit ends it. A notice for a process no longer watched is dropped.
+///   reads it again, so an exec it made is reported no later than the children it started; an exec reads it again, a
+///   polled child's too, whose next slot may come after it is gone; an exit ends it, a polled child's at its next slot.
+///   A notice for a process no longer watched is dropped.
 /// - **Polled:** each new child of the person's a round finds is read at once and then on `ForkPolling`'s schedule, at
 ///   most `pollLimit` at once; another account's child is read once. A child found while that many are polled is not
 ///   read: it is counted (`ForkWatchCounts.childrenLeftToPass`) and left to the pass. A child that reads gone, or that
@@ -101,8 +102,8 @@ public struct ForkWatchState: Sendable, Equatable {
     public func nextDue() -> Duration? {
         let urgent = cheapestWaitingWork().map { budget.ready(for: budget.perRound + $0) }
         guard let poll = polled.values.map(\.next).min() else { return urgent }
-        let affordable = ForkPolling.slot(atOrAfter: readyToPoll, step: ForkPolling.fastInterval)
-        let polls = max(poll, affordable)
+        let ready = readyToPoll
+        let polls = ready > poll ? ForkPolling.slot(atOrAfter: ready, step: ForkPolling.fastInterval) : poll
         return urgent.map { min($0, polls) } ?? polls
     }
 
@@ -133,14 +134,15 @@ public struct ForkWatchState: Sendable, Equatable {
     }
 
     /// What the cheapest work a notice or a look asked for costs, in reads, or `nil` when none waits that needs a
-    /// round of its own. The exit or exec of a child being polled does not: its next poll, at most a slot of the grid
-    /// away, is the round that takes it, so a short child costs its finding and its polls, not three rounds more.
+    /// round of its own. The exit of a child being polled does not: nothing is left to read of it, and its next poll,
+    /// at most a slot of the grid away, is the round that takes it. Its exec does: a short child may be gone by then,
+    /// its program never named.
     func cheapestWaitingWork() -> Int? {
         if exited.contains(where: { polled[$0] == nil }) {
             return Cost.exit
         }
         var costs: [Int] = []
-        if execed.subtracting(forked).contains(where: { polled[$0] == nil }) {
+        if !execed.subtracting(forked).subtracting(exited).isEmpty {
             costs.append(Cost.exec)
         }
         if !forked.isEmpty {

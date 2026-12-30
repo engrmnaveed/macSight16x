@@ -89,7 +89,7 @@ extension SamplingCoreForkWatchTests {
         var processes = ProcessSubscriber(1, in: &driver)
         processes.take(from: &driver)
         driver.look(at: 5, [Fixture.facts(Self.shell)])
-        // A round just before the failure finds a child, which is then polled every 2 ms.
+        // A round just before the failure finds a child, which is then polled every 10 ms.
         let world = ScriptedProcesses(list: Fixture.list(Self.shellAndChild))
         let found = driver.round(at: 9.5, processes: world, watch: watch, notices: [.forked(Self.shell)])
         #expect(found?.outcome.processEvents.map(\.summary) == ["appeared 11"])

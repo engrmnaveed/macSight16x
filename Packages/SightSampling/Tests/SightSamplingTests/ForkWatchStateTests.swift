@@ -111,9 +111,9 @@ struct ForkWatchStateTests {
         watch.note(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
         guard let first = Self.plan(&watch, at: .seconds(10)) else { return }
         _ = watch.complete(first, read: Self.found([child]), isOn: true)
-        #expect(watch.polled[child]?.next == .seconds(10) + .milliseconds(2))
-        #expect(watch.nextDue() == .seconds(10) + .milliseconds(2))
-        #expect(Self.plan(&watch, at: .seconds(10) + .milliseconds(1)) == nil)
+        #expect(watch.polled[child]?.next == .seconds(10) + .milliseconds(10))
+        #expect(watch.nextDue() == .seconds(10) + .milliseconds(10))
+        #expect(Self.plan(&watch, at: .seconds(10) + .milliseconds(9)) == nil)
         var now = Duration.seconds(10)
         var polls = 0
         while let due = watch.nextDue() {
@@ -123,11 +123,11 @@ struct ForkWatchStateTests {
             _ = watch.complete(plan, read: Self.reread(child), isOn: true)
             polls += 1
         }
-        #expect(polls == 140)
+        #expect(polls == 55)
         #expect(now == .seconds(11))
         #expect(watch.polled.isEmpty)
         #expect(watch.counts.pollsEnded == 1)
-        #expect(watch.counts.polls == 140)
+        #expect(watch.counts.polls == 55)
     }
 
     @Test func `a polled child that reads gone, or another key on its pid, is let go and no longer watched`() {
@@ -137,7 +137,7 @@ struct ForkWatchStateTests {
         guard let first = Self.plan(&watch, at: .seconds(10)) else { return }
         _ = watch.complete(first, read: Self.found([child], watched: true), isOn: true)
         #expect(watch.watched[child] == Self.shell)
-        guard let poll = Self.plan(&watch, at: .seconds(10) + .milliseconds(2)) else { return }
+        guard let poll = Self.plan(&watch, at: .seconds(10) + .milliseconds(10)) else { return }
         let reused = ProcessReading(pid: 11, facts: .success(Fixture.facts(Fixture.key(11, started: 9))))
         let stops = watch.complete(poll, read: WatchRoundRead(rereads: [child: reused]), isOn: true)
         #expect(stops == [child])

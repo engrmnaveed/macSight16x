@@ -40,23 +40,24 @@ struct WatchLimitTests {
     // MARK: - The six signs
 
     @Test func `a poll the budget holds past its slot is a sign, from the slot until the budget holds it`() throws {
-        // 150 are left at one second, so the poll of 2 ms waits until 12 ms: read late, and never put off.
+        // 150 are left at one second, so the poll of 10 ms waits until 12 ms, and is read at the slot after: read late,
+        // and never put off.
         var watch = try Self.found([Self.child], reading: 40, budget: Self.tight)
         #expect(watch.limited == nil)
-        #expect(watch.nextDue() == Self.milliseconds(12))
-        let plan = try #require(ForkWatchStateTests.plan(&watch, at: Self.milliseconds(12)))
+        #expect(watch.nextDue() == Self.milliseconds(20))
+        let plan = try #require(ForkWatchStateTests.plan(&watch, at: Self.milliseconds(20)))
         _ = watch.complete(plan, read: ForkWatchStateTests.reread(Self.child), isOn: true)
         #expect(watch.counts.pollsPutOff == 0 && watch.counts.pollsLate == 1)
-        #expect(watch.limited == LimitSpan(from: Self.milliseconds(2), to: Self.milliseconds(12)))
+        #expect(watch.limited == LimitSpan(from: Self.milliseconds(10), to: Self.milliseconds(12)))
     }
 
     @Test func `a poll put off for want of budget is a sign`() throws {
-        // 160 are left at one second, and 162 at 2 ms: nothing is held back, and one of the two polls is paid for.
-        var watch = try Self.found([Self.child, Self.sibling], reading: 30, budget: Self.tight)
-        let plan = try #require(ForkWatchStateTests.plan(&watch, at: Self.milliseconds(2)))
+        // 152 are left at one second, and 162 at 10 ms: nothing is held back, and one of the two polls is paid for.
+        var watch = try Self.found([Self.child, Self.sibling], reading: 38, budget: Self.tight)
+        let plan = try #require(ForkWatchStateTests.plan(&watch, at: Self.milliseconds(10)))
         #expect(plan.rereads == [Self.sibling])
         #expect(watch.counts.pollsPutOff == 1)
-        #expect(watch.limited == LimitSpan(at: Self.milliseconds(2)))
+        #expect(watch.limited == LimitSpan(at: Self.milliseconds(10)))
     }
 
     @Test func `a child left for want of room is a sign, and so is one that cannot be watched`() throws {
@@ -151,6 +152,55 @@ struct WatchLimitTests {
         #expect(whole.limited == nil)
     }
 
+    /// The execs of children being polled ask for a round of their own, so they can be left waiting as any other work.
+    @Test func `the exec of a polled child that the budget leaves out of a round is a sign, and is read next`() throws {
+        // 12 are left at one second, and 13 at 1 ms: a round, and the exec of one of the two.
+        var watch = try Self.found([Self.child, Self.sibling], reading: 178, budget: Self.tight) {
+            $0.watched = [Self.child, Self.sibling]
+        }
+        watch.note(ForkNotices(notices: [.execed(Self.child), .execed(Self.sibling)], dropped: 0))
+        #expect(watch.nextDue() == .seconds(1))
+        let first = try #require(ForkWatchStateTests.plan(&watch, at: Self.milliseconds(1)))
+        #expect(first.rereads == [Self.child])
+        #expect(watch.limited == LimitSpan(at: Self.milliseconds(1)))
+        var read = ForkWatchStateTests.reread(Self.child)
+        read.calls = ForkWatchState.Cost.exec
+        _ = watch.complete(first, read: read, isOn: true)
+        // One is left: the other is read once 12 are held again, before any poll.
+        #expect(watch.nextDue() == Self.milliseconds(12))
+        #expect(ForkWatchStateTests.plan(&watch, at: Self.milliseconds(11)) == nil)
+        #expect(ForkWatchStateTests.plan(&watch, at: Self.milliseconds(12))?.rereads == [Self.sibling])
+    }
+
+    @Test func `the notice of a polled child's exec that the budget does not hold waits with the watch, a sign`() {
+        let watch = ScriptedForkWatch(alive: [Self.shell, Self.child])
+        var driver = SamplingCoreForkWatchTests.watchingShell(watch)
+        let world = ScriptedProcesses(list: Fixture.list([
+            Fixture.facts(Self.shell),
+            Fixture.facts(Self.child, parent: Self.shell),
+        ]))
+        driver.round(at: 0.3, processes: world, watch: watch, notices: [.forked(Self.shell)])
+        #expect(driver.core.forkWatch.polled[Self.child] != nil)
+        #expect(driver.core.forkWatch.limited == nil)
+        // Spent, but for the 18 that a fork's round costs, which it holds again ten seconds on.
+        let spent = driver.core.forkWatch.budget.available(at: CoreDriver.elapsed(0.3)) + 8000 - 18
+        driver.core.forkWatch.budget.spend(spent, at: CoreDriver.elapsed(0.3))
+        let early = driver.core.takesNotices(at: CoreDriver.elapsed(0.301), waiting: true)
+        #expect(!early)
+        #expect(driver.core.forkWatch.limited == LimitSpan(at: CoreDriver.elapsed(0.301)))
+        #expect(driver.core.nextWatchDue(noticesWaiting: true) == CoreDriver.elapsed(10.3))
+        let late = driver.core.takesNotices(at: CoreDriver.elapsed(10.3), waiting: true)
+        #expect(late)
+        let changed = ScriptedProcesses(list: Fixture.list([
+            Fixture.facts(Self.shell),
+            Fixture.facts(Self.child, parent: Self.shell, program: "example-other"),
+        ]))
+        let round = driver.round(at: 10.3, processes: changed, watch: watch, notices: [.execed(Self.child)])
+        #expect(round?.outcome.processEvents.map(\.summary) == ["changed 11"])
+        let span = LimitSpan(from: CoreDriver.elapsed(0.301), to: CoreDriver.elapsed(10.3))
+        #expect(driver.core.forkWatch.limited == span)
+    }
+
     /// A core that watches at most two processes for the shell, after a look at which it had so many children.
     static func looked(children: Int) -> CoreDriver {
         var driver = CoreDriver(forkWatch: ForkWatchState(watchLimit: 2))
@@ -190,7 +240,7 @@ struct WatchLimitTests {
     @Test func `a poll that the budget held and then a look says only how long the budget did`() throws {
         var watch = try Self.found([Self.child], reading: 40, budget: Self.tight)
         _ = try #require(ForkWatchStateTests.plan(&watch, at: Self.milliseconds(500)))
-        #expect(watch.limited == LimitSpan(from: Self.milliseconds(2), to: Self.milliseconds(12)))
+        #expect(watch.limited == LimitSpan(from: Self.milliseconds(10), to: Self.milliseconds(12)))
     }
 
     // MARK: - One span or two

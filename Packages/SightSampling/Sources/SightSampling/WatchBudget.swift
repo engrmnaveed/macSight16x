@@ -20,7 +20,8 @@ public struct WatchBudget: Sendable, Equatable {
     /// of 250 and 13 a round, is to **Verify** on the test Mac: chosen on the development Mac, where a read cost 7 to
     /// 11 µs of CPU with a round's own cost, so that children without end add at most 2% of a core over ten seconds
     /// (9,000 + 10 × 800 reads) and about 10% in any one second (9,000 + 800), while S7's load, forty children one at a
-    /// time, each connection held 20 ms, which spends about 9,500 reads in two seconds, still fits (§16.9).
+    /// time, each connection held 20 ms, which spent about 9,500 reads in two seconds with a poll every 2 ms, still
+    /// fits (§16.9). An agent's ordinary work, two commands a second, spends less than it gains (`ForkPolling`).
     public static let proposed = WatchBudget(perSecond: 800, burst: 9000, reserve: 250, perRound: 13)
 
     /// A budget that never runs out: for tests of other rules.
