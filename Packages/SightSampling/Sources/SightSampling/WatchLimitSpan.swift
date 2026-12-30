@@ -4,11 +4,12 @@
 /// its room held something back, so a short-lived program may have been missed, and its connections with it
 /// (architecture §16.9). Nothing else says so: the looks go on, and a connection nobody saw looks like a quiet Mac.
 ///
-/// Five signs make one (`ForkWatchState.noteLimit(from:to:)`):
+/// Six signs make one (`ForkWatchState.noteLimit(from:to:)`):
 /// - the budget held a poll past its slot, from the slot until it held the poll's round;
 /// - a poll due was put off for want of budget;
 /// - a round left a new child to the pass, or could not watch one, for want of room;
 /// - notices were left with the watch for want of budget, from when they were left until it held a round for them;
+/// - a round left forks or execs already taken, or processes a look asked to watch, to a later one for want of budget;
 /// - a look found more descendants of a focus process than are watched.
 ///
 /// A poll that only a look made late is none of them.

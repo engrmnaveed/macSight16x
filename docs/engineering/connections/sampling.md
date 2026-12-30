@@ -135,7 +135,7 @@ A reader shows the first of these that holds:
 
 A look under way that is not yet overdue and did not begin late is part of the normal schedule, and reads as quiet.
 
-**When the fork watch is at its limit** (`WatchLimitSpan`, M2-42). It has a budget and a room (§4). When an agent starts programs faster than it can follow, some are missed, and their connections with them, which looks like a quiet Mac. So it keeps one span, "at its limit from … to …", made by five signs:
+**When the fork watch is at its limit** (`WatchLimitSpan`, M2-42). It has a budget and a room (§4). When an agent starts programs faster than it can follow, some are missed, and their connections with them, which looks like a quiet Mac. So it keeps one span, "at its limit from … to …", made by six signs:
 
 | Sign | From when to when |
 |---|---|
@@ -143,6 +143,7 @@ A look under way that is not yet overdue and did not begin late is part of the n
 | A poll due was put off for want of budget | That moment |
 | A round left a new child to the looks, or could not watch one, for want of room | The round's moment |
 | Notices were left with the watch for want of budget | From when they were left until the budget held a round for them, or the provider was turned off |
+| A round left forks or execs already taken, or processes that a look asked to watch, to a later one for want of budget | The moment of each round that left some |
 | A look found more descendants of a focus process than are watched | The look's moment |
 
 - Two signs less than 60 seconds apart are one span. That is four of the times the flow pipeline asks for the status, so no span is replaced before it was seen. A span that has begun keeps its start, by which its stored gap is found.
