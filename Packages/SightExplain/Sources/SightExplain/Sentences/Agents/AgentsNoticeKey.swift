@@ -10,6 +10,9 @@ import Foundation
 enum AgentsNoticeKey: WordsKey {
     /// "No agents found." (copy guide §5, F3, Empty).
     case noAgentsFound
+    /// "No agents found outside the apps below." (copy guide §5, State sheets): the same, right over the apps with an
+    /// agent inside.
+    case noneOutsideTheApps
     /// "When you run one, it appears here by itself." (copy guide §5, F3, Empty).
     case whenYouRunOne
     /// "Agents aren't visible yet." Proposal (the lead's ruling Q7 on M2-12): before the app reads sessions.
@@ -40,6 +43,11 @@ enum AgentsNoticeKey: WordsKey {
         switch self {
         case .noAgentsFound:
             LocalizedStringResource("No agents found.", comment: "The Agents list is empty.")
+        case .noneOutsideTheApps:
+            LocalizedStringResource(
+                "No agents found outside the apps below.",
+                comment: "The Agents list has no agent; right below stand the apps that have an agent inside them."
+            )
         case .whenYouRunOne:
             LocalizedStringResource(
                 "When you run one, it appears here by itself.",

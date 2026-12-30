@@ -181,6 +181,13 @@ public extension AgentsNotice {
         return Sentence(body: text)
     }
 
+    /// The first line on a page that has the card of the apps with an agent inside right under it: of `empty` "No
+    /// agents found outside the apps below.", since "No agents found." would seem to deny the card (the owner's
+    /// decision of 30 December 2026, M2-41). Every other notice reads there as anywhere.
+    var headingOverMarkedApps: Sentence {
+        self == .empty ? Sentence(body: AgentsNoticeKey.noneOutsideTheApps.text()) : heading
+    }
+
     /// The line under the heading, or `nil`.
     var detail: Sentence? {
         let text: String? = switch self {

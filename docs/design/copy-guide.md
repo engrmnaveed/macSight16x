@@ -196,7 +196,7 @@ Not hidden, and said otherwise: a connection still waiting for its first bytes r
 **Empty and unavailable states:**
 
 - Activity, empty: "Nothing yet. Activity appears here as soon as something on your Mac goes online."
-- Agents, empty: "No agents found. When you run one, it appears here by itself."
+- Agents, empty: "No agents found. When you run one, it appears here by itself." Where the card "Apps with an agent inside" stands under it on the page, the first sentence is "No agents found outside the apps below." and the second stays (the owner's decision of 30 December 2026, M2-41).
 - Review, empty: "Nothing to review."
 - Network visibility off: "Connections aren't visible yet. Turn on network visibility to see who your Mac is talking to."
 - File insights off: "Sight isn't watching files. Turn on file insights to see when agents read your keys."
@@ -269,6 +269,7 @@ VoiceOver reads each of these as one element, its label and then its value, in t
 | Activity (F2) | Very little | That's everything so far today. |
 | Activity (F2) | Offline | This Mac is offline. Vitals keep running. · event: This Mac went offline. |
 | Agents (F3) | Empty | No agents found. · When you run one, it appears here by itself. |
+| Agents (F3) | Empty, over "Apps with an agent inside" (the owner's decision of 30 December 2026, M2-41; not in the frame) | No agents found outside the apps below. · When you run one, it appears here by itself. |
 | Agents (F3) | Unavailable | Network visibility is off. · Sight finds agents by seeing which programs talk to model providers. Turn on network visibility to see the agents on this Mac. · Turn on · Vitals keep working without it. |
 | Agents (F3) | Very little | 1 agent is working. · Bots and other agents appear here when they run. |
 | Agents (F3) | Offline | This Mac is offline. Vitals keep running. |
