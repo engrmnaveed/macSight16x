@@ -143,12 +143,17 @@ struct AgentsCommandsTests {
 
     // MARK: What VoiceOver is told
 
-    /// The Pause buttons of different agents are told apart by their rows' names in the rotor, and a name that reads as
-    /// something else is the plain reading, quoted by the name rules, never Sight's words built around it.
+    /// Four Pause buttons are told apart in the rotor, each by its row's name and project (the lead's ruling G8), so
+    /// that two sessions of one agent are too; and a name that reads as something else is the plain reading, quoted by
+    /// the name rules, never Sight's words built around it.
     @Test func `the buttons name their rows`() {
-        let rows = [AgentsSamples.claudeCode, AgentsSamples.codex, AgentsSamples.openClaw]
+        let rows = [AgentsSamples.claudeCode, AgentsSamples.storefront, AgentsSamples.codex, AgentsSamples.openClaw]
         let labels = rows.map { AgentsSpoken.pause($0).label }
-        #expect(labels == ["Pause, Claude Code", "Pause, Codex", "Pause, OpenClaw"])
+        #expect(labels == [
+            "Pause, Claude Code, “acme-api”", "Pause, Claude Code, “storefront-web” · Inside Cursor",
+            "Pause, Codex, “infra-scripts”", "Pause, OpenClaw",
+        ])
+        #expect(Set(labels).count == rows.count, "no two buttons read the same")
         #expect(AgentsSpoken.classify(AgentsSamples.aider).label == "Tell Sight what this is, aider")
         let hostile = AgentRow(
             id: AgentRow.Identity(9),
