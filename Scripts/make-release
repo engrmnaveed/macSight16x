@@ -83,8 +83,8 @@ The keys. The certificate's key and the credentials for the notary service lie i
 password of its own (KEYCHAIN_PLACE, NOTARY_PROFILE). The script locks the file in step 0, whether it was open or not, and
 refuses to go on when that fails: code of the commit and of its packages runs in the build, and may not find it open. It
 opens the file after the build, and locks it again after step 7. And it locks it once more as the last thing on every way
-out from step 0 on: a finished run, a refusal, an error, an interrupt, and every signal that a program can catch (ENDING). A
-kill, a crash of Python itself and a power cut are what is left. macOS's own `security` asks for the password, at the
+out from step 0 on: a finished run, a refusal, an error, an interrupt, and every signal that asks a program to end (ENDING).
+A kill, a crash of Python itself and a power cut are what is left. macOS's own `security` asks for the password, at the
 terminal: this script never sees it. It takes the certificate out of that file alone, so its name stands nowhere, and holds
 it to the team that the owner's own Config/Signing.local.xcconfig names. It makes, changes and copies no key and no
 keychain.
@@ -125,7 +125,8 @@ empty. docs/engineering/releasing.md §1 says what that can change and what hold
 It never opens the app. Needs Xcode, of the version CI uses, and the internet. If Xcode is not the selected developer
 directory, point DEVELOPER_DIR at it for this command only.
 
-Exit status: 0 when the folder is finished, 1 when anything is refused or fails, 2 for a usage error.
+Exit status: 0 when the folder is finished, 1 when anything is refused or fails, 2 for a usage error, and 3 when the folder is
+finished and the keychain file could not be locked at the end (STILL_OPEN).
 
 Uses only the Python 3 standard library, and what comes with macOS and Xcode: git, curl, unzip, xcodebuild, swift and
 sw_vers; and for a release codesign, security, ditto, hdiutil, and notarytool and stapler through xcrun.
@@ -317,6 +318,9 @@ SHORT, CLONE, DOWNLOAD, BUILD, UPLOAD, NOTARY, SIGN = 10, 60, 15, 240, 60, 250, 
 # no Python to do anything. Python itself ignores the two that are missing, SIGPIPE and SIGXFSZ.
 ENDING = (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP, signal.SIGTERM, signal.SIGALRM, signal.SIGVTALRM, signal.SIGPROF,
           signal.SIGUSR1, signal.SIGUSR2, signal.SIGXCPU)
+# The exit status of a finished run that leaves the keychain file open, as far as it knows. A status of 0 would say that
+# nothing is left to do.
+STILL_OPEN = 3
 
 
 class Failed(Exception):
@@ -1243,6 +1247,8 @@ class KeychainFile:
 
     def __init__(self, with_keys):
         self.path, self.with_keys = keychain_path(), with_keys
+        # Whether the last try to lock it failed.
+        self.left_open = False
 
     def lock(self):
         """Locks the file, and says whether macOS did. It needs no password, and a file that is locked already stays so. It
@@ -1263,16 +1269,19 @@ class KeychainFile:
         """Step 0. Nothing of the commit runs before the file is locked, whoever opened it."""
         if not self.lock():
             raise Failed("the keychain file with the release keys could not be locked, and it may not be open while the app "
-                         "is built. Lock it in Keychain Access, and start again")
+                         "is built. Lock it in Keychain Access, and start again. If it is locked already, "
+                         "docs/engineering/releasing.md §6.5 says what to do")
 
-    def lock_again(self, said=None):
-        """Locks the file, and says so with `said`. That it could not be locked is always said."""
+    def lock_again(self, quiet=False):
+        """Locks the file, and says so, unless it is to be `quiet`. That it could not be locked is always said, and so is that
+        a later try did it."""
         with interrupts_held():
-            if not self.lock():
+            before, self.left_open = self.left_open, not self.lock()
+            if self.left_open:
                 say("The keychain file could not be locked, and may still be open. Lock it yourself now, in Keychain Access.",
                     sys.stderr)
-            elif said:
-                say(said)
+            elif before or not quiet:
+                say("The keychain file is locked again: yes")
 
     def refuse_not_searched(self):
         """codesign finds a certificate only in a keychain that the account searches, also in one that is named to it. It
@@ -1295,7 +1304,7 @@ class KeychainFile:
                 raise Failed("the keychain file was not opened. Most likely the password was another. Start again")
             yield Signer(self.path, the_certificate(self.path, team, self.with_keys), team, self.with_keys, tools)
         finally:
-            self.lock_again("The keychain file is locked again: yes")
+            self.lock_again()
 
 
 def the_certificate(file, team, tools):
@@ -1671,7 +1680,7 @@ def make(request, root):
     finally:
         # Every way out from step 0 on comes through here, an interrupt too. Somebody may have opened the file since.
         if keychain:
-            keychain.lock_again()
+            keychain.lock_again(quiet=True)
     say("To compare with another machine's build: " + total)
     place = "{}/{}".format(OUTPUT_PLACE, os.path.basename(finished))
     if request.unsigned:
@@ -1682,6 +1691,11 @@ def make(request, root):
         say("The disk image, its SHA-256, the list of the app's files and the facts: " + place)
         say("Nothing is published yet. Compare the list with GitHub's build of the tag first, as "
             "docs/engineering/releasing.md §6 says.")
+    if keychain and keychain.left_open:
+        say("NOT A SUCCESS: the folder is finished, and the keychain file with the release keys may still be open. Lock it now, "
+            "before anything else: in Keychain Access, or with: security lock-keychain ~/{}. If neither does it, restart this "
+            "Mac. docs/engineering/releasing.md §6.5 says more.".format(KEYCHAIN_PLACE), sys.stderr)
+        return STILL_OPEN
     return 0
 
 
@@ -1697,6 +1711,10 @@ def main(arguments):
     if request is None:
         print(USAGE, file=sys.stderr)
         return 2
+    if not request.unsigned:
+        # Somebody is at the terminal, and their Ctrl-C has to end the run with the keychain file locked. So it does also when
+        # what started the script had it ignored, as a shell does for a command in the background, or a program in front of it.
+        signal.signal(signal.SIGINT, signal.default_int_handler)
     root = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
     try:
         return make(request, root)
@@ -1709,7 +1727,7 @@ def main(arguments):
 if __name__ == "__main__":
     # Every one of these ends the script as an interrupt does, so that the tools it started, which are in sessions of their
     # own, are ended with it, and the keychain file is locked. Python has done the same for SIGINT, unless the script was
-    # started to ignore it.
+    # started to ignore it: that holds for a build without a signature alone (main).
     for number in ENDING:
         if number != signal.SIGINT:
             signal.signal(number, signal.default_int_handler)
