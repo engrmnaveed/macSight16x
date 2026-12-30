@@ -129,31 +129,53 @@ echo "TeamIdentifier=$STUB_SIGNED_TEAM" >&2
 NO_KEY = '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict></dict></plist>'
 DEBUGGED = NO_KEY.replace("<dict>", "<dict><key>com.apple.security.get-task-allow</key><true/>")
 
-# Each reason that the script knows: words of Apple's tools for it, as the programs of Xcode 27.3 and macOS 27.2 hold them,
-# with made-up values, and how the script's own sentence begins.
-PACKAGE, CERTIFICATE, KEY = ("A package that the app is built with could not be fetched", "No certificate, with its key, fits",
-                             "codesign was not allowed to use the signing key")
+# The addresses of two made-up packages in a manifest of the made-up repository, as our own manifests write them.
+OURS, LIBRARY = "https://example.com/made-up.git", "https://example.com/made-up/Library.zip"
+MANIFEST = '    .package(url: "{}", revision: "0"),\n    .binaryTarget(\n        name: "Made",\n        url: "{}",\n'.format(
+    OURS, LIBRARY)
+# How each sentence of the script about a reason begins.
+NAMED, UNNAMED, BARRED, PINS = ("This package could not be fetched: ", "A package could not be fetched. This script cannot tell",
+                                "git may not use the network here", "The packages are not the ones that this repository pins")
+CERTIFICATE, TWO, KEY, STAMP = ("No certificate, with its key, was found", "More than one certificate fits",
+                                "codesign could not use the signing key, as when", "codesign got no time stamp")
+A_PROFILE, SOURCES, LICENSE, DISK, TOGETHER = (
+    "Xcode found no provisioning profile, or did not accept", "The compiler found an error in a Swift file",
+    "Xcode's license has not been agreed to", "The disk is full", "Xcode could not put the app's packages together")
+SENTENCES = (NAMED, UNNAMED, BARRED, PINS, CERTIFICATE, TWO, KEY, STAMP, A_PROFILE, SOURCES, LICENSE, DISK, TOGETHER)
+RESOLVING = "xcodebuild: error: Could not resolve package dependencies:\n  "
+# Words of Apple's tools for each reason, with made-up values, and the sentences that must come of them: these and no other.
 REASONS = (
-    ("a package cannot be fetched", "xcodebuild: error: Could not resolve package dependencies:\n  Failed to clone "
-     "repository https://example.com/made-up.git:\n    fatal: transport 'https' not allowed", PACKAGE),
-    ("an update of a package cannot be fetched", "error: Couldn\u2019t fetch updates from remote repositories", PACKAGE),
-    ("the pins disagree", "error: an out-of-date resolved file was detected at /made up", PACKAGE),
-    ("a library is not the pinned one", "error: artifact of binary target 'Made' does not match checksum", PACKAGE),
+    # As on 29 December 2026.
+    ("a package cannot be fetched, since git may not use the network", RESOLVING + "Failed to clone repository " + OURS
+     + ":\n    fatal: transport 'https' not allowed", (NAMED + OURS + "\n", BARRED)),
+    ("a package cannot be fetched, as git says it", RESOLVING + "Couldn\u2019t fetch updates from remote repositories:\n    "
+     "fatal: unable to access '" + OURS + "/': Could not resolve host: example.com", (NAMED + OURS + "\n",)),
+    ("a library that comes built cannot be fetched", RESOLVING + "failed downloading '" + LIBRARY + "' which is required by "
+     "binary target 'Made'", (NAMED + LIBRARY + "\n",)),
+    ("a package that no manifest here names cannot be fetched", "Fetching " + OURS + "\n" + RESOLVING
+     + "Failed to clone repository https://example.com/another.git:", (UNNAMED,)),
+    ("updates cannot be fetched", "error: Couldn\u2019t fetch updates from remote repositories", (UNNAMED,)),
+    ("the pins disagree", RESOLVING + "an out-of-date resolved file was detected at /made up", (PINS,)),
+    ("a library is not the pinned one", "error: artifact of binary target 'Made' does not match checksum specified by the "
+     "manifest (0)", (PINS,)),
+    ("the packages, in words that are not known", RESOLVING + "made up", (TOGETHER,)),
     ("no certificate", 'error: No signing certificate "{}" found: No "{}" signing certificate matching team ID "{}" with a '
-     'private key was found.'.format(IDENTITY, IDENTITY, TEAM), CERTIFICATE),
-    ("no certificate, as codesign says it", IDENTITY + ": no identity found", CERTIFICATE),
-    ("two certificates", '{0}: ambiguous (matches "{0}" and "{0} 2" in /made up)'.format(IDENTITY),
-     "More than one certificate fits"),
-    ("the key was not allowed", "/made up/Stand In.app: errSecInternalComponent", KEY),
-    ("nobody could be asked", "/made up/Stand In.app: User interaction is not allowed.", KEY),
-    ("the person said no", "/made up/Stand In.app: User canceled the operation.", KEY),
-    ("no time stamp", "/made up/Stand In.app: The timestamp service is not available.", "Apple's time stamp server"),
-    ("no profile", "error: No profiles for 'com.example.made-up' were found", "A provisioning profile is missing"),
+     'private key was found.'.format(IDENTITY, IDENTITY, TEAM), (CERTIFICATE,)),
+    ("no certificate, as codesign says it", IDENTITY + ": no identity found", (CERTIFICATE,)),
+    ("two certificates", '{0}: ambiguous (matches "{0}" and "{0} 2" in /made up)'.format(IDENTITY), (TWO,)),
+    ("the key was not allowed", "/made up/Stand In.app: errSecInternalComponent", (KEY,)),
+    # It says "couldn't get", as SwiftPM does of a package, and has nothing to do with one.
+    ("the key, in words like those about a package", "/made up/Stand In.app: couldn't get the private key: "
+     "errSecInternalComponent", (KEY,)),
+    ("nobody could be asked", "/made up/Stand In.app: User interaction is not allowed.", (KEY,)),
+    ("the person said no", "/made up/Stand In.app: User canceled the operation.", (KEY,)),
+    ("no time stamp", "/made up/Stand In.app: The timestamp service is not available.", (STAMP,)),
+    ("no profile", "error: No profiles for 'com.example.made-up' were found", (A_PROFILE,)),
     ("the profile does not fit", 'error: Provisioning profile "{}" doesn\'t include the currently selected device "{}"'.format(
-        PROFILE, DEVICE), "A provisioning profile is missing"),
-    ("the sources", "/made up/App/App.swift:12:3: error: cannot find 'made up' in scope", "The sources do not compile"),
-    ("the license of Xcode", "You have not agreed to the Xcode license agreements.", "Xcode is waiting for its license"),
-    ("the disk", "error: made up: No space left on device", "The disk is full"),
+        PROFILE, DEVICE), (A_PROFILE,)),
+    ("the sources", "/made up/App/App.swift:12:3: error: cannot find 'made up' in scope", (SOURCES,)),
+    ("the license of Xcode", "You have not agreed to the Xcode license agreements.", (LICENSE,)),
+    ("the disk", "error: made up: No space left on device", (DISK,)),
 )
 
 failures = []
@@ -176,6 +198,9 @@ class Sandbox:
             os.makedirs(os.path.join(folder, "Scripts"), exist_ok=True)
             shutil.copyfile(os.path.join(HERE, name), os.path.join(folder, "Scripts", name))
             os.chmod(os.path.join(folder, "Scripts", name), 0o755)
+        os.makedirs(os.path.join(folder, "Packages", "Made"))
+        with open(os.path.join(folder, "Packages", "Made", "Package.swift"), "w", encoding="utf-8") as handle:
+            handle.write(MANIFEST)
         if edit is not None:
             old, new = edit
             path = os.path.join(folder, "Scripts", "build-app")
@@ -340,19 +365,26 @@ def main():
     case("--signed fails when the entitlements cannot be read", ["--signed"], 1, signed_team=TEAM, entitlements="unread",
          stderr_has=["carries no entitlement: no"])
 
-    # Why a step failed must reach the person, by the script's own sentence and by nothing that the tool said.
-    for what, says, sentence in REASONS:
+    # Why a step failed must reach the person, by the script's own sentence and by nothing that the tool said. No other
+    # sentence may come with it: a reason that is not one is worse than none.
+    def others(sentences):
+        return [its for its in SENTENCES if not any(sentence.startswith(its) for sentence in sentences)]
+
+    says_of = {what: (says, sentences) for what, says, sentences in REASONS}
+    for what, says, sentences in REASONS:
         case("--signed says why it failed: " + what, ["--signed"], 1, fails="build", reason=says,
-             stderr_has=["The build failed.", "\n- " + sentence], stderr_lacks=["none that this script knows", "made up"])
+             stderr_has=["The build failed.", *["\n- " + sentence for sentence in sentences]],
+             stderr_lacks=["none that this script knows", "made up", *others(sentences)])
     case("--signed says that it does not know why, and never guesses", ["--signed"], 1, fails="build",
          reason="error: made up, of a kind that nobody has seen", stderr_has=["none that this script knows"],
-         stderr_lacks=["made up", *[sentence for _, _, sentence in REASONS]])
-    case("--signed says each of two reasons", ["--signed"], 1, fails="build", reason=REASONS[0][1] + "\n" + REASONS[-1][1],
-         stderr_has=[REASONS[0][2], REASONS[-1][2]])
+         stderr_lacks=["made up", *SENTENCES])
+    barred, disk = REASONS[0], REASONS[-1]
+    case("--signed says each of two reasons", ["--signed"], 1, fails="build", reason=barred[1] + "\n" + disk[1],
+         stderr_has=[*barred[2], *disk[2]], stderr_lacks=others([*barred[2], *disk[2]]))
     # As on 29 December 2026, when a script said that there is no Team ID, and a package could not be fetched.
     case("--signed does not blame the local file when a package cannot be fetched", ["--signed"], 1, fails="settings",
-         reason=REASONS[0][1], stderr_has=["Xcode did not give the project's settings", REASONS[0][2]],
-         stderr_lacks=["gives no", "certificate or its key"], calls_lack=["xcodebuild -quiet"])
+         reason=barred[1], stderr_has=["Xcode did not give the project's settings", *barred[2]],
+         stderr_lacks=["gives no", *others(barred[2])], calls_lack=["xcodebuild -quiet"])
     case("--signed builds for any Mac and one architecture, and names no Mac in any call", ["--signed"], 0,
          signed_team=TEAM, calls_have=["-destination generic/platform=macOS " + BY_THE_PINS
                                        + " -showBuildSettings ARCHS=arm64",
@@ -404,7 +436,9 @@ def main():
         case("a script that {} fails (without --signed)".format(what), [], 70, edit=edit)
 
     # And breaks that change no call: what is shown, what is kept, who can read it, and what is asked of the app.
-    signs, fails = {"signed_team": TEAM}, {"fails": "build", "reason": REASONS[4][1]}
+    signs, fails = {"signed_team": TEAM}, {"fails": "build", "reason": says_of["no certificate"][0]}
+    another, a_key = says_of["a package that no manifest here names cannot be fetched"], says_of[
+        "the key, in words like those about a package"]
     to_the_log, settings_errors = 'build >>"$log" 2>&1 ||', '"${signing[@]}" 2>>"$log") || {'
     kept_out = "| grep -Ev '^ +[A-Za-z0-9_]+ = ' "
     for what, edit, status, how in (
@@ -413,9 +447,13 @@ def main():
         ("throws Xcode's errors away", (to_the_log, 'build >>"$log" 2>/dev/null ||'), 0, signs),
         ("shows what Xcode says as it gives the settings", (settings_errors, '"${signing[@]}") || {'), 0, signs),
         ("throws away why there are no settings", (settings_errors, '"${signing[@]}" 2>/dev/null) || {'), 1,
-         {"fails": "settings", "reason": REASONS[0][1], "stderr_has": [REASONS[0][2]]}),
+         {"fails": "settings", "reason": barred[1], "stderr_has": barred[2]}),
         ("reads a reason out of the settings", (kept_out, ""), 1,
-         {"fails": "settings", "reason": REASONS[0][1], "stderr_lacks": ["profile"]}),
+         {"fails": "settings", "reason": barred[1], "stderr_lacks": [A_PROFILE]}),
+        ("names a package that was only mentioned", ('if grep -Ei -- "$not_fetched" "$log" |', 'if cat "$log" |'), 1,
+         {"fails": "build", "reason": another[0], "stderr_lacks": [NAMED]}),
+        ("takes words about a key for words about a package", ("fetch updates from|", "(fetch|get)|"), 1,
+         {"fails": "build", "reason": a_key[0], "stderr_lacks": [UNNAMED]}),
         ("shows the line that gave the reason", ("grep -Eiq --", "grep -Ei --"), 1, fails),
         ("lets others read the log", ("(umask 077 && ", "(umask 022 && "), 0, signs),
         ("lets others open the folders", ('chmod 700 "$logs" "$derived/Logs"', ":"), 0, signs),
