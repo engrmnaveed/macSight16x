@@ -194,7 +194,7 @@ struct UpdateWorld: Hashable {
     /// Remembers what the rules ask about later.
     private mutating func note(_ event: UpdateModel.Event) {
         wasLaunched = wasLaunched || event == .launched
-        isOwedAStart = isOwedAStart || (model.isStopped && startsWhenTold(event))
+        isOwedAStart = isOwedAStart || (model.isStopped && event == .told && model.isAutomatic)
         hasAgreed = (hasAgreed && ![.began, .ended].contains(event)) || (isRead && event == .agreed(mayReplace: true))
         isRead = switch event {
         case .readOffer: true
@@ -255,14 +255,9 @@ struct UpdateWorld: Hashable {
     }
 
     /// The person's act in Settings that starts the updater whatever stood there: the switch turned on, beside the
-    /// sentence about what a check sends.
+    /// sentence about what a check sends. "Done" in the first run starts it too, but only with the switch at on.
     private static func startsByPress(_ event: UpdateModel.Event) -> Bool {
         event == .turned(isAutomatic: true)
-    }
-
-    /// "Done" on the last screen of the first run starts it too, but only where the switch there stands at on.
-    private func startsWhenTold(_ event: UpdateModel.Event) -> Bool {
-        event == .told && model.isAutomatic
     }
 
     /// The rules about the person: what each step needs them to have done, seen from the moment before it.
@@ -272,8 +267,8 @@ struct UpdateWorld: Hashable {
         let isAllowed = switch step {
         case .start:
             model.setup.mayAsk && (event == .resumed ? isOwedAStart : !model.isStopped)
-                && (isPressInSettings || startsWhenTold(event) || event == .resumed
-                    || (event == .launched && model.isTold && model.isAutomatic))
+                && (isPressInSettings || event == .resumed
+                    || (model.isAutomatic && (event == .told || (event == .launched && model.isTold))))
         case .stop: event == .stopped || (event == .ended && model.isStopped)
         case .check: !model.isStopped
         case .showWindow: event == .pressedUpdate && !model.isStopped
