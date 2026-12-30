@@ -102,67 +102,97 @@ struct LiveAppReaderTests {
 
     // MARK: - The default browser
 
-    /// The place that macOS gives, as a folder's address and as a file's, for something in which no app is found.
-    private static func unread(_ url: URL, _ name: String) -> DefaultBrowser {
-        .app(InstalledApp(
-            place: ObservedString(url.path), name: ObservedString(name), program: ObservedString(url.path), signing: nil
-        ))
+    /// A folder that is not called an app, with a link beside it that is.
+    private static func linked(_ made: MadeBundle) throws -> (folder: URL, link: URL) {
+        let folder = made.folder.appending(path: "Example Web")
+        try FileManager.default.moveItem(at: made.url, to: folder)
+        let link = made.folder.appending(path: "Named.app")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+        return (folder, link)
+    }
+
+    /// What the reader says where the system's answer to the check comes from the test, whose apps no team has signed.
+    private static func answer(_ url: URL, checked status: OSStatus) -> DefaultBrowser {
+        reader.defaultBrowser(named: url) { AppleAnchorCheck.app(at: $0) { _, _, _ in status } }
     }
 
     @Test func `macOS names no default browser, or one that is not there`() throws {
         let made = try MadeBundle()
         defer { made.remove() }
         #expect(Self.reader.defaultBrowser(named: nil) == .notNamed)
-        let gone = made.folder.appending(path: "Gone.app", directoryHint: .notDirectory)
-        let asFolder = made.folder.appending(path: "Gone.app", directoryHint: .isDirectory)
-        #expect(Self.reader.app(at: gone) == nil)
-        for url in [gone, asFolder] {
-            #expect(Self.reader.defaultBrowser(named: url) == Self.unread(gone, "Gone"))
-        }
-        #expect(Self.reader.defaultBrowser(named: made.folder.appending(path: "Gone")) == .notOneApp)
+        let gone = made.folder.appending(path: "Gone.app")
+        #expect(Self.reader.defaultBrowser(named: gone) == .notOneApp)
+        let link = made.folder.appending(path: "Named.app")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: gone)
+        #expect(Self.reader.defaultBrowser(named: link) == .notOneApp, "a link that leads to nothing")
     }
 
-    /// The place would stand for the app that lies in the folder too, and for any other that comes to lie there.
-    @Test func `a folder with another app in it is no default browser, nor is it through a link`() throws {
+    /// Nobody can say what is there, so it cannot be shown to be one app.
+    @Test func `a link to where Sight cannot look is no default browser`() throws {
+        let made = try MadeBundle()
+        defer { made.remove() }
+        let files = FileManager.default
+        let closed = made.folder.appending(path: "Closed")
+        try files.createDirectory(at: closed, withIntermediateDirectories: true)
+        try files.moveItem(at: made.url, to: closed.appending(path: "Example App.app"))
+        let link = made.folder.appending(path: "Named.app")
+        try files.createSymbolicLink(at: link, withDestinationURL: closed.appending(path: "Example App.app"))
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: closed.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: closed.path) }
+        #expect(Self.reader.defaultBrowser(named: link) == .notOneApp)
+    }
+
+    /// Its programs run under the path of the app, and nothing runs under the link's.
+    @Test func `a default browser that is reached by a link is where the link leads`() throws {
+        let made = try MadeBundle()
+        defer { made.remove() }
+        let link = made.folder.appending(path: "Named.app")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: made.url)
+        let app = try #require(Self.reader.app(at: made.url))
+        #expect(Self.reader.defaultBrowser(named: link) == .app(app))
+    }
+
+    /// The folder's place would stand for the app that lies in it, and for any other that comes to lie there. The
+    /// link's would stand for nothing that runs, and nobody would be told that the browser is off the list.
+    @Test func `a folder with another app in it is no default browser, nor is a link to one`() throws {
         let made = try MadeBundle()
         defer { made.remove() }
         #expect(Self.reader.defaultBrowser(named: made.folder) == .notOneApp)
-
         let link = FileManager.default.temporaryDirectory.appending(path: "sight-named-\(UUID().uuidString).app")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: made.folder)
         defer { try? FileManager.default.removeItem(at: link) }
-        let name = link.deletingPathExtension().lastPathComponent
-        #expect(Self.reader.defaultBrowser(named: link) == Self.unread(link, name), "never the folder's place")
+        #expect(Self.reader.defaultBrowser(named: link) == .notOneApp)
     }
 
-    /// The tests' apps are signed by no team, so what the system says of the seal of one that is comes from the test.
-    @Test func `a folder that is not called an app is one only where nothing lies beside what is sealed`() throws {
+    @Test func `a folder that is not called an app is the browser where it passes the check, by a link too`() throws {
         let made = try MadeBundle()
         defer { made.remove() }
-        let folder = made.folder.appending(path: "Example Web")
-        try FileManager.default.moveItem(at: made.url, to: folder)
-        let link = made.folder.appending(path: "Named.app")
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
-        let answer = { (url: URL, status: OSStatus) in
-            Self.reader.defaultBrowser(named: url) { AppleAnchorCheck.app(at: $0) { _, _, _ in status } }
-        }
+        let (folder, link) = try Self.linked(made)
         let place = try #require(LiveAppReader.kernelPath(of: folder))
         for url in [folder, link] {
-            guard case let .app(app) = answer(url, errSecSuccess) else {
+            guard case let .app(app) = Self.answer(url, checked: errSecSuccess) else {
                 Issue.record("It was not taken for an app")
                 return
             }
-            #expect(app.place == ObservedString(place))
+            #expect(app.place == ObservedString(place), "never the link's own place")
             #expect(app.program == ObservedString(place + "/Contents/MacOS/Example App"))
             #expect(app.name == ObservedString("Made Up"))
             #expect(app.signing?.validity == .anchoredToApple)
         }
-        // Something lies beside it; a file was changed; the check gave no answer; no team signed it, and then the check
-        // says nothing of what lies beside it.
-        for status in [errSecCSUnsealedAppRoot, errSecCSBadResource, errSecCSInternalError, errSecCSReqFailed] {
-            #expect(answer(folder, status) == .notOneApp)
+    }
+
+    @Test func `a folder that is not called an app is no browser where it does not pass, by a link neither`() throws {
+        let made = try MadeBundle()
+        defer { made.remove() }
+        let (folder, link) = try Self.linked(made)
+        for url in [folder, link] {
+            // Something lies beside it; a file was changed; the check gave no answer; no team signed it, and then the
+            // check says nothing of what lies beside it.
+            for status in [errSecCSUnsealedAppRoot, errSecCSBadResource, errSecCSInternalError, errSecCSReqFailed] {
+                #expect(Self.answer(url, checked: status) == .notOneApp)
+            }
+            #expect(Self.reader.defaultBrowser(named: url) == .notOneApp, "as the system itself answers")
         }
-        #expect(Self.reader.defaultBrowser(named: folder) == .notOneApp, "as the system itself answers")
     }
 
     /// Such an app gets the plain check, which passes whatever lies beside it.
@@ -171,10 +201,7 @@ struct LiveAppReaderTests {
         defer { made.remove() }
         let folder = made.folder.appending(path: "Example Web")
         try FileManager.default.moveItem(at: made.url, to: folder)
-        let found = Self.reader.defaultBrowser(named: folder) { url in
-            AppleAnchorCheck.app(at: url) { _, _, _ in errSecSuccess }
-        }
-        #expect(found == .notOneApp)
+        #expect(Self.answer(folder, checked: errSecSuccess) == .notOneApp)
     }
 
     // MARK: - Where an app is now
@@ -213,6 +240,9 @@ struct LiveAppReaderTests {
         try FileManager.default.moveItem(at: made.url, to: folder.appending(path: "Example App.app"))
         try FileManager.default.createSymbolicLink(at: made.url, withDestinationURL: folder)
         #expect(Self.reader.currentPlace(of: kept) == nil)
+        try FileManager.default.removeItem(at: folder)
+        #expect(Self.reader.currentPlace(of: kept) == nil, "nor does one that leads to nothing any more")
+        #expect(Self.reader.app(at: made.url) == nil)
     }
 
     /// A list of browsers compares the two byte for byte. Were they spelled in two ways, no helper would be found in
