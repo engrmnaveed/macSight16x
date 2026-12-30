@@ -119,16 +119,31 @@ struct LiveAppReaderTests {
         reader.defaultBrowser(named: url) { AppleAnchorCheck.app(at: $0, checking: .everything) { _, _, _ in status } }
     }
 
-    @Test func `macOS names no default browser, or one that is not there`() throws {
+    /// Its place is spelled as it was while the app was there, so that whoever keeps places can find it.
+    @Test func `macOS names no default browser, or one that was deleted`() throws {
         let made = try MadeBundle()
         defer { made.remove() }
         #expect(Self.reader.defaultBrowser(named: nil) == .notNamed)
+        let place = try #require(Self.reader.app(at: made.url)).place
+        let above = made.folder.appending(path: "Above")
+        try FileManager.default.createSymbolicLink(at: above, withDestinationURL: made.folder)
+        try FileManager.default.removeItem(at: made.url)
+        for url in [made.url, made.url.appending(path: "/"), above.appending(path: "Example App.app")] {
+            #expect(Self.reader.defaultBrowser(named: url) == .gone(place))
+        }
+        made.remove()
+        #expect(Self.reader.defaultBrowser(named: made.url) == .gone(place), "the folder that it was in is gone too")
+    }
+
+    /// Nobody can say what ran there: under a link's own path nothing does.
+    @Test func `a link that leads to no app is no browser that was deleted`() throws {
+        let made = try MadeBundle()
+        defer { made.remove() }
         let gone = made.folder.appending(path: "Gone.app")
-        #expect(Self.reader.defaultBrowser(named: gone) == .notOneApp)
-        #expect(Self.reader.defaultBrowser(named: made.program.appending(path: "Gone.app")) == .notOneApp, "in a file")
         let (link, round) = (made.folder.appending(path: "Named.app"), made.folder.appending(path: "Round.app"))
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: gone)
         #expect(Self.reader.defaultBrowser(named: link) == .notOneApp, "a link that leads to nothing")
+        #expect(Self.reader.defaultBrowser(named: link.appending(path: "Inner.app")) == .notOneApp, "one above it")
         try FileManager.default.createSymbolicLink(at: round, withDestinationURL: round)
         #expect(Self.reader.defaultBrowser(named: round) == .notOneApp, "one that leads to itself")
     }

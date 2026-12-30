@@ -44,4 +44,33 @@ struct NoBrowserListTests {
         mac.apps.setDefault(nil)
         #expect(try await mac.make().apps.map(\.reason) == [.added])
     }
+
+    // MARK: - A default browser that was deleted
+
+    /// macOS can go on naming it. Its place is on the list already, and everything that ran there is covered.
+    @Test(arguments: PersonsBrowser.Ground.allCases)
+    func `a default browser that was deleted leaves the list as it was`(ground: PersonsBrowser.Ground) async throws {
+        let mac = try BrowserListMakerTests.Mac((Self.orbit, ground))
+        let rows = mac.keeper.state.withLock(\.browsers)
+        mac.apps.state.withLock { $0.defaultBrowser = .gone(Self.orbit.place) }
+        let made = try await mac.make()
+        #expect(made.apps.map(\.reason) == [ground == .added ? .added : .wasDefault], "it is no new default browser")
+        #expect(made.apps.map(\.isMissing) == [true] && made.apps.map(\.isNew) == [false])
+        #expect(!BrowserListMakerTests.keepsHelper(of: Self.orbit, made.list))
+        #expect(mac.keeper.state.withLock(\.browsers) == rows)
+    }
+
+    /// Nobody knows which browser that was, and it may be running from where it was moved to. One of Sight's own is no
+    /// kept one. Two places that only look alike are two.
+    @Test(arguments: ["/Applications/Example Next.app", "/Applications/Example Orbit.app/Inner.app", "/Caf\u{E9}.app"])
+    func `one that was deleted from a place that nobody kept leaves no list`(place: String) async throws {
+        let alike = MadeApps.app("Alike", "com.example.alike")
+        let mac = try BrowserListMakerTests.Mac((Self.orbit, .defaultBrowser), (InstalledApp(
+            place: ObservedString("/Cafe\u{301}.app"), name: alike.name, program: alike.program, signing: nil
+        ), .added))
+        let rows = mac.keeper.state.withLock(\.browsers)
+        mac.apps.state.withLock { $0.defaultBrowser = .gone(ObservedString(place)) }
+        await #expect(throws: NoBrowserList.defaultBrowserIsNotOneApp) { try await mac.make() }
+        #expect(mac.keeper.state.withLock(\.browsers) == rows)
+    }
 }

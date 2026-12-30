@@ -95,8 +95,8 @@ extension LiveAppReaderTests {
         #expect(Self.reader.defaultBrowser(named: url) == .app(expected))
         #expect(Self.reader.app(at: url) == expected)
         #expect(Self.reader.currentApp(at: ObservedString(url.path)) == expected)
-        // A folder that is not called an app cannot be shown to be one.
-        #expect(Self.reader.defaultBrowser(named: url.deletingPathExtension()) == .notOneApp)
+        // A folder that is not called an app cannot be shown to be one, and nobody can say that it is gone.
+        #expect(Self.reader.defaultBrowser(named: app.deletingPathExtension()) == .notOneApp)
     }
 
     /// Everything in such a folder is sealed as the app's own, another app too, and the strict check passes it so.

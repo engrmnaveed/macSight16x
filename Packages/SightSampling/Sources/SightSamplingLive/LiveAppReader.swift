@@ -34,8 +34,10 @@ public struct LiveAppReader: Sendable {
     /// What macOS named is followed to where it is, through any link, since what runs there runs under that path. What
     /// is there is judged by one rule, since no place may hold other apps: it is the browser where it is called an app,
     /// also where Sight may not look at it, or where everything in it passes the strict check as one app in a
-    /// `Contents`, which finds whatever lies beside it. Anything else is not one app, as far as anyone can tell, and
-    /// neither is something that is not there.
+    /// `Contents`, which finds whatever lies beside it. That check passes only one that is signed with a certificate
+    /// that Apple issued. Anything else is not one app, as far as anyone can tell.
+    ///
+    /// Where nothing is, not even a link, the path is given as one that is gone: whoever asks may know it.
     public func defaultBrowser(named url: URL?) -> DefaultBrowser {
         defaultBrowser(named: url) { AppleAnchorCheck.app(at: $0, checking: .everything) }
     }
@@ -50,7 +52,10 @@ public struct LiveAppReader: Sendable {
         if let calledAnApp {
             return .app(calledAnApp)
         }
-        guard case let .found(place) = AppPlace(url), let found = reading(URL(filePath: place)), found.passedStrictCheck
+        guard let there = AppPlace(url) else {
+            return AppPlace.gone(url).map { .gone(ObservedString($0)) } ?? .notOneApp
+        }
+        guard case let .found(place) = there, let found = reading(URL(filePath: place)), found.passedStrictCheck
         else { return .notOneApp }
         let app = Self.app(found, at: place)
         return Self.hasContents(app) ? .app(app) : .notOneApp
