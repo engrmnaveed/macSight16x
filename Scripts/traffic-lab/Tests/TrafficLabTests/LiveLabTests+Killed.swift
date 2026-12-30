@@ -3,7 +3,6 @@
 import Darwin
 import Foundation
 import SightCore
-import SightNet
 import SightSampling
 import SightSamplingLive
 import Testing
