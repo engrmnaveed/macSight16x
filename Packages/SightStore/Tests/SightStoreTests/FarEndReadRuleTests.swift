@@ -53,10 +53,10 @@ struct FarEndReadRuleTests {
         }
         let behindGate: Set = ["FarEndReader.swift", "FarEndReader+RollUps.swift"]
         let writers: Set = [
-            "FlowBrowserPrograms.swift", "FlowBrowserSessions.swift", "FlowPlace.swift", "FlowRetention.swift",
-            "FlowRetention+Unnamed.swift", "FlowRollUps.swift", "FlowScrub.swift", "FlowScrub+Programs.swift",
-            "FlowScrub+Renewal.swift", "FlowScrub+Sessions.swift", "FlowStore+Erase.swift",
-            "FlowWriter+Connections.swift", "StoreMigrations.swift", "StoreTimeMove.swift",
+            "FlowBrowserActors.swift", "FlowBrowserPrograms.swift", "FlowBrowserSessions.swift", "FlowPlace.swift",
+            "FlowRetention.swift", "FlowRetention+Unnamed.swift", "FlowRollUps.swift", "FlowScrub.swift",
+            "FlowScrub+Programs.swift", "FlowScrub+Renewal.swift", "FlowScrub+Sessions.swift",
+            "FlowStore+Erase.swift", "FlowWriter+Connections.swift", "StoreMigrations.swift", "StoreTimeMove.swift",
         ]
         #expect(files == behindGate.union(writers))
     }

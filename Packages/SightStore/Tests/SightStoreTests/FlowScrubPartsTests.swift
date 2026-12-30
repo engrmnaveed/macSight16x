@@ -15,7 +15,9 @@ struct FlowScrubPartsTests {
             teamIdentifier: "BROWSERTEAM", signingIdentifier: "com.example.browser.helper",
             programName: "browser-helper"
         )] + MadeRoot.browsers.signatures
-    )
+    ).union(BrowserList(
+        bundlePaths: [ObservedString("/Applications/Shared.app")], signer: .team("BROWSERTEAM"), signatures: []
+    ))
 
     /// Everything stored of the connections but their revisions, which say in what order they were cleared.
     private static let flows = """
@@ -23,9 +25,9 @@ struct FlowScrubPartsTests {
       new_for_actor_unknown, new_for_mac, new_for_mac_unknown, first_seen, last_seen, end_time FROM flow ORDER BY id
     """
 
-    /// Some connections of the browser's app, of two of its programs under macOS, one of them with twenty, of two
-    /// browsers' sessions, and of others in between: another program, and another session of one of the agents. Of each
-    /// up to six began in one moment.
+    /// Some connections of the browser's app, of two of its programs under macOS, one of them with twenty, of another
+    /// browser's own program and of somebody else's that this one started, of two browsers' sessions, and of others in
+    /// between: another program, and another session of one of the agents. Of each up to six began in one moment.
     private static func stored() async throws -> FlowStoreFixture {
         let fixture = try await FlowStoreFixture.make()
         let browser = try Made.app("/Applications/Browser.app", process: Made.process(4242))
@@ -37,6 +39,8 @@ struct FlowScrubPartsTests {
             let who = try [
                 browser, helper, MadeProgram.tool.forSystem(pid), MadeRoot.added.tool(pid),
                 MadeRoot.addedHonest.tool(pid), MadeRoot.signed.tool(pid),
+                Made.app("/Applications/Shared.app", process: PlaceProgram.updater.process(5003)),
+                Made.app("/Applications/Shared.app", process: PlaceProgram.tool.process(5004)),
             ]
             for (offset, attribution) in who.enumerated() {
                 let number = index * who.count + offset
@@ -51,7 +55,7 @@ struct FlowScrubPartsTests {
         return fixture
     }
 
-    /// Clears what a scrub does, so many connections at a time. Returns how many were the app's, the programs' and the
+    /// Clears what a scrub does, so many connections at a time. Returns how many were the apps', the programs' and the
     /// sessions'.
     private static func clear(_ count: Int, in fixture: FlowStoreFixture) async throws -> [Int] {
         try await fixture.flows.pool.write { connection in
@@ -66,7 +70,7 @@ struct FlowScrubPartsTests {
         let (parts, whole) = try await (Self.stored(), Self.stored())
         let newest = try await parts.number("SELECT max(rev) FROM flow")
         let cleared = try await Self.clear(count, in: parts)
-        #expect(cleared == [20, 21, 40])
+        #expect(cleared == [40, 21, 40])
         #expect(try await Self.clear(.max, in: whole) == cleared)
         #expect(try await parts.rows(Self.flows) == whole.rows(Self.flows))
         for table in FlowRows.tables where !["flow", "flow_progress"].contains(table) {
@@ -84,7 +88,7 @@ struct FlowScrubPartsTests {
             #expect(try await rows(parts) == rows(whole), "\(table)")
         }
         // Each has a revision of its own past every other, so a reader's cursor meets it again.
-        #expect(try await parts.number("SELECT count(*) FROM flow WHERE destination = 1 AND rev > \(newest)") == 81)
+        #expect(try await parts.number("SELECT count(*) FROM flow WHERE destination = 1 AND rev > \(newest)") == 101)
         #expect(try await parts.number("SELECT count(*) - count(DISTINCT rev) FROM flow") == 0)
         #expect(try await parts.number("SELECT next_rev - max(rev) FROM flow_progress, flow") == 1)
         // Those that are cleared together keep the order they had, which is that of their rows here.

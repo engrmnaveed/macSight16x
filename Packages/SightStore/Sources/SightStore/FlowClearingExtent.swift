@@ -18,6 +18,14 @@ struct FlowClearingExtent: Equatable {
         self == Self()
     }
 
+    /// That of two clearings which are made in one transaction, and change no row twice.
+    static func + (one: Self, other: Self) -> Self {
+        Self(
+            connections: one.connections + other.connections, contacts: one.contacts + other.contacts,
+            minutes: one.minutes + other.minutes, hours: one.hours + other.hours
+        )
+    }
+
     /// The pages these change, were no two of them on one page:
     /// - of a connection its own, and one where it was and one where it goes in each of the two indexes it moves in;
     /// - of a contact its two, the place's two, and three of each of the two connections whose first contact can

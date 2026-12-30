@@ -7,13 +7,14 @@ import Synchronization
 /// Not keeping where the browsers connected (store.md §15.8).
 public extension FlowStore {
     /// Names every browser whose far ends are not kept, and clears what was stored of where each connected: every
-    /// connection of the apps and programs the list holds is left with its times and its counts, and its ends, its
-    /// host and its first contact not kept (the owner's ruling on browsers, M2-07). Their contacts go, their roll-ups
-    /// keep only their counts, a destination nothing else names goes, and what is stored for others reads as if the
-    /// browsers had never been there, as far as the rows still stored can tell. The same is done to the connections of
-    /// a listed browser's programs that are stored for another actor, as macOS, and to those of an agent's session that
-    /// is a browser's or may be one's by the program it was recognized by. If anything was cleared, the files are then
-    /// rebuilt, so that they keep none of it either; the result says whether they were.
+    /// connection of the apps and programs in the list's places is left with its times and its counts, and its ends,
+    /// its host and its first contact not kept (the owner's ruling on browsers, M2-07). Their contacts go, their
+    /// roll-ups keep only their counts, a destination nothing else names goes, and what is stored for others reads as
+    /// if the browsers had never been there, as far as the rows still stored can tell. A program there that somebody
+    /// else signed keeps its places: nobody hides one by putting it into a browser. The same is done to the connections
+    /// of a listed browser's programs that are stored for another actor, as macOS, and to those of an agent's session
+    /// that is a browser's or may be one's by the program it was recognized by. If anything was cleared, the files are
+    /// then rebuilt, so that they keep none of it either; the result says whether they were.
     ///
     /// From the call on, a far end of theirs is refused, and so is every read that can say where something connected,
     /// until this has succeeded (`FlowReadError.clearing`). It is not begun where the disk has too little room for it.

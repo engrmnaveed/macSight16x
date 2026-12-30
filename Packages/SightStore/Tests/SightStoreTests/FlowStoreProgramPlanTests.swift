@@ -30,7 +30,8 @@ struct FlowStoreProgramPlanTests {
     /// A sort is done in memory. To tell which places there are, SQLite holds each of them once, and that is fine.
     @Test func `nothing sorts all that an actor has`() async throws {
         for sql in [
-            StoreSQL.scrubExtent, StoreSQL.scrubCandidates, StoreSQL.scrubUnrolled, StoreSQL.programFound,
+            StoreSQL.scrubExtent, StoreSQL.scrubCandidates, StoreSQL.scrubUnrolled, StoreSQL.actorProcesses,
+            StoreSQL.programFound,
             StoreSQL.actorPlaces, StoreSQL.actorContacts, StoreSQL.actorMinutesShort, StoreSQL.actorHoursShort,
             StoreSQL.sessionsOfAgents, StoreSQL.sessionsLeft, StoreSQL.sessionFound, StoreSQL.sessionMinutesFound,
             StoreSQL.sessionHoursFound, StoreSQL.sessionBound,
@@ -43,9 +44,10 @@ struct FlowStoreProgramPlanTests {
     }
 
     /// No index holds a program, so the search goes through the processes. It does so in a snapshot, while the writer
-    /// is free, and reads a connection only for a process at a browser's path.
+    /// is free, and reads a connection only for a process at a browser's path, or at that of one a browser may have
+    /// started.
     @Test func `the search walks the processes and no connection`() async throws {
-        for sql in [StoreSQL.programs, StoreSQL.programProcesses] {
+        for sql in [StoreSQL.programs, StoreSQL.programProcesses, StoreSQL.programProcessesOfActor] {
             #expect(try await Self.walked(by: sql) == ["process"], "\(sql)")
         }
     }
@@ -73,7 +75,8 @@ struct FlowStoreProgramPlanTests {
     /// The scrub of a listed app goes through everyone's minutes and hours, a part of them at a time.
     @Test func `the scrub finds each part without going through the rest`() async throws {
         for sql in [
-            StoreSQL.scrubBound, StoreSQL.scrubFlows, StoreSQL.scrubContacts, StoreSQL.scrubMinuteBound,
+            StoreSQL.actorProcesses, StoreSQL.scrubBound, StoreSQL.scrubFlows, StoreSQL.scrubContacts,
+            StoreSQL.scrubMinuteBound,
             StoreSQL.scrubMinuteTotals, StoreSQL.scrubHourBound, StoreSQL.scrubHourTotals,
         ] {
             #expect(try await Self.walked(by: sql).isEmpty, "\(sql)")

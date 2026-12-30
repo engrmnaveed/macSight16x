@@ -28,8 +28,8 @@ enum FlowRefusal: Error, PubliclyLoggable, Hashable, CaseIterable {
     case notProvisional
     /// A revision about another process than the connection's.
     case otherProcess
-    /// A far end of an app or a program the store was told is a browser: a first record that has one, or a revision
-    /// that would keep one.
+    /// A far end that a browser's place on the list covers, or may, by the program that connected and by whom it
+    /// connected for: a first record that has one, or a revision that would keep one.
     case browserFarEnd
     /// A far end in an agent's or a bot's session that is a listed browser's, or that is not known to be none, by the
     /// program the session's row has. Told apart from an app's, since another rule of the pipeline let it through.

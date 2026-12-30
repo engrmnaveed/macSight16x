@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// Finding what a browser's programs left under another actor, as macOS, and clearing it (store.md §15.8).
+/// Finding what a browser's programs left under an actor that has other programs too, as macOS, and clearing it
+/// (store.md §15.8).
 ///
 /// A list is bound as one value, a JSON array that the statement takes apart. The connections meant are always those of
 /// the processes found, outside any session, whose far end is still there in any part.
@@ -24,16 +25,40 @@ extension StoreSQL {
     ORDER BY id
     """
 
+    /// Those of them that connected for one actor too, whether that connection has its far end or not.
+    static let programProcessesOfActor = """
+    SELECT id, path, path_truncated, signing_id, signing_id_truncated, team_id, team_id_truncated, platform, ad_hoc,
+      validity
+    FROM process WHERE path IN (SELECT value FROM json_each(:paths))
+      AND EXISTS (SELECT 1 FROM flow INDEXED BY flow_process
+        WHERE flow.process = process.id AND flow.session IS NULL AND flow.destination IS NOT 1)
+      AND EXISTS (SELECT 1 FROM flow INDEXED BY flow_process
+        WHERE flow.process = process.id AND flow.session IS NULL AND flow.actor = :actor)
+    ORDER BY id
+    """
+
+    /// The processes that one actor's connections with a far end are of, each once, whatever is known of its program.
+    /// Where such a connection names no process, or one that is not there, there is a row with nothing in it.
+    ///
+    /// They are found by the actor, since a process may have made many connections for another one.
+    static let actorProcesses = """
+    SELECT process.id AS id, path, path_truncated, signing_id, signing_id_truncated, team_id, team_id_truncated,
+      platform, ad_hoc, validity
+    FROM (SELECT DISTINCT process FROM flow INDEXED BY flow_actor_first_seen
+      WHERE actor = :actor AND destination IS NOT 1) AS made LEFT JOIN process ON process.id = made.process
+    """
+
     // MARK: - What the clearing meets
 
-    /// Every connection to clear: who made it, where and when, and whether the roll-ups may still count it under the
-    /// actor it had before (`scrubUnrolled`). A far end that was not known is at no place. They come in no order, since
-    /// SQLite would hold them all in memory to sort them.
+    /// Every connection to clear, of some actors or, where none is given, of whomever: who made it, where and when, and
+    /// whether the roll-ups may still count it under the actor it had before (`scrubUnrolled`). A far end that was not
+    /// known is at no place. They come in no order, since SQLite would hold them all in memory to sort them.
     static let programFound = """
     SELECT id, actor, destination, first_seen, new_for_mac,
       (join_flags & 16) = 16 AND rev > (SELECT ifnull(rolled_through_rev, 0) FROM flow_progress) AS unrolled
     FROM flow INDEXED BY flow_process
     WHERE process IN (SELECT value FROM json_each(:processes)) AND session IS NULL AND destination IS NOT 1
+      AND (:actors IS NULL OR actor IN (SELECT value FROM json_each(:actors)))
     """
 
     /// Whether some actors have a contact at a place that is older than a time and than what is stored of it.
@@ -52,7 +77,8 @@ extension StoreSQL {
     ORDER BY id LIMIT 1 OFFSET :count
     """
 
-    /// What the scrub does to a listed actor's rows (`scrubFlows`), done to some of one process.
+    /// What the scrub does to a listed actor's rows (`scrubFlows`), done to some of one process, for the actors that
+    /// were given to `programFound`.
     static let programFlows = """
     UPDATE flow SET
       local_address = NULL, local_port = NULL, local_unknown = 3,
@@ -61,8 +87,8 @@ extension StoreSQL {
       new_for_actor = NULL, new_for_actor_unknown = 3, new_for_mac = NULL, new_for_mac_unknown = 3,
       destination = 1, destination_unknown = NULL, rev = numbered.revision
     FROM (SELECT id, :next + row_number() OVER (ORDER BY rev) - 1 AS revision FROM flow INDEXED BY flow_process
-      WHERE process = :process AND id >= :from AND id < :to AND session IS NULL
-        AND destination IS NOT 1) AS numbered
+      WHERE process = :process AND id >= :from AND id < :to AND session IS NULL AND destination IS NOT 1
+        AND (:actors IS NULL OR actor IN (SELECT value FROM json_each(:actors)))) AS numbered
     WHERE flow.id = numbered.id
     """
 

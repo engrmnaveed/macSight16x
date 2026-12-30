@@ -3,7 +3,7 @@
 import Foundation
 import GRDB
 import SightCore
-import SightFlows
+@testable import SightFlows
 import SightNet
 @testable import SightStore
 import Testing
@@ -119,6 +119,50 @@ struct FlowClearingRoomTests {
         let size = try #require(log.size)
         #expect(size > 1 << 20 && size <= needed, "\(size) of \(needed)")
         #expect(each == 2 || size <= needed - DiskRoom.spare, "\(size) of \(needed), with nothing to spare")
+    }
+
+    /// One app goes whole and of another, into which somebody put a program, only the browser's connections do. Both go
+    /// in one transaction, whose pages the log holds until it is over.
+    @Test func `an app that goes whole and one that goes in part are asked for together`() async throws {
+        let disk = MadeRoom(free: nil)
+        let fixture = try await FlowStoreFixture.make(room: disk.room)
+        let (whole, own) = try (
+            Made.app("/Applications/Whole.app", process: PlaceProgram.own.process(5001)),
+            PlaceProgram.own.attribution(as: .app, 5002)
+        )
+        let (planted, other) = try (PlaceProgram.planted.attribution(as: .app, 5003), Made.app(named: "Other", 6000))
+        // Ten of each among the first thousand. The rest are for a file that is larger than what is asked for.
+        try await fixture.open((0 ..< 8000).map { number in
+            let who = number < 1000 ? [whole, own, planted, other][min(number % 100, 3)] : other
+            var flow = try MadeFlow.seen(1, at: Double(number) * 60, who)
+            flow.identifier = Made.id(number)
+            flow.remote = .known(Endpoint(address: .ipv6(high: 0x2001_0DB8_0000_0000, low: UInt64(number)), port: 443))
+            return flow
+        })
+        try await fixture.rollOnly()
+        func list(_ apps: String...) -> BrowserList {
+            BrowserList(bundlePaths: apps.map { ObservedString($0) }, signer: .team("BROWSERTEAM"), signatures: [])
+        }
+        func asked(_ browsers: BrowserList) async throws -> Int64 {
+            disk.free(0)
+            _ = try? await fixture.store.scrubFarEnds(of: browsers)
+            guard case let .failed(.noRoom(needed?)) = fixture.store.clearing else { return 0 }
+            return needed
+        }
+        let app = "/Applications/Whole.app"
+        // Each has ten connections to clear, with a contact, a row of a minute and one of an hour for each: 27 pages.
+        let page: Int64 = 4096 + 24
+        #expect(try await asked(list(app)) == 270 * page + DiskRoom.spare)
+        #expect(try await asked(list(PlaceProgram.app)) == 270 * page + DiskRoom.spare)
+        let both = try await asked(list(app, PlaceProgram.app))
+        #expect(both == 540 * page + DiskRoom.spare)
+        disk.free(both - 1)
+        await #expect(throws: FlowSinkError.writeFailed) {
+            try await fixture.store.scrubFarEnds(of: list(app, PlaceProgram.app))
+        }
+        #expect(try await fixture.number("SELECT count(*) FROM flow WHERE destination = 1") == 0)
+        disk.free(both)
+        #expect(try await fixture.store.scrubFarEnds(of: list(app, PlaceProgram.app)).connections == 20)
     }
 
     // MARK: - Too little

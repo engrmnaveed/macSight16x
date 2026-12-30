@@ -173,6 +173,36 @@ struct StoredDayBrowserTests {
         #expect(told.subject.kind == (kind == .agent ? .agent : .bot) && told.subject.session != nil)
     }
 
+    /// Nobody hides a program by putting it into a browser, or by having the browser start it. It has a row of its own
+    /// with where it connected, and the browser's has nowhere (store.md §15.9).
+    @Test func `somebody's program in a browser has a row with its places, and the browser's has none`() async throws {
+        let fixture = try await Self.fixture(PlaceProgram.browsers)
+        let programs = [PlaceProgram.planted, .tool, .own]
+        for (number, program) in zip(UInt8(1)..., programs) {
+            let who = try program.attribution(as: program == .own ? .app : .itself, 5000 + Int32(number))
+            let flow = try MadeFlow.seen(number, at: Double(number), to: number, who)
+            try await fixture.write(flow.opened(fixture.looks, farEndNotKept: program == .own))
+        }
+        try await fixture.look(at: 60)
+        try await fixture.store.scrubFarEnds(of: PlaceProgram.browsers)
+        var page = Self.page(of: fixture, PlaceProgram.browsers)
+        try await page.read(at: Made.time(60))
+
+        var ledger = DestinationLedger(start: Made.time(0), scope: .wholeDay)
+        ledger.apply(page.inputs)
+        let rows = LedgerByProgram(ledger.day(at: Made.time(60))).programs.map { row in
+            (name: row.user.subject.name, places: row.places.map(\.destination.naming), ofBrowser: row.ofBrowser)
+        }
+        #expect(rows.count == 3)
+        for (number, name) in [(UInt8(1), "planted"), (2, "tool")] {
+            let row = try #require(rows.first { $0.name == .observed(ObservedString(name)) })
+            #expect(row.places == [.address(Made.address(number).address, nameUnknown: .notCovered)], "\(name)")
+            #expect(row.ofBrowser == 0, "\(name)")
+        }
+        let browser = try #require(rows.first { $0.name == .observed(ObservedString("Browser")) })
+        #expect(browser.places.isEmpty && browser.ofBrowser == 1)
+    }
+
     // MARK: - Helpers
 
     /// A store that was told of some browsers, with a run that looks.
