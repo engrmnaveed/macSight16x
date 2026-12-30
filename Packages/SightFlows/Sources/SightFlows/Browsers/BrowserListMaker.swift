@@ -62,15 +62,16 @@ public struct BrowserListMaker: Sendable {
         let kept = (others + currents).sorted { $0.id.rawValue < $1.id.rawValue }
         var now = await currentApps(of: others)
         if let current {
-            now[current.id] = named?.app
+            now[current.id] = named?.found
         }
+        let builds = Self.otherBuilds(among: kept, now: now)
         return await MadeBrowserList(
             pair: shipped.pair,
             list: BrowserList(
                 own: own,
-                defaultBrowser: everyPlace(of: currents, now: now) + Self.stillInPlace(currents, now: now),
+                defaultBrowser: everyPlace(of: currents, now: now) + currents.compactMap { builds[$0.id] },
                 added: everyPlace(of: others, now: now),
-                addedNow: Self.stillInPlace(others, now: now).map { BrowserPlace($0) },
+                addedNow: others.compactMap { builds[$0.id].map { BrowserPlace($0) } },
                 signaturesOf: shipped.pair
             ),
             entries: shipped.browsers.entries,
@@ -115,9 +116,9 @@ public struct BrowserListMaker: Sendable {
         return copies
     }
 
-    /// Whether an app that macOS found under a browser's identifier may be that browser. It is not where it is shown to
-    /// be another one: its own program was read and has another signature, or one that anybody can write, or is not in
-    /// the app. Any app can use any identifier.
+    /// Whether an app that macOS found under a browser's identifier, or at its place, may be that browser. It is not
+    /// where it is shown to be another one: its own program was read and has another signature, or one that anybody can
+    /// write, or is not in the app. Any app can use any identifier.
     ///
     /// One whose signature could not be read may be, as one of its programs would be covered there.
     private static func mayBe(_ signature: BrowserSignature, _ found: InstalledApp, _ app: BrowserApp) -> Bool {
@@ -192,10 +193,10 @@ public struct BrowserListMaker: Sendable {
     }
 
     /// The app that is now where each was kept, or where a link there leads, for those that still are somewhere.
-    private func currentApps(of kept: [PersonsBrowser]) async -> [PersonsBrowserID: BrowserApp] {
-        var found: [PersonsBrowserID: BrowserApp] = [:]
+    private func currentApps(of kept: [PersonsBrowser]) async -> [PersonsBrowserID: InstalledApp] {
+        var found: [PersonsBrowserID: InstalledApp] = [:]
         for browser in kept {
-            found[browser.id] = await apps.currentApp(at: browser.app.place).flatMap(BrowserApp.init)
+            found[browser.id] = await apps.currentApp(at: browser.app.place)
         }
         return found
     }
@@ -209,7 +210,7 @@ public struct BrowserListMaker: Sendable {
     /// and leave it with the app.
     private func everyPlace(
         of kept: [PersonsBrowser],
-        now: [PersonsBrowserID: BrowserApp]
+        now: [PersonsBrowserID: InstalledApp]
     ) async -> [BrowserApp] {
         var found = kept.map(\.app)
         found += kept.compactMap { browser in now[browser.id].flatMap { browser.app.moved(to: $0.place) } }
@@ -222,16 +223,29 @@ public struct BrowserListMaker: Sendable {
         return found
     }
 
-    /// The app that is there today, for each whose place is still its own and no link. It is on the list beside the one
-    /// that is kept: the browser may be another build by now, which another team signs, or none. Its programs are the
-    /// person's browser all the same, and by the signer that is kept alone they would be somebody else's.
-    private static func stillInPlace(
-        _ kept: [PersonsBrowser],
-        now: [PersonsBrowserID: BrowserApp]
-    ) -> [BrowserApp] {
-        kept.compactMap { browser in
-            now[browser.id].flatMap { BrowserRule.isSameText($0.place, browser.app.place) ? $0 : nil }
+    /// The app that is there today, for each whose place is still its own and no link, where it is shown to be another
+    /// one than every app that is kept at that place: another build, which another team signs, or none. Its programs
+    /// are the person's browser all the same, and by the signers that are kept they would be somebody else's.
+    ///
+    /// One that may still be a kept app is left out, and that is also one that isn't valid today or can't be read. The
+    /// place has its signer already. With nobody known to sign there, whoever puts a program into the person's browser
+    /// would have it covered, since putting it there breaks the browser's seal.
+    private static func otherBuilds(
+        among kept: [PersonsBrowser],
+        now: [PersonsBrowserID: InstalledApp]
+    ) -> [PersonsBrowserID: BrowserApp] {
+        var builds: [PersonsBrowserID: BrowserApp] = [:]
+        for browser in kept {
+            guard let found = now[browser.id], let app = BrowserApp(found),
+                  BrowserRule.isSameText(app.place, browser.app.place)
+            else { continue }
+            let mayBeKept = kept.contains { one in
+                BrowserRule.isSameText(one.app.place, app.place)
+                    && one.app.signature.map { mayBe($0, found, app) } ?? false
+            }
+            builds[browser.id] = mayBeKept ? nil : app
         }
+        return builds
     }
 
     /// The person's apps for the page. One that Sight's own list has too is there as Sight's own.
@@ -239,7 +253,7 @@ public struct BrowserListMaker: Sendable {
         _ kept: [PersonsBrowser],
         current: PersonsBrowserID?,
         earlier: Set<PersonsBrowserID>,
-        now: [PersonsBrowserID: BrowserApp]
+        now: [PersonsBrowserID: InstalledApp]
     ) -> [MadeBrowserList.App] {
         kept.filter { !isOwn($0.app) }.map { browser in
             let earlierReason: MadeBrowserList.Reason = browser.ground == .added ? .added : .wasDefault
