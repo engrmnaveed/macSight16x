@@ -7,62 +7,95 @@ import SightCore
 import Testing
 
 /// Every end the engine gives in the seeded streams after its subscriber lost one to four moments at once, held to when
-/// the session really ended: in the same world, told to an engine that missed nothing (actors-and-agents §4, "Gaps").
+/// the session really ended: in the same world, told to an engine that missed nothing (actors-and-agents §4, "An end
+/// after a gap").
 ///
 /// The judge knows nothing of how an end is worked out. It asks only of sessions the world had, and only where the
 /// world gives the end exactly: not where a change of registry file ended the session.
 @Suite("Session engine: ends after lost moments")
 struct SessionEndsAfterLostMomentsTests {
-    /// What came of the ends of the streams.
+    /// What came of the ends of some streams.
     struct Tally {
         var ends = 0
         var exact = 0
         var exactAndWrong = 0
         var windowsThatMiss = 0
-        /// The wrong ones that the one named limit does not explain.
+        /// The wrong ones, of either form, that come after the true end. The others come before it.
+        var tooLate = 0
+        /// The wrong ones that no process placed in another session explains.
         var unexplained: [String] = []
 
-        mutating func judge(_ end: AgentSession.End, against ended: Date?) -> Bool {
-            ends += 1
-            exact += end.isExact ? 1 : 0
-            guard ended.map({ $0 < end.lastSeen || $0 > end.foundGone }) ?? true else { return true }
-            exactAndWrong += end.isExact ? 1 : 0
-            windowsThatMiss += end.isExact ? 0 : 1
-            return false
+        var wrong: Int {
+            exactAndWrong + windowsThatMiss
         }
     }
 
     @Test(arguments: 1 ... 4)
-    func `an exact end is right and a window holds the end, but for the one limit`(lostMoments: Int) async {
+    func `an exact end is right and a window holds the end, but where a process is misplaced`(lostMoments: Int) async {
+        let seeds = SessionEnginePropertyTests.seeds()
+        let tally = await Self.tally(seeds, lostMoments: lostMoments)
+        print(
+            "Ends after \(lostMoments) lost moments: \(tally.ends), exact \(tally.exact), exact and wrong",
+            "\(tally.exactAndWrong), windows that miss the end \(tally.windowsThatMiss), too late \(tally.tooLate)"
+        )
+        #expect(tally.unexplained.isEmpty, "\(tally.unexplained.prefix(5))")
+        // What one lost moment did is all shown at the resync.
+        #expect(lostMoments > 1 || tally.wrong == 0, "\(tally.wrong)")
+        // A share says nothing over a few seeds.
+        guard seeds.count >= SessionEnginePropertyTests.defaultCount else { return }
+        // The wrong ones are rare, and the rule does not reach its aim by calling no end exact.
+        #expect(tally.wrong * 200 <= tally.ends, "\(tally.wrong) of \(tally.ends)")
+        #expect(tally.exact * 2 >= tally.ends, "\(tally.exact) of \(tally.ends)")
+    }
+
+    /// A stream with a wrong end of a kind that the usual seeds do not come to.
+    struct RareEnd {
+        var seed: UInt64
+        var lostMoments: Int
+        var isTooLate: Bool
+    }
+
+    @Test(arguments: [
+        // A process of a session that came and went inside the gap.
+        RareEnd(seed: 1101, lostMoments: 3, isTooLate: true),
+        RareEnd(seed: 2986, lostMoments: 3, isTooLate: true),
+        // One told of only after the gap.
+        RareEnd(seed: 1584, lostMoments: 4, isTooLate: false),
+        RareEnd(seed: 2022, lostMoments: 4, isTooLate: false),
+        RareEnd(seed: 2086, lostMoments: 4, isTooLate: false),
+    ])
+    func `a wrong end of a rarer kind has its misplaced process too`(rare: RareEnd) async {
+        let tally = await Self.tally(rare.seed ..< rare.seed + 1, lostMoments: rare.lostMoments)
+        #expect(tally.wrong > 0)
+        #expect(tally.tooLate == (rare.isTooLate ? 1 : 0))
+        #expect(tally.unexplained.isEmpty, "\(tally.unexplained)")
+    }
+
+    /// Judges every end of the streams of these seeds.
+    static func tally(_ seeds: Range<UInt64>, lostMoments: Int) async -> Tally {
         var tally = Tally()
-        for seed in SessionEnginePropertyTests.seeds() {
+        for seed in seeds {
             await Task.yield()
-            let history = SessionStreamHistory(
+            let (given, world) = engines(SessionStreamHistory(
                 seed: seed, secondOpenings: false, lostMoments: lostMoments ... lostMoments
-            )
-            let (given, world) = Self.engines(history)
+            ))
             for (root, session) in given.sessions {
                 guard let end = session.end, let truth = world.sessions[root], truth.end?.isExact != false else {
                     continue
                 }
-                if !tally.judge(end, against: truth.end?.foundGone),
-                   !Self.isExplained(root, end, given, world, history)
-                {
+                tally.ends += 1
+                tally.exact += end.isExact ? 1 : 0
+                let ended = truth.end?.foundGone ?? .distantFuture
+                guard ended < end.lastSeen || ended > end.foundGone else { continue }
+                tally.exactAndWrong += end.isExact ? 1 : 0
+                tally.windowsThatMiss += end.isExact ? 0 : 1
+                tally.tooLate += ended < end.lastSeen ? 1 : 0
+                if !isExplained(session, isTooEarly: ended > end.foundGone, given, world) {
                     tally.unexplained.append("seed \(seed), pid \(root.process.pid)")
                 }
             }
         }
-        print(
-            "Ends after \(lostMoments) lost moments: \(tally.ends), exact \(tally.exact), exact and wrong",
-            "\(tally.exactAndWrong), windows that miss the end \(tally.windowsThatMiss)"
-        )
-        #expect(tally.unexplained.isEmpty, "\(tally.unexplained.prefix(5))")
-        let wrong = tally.exactAndWrong + tally.windowsThatMiss
-        // What one lost moment did is all shown at the resync.
-        #expect(lostMoments > 1 || wrong == 0, "\(wrong)")
-        // The limit is rare, and the rule does not reach its aim by calling no end exact.
-        #expect(wrong * 200 <= tally.ends, "\(wrong) of \(tally.ends)")
-        #expect(tally.exact * 2 >= tally.ends, "\(tally.exact) of \(tally.ends)")
+        return tally
     }
 
     /// The engine that was given a stream, and one that was given the world whole, with no gap in it. Both keep every
@@ -94,41 +127,21 @@ struct SessionEndsAfterLostMomentsTests {
         return (given, world)
     }
 
-    /// **The one limit.** A process that began inside a gap is placed by what the resync shows above it. Where the one
-    /// that started it was gone by then, or ran another program, an agent's process gets a session of its own, and the
-    /// one it was in ends without it: too early, never too late.
-    static func isExplained(
-        _ root: SessionRoot, _ end: AgentSession.End, _ given: Engine, _ world: Engine, _ history: SessionStreamHistory
-    ) -> Bool {
-        if let ended = world.sessions[root]?.end?.foundGone, ended <= end.foundGone {
-            return false
-        }
-        return beganInsideAGap(history).contains { process in
+    /// Whether a gap hid which session a process is in, and the wrong end goes by that. The shortest stream of each
+    /// kind is a known issue (`SessionEngineEndAfterGapTests`).
+    ///
+    /// - **Too early:** the world has a process in the session that the engine places elsewhere.
+    /// - **Too late:** the engine has a process in the session that the world places elsewhere. Only where no gap
+    ///   counts against the session: against any other the rule itself stands, whoever seems to be in it.
+    static func isExplained(_ session: AgentSession, isTooEarly: Bool, _ given: Engine, _ world: Engine) -> Bool {
+        guard isTooEarly || session.gaps.latest == nil else { return false }
+        return given.tracked.keys.contains { process in
             guard let placed = given.answer(for: process)?.attribution,
                   let was = world.answer(for: process)?.attribution
             else { return false }
-            let sessions = (was.enclosing?.sessions ?? []) + [was.session].compactMap(\.self)
-            return sessions.contains(root)
+            let inIt = isTooEarly ? was : placed
+            return (inIt.session == session.root || inIt.enclosing?.sessions.contains(session.root) == true)
                 && (placed.session != was.session || placed.enclosing?.sessions != was.enclosing?.sessions)
         }
-    }
-
-    /// The processes that a resync was the first to report.
-    static func beganInsideAGap(_ history: SessionStreamHistory) -> Set<ProcessKey> {
-        var known: Set<ProcessKey> = []
-        var began: Set<ProcessKey> = []
-        var isInResync = false
-        for event in history.events {
-            switch event {
-            case let .appeared(process):
-                if known.insert(process.key).inserted, isInResync {
-                    began.insert(process.key)
-                }
-            case let .gap(gap): isInResync = isInResync || gap.reason.startsResync
-            case .resynchronized: isInResync = false
-            case .changed, .exited, .firstPassEnded: break
-            }
-        }
-        return began
     }
 }
