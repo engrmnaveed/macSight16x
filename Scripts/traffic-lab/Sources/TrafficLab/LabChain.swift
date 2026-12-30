@@ -33,6 +33,7 @@ struct LabChain: Sendable {
         // The lab's sessions have no project to be told apart by, so the home folder is made up and none is read.
         guard let home = ProjectRule(home: "/Users/example") else { throw LabFailure.notMade("the rule of projects") }
         let matcher = try LabAgents.matcher()
+        let browsers = try browsers(folder)
         let person = LiveProcessReader.currentUserID
         let processes = LabProcesses()
         let reads = LabReads(clock: clock)
@@ -65,7 +66,7 @@ struct LabChain: Sendable {
                 sleep: { try await clock.sleep(until: $0) }
             ),
             personUserID: person,
-            browsers: browsers(folder),
+            browsers: browsers,
             agents: agents(matcher)
         )
         await pipeline.start()
@@ -94,12 +95,22 @@ struct LabChain: Sendable {
         })
     }
 
-    /// The lab's browser alone, by its bundle: no browser of a registry's is among the lab's programs.
-    private static func browsers(_ folder: LabFolder) -> BrowserList {
+    /// The lab's browser alone, as the person's default one: none of Sight's own list is among the lab's programs.
+    ///
+    /// It is handed over as the app does one whose signature could not be read (`BrowserListMaker`), so it is known by
+    /// its place and by nothing else. Its signature is ad hoc, by which no program is known.
+    private static func browsers(_ folder: LabFolder) throws -> BrowserList {
         let noLists = AgentsAndBrowsers(
             bundledBytes: [], compiledDigest: CompiledDigests.agents, accepted: AcceptedDataFiles(), bundledBrowsers: []
         )
-        return BrowserList(bundlePaths: [ObservedString(folder.browserBundle)], signaturesOf: noLists)
+        let browser = BrowserApp(
+            place: ObservedString(folder.browserBundle),
+            name: ObservedString(StandInName.browser.rawValue),
+            program: ObservedString(folder.path(of: .browser)),
+            signing: nil
+        )
+        guard let browser else { throw LabFailure.notMade("the lab's browser") }
+        return BrowserList(own: [], defaultBrowser: [browser], added: [], signaturesOf: noLists)
     }
 
     private static func agents(_ matcher: AgentMatcher) -> FlowAgents {
