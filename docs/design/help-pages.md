@@ -202,7 +202,7 @@ Sight works out who started a program from what is running when it looks. If the
 
 #### Delete its own file
 
-If a program deletes its own file before Sight first looks at it, Sight can't tell which program it is. What it was connected to is then not kept, unless a recognized agent started it: it could be a browser. A program that takes another one's place, and then deletes its own file, can be shown as the other one. [looks]
+If a program deletes its own file before Sight first looks at it, Sight can't tell which program it is. What it was connected to is then not kept, unless a recognized agent started it: it could be a browser. If it deletes the file later, Sight still knows which program it is. But if it then starts a copy of itself, Sight can't tell what that copy is. A running program can also turn into a different one. If that one is made to look the same, Sight can go on showing the first one's name. [looks]
 
 #### Do harm without a connection
 

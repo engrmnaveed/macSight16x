@@ -196,7 +196,9 @@ struct LiveProcessCalls: ProcessCalls {
         return .success(Array(buffer.prefix(min(Int(length), Self.pathCapacity))))
     }
 
-    /// The smallest flavor of the resource record (about 0.4 µs), of which only the identifier is taken.
+    /// The smallest flavor of the resource record, of which only the identifier is taken. Called back to back it takes
+    /// about 0.4 µs, but spread out, as a look's calls are, about 1.4 µs, and more with each thread the process has
+    /// (6 µs with 40): what a whole scan pays is in architecture §16.9.
     func programIdentifier(of pid: Int32) -> Result<UUID, ReadFailure> {
         var info = rusage_info_v0()
         errno = 0
