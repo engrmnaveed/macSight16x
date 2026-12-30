@@ -27,6 +27,7 @@ struct AppBundleTests {
     ])
     func `a program inside bundles is the outermost one, in whatever letter case`(path: String, bundle: String) {
         #expect(Self.actor(ofProgramAt: path) == Fixture.app(bundle))
+        #expect(OwnProgram.isInApp(programAt: ObservedString(path)))
     }
 
     @Test(arguments: [
@@ -50,6 +51,7 @@ struct AppBundleTests {
     ])
     func `a path that names no bundle is only a program`(path: String) {
         #expect(Self.actor(ofProgramAt: path) == .program(path: ObservedString(path)))
+        #expect(!OwnProgram.isInApp(programAt: ObservedString(path)))
     }
 
     @Test func `the bundle is cut from the path as observed, which may itself have been cut`() {

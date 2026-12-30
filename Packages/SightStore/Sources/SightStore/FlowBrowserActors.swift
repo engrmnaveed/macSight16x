@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GRDB
+import SightActorsCore
+import SightCore
 import SightFlows
 
 /// Finds the stored apps and programs that are in a place on a list of browsers, and which of the processes that
@@ -17,12 +19,15 @@ enum FlowBrowserActors {
         /// Whether its key is of a kind this version knows. If not, it may be an app's.
         fileprivate let isKindKnown: Bool
 
-        /// Whether its row is a program's own. The pipeline gives one to a program in a listed app that is not the
-        /// browser's, and nobody else does: whatever is in an app is that app to the session seam. In a folder that is
-        /// not called an app the seam gives one to the browser too, and what is left of that without a connection is
-        /// not found (store.md §15.8).
+        /// Whether its row is that of a program which is not the browser's. In an app the pipeline alone gives a row to
+        /// a program by its path, and only to such a one: to the session seam whatever is in an app is that app.
+        ///
+        /// In a folder that is not called an app the seam names the browser's own programs by their paths too. Nothing
+        /// says whose such a row is, so it goes the app's way: in doubt less is kept (store.md §15.8).
         var isPrograms: Bool {
-            isKindKnown && key.kind == .programPath
+            guard isKindKnown, key.kind == .programPath, let path = String(validating: key.payload, as: UTF8.self)
+            else { return false }
+            return OwnProgram.isInApp(programAt: ObservedString(path))
         }
     }
 

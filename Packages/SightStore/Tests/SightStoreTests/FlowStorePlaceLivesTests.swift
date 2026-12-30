@@ -10,8 +10,10 @@ import Testing
 /// files, over more than one start of Sight (store.md §15.8).
 struct FlowStorePlaceLivesTests {
     private static let place = PipelineProgram.browserBundle
+    /// Another place of a browser, which is not called an app. The seam names what is there by its own path.
+    private static let folder = "/opt/example/Browser"
     private static let browsers = BrowserList(
-        bundlePaths: [ObservedString(place)], signer: .team("EXAMPLETEAM"), signatures: []
+        bundlePaths: [ObservedString(place), ObservedString(folder)], signer: .team("EXAMPLETEAM"), signatures: []
     )
 
     /// Where somebody's program connects.
@@ -86,14 +88,18 @@ struct FlowStorePlaceLivesTests {
 
     /// The browser started its updater, whose signature nobody had read when Sight stopped. The next run of Sight reads
     /// it with another connection of the same process. Its place and its signature alone say nothing of a browser: that
-    /// the second connection is the browser's does.
-    @Test(arguments: Finding.allCases)
+    /// the second connection is the browser's does. Of a browser in a folder that is not called an app the seam gives
+    /// the path of its program and not the folder.
+    @Test(arguments: Finding.allCases, [true, false])
     func `a browser's updater that was stored before it was read is cleared once it is`(
-        finding: Finding
+        finding: Finding, isInApp: Bool
     ) async throws {
         let flows = try await FlowsDatabase.make(withGraph: false)
         let path = "/Library/Example/updater"
         var updater = Self.program(60, at: path, signedAt: nil)
+        if !isInApp {
+            (updater.bundle, updater.responsible) = (nil, Self.folder + "/bin/browser")
+        }
         // Another process of it, which nothing ties to the browser and nobody ever reads.
         var another = Self.program(61, at: path, signedAt: nil)
         another.bundle = nil
@@ -111,7 +117,7 @@ struct FlowStorePlaceLivesTests {
         let second = PipelineFlow(3, updater, at: 100, host: PipelineFlow.browsersHost)
         bench.send(.appeared(second.record()), of: second)
         await bench.pass(20)
-        #expect(try await bench.record(second).attribution.actor.key == Made.appKey(Self.place))
+        #expect(try await bench.record(second).attribution.actor.key == ActorKey(of: updater.actor))
         #expect(try await bench.record(second).facts.isFarEndNotKept)
         #expect(try flows.copiesOfBrowsersHost() > 0, "or the test shows nothing")
 

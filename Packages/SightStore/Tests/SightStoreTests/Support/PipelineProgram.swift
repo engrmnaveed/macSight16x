@@ -14,6 +14,8 @@ struct PipelineProgram {
     let path: String
     /// The bundle it is in, when it is an app's.
     var bundle: String?
+    /// Where the program is that is responsible for it, when that is in no app and the seam names it in its place.
+    var responsible: String?
     /// The session it is in, when it is an agent's.
     var session: SessionRoot?
     var identifier = "com.example.tool"
@@ -164,7 +166,8 @@ struct PipelineProgram {
         if let session {
             return .session(session)
         }
-        return bundle.map { .app(bundlePath: ObservedString($0)) } ?? .program(path: ObservedString(path))
+        return bundle.map { .app(bundlePath: ObservedString($0)) }
+            ?? .program(path: ObservedString(responsible ?? path))
     }
 
     /// What the seam says of it at a moment.
