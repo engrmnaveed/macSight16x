@@ -54,10 +54,11 @@ struct ForkPollingTests {
         #expect(ForkPolling.next(found: found, after: found - .milliseconds(5)) == found + .milliseconds(10))
     }
 
-    /// Wherever on the grid it was found, the change from one step to the other included: what is held for 20 ms is
-    /// open at a read, and what the documents promise is no more than that.
-    @Test(arguments: stride(from: 0, to: 20000, by: 1300).map { Duration.microseconds($0) })
-    func `a child that lives a second is read 56 times, never more than 20 ms apart`(offset: Duration) {
+    /// Moments all over the grid at which a child may be found.
+    static let offsets = stride(from: 0, to: 20000, by: 1300).map { Duration.microseconds($0) }
+
+    @Test(arguments: offsets)
+    func `a child that lives a second has 56 reads, whose slots are never more than 20 ms apart`(offset: Duration) {
         let found = Duration.seconds(3) + offset
         var reads = [found]
         while let last = reads.last, let next = ForkPolling.next(found: found, after: last) {
@@ -68,7 +69,24 @@ struct ForkPollingTests {
         #expect(apart.map(\.1).max() == .milliseconds(20))
         #expect(apart.filter { $0.0 < found + .milliseconds(80) }.allSatisfy { $0.1 <= .milliseconds(10) })
         #expect(reads.last.map { $0 <= found + .seconds(1) && $0 > found + .milliseconds(980) } == true)
-        // What the timer that wakes the watch for them may add to that.
-        #expect(SamplingProvider.pollLeeway == .milliseconds(1))
+    }
+
+    /// A read may come as long after its slot as the poll timer may fire late. What is held for longer than two such
+    /// reads are apart is open at one of them, which is what the documents promise, and no more.
+    @Test(arguments: offsets)
+    func `reads as late as the timer allows are never more than 21 ms apart, and can be that`(offset: Duration) {
+        let found = Duration.seconds(3) + offset
+        var widest = Duration.zero
+        for startsLate in [false, true] {
+            var last = found
+            var isLate = startsLate
+            while let slot = ForkPolling.next(found: found, after: last) {
+                let read = isLate ? slot + SamplingProvider.pollLeeway : slot
+                widest = max(widest, read - last)
+                last = read
+                isLate.toggle()
+            }
+        }
+        #expect(widest == .milliseconds(21))
     }
 }

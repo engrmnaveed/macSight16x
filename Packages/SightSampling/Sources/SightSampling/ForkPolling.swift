@@ -4,9 +4,10 @@
 /// up to 100 ms after it was found, then on every slot of a 20 ms grid up to a second, then never: from there the pass
 /// has it.
 ///
-/// Two reads on time are never more than 20 ms apart, so a connection the child holds for 20 ms or longer meanwhile is
-/// open at one of them. One held for less may open and close between two, unseen. Naming the child's program needs no
-/// poll: a child that changes its program is read then, not at its next slot (`ForkWatchState`).
+/// Two slots are never more than 20 ms apart (`slowInterval`), and a read on time comes at most 1 ms after its slot
+/// (`SamplingProvider.pollLeeway`). So two reads on time are never more than 21 ms apart, and a connection the child
+/// holds for longer than that meanwhile is open at one of them. One held for less may open and close between two,
+/// unseen. A child that changes its program while it is watched is read then, not at its next slot (`ForkWatchState`).
 ///
 /// A child that stays costs 56 reads, then nothing more than any process. The slots lie on one grid counted from
 /// the provider's start, the same for every child, so the reads of all the children polled at once fall due together
