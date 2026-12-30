@@ -37,7 +37,7 @@
         )
 
         /// Two sessions of one agent in two apps, and one of which nothing says what it runs inside. No frame draws it,
-        /// and the sample day says of none of its sessions what they run inside.
+        /// and it is not the sample day's list, which says it of one session: "Inside Cursor".
         static let listInsideApps = AgentsList(
             status: "2 agents are working, and 1 is idle.",
             agents: [inTerminal, inXcode, codex]

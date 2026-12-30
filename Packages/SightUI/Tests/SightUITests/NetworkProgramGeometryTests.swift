@@ -82,7 +82,7 @@ struct NetworkProgramGeometryTests {
             let band = try part(rects, "program.\(place)")
             expectRect(rects, "program.\(place)", left: 0, top: top, width: 924)
             #expect((rects["program.\(place).line"] != nil) == (place > 0), "no line above the first row")
-            if row.title == nil {
+            if row.title == nil, row.notes.isEmpty {
                 #expect(abs(band.height - 36) <= 0.5, "one address: \(band.height)")
             }
             top = band.maxY

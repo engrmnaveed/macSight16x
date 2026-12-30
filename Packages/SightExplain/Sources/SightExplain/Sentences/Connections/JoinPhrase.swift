@@ -18,7 +18,7 @@ enum JoinPhrase: WordsKey {
     case fourParts
     /// "Gmail, Telegram, and 3 other services": more than three. Proposal.
     case namesAndOthers
-    /// "Claude Code, Codex, Cursor, and 25 more": on the row of a closed hour, three programs of those in it, and how
+    /// "Claude Code, Codex, OpenClaw, and 25 more": on the row of a closed hour, three programs of those in it, and how
     /// many more there are. Proposal.
     case threeNamesAndMore
     /// "Claude Code, through curl,": the actor and the one tool behind its connections, at 16× (B10).

@@ -52,7 +52,7 @@ struct AgentsCommandsTests {
     @Test func `an agent and a bot open with their own identity, and a possible agent never opens`() {
         let recorder = Recorder()
         let actions = Self.actions(recorder)
-        AgentsRowCommands(row: AgentsSamples.cursor, actions: actions).open?()
+        AgentsRowCommands(row: AgentsSamples.storefront, actions: actions).open?()
         AgentsRowCommands(row: AgentsSamples.openClaw, actions: actions).open?()
         #expect(recorder.calls == ["open agent row 2", "open agent row 5"])
         let possible = AgentsRowCommands(row: AgentsSamples.aider, actions: actions)
@@ -143,13 +143,12 @@ struct AgentsCommandsTests {
 
     // MARK: What VoiceOver is told
 
-    /// Four Pause buttons are told apart by their rows' names in the rotor, and a name that reads as something else
-    /// is the plain reading, quoted by the name rules, never Sight's words built around it.
+    /// The Pause buttons of different agents are told apart by their rows' names in the rotor, and a name that reads as
+    /// something else is the plain reading, quoted by the name rules, never Sight's words built around it.
     @Test func `the buttons name their rows`() {
-        let rows = [AgentsSamples.claudeCode, AgentsSamples.cursor, AgentsSamples.codex, AgentsSamples.openClaw]
+        let rows = [AgentsSamples.claudeCode, AgentsSamples.codex, AgentsSamples.openClaw]
         let labels = rows.map { AgentsSpoken.pause($0).label }
-        #expect(labels == ["Pause, Claude Code", "Pause, Cursor", "Pause, Codex", "Pause, OpenClaw"])
-        #expect(Set(labels).count == 4)
+        #expect(labels == ["Pause, Claude Code", "Pause, Codex", "Pause, OpenClaw"])
         #expect(AgentsSpoken.classify(AgentsSamples.aider).label == "Tell Sight what this is, aider")
         let hostile = AgentRow(
             id: AgentRow.Identity(9),
@@ -197,9 +196,9 @@ struct AgentsCommandsTests {
 
     @Test func `a row of the wrong kind is not kept in the Bots group, and draws no group`() {
         let list = AgentsList(
-            status: "s", agents: [AgentsSamples.cursor], bots: [AgentsSamples.claudeCode, AgentsSamples.aider]
+            status: "s", agents: [AgentsSamples.storefront], bots: [AgentsSamples.claudeCode, AgentsSamples.aider]
         )
-        #expect(list.bots.isEmpty && list.rows.map(\.id) == [AgentsSamples.cursor.id])
+        #expect(list.bots.isEmpty && list.rows.map(\.id) == [AgentsSamples.storefront.id])
         let rects = WindowCheck.rects(of: AgentsPreviewContent.content(.list(list)))
         #expect(rects["row.0"] != nil && rects["row.1"] == nil, "only the agent, once")
         #expect(rects["label.1"] == nil, "no Bots group over rows that are not bots")

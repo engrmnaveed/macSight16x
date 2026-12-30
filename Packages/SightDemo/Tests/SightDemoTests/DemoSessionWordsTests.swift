@@ -6,7 +6,7 @@ import SightCore
 import SightExplain
 import Testing
 
-/// Claude Code's session on the sample day at 10:02 in the words of its page (B7), row by row, as
+/// Claude Code's session in acme-api on the sample day at 10:02 in the words of its page (B7), row by row, as
 /// `docs/engineering/views.md` §14.9 tables them.
 struct DemoSessionWordsTests {
     let subject: Subject
@@ -14,8 +14,7 @@ struct DemoSessionWordsTests {
 
     init() throws {
         let inputs = try Activity.make().inputs(through: Day.now)
-        let agent = try #require(Day.scenario.actors.first { $0.name.untrusted == "Claude Code" })
-        subject = try #require(Activity.records(inputs).first { $0.subject.id == agent.id }?.subject)
+        subject = try Activity.subject(startedAs: .claudeCode)
         let life = LedgerScope.Life(start: .began(Day.at(9, 12)))
         day = DemoLedgerTests.day(of: inputs, scope: LedgerScope(subject, life: life))
     }
@@ -68,7 +67,7 @@ struct DemoSessionWordsTests {
         }
         #expect(sentences == [
             "In this session Claude Code talked to 14 services (2 new), sent 3.4 MB, and received 61 MB.",
-            "In this session Cursor talked to 6 services, sent 1.1 MB, and received 18 MB.",
+            "In this session Claude Code talked to 5 services, sent 810 KB, and received 8.5 MB.",
             "In this session Codex talked to 4 services, sent 210 KB, and received 2.3 MB.",
             "Today in this session OpenClaw talked to at least 9 services, sent at least 640 KB, and "
                 + "received at least 4.8 MB.",
@@ -97,7 +96,7 @@ struct DemoSessionWordsTests {
             return totals
         }
         #expect(Set(words) == [
-            "At least 15 addresses", "At least 6 addresses", "At least 4 addresses", "Today: at least 9 addresses",
+            "At least 15 addresses", "At least 5 addresses", "At least 4 addresses", "Today: at least 9 addresses",
         ])
         #expect(postgres == 1)
     }

@@ -21,13 +21,14 @@ enum SessionPageDay {
         formatter: FixedRendering.formatter
     )
 
-    /// What demo mode gives for a session of the sample day, by its agent's name.
+    /// What demo mode gives for a session of the sample day, by its agent's name and its project (`AgentsDay.session`).
     static func reading(
         _ name: String = "Claude Code",
+        in project: String? = nil,
         at moment: Date = now,
         seenBy observer: DemoObserver = .everything
     ) throws -> AgentSessionReading {
-        let session = try #require(AgentsDay.session(named: name).subject.session)
+        let session = try #require(AgentsDay.session(named: name, in: project).subject.session)
         let agents = try DemoAgents(
             scenario: ActivityDemoTests.scenario, activity: ActivityDemoTests.activity(seenBy: observer)
         )

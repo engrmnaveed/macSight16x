@@ -179,7 +179,7 @@ struct NowFeedReadTests {
     /// A row that is another agent's by the next read would be drawn and heard as the one before it.
     @Test func `the feed keeps its rows' numbers from read to read`() async throws {
         let names = ["Claude Code", "OpenClaw"]
-        let sessions = try names.map(AgentsDay.session(named:))
+        let sessions = try names.map { try AgentsDay.session(named: $0) }
         let (all, fewer) = (AgentsDay.reading(sessions), AgentsDay.reading(Array(sessions.dropFirst())))
         let (sample, gone) = try (Stage.sample(), AgentsDay.now.addingTimeInterval(60))
         let stage = Stage(source: {

@@ -16,8 +16,12 @@ struct NetworkProgramSpokenTests {
             label: "Claude Code, Address 15 addresses, 198.51.100.10, 198.51.100.21, 13 more addresses, Last seen Now",
             value: "Collapsed"
         ))
-        #expect(NetworkSpoken.program(Self.rows[4], isOpen: false) == SpokenElement(
+        #expect(NetworkSpoken.program(Self.rows[3], isOpen: false) == SpokenElement(
             label: "aider, Address 198.51.100.10, Last seen 8:38\u{202F}AM"
+        ))
+        #expect(NetworkSpoken.program(Self.rows[4], isOpen: false) == SpokenElement(
+            label: "Cursor, Agent inside, Address 198.51.100.21, "
+                + "This may include what Cursor's own agent connected to., Last seen 9:58\u{202F}AM"
         ))
         #expect(NetworkSpoken.program(Self.rows[9], isOpen: false) == SpokenElement(
             label: "Safari, Address Not kept, Sight doesn't keep what browsers are connected to., "

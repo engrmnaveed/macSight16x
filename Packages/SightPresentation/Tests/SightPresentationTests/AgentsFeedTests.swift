@@ -288,9 +288,11 @@ extension AgentsFeedTests {
         await feed.settle()
         let list = try AgentsDay.list(feed.page)
         let given = (list.agents + list.bots).map { feed.session(of: $0.id) }
-        let expected = try ["Claude Code", "Cursor", "Codex", "OpenClaw"].map {
-            try AgentsDay.session(named: $0).subject.session
-        }
+        let expected = try [
+            AgentsDay.session(named: "Claude Code", in: "acme-api"),
+            AgentsDay.session(named: "Claude Code", in: "storefront-web"), AgentsDay.session(named: "Codex"),
+            AgentsDay.session(named: "OpenClaw"),
+        ].map(\.subject.session)
         #expect(given == expected && !given.contains(nil))
         #expect(list.possibleAgents.map { feed.session(of: $0.id) } == [nil])
     }

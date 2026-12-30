@@ -42,10 +42,26 @@ struct SessionSamplesTests {
 
     @Test func `the Agents list's samples give each agent's name, state and project as the list does`() async throws {
         let made = try await AgentsDay.list(AgentsDay.page()).agents
-        let samples = [AgentsSamples.claudeCode, AgentsSamples.cursor, AgentsSamples.codex]
+        let samples = [AgentsSamples.claudeCode, AgentsSamples.storefront, AgentsSamples.codex]
         #expect(samples.map(\.name) == made.map(\.name))
         #expect(samples.map(\.state) == made.map(\.state))
         #expect(samples.map(\.project) == made.map(\.project))
+        #expect(samples.map(\.totals) == made.map(\.totals) && samples.map(\.sent) == made.map(\.sent))
+    }
+
+    /// The pictures of the list show the apps as the app says them: Cursor with its mark, and the rest under it.
+    @Test func `the Agents list's samples of the apps are what the app makes of the day`() async throws {
+        let made = try await AgentsDay.list(AgentsDay.page())
+        let sample = AgentsSamples.list
+        #expect(sample.status == made.status)
+        let (marked, drawn) = try (#require(made.marked), #require(sample.marked))
+        #expect(marked.apps.map(\.name) == drawn.apps.map(\.name) && marked.note == drawn.note)
+        #expect(marked.apps.map(\.inside) == drawn.apps.map(\.inside))
+        #expect(marked.apps.map(\.detail) == drawn.apps.map(\.detail))
+        let (apps, drawnApps) = try (#require(made.others.first), #require(sample.others.first))
+        #expect(apps.title == drawnApps.title && apps.summary == drawnApps.summary && apps.note == drawnApps.note)
+        #expect(apps.entries.map(\.name) == drawnApps.entries.map(\.name))
+        #expect(apps.entries.map(\.detail) == drawnApps.entries.map(\.detail))
     }
 
     // MARK: B7

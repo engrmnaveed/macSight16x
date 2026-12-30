@@ -44,7 +44,7 @@ enum ActivitySpoken {
 
     /// A group's header, a heading: its words, then how many lines it holds ("Just now", "2 events"). An hour that
     /// folds says whether it is open, and while it is closed whose lines it holds: "8:00 PM to 9:00 PM. Claude Code,
-    /// Codex, Cursor, and 25 more.", "76 events, Collapsed". A closed hour in which something is still connected says
+    /// Codex, OpenClaw, and 25 more.", "76 events, Collapsed". A closed hour in which something is still connected says
     /// how many of its lines tell of that, which are the ones still read under it:
     /// "76 events, 1 still connected, Collapsed".
     static func header(

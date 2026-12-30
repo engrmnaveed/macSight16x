@@ -8,7 +8,8 @@ struct SampleListener: Equatable {
     /// The actor that listens, as `SampleDay.actorRows` has it, or the program's own name where it is no actor of the
     /// day (Postgres).
     let name: String
-    /// The session it listens in, by the part its first process plays there, or `nil` where it is no actor of the day.
+    /// The session it listens in, by the part its first process plays there, or `nil` where it is an app or no actor of
+    /// the day. An agent's or a bot's has one (`DemoAttribution.listeners`).
     var session: SampleProcess?
     /// The port it listens on.
     let port: UInt16
@@ -16,8 +17,9 @@ struct SampleListener: Equatable {
     let reach: Exposure.Reach
 }
 
-/// A tool connected to an agent or a bot, as the copy guide's access ledger lists it (§8, Connected tools): its name
-/// and what it reaches, and nothing else of its configuration. It is stated as data: demo mode reads no configuration.
+/// A tool connected to an agent, a bot or an app that has an agent of its own, as the copy guide's access ledger lists
+/// it (§8, Connected tools): its name and what it reaches, and nothing else of its configuration. It is stated as data:
+/// demo mode reads no configuration.
 struct SampleConnectedTool {
     /// The actor it is connected to, as `SampleDay.actorRows` has it.
     let actor: String
@@ -32,7 +34,7 @@ extension SampleDay {
     /// Claude Code reaches it.
     static let listeners: [SampleListener] = [
         SampleListener(name: "Postgres", port: 5432, reach: .thisMacOnly),
-        SampleListener(name: "Cursor", session: .cursor, port: 3000, reach: .thisMacOnly),
+        SampleListener(name: "Cursor", port: 3000, reach: .thisMacOnly),
         SampleListener(name: "OpenClaw", session: .openClaw, port: 8787, reach: .anyDeviceOnYourNetwork),
     ]
 

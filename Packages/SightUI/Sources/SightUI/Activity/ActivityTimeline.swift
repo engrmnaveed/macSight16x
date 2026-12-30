@@ -17,7 +17,7 @@ public struct ActivityTimeline: Sendable, Hashable {
     public let gaps: [ActivityGapLine]
 
     /// The programs whose lines stand in each hour of a day told by hour (`ActivityHours`), in words and by the hour's
-    /// first moment: "Claude Code, Codex, Cursor, and 25 more". Given at 1× alone.
+    /// first moment: "Claude Code, Codex, OpenClaw, and 25 more". Given at 1× alone.
     public let programs: [Date: ActivityCellText]
 
     /// How each day is told, by hour or not, as it was chosen when the page was shown. Given at 1× alone; with none

@@ -68,7 +68,8 @@ import SwiftUI
                 .name("Anthropic"),
                 .words("."),
             ]),
-            line(8, .agent, minutesAgo: 4, [
+            // B3 has an agent's mark here. Cursor is an app (M2-41).
+            line(8, .other, minutesAgo: 4, [
                 .name("Cursor"),
                 .words(" received 4.1 MB from "),
                 .name("GitHub"),

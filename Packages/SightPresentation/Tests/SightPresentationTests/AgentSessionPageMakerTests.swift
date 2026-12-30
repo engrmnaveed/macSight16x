@@ -61,14 +61,14 @@ struct AgentSessionPageMakerTests {
         #expect(rows.count == 4)
         for row in rows {
             let name = try #require(AgentsDay.drawn(row.name))
-            let page = try Day.page(Day.reading(name))
+            let reading = try Day.reading(name, in: AgentsDay.project(of: row))
+            let page = try Day.page(reading)
             #expect(page.header.name == row.name && page.header.state == row.state)
             #expect(page.header.project == row.project)
             #expect(page.header.kind == (name == "OpenClaw" ? .bot : .agent))
             #expect(page.notReadAgain == nil && page.timeline?.endsNow == true)
             #expect(page.timeline?.span.upperBound == Day.now)
             // The sentence's sizes, to the digits it says them in.
-            let reading = try Day.reading(name)
             let bytes = reading.day(at: Day.now).bytes(of: .person)
             let lane = try #require(Day.bars(page))
             #expect(lane.measure == .data)

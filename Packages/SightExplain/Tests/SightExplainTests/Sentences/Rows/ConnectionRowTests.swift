@@ -47,9 +47,10 @@ struct ConnectionRowTests {
             // B4: In scope. The fixture's sampling provider counts no bytes, so not B4's 12 KB and 86 KB.
             "10:01 Anthropic / api.anthropic.com | Not known | Not known | In scope | "
                 + "Who Claude Code · acme-api | Tool - | Host api.anthropic.com | Seen before",
-            // B4: In scope, 4.1 MB. The fixture's host is github.com, B4's objects.githubusercontent.com.
-            "09:58 GitHub / github.com | 4.0 KB | 4.1 MB | In scope | "
-                + "Who Cursor · storefront-web | Tool - | Host github.com | Seen before",
+            // B4: In scope, 4.1 MB, Cursor · storefront-web. Cursor is an app now, with no scope and no project
+            // (M2-41). The fixture's host is github.com, B4's objects.githubusercontent.com.
+            "09:58 GitHub / github.com | 4.0 KB | 4.1 MB | Allowed | "
+                + "Who Cursor | Tool - | Host github.com | Seen before",
             // B4 has "Stopped"; the guide's §5 has "Stopped by you" for a hold the person kept stopped. The host is the
             // guide's (B4: files.drop-example.net), and the tool the guide's "through curl" (§8, the hold in full).
             // What was kept back is the design's later sample data ("0 of 1.2 MB", design-outcome §10; B4: "0").

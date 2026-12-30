@@ -117,23 +117,25 @@ struct NetworkProgramsTests {
 
     // MARK: The rows
 
+    /// The agents and the bot, each agent once whatever its sessions; then the possible agent; then Cursor, the app
+    /// with an agent inside, with its mark and its own line; then the rest.
     @Test func `the sampled day's rows are its programs, the agents first`() async throws {
         let page = try await NetworkSampledDayTests.page(seenBy: .sampler)
         let programs = try NetworkDay.programs(page)
         #expect(programs.rows.map(Self.cells) == [
             "Claude Code | 15 addresses, 198.51.100.10, 198.51.100.21, 13 more addresses | Now",
             "OpenClaw | 9 addresses, 198.51.100.70, 198.51.100.60, 7 more addresses | Now",
-            "Cursor | 6 addresses, 198.51.100.10, 198.51.100.21, 4 more addresses | Now",
             "Codex | 4 addresses, 198.51.100.21, 192.0.2.13, 2 more addresses | 09:39",
             "aider | 198.51.100.10 | 08:38",
+            "Cursor | 198.51.100.21, This may include what Cursor's own agent connected to. | 09:58",
             "Xcode | 3 addresses, 192.0.2.26, 192.0.2.25, 192.0.2.24 | 08:43",
             "Mail | 2 addresses, 198.51.100.60, 192.0.2.21 | 09:02",
             "Slack | 2 addresses, 192.0.2.20, 192.0.2.19 | 09:05",
             "Spotify | 2 addresses, 192.0.2.23, 192.0.2.22 | 09:15",
             "Safari | Not kept, Sight doesn't keep what browsers are connected to. | 09:30",
         ])
-        #expect(programs.rows.map(\.actor) == [.agent, .bot, .agent, .agent, .other, .other, .other, .other, .other]
-            + [.other])
+        #expect(programs.rows.map(\.actor) == [.agent, .bot, .agent] + Array(repeating: .other, count: 7))
+        #expect(programs.rows.filter(\.hasAgentInside).map(\.name.spoken) == ["Cursor"])
         #expect(Self.cells(programs.thisMac) == "This Mac only | Claude Code | 09:58")
         let list = try NetworkDay.list(page)
         #expect(list.fold == nil && list.notListed.isEmpty)

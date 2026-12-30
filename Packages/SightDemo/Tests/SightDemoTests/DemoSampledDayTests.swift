@@ -127,7 +127,12 @@ struct DemoSampledDayTests {
         #expect(day.runs.map { Sentence.agentState($0.run, now: day.now, context: Activity.context).text } == [
             "Running for 1 h 57 min", "Running for 1 h 15 min", "Running for 50 min", "Always on · 19 days",
         ])
-        #expect(day.runs.map { DemoAgentsTests.name($0.run.subject) } == ["Codex", "Cursor", "Claude Code", "OpenClaw"])
+        #expect(day.runs.map { Sentence.agentPlace($0.run, context: Activity.context).text } == [
+            "\u{201C}infra-scripts\u{201D}", "\u{201C}storefront-web\u{201D} \u{B7} Inside Cursor",
+            "\u{201C}acme-api\u{201D}", "No project",
+        ])
+        // Cursor is an app with an agent inside on this day too.
+        #expect(day.today.markedApps.map { DemoAgentsTests.name($0.subject) } == ["Cursor"])
         #expect(try !ListedDay(DemoAgentsTests.reading(), at: Day.now).isOfLooks)
     }
 

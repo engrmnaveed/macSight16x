@@ -46,8 +46,10 @@ extension AgentSessionPageMakerTests {
     /// Demo mode's own day of looks (`--demo-sampled`), which misses the connections between two of them.
     @Test func `the day the sampler alone sees has a page of the same form`() throws {
         let notSaid = ["talked", "service", "sent", "received", "not known", "Not named", "Seen only", "group"]
-        for name in ["Claude Code", "Cursor", "Codex", "OpenClaw"] {
-            let page = try Day.page(Day.reading(name, seenBy: .sampler))
+        for (name, project) in [
+            ("Claude Code", "acme-api"), ("Claude Code", "storefront-web"), ("Codex", nil), ("OpenClaw", nil),
+        ] as [(String, String?)] {
+            let page = try Day.page(Day.reading(name, in: project, seenBy: .sampler))
             let ledger = try #require(page.ledger)
             #expect(ledger.title == .connectedTo && !ledger.rows.isEmpty, "\(name)")
             #expect(ledger.columns == AgentSessionLedger.Columns(category: false, status: false, amount: false))
@@ -195,15 +197,16 @@ extension AgentSessionPageMakerTests {
         #expect(page.ledger?.caption == "At least 1,024 services, grouped by what they are")
     }
 
-    /// The sample day lists no command of Cursor's. With no system extension Sight can have missed one, so an empty
-    /// lane would say more than it knows.
+    /// The sample day lists no command of Claude Code's session in storefront-web. With no system extension Sight can
+    /// have missed one, so an empty lane would say more than it knows.
     @Test func `a lane of commands is empty only where none can have been missed`() throws {
-        let whole = try Day.lines(Day.page(Day.reading("Cursor")))
+        let session = try Day.reading("Claude Code", in: "storefront-web")
+        let whole = try Day.lines(Day.page(session))
         // The lane says it, and the sentence is of what the agent did.
         #expect(whole.contains("Commands: 0 commands") && !whole.contains { $0.contains(" ran ") })
-        let sampled = try Day.lines(Day.page(Day.reading("Cursor").sampled()))
+        let sampled = try Day.lines(Day.page(session.sampled()))
         #expect(sampled.contains("Sight hasn't seen any commands."))
-        #expect(sampled.contains("In this session Cursor was connected to at least 6 addresses."))
+        #expect(sampled.contains("In this session Claude Code was connected to at least 5 addresses."))
         #expect(!sampled.contains { $0.contains("no total") })
         let older = try Day.lines(Day.page(Day.reading("OpenClaw").sampled()))
         #expect(older.contains("Sight hasn't seen any commands today."))

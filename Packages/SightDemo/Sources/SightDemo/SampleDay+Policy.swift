@@ -6,8 +6,8 @@ import SightPolicy
 /// What the policy did with a run of sample connections, stated as data: demo mode runs no policy engine, and the copy
 /// guide (§8) and the Activity frames (B4) say what each sample connection got.
 enum SamplePolicy: Sendable, Equatable {
-    /// Passed: in its actor's scope for an agent or a bot (B4 shows Claude Code's, Cursor's and OpenClaw's rows "In
-    /// scope", and B8 says Claude Code's other services are in scope), and with no scope for an app or macOS.
+    /// Passed: in its actor's scope for an agent or a bot (B4 shows Claude Code's and OpenClaw's rows "In scope", and
+    /// B8 says Claude Code's other services are in scope), and with no scope for an app or macOS.
     case passed
 
     /// Noted as new: outside its agent's scope, and new for the agent and for this Mac, which its score makes a note

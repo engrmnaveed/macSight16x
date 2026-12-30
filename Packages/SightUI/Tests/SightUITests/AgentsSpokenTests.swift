@@ -17,6 +17,18 @@ struct AgentsSpokenTests {
             == "Codex, Idle 22 min · active 1 h 35 min today, “infra-scripts”, 4 services · sent 210 KB")
     }
 
+    /// The sample day's session in storefront-web and the app around it (the owner's decision of 30 December 2026,
+    /// M2-41): the agent has a row of its own, and Cursor is an app with the mark.
+    @Test func `the session inside Cursor is Claude Code's row, and Cursor is read as an app with an agent inside`() {
+        #expect(Samples.list.agents.map { AgentsSpoken.row($0, showsScope: false).label }.dropFirst().first
+            == "Claude Code, Working for 1 h 15 min, “storefront-web” · Inside Cursor, 5 services · sent 810 KB")
+        #expect(Samples.list.marked?.apps.map { AgentsSpoken.markedApp($0).label } == [
+            "Cursor, Agent inside, Claude Code is running in it. Cursor's own agent can't be told apart from the app., "
+                + "At least 1 service · sent at least 300 KB",
+        ])
+        #expect(Samples.list.others.map(\.title) == ["Other apps (at least 6)", "macOS"])
+    }
+
     /// Two sessions of one agent are told apart by where each works, and the help tag has it whole where it is cut.
     @Test func `the app an agent runs inside is read with its project, in every form of the row`() {
         #expect(AgentsSpoken.row(Samples.inXcode, showsScope: false).label
@@ -123,10 +135,11 @@ struct AgentsSpokenTests {
 
     @Test func `a disclosure row reads its title, its summary and whether it is open`() {
         #expect(AgentsSpoken.disclosure(Samples.apps, isOpen: false) == SpokenElement(
-            label: "Apps (12)", value: "5 online now · 9 services · sent 5.2 MB, Collapsed"
+            label: "Other apps (at least 6)",
+            value: "0 online now · at least 9 services and at least 1 address · sent at least 5.2 MB, Collapsed"
         ))
         #expect(AgentsSpoken.disclosure(Samples.apps, isOpen: true).value
-            == "5 online now · 9 services · sent 5.2 MB, Expanded")
+            == "0 online now · at least 9 services and at least 1 address · sent at least 5.2 MB, Expanded")
         // A row that does not open says nothing of being open.
         #expect(AgentsSpoken.disclosure(Samples.system, isOpen: false) == SpokenElement(
             label: "macOS", value: "12 services · sent 1.4 MB"

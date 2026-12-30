@@ -92,7 +92,8 @@ struct DemoActivityTests {
         #expect(tools == ["git", "npm", "psql", "curl", "npx"])
     }
 
-    @Test func `agents the registry lists are named by its entries, and every other actor as observed`() throws {
+    @Test func `agents and apps the registry lists are named by its entries, and every other actor as observed`(
+    ) throws {
         let activity = try Activity.make()
         var seen: [String: Subject] = [:]
         for (change, record) in try Activity.pairs(activity) {
@@ -107,7 +108,7 @@ struct DemoActivityTests {
                 continue
             }
             #expect(entry.key.rawValue == key)
-            #expect(subject.kind == .agent)
+            #expect(subject.kind == (name == "Cursor" ? .app : .agent))
             #expect(subject.basis.rule == entry.rules.map(\.kind).max())
         }
         #expect(try #require(seen["OpenClaw"]).name == .observed(ObservedString("OpenClaw")))
@@ -131,11 +132,11 @@ struct DemoActivityTests {
         }
     }
 
-    @Test func `agents and bots have one session all day, whose root runs, and apps and macOS none`() throws {
-        var sessions: [ActorID: Set<SessionID?>] = [:]
+    @Test func `agents and bots have a session for each project, whose root runs, and apps and macOS none`() throws {
+        var sessions: [String: Set<SessionID?>] = [:]
         for (change, record) in try Activity.pairs(Activity.make()) {
             let actor = try Activity.actor(of: change)
-            sessions[actor.id, default: []].insert(record.subject.session)
+            sessions[DemoScenarioTests.label(actor), default: []].insert(record.subject.session)
             if actor.kind == .agent || actor.kind == .bot {
                 #expect(record.subject.session != nil)
                 #expect(record.subject.basis.sessionRootRunning == .known(true))
@@ -244,17 +245,17 @@ struct DemoActivityTests {
         let names = try starts.map { start -> String in
             try #require(Day.scenario.actors.first { $0.id == start.subject.id }).name.untrusted
         }
-        #expect(names == ["Codex", "Cursor", "Claude Code"])
+        #expect(names == ["Codex", "Claude Code", "Claude Code"])
     }
 
     @Test func `a session start names the subject its connections name`() throws {
         let activity = try Activity.make()
         let subjects = Dictionary(
-            Activity.records(activity.inputs(through: Day.now)).map { ($0.subject.id, $0.subject) },
+            Activity.records(activity.inputs(through: Day.now)).map { ($0.subject.session, $0.subject) },
             uniquingKeysWith: { first, _ in first }
         )
         for start in activity.sessionStarts(through: Day.now) {
-            #expect(subjects[start.subject.id] == start.subject)
+            #expect(subjects[start.subject.session] == start.subject)
         }
     }
 

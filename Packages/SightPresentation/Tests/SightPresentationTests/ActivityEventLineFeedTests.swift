@@ -40,7 +40,7 @@ struct ActivityEventLineFeedTests {
         #expect(printed == [
             "22 min ago | Claude Code read your AWS credentials file.",
             "50 min ago | Claude Code started working in acme-api.",
-            "08:47 | Cursor started working in storefront-web.",
+            "08:47 | Claude Code started working in storefront-web.",
             "08:05 | Codex started working in infra-scripts.",
         ])
         #expect(events.allSatisfy { $0.actor == .agent && $0.notice == nil && !$0.hasLead })
@@ -67,7 +67,8 @@ struct ActivityEventLineFeedTests {
             }
         }
         #expect(names == [
-            ["Claude Code"], ["Claude Code", "acme-api"], ["Cursor", "storefront-web"], ["Codex", "infra-scripts"],
+            ["Claude Code"], ["Claude Code", "acme-api"], ["Claude Code", "storefront-web"],
+            ["Codex", "infra-scripts"],
         ])
     }
 
@@ -145,7 +146,7 @@ struct ActivityEventLineFeedTests {
         }
         _ = try await Self.glance(feed)
         let starts = [
-            "Claude Code started working in acme-api.", "Cursor started working in storefront-web.",
+            "Claude Code started working in acme-api.", "Claude Code started working in storefront-web.",
             "Codex started working in infra-scripts.",
         ]
         #expect(try await sentences() == starts)

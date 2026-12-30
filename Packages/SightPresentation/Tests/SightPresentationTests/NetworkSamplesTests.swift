@@ -61,8 +61,9 @@ struct NetworkSamplesTests {
     private static func numbered(_ rows: [NetworkProgramRow]) -> [NetworkProgramRow] {
         rows.enumerated().map { place, row in
             NetworkProgramRow(
-                id: NetworkRow.Identity("\(place)"), actor: row.actor, name: row.name, title: row.title,
-                lines: row.lines, linesWhenClosed: row.linesWhenClosed, moreWhenClosed: row.moreWhenClosed,
+                id: NetworkRow.Identity("\(place)"), actor: row.actor, name: row.name,
+                hasAgentInside: row.hasAgentInside, title: row.title, lines: row.lines,
+                linesWhenClosed: row.linesWhenClosed, moreWhenClosed: row.moreWhenClosed,
                 moreWhenOpened: row.moreWhenOpened, notes: row.notes, lastSeen: row.lastSeen
             )
         }

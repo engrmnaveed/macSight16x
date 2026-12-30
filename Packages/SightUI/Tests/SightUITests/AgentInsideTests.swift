@@ -78,7 +78,7 @@ struct AgentInsideTests {
             #expect(abs(chip.minX - name.maxX - 8) <= 0.5 && abs(chip.midY - name.midY) <= 1 && chip.height == 20)
             #expect(try abs(part(rects, "marked.\(place).detail").maxX - (row.maxX - 16)) <= 0.5)
         }
-        #expect(WindowCheck.rects(of: Self.agents(AgentsSamples.list))["marked"] == nil)
+        #expect(WindowCheck.rects(of: Self.agents(AgentsSamples.veryLittle))["marked"] == nil)
     }
 
     /// The mark is never what gives way: a name is cut, and the sentences and the figures wrap.
@@ -96,6 +96,15 @@ struct AgentInsideTests {
             #expect(chip.maxX <= detail.minX && detail.width <= 220 && detail.maxX <= row.maxX - 15.5)
         }
         #expect(try part(rects, "marked.0").height > 44, "both sentences take two lines")
+    }
+
+    /// The sample day's page is taller than the smallest window. It is cut there, as a scroll view cuts it, and its
+    /// rows keep the height of what they say.
+    @Test func `a page taller than its window squeezes no row`() throws {
+        let rects = WindowCheck.rects(of: Self.agents(AgentsSamples.list, size: AgentsPreviewContent.minimum))
+        let (row, inside) = try (part(rects, "marked.0"), part(rects, "marked.0.inside"))
+        #expect(inside.maxY <= row.maxY && inside.height > 14, "both of its sentences' lines are in the row")
+        #expect(try part(rects, "marked").maxY + 16 <= part(rects, "others").minY + 0.5)
     }
 
     @Test func `a great many are bounded, and the rest are one press away`() {

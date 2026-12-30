@@ -25,7 +25,8 @@ struct NowFeedTests {
 
     // MARK: The sample day
 
-    /// B1 at 10:02, after a look at 09:43.
+    /// B1 at 10:02, after a look at 09:43, but that its second row is Cursor's: the day has Claude Code's session in
+    /// storefront-web there, and Cursor, an app, has lines and no row (M2-41).
     @Test func `the sample day is B1's`() async throws {
         let stage = try Stage(source: Stage.source(seenBy: .everything))
         await stage.connect(.connected)
@@ -37,17 +38,18 @@ struct NowFeedTests {
         #expect(day.actors.heading == .workingNow && day.actors.more == nil && day.notice == nil)
         #expect(try stage.rows() == [
             "Claude Code | acme-api | 50 min | Talking to Anthropic. | 14 services, 2 new",
-            "Cursor | storefront-web | 1 h 15 min | Talking to Anthropic. | 6 services",
+            "Claude Code | storefront-web | 1 h 15 min | Talking to Anthropic. | 5 services",
             "OpenClaw | Always on · 19 days | Talking to Telegram. | Today: at least 9 services",
         ])
         #expect(day.lines?.heading == .sinceYouLooked)
         #expect(try stage.lines() == [
             "10:01 Claude Code is talking to Anthropic.",
-            "10:00 Cursor is talking to Anthropic.",
+            "10:00 Claude Code is talking to Anthropic.",
             "09:58 Cursor received 4.1 MB from GitHub.",
             "09:58 Claude Code sent 1.3 KB to a program on this Mac and received 11 KB.",
-            "09:57 Cursor sent 20 KB to Anthropic and received 167 KB.",
+            "09:57 Claude Code sent 20 KB to Anthropic and received 167 KB.",
         ])
+        #expect(day.lines?.entries.map(\.line?.actor) == [.agent, .agent, .other, .agent, .agent])
     }
 
     /// A day of looks says who runs, what each is connected to and that Sight only looks, and nothing that says that an
@@ -62,16 +64,16 @@ struct NowFeedTests {
         #expect(day.actors.heading == .runningNow && day.notice == Self.looks)
         #expect(try stage.rows() == [
             "Codex | infra-scripts | 1 h 57 min | Running. | At least 4 addresses",
-            "Cursor | storefront-web | 1 h 15 min | Connected to 198.51.100.10. | At least 6 addresses",
+            "Claude Code | storefront-web | 1 h 15 min | Connected to 198.51.100.10. | At least 5 addresses",
             "Claude Code | acme-api | 50 min | Connected to 198.51.100.10. | At least 15 addresses",
             "OpenClaw | Always on · 19 days | Connected to 198.51.100.70. | Today: at least 9 addresses",
         ])
         #expect(try stage.lines() == [
             "10:01 Claude Code is connected to 198.51.100.10.",
-            "10:00 Cursor is connected to 198.51.100.10.",
+            "10:00 Claude Code is connected to 198.51.100.10.",
+            "09:50 Cursor was connected to 198.51.100.21.",
             "09:47 Claude Code was connected to a program on this Mac.",
-            "09:45 Cursor was connected to 2 addresses.",
-            "09:43 Claude Code was connected to 5 addresses.",
+            "09:45 Claude Code was connected to 198.51.100.10.",
         ])
         #expect(day.lines?.heading == .sinceYouLooked)
         let said = try stage.rows() + stage.lines()

@@ -49,7 +49,8 @@ struct AgentsDemoTests {
 
     /// B6 but for OpenClaw's "Today: at least": three of its connections, at 03:10, were only sampled, with no count of
     /// what they carried, so its figures are lower bounds, and are never said as if they were the whole; and they are
-    /// today's, of a session that has run for 19 days (views.md §14.5).
+    /// today's, of a session that has run for 19 days (views.md §14.5). And B6 has Cursor as its second agent, where
+    /// the day has Claude Code's session inside Cursor (M2-41, screen-spec B6).
     @Test func `at 10:02 the list is the frame's`() async throws {
         let list = try await AgentsDay.list(AgentsDay.page())
         #expect(list.status == "2 agents are working. 1 is idle, and 1 bot is always on.")
@@ -59,8 +60,8 @@ struct AgentsDemoTests {
                 totals: "14 services, 2 new · sent 3.4 MB", sent: "sent 3.4 MB"
             ),
             Row(
-                "Cursor", "Working for 1 h 15 min", project: "storefront-web",
-                totals: "6 services · sent 1.1 MB", sent: "sent 1.1 MB"
+                "Claude Code", "Working for 1 h 15 min", project: "storefront-web · Inside Cursor",
+                totals: "5 services · sent 810 KB", sent: "sent 810 KB"
             ),
             Row(
                 "Codex", "Idle 22 min · active 1 h 35 min today", project: "infra-scripts",
@@ -81,6 +82,20 @@ struct AgentsDemoTests {
         #expect((list.agents + list.possibleAgents + list.bots).allSatisfy { $0.scope == nil && $0.trend == nil })
     }
 
+    /// The owner's decision of 30 December 2026 (M2-41): Cursor is an app with an agent inside. It has a group of its
+    /// own between the agents and the other apps, says why it has the mark, and is no agent's row.
+    @Test func `the app with an agent inside, Cursor, has a group of its own`() async throws {
+        let list = try await AgentsDay.list(AgentsDay.page())
+        #expect(list.marked?.apps.map(AgentInsidePagesTests.words) == [[
+            "Cursor", "Claude Code is running in it. Cursor's own agent can't be told apart from the app.",
+            "At least 1 service · sent at least 300 KB",
+        ]])
+        let rows = list.agents + list.possibleAgents + list.bots
+        #expect(!rows.contains { AgentsDay.drawn($0.name) == "Cursor" })
+        #expect(!list.others.flatMap(\.entries).contains { AgentsDay.drawn($0.name) == "Cursor" })
+        #expect(list.others.first?.title.hasPrefix("Other apps (") == true)
+    }
+
     /// The Apps row of the guide's table, and each app in it. A browser has its connections and no service, and the
     /// line over the apps says why (the owner's ruling of 16 December 2026). They are of the whole day, and Sight was
     /// not running from 03:25 to 07:41, so all but how many are online now are said with "at least" (the lead's ruling
@@ -89,7 +104,7 @@ struct AgentsDemoTests {
         let list = try await AgentsDay.list(AgentsDay.page())
         #expect(list.others.map(\.kind) == [.apps, .system])
         let apps = try #require(list.others.first)
-        #expect(apps.title == "Apps (at least 6)" && apps.entries.count == 6)
+        #expect(apps.title == "Other apps (at least 6)" && apps.entries.count == 6)
         #expect(apps.summary == "0 online now · at least 9 services and at least 1 address · sent at least 5.2 MB")
         #expect(apps.note == "Sight doesn't keep what the apps on your list of browsers are connected to.")
         #expect(apps.entries.map { [AgentsDay.drawn($0.name), AgentsDay.drawn($0.detail)] } == [
@@ -137,15 +152,21 @@ struct AgentsDemoTests {
     @Test func `every total is the guide's`() async throws {
         let list = try await AgentsDay.list(AgentsDay.page())
         let table = try CopyGuide.table(after: "**Actors today:**")
-        // "14 services, 2 new · sent 3.4 MB", from the guide's cells for an actor.
-        func totals(_ name: String, atLeast: String = "") throws -> String {
-            let cells = try #require(table.first { $0.first?.hasPrefix(name) == true }, "no \(name)")
+        // "14 services, 2 new · sent 3.4 MB", from the guide's cells for an actor, or for its session in a project.
+        func totals(_ name: String, in project: String? = nil, atLeast: String = "") throws -> String {
+            let cells = try #require(table.first { cells in
+                cells.first?.hasPrefix(name) == true && (project == nil || project == cells[3])
+            }, "no \(name)")
             let new = ["0", "—"].contains(cells[6]) ? "" : ", \(cells[6]) new"
-            return "\(atLeast)\(cells[5]) services\(new) · sent \(atLeast)\(cells[7])"
+            let services = cells[5] == "1" ? "service" : "services"
+            return "\(atLeast)\(cells[5]) \(services)\(new) · sent \(atLeast)\(cells[7])"
         }
         for agent in list.agents {
-            #expect(try AgentsDay.drawn(agent.totals) == totals(#require(AgentsDay.drawn(agent.name))))
+            let name = try #require(AgentsDay.drawn(agent.name))
+            #expect(try AgentsDay.drawn(agent.totals) == totals(name, in: AgentsDay.project(of: agent)))
         }
+        let cursor = try #require(list.marked?.apps.first).detail.spoken
+        #expect(try cursor.lowercased() == totals("Cursor", atLeast: "at least ").lowercased())
         // The guide counts no other account's program. The row lists one, whose one place has no name.
         let apps = try totals("Safari", atLeast: "at least ")
             .replacingOccurrences(of: " services", with: " services and at least 1 address")
@@ -166,7 +187,7 @@ struct AgentsDemoTests {
             let list = try await AgentsDay.list(AgentsDay.page(at: moment))
             for row in list.agents {
                 let name = try #require(AgentsDay.drawn(row.name))
-                let session = try AgentsDay.session(named: name).subject.session
+                let session = try AgentsDay.session(named: name, in: AgentsDay.project(of: row)).subject.session
                 let own = bursts.filter { $0.subject.session == session }
                 // Every place of the day's sessions has a name, so each is a service (`Destination.Naming.counted`).
                 #expect(own.allSatisfy { $0.destination.naming.counted == .service })

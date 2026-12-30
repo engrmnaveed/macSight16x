@@ -17,8 +17,9 @@ import Testing
 /// lead's ruling on M2-10's grouping), so B4's 14 KB and 210 KB for that row are not in the fixture.
 ///
 /// Its verdicts are the demo's (`SamplePolicy` in `SightDemo`): the upload is held, then kept stopped; the telemetry a
-/// tool reached is noted as new; every other connection passed in its actor's scope, since every actor here is an agent
-/// or a bot.
+/// tool reached is noted as new; every other connection passed, an agent's or a bot's in its actor's scope and
+/// Cursor's, an app's, for having none. The session that began at 08:47 is Claude Code's too, and the guide's timeline
+/// has no connection of it.
 struct SampleDay {
     let claudeCode: Subject
     let cursor: Subject
@@ -31,12 +32,18 @@ struct SampleDay {
 
     init() throws {
         claudeCode = try Subjects.registered("Claude Code")
-        cursor = try Subjects.registered("Cursor", rule: .executablePath)
+        cursor = try Inside.registered("Cursor")
         openClaw = try Subjects.bot("OpenClaw")
         inputs = try Self.claudeCode(claudeCode, hold) + Self.others(cursor, openClaw)
+        let earlier = try Subject(
+            id: claudeCode.id, session: SessionID(), kind: claudeCode.kind, name: claudeCode.name,
+            basis: claudeCode.basis
+        )
         starts = try [
             SessionStart(subject: claudeCode, project: .known(ObservedString("acme-api")), start: Self.at(9, 12, 20)),
-            SessionStart(subject: cursor, project: .known(ObservedString("storefront-web")), start: Self.at(8, 47, 31)),
+            SessionStart(
+                subject: earlier, project: .known(ObservedString("storefront-web")), start: Self.at(8, 47, 31)
+            ),
         ]
         reads = [SensitiveRead(subject: claudeCode, thing: .awsCredentials, time: Self.at(9, 39, 55))]
     }
@@ -152,7 +159,7 @@ struct SampleDay {
                 from: at(9, 58, 40),
                 end: at(9, 58, 52),
                 verdict: .pass,
-                reason: .inScope
+                reason: .noScope
             ),
             record(
                 openClaw,

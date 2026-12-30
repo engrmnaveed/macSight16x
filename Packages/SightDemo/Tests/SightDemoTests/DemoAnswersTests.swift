@@ -47,7 +47,7 @@ struct DemoAnswersTests {
     @Test func `after Agent, aider is a row among the agents, and asks nothing more`() throws {
         let day = try AnsweredDay(.agent)
         #expect(day.reading.possibleAgents.isEmpty)
-        #expect(day.names.sorted() == ["Claude Code", "Codex", "Cursor", "OpenClaw", "aider"])
+        #expect(day.names.sorted() == ["Claude Code", "Claude Code", "Codex", "OpenClaw", "aider"])
         let row = try #require(day.aider)
         #expect(row.run.subject.kind == .agent)
         #expect(row.run.project == .none)
@@ -73,7 +73,7 @@ struct DemoAnswersTests {
         let day = try AnsweredDay(.justAnApp)
         #expect(day.reading.possibleAgents.isEmpty)
         #expect(day.aider == nil)
-        #expect(day.names == ["Claude Code", "Cursor", "Codex", "OpenClaw"])
+        #expect(day.names == ["Claude Code", "Claude Code", "Codex", "OpenClaw"])
         #expect(day.today.apps.contains { Sentence.appName($0, context: Activity.context).text == "aider" })
     }
 
@@ -120,7 +120,7 @@ struct DemoAnswersTests {
     @Test(arguments: PersonsAnswer.allCases)
     func `an answer about any other actor changes nothing`(answer: PersonsAnswer) throws {
         let aider = try SampleDayPossibleAgentTests.aider().id
-        let others = Day.scenario.actors.map(\.id).filter { $0 != aider }
+        let others = Set(Day.scenario.actors.map(\.id).filter { $0 != aider })
         #expect(others.count > 5)
         let day = try AnsweredDay(Dictionary(uniqueKeysWithValues: others.map { ($0, answer) }))
         let before = try DemoAgentsTests.reading()

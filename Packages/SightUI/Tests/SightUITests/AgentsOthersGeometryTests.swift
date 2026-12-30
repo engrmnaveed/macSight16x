@@ -42,7 +42,7 @@ struct AgentsOthersGeometryTests {
         #expect(abs(first.minX - second.minX) <= 0.5, "the titles line up")
         #expect(abs(first.minX - (apps.minX + 12 + 12 + 12)) <= 0.5)
         let summary = try part(rects, "others.0.summary")
-        let widest = AgentsGeometryTests.ideal([("5 online now · 9 services · sent 5.2 MB", .caption)])[0]
+        let widest = AgentsGeometryTests.ideal([(AgentsSamples.apps.summary, .caption)])[0]
         #expect(summary.width >= widest - 0.5)
     }
 
@@ -61,9 +61,9 @@ struct AgentsOthersGeometryTests {
         #expect(abs(name.minX - (first.minX + 36 + 20 + 12)) <= 0.5, "a tile of 20 stands under the title")
         let detail = try part(rects, "others.0.entry.0.detail")
         #expect(abs(detail.maxX - (first.maxX - 12)) <= 0.5)
-        #expect(rects["others.0.entry.11"] != nil && rects["others.0.entry.12"] == nil, "twelve apps")
-        #expect(rects["others.0.showAll"] == nil, "twelve are fewer than the bound")
-        let last = try part(rects, "others.0.entry.11")
+        #expect(rects["others.0.entry.5"] != nil && rects["others.0.entry.6"] == nil, "six apps")
+        #expect(rects["others.0.showAll"] == nil, "six are fewer than the bound")
+        let last = try part(rects, "others.0.entry.5")
         expectRect(rects, "others.1", top: last.maxY)
         #expect(rects["others.1.entry.0"] == nil)
     }

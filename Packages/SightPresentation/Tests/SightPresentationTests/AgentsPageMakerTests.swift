@@ -18,9 +18,16 @@ struct AgentsPageMakerTests {
     nonisolated static let network = "Network visibility is off. Sight finds possible agents by seeing which programs "
         + "talk to model providers. Turn on network visibility to see them."
 
-    /// The connections of the sample day's apps, with no agent's.
+    /// The connections of the sample day's apps that have no agent inside, with no agent's. What the page says over one
+    /// that has, Cursor, is `AgentInsidePagesTests`' to hold.
     static func apps() throws -> [BurstGrouper.Input] {
-        try AgentsDay.connections { $0.kind == .app }
+        try AgentsDay.connections(where: isPlainApp)
+    }
+
+    /// Whether it is an app with no agent inside: the registry lists the day's one that has.
+    static func isPlainApp(_ subject: Subject) -> Bool {
+        guard case .observed = subject.name else { return false }
+        return subject.kind == .app
     }
 
     // MARK: - Nothing to list
@@ -102,7 +109,7 @@ struct AgentsPageMakerTests {
         #expect(alone.others.map(\.kind) == [.apps] && alone.status == "No agents found.")
         #expect(alone.others.first?.title == "Apps (at least 1)")
         #expect(alone.others.first?.entries.map { AgentsDay.drawn($0.name) } == [name])
-        let together = try await list { $0.kind == .system || $0.kind == .app }
+        let together = try await list { $0.kind == .system || Self.isPlainApp($0) }
         let apps = try #require(together.others.first)
         #expect(together.others.count == 1 && apps.title == "Apps (at least \(apps.entries.count))")
         #expect(apps.entries.count { AgentsDay.drawn($0.name) == name } == 1)

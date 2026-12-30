@@ -23,9 +23,10 @@ struct AgentsGoldenTests {
         try Agents.run(Subjects.registered("Claude Code"))
     }
 
-    /// Cursor named by the bundled registry's entry, as the demo names it (`DemoAttribution`): a subject is named by
-    /// its registry entry whenever its attribution matched that entry (the lead's ruling F4 on the review, amending
-    /// Q3).
+    /// B6's row for Cursor, an agent there. No day has it since the owner's decision of 30 December 2026 (M2-41): the
+    /// sample day has Claude Code's session in storefront-web in its place (the departure below), and Cursor is an app.
+    /// It is named by the bundled registry's entry: a subject is named so whenever its attribution matched that entry
+    /// (the lead's ruling F4 on the review, amending Q3).
     static func cursor() throws -> AgentRun {
         try Agents.run(
             Subjects.registered("Cursor"),
@@ -120,6 +121,32 @@ struct AgentsGoldenTests {
         }
     }
 
+    /// The owner's decision of 30 December 2026 (M2-41). Where B6 has Cursor, the guide's day has a second session of
+    /// Claude Code, in the same project and since the same time, which runs inside Cursor. The status line, which
+    /// counts each run in its group, reads the same.
+    @Test func `departure: a session of Claude Code inside Cursor stands where B6 draws Cursor`() throws {
+        let context = AgentsWords.context
+        let session = try Agents.run(
+            Subjects.registered("Claude Code"),
+            project: .named(ObservedString("storefront-web"), parent: nil),
+            host: .recognized(BundledRegistry.entry(named: "Cursor")),
+            start: .began(SampleTime.at(8, 47))
+        )
+        #expect(Sentence.agentName(session, context: context).text == "Claude Code")
+        try Self.expect(Sentence.agentState(session, now: Self.now, context: context), "Working for 1 h 15 min")
+        #expect(Sentence.agentPlace(session, context: context).reading(.styled).text
+            == "storefront-web \u{B7} Inside Cursor")
+        let guide = try CopyGuide.table(after: "**Actors today:**")
+        let row = try #require(guide.first { $0.first == "Claude Code" && $0[3] == "storefront-web" })
+        #expect(row[2] == "Working" && row[4] == "08:47" && row[5] == "5" && row[7] == "810 KB")
+        #expect(guide.first { $0.first == "Cursor" }?[1] == "App with an agent inside")
+        #expect(try !Frames.draws("5 services \u{B7} sent 810 KB", in: Self.listFrame))
+        let status = try Sentence.agentsStatus(
+            [Self.claudeCode(), session, Self.codex(), Self.openClaw()], context: context
+        )
+        try Self.expect(status, "2 agents are working. 1 is idle, and 1 bot is always on.")
+    }
+
     @Test func `the B6 bot row: always on, its totals and its reach`() throws {
         let context = AgentsWords.context
         let openClaw = try Self.openClaw()
@@ -206,9 +233,11 @@ struct AgentsGoldenTests {
         #expect(try !Frames.draws("Sight shows it with your agents.", in: Self.sheetFrame))
         #expect(PossibleAgentAnswer.agent.consequence.text == "Sight shows it with your agents.")
     }
+}
 
-    // MARK: F3
+// MARK: F3
 
+extension AgentsGoldenTests {
     /// The copy guide's words for one of F3's states, split where the guide puts " · ".
     static func guide(_ state: String) throws -> [String] {
         let rows = try CopyGuide.table(after: "**State sheets.**")

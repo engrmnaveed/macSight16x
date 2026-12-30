@@ -22,8 +22,8 @@ struct SubjectTests {
 
     static let sampleActors: [Actor] = [
         Actor(name: "Claude Code", kind: .agent) { try Subjects.registered("Claude Code") },
-        Actor(name: "Cursor", kind: .agent) { try Subjects.registered("Cursor", rule: .executablePath) },
         Actor(name: "Codex", kind: .agent) { try Subjects.registered("Codex") },
+        Actor(name: "Cursor", kind: .app) { try Inside.registered("Cursor") },
         Actor(name: "OpenClaw", kind: .bot) { try Subjects.bot("OpenClaw") },
         Actor(name: "Safari", kind: .app) { try Subjects.observed("Safari") },
         Actor(name: "Zoom", kind: .app) { try Subjects.observed("Zoom") },
