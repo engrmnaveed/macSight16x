@@ -21,13 +21,21 @@ LAB="$(swift build --package-path Scripts/traffic-lab -c release --show-bin-path
 "$LAB" soak --minutes 10
 ```
 
-How many of the shortest children are seen depends on what else runs. So `check` judges shares only where the load, how many threads ran or waited for a core over the last minute, is no higher than the number of cores, at its start and at its end. On a busier Mac it tells them, says that it did not judge them, and judges the rest.
+How many of the shortest children are seen depends on what else runs. So each of the two parts of `check` judges shares only where the load, how many threads ran or waited for a core over the last minute, is no higher than the number of cores, at its start and at its end. On a busier Mac it tells them, says that it did not judge them, and judges the rest; `check` then ends with a status of its own, and not like a pass.
 
 The two can also be asked for as tests, as the sampler's own measurements are: `SIGHT_MEASURE=traffic-lab`, or `SIGHT_MEASURE=traffic-lab-soak` with `SIGHT_MEASURE_MINUTES`, in front of `swift test -c release -Xswiftc -enable-testing --package-path Scripts/traffic-lab --filter LiveLabTests`.
 
 If Xcode is installed but is not the selected developer directory, put `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` in front of the `swift` commands. Do not run `xcode-select`.
 
-The exit status is 0 when everything holds that was judged, 1 when something does not (the last lines say what; that Sight did not come to know an agent's session, or did not look, is among it), 2 for a usage error, and 3 when the lab itself could not run. Its tests run with `Scripts/check`, and with them one short run of the whole.
+| Exit status | What it says |
+|---|---|
+| 0 | Everything holds, and all of it was judged. The only pass. |
+| 1 | Something does not hold, and the lines under "DOES NOT HOLD" say what. That Sight did not come to know an agent's session, or did not look, is among it. |
+| 2 | It was not asked properly. |
+| 3 | The lab itself could not run. |
+| 4 | `check` alone: every other rule held, and the shares were not judged in one of its two parts or in both. The last line says with which loads. Nothing is wrong in Sight by it, and nothing is shown of the shares: run it again on a quiet Mac. |
+
+As a test, `check` passes for 0 alone, and records "NOT JUDGED" for 4. The lab's other tests run with `Scripts/check`, and with them one short run of the whole.
 
 ## What it makes
 

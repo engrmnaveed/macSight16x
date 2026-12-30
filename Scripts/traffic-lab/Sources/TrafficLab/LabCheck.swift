@@ -58,12 +58,13 @@ struct LabCheck: Sendable {
         let leftSharesUnjudged: Bool
     }
 
-    /// Carries it out. `program` is the lab's own program, which the stand-ins are copies of.
-    func run(program: String) async throws -> Outcome {
-        let load = LabReport.load
+    /// Carries it out. `program` is the lab's own program, which the stand-ins are copies of. `load` gives the load of
+    /// this Mac, and is asked at the start and at the end.
+    func run(program: String, load: () -> Double? = { LabReport.load }) async throws -> Outcome {
+        let loadAtTheStart = load()
         let run = try await LabRun.start(program: program, interval: interval)
         do {
-            let outcome = try await carryOut(run, loadAtTheStart: load)
+            let outcome = try await carryOut(run, loadAtTheStart: loadAtTheStart, load: load)
             await run.end()
             return outcome
         } catch {
@@ -72,7 +73,7 @@ struct LabCheck: Sendable {
         }
     }
 
-    private func carryOut(_ run: LabRun, loadAtTheStart: Double?) async throws -> Outcome {
+    private func carryOut(_ run: LabRun, loadAtTheStart: Double?, load: () -> Double?) async throws -> Outcome {
         let plan = LabPlan(interval: interval, length: length, size: size)
         let begin = run.clock.now + .seconds(1)
         let orders = plan.orders + (hasDrill ? Self.drill(after: plan) : [])
@@ -88,15 +89,13 @@ struct LabCheck: Sendable {
         try await run.waitForLooks(3)
         // The pipeline writes every fifteen seconds. What has no end by then is found below.
         _ = try await run.wait(atMost: .seconds(40)) { await run.chain.sink.open == 0 }
-        let loads = [loadAtTheStart, LabReport.load]
+        let loads = [loadAtTheStart, load()]
         let evictions = await run.chain.sessions.snapshot().counts.memoryEvictions
         // It hands over what it still holds as it stops.
         await run.chain.pipeline.stop(rebuilding: false)
         await run.settle(before: .seconds(1_000_000))
         let findings = run.ledger.findings
-        var rules = rules
-        rules.holdsShares = rules.holdsShares && LabRules.canJudgeShares(loads: loads, cores: LabReport.cores)
-        var broken = rules.broken(findings)
+        var (broken, leftSharesUnjudged) = judge(findings, loads: loads, cores: LabReport.cores)
         if run.server.answered < planned {
             broken.append("\(planned - run.server.answered) planned and never made, which is the lab's own fault")
         }
@@ -105,10 +104,42 @@ struct LabCheck: Sendable {
         }
         return await Outcome(
             findings: findings, broken: broken, untilKnown: run.untilKnown, memoryEvictions: evictions,
-            forkWatch: run.chain.provider.forkWatchCounts, loads: loads,
-            leftSharesUnjudged: self.rules.holdsShares && !rules.holdsShares
+            forkWatch: run.chain.provider.forkWatchCounts, loads: loads, leftSharesUnjudged: leftSharesUnjudged
         )
     }
+
+    /// The rules that findings break on a Mac with these loads and cores, and whether the shares were left out of it.
+    func judge(_ findings: Findings, loads: [Double?], cores: Int) -> (broken: [String], leftSharesUnjudged: Bool) {
+        var judged = rules
+        judged.holdsShares = rules.holdsShares && LabRules.canJudgeShares(loads: loads, cores: cores)
+        return (judged.broken(findings), rules.holdsShares && !judged.holdsShares)
+    }
+
+    // MARK: - All checks together
+
+    /// The exit status that says that everything held which was judged, and that the shares were not.
+    static let sharesNotJudged: Int32 = 4
+
+    /// What checks came to together: the last line there is to say, and the exit status. One that broke a rule goes
+    /// before one that left the shares unjudged, and that one before those that hold.
+    static func conclusion(of outcomes: [Outcome], cores: Int = LabReport.cores) -> (line: String, status: Int32) {
+        guard outcomes.allSatisfy(\.broken.isEmpty) else {
+            return ("Does not hold in all: what broke is listed above.", 1)
+        }
+        let unjudged = outcomes.filter(\.leftSharesUnjudged)
+        guard !unjudged.isEmpty else {
+            return ("Holds in all, and all of it was judged.", 0)
+        }
+        let loads = unjudged.map { $0.loads.map(LabReport.text(load:)).joined(separator: " to ") }
+        return (
+            "NOT A PASS: every other rule held, and the shares were not judged in \(unjudged.count) of "
+                + "\(outcomes.count) parts. The load has to be known and no higher than the \(cores) cores at the "
+                + "start and at the end of each, and it went from \(loads.joined(separator: ", and from ")).",
+            sharesNotJudged
+        )
+    }
+
+    // MARK: - What is made without a look
 
     /// What is made while no look comes: two connections that no look can see, one of them so long that a look would
     /// always see it, and then one more.

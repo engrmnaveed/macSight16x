@@ -29,8 +29,9 @@ public enum LabCommand: Sendable, Equatable {
         }
     }
 
-    /// Runs what was asked for and gives the exit status: 0 when everything holds, 1 when something does not, 2 when it
-    /// was not asked properly, 3 when the lab itself could not run. `program` is the path of the lab's program.
+    /// Runs what was asked for and gives the exit status: 0 when everything holds and was judged, 1 when something does
+    /// not hold, 2 when it was not asked properly, 3 when the lab itself could not run, and 4 when a check held but for
+    /// the shares, which it did not judge (`LabCheck.sharesNotJudged`). `program` is the path of the lab's program.
     public static func run(arguments: [String], program: String, say: (String) -> Void) async -> Int32 {
         guard let command = LabCommand(arguments) else {
             say(usage)
@@ -55,13 +56,16 @@ public enum LabCommand: Sendable, Equatable {
     }
 
     private static func check(program: String, say: (String) -> Void) async throws -> Int32 {
-        var holds = true
+        var outcomes: [LabCheck.Outcome] = []
         for check in LabCheck.all {
             let outcome = try await check.run(program: program)
             check.lines(outcome).forEach(say)
-            holds = holds && outcome.broken.isEmpty
+            outcomes.append(outcome)
         }
-        return holds ? 0 : 1
+        let conclusion = LabCheck.conclusion(of: outcomes)
+        say("")
+        say(conclusion.line)
+        return conclusion.status
     }
 
     private static func soak(minutes: Int, program: String, say: (String) -> Void) async throws -> Int32 {

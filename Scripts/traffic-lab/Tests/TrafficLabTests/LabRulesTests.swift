@@ -82,6 +82,51 @@ struct LabRulesTests {
         #expect(text(leftUnjudged: true, ["one"]).hasSuffix("DOES NOT HOLD:\n  - one"))
     }
 
+    // MARK: The exit status of a check
+
+    /// What the first check comes to with findings, on a Mac of 15 cores whose load is given and not read.
+    private static func outcome(_ findings: Findings, loads: [Double?]) -> LabCheck.Outcome {
+        let judged = LabCheck.all[0].judge(findings, loads: loads, cores: 15)
+        return LabCheck.Outcome(
+            findings: findings, broken: judged.broken, untilKnown: [], memoryEvictions: 0,
+            forkWatch: ForkWatchCounts(), loads: loads, leftSharesUnjudged: judged.leftSharesUnjudged
+        )
+    }
+
+    private static let quiet: [Double?] = [3, 15]
+    private static let busy: [Double?] = [3, 91.2]
+
+    /// Only a check that held and judged everything ends with 0. The shares are of no account on a busy Mac, and every
+    /// other rule is.
+    @Test(arguments: [
+        ([quiet, quiet], 0), ([busy, quiet], 4), ([quiet, busy], 4), ([busy, busy], 4), ([quiet, [nil, 3]], 4),
+    ] as [([[Double?]], Int32)])
+    func `a check that did not judge the shares has a status of its own`(parts: [[Double?]], status: Int32) {
+        func found(_ findings: Findings) -> Int32 {
+            LabCheck.conclusion(of: parts.map { Self.outcome(findings, loads: $0) }, cores: 15).status
+        }
+        #expect(found(Self.good) == status)
+        var missesChildren = Self.good
+        missesChildren.children[Findings.ChildKind(hold: 20, atOnce: 1, isWatched: true)]?.seen = 10
+        #expect(found(missesChildren) == (parts.contains(Self.quiet) ? 1 : 4))
+        var isWrong = Self.good
+        isWrong.wrong[.first] = 1
+        #expect(found(isWrong) == 1)
+    }
+
+    /// The first part's reason is in the last line too, though the second part held and was judged.
+    @Test func `the last line of a check says why it did not judge`() {
+        func line(_ loads: [[Double?]]) -> String {
+            LabCheck.conclusion(of: loads.map { Self.outcome(Self.good, loads: $0) }, cores: 15).line
+        }
+        let one = line([Self.busy, Self.quiet])
+        #expect(one.contains("the shares were not judged in 1 of 2 parts"))
+        #expect(one.contains("no higher than the 15 cores"))
+        #expect(one.hasSuffix("it went from 3.0 to 91.2."))
+        #expect(line([Self.busy, [nil, 3]]).hasSuffix("it went from 3.0 to 91.2, and from not known to 3.0."))
+        #expect(line([Self.quiet, Self.quiet]) == "Holds in all, and all of it was judged.")
+    }
+
     // MARK: What ends a run early
 
     /// What Sight failed to do is a finding, and not the lab's own fault.
