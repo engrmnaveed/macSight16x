@@ -4,8 +4,7 @@ import Darwin
 import Foundation
 
 /// A stand-in at work: it takes orders from its standard input until that is closed, finishes what it has, waits for
-/// the
-/// shells it started, and exits.
+/// the shells it started, and exits.
 ///
 /// **When the lab is gone it does nothing more.** Its input does not tell it so: the agent above it holds that, and one
 /// of the agents quits on purpose. It has a lifeline for it, a pipe that nobody writes to and whose writing end the lab
@@ -42,9 +41,8 @@ struct StandIn {
     private var later: [Later] = []
     private var children: [LabChild] = []
     private var sockets: Set<Int32> = []
-    /// The shells that run, each with a process group of its own. A shell is taken out once it was waited for, and
-    /// until
-    /// then the system gives its number to no other process: so what is ended by these numbers is its own.
+    /// The shells that run, each with a process group of its own. A shell is taken out once it was waited for, and the
+    /// system gives its number to no other process until then: so what is ended by these numbers is its own.
     private var shells: Set<pid_t> = []
 
     /// Makes the stand-in that runs as the program at a path, or `nil` where that is none of the lab's.

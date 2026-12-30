@@ -8,8 +8,7 @@ import SightCore
 /// The stand-ins at work, as one run of the lab has them: who was started by whom, and how an order reaches each.
 ///
 /// Every one is a child of the lab's, or below one. The lab holds the writing end of their lifeline, so they end when
-/// it
-/// stops them, and when it is gone.
+/// it stops them, and when it is gone.
 final class LabStage {
     /// How many stand-ins are in the chain at whose end `LabOwner.deep` is. One walk of the resolver goes up 32.
     static let depth = 36
@@ -183,9 +182,9 @@ final class LabStage {
     // MARK: - Ending
 
     /// Tells every stand-in to finish and exit, and waits ten seconds for the lab's own children. Then it lets go of
-    /// the
-    /// lifeline, at which every one that is left ends what it started and itself; one that has not after five more is
-    /// killed. It blocks for as long: whatever ends a run, a cancelled task too, what was started has to be ended.
+    /// the lifeline, at which every one that is left ends what it started and itself; one that has not after five more
+    /// is killed. It blocks for as long: whatever ends a run, a cancelled task too, what was started has to be ended.
+    /// Called once: it closes what it holds.
     func stop() {
         for index in roots.indices {
             roots[index].closeInput()
