@@ -7,8 +7,9 @@ import SightCore
 /// The identifiers and flags say who the signature claims, and `validity` says how far that claim was checked. Only
 /// a signature anchored to Apple lets the team and signing identifier be trusted.
 public struct SigningIdentity: Sendable, Codable, Hashable {
-    /// The identifier in the signature. Untrusted.
-    public var signingIdentifier: ObservedString
+    /// The identifier in the signature, or `nil` where the program was read and there is none (`ofNobody`). Never an
+    /// empty text in its place: a signature can hold one. Untrusted.
+    public var signingIdentifier: ObservedString?
 
     /// The team that signed it, or `nil` when the signature names no team. Untrusted.
     public var teamIdentifier: ObservedString?
@@ -27,7 +28,7 @@ public struct SigningIdentity: Sendable, Codable, Hashable {
 
     /// Makes a signing identity from what the system reported.
     public init(
-        signingIdentifier: ObservedString,
+        signingIdentifier: ObservedString?,
         teamIdentifier: ObservedString?,
         isPlatformBinary: Bool,
         isAdHoc: Bool,
@@ -39,6 +40,12 @@ public struct SigningIdentity: Sendable, Codable, Hashable {
         self.isAdHoc = isAdHoc
         self.validity = validity
     }
+
+    /// What is known of a program that was read and names nobody, as one with no signature at all: no identifier, no
+    /// team, and nothing valid. It is an answer, and not the lack of one: nobody signed the program.
+    public static let ofNobody = SigningIdentity(
+        signingIdentifier: nil, teamIdentifier: nil, isPlatformBinary: false, isAdHoc: false, validity: .invalid
+    )
 
     /// Whether the signature shows that the program is part of macOS: it carries the platform flag, and the provider
     /// found it to be Apple's own (`isPlatformBinary`). A flag on a signature the provider did not find anchored to

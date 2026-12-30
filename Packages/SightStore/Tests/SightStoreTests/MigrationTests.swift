@@ -60,11 +60,14 @@ struct MigrationTests {
             """,
             "INSERT INTO own_browsers_used VALUES (1, 1)",
         ]),
+        "flows-3": SampleRows(rows: [TableRow(table: "process", columns: FlowRows.processSignedByNobody)]),
     ]
 
     /// The rows each migration makes itself: `metrics-1` its progress row; `flows-1` its progress row and the one
     /// destination not kept, id 1; the others none.
-    static let rowsMade = ["metrics-1": 1, "flows-1": 2, "answers-1": 0, "flows-2": 0, "browsers-1": 0]
+    static let rowsMade = [
+        "metrics-1": 1, "flows-1": 2, "answers-1": 0, "flows-2": 0, "browsers-1": 0, "flows-3": 0,
+    ]
 
     static func pool(_ folder: TemporaryFolder) throws -> DatabasePool {
         try DatabasePool(path: folder.file("Sight.sqlite").path(percentEncoded: false))
@@ -117,8 +120,10 @@ struct MigrationTests {
         #expect(state.secureDelete == 1, "what is deleted is overwritten")
     }
 
-    @Test func `the migrations are metrics-1, then flows-1, then answers-1, then flows-2, then browsers-1`() {
-        #expect(StoreMigrations.identifiers == ["metrics-1", "flows-1", "answers-1", "flows-2", "browsers-1"])
+    @Test func `the migrations are these, in this order`() {
+        #expect(StoreMigrations.identifiers == [
+            "metrics-1", "flows-1", "answers-1", "flows-2", "browsers-1", "flows-3",
+        ])
         #expect(StoreMigrations.migrator().migrations == StoreMigrations.identifiers)
     }
 

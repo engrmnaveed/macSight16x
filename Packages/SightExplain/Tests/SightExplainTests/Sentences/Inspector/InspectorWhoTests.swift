@@ -136,6 +136,7 @@ struct InspectorWhoTests {
         ),
         Signature(signing: Signers.make(.anchoredToApple, identifier: "\u{200B}"), line: "Team EXAMPLETM1"),
         Signature(signing: Signers.make(.invalid), line: "No valid signature"),
+        Signature(signing: .ofNobody, line: "No valid signature"),
         Signature(
             signing: Signers.make(.validWithoutAppleAnchor, team: nil, adHoc: true),
             line: "No one / It's signed ad hoc, which names no one."

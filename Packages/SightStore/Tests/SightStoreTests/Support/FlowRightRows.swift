@@ -93,6 +93,8 @@ enum FlowRightRows {
         right("session", "a program's signature not reported", FlowCheckCases.rootSigning([
             "root_signing_unknown": 2,
         ])),
+        right("session", "a program that nobody signed", FlowRows.rootSignedByNobody),
+        right("process", "a program that nobody signed", FlowRows.signedByNobody),
         right("process", "every fact known"),
         right("process", "no team", ["team_id": nil]),
         right("process", "cut text", ["path_truncated": 1, "name_truncated": 1, "signing_id_truncated": 1]),

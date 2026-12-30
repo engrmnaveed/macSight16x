@@ -32,6 +32,7 @@ struct AppSignatureTests {
     }
 
     @Test(arguments: [
+        ("of nobody", .ofNobody),
         ("not checked", identity(validity: .notChecked)),
         ("invalid", identity(validity: .invalid)),
         ("not anchored to Apple", identity(validity: .validWithoutAppleAnchor)),

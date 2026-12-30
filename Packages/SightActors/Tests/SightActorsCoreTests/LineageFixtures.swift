@@ -194,9 +194,9 @@ struct FixtureRecognizer: SessionRootRecognizer {
             return AgentMatch(agent: pathAgent, rule: .executablePath)
         }
         guard case let .known(signing) = process.signing,
-              let team = signing.teamIdentifier,
+              let team = signing.teamIdentifier, let identifier = signing.signingIdentifier,
               signing.validity == .anchoredToApple,
-              let agent = Self.known["\(team.untrusted) \(signing.signingIdentifier.untrusted)"]
+              let agent = Self.known["\(team.untrusted) \(identifier.untrusted)"]
         else { return nil }
         return AgentMatch(agent: agent, rule: .codeSignature)
     }

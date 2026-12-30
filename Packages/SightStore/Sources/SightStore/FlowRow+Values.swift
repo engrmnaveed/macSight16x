@@ -164,7 +164,7 @@ extension FlowRow {
             key: key,
             path: codes.fact(fact(text("path", truncated: "path_truncated"), reason: "path_unknown")),
             name: codes.fact(fact(text("name", truncated: "name_truncated"), reason: "name_unknown")),
-            signing: codes.fact(fact(signing, reason: "signing_unknown")),
+            signing: codes.fact(fact(signing, named: "")),
             parent: codes.fact(fact(process("parent_pid", "parent_start"), reason: "parent_unknown")),
             account: codes.fact(storedAccount())
         )
@@ -177,13 +177,18 @@ extension FlowRow {
 
     /// A signature, from the columns whose names begin so: a process's begin with nothing. `checked` stands for how far
     /// its check went, where the row's own word for that is not to be asked.
+    ///
+    /// Where the row says that nobody signed the program, that is what is known. A row that says so and has an
+    /// identifier is damaged, and nothing tells which of the two is true.
     private func signature(
         named prefix: String,
         checked: SignatureValidity? = nil
     ) throws -> SigningIdentity? {
+        let isOfNobody = try flag(prefix + "signing_none")
         guard let identifier = try text(prefix + "signing_id", truncated: prefix + "signing_id_truncated") else {
-            return nil
+            return isOfNobody ? .ofNobody : nil
         }
+        guard !isOfNobody else { throw FlowRowRefusal.malformed }
         return try SigningIdentity(
             signingIdentifier: identifier,
             teamIdentifier: text(prefix + "team_id", truncated: prefix + "team_id_truncated"),
@@ -191,6 +196,16 @@ extension FlowRow {
             isAdHoc: flag(prefix + "ad_hoc"),
             validity: checked ?? coded(prefix + "validity")
         )
+    }
+
+    /// A signature as a fact, with its reason from the column whose name begins so. That nobody signed is known, and
+    /// the row has a reason all the same: that no identifier was given (`flows-3`).
+    private func fact(_ signing: SigningIdentity?, named prefix: String) throws -> FlowFact<SigningIdentity> {
+        let reason = prefix + "signing_unknown"
+        guard let signing, signing == .ofNobody else { return try fact(signing, reason: reason) }
+        guard let code: Int64 = try optional(reason), try UnknownCode(code: code) == .notReported
+        else { throw FlowRowRefusal.malformed }
+        return .known(signing)
     }
 
     // MARK: - Who
@@ -269,7 +284,7 @@ extension FlowRow {
         try FlowRootProgram(
             session: session,
             path: fact(text("root_path", truncated: "root_path_truncated"), reason: "root_path_unknown"),
-            signing: fact(signature(named: "root_"), reason: "root_signing_unknown")
+            signing: fact(signature(named: "root_"), named: "root_")
         )
     }
 

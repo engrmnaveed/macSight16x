@@ -47,7 +47,7 @@ struct LiveSigningReaderTests {
         expectQuietly(reading.identity.validity == .anchoredToApple, "it is anchored to Apple")
         expectQuietly(reading.identity.isPartOfMacOS, "it is part of macOS")
         expectQuietly(facts.executablePath == .known(reading.path), "its path is the process reader's")
-        expectQuietly(reading.identity.signingIdentifier.untrusted.isEmpty == false, "it names an identifier")
+        expectQuietly(reading.identity.signingIdentifier?.untrusted.isEmpty == false, "it names an identifier")
     }
 
     /// The program a child runs carries the flag and satisfies both requirements, so only a stand-in for the system's

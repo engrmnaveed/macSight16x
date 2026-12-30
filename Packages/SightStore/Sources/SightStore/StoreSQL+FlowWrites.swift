@@ -101,14 +101,15 @@ extension StoreSQL {
       project_uuid, project_path, project_path_truncated, project_none, project_unknown,
       host_name, host_none, host_unknown, first_seen, first_seen_is_start, end_last_seen, end_found_gone, end_exact,
       root_path, root_path_truncated, root_path_unknown, root_signing_id, root_signing_id_truncated, root_team_id,
-      root_team_id_truncated, root_platform, root_ad_hoc, root_validity, root_signing_unknown)
+      root_team_id_truncated, root_platform, root_ad_hoc, root_validity, root_signing_unknown, root_signing_none)
     VALUES (:uuid, :actor, :root_pid, :root_start, :agent_key, :rule,
       (SELECT actor.kind = 2 FROM actor WHERE actor.id = :actor), :outer, :chain_complete,
       :project_uuid, :project_path, :project_path_truncated, :project_none, :project_unknown,
       :host_name, :host_none, :host_unknown, :first_seen, :first_seen_is_start,
       max(:end_last_seen, :first_seen), max(:end_found_gone, :first_seen), :end_exact,
       :root_path, :root_path_truncated, :root_path_unknown, :root_signing_id, :root_signing_id_truncated,
-      :root_team_id, :root_team_id_truncated, :root_platform, :root_ad_hoc, :root_validity, :root_signing_unknown)
+      :root_team_id, :root_team_id_truncated, :root_platform, :root_ad_hoc, :root_validity, :root_signing_unknown,
+      :root_signing_none)
     """
 
     /// What a session's latest facts change. Its first sighting only moves earlier, the outer session it was first
@@ -155,18 +156,18 @@ extension StoreSQL {
     /// The program on a process's row: what says whether where the process connects may be stored.
     static let processProgram = """
     SELECT path, path_truncated, signing_id, signing_id_truncated, team_id, team_id_truncated, platform, ad_hoc,
-      validity
+      validity, signing_none
     FROM process WHERE id = :id
     """
 
     static let processInsert = """
     INSERT INTO process (pid, start, path, path_truncated, path_unknown, name, name_truncated, name_unknown,
       signing_id, signing_id_truncated, team_id, team_id_truncated, platform, ad_hoc, validity, signing_unknown,
-      parent_pid, parent_start, parent_unknown, account, account_unknown, actor, session, first_seen)
+      signing_none, parent_pid, parent_start, parent_unknown, account, account_unknown, actor, session, first_seen)
     VALUES (:pid, :start, :path, :path_truncated, :path_unknown, :name, :name_truncated, :name_unknown,
       :signing_id, :signing_id_truncated, :team_id, :team_id_truncated, :platform, :ad_hoc, :validity,
-      :signing_unknown, :parent_pid, :parent_start, :parent_unknown, :account, :account_unknown, :actor, :session,
-      :first_seen)
+      :signing_unknown, :signing_none, :parent_pid, :parent_start, :parent_unknown, :account, :account_unknown,
+      :actor, :session, :first_seen)
     """
 
     static let processSeen = """
@@ -183,11 +184,13 @@ extension StoreSQL {
     WHERE id = :id AND name_unknown IN (1, 2)
     """
 
+    /// That nobody signed the program is an answer too, and no later word changes it. There is no identifier then, so
+    /// what is written has the reason for that.
     static let processSigningLearn = """
     UPDATE process SET signing_id = :signing_id, signing_id_truncated = :signing_id_truncated, team_id = :team_id,
       team_id_truncated = :team_id_truncated, platform = :platform, ad_hoc = :ad_hoc, validity = :validity,
-      signing_unknown = NULL
-    WHERE id = :id AND signing_unknown IN (1, 2)
+      signing_unknown = :signing_unknown, signing_none = :signing_none
+    WHERE id = :id AND signing_unknown IN (1, 2) AND signing_none = 0
     """
 
     static let processParentLearn = """

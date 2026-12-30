@@ -49,6 +49,17 @@ struct ObservedProcessTests {
         #expect(try Coding.throughPropertyList(signing) == signing)
     }
 
+    @Test func `that nobody signed a program is known, and is no signature with an empty identifier`() throws {
+        var process = Sample.ownProcess
+        process.signing = .known(.ofNobody)
+        #expect(try Coding.throughJSON(process) == process)
+        #expect(try Coding.throughPropertyList(process) == process)
+        var empty = SigningIdentity.ofNobody
+        empty.signingIdentifier = ObservedString("")
+        #expect(empty != .ofNobody)
+        #expect(!SigningIdentity.ofNobody.isPartOfMacOS)
+    }
+
     @Test func `a running process has no exit, and an exit says whether its time is exact`() throws {
         #expect(Sample.ownProcess.exit == nil)
         #expect(try Coding.object(Sample.ownProcess)["exit"] == nil)

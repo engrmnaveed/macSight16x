@@ -29,7 +29,7 @@ struct FlowStorePlaceDamageTests {
 
     private static let ofSignatures = [
         "signing_id_truncated = 2", "team_id_truncated = 2", "platform = 2", "ad_hoc = 2", "ad_hoc = -1",
-        "validity = 9",
+        "validity = 9", "signing_none = 2",
     ]
     private static let ofPaths = ["path_truncated = 1", "path_truncated = 2", "path_truncated = -1"]
 

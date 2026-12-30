@@ -158,7 +158,7 @@ struct RandomRegistry {
         }
         let team = Self.trustedTeam(signing)
         let teamBytes = team.flatMap(Self.plainBytes)
-        let identifierBytes = signing.flatMap { Self.plainBytes($0.signingIdentifier) }
+        let identifierBytes = signing?.signingIdentifier.flatMap(Self.plainBytes)
         var pathBytes: [UInt8]?
         if case let .known(text) = process.executablePath {
             pathBytes = Self.plainBytes(text)

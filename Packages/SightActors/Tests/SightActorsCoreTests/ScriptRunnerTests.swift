@@ -76,6 +76,7 @@ struct ScriptRunnerTests {
         Signed(testDescription: "signed as a launcher", signing: Record.signing(id: "env"), kind: .launcher),
         Signed(testDescription: "neither says it", signing: Record.signing()),
         Signed(testDescription: "no signature read", signing: .unknown(.notReported)),
+        Signed(testDescription: "nobody signed it", signing: .known(.ofNobody)),
         // Anyone can write an identifier into these.
         Signed(testDescription: "ad hoc", signing: Record.signing(id: "node", adHoc: true)),
         Signed(testDescription: "no anchor", signing: Record.signing(id: "node", validity: .validWithoutAppleAnchor)),

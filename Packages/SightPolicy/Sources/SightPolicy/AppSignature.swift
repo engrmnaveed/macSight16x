@@ -32,11 +32,9 @@ public struct AppSignature: Sendable, Hashable, Codable {
     /// An app of Apple's own has no team, so it cannot be named this way; macOS is the actor `system`.
     public init?(_ identity: SigningIdentity) {
         guard identity.validity == .anchoredToApple, !identity.isAdHoc, !identity.isPartOfMacOS,
-              let team = identity.teamIdentifier, !team.isTruncated, !identity.signingIdentifier.isTruncated,
-              let signature = try? AppSignature(
-                  team: team.untrusted,
-                  signingIdentifier: identity.signingIdentifier.untrusted
-              )
+              let team = identity.teamIdentifier, !team.isTruncated,
+              let identifier = identity.signingIdentifier, !identifier.isTruncated,
+              let signature = try? AppSignature(team: team.untrusted, signingIdentifier: identifier.untrusted)
         else { return nil }
         self = signature
     }

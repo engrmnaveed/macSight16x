@@ -11,14 +11,14 @@ extension StoreSQL {
     /// Every program a stored process ran, by where it is and who signed it: some hundreds, however many processes.
     static let programs = """
     SELECT DISTINCT path, path_truncated, signing_id, signing_id_truncated, team_id, team_id_truncated, platform,
-      ad_hoc, validity
+      ad_hoc, validity, signing_none
     FROM process WHERE path IS NOT NULL
     """
 
     /// The processes at some paths that have a connection with its far end.
     static let programProcesses = """
     SELECT id, path, path_truncated, signing_id, signing_id_truncated, team_id, team_id_truncated, platform, ad_hoc,
-      validity
+      validity, signing_none
     FROM process WHERE path IN (SELECT value FROM json_each(:paths))
       AND EXISTS (SELECT 1 FROM flow INDEXED BY flow_process
         WHERE flow.process = process.id AND flow.session IS NULL AND flow.destination IS NOT 1)
@@ -28,7 +28,7 @@ extension StoreSQL {
     /// Those of them that connected for one actor too, whether that connection has its far end or not.
     static let programProcessesOfActor = """
     SELECT id, path, path_truncated, signing_id, signing_id_truncated, team_id, team_id_truncated, platform, ad_hoc,
-      validity
+      validity, signing_none
     FROM process WHERE path IN (SELECT value FROM json_each(:paths))
       AND EXISTS (SELECT 1 FROM flow INDEXED BY flow_process
         WHERE flow.process = process.id AND flow.session IS NULL AND flow.destination IS NOT 1)
@@ -43,7 +43,7 @@ extension StoreSQL {
     /// They are found by the actor, since a process may have made many connections for another one.
     static let actorProcesses = """
     SELECT process.id AS id, path, path_truncated, signing_id, signing_id_truncated, team_id, team_id_truncated,
-      platform, ad_hoc, validity
+      platform, ad_hoc, validity, signing_none
     FROM (SELECT DISTINCT process FROM flow INDEXED BY flow_actor_first_seen
       WHERE actor = :actor AND destination IS NOT 1) AS made LEFT JOIN process ON process.id = made.process
     """

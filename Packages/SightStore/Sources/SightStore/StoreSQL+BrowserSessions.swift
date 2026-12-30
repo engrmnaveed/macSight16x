@@ -12,7 +12,7 @@ extension StoreSQL {
     static let sessionPrograms = """
     SELECT DISTINCT agent_key, root_path, root_path_truncated, root_path_unknown, root_signing_id,
       root_signing_id_truncated, root_team_id, root_team_id_truncated, root_platform, root_ad_hoc, root_validity,
-      root_signing_unknown
+      root_signing_unknown, root_signing_none
     FROM session
     """
 
@@ -20,7 +20,7 @@ extension StoreSQL {
     static let sessionsOfAgents = """
     SELECT id, actor, first_seen, agent_key, root_path, root_path_truncated, root_path_unknown, root_signing_id,
       root_signing_id_truncated, root_team_id, root_team_id_truncated, root_platform, root_ad_hoc, root_validity,
-      root_signing_unknown
+      root_signing_unknown, root_signing_none
     FROM session WHERE agent_key IN (SELECT value FROM json_each(:agents)) ORDER BY id
     """
 

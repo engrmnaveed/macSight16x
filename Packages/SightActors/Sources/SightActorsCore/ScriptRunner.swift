@@ -42,10 +42,10 @@ public enum ScriptRunner: Sendable, Hashable, CaseIterable {
     /// ships them, are signed under those very names (actors-and-agents §5). Only a signature anchored to Apple that is
     /// not ad hoc says so: in any other the identifier is what anyone wrote there.
     init?(signedAs signing: SigningIdentity) {
-        guard signing.validity == .anchoredToApple, !signing.isAdHoc, !signing.signingIdentifier.isTruncated else {
-            return nil
-        }
-        self.init(named: Array(signing.signingIdentifier.untrusted.utf8))
+        guard signing.validity == .anchoredToApple, !signing.isAdHoc,
+              let identifier = signing.signingIdentifier, !identifier.isTruncated
+        else { return nil }
+        self.init(named: Array(identifier.untrusted.utf8))
     }
 
     /// The kind of runner the program at this path is, or `nil` if its file's name is on no list, or the path was cut.

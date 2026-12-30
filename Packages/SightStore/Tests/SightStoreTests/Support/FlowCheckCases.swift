@@ -42,7 +42,7 @@ enum FlowCheckCases {
     static var all: [CheckCase] {
         [
             run, actor, session, rootProgram, process, destination, flow, flowFacts, farEnd, gap, coverage, rollUps,
-            progress,
+            progress, signedByNobody,
         ].flatMap(\.self)
     }
 

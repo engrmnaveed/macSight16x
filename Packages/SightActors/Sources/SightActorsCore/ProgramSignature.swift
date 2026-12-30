@@ -33,9 +33,9 @@ public struct ProgramSignature: Sendable, Hashable {
     public init?(ofProgramAt path: ObservedString, signing: SigningIdentity) {
         guard !path.isTruncated, ScriptRunner(programAt: path) == nil, ScriptRunner(signedAs: signing) == nil,
               signing.validity == .anchoredToApple, !signing.isAdHoc, !signing.isPartOfMacOS,
-              let team = signing.teamIdentifier
+              let team = signing.teamIdentifier, let identifier = signing.signingIdentifier
         else { return nil }
-        self.init(team: team, signingIdentifier: signing.signingIdentifier)
+        self.init(team: team, signingIdentifier: identifier)
     }
 
     /// A signature read back from where it was stored, or `nil` if either text is not one this type could have held.

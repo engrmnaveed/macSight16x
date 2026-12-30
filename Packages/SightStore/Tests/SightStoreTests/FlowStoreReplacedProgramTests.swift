@@ -104,6 +104,7 @@ struct FlowStoreReplacedProgramTests {
     /// ever. A flag that is not there at all must not make the write fail, or it would be tried again for good.
     @Test(arguments: [
         "validity = 9", "platform = 2", "path_truncated = 2", "platform = NULL", "ad_hoc = NULL", "validity = NULL",
+        "signing_none = 2", "signing_none = 1",
     ], [MadeProgram.tool, .toolUnread])
     func `a damaged row keeps no far end, and stops no other program's`(
         damage: String,

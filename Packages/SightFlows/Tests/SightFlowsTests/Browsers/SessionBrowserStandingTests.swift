@@ -79,6 +79,7 @@ struct SessionBrowserStandingTests {
     static let cases: [Case] = [
         Case("a program on no list", elsewhere, honest, .notABrowser),
         Case("one with a listed signature", elsewhere, listed, .listedBySignature),
+        Case("one that nobody signed", elsewhere, .known(.ofNobody), .notABrowser),
         Case(
             "one with the signature of a listed part of macOS",
             elsewhere,
