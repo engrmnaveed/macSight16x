@@ -13,10 +13,10 @@ import SightCore
 /// cannot be saved or has no place that is its own, it throws, and nothing that connects is to be stored until it does
 /// not. A list without them would be taken at its word: those apps' places would be stored, and nobody would be told.
 ///
-/// **Of Sight's own it has every copy that macOS knows of and that is not shown to be somebody else's app.** One in the
-/// middle of an update, or one that can't be read, has its place too. All that a place gives is cover for programs of
-/// the signer that is listed for the browser, and for those there that can't be read, and anybody gets as much from a
-/// copy of the real one.
+/// **It has every copy that macOS knows of and that is not shown to be somebody else's app.** One in the middle of an
+/// update, or one that can't be read, has its place too. All that such a place gives is cover for programs of the
+/// signer that is listed for the browser, or that the person's is kept with, and for those there that can't be read.
+/// Anybody gets as much from a copy of the real one.
 public struct BrowserListMaker: Sendable {
     private let shipped: ShippedLists
     private let persons: any PersonsBrowserKeeper
@@ -57,19 +57,24 @@ public struct BrowserListMaker: Sendable {
                 current = try await saved(named.app)
             }
         }
+        let currents = [current].compactMap(\.self)
         let others = before.filter { $0.id != current?.id }
-        let kept = (others + [current].compactMap(\.self)).sorted { $0.id.rawValue < $1.id.rawValue }
-        let places = await currentPlaces(of: kept)
+        let kept = (others + currents).sorted { $0.id.rawValue < $1.id.rawValue }
+        var now = await currentApps(of: others)
+        if let current {
+            now[current.id] = named?.app
+        }
         return await MadeBrowserList(
             pair: shipped.pair,
             list: BrowserList(
                 own: own,
-                defaultBrowser: everyPlace(of: [current].compactMap(\.self), now: places),
-                added: everyPlace(of: others, now: places),
+                defaultBrowser: everyPlace(of: currents, now: now) + Self.stillInPlace(currents, now: now),
+                added: everyPlace(of: others, now: now),
+                addedNow: Self.stillInPlace(others, now: now).map { BrowserPlace($0) },
                 signaturesOf: shipped.pair
             ),
             entries: shipped.browsers.entries,
-            apps: shown(kept, current: current?.id, earlier: Set(before.map(\.id)), now: places),
+            apps: shown(kept, current: current?.id, earlier: Set(before.map(\.id)), now: now),
             earlierOwnList: earlierOwnList
         )
     }
@@ -110,20 +115,23 @@ public struct BrowserListMaker: Sendable {
         return copies
     }
 
-    /// Where an app is that macOS found under a listed browser's identifier, unless it is shown to be another one: its
-    /// own program was read and has another signature, or one that anybody can write, or is not in the app. Any app can
-    /// use any identifier.
+    /// Whether an app that macOS found under a browser's identifier may be that browser. It is not where it is shown to
+    /// be another one: its own program was read and has another signature, or one that anybody can write, or is not in
+    /// the app. Any app can use any identifier.
     ///
-    /// One whose signature could not be read has its place, as one of its programs would be covered there.
+    /// One whose signature could not be read may be, as one of its programs would be covered there.
+    private static func mayBe(_ signature: BrowserSignature, _ found: InstalledApp, _ app: BrowserApp) -> Bool {
+        guard let signing = found.signing else { return true }
+        return app.holds(found.program) && BrowserRule.isAmong([signature], signing)
+    }
+
+    /// Where an app is that macOS found under a listed browser's identifier, if it may be that one.
     private func ownPlace(of found: InstalledApp, as program: BrowserProgram) -> BrowserPlace? {
-        guard let app = BrowserApp(found) else { return nil }
         let team = program.team?.untrusted
-        if let signing = found.signing {
-            let listed = BrowserSignature(
-                teamIdentifier: team, signingIdentifier: program.signingIdentifier.untrusted, programName: nil
-            )
-            guard app.holds(found.program), BrowserRule.isAmong([listed], signing) else { return nil }
-        }
+        let listed = BrowserSignature(
+            teamIdentifier: team, signingIdentifier: program.signingIdentifier.untrusted, programName: nil
+        )
+        guard let app = BrowserApp(found), Self.mayBe(listed, found, app) else { return nil }
         guard let team else {
             return Self.isPutThereByMacOS(app) ? BrowserPlace(app, signer: .macOS) : nil
         }
@@ -183,34 +191,47 @@ public struct BrowserListMaker: Sendable {
         }
     }
 
-    /// Where each app is now, for those that still are somewhere.
-    private func currentPlaces(of kept: [PersonsBrowser]) async -> [PersonsBrowserID: ObservedString] {
-        var places: [PersonsBrowserID: ObservedString] = [:]
+    /// The app that is now where each was kept, or where a link there leads, for those that still are somewhere.
+    private func currentApps(of kept: [PersonsBrowser]) async -> [PersonsBrowserID: BrowserApp] {
+        var found: [PersonsBrowserID: BrowserApp] = [:]
         for browser in kept {
-            places[browser.id] = await apps.currentPlace(of: browser.app.place)
+            found[browser.id] = await apps.currentApp(at: browser.app.place).flatMap(BrowserApp.init)
         }
-        return places
+        return found
     }
 
     /// Each app at every place it is known to have, so that its helpers are covered, whose identifiers nobody has read:
     /// the place it is kept with; where that leads now, since a program that runs there is found under that path and no
-    /// other; and that of every copy that macOS knows of and that has its signature.
+    /// other; and that of every copy that macOS knows of, unless it is shown to be somebody else's app.
     ///
     /// Each has the signature that the app is kept with, also where a link leads: whoever put the link there may have
     /// led it to somebody else's app. Only the first is saved. The others are on the list for as long as the app is,
     /// and leave it with the app.
     private func everyPlace(
         of kept: [PersonsBrowser],
-        now places: [PersonsBrowserID: ObservedString]
+        now: [PersonsBrowserID: BrowserApp]
     ) async -> [BrowserApp] {
         var found = kept.map(\.app)
-        found += kept.compactMap { browser in places[browser.id].flatMap(browser.app.moved) }
+        found += kept.compactMap { browser in now[browser.id].flatMap { browser.app.moved(to: $0.place) } }
         for app in kept.map(\.app) {
-            guard let signature = app.signature, let team = signature.teamIdentifier else { continue }
-            found += await apps.copies(of: ObservedString(signature.signingIdentifier)).compactMap(BrowserApp.init)
-                .filter { $0.signature?.isOf(team: team, signature.signingIdentifier) ?? false }
+            guard let signature = app.signature, signature.teamIdentifier != nil else { continue }
+            found += await apps.copies(of: ObservedString(signature.signingIdentifier)).compactMap { copy in
+                BrowserApp(copy).flatMap { Self.mayBe(signature, copy, $0) ? app.moved(to: $0.place) : nil }
+            }
         }
         return found
+    }
+
+    /// The app that is there today, for each whose place is still its own and no link. It is on the list beside the one
+    /// that is kept: the browser may be another build by now, which another team signs, or none. Its programs are the
+    /// person's browser all the same, and by the signer that is kept alone they would be somebody else's.
+    private static func stillInPlace(
+        _ kept: [PersonsBrowser],
+        now: [PersonsBrowserID: BrowserApp]
+    ) -> [BrowserApp] {
+        kept.compactMap { browser in
+            now[browser.id].flatMap { BrowserRule.isSameText($0.place, browser.app.place) ? $0 : nil }
+        }
     }
 
     /// The person's apps for the page. One that Sight's own list has too is there as Sight's own.
@@ -218,7 +239,7 @@ public struct BrowserListMaker: Sendable {
         _ kept: [PersonsBrowser],
         current: PersonsBrowserID?,
         earlier: Set<PersonsBrowserID>,
-        now places: [PersonsBrowserID: ObservedString]
+        now: [PersonsBrowserID: BrowserApp]
     ) -> [MadeBrowserList.App] {
         kept.filter { !isOwn($0.app) }.map { browser in
             let earlierReason: MadeBrowserList.Reason = browser.ground == .added ? .added : .wasDefault
@@ -226,7 +247,7 @@ public struct BrowserListMaker: Sendable {
                 id: browser.id,
                 app: browser.app,
                 reason: browser.id == current ? .isDefault : earlierReason,
-                isMissing: places[browser.id] == nil,
+                isMissing: now[browser.id] == nil,
                 isNew: !earlier.contains(browser.id)
             )
         }

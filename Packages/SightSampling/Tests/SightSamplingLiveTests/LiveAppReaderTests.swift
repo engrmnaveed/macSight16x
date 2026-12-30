@@ -75,9 +75,9 @@ struct LiveAppReaderTests {
         #expect(signing.validity == .validWithoutAppleAnchor)
         #expect(signing.isAdHoc && !signing.isPlatformBinary && signing.teamIdentifier == nil)
         #expect(Self.reader.defaultBrowser(named: made.url) == .app(app))
-        #expect(Self.reader.currentPlace(of: app.place) == app.place)
+        #expect(Self.reader.currentApp(at: app.place) == app)
         made.remove()
-        #expect(Self.reader.currentPlace(of: app.place) == nil)
+        #expect(Self.reader.currentApp(at: app.place) == nil)
         #expect(Self.reader.app(at: made.url) == nil)
     }
 
@@ -98,6 +98,7 @@ struct LiveAppReaderTests {
         #expect(app.name == ObservedString("Example App"))
         #expect(app.signing == nil)
         #expect(Self.reader.defaultBrowser(named: made.url) == .app(app))
+        #expect(Self.reader.currentApp(at: app.place) == app)
     }
 
     // MARK: - The default browser
@@ -179,6 +180,9 @@ struct LiveAppReaderTests {
             #expect(app.name == ObservedString("Made Up"))
             #expect(app.signing?.validity == .anchoredToApple)
         }
+        // Such a place stays on the list, and who signs there is asked again each time: here nobody Sight can tell.
+        let now = try #require(Self.reader.currentApp(at: ObservedString(place)))
+        #expect(now.place == ObservedString(place) && now.signing?.isAdHoc == true)
     }
 
     @Test func `a folder that is not called an app is no browser where it does not pass, by a link neither`() throws {
@@ -225,9 +229,9 @@ struct LiveAppReaderTests {
             try files.moveItem(at: old, to: new)
             try files.createSymbolicLink(at: old, withDestinationURL: new)
         }
-        let now = try #require(Self.reader.currentPlace(of: kept))
-        #expect(now != kept)
-        #expect(now == Self.reader.app(at: new.appending(path: "Example App.app"))?.place)
+        let now = try #require(Self.reader.currentApp(at: kept))
+        #expect(now.place != kept)
+        #expect(now == Self.reader.app(at: new.appending(path: "Example App.app")))
     }
 
     /// Its place on the list would stand for every app in it.
@@ -239,9 +243,9 @@ struct LiveAppReaderTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: made.url, to: folder.appending(path: "Example App.app"))
         try FileManager.default.createSymbolicLink(at: made.url, withDestinationURL: folder)
-        #expect(Self.reader.currentPlace(of: kept) == nil)
+        #expect(Self.reader.currentApp(at: kept) == nil)
         try FileManager.default.removeItem(at: folder)
-        #expect(Self.reader.currentPlace(of: kept) == nil, "nor does one that leads to nothing any more")
+        #expect(Self.reader.currentApp(at: kept) == nil, "nor does one that leads to nothing any more")
         #expect(Self.reader.app(at: made.url) == nil)
     }
 

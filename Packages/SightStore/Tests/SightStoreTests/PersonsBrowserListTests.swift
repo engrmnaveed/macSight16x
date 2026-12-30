@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightActorsSessions
+import SightCore
+@testable import SightFlows
+@testable import SightStore
+import Testing
+
+/// The list of browsers as it is made over the table that lasts (store.md §19.1), where the person's own browser is
+/// another build today than the one it was kept with. The table keeps the signature it learned, so a list that went by
+/// the table alone would take the browser's own programs for somebody else's, and where the person browses would be
+/// stored. Every app is made up.
+struct PersonsBrowserListTests {
+    enum Standing: CaseIterable {
+        case isDefault, wasDefault, added
+    }
+
+    /// What is at the browser's place today. It was kept signed by the first team.
+    enum Today: CaseIterable {
+        case unchanged, signedAdHoc, ofAnotherTeam, anotherApp, inAnUpdate, unread
+
+        var signing: SigningIdentity? {
+            switch self {
+            case .unchanged: Self.signing()
+            case .signedAdHoc: Self.signing(team: nil, isAdHoc: true, validity: .validWithoutAppleAnchor)
+            case .ofAnotherTeam: Self.signing(team: "EXAMPLETM2")
+            case .anotherApp: Self.signing("com.example.next", team: "EXAMPLETM2")
+            case .inAnUpdate: Self.signing(validity: .invalid)
+            case .unread: nil
+            }
+        }
+
+        /// Who signs there today, where that can be known.
+        var team: String? {
+            switch self {
+            case .unchanged: "EXAMPLETM1"
+            case .ofAnotherTeam, .anotherApp: "EXAMPLETM2"
+            case .signedAdHoc, .inAnUpdate, .unread: nil
+            }
+        }
+
+        static func signing(
+            _ identifier: String = "com.example.web",
+            team: String? = "EXAMPLETM1",
+            isAdHoc: Bool = false,
+            validity: SignatureValidity = .anchoredToApple
+        ) -> SigningIdentity {
+            SigningIdentity(
+                signingIdentifier: ObservedString(identifier),
+                teamIdentifier: team.map { ObservedString($0) },
+                isPlatformBinary: false,
+                isAdHoc: isAdHoc,
+                validity: validity
+            )
+        }
+    }
+
+    /// A Mac with one app, which may be the default browser.
+    private struct OneApp: InstalledApps {
+        let app: InstalledApp
+        let isDefault: Bool
+
+        func defaultBrowser() async -> DefaultBrowser {
+            isDefault ? .app(app) : .notNamed
+        }
+
+        func copies(of identifier: ObservedString) async -> [InstalledApp] {
+            app.signing?.signingIdentifier == identifier ? [app] : []
+        }
+
+        func currentApp(at place: ObservedString) async -> InstalledApp? {
+            place == app.place ? app : nil
+        }
+    }
+
+    private static let place = "/Applications/Example Web.app"
+
+    private static func app(_ signing: SigningIdentity?) -> InstalledApp {
+        InstalledApp(
+            place: ObservedString(place),
+            name: ObservedString("Example Web"),
+            program: ObservedString(place + "/Contents/MacOS/Example Web"),
+            signing: signing
+        )
+    }
+
+    /// With no browser of Sight's own and no agent.
+    private static func shipped() throws -> ShippedLists {
+        let file = #"{"schema": 1, "kind": "browsers", "sequence": 1, "updated": "2026-12-29", "browsers": []}"#
+        return try ShippedLists(
+            pair: AgentsAndBrowsers(
+                bundledBytes: [], compiledDigest: CompiledDigests.agents, accepted: AcceptedDataFiles(),
+                bundledBrowsers: []
+            ),
+            browsers: BrowserCatalog(decoding: Array(file.utf8))
+        )
+    }
+
+    /// The list for a Mac where the browser was kept as it was, and is something else today.
+    private static func list(_ standing: Standing, _ today: Today) async throws -> (list: BrowserList, rows: Int) {
+        let flows = try await FlowsDatabase.make(withGraph: false)
+        let table = PersonsBrowserStore(database: flows.database, clock: ManualStoreClock(wall: Made.time(0)))
+        let before = try #require(BrowserApp(app(Today.unchanged.signing)))
+        try await table.keep(before, as: standing == .added ? .added : .defaultBrowser)
+        let apps = OneApp(app: app(today.signing), isDefault: standing == .isDefault)
+        let made = try await BrowserListMaker(shipped: shipped(), persons: table, apps: apps).make()
+        #expect(made.apps.allSatisfy { !$0.isMissing })
+        return try await (made.list, table.browsers().count)
+    }
+
+    private static func keeps(_ path: String, _ signing: SigningIdentity?, _ list: BrowserList) -> Bool {
+        list.keepsFarEnds(
+            ofProgramAt: .known(ObservedString(path)), signing: signing.map { .known($0) } ?? .unknown(.notReported)
+        )
+    }
+
+    @Test(arguments: Standing.allCases, Today.allCases)
+    func `the programs of the browser that is there today are the browser's`(
+        standing: Standing, today: Today
+    ) async throws {
+        let (list, rows) = try await Self.list(standing, today)
+        let own = Self.place + "/Contents/MacOS/Example Web"
+        let helper = Self.place + "/Contents/Frameworks/Helper.app/Contents/MacOS/Helper"
+        #expect(!Self.keeps(own, today.signing, list))
+        var helpers = today.signing
+        helpers?.signingIdentifier = ObservedString("com.example.web.helper")
+        #expect(!Self.keeps(helper, helpers, list))
+        #expect(!Self.keeps(helper, Today.signing("com.example.web.helper"), list), "nor are those it was kept with")
+        // Where nobody can tell who signs there today, nobody's program there can be told from the browser's.
+        let stranger = Today.signing("com.example.stranger", team: "EXAMPLETM3")
+        #expect(Self.keeps(helper, stranger, list) == (today.team != nil))
+        #expect(rows == (standing == .isDefault && today.team == "EXAMPLETM2" ? 2 : 1))
+    }
+
+    /// Whoever puts an app of their own there gets its place, and not its program wherever it is. A default browser is
+    /// the person's under its new signature as well.
+    @Test(arguments: Standing.allCases)
+    func `an app that took a browser's place is covered there and nowhere else`(standing: Standing) async throws {
+        let (list, _) = try await Self.list(standing, .anotherApp)
+        #expect(Self.keeps("/opt/example/next", Today.anotherApp.signing, list) == (standing != .isDefault))
+        #expect(!Self.keeps("/opt/example/web", Today.unchanged.signing, list))
+    }
+}

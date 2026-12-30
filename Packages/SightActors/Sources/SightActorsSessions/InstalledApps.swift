@@ -15,7 +15,8 @@ public protocol InstalledApps: Sendable {
     /// signed each.
     func copies(of identifier: ObservedString) async -> [InstalledApp]
 
-    /// Where the app at a place is now: the same place, or the one that a link leads to, be it the app that has become
-    /// one or a folder above it. `nil` where there is no app any more.
-    func currentPlace(of place: ObservedString) async -> ObservedString?
+    /// The app that is at a place now: with that place, or with the one that a link leads to, be it the app that has
+    /// become one or a folder above it. It need not be the app that was there before. One that cannot be read has its
+    /// place and no signature. `nil` where there is no app any more.
+    func currentApp(at place: ObservedString) async -> InstalledApp?
 }

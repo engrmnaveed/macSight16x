@@ -74,6 +74,8 @@ public struct BrowserList: Sendable, Hashable {
     /// - `defaultBrowser`: the person's, or none when macOS named none;
     /// - `added`: the other apps on the list by the person's hand, an earlier default browser among them
     ///   (`../decisions.md` #185);
+    /// - `addedNow`: where those are, with who signs the app that is there today. Only the place is on the list by it.
+    ///   Were that app's signature too, whoever puts an app there would have its program covered anywhere;
     /// - `pair`: gives the signatures of Sight's own list, and was asked whether an agent and a browser are one program
     ///   (`AgentsAndBrowsers`).
     ///
@@ -83,11 +85,12 @@ public struct BrowserList: Sendable, Hashable {
         own: some Sequence<BrowserPlace>,
         defaultBrowser: some Collection<BrowserApp>,
         added: some Collection<BrowserApp>,
+        addedNow: [BrowserPlace] = [],
         signaturesOf pair: AgentsAndBrowsers
     ) {
         let defaultPlaces = defaultBrowser.map { BrowserPlace($0) }
         self.init(
-            places: BrowserPlaces(Array(own) + defaultPlaces + added.map { BrowserPlace($0) }),
+            places: BrowserPlaces(Array(own) + defaultPlaces + added.map { BrowserPlace($0) } + addedNow),
             defaultBrowsers: BrowserPlaces(defaultPlaces),
             signatures: Set(pair.browsers),
             personsSignatures: PersonsSignatures(
