@@ -27,16 +27,20 @@ struct LabLedger {
 
     private var plan: [Int: PlannedConnection] = [:]
     private var served: [ServedConnection] = []
-    private var pending: [Client: [Sighting]] = [:]
+    private var pending: [End: [Sighting]] = [:]
     private var looks: [Look] = []
     private var gaps: [LabGap] = []
     /// How many of the looks held begin a span that was counted already.
     private var spansCounted = 0
 
-    /// The end of a client: the server's port, by its owner, and the client's own.
-    private struct Client: Hashable {
-        let owner: LabOwner
-        let port: UInt16
+    /// What a record and a connection have in common: the server's port, by its owner, and the client's.
+    private enum End: Hashable {
+        /// A client's end.
+        case client(LabOwner, port: UInt16)
+        /// The server's own.
+        case server(LabOwner, clientPort: UInt16)
+        /// A client's of the browser's. No port is kept of it, so only its time tells which it is.
+        case browser
     }
 
     init(sessions: [LabOwner: SessionRoot], browser: ProcessKey?, interval: Duration) {
@@ -80,13 +84,13 @@ struct LabLedger {
             switch one.end {
             case .client(.browser, _):
                 findings.browserFarEnds += 1
+                pending[.browser, default: []].append(one)
             case let .client(owner, port):
-                pending[Client(owner: owner, port: port), default: []].append(one)
-            case .server:
-                findings.serverEnds += 1
-                findings.serverEndsUnderASession += one.session == nil ? 0 : 1
+                pending[.client(owner, port: port), default: []].append(one)
+            case let .server(owner, port):
+                pending[.server(owner, clientPort: port), default: []].append(one)
             case .notKept where one.process != nil && one.process == browser:
-                findings.browserSeen += 1
+                pending[.browser, default: []].append(one)
             case .notKept:
                 findings.farEndsLost += 1
             case .other:
@@ -99,17 +103,18 @@ struct LabLedger {
 
     /// Compares everything that ended before a time, and forgets it. Everything reported of it has to be here by now.
     mutating func settle(before time: Duration) {
-        let due = served.filter { $0.closed <= time }
+        // In the order they began, which is all that tells the browser's from each other.
+        let due = served.filter { $0.closed <= time }.sorted { $0.accepted < $1.accepted }
         served.removeAll { $0.closed <= time }
         for one in due {
             settle(one)
         }
         countSpans(before: time)
         // What nothing made matches: its connection would have been compared by now.
-        for (client, found) in pending {
+        for (end, found) in pending {
             let kept = found.filter { $0.lastSeen + Self.slack > time }
             findings.unmatched += found.count - kept.count
-            pending[client] = kept.isEmpty ? nil : kept
+            pending[end] = kept.isEmpty ? nil : kept
         }
         gaps.removeAll { $0.to + .seconds(60) < time }
     }
@@ -119,34 +124,44 @@ struct LabLedger {
             findings.unmatched += 1
             return
         }
-        // Where the browser's go is not kept, so none of its records can be told from another.
-        guard one.owner != .browser else { return }
-        let sighting = takeSighting(of: one)
+        let isBrowser = one.owner == .browser
+        let sighting = takeSighting(at: isBrowser ? .browser : .client(one.owner, port: one.clientPort), of: one)
+        let serverEnd = takeSighting(at: .server(one.owner, clientPort: one.clientPort), of: one)
         findings.made += 1
         findings.seen += sighting == nil ? 0 : 1
+        findings.browserMade += isBrowser ? 1 : 0
+        findings.browserSeen += isBrowser && sighting != nil ? 1 : 0
+        findings.serverEnds += serverEnd == nil ? 0 : 1
+        findings.serverEndsUnderASession += serverEnd?.session == nil ? 0 : 1
         let isUnderNone = sighting.map { note($0, of: one.owner) } ?? false
         if looks.contains(where: { one.accepted < $0.start && one.answered > $0.end }) {
             findings.openAcrossALook += 1
             findings.openAcrossALookUnseen += sighting == nil ? 1 : 0
             findings.openAcrossALookUnderNone += isUnderNone ? 1 : 0
+            findings.serverEndsUnseen += serverEnd == nil ? 1 : 0
         }
         if one.life >= Self.alwaysSeen(at: interval) {
             findings.long += 1
             findings.longUnseenOutsideGaps += sighting == nil && !isInAGap(one) ? 1 : 0
         }
-        count(planned, one, isSeen: sighting != nil)
+        // The browser is there for what is kept of it, and has no part in the shares.
+        if !isBrowser {
+            count(planned, one, isSeen: sighting != nil)
+        }
     }
 
-    /// The nearest record of a connection, which no other can then take.
-    private mutating func takeSighting(of one: ServedConnection) -> Sighting? {
-        let client = Client(owner: one.owner, port: one.clientPort)
-        guard var found = pending[client] else { return nil }
-        let nearest = found.indices.map { index in
-            (index: index, distance: Self.distance(found[index], one))
-        }.min { $0.distance < $1.distance }
-        guard let nearest, nearest.distance <= Self.slack else { return nil }
-        let sighting = found.remove(at: nearest.index)
-        pending[client] = found.isEmpty ? nil : found
+    /// The nearest record of one end of a connection, which no other can then take. Of two that were open at the same
+    /// time as the connection, the one that was first seen nearer to its beginning is the nearer one.
+    private mutating func takeSighting(at end: End, of one: ServedConnection) -> Sighting? {
+        guard var found = pending[end] else { return nil }
+        let nearness = found.map { sighting in
+            (Self.distance(sighting, one), abs((sighting.firstSeen - one.accepted) / .seconds(1)))
+        }
+        guard let nearest = nearness.indices.min(by: { nearness[$0] < nearness[$1] }),
+              nearness[nearest].0 <= Self.slack
+        else { return nil }
+        let sighting = found.remove(at: nearest)
+        pending[end] = found.isEmpty ? nil : found
         return sighting
     }
 

@@ -16,10 +16,10 @@ struct LabCheck: Sendable {
     var rules: LabRules
 
     /// What `traffic-lab check` runs, one after the other. In both, the watched sessions start about two shells in
-    /// three
-    /// seconds, and a burst every twenty. That is a choice, and the floors hold for it alone: the fork watch spends no
-    /// more than its budget of reads (docs/engineering/architecture.md §16.9), and more shells than that spend it. The
-    /// README has what is then seen.
+    /// three seconds, and a burst every twenty, and no command takes longer than a third of a second. That is a choice,
+    /// and the floors hold for it alone: the fork watch spends no more than its budget of reads
+    /// (docs/engineering/architecture.md §16.9), and more shells or longer ones spend it. The README has what is seen
+    /// then.
     static let all = [
         LabCheck(
             interval: .seconds(1),
@@ -52,13 +52,18 @@ struct LabCheck: Sendable {
         /// The processes that the memory of sessions let go to make room, which it should never have to.
         let memoryEvictions: Int
         let forkWatch: ForkWatchCounts
+        /// The load at the start and at the end.
+        let loads: [Double?]
+        /// Whether the check judges shares, and could not on a Mac this busy.
+        let leftSharesUnjudged: Bool
     }
 
     /// Carries it out. `program` is the lab's own program, which the stand-ins are copies of.
     func run(program: String) async throws -> Outcome {
+        let load = LabReport.load
         let run = try await LabRun.start(program: program, interval: interval)
         do {
-            let outcome = try await carryOut(run)
+            let outcome = try await carryOut(run, loadAtTheStart: load)
             await run.end()
             return outcome
         } catch {
@@ -67,7 +72,7 @@ struct LabCheck: Sendable {
         }
     }
 
-    private func carryOut(_ run: LabRun) async throws -> Outcome {
+    private func carryOut(_ run: LabRun, loadAtTheStart: Double?) async throws -> Outcome {
         let plan = LabPlan(interval: interval, length: length, size: size)
         let begin = run.clock.now + .seconds(1)
         let orders = plan.orders + (hasDrill ? Self.drill(after: plan) : [])
@@ -79,15 +84,18 @@ struct LabCheck: Sendable {
         let planned = orders.flatMap(\.connections).count
         try await run.clock.sleep(until: begin + (orders.map(\.due).max() ?? .zero))
         // One that was not made is counted and no reason to wait for ever.
-        try? await run.wait("the last answer", atMost: .seconds(40)) { run.server.answered >= planned }
+        _ = try await run.wait(atMost: .seconds(40)) { run.server.answered >= planned }
         try await run.waitForLooks(3)
         // The pipeline writes every fifteen seconds. What has no end by then is found below.
-        try? await run.wait("the last write", atMost: .seconds(40)) { await run.chain.sink.open == 0 }
+        _ = try await run.wait(atMost: .seconds(40)) { await run.chain.sink.open == 0 }
+        let loads = [loadAtTheStart, LabReport.load]
         let evictions = await run.chain.sessions.snapshot().counts.memoryEvictions
         // It hands over what it still holds as it stops.
         await run.chain.pipeline.stop(rebuilding: false)
         await run.settle(before: .seconds(1_000_000))
         let findings = run.ledger.findings
+        var rules = rules
+        rules.holdsShares = rules.holdsShares && LabRules.canJudgeShares(loads: loads, cores: LabReport.cores)
         var broken = rules.broken(findings)
         if run.server.answered < planned {
             broken.append("\(planned - run.server.answered) planned and never made, which is the lab's own fault")
@@ -97,7 +105,8 @@ struct LabCheck: Sendable {
         }
         return await Outcome(
             findings: findings, broken: broken, untilKnown: run.untilKnown, memoryEvictions: evictions,
-            forkWatch: run.chain.provider.forkWatchCounts
+            forkWatch: run.chain.provider.forkWatchCounts, loads: loads,
+            leftSharesUnjudged: self.rules.holdsShares && !rules.holdsShares
         )
     }
 
@@ -129,10 +138,16 @@ struct LabCheck: Sendable {
             "",
             "## A look every \(Int(interval / .seconds(1))) s",
             "",
+            LabReport.line(loads: outcome.loads) + (outcome.leftSharesUnjudged ? " " + Self.unjudged : ""),
             "From an agent's start until its session was known, in the order they started: "
                 + outcome.untilKnown.map(LabReport.seconds).joined(separator: ", ") + ".",
             "Processes let go for want of room in the memory of sessions: \(outcome.memoryEvictions).",
             LabReport.line(outcome.forkWatch),
-        ] + LabReport.lines(outcome.findings) + [""] + LabReport.verdict(outcome.broken)
+        ] + LabReport.lines(outcome.findings) + [""]
+            + LabReport.verdict(outcome.broken, isWhole: !outcome.leftSharesUnjudged)
     }
+
+    /// Why shares are told and not judged.
+    static let unjudged = "The shares below are told and not judged: on a Mac whose load is above its cores, short "
+        + "children are missed with nothing wrong in Sight."
 }

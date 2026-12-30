@@ -9,7 +9,8 @@ import Synchronization
 /// The processes the lab may look at: itself, those it started, and all that descend from them. The sampler reads each
 /// of them as it does in the app (`LiveProcessReader`), but the list it reads them from is made here, by asking each
 /// process for its children. The system's own list is never asked for, so nothing else that runs on this Mac is read,
-/// but for the record of the lab's own parent, whose key the lab's names.
+/// but for two records that name a parent's key, of which only the key is kept: that of the lab's own parent, and that
+/// of `launchd`, once it has taken a process whose parent ended.
 ///
 /// A process that lost its parent is no longer any other's child. So every process found once is asked about until it
 /// is gone. One whose parent ended before anybody asked for its children is not found, where the system's list has it.
@@ -57,11 +58,16 @@ final class LabProcesses: ProcessReader {
         }
     }
 
-    /// A child that the fork watch found is one of the lab's from then on.
+    /// A child that the fork watch found is one of the lab's from then on, if its parent is: the number that was found
+    /// may have gone to another process since.
     func readProcess(_ pid: Int32) -> ProcessReading {
         let reading = live.readProcess(pid)
-        if case let .success(facts) = reading.facts {
-            known.withLock { _ = $0.insert(facts.key) }
+        if case let .success(facts) = reading.facts, case let .known(parent) = facts.parent {
+            known.withLock { known in
+                if known.contains(parent) {
+                    known.insert(facts.key)
+                }
+            }
         }
         return reading
     }

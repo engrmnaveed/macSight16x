@@ -34,11 +34,3 @@ enum LabOwner: String, Sendable, Hashable, CaseIterable {
     /// Those whose shells the fork watch looks at.
     static let watched = allCases.filter(\.isWatched)
 }
-
-/// What stopped the lab before it could say anything of the sampler. The texts are the lab's own.
-enum LabFailure: Error, Sendable, Hashable {
-    /// Something the lab needs could not be made.
-    case notMade(String)
-    /// Something did not come within the time that ends a hang.
-    case notInTime(String)
-}

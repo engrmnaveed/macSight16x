@@ -138,7 +138,8 @@ struct LabSoak: Sendable {
         let broken = LabRules(holdsShares: false).broken(found).count
         let parts = [
             "\(minute)", "\(starts)", megabytes(row.allocated), megabytes(footprint()),
-            LabReport.percent(row.share * 100), LabReport.load, "\(found.looks)", "\(found.gaps)", "\(found.made)",
+            LabReport.percent(row.share * 100), LabReport.text(load: LabReport.load), "\(found.looks)", "\(found.gaps)",
+            "\(found.made)",
             "\(found.seen)", "\(found.wrongInAll)", "\(found.underNoneInAll)", "\(broken)",
         ]
         return "| " + parts.joined(separator: " | ") + " |"

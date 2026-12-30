@@ -49,7 +49,13 @@ final class LabRun {
             server.stop()
             throw error
         }
-        stage = LabStage(folder: folder, clock: clock, processes: chain.processes)
+        do {
+            stage = try LabStage(folder: folder, clock: clock, processes: chain.processes)
+        } catch {
+            await chain.stop()
+            server.stop()
+            throw error
+        }
         ledger = LabLedger(sessions: [:], browser: nil, interval: interval)
         do {
             try await startStage()
@@ -77,20 +83,18 @@ final class LabRun {
     /// Waits until so many more looks have completed.
     func waitForLooks(_ count: Int) async throws {
         let wanted = await chain.provider.looksCompleted + count
-        try await wait("a look") { await self.chain.provider.looksCompleted >= wanted }
+        let hasCome = try await wait(atMost: Self.hangs) { await self.chain.provider.looksCompleted >= wanted }
+        guard hasCome else { throw LabFailure.sightDidNot("look") }
     }
 
-    /// Waits until something is so, asking every few milliseconds, or gives it up as a hang.
-    func wait(
-        _ what: String,
-        atMost limit: Duration = LabRun.hangs,
-        until isSo: () async -> Bool
-    ) async throws {
+    /// Waits until something is so, asking every few milliseconds, and says whether it was before a limit.
+    func wait(atMost limit: Duration, until isSo: () async -> Bool) async throws -> Bool {
         let end = clock.now + limit
         while await !isSo() {
-            guard clock.now < end else { throw LabFailure.notInTime(what) }
+            guard clock.now < end else { return false }
             try await Task.sleep(for: .milliseconds(20))
         }
+        return true
     }
 
     /// When each session came to be known, once there are so many; those there are when it is given up as a hang.
@@ -117,7 +121,9 @@ final class LabRun {
         }
         let known = await watching.value
         untilKnown = try stage.started.sorted { $0.value < $1.value }.map { session, started in
-            guard let moment = known[session] else { throw LabFailure.notInTime("a session") }
+            guard let moment = known[session] else {
+                throw LabFailure.sightDidNot("come to know the session of every agent that was started")
+            }
             return moment - started
         }
     }

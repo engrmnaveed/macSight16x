@@ -105,36 +105,28 @@ struct LiveLabTests {
     @Test(.timeLimit(.minutes(5)))
     func `the list holds the lab's own processes, those that lost their parent too, and no other`() async throws {
         let processes = LabProcesses()
-        let clock = LabClock()
         var shell = try LabChild("/bin/sh", ["-c", "/bin/sleep 900 & read line"], hasInput: true, output: .nothing)
         let parent = try #require(processes.add(shell.pid))
-        func listed() throws -> [ProcessFacts] {
-            try processes.readProcessList().get().processes.map { try $0.facts.get() }
+        let three = try await Self.waitForList(of: processes) { list in
+            list.count == 3 && list.contains { $0.parent == .known(parent) }
         }
-        func waitForList(_ isSo: ([ProcessFacts]) -> Bool) async throws -> [ProcessFacts] {
-            while clock.now < .seconds(120) {
-                let list = try listed()
-                if isSo(list) {
-                    return list
-                }
-                try await Task.sleep(for: .milliseconds(5))
-            }
-            throw LabFailure.notInTime("the list")
-        }
-        let three = try await waitForList { $0.count == 3 && $0.contains { $0.parent == .known(parent) } }
         let child = try #require(three.first { $0.parent == .known(parent) }).key
-        #expect(try Set(three.map(\.key)) == [parent, child, #require(processes.add(getpid()))])
-        #expect(!three.contains { $0.key.pid == getppid() })
+        let own = try #require(processes.add(getpid()))
+        #expect(Set(three.map(\.key)) == [parent, child, own])
+        // Reading a process puts it on the list only if its parent is on it. The test's own parent is none of the
+        // lab's.
+        _ = try processes.readProcess(getppid()).facts.get()
+        #expect(try Set(processes.readProcessList().get().processes.map(\.pid)) == [parent.pid, child.pid, own.pid])
 
         kill(shell.pid, SIGKILL)
         var status: Int32 = 0
         waitpid(shell.pid, &status, 0)
-        let two = try await waitForList { $0.count == 2 }
+        let two = try await Self.waitForList(of: processes) { $0.count == 2 }
         #expect(two.contains { $0.key == child && $0.parent != .known(parent) })
 
         kill(child.pid, SIGKILL)
         shell.closeInput()
-        _ = try await waitForList { $0.count == 1 }
+        _ = try await Self.waitForList(of: processes) { $0.count == 1 }
     }
 
     // MARK: All of it

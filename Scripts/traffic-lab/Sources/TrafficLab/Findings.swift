@@ -51,9 +51,11 @@ struct Findings: Sendable, Equatable {
     var wrong: [LabOwner: Int] = [:]
     /// Reported under no session, though their owner is in one.
     var underNone: [LabOwner: Int] = [:]
-    /// The server's own ends that were reported, and those of them that were put under a session.
+    /// The server's own ends that were reported, those of them that were put under a session, and those that were open
+    /// across a whole look and not reported.
     var serverEnds = 0
     var serverEndsUnderASession = 0
+    var serverEndsUnseen = 0
     /// Answers that could still have changed when they were compared.
     var provisional = 0
 
@@ -93,7 +95,8 @@ struct Findings: Sendable, Equatable {
     var neverEnded = 0
     /// Changes the store would have refused.
     var refused = 0
-    /// The browser's connections that were reported, and those of them that say where they went.
+    /// The browser's connections, those of them that were reported, and the records that say where one went.
+    var browserMade = 0
     var browserSeen = 0
     var browserFarEnds = 0
     /// Connections of others than the browser whose far end was not kept.
