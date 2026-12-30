@@ -51,10 +51,11 @@ enum AgentsSpoken {
     }
 
     /// Pause, as a button of its own that names its row (the lead's ruling G8): four "Pause" buttons are told apart in
-    /// the rotor. The label is Sight's word and the row's plain name, listed as everywhere else, never a sentence the
-    /// view builds around observed text.
+    /// the rotor, two sessions of one agent by their projects. The label is Sight's word, the row's plain name and,
+    /// where it has one, its project, listed as everywhere else, never a sentence the view builds around observed text.
     static func pause(_ row: AgentRow) -> SpokenElement {
-        SpokenElement(label: VitalsText.listing([AgentsText.pause, row.name.spoken]))
+        let parts = [AgentsText.pause, row.name.spoken] + [row.project].compactMap { $0?.spoken }
+        return SpokenElement(label: VitalsText.listing(parts))
     }
 
     /// "Tell Sight what this is", as a button of its own that names its row (the lead's ruling G8).
