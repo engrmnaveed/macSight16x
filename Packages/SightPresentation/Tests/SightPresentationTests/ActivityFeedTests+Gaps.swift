@@ -39,14 +39,19 @@ extension ActivityFeedTests {
         #expect(line.text == "Sight wasn't looking from 3:25\u{202F}AM to 7:41\u{202F}AM.")
     }
 
-    /// The looks went on through it, so it has no line among the others. The page says it over them.
-    @Test func `when the watch between two looks was at its limit is said over the lines, and in none`() async throws {
+    /// The looks went on through it, so it has no line among the others, and none in the table at 4×, where a gap of
+    /// any length has one. The page says it over them.
+    @Test(arguments: [GapReason.watchLimited, .lookLimited], [Depth.glance, .detail])
+    func `when Sight was at one of its limits is said over the lines, and in none`(
+        reason: GapReason, depth: Depth
+    ) async throws {
         let day = Self.formatter.calendar.startOfDay(for: Self.scenario.now)
         let gap = try #require(StreamGap(
             stream: .processes, from: day.addingTimeInterval(205 * 60), to: day.addingTimeInterval(461 * 60),
-            reason: .known(.watchLimited)
+            reason: .known(reason)
         ))
         let feed = ActivityFeed.of(Self.source([gap]), now: { Self.scenario.now })
+        feed.setDepth(depth)
         feed.setShown(true)
         await feed.settle()
         guard case let .timeline(timeline) = feed.page else {

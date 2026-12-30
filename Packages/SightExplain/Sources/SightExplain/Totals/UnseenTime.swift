@@ -11,6 +11,15 @@ struct UnseenTime: Sendable, Equatable {
     /// The gaps in the connection stream.
     private(set) var gaps: [StreamGap] = []
 
+    /// The times in which looks left programs unread, by when each began, as long as any account of it says.
+    private var cut: [Date: StreamGap] = [:]
+
+    /// The times in which looks left programs unread (`StreamGap.leftProgramsUnread`), each once. A program's
+    /// connections were not seen in one, or were: nothing says which.
+    var unread: some Collection<StreamGap> {
+        cut.values
+    }
+
     /// The stretches seen only at looks, each once, by when it began.
     private var stretches: [Date: LookedOnly] = [:]
 
@@ -43,6 +52,10 @@ struct UnseenTime: Sendable, Equatable {
         switch input {
         case let .gap(gap) where gap.stream == .connections:
             gaps.append(gap)
+        case let .gap(gap) where gap.leftProgramsUnread:
+            if cut[gap.from].map({ $0.to < gap.to }) ?? true {
+                cut[gap.from] = gap
+            }
         case let .lookedOnly(stretch):
             stretches[stretch.from] = stretches[stretch.from]?.joined(with: stretch) ?? stretch
         case let .connection(record):

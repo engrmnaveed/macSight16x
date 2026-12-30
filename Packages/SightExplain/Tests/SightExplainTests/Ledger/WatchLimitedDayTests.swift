@@ -39,12 +39,13 @@ struct WatchLimitedDayTests {
 
     @Test func `it stands among the gaps in time order, where the day or the session has a part of it`() throws {
         let inputs = try [
-            Self.limited(50, 60), Marks.gap(20, 25), Self.limited(-20, -10), Self.limited(70, 80), Marks.gap(65, 68),
+            Self.limited(500, 600), Marks.gap(200, 250), Self.limited(-200, -100), Self.limited(700, 800),
+            Marks.gap(650, 680),
         ]
-        #expect(Ledgers.day(inputs).coverage.gaps.map(\.from) == [20, 50, 65, 70].map(Clock.at))
-        let life = LedgerScope.Life(start: .began(Clock.at(55)), foundGone: Clock.at(66))
+        #expect(Ledgers.day(inputs).coverage.gaps.map(\.from) == [200, 500, 650, 700].map(Clock.at))
+        let life = LedgerScope.Life(start: .began(Clock.at(550)), foundGone: Clock.at(660))
         let session = try Ledgers.day(inputs, scope: LedgerScope(Sessions.claudeCode(), life: life))
-        #expect(session.coverage.gaps.map(\.from) == [50, 65].map(Clock.at))
+        #expect(session.coverage.gaps.map(\.from) == [500, 650].map(Clock.at))
     }
 
     @Test func `past the most that a ledger lists, one more is counted`() throws {

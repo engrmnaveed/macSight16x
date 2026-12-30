@@ -78,21 +78,31 @@ struct LedgerLooks: LedgerListed {
     }
 }
 
-/// A time in which the watch between two looks was at its limit (`StreamGap.looksWentOn`), as long as any account of it
-/// says it was, and how many times it was given. One that goes on is told again as it grows, from the same start.
-struct LedgerWatchLimit: LedgerListed {
+/// A time in which Sight was at one of its two limits (`StreamGap.looksWentOn`), as long as any account of it says it
+/// was, and how many times it was given. One that goes on is told again as it grows, from the same start.
+struct LedgerLimitTime: LedgerListed {
+    /// The order they are listed in: by when they began, then by which limit it was.
+    struct Key: Comparable {
+        let from: Date
+        let reasonOrder: String
+
+        static func < (one: Key, two: Key) -> Bool {
+            (one.from, one.reasonOrder) < (two.from, two.reasonOrder)
+        }
+    }
+
     private(set) var gap: StreamGap
     private(set) var count = 1
 
-    var key: Date {
-        gap.from
+    var key: Key {
+        Key(from: gap.from, reasonOrder: gap.reasonOrder)
     }
 
     init(_ gap: StreamGap) {
         self.gap = gap
     }
 
-    mutating func merge(_ other: LedgerWatchLimit) {
+    mutating func merge(_ other: LedgerLimitTime) {
         gap = other.gap.to > gap.to ? other.gap : gap
         count += other.count
     }

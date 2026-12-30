@@ -61,7 +61,7 @@ struct SessionCommandsTests {
     ) throws {
         let gap = try Marks.gap(650, 700, because: reason, stream: .processes)
         let commands = try Self.commands([10, 640, 900], and: [gap])
-        let isShort = Marks.mayHaveMissed(reason) && reason != .known(.watchLimited)
+        let isShort = Marks.mayHaveMissed(reason) && ![.known(.watchLimited), .known(.lookLimited)].contains(reason)
         #expect(commands.stretches[2].count == (isShort ? .unknown(.notReported) : .known(1)))
     }
 

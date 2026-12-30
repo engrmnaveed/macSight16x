@@ -12,8 +12,8 @@ import SightCore
 /// - What no line can say of itself is said once: that Sight only looks, and that it has no names for the addresses.
 ///
 /// A gap is a line of the timeline itself, so none is said here again. One has no such line and is said here: a time in
-/// which only the watch on short-lived programs between two looks was at its limit. The looks went on, so it parts no
-/// line, and what may be missing is said once over them (`StreamGap.looksWentOn`). Where that is a count, it is
+/// which Sight was only at one of its two limits. The looks went on, so it parts no line, and what may be missing is
+/// said once over them (`StreamGap.looksWentOn`). Where that is a count, it is
 /// Network's: of every time of the day in which something may have been missed.
 public struct TimelineSummary: Sendable, Hashable {
     /// Whether the lines are everything there was today, which "That's everything so far today." says.
@@ -24,8 +24,8 @@ public struct TimelineSummary: Sendable, Hashable {
     public let nothing: Sentence?
 
     /// What the page says once, a line each, in the order Network has them: that the activity was erased, the times in
-    /// which only the watch between two looks was at its limit, through when the connections were read if that is not
-    /// up to now, that Sight looks at intervals, that some could not be read, and that the addresses have no names.
+    /// which Sight was only at one of its two limits, through when the connections were read if that is not up to now,
+    /// that Sight looks at intervals, that some could not be read, and that the addresses have no names.
     /// What the sources of the day cannot see, its looks and its names, is said at 1× alone.
     public let notes: [Sentence]
 
@@ -58,7 +58,7 @@ public struct TimelineSummary: Sendable, Hashable {
         nothing = words.map { Sentence(body: $0) }
 
         let isGlance = depth == .glance
-        let limits: [String?] = LedgerNotes.watchLimits(
+        let limits: [String?] = LedgerNotes.limitTimes(
             day, isSampled: coverage.isOfLooksAlone(source: source), context.formatter
         )
         let notes = [erased.map { LedgerSummaryKey.erased.text($0) }] + limits + [

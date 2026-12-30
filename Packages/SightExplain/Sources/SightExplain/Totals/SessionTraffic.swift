@@ -65,7 +65,7 @@ public struct SessionTraffic: Sendable, Equatable {
         let unseen = UnseenTime(inputs)
         let connections = SessionConnection.all(in: inputs, of: day)
         var lane = Lane(cut: SessionSlices(of: day))
-        lane.leaveOpen(what: unseen.gaps, of: day.coverage)
+        lane.leaveOpen(what: unseen.gaps + unseen.unread, of: day.coverage)
         measure = knowledge.amounts ? .data : .connections
         switch measure {
         case .data: lane.addData(of: connections, since: day.start, unseen)
@@ -111,7 +111,7 @@ public struct SessionTraffic: Sendable, Equatable {
             }
         }
 
-        /// Leaves the slices short in which nobody watched, and those not read yet.
+        /// Leaves the slices short in which nobody watched, or not every program was read, and those not read yet.
         mutating func leaveOpen(what gaps: [StreamGap], of coverage: LedgerCoverage) {
             for gap in gaps where gap.mayHaveMissed {
                 doubt(cut.slices(from: gap.from, to: gap.to))
