@@ -90,6 +90,27 @@ struct WatchLimitedDayTests {
         }
     }
 
+    /// "On this day" is of the day, whatever Activity has a line for: a gap in the connections counts, and so does a
+    /// stretch seen only at looks, where a source that sees every connection gave the day one too.
+    @Test func `the count is of all the day's times, and the same on both pages`() throws {
+        let gaps = try Self.hours(4) + [LedgerWords.gap(16000, 16100), Marks.gap(17000, 17100)]
+        let looks = try [Marks.looks(20000, 21000), Marks.looks(22000, nil)].map(BurstGrouper.Input.lookedOnly)
+        let exact = try Record(TimelineCoverageTests.agent(), Destinations.github())
+        for (records, others, count) in [([], gaps, 6), ([], gaps + looks, 6), ([exact], gaps + looks, 7)] {
+            let expected = ["Sight may have missed connections \(count) times on this day."]
+            func counted(_ notes: [Sentence]) -> [String] {
+                notes.map(\.text).filter { $0.contains("may have missed") }
+            }
+            #expect(try counted(LedgerWords.summary(records, and: others, source: .sampled).notes) == expected)
+            for depth in Depth.allCases {
+                let activity = try TimelineSummaryTests.summary(
+                    of: records.map { try $0.input } + others, depth: depth, source: .sampled
+                )
+                #expect(counted(activity.notes) == expected)
+            }
+        }
+    }
+
     /// Activity has a line among the others for a gap in the connections, and none for this.
     @Test func `over its lines it stands after the erase and before how far the day was read`() throws {
         let summary = try TimelineSummaryTests.summary(

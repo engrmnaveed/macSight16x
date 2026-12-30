@@ -41,6 +41,12 @@ public struct TimelineCoverage: Sendable {
         tally.existence.isSubset(of: [.exact])
     }
 
+    /// Whether the day was seen at looks alone, by its connections or, where it has none yet, by its source now. Such a
+    /// day has other times to tell of than one that a source which sees each connection gave a part of (`LedgerNotes`).
+    func isOfLooksAlone(source: Coverage?) -> Bool {
+        tally.existence.isEmpty ? source == .sampled : tally.existence == [.sampled]
+    }
+
     /// The line that Sight looks at intervals, or `nil` where nothing says that it does now, in the words of the day's
     /// list of destinations (`LedgerNotes`). The Now page says it too, under a few of the day's lines, since it is what
     /// may be missing from them. `source` is how the day's source learns now that a connection was made. It is read
