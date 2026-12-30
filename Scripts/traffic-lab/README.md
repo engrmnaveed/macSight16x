@@ -9,7 +9,7 @@ A small command-line tool that makes connections of its own, on the loopback add
 - **Files:** one folder in the temporary folder, which it removes when it ends. A run that is killed leaves it behind.
 - **Output:** counts, shares and times. Never a path, a process number or a port.
 
-Everything it starts ends with it: each stand-in reads its orders from a pipe the lab holds, and finishes and exits when that closes.
+What it starts ends with it. Each stand-in reads its orders from a pipe that the lab holds, or that the stand-in above it does, and when that closes it finishes what it was told and exits. One that then finds the lab's server gone drops the rest. So a run that is killed leaves nothing running for long.
 
 ## Run it
 

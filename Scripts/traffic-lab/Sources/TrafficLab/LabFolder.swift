@@ -18,10 +18,15 @@ struct LabFolder: Sendable {
         }
         defer { free(real) }
         path = String(cString: real)
-        for name in StandInName.allCases {
-            let copy = URL(filePath: path(of: name))
-            try manager.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try manager.copyItem(atPath: program, toPath: copy.path(percentEncoded: false))
+        do {
+            for name in StandInName.allCases {
+                let copy = URL(filePath: path(of: name))
+                try manager.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try manager.copyItem(atPath: program, toPath: copy.path(percentEncoded: false))
+            }
+        } catch {
+            remove()
+            throw error
         }
     }
 
