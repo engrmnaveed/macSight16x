@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import SightCore
 
 /// "What Sight shows": the menu bar item, Glance and the window, part by part, as a live day of 1.0 has them (M6-04).
 enum HelpShows {
-    static func sections(_ facts: HelpFacts, _ formatter: SightFormatter) -> [HelpSection] {
+    static func sections(_ facts: HelpFacts) -> [HelpSection] {
         let looks = facts.looks != nil
         return [
             HelpSection(nil, [
@@ -34,8 +33,7 @@ enum HelpShows {
             HelpSection(Words.network, [
                 .text(Words.networkShows, if: looks),
                 .text(Words.thisMacOnly, if: looks),
-                // The browsers' own sentence, from Settings.
-                .text("\(Words.notKept) \(BrowserListText.rowCaption(nil, formatter: formatter))", if: looks),
+                .text(Words.notKept, if: looks),
             ]),
             HelpSection(Words.system, [.text(Words.systemShows), .text(Words.depth), .text(Words.notMeasured)]),
         ].compactMap(\.self)
@@ -182,8 +180,14 @@ private enum Words {
         comment: "Help, What Sight shows, under “Network”. The words in quotation marks are a row's title."
     )
     static let notKept = String(
-        localized: "For a browser it says “Not kept”.",
-        comment: "Help, What Sight shows, under “Network”. The words in quotation marks stand in a browser's row."
+        localized: """
+        For an app on your list of browsers it says “Not kept”. Sight doesn't keep what that app is connected to, \
+        unless an agent opened it.
+        """,
+        comment: """
+        Help, What Sight shows, under “Network”. The first “it” is that section of the window. The words in quotation \
+        marks stand in such an app's row.
+        """
     )
     static let system = String(
         localized: "System",

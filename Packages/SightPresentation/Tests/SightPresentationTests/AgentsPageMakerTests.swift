@@ -50,7 +50,8 @@ struct AgentsPageMakerTests {
             let list = try await AgentsDay.list(AgentsDay.page(AgentsDay.reading(inputs: inputs)))
             return try #require(list.others.first)
         }
-        #expect(try await apps(of: .person).note == "Sight doesn't keep what browsers are connected to.")
+        #expect(try await apps(of: .person).note
+            == "Sight doesn't keep what the apps on your list of browsers are connected to.")
         let another = try await apps(of: .another)
         #expect(another.note == nil)
         let safari = try #require(another.entries.first { AgentsDay.drawn($0.name) == "Safari" })
@@ -79,7 +80,8 @@ struct AgentsPageMakerTests {
         var places: Set<Int> = []
         for name in ["Slack", "Mail", "Spotify", "Xcode"] {
             let row = try await apps(.ofBrowser, of: name)
-            #expect(row.note == "Sight doesn't keep what browsers are connected to.", "\(name)")
+            let note = "Sight doesn't keep what the apps on your list of browsers are connected to."
+            #expect(row.note == note, "\(name)")
             try places.insert(#require(row.entries.firstIndex { AgentsDay.drawn($0.name) == name }))
         }
         #expect(places == [0, 1, 2, 3])

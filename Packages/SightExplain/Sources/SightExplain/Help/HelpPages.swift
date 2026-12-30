@@ -74,7 +74,7 @@ public struct HelpPage: Sendable, Hashable, Identifiable {
 
     init?(_ subject: Subject, _ facts: HelpFacts, _ formatter: SightFormatter) {
         let sections = switch subject {
-        case .shows: HelpShows.sections(facts, formatter)
+        case .shows: HelpShows.sections(facts)
         case .meter: HelpMeter.sections(facts, formatter)
         case .limits: HelpLimit.sections(facts, formatter)
         case .programs: HelpPrograms.sections(facts)
