@@ -71,6 +71,7 @@ struct ActivityGapLineTests {
             "Sight may have missed connections for 35 seconds at 9:02\u{202F}AM.",
             "Sight wasn't looking for 35 seconds at 9:02\u{202F}AM.",
             "Sight may have missed connections for 35 seconds at 9:02\u{202F}AM.",
+            "Sight may have missed connections for 35 seconds at 9:02\u{202F}AM.",
         ] + UnknownReason.allCases.map { _ in "Sight wasn't looking for 35 seconds at 9:02\u{202F}AM." })
         let line = Self.line(after: 5, lasting: 35)
         #expect(ActivitySpoken.gap(line, now: Self.now, formatter: Self.formatter).label == line.text)

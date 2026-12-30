@@ -41,6 +41,9 @@ struct SampledWorld {
     var reportedPaths: [ProcessKey: Observed<ObservedString>] = [:]
     /// The connection stream as a reader reads it, told of each look's moment once its events are in.
     var reader = SightingReader()
+    /// When looks stopped at the cap on sockets, by the rule under test, and the looks that the plain one goes by.
+    var lookLimit = LookLimit()
+    var completed: [CompletedLook] = []
 
     // How often, in percent, each hard thing happens in this world.
     let refusals: Int
@@ -113,6 +116,7 @@ struct SampledWorld {
         let outcome = state.look(at: moment, causes: start.causes, found: found)
         let expected = plain.look(at: moment, causes: Self.causes(plainReason), found: found, table: tableBefore)
         compare(outcome, expected)
+        checkLookLimit(outcome, expected, began: began)
         check(outcome, at: moment)
         if outcome.isCompleted {
             reader.apply(outcome.connectionEvents)

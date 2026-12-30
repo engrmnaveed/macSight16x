@@ -219,8 +219,10 @@ struct SamplingCoreTests {
         let completion = driver.core.completeLook(plan, read: read, signatures: [:])
         driver.core.endLook(at: .milliseconds(10))
         #expect(completion.outcome.counts?.socketsHitCap == true)
+        #expect(driver.core.lookLimit.span == LimitSpan(at: .zero))
         let next = driver.look(at: 5, Self.processes)
-        #expect(next?.outcome.connectionEvents.first.map(\.summary) == "gap fellBehind")
+        #expect(next?.outcome.connectionEvents.first?.reportedGap == nil)
+        #expect(driver.core.lookLimit.span == LimitSpan(from: .zero, to: .seconds(5)))
     }
 
     @Test func `a look reads the sockets of the person's processes only, never another account's`() {

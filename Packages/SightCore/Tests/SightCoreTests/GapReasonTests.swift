@@ -7,8 +7,12 @@ struct GapReasonTests {
     @Test func `the reasons have stable names`() {
         #expect(GapReason.allCases.map(\.rawValue) == [
             "notRunning", "switchedOff", "fellBehind", "sourceFailed", "subscriberFellBehind", "notLooking",
-            "watchLimited",
+            "watchLimited", "lookLimited",
         ])
+    }
+
+    @Test func `the looks went on through a time at one of Sight's two limits, and through no other`() {
+        #expect(GapReason.allCases.filter(\.looksWentOn) == [.watchLimited, .lookLimited])
     }
 
     @Test func `only a subscriber that fell behind is told to expect a resync`() {

@@ -124,7 +124,8 @@ struct SamplingConnectionTests {
         #expect(run.violations.isEmpty)
     }
 
-    @Test func `sockets read only to a cap, or not read, end nothing, report nothing, and leave a gap after`() throws {
+    /// What the look left unread is said by the status (`LookLimit`), and here only by what was open.
+    @Test func `sockets read only to a cap, or not read, end nothing, report nothing, and leave no gap after`() {
         for unread in [SocketsReading.stoppedAtCap([Fixture.connected(2, to: Fixture.remote(30))]), .notRead] {
             var run = Run()
             run.look(0, Self.look([Self.agent: .complete([Fixture.connected(1)])]))
@@ -134,9 +135,7 @@ struct SamplingConnectionTests {
             #expect(capped.counts?.socketsHitCap == true)
             #expect(capped.counts?.unreadableProcesses == 0)
             let next = run.look(10, Self.look([Self.agent: .complete([Fixture.connected(1)])]))
-            let gap = try #require(ObservationGap(from: Fixture.at(5), to: Fixture.at(10), reason: .fellBehind))
-            #expect(next.connectionEvents.first == .gap(gap))
-            #expect(next.connectionEvents.map(\.summary) == ["gap fellBehind", "updated 10"])
+            #expect(next.connectionEvents.map(\.summary) == ["updated 10"])
             // The process stream lost nothing: its list was whole.
             #expect(next.processEvents.isEmpty)
             #expect(run.violations.isEmpty)
@@ -243,12 +242,12 @@ struct SamplingConnectionTests {
         run.look(0, Self.look([Self.agent: .complete([shared]), Self.helper: .complete([shared])]))
         let capped = run.look(5, Self.look([Self.agent: .complete([]), Self.helper: .stoppedAtCap([])]))
         #expect(capped.connectionEvents.map(\.summary) == ["updated 10"])
-        // Each look after one that did not read everything says so with a gap, and nothing ends.
+        // It was said once that the connection is no longer sighted, and nothing ends.
         let notReached = run.look(10, Self.look([Self.agent: .complete([]), Self.helper: .notRead]))
-        #expect(notReached.connectionEvents.map(\.summary) == ["gap fellBehind"])
+        #expect(notReached.connectionEvents.isEmpty)
         // Read whole with the socket: sighted again.
         let read = run.look(15, Self.look([Self.agent: .complete([]), Self.helper: .complete([shared])]))
-        #expect(read.connectionEvents.map(\.summary) == ["gap fellBehind", "updated 10"])
+        #expect(read.connectionEvents.map(\.summary) == ["updated 10"])
         #expect(run.state.openConnections.first?.lastSeen == Fixture.at(15))
         #expect(run.violations.isEmpty)
     }

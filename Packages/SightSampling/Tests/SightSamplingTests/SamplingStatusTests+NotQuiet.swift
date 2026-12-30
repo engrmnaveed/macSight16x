@@ -96,26 +96,6 @@ extension SamplingStatusTests {
         #expect(driver.core.status(at: .milliseconds(15010), isOn: true, looksCompleted: 4).latestLookHitCap)
     }
 
-    /// What the look at 5 s left unread stayed so until the look at 10 s, but no gap starts before a round's events. So
-    /// while the fork watch is at work the gap says a part of that time (connections/sampling.md §5).
-    @Test(arguments: [(Double?.none, 5.0), (9.9, 9.9)])
-    func `the gap that a look at its cap owes reaches back only to the latest round`(round: Double?, from: Double) {
-        let shell = SamplingCoreForkWatchTests.shell
-        let watch = ScriptedForkWatch(alive: [shell])
-        var driver = SamplingCoreForkWatchTests.watchingShell(watch)
-        var subscriber = ConnectionSubscriber(1, in: &driver)
-        subscriber.take(from: &driver)
-        driver.look(at: 5, [Fixture.facts(shell)], sockets: [shell: .stoppedAtCap([])])
-        if let round {
-            let world = ScriptedProcesses(list: Fixture.list([Fixture.facts(shell)]))
-            #expect(driver.round(at: round, processes: world, watch: watch, notices: [.forked(shell)]) != nil)
-        }
-        driver.look(at: 10, [Fixture.facts(shell)])
-        let gaps = subscriber.take(from: &driver).compactMap(\.reportedGap)
-        #expect(gaps == [ObservationGap(from: Fixture.at(from), to: Fixture.at(10), reason: .fellBehind)]
-            .compactMap(\.self))
-    }
-
     @Test func `a look that begins late reads behind while it is under way, until it completes and sends its gap`() {
         var driver = CoreDriver()
         let tool = Fixture.facts(Fixture.key(40, started: 3))

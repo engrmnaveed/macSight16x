@@ -92,8 +92,9 @@ struct PlainSampler {
             socketsHitCap: hitCap
         )
         last = moment
+        // Only a list of processes that was cut costs a gap, on both streams.
         processCauses = list.isComplete ? [] : .hitCap
-        connectionCauses = list.isComplete && !hitCap ? [] : .hitCap
+        connectionCauses = list.isComplete ? [] : .hitCap
         return expected
     }
 

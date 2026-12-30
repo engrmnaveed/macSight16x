@@ -46,10 +46,10 @@ public struct ProviderCapabilities: Sendable, Codable, Equatable {
     public var interval: Duration?
 
     /// For a provider that looks at intervals, the moment of its latest completed look, one that stopped at a cap
-    /// included (such a look says every connection it could not read is no longer sighted, and the gap after it starts
-    /// at its own moment). A round of a fork watch is not a look and never moves it, and neither does a look that
-    /// failed. Not known before the first completed look (`notReported`). `notCovered` for a provider with exact times,
-    /// and only for one: a provider with an interval never reports it not covered.
+    /// included (such a look says every connection it could not read is no longer sighted). A round of a fork watch is
+    /// not a look and never moves it, and neither does a look that failed. Not known before the first completed look
+    /// (`notReported`). `notCovered` for a provider with exact times, and only for one: a provider with an interval
+    /// never reports it not covered.
     ///
     /// A reader of a stream takes the latest look from its own stream (`ConnectionEvent.lookedAt`), never from here:
     /// the moment here can be ahead of the events that reader has taken by however far it lags, and it would credit a

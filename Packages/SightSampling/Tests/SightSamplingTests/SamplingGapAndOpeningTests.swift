@@ -51,11 +51,18 @@ struct SamplingGapAndOpeningTests {
         let capped = run.look(5, Fixture.findings(Self.processes, sockets: [Self.shell: .notRead]))
         #expect(capped.isCompleted)
         #expect(run.state.lastCompletedLook == Fixture.at(5))
-        // The gap starts at the capped look, not the one before it.
-        let next = run.look(10, Fixture.findings(Self.processes))
-        #expect(next.connectionEvents == [.gap(Self.gap(5, 10, .fellBehind))])
-        let overran = run.look(20, Fixture.findings(Self.processes), causes: .overran)
-        #expect(overran.processEvents == [.gap(Self.gap(10, 20, .fellBehind))])
+        // The cap on sockets costs no gap.
+        #expect(run.look(10, Fixture.findings(Self.processes)).connectionEvents.isEmpty)
+        // A list of processes cut at its own costs one, from the look that was cut and not from the one before it.
+        let cut = run.look(15, LookFindings(
+            processes: Fixture.list(Self.processes, complete: false), signing: [:], sockets: [Self.shell: .complete([])]
+        ))
+        #expect(cut.isCompleted)
+        let next = run.look(20, Fixture.findings(Self.processes))
+        #expect(next.connectionEvents == [.gap(Self.gap(15, 20, .fellBehind))])
+        #expect(next.processEvents == [.gap(Self.gap(15, 20, .fellBehind))])
+        let overran = run.look(30, Fixture.findings(Self.processes), causes: .overran)
+        #expect(overran.processEvents == [.gap(Self.gap(20, 30, .fellBehind))])
         #expect(run.violations.isEmpty)
     }
 

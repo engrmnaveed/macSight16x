@@ -23,8 +23,8 @@ extension SamplingState {
     /// such a read: the reader passes it over (`SocketRead`), and the process is read whole without it. It reports none
     /// of its new connections and ends none
     /// of its open ones, which stay open, their facts ageing, until a look reads the process whole or finds it gone.
-    /// A process whose sockets the look read only up to a cap, or not at all, is kept the same way, and the span after
-    /// the look is a gap (`fellBehind`). A process whose owner could not be read, and one that has left the person's
+    /// A process whose sockets the look read only up to a cap, or not at all, is kept the same way, and the status says
+    /// when (`LookLimit`). A process whose owner could not be read, and one that has left the person's
     /// scope while it holds reported connections, are kept the same way and counted as unreadable.
     mutating func compareConnections(
         _ processes: ProcessCensus,
