@@ -113,6 +113,12 @@ struct HurtVitalsTests {
         /// A start between two buckets: the first quarter of an hour of the day has fifteen minutes, and gets one more.
         /// And a row that names a series that is not there.
         static let ofNoBucketOrSeries = [
+            // Outside every range that is read. It may not say which day comes next either, once the others are gone.
+            Table(
+                name: "metric_1m", row: "series = 1 AND start = \(HurtVitals.day + 60)",
+                columns: ["start": ["'\(HurtVitals.text)'", "x'ff'", "1e300", "-9223372036854775808"]],
+                resolution: .minute, counted: 24, costsTheChart: false
+            ),
             Table(
                 name: "metric_1m", row: "series = 1 AND start = \(HurtVitals.day + 19 * 60)",
                 columns: ["start": ["\(HurtVitals.day + 30)", "\(HurtVitals.day + 19 * 60).5"]],
@@ -211,9 +217,11 @@ struct HurtVitalsTests {
         }
         Self.expectNothingPrinted(result)
     }
+}
 
-    // MARK: - While Sight runs
+// MARK: - While Sight runs
 
+extension HurtVitalsTests {
     @Test(arguments: ["UPDATE metric_progress SET pulled_through = 'text'", "DELETE FROM metric_progress"])
     func `a row that is hurt while the store is open fails what reads it, until the vitals are erased`(
         change: String
