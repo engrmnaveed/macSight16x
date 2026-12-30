@@ -175,7 +175,9 @@ struct FlowCoreStepsTests {
         bench.capabilities[.sampling]?.unreadableProcesses = .known(4)
         bench.pass(15)
         bench.capabilities[.sampling]?.unreadableProcesses = .known(2)
-        bench.status = FlowSourceStatus(state: .overdue, processesOverLimit: .known(7), watchLimited: nil)
+        bench.status = FlowSourceStatus(
+            state: .overdue, processesOverLimit: .known(7), watchLimited: nil, lookLimited: nil
+        )
         bench.pass(45)
         bench.commit()
         let readings = bench.sink.coverage.values.sorted { $0.minute < $1.minute }

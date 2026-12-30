@@ -52,8 +52,11 @@ struct FlowStoreContactTests {
     @Test func `a minute a gap on the connection stream reaches into is not a day's observed minute`() async throws {
         let fixture = try await FlowStoreFixture.make()
         try await fixture.observe(minutes: 0 ..< 1440)
-        func gap(_ from: Double, _ to: Double, _ stream: FlowStream, _ source: ConnectionProviderID) throws -> FlowGap {
-            let gap = try #require(ObservationGap(from: Made.time(from), to: Made.time(to), reason: .fellBehind))
+        func gap(
+            _ from: Double, _ to: Double, _ stream: FlowStream, _ source: ConnectionProviderID,
+            _ reason: GapReason = .fellBehind
+        ) throws -> FlowGap {
+            let gap = try #require(ObservationGap(from: Made.time(from), to: Made.time(to), reason: reason))
             return try FlowGap(source: source, stream: stream, gap: gap)
         }
         func historyIsOldEnough() async throws -> Bool {
@@ -64,12 +67,19 @@ struct FlowStoreContactTests {
         }
         try await fixture.store.write(FlowBatch(gaps: [
             gap(30, 35, .processes, .sampling), gap(30, 35, .connections, .contentFilter),
+            gap(30, 35, .processes, .sampling, .watchLimited), gap(30, 35, .processes, .contentFilter, .lookLimited),
         ]))
         #expect(try await historyIsOldEnough())
         try await fixture.store.write(FlowBatch(gaps: [gap(119, 120, .connections, .sampling)]))
         #expect(try await !historyIsOldEnough())
         try await fixture.observe(minutes: 1440 ..< 1441)
         #expect(try await historyIsOldEnough(), "only the one minute was lost")
+        // Looks that left programs unread did not see everybody's contacts, though they went on.
+        try await fixture.store.write(FlowBatch(gaps: [gap(239, 300, .processes, .sampling, .lookLimited)]))
+        try await fixture.observe(minutes: 1441 ..< 1442)
+        #expect(try await !historyIsOldEnough())
+        try await fixture.observe(minutes: 1442 ..< 1443)
+        #expect(try await historyIsOldEnough(), "two minutes were lost: the gap reaches into both")
     }
 
     /// A gap that hides nothing from the provider that looks, what became of its row, and whether it may then have
@@ -93,7 +103,10 @@ struct FlowStoreContactTests {
         DamagedGap(.contentFilter, .processes, "source = 7, stream = 2"),
         DamagedGap(.contentFilter, .processes, "source = 7", mayHide: false),
         DamagedGap(.contentFilter, .connections, "stream = 2", mayHide: false),
-        DamagedGap(.sampling, .processes, "reason = 12", mayHide: false),
+        // 7 is the one reason for which connections go unread in a gap of the process stream.
+        DamagedGap(.contentFilter, .processes, "source = 7, reason = 7"),
+        DamagedGap(.sampling, .processes, "reason = 12"),
+        DamagedGap(.contentFilter, .processes, "reason = 12", mayHide: false),
     ]
 
     @Test(arguments: damagedGaps)

@@ -19,15 +19,22 @@ public struct FlowSourceStatus: Sendable, Hashable {
     /// It keeps its start while it grows, and the pipeline stores it as a gap of the process stream.
     public let watchLimited: ObservationGap?
 
+    /// The latest span in which its looks stopped at the most sockets one reads, on its stream's clock, or `nil` for a
+    /// provider whose looks never did, or that has none. It is given and stored as `watchLimited` is. No event of its
+    /// streams says so either: only the connections it could not see again say that they are no longer sighted.
+    public let lookLimited: ObservationGap?
+
     /// Makes a status. Nothing has a default: a span left out would be stored as a time in which nothing was missed.
     public init(
         state: CoverageState,
         processesOverLimit: FlowFact<UInt32>,
-        watchLimited: ObservationGap?
+        watchLimited: ObservationGap?,
+        lookLimited: ObservationGap?
     ) {
         self.state = state
         self.processesOverLimit = processesOverLimit
         self.watchLimited = watchLimited
+        self.lookLimited = lookLimited
     }
 }
 

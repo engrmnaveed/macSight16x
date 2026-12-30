@@ -88,14 +88,15 @@ struct LabChain: Sendable {
             let status = await provider.status
             let state: CoverageState = switch status.reading {
             case .off: .switchedOff
-            case .stuck, .behind, .notObserving, .behindCap: .overdue
-            case .starting, .quiet: .looking
+            case .stuck, .behind, .notObserving: .overdue
+            case .starting, .quiet, .behindCap: .looking
             }
             let capabilities: ProcessCapabilities = await provider.capabilities()
             return FlowSourceStatus(
                 state: state,
                 processesOverLimit: FlowFact(capabilities.processesOverLimit),
-                watchLimited: status.watchLimited
+                watchLimited: status.watchLimited,
+                lookLimited: status.lookLimited
             )
         })
     }
