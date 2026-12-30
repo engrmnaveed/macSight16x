@@ -25,7 +25,7 @@ struct StoreBench {
     /// The sample day's processes to ask in their place, where a test lives that day.
     var sample: SampleDayActors?
     /// What each provider says of itself when asked.
-    var status = FlowSourceStatus(state: .looking, processesOverLimit: .known(0))
+    var status = FlowSourceStatus(state: .looking, processesOverLimit: .known(0), watchLimited: nil)
     /// The pipeline's clock. Its seconds as a number are for the made-up times only: a wait compared as one may never
     /// come due.
     private var elapsed: Duration {

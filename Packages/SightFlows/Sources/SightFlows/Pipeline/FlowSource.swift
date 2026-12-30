@@ -19,11 +19,11 @@ public struct FlowSourceStatus: Sendable, Hashable {
     /// It keeps its start while it grows, and the pipeline stores it as a gap of the process stream.
     public let watchLimited: ObservationGap?
 
-    /// Makes a status.
+    /// Makes a status. Nothing has a default: a span left out would be stored as a time in which nothing was missed.
     public init(
         state: CoverageState,
         processesOverLimit: FlowFact<UInt32>,
-        watchLimited: ObservationGap? = nil
+        watchLimited: ObservationGap?
     ) {
         self.state = state
         self.processesOverLimit = processesOverLimit

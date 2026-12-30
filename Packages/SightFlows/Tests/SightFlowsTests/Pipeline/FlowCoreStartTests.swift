@@ -108,7 +108,7 @@ struct FlowCoreStartTests {
         let streamTime = { @Sendable in CoreBench.streamTime(300) }
         let pipeline = FlowPipeline(
             sources: [FlowSource(id: .sampling, provider: RigProvider(.sampling, clock), streamTime: streamTime) {
-                FlowSourceStatus(state: .looking, processesOverLimit: .known(0))
+                FlowSourceStatus(state: .looking, processesOverLimit: .known(0), watchLimited: nil)
             }],
             sessions: FlowSessionFeed(
                 id: .sampling, sessions: sessions, processes: sessions, streamTime: streamTime
