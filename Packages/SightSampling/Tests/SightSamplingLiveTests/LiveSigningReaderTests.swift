@@ -202,6 +202,8 @@ struct AppleAnchorCheckTests {
         #expect(LiveSignatureCalls.validity(.anchoredToApple) == .anchoredToApple)
         #expect(LiveSignatureCalls.validity(.validWithoutAppleAnchor) == .validWithoutAppleAnchor)
         #expect(LiveSignatureCalls.validity(.invalid) == .invalid)
+        #expect(LiveSignatureCalls.validity(.notChecked) == .notChecked)
+        #expect(LiveSignatureCalls.facts(.failure(.fileNamesNobody)) == .failure(.notSupported))
         #expect(LiveSignatureCalls.facts(.failure(.noSuchProcess)) == .failure(.gone))
         #expect(LiveSignatureCalls.facts(.failure(.notPermitted)) == .failure(.refused))
         #expect(LiveSignatureCalls.facts(.failure(.notChecked(errSecCSInternalError))) == .failure(.notSupported))

@@ -7,8 +7,60 @@ import SightCore
 @testable import SightSamplingLive
 import Testing
 
-/// Places that are an app's though nobody can look at them, and one that is none though the check passes it.
+/// Places that are an app's though nobody can look at them, or say who signed what is there, and one that is none
+/// though the check passes it.
 extension LiveAppReaderTests {
+    /// What is at the place of an app's own program.
+    enum Program: CaseIterable {
+        /// While it is being written: nothing in the file yet, the first of it, and a half. Or no file for a moment.
+        case empty, begun, half, missing
+        /// Nobody signed it.
+        case unsigned
+    }
+
+    /// The system gives one status for a program that nobody signed, for a file with nothing in it, for one that ends
+    /// before the first of its halves, and for none at all (macOS 27.2). So nothing tells a build of the person's own
+    /// from a browser that is being updated, and none of them is called nobody's (docs/engineering/store.md §19.1).
+    @Test(arguments: Program.allCases)
+    func `an app whose program has no signature to read has its place, and counts as unread`(
+        program: Program
+    ) throws {
+        let made = try MadeBundle()
+        defer { made.remove() }
+        let whole = try Data(contentsOf: made.program)
+        try FileManager.default.removeItem(at: made.program)
+        switch program {
+        case .empty: try Data().write(to: made.program)
+        case .begun: try whole.prefix(1024).write(to: made.program)
+        case .half: try whole.prefix(whole.count / 2).write(to: made.program)
+        case .missing: break
+        case .unsigned:
+            try whole.write(to: made.program)
+            guard try ChildProcess(AdHocCopy.signer, ["--remove-signature", made.program.path]).exitStatus() == 0 else {
+                try Test.cancel("A signature could not be taken off here")
+            }
+        }
+        let place = try #require(AppPlace(made.url)?.path)
+        for app in [Self.reader.app(at: made.url), Self.reader.currentApp(at: ObservedString(place))] {
+            #expect(app?.place == ObservedString(place))
+            #expect(app != nil && app?.signing == nil)
+        }
+    }
+
+    /// The system says nothing of its signature then (100062 on macOS 27.2), and anybody can make such a link. The
+    /// signature is there to be read, and names no team.
+    @Test func `an app whose Info.plist is a link is no app that cannot be read`() throws {
+        let made = try MadeBundle()
+        defer { made.remove() }
+        let properties = made.url.appending(path: "Contents/Info.plist")
+        let moved = made.folder.appending(path: "Moved")
+        try FileManager.default.moveItem(at: properties, to: moved)
+        try FileManager.default.createSymbolicLink(at: properties, withDestinationURL: moved)
+        let signing = try #require(Self.reader.app(at: made.url)?.signing)
+        #expect(signing.signingIdentifier == ObservedString("com.example.app") && signing.teamIdentifier == nil)
+        #expect(signing.validity != .anchoredToApple && signing.validity != .validWithoutAppleAnchor)
+    }
+
     /// As in a folder that macOS keeps Sight out of. That Sight may not look is not that nothing is there: such a
     /// browser would leave the person with no list, and a copy of one would be left off it. What runs there runs under
     /// the path that a link leads to.

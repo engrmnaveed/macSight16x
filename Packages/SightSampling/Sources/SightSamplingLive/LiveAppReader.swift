@@ -122,7 +122,11 @@ public struct LiveAppReader: Sendable {
         URL(filePath: place).deletingPathExtension().lastPathComponent
     }
 
-    /// The signature in the words of the model, or `nil` for one with no identifier, which says nothing.
+    /// The signature in the words of the model, or `nil` for one with no identifier: such an app counts as one that
+    /// could not be read. A program that runs can be nobody's, since the kernel is asked too
+    /// (`AppleAnchorCheck.namingNobody`). Of a file nobody can say so. A browser's that is being written has no
+    /// identifier either, and the system can give the same status for it as for one that nobody signed
+    /// (docs/engineering/store.md §19.1).
     private static func identity(_ signature: AppleAnchorCheck.Signature) -> SigningIdentity? {
         signature.identifier.map { identifier in
             SigningIdentity(

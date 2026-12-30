@@ -5,12 +5,12 @@ import Security
 
 /// Who signed the program a running process runs, or an app on the disk, checked against two fixed requirement texts.
 ///
-/// Self-contained, needing Foundation and Security only, so that the network filter can take this file as it is
-/// (M2-01). The requirements are the literals `anchor apple generic` and `anchor apple`, each written once, at the one
-/// call that makes it, here and nowhere else in the product; `Scripts/check-signing.swift` refuses a call that makes a
-/// requirement anywhere else, or one here with anything but those literals. "Anchored to Apple" is the first: the
-/// certificate chain ends at an Apple root, as Developer ID's, the App Store's and Apple's own all do. It does not mean
-/// that Apple made the program.
+/// Self-contained, needing Foundation and Security only, so that the network filter can take this file and the one with
+/// its statuses as they are (M2-01). The requirements are the literals `anchor apple generic` and `anchor apple`, each
+/// written once, at the one call that makes it, here and nowhere else in the product; `Scripts/check-signing.swift`
+/// refuses a call that makes a requirement anywhere else, or one here with anything but those literals. "Anchored to
+/// Apple" is the first: the certificate chain ends at an Apple root, as Developer ID's, the App Store's and Apple's own
+/// all do. It does not mean that Apple made the program.
 ///
 /// Whether a program is part of macOS is the second, asked only of a signature that carries the platform flag and
 /// passed the first (`confirmingFlag(of:applesOwn:)`). Whoever signs a file writes that flag, and a Developer ID
@@ -28,8 +28,10 @@ import Security
 ///   means valid but not anchored, since the signature is checked before the requirement; a failure of the signature
 ///   itself, or a running code the kernel no longer holds valid, means invalid; anything else means it was not
 ///   checked, among them a file on disk that no longer matches the running code (`errSecCSStaticCodeChanged`).
-/// - Where the check gave no answer and the signature names no team, the program is not valid all the same, but for the
-///   exceptions that `withoutTeam(_:exceptFor:mayBeMacOS:reading:)` names, that file first.
+/// - Where the check gave no answer and the signature names no team, it is read all the same, as one that was not
+///   checked, but for the exceptions that `withoutTeam(_:exceptFor:mayBeMacOS:reading:)` names, that file first.
+/// - A file that names nobody is an answer only where the kernel has no valid signature for the running code either
+///   (`namingNobody(_:holdsSignature:)`).
 /// - The check does no network work (`kSecCSNoNetworkAccess`, `<Security/CSCommon.h>`). Without it, validation may
 ///   check certificate revocation and notarization online, and Sight makes no network call but those hard rule 6
 ///   allows.
@@ -68,10 +70,14 @@ enum AppleAnchorCheck {
         case anchoredToApple
         case validWithoutAppleAnchor
         case invalid
+        /// The check gave no answer, and what the signature says of itself was read all the same (`withoutTeam`). No
+        /// answer of the system's reads so.
+        case notChecked
     }
 
     /// What the system said of the program's signature. The identifiers are untrusted text.
     struct Signature: Sendable, Equatable {
+        /// `nil` where there is none, as of a program with no signature.
         var identifier: String?
         var teamIdentifier: String?
         /// Whether the program is part of macOS. As `information(of:validity:)` reads it, only what the signature
@@ -88,6 +94,9 @@ enum AppleAnchorCheck {
         /// Sight could not make the requirement to check against, so nothing was asked of the program.
         case noRequirement(OSStatus)
         case notChecked(OSStatus)
+        /// The file at the program's path names nobody, and the kernel holds a valid signature for the code that runs.
+        /// So the file is not whole, or it is not what runs.
+        case fileNamesNobody
     }
 
     /// The signature of the program the process on `pid` runs, checked, with the platform flag only if it stands.
@@ -104,7 +113,9 @@ enum AppleAnchorCheck {
                 asking: { requirement in validity(of: guest, against: requirement, checkValidity: checkValidity) },
                 reading: { validity in information(of: guest, validity: validity) },
                 mayBeMacOS: { mayBeMacOS(guest) }
-            )
+            ).flatMap { read in
+                namingNobody(read) { mayHoldSignature(guest) }
+            }
         }
     }
 
@@ -125,7 +136,8 @@ enum AppleAnchorCheck {
         }
     }
 
-    /// The signature of code whose check gave no answer, where it names no team and is not macOS's: not valid.
+    /// The signature of code whose check gave no answer, where it names no team and is not macOS's: read, and not
+    /// checked. Whoever asks whose the program is then has an answer, since it is no team's.
     ///
     /// macOS starts a program whose signature holds a few bytes of nonsense in place of certificates, or a certificate
     /// that is not meant for signing code, as long as it names no team (seen on macOS 27.2). The system has very many
@@ -133,15 +145,17 @@ enum AppleAnchorCheck {
     /// for a browser's in a browser's folder, for as long as it runs (docs/engineering/store.md §15.9).
     ///
     /// **What stays not read:**
-    /// - *A signature that names a team,* since it may be that team's. Every browser's does but Safari's, also in a
-    ///   file that is half written.
+    /// - *A signature that names a team,* since it may be that team's. Every browser's does but Safari's.
     /// - *Code that may be part of macOS* (`mayBeMacOS`), which names no team either. A failure can pass, and Safari's
     ///   programs would then be somebody else's.
     /// - *A failure that says nothing of the signature:* that the file is another than what runs, and the others in
-    ///   `unrelated`; a system error number (`posixBase` and up); and every failure that is not of the check itself.
+    ///   `unrelated`; and every failure that is not of the check itself.
+    ///
+    /// A file that is half written says nothing of who signed it, neither a team nor an identifier. That is for
+    /// `namingNobody(_:holdsSignature:)`.
     ///
     /// **The price:** the system's check can fail for a moment, for a reason of its own. A sound program that names no
-    /// team then counts as not valid until it ends.
+    /// team then counts as not checked until it ends.
     ///
     /// The system looks at the certificates before it compares the file with the code that runs. So this says who
     /// signed the file at the program's path, as every answer of `invalid` does.
@@ -151,11 +165,30 @@ enum AppleAnchorCheck {
         mayBeMacOS: () -> Bool,
         reading: (Validity) -> Result<Signature, Failure>
     ) -> Result<Signature, Failure> {
-        guard case let .notChecked(status) = failure, status < posixBase, !unrelated.contains(status), !mayBeMacOS(),
-              case var .success(signature) = reading(.invalid), signature.teamIdentifier == nil
+        guard case let .notChecked(status) = failure, !unrelated.contains(status), !mayBeMacOS(),
+              case var .success(signature) = reading(.notChecked), signature.teamIdentifier == nil
         else { return .failure(failure) }
         signature.isPlatformBinary = false
         return .success(signature)
+    }
+
+    /// The signature of running code as it was read, where it names somebody. Where it has no identifier, that is an
+    /// answer only if the kernel holds no valid signature for the code either: nobody signed it.
+    ///
+    /// Such a program runs: one for Intel processors with no signature at all, where Rosetta is installed (seen on
+    /// macOS 27.2). But all that is read of a program comes from the file at its path. While a browser's file is being
+    /// written there is no signature in it yet, and the browser that runs would be nobody's, and where the person
+    /// browses stored. The kernel goes by the code it started, and keeps its word then.
+    ///
+    /// **What stays hidden by it:** a program that the kernel took with a signature, and of whose file no signature can
+    /// be read, as one whose certificate part states a false length. From here it looks like a file that is half
+    /// written (docs/engineering/store.md §15.9).
+    static func namingNobody(_ read: Signature, holdsSignature: () -> Bool) -> Result<Signature, Failure> {
+        guard read.identifier == nil else { return .success(read) }
+        guard read.teamIdentifier == nil, !holdsSignature() else { return .failure(.fileNamesNobody) }
+        return .success(Signature(
+            identifier: nil, teamIdentifier: nil, isPlatformBinary: false, isAdHoc: false, validity: .invalid
+        ))
     }
 
     /// The signature read, with its platform flag only where it stands: on a signature that is Apple's own.
@@ -174,7 +207,7 @@ enum AppleAnchorCheck {
         return applesOwn().map { own in
             switch own {
             case .anchoredToApple: signature.isPlatformBinary = true
-            case .validWithoutAppleAnchor: break
+            case .validWithoutAppleAnchor, .notChecked: break
             case .invalid: signature.validity = .invalid
             }
             return signature
@@ -304,14 +337,25 @@ enum AppleAnchorCheck {
     /// Whether the kernel holds the running code for a part of macOS (`kSecCodeStatusPlatform`), or does not say. It
     /// goes by the code it started, where the platform flag in a file is what whoever signed the file wrote.
     static func mayBeMacOS(_ guest: SecCode) -> Bool {
+        status(of: guest)?.contains(.platform) ?? true
+    }
+
+    /// Whether the kernel holds a valid signature for the running code (`kSecCodeStatusValid`), or does not say. It has
+    /// none for a program that nobody signed, whatever is at the program's path.
+    static func mayHoldSignature(_ guest: SecCode) -> Bool {
+        status(of: guest)?.contains(.valid) ?? true
+    }
+
+    /// The kernel's own word on running code, or `nil` where it gives none.
+    private static func status(of guest: SecCode) -> SecCodeStatus? {
         var information: CFDictionary?
         // The call takes running code too, and only of that does it give this information (`<Security/SecCode.h>`).
         // Swift knows it by its other type alone; both are the one type `__SecCode`.
         let code = unsafeBitCast(guest, to: SecStaticCode.self)
         let read = SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSDynamicInformation), &information)
         guard read == errSecSuccess, let status = (information as NSDictionary?)?[kSecCodeInfoStatus] as? NSNumber
-        else { return true }
-        return SecCodeStatus(rawValue: status.uint32Value).contains(.platform)
+        else { return nil }
+        return SecCodeStatus(rawValue: status.uint32Value)
     }
 
     /// The identifiers and flags of the signature, read from the file at the running code's path, the same file the
@@ -348,47 +392,4 @@ enum AppleAnchorCheck {
             validity: values.allKeys.isEmpty ? .invalid : validity
         )
     }
-
-    /// The statuses `SecCodeCheckValidity` returns when the signature itself fails: there is none, it is damaged, or
-    /// the kernel says the running code is not valid (`<Security/CSCommon.h>`). Any other failure means the check did
-    /// not run to an answer, which is not the same as a bad signature.
-    ///
-    /// `errSecCSStaticCodeChanged` is not among them: it comes after the running code was found valid, and says that
-    /// the file at its path no longer matches it, as when an app is updated in place while it runs. The requirement
-    /// is evaluated on that file, so the anchor was not checked.
-    static let invalidSignatureStatuses: Set<OSStatus> = [
-        errSecCSUnsigned, errSecCSSignatureFailed, errSecCSSignatureUnsupported, errSecCSSignatureInvalid,
-        errSecCSBadObjectFormat, errSecCSBadBundleFormat, errSecCSBadDictionaryFormat, errSecCSInfoPlistFailed,
-        errSecCSResourcesNotSealed, errSecCSResourcesNotFound, errSecCSResourcesInvalid, errSecCSBadResource,
-        errSecCSResourceRulesInvalid, errSecCSResourceDirectoryFailed, errSecCSNoMainExecutable,
-        errSecCSUnsignedNestedCode, errSecCSBadNestedCode, errSecCSGuestInvalid,
-    ]
-
-    /// The statuses of a check that gave no answer which say nothing of the signature, beside the system's error
-    /// numbers (`posixBase` and up). `withoutTeam(_:exceptFor:mayBeMacOS:reading:)` leaves them as they are.
-    static let unrelatedStatuses: Set<OSStatus> = [
-        // The file is another than what runs, as of a browser that was updated and not opened again.
-        errSecCSStaticCodeChanged,
-        // The file cannot be read, or is gone.
-        errSecCSSignatureNotVerifiable, errSecCSStaticCodeNotFound, errSecIO,
-        // A fault of the system's. Nobody has seen a program bring it about.
-        errSecCSInternalError,
-    ]
-
-    /// Of an app on the disk, those that say something of its folder and not of its signature. Read as not valid and
-    /// with no team, the person's own browser would look like another build.
-    static let folderStatuses: Set<OSStatus> = [errSecCSUnsealedAppRoot, errSecCSWeakResourceRules]
-
-    /// The Security framework reports a missing process as `errSecCSNoSuchCode`, or as a system error number plus
-    /// 100,000 (`kPOSIXErrorBase` in CoreServices' `MacErrors.h`).
-    static func failure(_ status: OSStatus) -> Failure {
-        switch status {
-        case errSecCSNoSuchCode, posixBase + ESRCH: .noSuchProcess
-        case posixBase + EPERM, posixBase + EACCES: .notPermitted
-        default: .notChecked(status)
-        }
-    }
-
-    /// `kPOSIXErrorBase`: the Security framework's statuses for system error numbers start here.
-    static let posixBase: OSStatus = 100_000
 }

@@ -227,10 +227,16 @@ enum BrowserRule {
     /// lead to Apple, or that is ad hoc.
     ///
     /// **One that is `invalid` or `notChecked` may be,** though nothing shows that it leads to Apple: such a program
-    /// may be the browser's own, and in doubt less is kept. `invalid` is what is read of an app on the disk whose own
-    /// program or `Info.plist` was changed, as while it is being updated, and of a program that runs and whose own
-    /// signature fails. `notChecked` comes from no reader today, only from a damaged row in the store. A browser that
-    /// was updated and not opened again is neither: nothing is read of its signature, and it counts as unread.
+    /// may be the browser's own, and in doubt less is kept. The two are treated alike.
+    /// - `invalid`: the check failed. So it is of an app on the disk whose own program or `Info.plist` was changed, as
+    ///   while it is being updated, and of a program that runs and whose own signature fails. So it is too of a program
+    ///   that nobody signed, which names no one here (`SigningIdentity.ofNobody`).
+    /// - `notChecked`: the check gave no answer, as for certificates that the system can make nothing of. The readers
+    ///   say so only of a signature that names no team and is not macOS's, so it is no place's signer. One that names a
+    ///   team comes from a damaged row in the store.
+    ///
+    /// A browser that was updated and not opened again is neither, and nor is one whose file is only half written:
+    /// nothing is read of the signature, and it counts as unread.
     ///
     /// Nothing here keeps a made-up signature from naming a team and being taken for that team's. macOS does: it ended
     /// each such program that was tried as it started (macOS 27.2). **Verify** on macOS 26 (store.md §15.9).
