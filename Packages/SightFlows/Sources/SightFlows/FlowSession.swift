@@ -32,15 +32,16 @@ extension FlowProject: RedactedPrinting {
 }
 
 /// How a session ended: the window from the last sighting of the process whose exit ended it to the moment it was found
-/// gone (`AgentSession.End`).
+/// gone (`AgentSession.End`, which says what differs after a gap in observation).
 public struct FlowSessionEnd: Sendable, Hashable {
-    /// When that process was last seen running.
+    /// When that process was last seen running, or, after a gap, the last moment the session is known to have gone on,
+    /// if that is earlier.
     public let lastSeen: Date
 
-    /// When it was found gone: the moment it exited if `isExact`, else some time after.
+    /// When it was found gone: the moment the session ended if `isExact`, else some time after.
     public let foundGone: Date
 
-    /// Whether `foundGone` is the moment it exited.
+    /// Whether `foundGone` is the moment the session ended.
     public let isExact: Bool
 
     /// Makes an end, or refuses one found gone before its last sighting, or a time that is not a number.
