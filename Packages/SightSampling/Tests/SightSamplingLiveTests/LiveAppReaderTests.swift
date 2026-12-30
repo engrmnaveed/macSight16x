@@ -74,10 +74,77 @@ struct LiveAppReaderTests {
         #expect(signing.signingIdentifier == ObservedString("com.example.app"))
         #expect(signing.validity == .validWithoutAppleAnchor)
         #expect(signing.isAdHoc && !signing.isPlatformBinary && signing.teamIdentifier == nil)
-        #expect(Self.reader.isThere(app.place))
+        #expect(Self.reader.app(named: made.url) == app)
+        #expect(Self.reader.currentPlace(of: app.place) == app.place)
         made.remove()
-        #expect(!Self.reader.isThere(app.place))
+        #expect(Self.reader.currentPlace(of: app.place) == nil)
         #expect(Self.reader.app(at: made.url) == nil)
+    }
+
+    /// The person's default browser is on the list wherever macOS says it is. Were there no app in place of one that
+    /// cannot be read, it would be taken for macOS having named none, and where the browser connects would be stored.
+    @Test(arguments: ["its program may be run and not read", "nothing is in it"])
+    func `an app that cannot be read has its place, and no signature`(state: String) throws {
+        let made = try MadeBundle()
+        defer { made.remove() }
+        let place = try #require(LiveAppReader.kernelPath(of: made.url))
+        if state == "nothing is in it" {
+            try FileManager.default.removeItem(at: made.url.appending(path: "Contents"))
+        } else {
+            try FileManager.default.setAttributes([.posixPermissions: 0o111], ofItemAtPath: made.program.path)
+        }
+        for app in [Self.reader.app(at: made.url), Self.reader.app(named: made.url)] {
+            #expect(app?.place == ObservedString(place))
+            #expect(app?.name == ObservedString("Example App"))
+            #expect(app?.signing == nil)
+        }
+    }
+
+    @Test func `what macOS names always has a place, also where no app is found`() throws {
+        let made = try MadeBundle()
+        defer { made.remove() }
+        let gone = made.folder.appending(path: "Gone.app")
+        #expect(Self.reader.app(at: gone) == nil)
+        #expect(Self.reader.app(named: gone).place.untrusted == gone.path)
+        let plain = Self.reader.app(named: made.folder)
+        #expect(plain.place.untrusted == LiveAppReader.kernelPath(of: made.folder))
+        #expect(plain.signing == nil)
+    }
+
+    /// What runs there runs under the path that the link leads to.
+    @Test(arguments: ["the app", "a folder above it"])
+    func `the place of an app is followed through a link that stands there now`(link: String) throws {
+        let made = try MadeBundle()
+        defer { made.remove() }
+        let files = FileManager.default
+        let (old, new) = (made.folder.appending(path: "Old"), made.folder.appending(path: "New"))
+        try files.createDirectory(at: old, withIntermediateDirectories: true)
+        let app = old.appending(path: "Example App.app")
+        try files.moveItem(at: made.url, to: app)
+        let kept = try #require(Self.reader.app(at: app)).place
+        if link == "the app" {
+            try files.createDirectory(at: new, withIntermediateDirectories: true)
+            try files.moveItem(at: app, to: new.appending(path: "Example App.app"))
+            try files.createSymbolicLink(at: app, withDestinationURL: new.appending(path: "Example App.app"))
+        } else {
+            try files.moveItem(at: old, to: new)
+            try files.createSymbolicLink(at: old, withDestinationURL: new)
+        }
+        let now = try #require(Self.reader.currentPlace(of: kept))
+        #expect(now != kept)
+        #expect(now == Self.reader.app(at: new.appending(path: "Example App.app"))?.place)
+    }
+
+    /// Its place on the list would stand for every app in it.
+    @Test func `a link to a folder that is no app leads nowhere`() throws {
+        let made = try MadeBundle()
+        defer { made.remove() }
+        let kept = try #require(Self.reader.app(at: made.url)).place
+        let folder = made.folder.appending(path: "Apps")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: made.url, to: folder.appending(path: "Example App.app"))
+        try FileManager.default.createSymbolicLink(at: made.url, withDestinationURL: folder)
+        #expect(Self.reader.currentPlace(of: kept) == nil)
     }
 
     /// A list of browsers compares the two byte for byte. Were they spelled in two ways, no helper would be found in

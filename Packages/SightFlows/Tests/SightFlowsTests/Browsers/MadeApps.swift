@@ -12,14 +12,21 @@ final class MadeApps: InstalledApps {
     struct State {
         var installed: [InstalledApp] = []
         var defaultBrowser: InstalledApp?
+        /// Where a link leads that stands at a place, or above it.
+        var links: [ObservedString: ObservedString] = [:]
         /// Which identifiers were asked for.
         var asked: Set<String> = []
+        /// How often macOS was asked for the default browser.
+        var askedForDefault = 0
     }
 
     let state = Mutex(State())
 
     func defaultBrowser() async -> InstalledApp? {
-        state.withLock(\.defaultBrowser)
+        state.withLock { state in
+            state.askedForDefault += 1
+            return state.defaultBrowser
+        }
     }
 
     /// Whatever claims the identifier, as macOS answers: by what an app writes of itself, whoever signed it.
@@ -30,12 +37,20 @@ final class MadeApps: InstalledApps {
         }
     }
 
-    func isThere(_ place: ObservedString) async -> Bool {
-        state.withLock { $0.installed.contains { $0.place == place } }
+    func currentPlace(of place: ObservedString) async -> ObservedString? {
+        state.withLock { state in
+            let now = state.links[place] ?? place
+            return state.installed.contains { $0.place == now } ? now : nil
+        }
     }
 
     func install(_ apps: InstalledApp...) {
         state.withLock { $0.installed += apps }
+    }
+
+    /// Leaves a link where an app was, to where another is.
+    func link(_ app: InstalledApp, to now: InstalledApp) {
+        state.withLock { $0.links[app.place] = now.place }
     }
 
     func remove(_ app: InstalledApp) {

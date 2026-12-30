@@ -21,7 +21,7 @@ struct MacApps: InstalledApps {
         guard let link = URL(string: "https://example.com"),
               let app = NSWorkspace.shared.urlForApplication(toOpen: link)
         else { return nil }
-        return reader.app(at: app)
+        return reader.app(named: app)
     }
 
     @concurrent
@@ -32,7 +32,7 @@ struct MacApps: InstalledApps {
     }
 
     @concurrent
-    func isThere(_ place: ObservedString) async -> Bool {
-        reader.isThere(place)
+    func currentPlace(of place: ObservedString) async -> ObservedString? {
+        reader.currentPlace(of: place)
     }
 }

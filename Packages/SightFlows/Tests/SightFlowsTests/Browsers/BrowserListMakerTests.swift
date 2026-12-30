@@ -17,8 +17,12 @@ struct BrowserListMakerTests {
             shipped = try BundledListsTests.shipped()
         }
 
+        var maker: BrowserListMaker {
+            BrowserListMaker(shipped: shipped, persons: keeper, apps: apps)
+        }
+
         func make() async throws(PersonsBrowserRefusal) -> MadeBrowserList {
-            try await BrowserListMaker(shipped: shipped, persons: keeper, apps: apps).make()
+            try await maker.make()
         }
     }
 
@@ -61,6 +65,31 @@ struct BrowserListMakerTests {
         _ = try await mac.make()
         #expect(mac.keeper.state.withLock { $0.ownListUsed } == mac.shipped.browsers.sequence)
         #expect(mac.keeper.state.withLock { $0.notes } == 1)
+        #expect(made.earlierOwnList == nil, "before the first there was none to compare with")
+    }
+
+    /// The store clears by a list as soon as it has one, for good, so a later list of Sight's own is shown first. One
+    /// that was only made was shown to nobody yet: Sight can quit, or the next one be made for another reason.
+    @Test func `a later list of Sight's own says so until somebody says that it is used`() async throws {
+        let mac = try Mac()
+        let own = mac.shipped.browsers.sequence
+        mac.keeper.state.withLock { $0.ownListUsed = own - 1 }
+        for _ in 1 ... 2 {
+            #expect(try await mac.make().earlierOwnList == own - 1)
+        }
+        #expect(mac.keeper.state.withLock { $0.notes } == 0)
+        try await mac.maker.noteOwnListUsed()
+        #expect(mac.keeper.state.withLock { $0.ownListUsed } == own)
+        #expect(try await mac.make().earlierOwnList == nil)
+    }
+
+    /// Were the higher number kept, the browsers that the later list adds would join it again with nobody told.
+    @Test func `an older Sight notes its own number, so that the later one says so again`() async throws {
+        let mac = try Mac()
+        let own = mac.shipped.browsers.sequence
+        mac.keeper.state.withLock { $0.ownListUsed = own + 1 }
+        #expect(try await mac.make().earlierOwnList == nil)
+        #expect(mac.keeper.state.withLock { $0.ownListUsed } == own)
     }
 
     @Test func `a browser of Sight's own is on the list with all that its app holds`() async throws {
@@ -167,6 +196,20 @@ struct BrowserListMakerTests {
         #expect(!Self.keepsHelper(of: claimant, made.list))
     }
 
+    /// It is the person's browser whoever signed it, and also where nobody can say who did: a program that may be run
+    /// and not read, or an app in the middle of an update.
+    @Test func `a default browser whose signature cannot be read is on the list by its place`() async throws {
+        let mac = try Mac()
+        let unread = MadeApps.app("Unread", nil)
+        mac.apps.setDefault(unread)
+        let made = try await mac.make()
+        #expect(made.apps.map(\.reason) == [.isDefault])
+        #expect(made.apps.map(\.app.signature) == [nil])
+        #expect(!Self.keepsHelper(of: unread, made.list))
+        mac.apps.setDefault(nil)
+        #expect(try await !Self.keepsHelper(of: unread, mac.make().list), "it was saved")
+    }
+
     @Test func `an app the person added stays theirs while it is the default browser`() async throws {
         let mac = try Mac((Self.orbit, .added))
         mac.apps.setDefault(Self.orbit)
@@ -193,6 +236,30 @@ struct BrowserListMakerTests {
 
         mac.keeper.state.withLock { $0.browsers = [] }
         #expect(try await Self.keepsHelper(of: moved, mac.make().list))
+    }
+
+    /// A program that runs there has the path the link leads to. With a signature macOS may name the copy as well, and
+    /// need not: here it is asked for none of that identifier, and with no signature it can't be.
+    @Test(arguments: [nil, "com.example.orbit"], [PersonsBrowser.Ground.added, .defaultBrowser])
+    func `an app whose place has become a link is on the list where it leads too`(
+        identifier: String?, ground: PersonsBrowser.Ground
+    ) async throws {
+        let app = MadeApps.app("Orbit", identifier)
+        let moved = MadeApps.app("Orbit", nil, in: "/Volumes/Work")
+        let mac = try Mac((app, ground))
+        mac.apps.install(moved)
+        #expect(try await Self.keepsHelper(of: moved, mac.make().list))
+
+        mac.apps.link(app, to: moved)
+        let made = try await mac.make()
+        #expect(!Self.keepsHelper(of: app, made.list), "the place it is kept with stays")
+        #expect(!Self.keepsHelper(of: moved, made.list))
+        #expect(made.apps.map(\.isMissing) == [false])
+        #expect(made.apps.map(\.app) == [BrowserApp(app)], "the row is as it was")
+        #expect(mac.keeper.state.withLock { $0.browsers.map(\.app) } == [BrowserApp(app)])
+
+        mac.keeper.state.withLock { $0.browsers = [] }
+        #expect(try await Self.keepsHelper(of: moved, mac.make().list), "it leaves the list with the app")
     }
 
     @Test func `an app with no signature is on the list at its place alone`() async throws {
@@ -225,11 +292,11 @@ struct BrowserListMakerTests {
         mac.apps.setDefault(MadeApps.app("Next", "com.example.next"))
         mac.keeper.state.withLock { $0.refusing = [call: refusal] }
         await #expect(throws: refusal) { try await mac.make() }
-        if call == "browsers" {
-            #expect(mac.apps.state.withLock { $0.asked.isEmpty }, "macOS is not asked for a list that cannot be")
-        }
+        #expect(mac.apps.state.withLock { $0.asked.isEmpty }, "no copy is read for a list that cannot be")
+        #expect(mac.apps.state.withLock { $0.askedForDefault } == (call == "keep" ? 1 : 0))
+        #expect(mac.keeper.state.withLock { $0.browsers.count } == 1, "nothing was saved for a list nobody has")
         mac.keeper.state.withLock { $0.refusing = [:] }
-        #expect(try await mac.make().apps.count == 2)
+        #expect(try await mac.make().apps.map(\.isNew) == [false, true], "so the next one still calls it new")
     }
 
     @Test func `printing a list that was made shows nothing of it`() async throws {
