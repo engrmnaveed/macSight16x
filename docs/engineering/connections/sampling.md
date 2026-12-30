@@ -135,7 +135,7 @@ A reader shows the first of these that holds:
 
 A look under way that is not yet overdue and did not begin late is part of the normal schedule, and reads as quiet.
 
-**When the fork watch is at its limit** (`WatchLimitSpan`, M2-42). It has a budget and a room (§4). When an agent starts programs faster than it can follow, some are missed, and their connections with them, which looks like a quiet Mac. So it keeps one span, "at its limit from … to …", made by six signs:
+**When the fork watch is at its limit** (`LimitSpan`, M2-42). It has a budget and a room (§4). When an agent starts programs faster than it can follow, some are missed, and their connections with them, which looks like a quiet Mac. So it keeps one span, "at its limit from … to …", made by six signs:
 
 | Sign | From when to when |
 |---|---|

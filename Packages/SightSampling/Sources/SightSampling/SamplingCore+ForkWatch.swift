@@ -70,7 +70,7 @@ public extension SamplingCore {
     /// (`ForkWatchCounts.noticesHeldBack`), and the time they waited is added when they are, or when the provider is
     /// turned off (`ForkWatchCounts.noticesHeldBackFor`): a child that starts and ends while they wait is in no other
     /// count. Left because a look failed, they are not counted there. Held back, they are a sign that the watch is at
-    /// its limit (`WatchLimitSpan`).
+    /// its limit (`LimitSpan`).
     mutating func takesNotices(at elapsed: Duration, waiting: Bool) -> Bool {
         guard !roundsWaitForLook else { return false }
         guard forkWatch.budget.available(at: elapsed) >= noticeRound else {

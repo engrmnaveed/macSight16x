@@ -8,7 +8,7 @@ extension ForkWatchState {
     /// Plans the round that begins at `now`, and takes out the notices and the processes to watch it carries; `nil`,
     /// with nothing taken out, when nothing is due then or the budget holds too little for any of it. A poll that the
     /// budget held back past its slot, or cannot pay for now, and work that it leaves for a later round are signs that
-    /// the watch is at its limit (`WatchLimitSpan`).
+    /// the watch is at its limit (`LimitSpan`).
     ///
     /// Within the budget, in this order: the exits noticed; the execs; the forks, each a listing of the parent's
     /// children and a read of the parent; the processes a look asked to watch; then, only while the budget's reserve

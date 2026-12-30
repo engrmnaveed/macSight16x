@@ -88,7 +88,7 @@ public struct SamplingStatus: Sendable, Equatable {
     /// which does not say that it keeps up: its polls are held back long before its notices are.
     public var noticesHeldBackSince: Date?
 
-    /// The latest span in which the fork watch was at its limit (`WatchLimitSpan`), in stream time and with the reason
+    /// The latest span in which the fork watch was at its limit (`LimitSpan`), in stream time and with the reason
     /// `watchLimited`; `nil` when it never was. It grows under the same start while the watch stays there. A
     /// short-lived program may have been missed in it, and its connections with it.
     public var watchLimited: ObservationGap?
@@ -140,9 +140,9 @@ public extension SamplingStatus {
     }
 
     /// Whether the fork watch is at its limit, or was less than a minute ago: a sign that comes within that time goes
-    /// on with the same span (`WatchLimitSpan.joinedWithin`).
+    /// on with the same span (`LimitSpan.joinedWithin`).
     var isWatchLimited: Bool {
-        watchLimited.map { moment.timeIntervalSince($0.to) < WatchLimitSpan.joinedWithin / .seconds(1) } ?? false
+        watchLimited.map { moment.timeIntervalSince($0.to) < LimitSpan.joinedWithin / .seconds(1) } ?? false
     }
 }
 
