@@ -91,12 +91,15 @@ enum LedgerNotes {
         return lines(missed, andMore: coverage.gapsLeftOut, since: day.start, eachUpTo: most, formatter)
     }
 
-    /// The same for those times alone in which only the watch between two looks was at its limit. The activity timeline
+    /// The lines of those times alone in which only the watch between two looks was at its limit. The activity timeline
     /// has a line among the others for any other gap, and says these over its lines (`TimelineSummary`): the looks went
-    /// on through them, so they part none.
-    static func watchLimits(_ day: LedgerDay, _ formatter: SightFormatter) -> [String] {
-        let missed = day.coverage.gaps.filter(\.looksWentOn).map { Missed($0) }
-        return lines(missed, andMore: 0, since: day.start, eachUpTo: timeLines, formatter)
+    /// on through them, so they part none. Where there are too many for a line each, the one line that counts speaks
+    /// of the day, so it counts every time of it (`times`), those with a line in the timeline too. `isSampled` says
+    /// that the day was seen at looks alone, where its ledger was told of no connection that could say so.
+    static func watchLimits(_ day: LedgerDay, isSampled: Bool, _ formatter: SightFormatter) -> [String] {
+        let limits = day.coverage.gaps.filter(\.looksWentOn)
+        guard limits.count > timeLines else { return limits.map { Missed($0).line(since: day.start, formatter) } }
+        return times(day, isSampled: isSampled, eachUpTo: timeLines, formatter)
     }
 
     /// A line for each of these times and none more, or one line that counts them all where that is more than `most`.

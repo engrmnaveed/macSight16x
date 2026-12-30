@@ -13,7 +13,8 @@ import SightCore
 ///
 /// A gap is a line of the timeline itself, so none is said here again. One has no such line and is said here: a time in
 /// which only the watch on short-lived programs between two looks was at its limit. The looks went on, so it parts no
-/// line, and what may be missing is said once over them (`StreamGap.looksWentOn`).
+/// line, and what may be missing is said once over them (`StreamGap.looksWentOn`). Where that is a count, it is
+/// Network's: of every time of the day in which something may have been missed.
 public struct TimelineSummary: Sendable, Hashable {
     /// Whether the lines are everything there was today, which "That's everything so far today." says.
     public let isWhole: Bool
@@ -57,7 +58,9 @@ public struct TimelineSummary: Sendable, Hashable {
         nothing = words.map { Sentence(body: $0) }
 
         let isGlance = depth == .glance
-        let limits: [String?] = LedgerNotes.watchLimits(day, context.formatter)
+        let limits: [String?] = LedgerNotes.watchLimits(
+            day, isSampled: coverage.isOfLooksAlone(source: source), context.formatter
+        )
         let notes = [erased.map { LedgerSummaryKey.erased.text($0) }] + limits + [
             Sentence.connectionsBehind(day, context: context)?.body,
             isGlance ? coverage.looking(source: source, context: context)?.body : nil,
