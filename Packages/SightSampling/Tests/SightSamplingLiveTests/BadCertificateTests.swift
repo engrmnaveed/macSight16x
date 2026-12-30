@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import Darwin
 import Foundation
 import Security
 import SightActorsCore
 import SightCore
-import SightSampling
 @testable import SightSamplingLive
 import Testing
 
 /// Programs whose signature has a certificate part that is none, or none for code. Left as not read, each would pass
 /// for a browser's in a browser's folder for as long as it runs (docs/engineering/store.md §15.9).
 ///
-/// The programs are the test's own, and so are the certificates. A failure names what was checked, and never anything
-/// that was read of this Mac.
+/// The programs are the test's own, and so are the certificates. **Here they are read as files and never started**
+/// (`HandSignedRunTests` starts them). A failure names what was checked, and never anything that was read of this Mac.
 @Suite(
     .tags(.live), .timeLimit(.minutes(10)),
     .enabled(if: FileManager.default.isExecutableFile(atPath: MadeCertificates.tool), "needs openssl")
@@ -107,42 +105,7 @@ struct BadCertificateTests {
         ),
     ]
 
-    @Test func `every status that is read has a program that shows it`() {
-        #expect(Set(Self.kinds.map(\.status)) == AppleAnchorCheck.badCertificateStatuses)
-    }
-
-    /// Whatever the directory says of being part of macOS, as anybody can write.
-    @Test(arguments: kinds, [false, true])
-    func `such a program runs, and is read as nobody's: not valid, and with no team`(
-        _ kind: Kind,
-        saysMacOS: Bool
-    ) async throws {
-        let certificates = try MadeCertificates()
-        defer { certificates.remove() }
-        let file = certificates.folder.appending(path: "sleep")
-        try HandSigned(identifier: "com.example.hidden", saysMacOS: saysMacOS) { try kind.part(certificates, $0) }
-            .write(to: file)
-        let child = try ChildProcess(file.path, [ChildProcess.outlastingTheTest])
-        defer { child.stop() }
-        let runs = Observed<ObservedString>.known(ObservedString("sleep"))
-        var facts: ProcessFacts?
-        try await eventually("the child runs the program, or macOS ended it", standing: child.standing) {
-            facts = LiveSigningReaderTests.facts(child.pid)
-            return child.hasExited || facts?.name == runs
-        }
-        guard !child.hasExited, let facts else {
-            try Test.cancel("This macOS does not run such a program, so nobody hides in one")
-        }
-
-        if #available(macOS 27, *) {
-            let said = AppleAnchorCheck.check(pid: child.pid, mayBeMacOS: { _ in true })
-            #expect(said == .failure(.notChecked(kind.status)), "what macOS says of it, were it left as not read")
-        }
-        let reading = try LiveSigningReaderTests.reader.readSigning(of: facts.key).get()
-        expectQuietly(reading.identity == Self.nobodys, "it is read as nobody's")
-        expectQuietly(facts.executablePath == .known(reading.path), "its path is the process reader's")
-    }
-
+    /// What each is read as.
     static let nobodys = SigningIdentity(
         signingIdentifier: ObservedString("com.example.hidden"),
         teamIdentifier: nil,
@@ -173,56 +136,5 @@ struct BadCertificateTests {
         #expect(try signing() == Self.nobodys)
         #expect(try signing(team: "EXAMPLETM1") == nil)
         #expect(try signing(saysMacOS: true) == nil)
-    }
-
-    // MARK: - What stays not read
-
-    /// Statuses that a check can fail with beside those, the file that no longer matches what runs first: that is the
-    /// browser which was updated and not opened again.
-    static let left = [
-        errSecCSStaticCodeChanged, errSecCSInternalError, errSecCSSignatureNotVerifiable, errSecCSStaticCodeNotFound,
-        errSecCSSignatureUntrusted, errSecCSReqInvalid, errSecNotAvailable, errSecIO, errSecDecode,
-        OSStatus(CSSMERR_TP_CERT_REVOKED), OSStatus(CSSMERR_TP_CERT_EXPIRED), OSStatus(CSSMERR_TP_INVALID_ANCHOR_CERT),
-        OSStatus(CSSMERR_TP_VERIFY_ACTION_FAILED),
-    ]
-
-    @Test func `every other failure stays not read, and so does each of macOS's own programs`() async throws {
-        guard let copy = AdHocCopy(of: "/bin/sleep", identifier: "com.example.sleep") else {
-            try Test.cancel("A copy could not be signed ad hoc here")
-        }
-        defer { copy.remove() }
-        let somebodys = try ChildProcess(copy.path, [ChildProcess.outlastingTheTest])
-        let macOSs = try ChildProcess("/bin/sleep", [ChildProcess.outlastingTheTest])
-        defer {
-            somebodys.stop()
-            macOSs.stop()
-        }
-        for child in [somebodys, macOSs] {
-            try await child.waitUntilRead("the child runs its program") { $0.name == .known(ObservedString("sleep")) }
-        }
-        // What the reader says where the system's answer comes from the test.
-        let check = { (child: ChildProcess, status: OSStatus) in
-            AppleAnchorCheck.check(pid: child.pid) { _, _, _ in status }.map(\.validity)
-        }
-        for status in Self.left {
-            #expect(check(somebodys, status) == .failure(.notChecked(status)))
-        }
-        for status in AppleAnchorCheck.badCertificateStatuses {
-            #expect(check(somebodys, status) == .success(.invalid))
-            #expect(check(macOSs, status) == .failure(.notChecked(status)), "the kernel says that it is macOS's")
-        }
-    }
-
-    /// No program that runs can show it: macOS ended each one, as is said above.
-    @Test func `a signature that names a team stays not read`() {
-        for status in AppleAnchorCheck.badCertificateStatuses {
-            for (team, isRead) in [("EXAMPLETM1", false), (nil, true)] {
-                let named = PlatformFlagTests.signature(flag: false, team: team, .invalid)
-                let read = AppleAnchorCheck.withoutTeam(
-                    .notChecked(status), mayBeMacOS: { false }, reading: { _ in .success(named) }
-                )
-                #expect(read == (isRead ? .success(named) : .failure(.notChecked(status))))
-            }
-        }
     }
 }
