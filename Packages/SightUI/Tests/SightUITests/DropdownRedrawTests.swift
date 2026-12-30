@@ -231,10 +231,9 @@ struct DropdownRedrawTests {
                     spare.append("update \(index + 1) built \(names(unneeded))")
                 }
             }
-            if isMissing || spare.isEmpty {
+            if isMissing || spare.isEmpty || !SpareTime.wait() {
                 return
             }
-            SpareTime.wait()
         }
         Issue.record("in each of \(passes) passes a part was built whose inputs did not change, last: \(spare)")
     }
