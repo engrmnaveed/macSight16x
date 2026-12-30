@@ -120,6 +120,12 @@ cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
 # The one repository that no build of ours fetches is left out, by every build below.
 . Scripts/git-settings.sh || exit 1
+# A Terminal lets a process have 256 files open, and tests that run side by side need more: SightStore's, about 5,000.
+# So all that is started below may have 10,240 (macOS' OPEN_MAX), or more where the caller allows more.
+open_files=$(ulimit -S -n)
+if [ "$open_files" != unlimited ] && [ "$open_files" -lt 10240 ]; then
+    ulimit -S -n 10240 2>/dev/null
+fi
 build_dir="$root/.build"
 log_dir="$build_dir/check-logs"
 mkdir -p "$log_dir"

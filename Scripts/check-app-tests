@@ -42,6 +42,12 @@ log="$root/.build/check-logs/app-tests.log"
 # The one repository that no build of ours fetches is left out.
 . Scripts/git-settings.sh || exit 1
 
+# As many open files as Scripts/check allows, which says why.
+open_files=$(ulimit -S -n)
+if [ "$open_files" != unlimited ] && [ "$open_files" -lt 10240 ]; then
+    ulimit -S -n 10240 2>/dev/null
+fi
+
 if ! xcodebuild \
     -project Sight.xcodeproj \
     -scheme SightAppTests \
