@@ -32,11 +32,12 @@ public struct LedgerCoverage: Sendable, Equatable {
 
     /// The gaps in the connection stream that lie in the time covered or in part of it, whole, in time order, at most
     /// `DestinationLedger.Limits.gaps` of them. A gap of the process stream is not one, since connections were still
-    /// observed through it, but for the times in which the watch between two looks was at its limit
-    /// (`StreamGap.looksWentOn`), at most as many again: a program that was missed then took its connections with it.
+    /// observed through it, but for the times in which Sight was at one of its two limits (`StreamGap.looksWentOn`), at
+    /// most as many again: a program that was missed or went unread then took its connections with it.
     public let gaps: [StreamGap]
 
-    /// How many more gaps there were; one given twice, or told again as it grew, counts twice.
+    /// How many more gaps there were; one given twice, or told again as it grew, counts twice, and one at a limit of
+    /// Sight's counts in the time covered or not.
     public let gapsLeftOut: Int
 
     /// The stretches seen only at looks that lie in the time covered or in part of it, whole, in time order, at most as

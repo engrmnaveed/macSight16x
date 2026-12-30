@@ -12,8 +12,8 @@ extension ReferenceLedger {
     /// speaks of went unseen or was seen only at looks, all of it was read, and the system told of each of them and of
     /// whose it was. Every gap counts, as every reason for one may have hidden something.
     func areAll(_ members: [History]) -> Bool {
-        gapsOfTheDay.isEmpty && watchLimitsGiven.isEmpty && !beganUnseen && looksOfTheDay.isEmpty && looksLeftOut == 0
-            && !hasSightings && !isBehind && members.allSatisfy { history in
+        gapsOfTheDay.isEmpty && limitTimes.isEmpty && limitsLeftOut == 0 && !beganUnseen && looksOfTheDay.isEmpty
+            && looksLeftOut == 0 && !hasSightings && !isBehind && members.allSatisfy { history in
                 history.last.coverage.existence == .exact && history.last.coverage.process == .exact
             }
     }
@@ -29,10 +29,6 @@ extension ReferenceLedger {
                 < (two.from, two.to, places.firstIndex(of: two.reason) ?? 0)
         }
         let listed = Array(Set(gaps).sorted(by: comesFirst).prefix(limits.gaps))
-        // Each once, by when it began, with the latest end that any account of it has.
-        let limited = watchLimitsGiven
-        let begun = Array(Set(limited.map(\.from)).sorted().prefix(limits.gaps))
-        let longest = begun.compactMap { from in limited.filter { $0.from == from }.max { $0.to < $1.to } }
         return LedgerCoverage(
             // The product's own: `CoveredTimeTests` holds it. What lies in that time is worked out here.
             time: CoveredTime(dayStart: start, life: scope.life),
@@ -41,8 +37,8 @@ extension ReferenceLedger {
             names: Set(latest.map(\.coverage.hostName)),
             bytes: Set(latest.map(\.coverage.bytes)),
             longestInterval: latest.compactMap(\.interval).max(),
-            gaps: (listed + longest).sorted(by: comesFirst),
-            gapsLeftOut: gaps.count { !listed.contains($0) } + limited.count { !begun.contains($0.from) },
+            gaps: (listed + limitTimes).sorted(by: comesFirst),
+            gapsLeftOut: gaps.count { !listed.contains($0) } + limitsLeftOut,
             looks: looksOfTheDay,
             looksLeftOut: looksLeftOut,
             hasSightings: hasSightings,
@@ -112,9 +108,52 @@ extension ReferenceLedger {
         gapsDuringIt.filter { $0.stream == .connections }
     }
 
-    /// Every account, during that time, of the watch between two looks being at its limit.
-    private var watchLimitsGiven: [StreamGap] {
-        gapsDuringIt.filter { $0.stream == .processes && $0.reason == .known(.watchLimited) }
+    /// Every account of Sight being at one of its two limits, whenever it was, by limit.
+    private var limitsGiven: [[StreamGap]] {
+        [GapReason.lookLimited, .watchLimited].map { limit in
+            inputs.compactMap { input in
+                guard case let .gap(gap) = input, gap.stream == .processes, gap.reason == .known(limit) else {
+                    return nil
+                }
+                return gap
+            }
+        }
+    }
+
+    /// Each time at a limit once, by when it began and by the limit's name, as many as the day lists, with the latest
+    /// end that any account of it has.
+    private var limitsListed: [StreamGap] {
+        let once = limitsGiven.flatMap { given in
+            Set(given.map(\.from)).compactMap { from in given.filter { $0.from == from }.max { $0.to < $1.to } }
+        }
+        return Array(once.sorted { ($0.from, $0.reasonOrder) < ($1.from, $1.reasonOrder) }.prefix(limits.gaps))
+    }
+
+    private var limitsLeftOut: Int {
+        let listed = limitsListed
+        return limitsGiven.joined().count { given in
+            !listed.contains { $0.from == given.from && $0.reason == given.reason }
+        }
+    }
+
+    /// The times at a limit, those that overlap or lie less than a minute apart as one, where any of them was during
+    /// that time.
+    private var limitTimes: [StreamGap] {
+        var times: [[StreamGap]] = []
+        for limit in limitsListed {
+            let reached = times.last?.map(\.to).max()
+            if let reached, limit.from.timeIntervalSince(reached) < 60 {
+                times[times.count - 1].append(limit)
+            } else {
+                times.append([limit])
+            }
+        }
+        return times.compactMap { time in
+            guard let first = time.first, let end = time.map(\.to).max(),
+                  time.contains(where: { $0.from < span.to && span.from < $0.to })
+            else { return nil }
+            return StreamGap(stream: .processes, from: first.from, to: end, reason: first.reason)
+        }
     }
 
     private var gapsDuringIt: [StreamGap] {

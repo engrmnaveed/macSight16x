@@ -13,7 +13,8 @@ import SightNet
 ///
 /// **What makes them the least there may have been**, each when it lies in that time or a part of it does:
 ///
-/// - A gap in the connection stream in which something may have been missed (`StreamGap.mayHaveMissed`).
+/// - A gap in the connection stream in which something may have been missed (`StreamGap.mayHaveMissed`), and a time in
+///   which looks left programs unread (`StreamGap.leftProgramsUnread`).
 /// - A stretch in which connections were learned of only at looks (`LookedOnly`), and the life of any connection told
 ///   of at looks, which proves such a stretch from its first sighting to its last though none was given.
 /// - The start of a session that Sight first saw already running, when that was in the day: what it did before is not
@@ -94,7 +95,7 @@ public struct CoveredTime: Sendable, Equatable {
 
     /// The same, of a day's inputs read whole.
     func mayHaveMissed(_ unseen: UnseenTime) -> Bool {
-        mayHaveMissed(gaps: unseen.gaps, looks: unseen.looks, sightings: unseen.sightings)
+        mayHaveMissed(gaps: unseen.gaps + unseen.unread, looks: unseen.looks, sightings: unseen.sightings)
     }
 
     /// Whether the connection stream was read less far than this time reaches at a moment, by more than two minutes

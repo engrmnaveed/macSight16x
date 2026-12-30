@@ -133,9 +133,11 @@ extension GeneratedDay {
                     // Now and then a gap is given twice, or is the process stream's.
                     call += chance(20) ? [gap, gap] : [gap]
                     try call.append(Marks.gap(time, end, .notRunning, stream: .processes))
-                    // The watch between two looks was at its limit too, and is told of again once that has grown.
-                    for until in [(time + end) / 2, end] {
-                        try call.append(Marks.gap(time, until, .watchLimited, stream: .processes))
+                    // Sight was at one of its limits too, or at both, and is told of again once that has grown.
+                    for limit in [GapReason.watchLimited, .lookLimited] where chance(70) {
+                        for until in [(time + end) / 2, end] {
+                            try call.append(Marks.gap(time, until, limit, stream: .processes))
+                        }
                     }
                     time = end
                 }

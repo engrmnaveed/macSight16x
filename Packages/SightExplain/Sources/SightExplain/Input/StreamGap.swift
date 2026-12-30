@@ -49,12 +49,19 @@ public struct StreamGap: Sendable, Hashable {
         }
     }
 
-    /// Whether Sight went on looking all through it, and only the watch on short-lived programs between two looks was
-    /// at its limit (`GapReason.watchLimited`): a gap of the process stream that may have hidden a connection, with the
-    /// program that made it, and puts nothing in doubt that a look saw. So a day says when it was, and no quiet, no
-    /// session's beginning and no count of commands goes by it.
+    /// Whether Sight went on looking all through it, and was only at one of its two limits (`GapReason.looksWentOn`): a
+    /// gap of the process stream that may have hidden a connection, and puts nothing in doubt that a look saw. So a day
+    /// says when it was, and no quiet, no session's beginning and no count of commands goes by it: every look saw which
+    /// programs ran.
     public var looksWentOn: Bool {
-        stream == .processes && reason == .known(.watchLimited)
+        stream == .processes && reason.map(\.looksWentOn) == .known(true)
+    }
+
+    /// Whether the looks in it left programs unread that they saw run (`GapReason.lookLimited`). Nothing says which, so
+    /// of a program with no connection seen then, nobody can say that it had none. A watch at its limit is no such
+    /// time: it hides only programs that no look saw at all.
+    public var leftProgramsUnread: Bool {
+        stream == .processes && reason == .known(.lookLimited)
     }
 
     /// What gaps with the same two times are put in order by, so that the order they came in says nothing: the reasons

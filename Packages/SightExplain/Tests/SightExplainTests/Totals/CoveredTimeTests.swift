@@ -26,6 +26,8 @@ struct CoveredTimeTests {
     enum Unseen {
         /// A gap in the connection stream.
         case gap(Double, Double)
+        /// A time in which looks left programs unread.
+        case unread(Double, Double)
         /// A stretch seen only at looks, with no end while it goes on.
         case looks(Double, Double?)
         /// When another app's connection that was told of at looks was seen, with no stretch given.
@@ -147,7 +149,7 @@ struct CoveredTimeTests {
         Case(what: "a connection only worked out", unseen: [.workedOut(50, 60)], mayHaveMissed: true),
     ]
 
-    static let cases = days + sessions + alreadyRunning + looks + sightings
+    static let cases = days + sessions + alreadyRunning + looks + sightings + unread
 
     // MARK: The rule, and the two models that ask it
 
@@ -307,6 +309,22 @@ struct CoveredTimeTests {
     }
 }
 
+extension CoveredTimeTests {
+    /// Nothing says whose connections a look at its cap did not read, so it may have been anybody's.
+    static let unread = [
+        Case(what: "a day in which programs went unread", unseen: [.unread(50, 60)], mayHaveMissed: true),
+        Case(
+            what: "programs unread before a session",
+            life: began(30), unseen: [.unread(10, 30)], mayHaveMissed: false
+        ),
+        Case(what: "programs unread into a session", life: began(30), unseen: [.unread(10, 31)], mayHaveMissed: true),
+        Case(
+            what: "a session between two such times that a page tells as one",
+            life: began(30, foundGone: 45), unseen: [.unread(10, 20), .unread(50, 60)], mayHaveMissed: false
+        ),
+    ]
+}
+
 private extension CoveredTimeTests.Case {
     /// What went unseen, with one plain connection of this subject's, first seen at 40.
     func inputs(of subject: Subject) throws -> [BurstGrouper.Input] {
@@ -315,6 +333,8 @@ private extension CoveredTimeTests.Case {
             switch unseen {
             case let .gap(from, to):
                 try Marks.gap(from, to)
+            case let .unread(from, to):
+                try Marks.gap(from, to, .lookLimited, stream: .processes)
             case let .looks(from, to):
                 try .lookedOnly(Marks.looks(from, to))
             case let .sighted(from, to):

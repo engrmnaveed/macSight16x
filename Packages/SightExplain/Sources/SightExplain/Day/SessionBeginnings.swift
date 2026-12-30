@@ -50,9 +50,9 @@ struct SessionBeginnings {
         let wait = FlowPipeline.signatureWait / .seconds(1)
         return found.timeIntervalSince(start) <= wait - Self.play || frame.gaps.contains { gap in
             // The first look can come long after the run began, and a gap goes up to it then. No look came before that
-            // one, which would have found the process. Where only the watch between two looks was at its limit, the
-            // looks came as ever, and the time it ends says nothing of one.
-            gap.source == run.run.source && gap.stream == .processes && gap.reason != .known(.watchLimited)
+            // one, which would have found the process. Where Sight was only at one of its limits, the looks came as
+            // ever and saw every process, and the time it ends says nothing of one.
+            gap.source == run.run.source && gap.stream == .processes && gap.reason.map(\.looksWentOn) != .known(true)
                 && gap.from > run.run.started
                 // The gap's end and the sighting are of one clock. One that began after the gap was found sooner still.
                 && gap.from + Self.play <= start && found.timeIntervalSince(gap.to) <= wait

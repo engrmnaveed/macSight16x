@@ -57,9 +57,9 @@ public struct DestinationLedger: Sendable {
 
     private var gaps: LedgerNames<LedgerGap>
 
-    /// The times in which only the watch between two looks was at its limit (`StreamGap.looksWentOn`), each as long as
-    /// it was ever told.
-    private var watchLimits: LedgerNames<LedgerWatchLimit>
+    /// The times in which Sight went on looking and was only at one of its two limits (`StreamGap.looksWentOn`), in the
+    /// time covered or not, each as long as it was ever told. Two of them can be one time (`joinedLimits`).
+    private var limitTimes: LedgerNames<LedgerLimitTime>
 
     /// When the latest gap began, in the time covered or not and listed or not: nobody saw what was open then again.
     private var latestGapStart: Date?
@@ -83,13 +83,13 @@ public struct DestinationLedger: Sendable {
         time = CoveredTime(dayStart: start, life: scope.life)
         ended = LedgerPlaces(limits: limits)
         gaps = LedgerNames(limit: limits.gaps)
-        watchLimits = LedgerNames(limit: limits.gaps)
+        limitTimes = LedgerNames(limit: limits.gaps)
         looks = LedgerNames(limit: limits.gaps)
     }
 
     /// Applies inputs, in any order that keeps to the contract above. A gap of the process stream changes nothing, but
-    /// for a time in which the watch between two looks was at its limit: that is listed with the gaps, and what is open
-    /// now does not go by it, since the looks went on. It comes again as it grows, and its latest end stands.
+    /// for a time in which Sight was at one of its two limits: that is listed with the gaps, and what is open now does
+    /// not go by it, since the looks went on. It comes again as it grows, and its latest end stands.
     public mutating func apply(_ inputs: some Sequence<BurstGrouper.Input>) {
         let inputs = Array(inputs)
         var arrivals: [BurstGrouper.Arrival] = []
@@ -99,9 +99,7 @@ public struct DestinationLedger: Sendable {
             } else if case let .lookedOnly(stretch) = input {
                 looks.add(LedgerLooks(stretch))
             } else if case let .gap(gap) = input, gap.looksWentOn {
-                if time.holds(gap) {
-                    watchLimits.add(LedgerWatchLimit(gap))
-                }
+                limitTimes.add(LedgerLimitTime(gap))
             } else if let arrival = BurstGrouper.Arrival(input, at: offset) {
                 arrivals.append(arrival)
             }
@@ -167,8 +165,8 @@ public struct DestinationLedger: Sendable {
             names: tally.names,
             bytes: tally.bytes,
             longestInterval: tally.longestInterval,
-            gaps: (gaps.items.map(\.key) + watchLimits.items.map { LedgerGap.Key(gap: $0.gap) }).sorted().map(\.gap),
-            gapsLeftOut: gaps.leftOut + watchLimits.leftOut,
+            gaps: (gaps.items.map(\.key) + joinedLimits.map(LedgerGap.Key.init)).sorted().map(\.gap),
+            gapsLeftOut: gaps.leftOut + limitTimes.leftOut,
             looks: looks.items.map(\.stretch).filter { time.holds($0) },
             looksLeftOut: looks.leftOut,
             hasSightings: hasSightings,
@@ -178,6 +176,32 @@ public struct DestinationLedger: Sendable {
             hasUnreadable: hasUnreadable
         )
     }
+
+    /// The times at one of Sight's two limits, where two that overlap or lie less than a minute apart are one, from the
+    /// first start to the last end: a person cannot tell the two limits apart, and is told when something may have been
+    /// missed, not why. The minute is the one within which the provider joins two signs of one limit.
+    ///
+    /// Such a time is listed where one of those in it lies in the time covered or in part of it, and then whole, so
+    /// that a session's page and the day's list speak of the same time.
+    private var joinedLimits: [StreamGap] {
+        var joined: [(gap: StreamGap, isCovered: Bool)] = []
+        for next in limitTimes.items.map(\.gap) {
+            let isCovered = time.holds(next)
+            if let last = joined.last, next.from < last.gap.to.addingTimeInterval(Self.limitsJoinedWithin),
+               let both = StreamGap(
+                   stream: next.stream, from: last.gap.from, to: max(last.gap.to, next.to), reason: last.gap.reason
+               )
+            {
+                joined[joined.count - 1] = (both, last.isCovered || isCovered)
+            } else {
+                joined.append((next, isCovered))
+            }
+        }
+        return joined.filter(\.isCovered).map(\.gap)
+    }
+
+    /// The minute, in seconds (connections/sampling.md §5).
+    private static let limitsJoinedWithin: TimeInterval = 60
 
     // MARK: One gap, one connection
 
