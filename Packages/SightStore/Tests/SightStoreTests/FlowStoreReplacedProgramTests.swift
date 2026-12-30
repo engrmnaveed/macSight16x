@@ -98,17 +98,54 @@ struct FlowStoreReplacedProgramTests {
         #expect(fixture.store.farEndsLeftOut == 0)
     }
 
-    /// Nothing is stood in for a signature that this version cannot read, and nothing is written over it.
-    @Test func `a row whose signature cannot be read vouches for none`() async throws {
+    // MARK: - A row that cannot be read whole
+
+    /// It vouches for no program and learns nothing, and another program's connection in the same batch is stored as
+    /// ever. A flag that is not there at all must not make the write fail, or it would be tried again for good.
+    @Test(arguments: [
+        "validity = 9", "platform = 2", "path_truncated = 2", "platform = NULL", "ad_hoc = NULL", "validity = NULL",
+    ], [MadeProgram.tool, .toolUnread])
+    func `a damaged row keeps no far end, and stops no other program's`(
+        damage: String,
+        next: MadeProgram
+    ) async throws {
         let fixture = try await FlowStoreFixture.make()
         try await fixture.write(MadeFlow.seen(1, at: 5, to: 1, MadeProgram.tool.forSystem(5001)).opened(fixture.looks))
-        try await fixture.damage("UPDATE process SET validity = 9")
-        let flow = try MadeFlow.seen(2, at: 9, to: 2, MadeProgram.tool.forSystem(5001))
-        try await fixture.write(flow.opened(fixture.looks))
-        #expect(try await fixture.record(flow).facts.isFarEndNotKept)
-        #expect(try await fixture.rows("SELECT validity FROM process") == [["9"]])
+        try await fixture.damage("UPDATE process SET \(damage)")
+        let row = "SELECT * FROM process WHERE pid = 5001"
+        let before = try await fixture.rows(row)
+        try await fixture.write(
+            MadeFlow.seen(2, at: 9, to: 2, next.forSystem(5001)).opened(fixture.looks),
+            MadeFlow.seen(3, at: 9, to: 3, next.forSystem(5002)).opened(fixture.looks)
+        )
+        #expect(try await fixture.rows("""
+        SELECT process.pid, flow.destination = 1 FROM flow JOIN process ON process.id = flow.process ORDER BY flow.id
+        """) == [["5001", "0"], ["5001", "1"], ["5002", "0"]])
         #expect(fixture.store.farEndsLeftOut == 1)
+        #expect(try await fixture.rows(row) == before, "nothing is written over it")
     }
+
+    /// The first program is a browser's that nobody read: by its file's name, or by another process at its path. The
+    /// second is no browser's, and its signature beside the first's path would hide the first from a clearing, which
+    /// goes by a signature where the path's mark is damaged (store.md §15.8).
+    @Test(arguments: [MadeProgram.namesake, .copyUnread], ["path_truncated = 0", "path_truncated = 2"])
+    func `a damaged path learns no other program's signature, and its browser is cleared`(
+        browsers: MadeProgram,
+        damage: String
+    ) async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let first = try MadeFlow.seen(1, at: 5, to: 1, browsers.forSystem(5001))
+        let read = try MadeFlow.seen(2, at: 6, to: 2, MadeProgram.copy.forSystem(5002))
+        try await fixture.write(first.opened(fixture.looks), read.opened(fixture.looks))
+        try await fixture.damage("UPDATE process SET \(damage) WHERE pid = 5001")
+        let second = try MadeFlow.seen(3, at: 9, to: 3, MadeProgram.tool.forSystem(5001))
+        try await fixture.write(second.opened(fixture.looks))
+        #expect(try await fixture.rows("SELECT signing_id FROM process WHERE pid = 5001") == [["NULL"]])
+        try await fixture.store.scrubFarEnds(of: MadeProgram.browsers)
+        #expect(try await fixture.rows("SELECT hex(key) FROM destination WHERE id > 1") == [])
+    }
+
+    // MARK: - From the pipeline
 
     /// The pipeline asks its own list about the second program, which names nobody yet, and hands over its far end.
     @Test func `the pipeline goes on where the store leaves a far end out`() async throws {
