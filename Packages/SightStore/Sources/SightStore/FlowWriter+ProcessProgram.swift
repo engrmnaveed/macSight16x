@@ -10,7 +10,7 @@ extension FlowWriter {
     /// given, and only from a word that has what the row does, and the same. A process can run another program in its
     /// own place, and what the row says must never be of two.
     mutating func teachProgram(of process: FlowProcess, id: Int64) throws {
-        let stored = try programs[id] ?? storedProgram(ofProcess: id)
+        guard let stored = try programs[id] ?? storedProgram(ofProcess: id) else { return }
         programs[id] = stored
         let learnsPath = process.path.isKnown && !stored.path.isKnown
         let learnsSigning = process.signing.isKnown && !stored.signing.isKnown
@@ -27,8 +27,8 @@ extension FlowWriter {
         programs[id] = try storedProgram(ofProcess: id)
     }
 
-    /// The program on a process's row, by what of it this version can read.
-    private func storedProgram(ofProcess id: Int64) throws -> FlowProgram {
+    /// The program on a process's row, or `nil` where this version cannot read it whole.
+    private func storedProgram(ofProcess id: Int64) throws -> FlowProgram? {
         let statement = try connection.cachedStatement(sql: StoreSQL.processProgram)
         guard let row = try FlowRow.fetchOne(statement, ["id": id]) else { throw FlowRowRefusal.missing }
         return try row.program()
@@ -43,24 +43,19 @@ extension FlowWriter {
 }
 
 private extension FlowRow {
-    /// The program on a process's row, for the writer alone. A path or a signature that is damaged is not known here,
-    /// so the row covers no answer that knows it, and no far end is kept by it. A clearing must not read it so: it
-    /// would miss a browser (`FlowBrowserPrograms`).
-    func program() throws -> FlowProgram {
-        try FlowProgram(
-            path: known { try text("path", truncated: "path_truncated") },
-            signing: known(signingIdentity)
-        )
-    }
-
-    /// A stored fact, not known where it is not there or this version cannot read it.
-    private func known<Value>(_ read: () throws -> Value?) throws -> FlowFact<Value> {
+    /// The program on a process's row, for the writer alone, or `nil` where its path or its signature is damaged. Such
+    /// a row vouches for nothing, so no far end is kept by it, and nothing is written over it. A clearing must not read
+    /// it so: it would miss a browser (`FlowBrowserPrograms`).
+    func program() throws -> FlowProgram? {
         do {
-            return try read().map { .known($0) } ?? .unknown(.notReported)
+            return try FlowProgram(
+                path: text("path", truncated: "path_truncated").map { .known($0) } ?? .unknown(.notReported),
+                signing: signingIdentity().map { .known($0) } ?? .unknown(.notReported)
+            )
         } catch is FlowValueRefusal {
-            return .unknown(.notReported)
-        } catch FlowRowRefusal.malformed {
-            return .unknown(.notReported)
+            return nil
+        } catch is FlowRowRefusal {
+            return nil
         }
     }
 }
