@@ -31,6 +31,12 @@ struct StoreProgress: Sendable, Equatable {
     /// `retainedOn` back, to the end of the year 9999.
     static let times: ClosedRange<Double> = -86400 ... 253_402_300_799
 
+    /// The last store time and the last reference of retention that are gone on from: a hundred years before the end of
+    /// those, which is longer than a Mac runs. From a later one the store would come to a time that it may not write,
+    /// and no pull and no erase could be saved from then on. So a later one counts as none (`ClockGuard.step`,
+    /// `retainIfDue(at:within:)`).
+    static let lastGoneOnFrom = times.upperBound - 100 * 366 * 86400
+
     /// Whether every time is one of those. What is worked out from any other can be more than its type holds, which
     /// would end the app, so the row is neither read nor written with one.
     private var isWithinTimes: Bool {

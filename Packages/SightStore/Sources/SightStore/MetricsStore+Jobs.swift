@@ -108,9 +108,10 @@ extension MetricsStore {
         guard let stored = progress else { return }
         let today = floorDivide(time, 86400) * 86400
         guard today > stored.retainedOn ?? Int64.min else { return }
+        let last = stored.retentionReference.flatMap { $0 <= StoreProgress.lastGoneOnFrom ? $0 : nil }
         // A day's work is one transaction here, with the mark that it is done, so none is ever begun again.
         let measured = try await look { connection in
-            try FlowRetention.reference(after: stored.retentionReference, at: Double(time), isBegunAgain: false) {
+            try FlowRetention.reference(after: last, at: Double(time), isBegunAgain: false) {
                 try FlowRunTimes.stored(connection)
             }
         }
