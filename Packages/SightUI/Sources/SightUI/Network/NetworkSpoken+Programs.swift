@@ -6,12 +6,11 @@ extension NetworkSpoken {
     /// A program's row, as one element: its name, then what the Address column shows of it and when it was last seen
     /// ("Claude Code, Address 38 addresses, 203.0.113.214, 203.0.113.211, 36 more addresses, Last seen Now"), and for a
     /// row that opens whether it is open. An open row leaves out how many more there are and what is not kept: both are
-    /// read under it, after the addresses it opened.
+    /// read under it, after the addresses it opened. An app with an agent inside has the mark's words after its name.
     static func program(_ row: NetworkProgramRow, isOpen: Bool) -> SpokenElement {
         let shown = [row.title].compactMap(\.self) + row.lines.prefix(row.linesWhenClosed).map(place)
             + (isOpen ? [] : [row.moreWhenClosed].compactMap(\.self) + row.notes)
-        let words = [
-            row.name.spoken,
+        let words = [row.name.spoken] + (row.hasAgentInside ? [AgentInsideText.mark] : []) + [
             NetworkText.labelled(NetworkText.columnAddress, VitalsText.listing(shown)),
             NetworkText.labelled(NetworkText.columnLastSeen, row.lastSeen),
         ]

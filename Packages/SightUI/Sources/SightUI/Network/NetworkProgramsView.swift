@@ -144,7 +144,8 @@ struct NetworkProgramRowView: View {
         ) {
             NetworkProgramName(
                 mark: ActivityActorMark(actor: row.actor), name: row.name.text, help: row.name.spoken,
-                chevron: row.isExpandable ? chevron : .none, probe: "program.\(place)"
+                chevron: row.isExpandable ? chevron : .none, probe: "program.\(place)",
+                hasAgentInside: row.hasAgentInside
             )
             NetworkProgramPlaces(row: row, place: place, isOpen: isOpen)
             NetworkProgramLastSeen(words: row.lastSeen, probe: "program.\(place)")

@@ -84,6 +84,13 @@ enum AgentsSpoken {
         SpokenElement(label: VitalsText.listing([entry.name.spoken, entry.detail.spoken]))
     }
 
+    /// An app with an agent inside, as one element: its name, the mark's words, which agents run in it and what it did.
+    static func markedApp(_ app: AgentsMarkedApps.App) -> SpokenElement {
+        SpokenElement(label: VitalsText.listing([
+            app.name.spoken, AgentInsideText.mark, app.inside.spoken, app.detail.spoken,
+        ]))
+    }
+
     /// A group header of the crowded form, a heading that is also a button: its title, then how many of the whole it
     /// holds and whether it is open.
     static func groupHeader(_ group: AgentsCrowd.Group, isOpen: Bool) -> SpokenElement {

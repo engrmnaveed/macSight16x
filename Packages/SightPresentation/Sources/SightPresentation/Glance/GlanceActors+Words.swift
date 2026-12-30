@@ -22,7 +22,9 @@ extension GlanceOnline {
     init(_ online: AlsoOnline) {
         self.init(
             line: online.line.text,
-            programs: online.programs.map { Program(name: AgentWords($0.name), detail: $0.detail?.text) },
+            programs: online.programs.map {
+                Program(name: AgentWords($0.name), detail: $0.detail?.text, hasAgentInside: $0.hasAgentInside)
+            },
             more: online.more?.text
         )
     }

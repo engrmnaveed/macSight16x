@@ -11,6 +11,7 @@ extension NetworkProgramRow {
             id: id,
             actor: ActivityLine.Actor(row.kind),
             name: ActivityCellText(row.name),
+            hasAgentInside: row.hasAgentInside,
             title: row.title?.text,
             lines: row.lines.map(Line.init),
             linesWhenClosed: row.linesWhenClosed,

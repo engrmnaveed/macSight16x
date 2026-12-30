@@ -43,9 +43,16 @@ struct ConnectionVerdictLook: Equatable {
 struct ConnectionChip: View {
     let actor: ActivityLine.Actor?
     let text: AttributedString
+    /// Whether the chip stays neutral though it has a glyph: what it stands beside is no agent (`AgentInsideChip`).
+    var isNeutral = false
 
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.sightIncreasedContrast) private var contrastOverride
+
+    /// Whether the chip takes the accent: an agent's or a bot's own.
+    private var isAccented: Bool {
+        symbol != nil && !isNeutral
+    }
 
     /// The glyph in the chip: the badge's of the actor's mark.
     private var symbol: String? {
@@ -62,18 +69,18 @@ struct ConnectionChip: View {
             if let symbol {
                 Image(systemName: symbol)
                     .font(.system(size: ConnectionsLayout.chipGlyph, weight: .semibold))
-                    .foregroundStyle(SightColor.accent)
+                    .foregroundStyle(isAccented ? SightColor.accent : SightColor.ink2)
                     .accessibilityHidden(true)
             }
             Text(text)
                 .networkType(.caption, weight: .medium)
-                .foregroundStyle(symbol == nil ? SightColor.ink2 : SightColor.ink)
+                .foregroundStyle(isAccented ? SightColor.ink : SightColor.ink2)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
         .padding(.horizontal, SightSpacing.space2)
         .frame(height: ConnectionsLayout.chipHeight)
-        .background(symbol == nil ? SightColor.surface2 : SightColor.accentSoft, in: shape)
+        .background(isAccented ? SightColor.accentSoft : SightColor.surface2, in: shape)
         .overlay {
             if increasedContrast(contrastOverride, system: contrast) {
                 shape.strokeBorder(SightColor.line, lineWidth: HairlineDivider.width)

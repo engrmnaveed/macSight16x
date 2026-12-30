@@ -28,10 +28,18 @@ struct AgentsPageMaker {
         let id: UInt64
     }
 
+    /// An app with an agent inside, and why it has the mark.
+    struct MarkedApp {
+        let app: App
+        let mark: AgentsInside.Mark
+    }
+
     /// The sessions going on, in the list's order.
     let rows: [Row]
     let possible: [Program]
-    /// The person's apps, then other accounts' programs.
+    /// The apps with an agent inside, which are not among `apps`.
+    let marked: [MarkedApp]
+    /// The rest of the person's apps, then other accounts' programs.
     let apps: [App]
     let appsSummary: AppsSummary?
     let macOS: ServiceTotals?
@@ -71,6 +79,7 @@ struct AgentsPageMaker {
             agents: agents.map(row),
             possibleAgents: possible.map(row),
             bots: bots.map(row),
+            marked: markedApps(),
             others: others(),
             footnote: closingLine()?.text,
             notice: Sentence.agentsNotices(noticesUnderRows, lacks: lacks)?.text,
@@ -134,7 +143,7 @@ struct AgentsPageMaker {
     // MARK: - Nothing listed
 
     /// The page with no agent, bot or possible agent: the one notice that claims least stands in place of the rows
-    /// (`AgentsNotice.shown(_:listsRows:)`), over the Apps and macOS rows when there are any, and alone otherwise, with
+    /// (`AgentsNotice.shown(_:listsRows:)`), over the apps and macOS when there are any, and alone otherwise, with
     /// what may stand under it: first what the page lacks of the day's connections (`lacks`). "No agents found." is a
     /// claim, and so is that none was found in the person's account, so neither ever stands without that line where
     /// there is one. When sessions were left out, it never says that no agent was found; nor does it by itself, where
@@ -143,15 +152,17 @@ struct AgentsPageMaker {
         let applying = leftOut > 0 ? notices.union([.notVisibleYet]) : notices
         let shown = AgentsNotice.shown(applying, listsRows: false).map(\.notice)
         let notice = shown.first ?? .notVisibleYet
-        let others = others()
-        if notice != .empty, others.isEmpty {
+        let (marked, others) = (markedApps(), others())
+        let hasNoApp = marked == nil && others.isEmpty
+        if notice != .empty, hasNoApp {
             return .unavailable(AgentsUnavailable(notice, lacks: lacks))
         }
         return .list(AgentsList(
             status: notice.heading.text,
+            marked: marked,
             others: others,
             // With nothing at all the view draws F3's Empty, which has both sentences.
-            footnote: others.isEmpty ? nil : notice.detail?.text,
+            footnote: hasNoApp ? nil : notice.detail?.text,
             notice: Sentence.agentsNotices(Array(shown.dropFirst()), lacks: lacks)?.text,
             isOffline: isOffline
         ))
@@ -164,15 +175,30 @@ struct AgentsPageMaker {
 
     // MARK: - Everything else
 
-    /// The Apps row, which opens to each app, and the macOS row: each only when something of it connected today.
+    /// The apps with an agent inside, or `nil` for none.
+    private func markedApps() -> AgentsMarkedApps? {
+        AgentsMarkedApps(marked.map { marked in
+            AgentsMarkedApps.App(
+                id: marked.app.id,
+                name: AgentWords(.appName(marked.app.actor, context: context)),
+                inside: AgentWords(.agentsInside(marked.mark, of: marked.app.actor, context: context)),
+                detail: AgentWords(.appDetail(marked.app.actor, context: context))
+            )
+        }, note: browsersNote(marked.map(\.app)))
+    }
+
+    /// The Apps row, which opens to each app, and the macOS row: each only when something of it connected today. Under
+    /// apps with an agent inside the first is of the "Other apps".
     private func others() -> [AgentsGroup] {
         var groups: [AgentsGroup] = []
         if !apps.isEmpty {
+            let title: Sentence = marked.isEmpty
+                ? .appsTitle(appsSummary, context: context) : .otherAppsTitle(appsSummary, context: context)
             groups.append(AgentsGroup(
                 kind: .apps,
-                title: Sentence.appsTitle(appsSummary, context: context).text,
+                title: title.text,
                 summary: (appsSummary.flatMap { Sentence.appsTotals($0, context: context) } ?? .onlineToday).text,
-                note: hasBrowser ? Sentence.browsersNotKept.text : nil,
+                note: browsersNote(apps),
                 entries: apps.map { app in
                     AgentsGroup.Entry(
                         id: app.id,
@@ -192,10 +218,10 @@ struct AgentsPageMaker {
         return groups
     }
 
-    /// Whether one of the person's apps is known to be a browser. An app whose places are not kept for another reason
-    /// is not one, and brings no line that names browsers.
-    private var hasBrowser: Bool {
-        apps.contains(where: \.actor.isBrowser)
+    /// The browsers' line, where one of these apps is known to be a browser, or `nil`. An app whose places are not kept
+    /// for another reason is not one, and brings no line that names browsers.
+    private func browsersNote(_ apps: [App]) -> String? {
+        apps.contains(where: \.actor.isBrowser) ? Sentence.browsersNotKept.text : nil
     }
 
     // MARK: - A row

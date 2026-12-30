@@ -108,14 +108,16 @@ struct AgentSessionPageMaker {
     }
 
     /// The name, the project with what it runs inside, and the state of the session's row in the list. A bot has no
-    /// project.
+    /// project. On a page that stands as it was last read the project is alone: the app may have quit since.
     private func header(standingAt now: Date?) -> AgentSessionHeader {
         let isBot = listed.run.subject.isBot
         let state = Sentence.agentState(listed.run, now: readThrough, context: context)
+        let place: Sentence = now == nil
+            ? .agentPlace(listed.run, context: context) : .agentProject(listed.run, context: context)
         return AgentSessionHeader(
             kind: isBot ? .bot : .agent,
             name: AgentWords(.agentName(listed.run, context: context)),
-            project: isBot ? nil : AgentWords(.agentPlace(listed.run, context: context)),
+            project: isBot ? nil : AgentWords(place),
             state: AgentWords(now.map { .sessionState(state, asOf: moment, now: $0, context: context) } ?? state)
         )
     }

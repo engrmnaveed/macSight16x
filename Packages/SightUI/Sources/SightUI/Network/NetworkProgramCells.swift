@@ -3,7 +3,8 @@
 import SwiftUI
 
 /// The Used by cell of a list by program: the chevron or its space (B6: `.g.chev.ink3`, 12 pt), the mark, and the name
-/// in `body` and `ink` on two lines at most, with its whole plain reading as a help tag.
+/// in `body` and `ink` on two lines at most, with its whole plain reading as a help tag. An app with an agent inside
+/// has that mark beside its name, or under it where the column has no room for both.
 struct NetworkProgramName: View {
     /// What stands in the chevron's space.
     enum Chevron {
@@ -17,6 +18,7 @@ struct NetworkProgramName: View {
     let help: String
     let chevron: Chevron
     let probe: String
+    var hasAgentInside = false
 
     var body: some View {
         HStack(alignment: .top, spacing: NetworkLayout.programGap) {
@@ -24,17 +26,31 @@ struct NetworkProgramName: View {
                 .frame(width: AgentsLayout.chevron, height: NetworkLayout.programLine)
             mark
                 .frameProbe("\(probe).mark")
-            Text(name)
-                .sightType(.body)
-                .foregroundStyle(SightColor.ink)
-                .lineLimit(NetworkStyle.lines(.words))
-                .multilineTextAlignment(.leading)
-                .truncationMode(.tail)
-                .fixedSize(horizontal: false, vertical: true)
-                .helpTag(help)
-                .frameProbe("\(probe).name")
-                .frame(maxWidth: .infinity, minHeight: NetworkLayout.programLine, alignment: .leading)
+            Group {
+                if hasAgentInside {
+                    ConnectionFlowLayout(gap: NetworkLayout.programGap) {
+                        nameText
+                        AgentInsideChip()
+                            .frameProbe("\(probe).chip")
+                    }
+                } else {
+                    nameText
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: NetworkLayout.programLine, alignment: .leading)
         }
+    }
+
+    private var nameText: some View {
+        Text(name)
+            .sightType(.body)
+            .foregroundStyle(SightColor.ink)
+            .lineLimit(NetworkStyle.lines(.words))
+            .multilineTextAlignment(.leading)
+            .truncationMode(.tail)
+            .fixedSize(horizontal: false, vertical: true)
+            .helpTag(help)
+            .frameProbe("\(probe).name")
     }
 
     @ViewBuilder private var chevronSpace: some View {

@@ -53,6 +53,13 @@ enum AgentsText {
         comment: "Label of the group of bots in the Agents list (B6)."
     )
 
+    /// The label over the apps with an agent inside (copy guide §5).
+    static let appsWithAgent = String(
+        localized: "Apps with an agent inside",
+        bundle: .module,
+        comment: "Label of the group of apps that an agent runs in, or that have an agent of their own."
+    )
+
     /// A possible agent's chip (copy guide §5, status words).
     static let possibleAgent = String(
         localized: "Possible agent",
