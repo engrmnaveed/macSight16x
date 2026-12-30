@@ -78,6 +78,26 @@ struct LedgerLooks: LedgerListed {
     }
 }
 
+/// A time in which the watch between two looks was at its limit (`StreamGap.looksWentOn`), as long as any account of it
+/// says it was, and how many times it was given. One that goes on is told again as it grows, from the same start.
+struct LedgerWatchLimit: LedgerListed {
+    private(set) var gap: StreamGap
+    private(set) var count = 1
+
+    var key: Date {
+        gap.from
+    }
+
+    init(_ gap: StreamGap) {
+        self.gap = gap
+    }
+
+    mutating func merge(_ other: LedgerWatchLimit) {
+        gap = other.gap.to > gap.to ? other.gap : gap
+        count += other.count
+    }
+}
+
 /// A gap of the day, and how many times it was given.
 struct LedgerGap: LedgerListed {
     /// The order gaps are listed in: by when they started, then by when they ended and why.

@@ -65,11 +65,12 @@ enum LedgerSummaryKey: WordsKey {
     /// "Sight wasn't looking from 03:25 to 07:41, so any connections made then may not be counted.": it ran and had not
     /// begun to look, or why is not known, and the line claims no reason. Proposal.
     case gapNotLooking
-    /// "Sight may have missed connections from 03:25 to 07:41." Proposal.
+    /// "Sight may have missed connections from 03:25 to 07:41." Proposal, in the owner's words of 30 December 2026.
     case gap
     /// "Sight may have missed connections around 03:25." Proposal.
     case gapAround
-    /// "Sight may have missed connections at 5 times today." Proposal.
+    /// "Sight may have missed connections 5 times on this day.": a day that is looked back at is not today. Proposal,
+    /// in the owner's words of 30 December 2026.
     case manyGaps
     /// "Sight has read connections only through 08:00, so any made since then may not be counted.": they were read less
     /// far than now. It promises no later count, since a source that has stopped never gives one. The Agents list and a
@@ -218,8 +219,8 @@ enum LedgerSummaryKey: WordsKey {
             )
         case .manyGaps:
             LocalizedStringResource(
-                "Sight may have missed connections at \(first) times today.",
-                comment: "Under a page's figures, in place of a line each. The argument is how many (2 or more)."
+                "Sight may have missed connections \(first) times on this day.",
+                comment: "Under a page's figures, or over the activity timeline. The argument is how many (2 or more)."
             )
         case .readOnlyThrough:
             LocalizedStringResource(

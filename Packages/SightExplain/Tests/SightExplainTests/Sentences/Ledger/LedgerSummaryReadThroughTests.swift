@@ -96,7 +96,7 @@ struct LedgerSummaryReadThroughTests {
         // With more times than get a line each, it keeps its own: it is not over.
         let gaps = try (1 ... 4).map { try LedgerWords.gap(Double($0) * 3600, Double($0) * 3600 + 600) }
         #expect(try Self.summary([Self.service(at: 600)], and: gaps, through: Self.eight).notes.map(\.text) == [
-            "Sight may have missed connections at 4 times today.", Self.throughEight,
+            "Sight may have missed connections 4 times on this day.", Self.throughEight,
         ])
     }
 

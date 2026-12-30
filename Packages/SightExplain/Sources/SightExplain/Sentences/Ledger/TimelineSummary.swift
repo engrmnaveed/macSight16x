@@ -11,7 +11,9 @@ import SightCore
 /// - A day that began when the person erased the activity says since when it speaks.
 /// - What no line can say of itself is said once: that Sight only looks, and that it has no names for the addresses.
 ///
-/// A gap is a line of the timeline itself, so none is said here again.
+/// A gap is a line of the timeline itself, so none is said here again. One has no such line and is said here: a time in
+/// which only the watch on short-lived programs between two looks was at its limit. The looks went on, so it parts no
+/// line, and what may be missing is said once over them (`StreamGap.looksWentOn`).
 public struct TimelineSummary: Sendable, Hashable {
     /// Whether the lines are everything there was today, which "That's everything so far today." says.
     public let isWhole: Bool
@@ -20,10 +22,10 @@ public struct TimelineSummary: Sendable, Hashable {
     /// today."
     public let nothing: Sentence?
 
-    /// What the page says once, a line each, in the order Network has them: that the activity was erased, through when
-    /// the connections were read if that is not up to now, that Sight looks at intervals, that some could not be read,
-    /// and that the addresses have no names. What the sources of the day cannot see, its looks and its names, is said
-    /// at 1× alone.
+    /// What the page says once, a line each, in the order Network has them: that the activity was erased, the times in
+    /// which only the watch between two looks was at its limit, through when the connections were read if that is not
+    /// up to now, that Sight looks at intervals, that some could not be read, and that the addresses have no names.
+    /// What the sources of the day cannot see, its looks and its names, is said at 1× alone.
     public let notes: [Sentence]
 
     /// What a day says beside its lines.
@@ -55,8 +57,8 @@ public struct TimelineSummary: Sendable, Hashable {
         nothing = words.map { Sentence(body: $0) }
 
         let isGlance = depth == .glance
-        let notes = [
-            erased.map { LedgerSummaryKey.erased.text($0) },
+        let limits: [String?] = LedgerNotes.watchLimits(day, context.formatter)
+        let notes = [erased.map { LedgerSummaryKey.erased.text($0) }] + limits + [
             Sentence.connectionsBehind(day, context: context)?.body,
             isGlance ? coverage.looking(source: source, context: context)?.body : nil,
             day.coverage.hasUnreadable ? LedgerSummaryKey.someUnreadable.text() : nil,

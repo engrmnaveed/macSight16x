@@ -57,6 +57,10 @@ public struct DestinationLedger: Sendable {
 
     private var gaps: LedgerNames<LedgerGap>
 
+    /// The times in which only the watch between two looks was at its limit (`StreamGap.looksWentOn`), each as long as
+    /// it was ever told.
+    private var watchLimits: LedgerNames<LedgerWatchLimit>
+
     /// When the latest gap began, in the time covered or not and listed or not: nobody saw what was open then again.
     private var latestGapStart: Date?
 
@@ -79,10 +83,13 @@ public struct DestinationLedger: Sendable {
         time = CoveredTime(dayStart: start, life: scope.life)
         ended = LedgerPlaces(limits: limits)
         gaps = LedgerNames(limit: limits.gaps)
+        watchLimits = LedgerNames(limit: limits.gaps)
         looks = LedgerNames(limit: limits.gaps)
     }
 
-    /// Applies inputs, in any order that keeps to the contract above. A gap of the process stream changes nothing.
+    /// Applies inputs, in any order that keeps to the contract above. A gap of the process stream changes nothing, but
+    /// for a time in which the watch between two looks was at its limit: that is listed with the gaps, and what is open
+    /// now does not go by it, since the looks went on. It comes again as it grows, and its latest end stands.
     public mutating func apply(_ inputs: some Sequence<BurstGrouper.Input>) {
         let inputs = Array(inputs)
         var arrivals: [BurstGrouper.Arrival] = []
@@ -91,6 +98,10 @@ public struct DestinationLedger: Sendable {
                 reading.note(watermark)
             } else if case let .lookedOnly(stretch) = input {
                 looks.add(LedgerLooks(stretch))
+            } else if case let .gap(gap) = input, gap.looksWentOn {
+                if time.holds(gap) {
+                    watchLimits.add(LedgerWatchLimit(gap))
+                }
             } else if let arrival = BurstGrouper.Arrival(input, at: offset) {
                 arrivals.append(arrival)
             }
@@ -156,8 +167,8 @@ public struct DestinationLedger: Sendable {
             names: tally.names,
             bytes: tally.bytes,
             longestInterval: tally.longestInterval,
-            gaps: gaps.items.map(\.key.gap),
-            gapsLeftOut: gaps.leftOut,
+            gaps: (gaps.items.map(\.key) + watchLimits.items.map { LedgerGap.Key(gap: $0.gap) }).sorted().map(\.gap),
+            gapsLeftOut: gaps.leftOut + watchLimits.leftOut,
             looks: looks.items.map(\.stretch).filter { time.holds($0) },
             looksLeftOut: looks.leftOut,
             hasSightings: hasSightings,

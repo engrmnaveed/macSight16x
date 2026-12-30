@@ -42,7 +42,8 @@ public struct ActorsToday: Sendable {
     let looksLikeMacOS: ActorToday?
 
     /// The end of the latest gap in either stream, or `nil` when there was none: quiet is never counted from before it
-    /// (`IdleRule`).
+    /// (`IdleRule`). A time in which the looks went on (`StreamGap.looksWentOn`) is none, here or in what follows: each
+    /// of them still saw what ran and what was open.
     public let latestGapEnd: Date?
 
     /// The end of every gap in the process stream: the moments of the looks that found which processes had started or
@@ -140,8 +141,9 @@ public struct ActorsToday: Sendable {
         self.isBehind = isBehind
         unseen = ledger.unseen
         self.mayHaveMissed = mayHaveMissed
-        processGapEnds = Set(ledger.gaps.filter { $0.stream == .processes }.map(\.to))
-        latestGapEnd = ledger.gaps.map(\.to).max()
+        let unlooked = ledger.gaps.filter { !$0.looksWentOn }
+        processGapEnds = Set(unlooked.filter { $0.stream == .processes }.map(\.to))
+        latestGapEnd = unlooked.map(\.to).max()
         let actors = ledger.actors(
             from: ConnectionSum(hasNames: connections.canName),
             missed: mayHaveMissed,

@@ -24,6 +24,8 @@ struct StoreBench {
     var seam: SessionSeam<ToldRecognizer>?
     /// The sample day's processes to ask in their place, where a test lives that day.
     var sample: SampleDayActors?
+    /// What each provider says of itself when asked.
+    var status = FlowSourceStatus(state: .looking, processesOverLimit: .known(0))
     /// The pipeline's clock. Its seconds as a number are for the made-up times only: a wait compared as one may never
     /// come due.
     private var elapsed: Duration {
@@ -131,7 +133,6 @@ struct StoreBench {
         }
         if core.isPollDue {
             let due = core.takePoll()
-            let status = FlowSourceStatus(state: .looking, processesOverLimit: .known(0))
             for source in sources where due.contains(source.provider) {
                 core.take(source, status, from: source.provider, at: moment)
             }

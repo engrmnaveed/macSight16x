@@ -12,8 +12,8 @@ extension ReferenceLedger {
     /// speaks of went unseen or was seen only at looks, all of it was read, and the system told of each of them and of
     /// whose it was. Every gap counts, as every reason for one may have hidden something.
     func areAll(_ members: [History]) -> Bool {
-        gapsOfTheDay.isEmpty && !beganUnseen && looksOfTheDay.isEmpty && looksLeftOut == 0 && !hasSightings && !isBehind
-            && members.allSatisfy { history in
+        gapsOfTheDay.isEmpty && watchLimitsGiven.isEmpty && !beganUnseen && looksOfTheDay.isEmpty && looksLeftOut == 0
+            && !hasSightings && !isBehind && members.allSatisfy { history in
                 history.last.coverage.existence == .exact && history.last.coverage.process == .exact
             }
     }
@@ -24,10 +24,15 @@ extension ReferenceLedger {
         // Reasons that are known, by name, before those that are not.
         let places = GapReason.allCases.map(\.rawValue).sorted().compactMap(GapReason.init).map(Observed.known)
             + UnknownReason.allCases.map(\.rawValue).sorted().compactMap(UnknownReason.init).map(Observed.unknown)
-        let listed = Array(Set(gaps).sorted {
-            ($0.from, $0.to, places.firstIndex(of: $0.reason) ?? 0)
-                < ($1.from, $1.to, places.firstIndex(of: $1.reason) ?? 0)
-        }.prefix(limits.gaps))
+        let comesFirst = { (one: StreamGap, two: StreamGap) in
+            (one.from, one.to, places.firstIndex(of: one.reason) ?? 0)
+                < (two.from, two.to, places.firstIndex(of: two.reason) ?? 0)
+        }
+        let listed = Array(Set(gaps).sorted(by: comesFirst).prefix(limits.gaps))
+        // Each once, by when it began, with the latest end that any account of it has.
+        let limited = watchLimitsGiven
+        let begun = Array(Set(limited.map(\.from)).sorted().prefix(limits.gaps))
+        let longest = begun.compactMap { from in limited.filter { $0.from == from }.max { $0.to < $1.to } }
         return LedgerCoverage(
             // The product's own: `CoveredTimeTests` holds it. What lies in that time is worked out here.
             time: CoveredTime(dayStart: start, life: scope.life),
@@ -36,8 +41,8 @@ extension ReferenceLedger {
             names: Set(latest.map(\.coverage.hostName)),
             bytes: Set(latest.map(\.coverage.bytes)),
             longestInterval: latest.compactMap(\.interval).max(),
-            gaps: listed,
-            gapsLeftOut: gaps.count { !listed.contains($0) },
+            gaps: (listed + longest).sorted(by: comesFirst),
+            gapsLeftOut: gaps.count { !listed.contains($0) } + limited.count { !begun.contains($0.from) },
             looks: looksOfTheDay,
             looksLeftOut: looksLeftOut,
             hasSightings: hasSightings,
@@ -104,9 +109,17 @@ extension ReferenceLedger {
 
     /// The gaps in the connection stream during that time.
     private var gapsOfTheDay: [StreamGap] {
+        gapsDuringIt.filter { $0.stream == .connections }
+    }
+
+    /// Every account, during that time, of the watch between two looks being at its limit.
+    private var watchLimitsGiven: [StreamGap] {
+        gapsDuringIt.filter { $0.stream == .processes && $0.reason == .known(.watchLimited) }
+    }
+
+    private var gapsDuringIt: [StreamGap] {
         inputs.compactMap { input in
-            guard case let .gap(gap) = input, gap.stream == .connections, gap.from < span.to, span.from < gap.to
-            else { return nil }
+            guard case let .gap(gap) = input, gap.from < span.to, span.from < gap.to else { return nil }
             return gap
         }
     }

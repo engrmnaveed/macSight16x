@@ -39,6 +39,24 @@ extension ActivityFeedTests {
         #expect(line.text == "Sight wasn't looking from 3:25\u{202F}AM to 7:41\u{202F}AM.")
     }
 
+    /// The looks went on through it, so it has no line among the others. The page says it over them.
+    @Test func `when the watch between two looks was at its limit is said over the lines, and in none`() async throws {
+        let day = Self.formatter.calendar.startOfDay(for: Self.scenario.now)
+        let gap = try #require(StreamGap(
+            stream: .processes, from: day.addingTimeInterval(205 * 60), to: day.addingTimeInterval(461 * 60),
+            reason: .known(.watchLimited)
+        ))
+        let feed = ActivityFeed.of(Self.source([gap]), now: { Self.scenario.now })
+        feed.setShown(true)
+        await feed.settle()
+        guard case let .timeline(timeline) = feed.page else {
+            Issue.record("no timeline")
+            return
+        }
+        #expect(timeline.gaps.isEmpty && timeline.mayHaveMissed)
+        #expect(timeline.notes == ["Sight may have missed connections from 3:25\u{202F}AM to 7:41\u{202F}AM."])
+    }
+
     /// Whichever of two came first, and also where the words of both are the same: what tells such lines apart is
     /// their reason alone, so nobody would see why they changed places.
     @Test func `gaps at the same times stand in one order at every read, whatever their reasons`() async throws {

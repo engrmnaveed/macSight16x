@@ -87,12 +87,28 @@ enum LedgerNotes {
         let coverage = day.coverage
         let gaps = coverage.gaps.filter(\.mayHaveMissed).map { Missed($0) }
         let looks = looksToTell(coverage, isSampled: isSampled).compactMap { Missed($0) }
-        let count = gaps.count + coverage.gapsLeftOut + looks.count
-        guard count > most || coverage.gapsLeftOut > 0 else {
-            return (gaps + looks)
-                .sorted { ($0.from, $0.to) < ($1.from, $1.to) }
-                .map { $0.line(since: day.start, formatter) }
-        }
+        let missed = (gaps + looks).sorted { ($0.from, $0.to) < ($1.from, $1.to) }
+        return lines(missed, andMore: coverage.gapsLeftOut, since: day.start, eachUpTo: most, formatter)
+    }
+
+    /// The same for those times alone in which only the watch between two looks was at its limit. The activity timeline
+    /// has a line among the others for any other gap, and says these over its lines (`TimelineSummary`): the looks went
+    /// on through them, so they part none.
+    static func watchLimits(_ day: LedgerDay, _ formatter: SightFormatter) -> [String] {
+        let missed = day.coverage.gaps.filter(\.looksWentOn).map { Missed($0) }
+        return lines(missed, andMore: 0, since: day.start, eachUpTo: timeLines, formatter)
+    }
+
+    /// A line for each of these times and none more, or one line that counts them all where that is more than `most`.
+    private static func lines(
+        _ missed: [Missed],
+        andMore leftOut: Int,
+        since start: Date,
+        eachUpTo most: Int,
+        _ formatter: SightFormatter
+    ) -> [String] {
+        let count = missed.count + leftOut
+        guard count > most || leftOut > 0 else { return missed.map { $0.line(since: start, formatter) } }
         return [LedgerSummaryKey.manyGaps.text(formatter.count(count))]
     }
 

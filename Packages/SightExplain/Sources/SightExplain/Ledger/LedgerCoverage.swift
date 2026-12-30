@@ -31,11 +31,12 @@ public struct LedgerCoverage: Sendable, Equatable {
     public let longestInterval: Duration?
 
     /// The gaps in the connection stream that lie in the time covered or in part of it, whole, in time order, at most
-    /// `DestinationLedger.Limits.gaps` of them. A gap of the process stream is not one: connections were still
-    /// observed through it.
+    /// `DestinationLedger.Limits.gaps` of them. A gap of the process stream is not one, since connections were still
+    /// observed through it, but for the times in which the watch between two looks was at its limit
+    /// (`StreamGap.looksWentOn`), at most as many again: a program that was missed then took its connections with it.
     public let gaps: [StreamGap]
 
-    /// How many more gaps there were; one given twice counts twice.
+    /// How many more gaps there were; one given twice, or told again as it grew, counts twice.
     public let gapsLeftOut: Int
 
     /// The stretches seen only at looks that lie in the time covered or in part of it, whole, in time order, at most as

@@ -150,6 +150,13 @@ struct SessionBeginningsTests {
         #expect(try await Self.begun(day, at: 5000).map(\.start) == [Clock.at(look + 1)])
     }
 
+    /// The looks came as ever while only the watch between them was at its limit, and did not find it.
+    @Test func `a time in which the looks went on does not count`() async throws {
+        var day = try Self.day([Row(testDescription: "", began: 450, found: 600)])
+        try day.gap(400, 600, .known(.watchLimited), in: [.processes])
+        #expect(try await Self.begun(day, at: 5000).isEmpty)
+    }
+
     @Test func `where the run that found it cannot be read, nothing is said`() async throws {
         var day = try Self.day([Self.started[0]])
         #expect(try await Self.begun(day, at: 5000).count == 1)

@@ -236,7 +236,7 @@ import SwiftUI
                 ("Today in this session ", false), ("OpenClaw", true),
                 (" talked to at least 2 services and at least 1 address and received at least 4.8 MB.", false),
             ]),
-            notice: "Sight may have missed connections at 3 times today.",
+            notice: "Sight may have missed connections 3 times on this day.",
             timeline: AgentSessionTimeline(
                 span: time(0, 0) ... now,
                 endsNow: true,

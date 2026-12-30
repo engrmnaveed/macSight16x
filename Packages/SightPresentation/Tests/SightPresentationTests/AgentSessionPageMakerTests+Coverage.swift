@@ -69,7 +69,8 @@ extension AgentSessionPageMakerTests {
         #expect(page.notice == "\(notRunning) Sight looks every 5 seconds, so short connections can be missed.")
         #expect(page.summary?.spoken.contains("was connected to at least 9 addresses") == true)
         // Told of whole but for an hour that was only looked at, it was missed in two times.
-        #expect(try Day.page(Day.reading("OpenClaw")).notice == "Sight may have missed connections at 2 times today.")
+        #expect(try Day.page(Day.reading("OpenClaw")).notice
+            == "Sight may have missed connections 2 times on this day.")
         #expect(try Day.page(Day.reading(seenBy: .sampler)).notice
             == "Sight looks every 5 seconds, so short connections can be missed.")
     }
