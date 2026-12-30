@@ -3482,7 +3482,7 @@ Above it: “Sight saw this Mac talk to 26 services today.” and “At least 1 
 - The places not listed: “And 1,204 more places, not listed here.”, “And 1 more place, not listed here.”, “And 40 more places of another account, not listed here.”, “And 1 more place of another account, not listed here.”; “Among them, 3 connections were stopped.”, “Among them, 1 connection was stopped.”, “Among them, 3 connections are held.”, “Among them, 1 connection is held.”, “Among them, 3 connections were held, and their answers aren't known.”, “Among them, 1 connection was held, and its answer isn't known.”, “Among them, 3 connections were noted.”, “Among them, 1 connection was noted.”, “Among them, 3 connections were noted as first contacts.”, “Among them, 1 connection was noted as a first contact.”
 - A day shown by program (§15.9): beside an address of a local network, “On a local network” or “On a private network”, after the sentences' “an address on a local network (169.254.7.12)” (`copy-guide.md` §5); what VoiceOver reads for this Mac's row, “Connected to a program on this Mac: Claude Code, Mail, and 3 more.”, with the sentences' phrase for a port of this Mac, which does not say who opened a connection; how many more apps, “16 more apps” or “1 more app”; and under a list too big to be whole, “Some apps that were online may not be listed here.” Its "Now" is the guide's word for the moment shown (§8), which no frame has in a cell.
 
-Proposed already for the Agents list (§14.5), and the same words here, one key each: "1 connection", "1 service", "2 addresses", "1 address", and "Sight doesn't keep what browsers are connected to.".
+Proposed already for the Agents list (§14.5), and the same words here, one key each: "1 connection", "1 service", "2 addresses" and "1 address". "Sight doesn't keep what browsers are connected to." is said in this section alone, of the browsers on the list, in their own rows and in the browsers' row. Its key stands with the Agents list's (`AgentsListKey.browsersNotKept`), whose line over the apps has other words and a key of its own (§14.5).
 
 From the guide, not proposals: "Owner not known", and the names of the categories and "Sight can't see lookups on this Mac, so it has no name for this address.", which are the inspector's keys (§5; `CategoryWord`, `InspectorKey`). The inspector said "Names are not available until network visibility is turned on." of such an address before, which is not true of a Sight with nothing to turn on (the lead's ruling R4), and the guide has that line no more. From B9 and F4: every other word in straight quotation marks above.
 
@@ -3808,7 +3808,7 @@ The row an inspector is opened from can still say something else in three cases:
   - Name from: “Where Sight read the host's name. Connection means the connection itself carried it.”
   - Address and port: “The address is the other computer's number on the network. The port is which of its services was asked for.”
   - Owner: “Who runs the service, from the list of known services that comes with Sight.”
-  - First seen: “The first time Sight saw a connection to this destination. Sight doesn't know what happened before it was running, and doesn't count the apps on your list of browsers.”
+  - First seen: “The first time Sight saw a connection to this destination. Sight doesn't know what happened before it was running, and doesn't count the apps on your list of browsers, unless an agent opened them.”
 
 **Limits, stated.**
 
