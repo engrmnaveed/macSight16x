@@ -22,7 +22,7 @@ enum ObserverStateKey: WordsKey {
     case notObservingSince
     /// "Sight couldn't see what's running when it last looked, so this may not be everything."
     case notObserving
-    /// "Sight stopped its latest look at the most it reads at once, so this may not be everything."
+    /// "More was running than Sight could keep up with, so this may not be everything."
     case behindCap
     /// "Sight has just started looking, so this may not be everything yet."
     case starting
@@ -75,7 +75,7 @@ enum ObserverStateKey: WordsKey {
             )
         case .behindCap:
             LocalizedStringResource(
-                "Sight stopped its latest look at the most it reads at once, so this may not be everything.",
+                "More was running than Sight could keep up with, so this may not be everything.",
                 comment: "Sight reads up to a fixed number of programs and connections in one look, and reached it."
             )
         case .starting:

@@ -57,8 +57,8 @@ struct SentenceObserverStateTests {
             // time after which something may be missing.
             Words(
                 activity: .behindCap,
-                since: "Sight stopped its latest look at the most it reads at once, so this may not be everything.",
-                without: "Sight stopped its latest look at the most it reads at once, so this may not be everything."
+                since: "More was running than Sight could keep up with, so this may not be everything.",
+                without: "More was running than Sight could keep up with, so this may not be everything."
             ),
             Words(
                 activity: .starting,
