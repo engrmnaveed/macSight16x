@@ -19,7 +19,7 @@ private extension KeptRecord {
         case .vitalsMinutes: "This Mac's vitals, minute by minute."
         case .vitalsQuarterHours: "This Mac's vitals, every quarter of an hour."
         case .vitalsHours: "This Mac's vitals, by the hour after"
-        case .browsersPlaces: "What browsers are connected to, unless an agent opened them."
+        case .browsersPlaces: "What the apps on your list of browsers are connected to, unless an agent opened them."
         }
     }
 }
