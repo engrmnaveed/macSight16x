@@ -208,11 +208,11 @@ struct DropdownRedrawTests {
     /// worked out here from the models (`changed`), leaving out the dropdown's own view. The two are the same at every
     /// update: a part whose input changed is built again, and no other is.
     ///
-    /// The second half holds once SwiftUI has settled. In a new process it builds parts again whose inputs did not
-    /// change, from the first update on (seen on macOS 27.2: at one update, at three, at ten, more on a busy Mac), and
-    /// then stops for good; why is not known. So the updates are drawn again, from the first, until a pass builds
-    /// nothing without need. A part that is built without need for a reason of its own is built so in every pass, at
-    /// however few updates, and fails.
+    /// The second half holds once SwiftUI has settled. In a new process it works out in the background how the values
+    /// of each type are compared, and until it has, every part counts as changed and is built at every update (seen on
+    /// macOS 27.2). So the updates are drawn again, from the first, until a pass builds nothing without need, and
+    /// after each that does, that work gets its turn, however busy the machine is (`SpareTime`). A part that is built
+    /// without need for a reason of its own is built so in every pass, at however few updates, and fails.
     static func check(_ views: [AnyView], changed: [Set<DropdownBuilds.Part>]) {
         let names = { (parts: Set<DropdownBuilds.Part>) in parts.map(\.rawValue).sorted() }
         var spare: [String] = []
@@ -234,6 +234,7 @@ struct DropdownRedrawTests {
             if isMissing || spare.isEmpty {
                 return
             }
+            SpareTime.wait()
         }
         Issue.record("in each of \(passes) passes a part was built whose inputs did not change, last: \(spare)")
     }
