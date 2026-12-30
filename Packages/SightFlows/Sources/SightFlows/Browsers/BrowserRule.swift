@@ -210,10 +210,11 @@ enum BrowserRule {
     /// Whether what a signature says of its signer may be true. Anyone can write any name in one that was shown not to
     /// lead to Apple, or that is ad hoc.
     ///
-    /// **One that is `invalid` or `notChecked` may be,** though nothing shows that it leads to Apple. A browser that
-    /// was updated and not yet opened again reads so: its files are no longer those that run. Were its signature not
-    /// taken, its programs would be somebody else's until then, and where the person browses would be stored. In doubt
-    /// less is kept.
+    /// **One that is `invalid` or `notChecked` may be,** though nothing shows that it leads to Apple: such a program
+    /// may be the browser's own, and in doubt less is kept. `invalid` is what is read of an app on the disk that is
+    /// being updated or that a file was added to, and of a program that runs and whose own signature fails.
+    /// `notChecked` comes from no reader today, only from a damaged row in the store. A browser that was updated and
+    /// not opened again is neither: nothing is read of its signature, and it counts as unread.
     ///
     /// Nothing here keeps a made-up signature from naming a team and being taken for that team's. macOS does: it ended
     /// each such program that was tried as it started (macOS 27.2). **Verify** on macOS 26 (store.md §15.9).
