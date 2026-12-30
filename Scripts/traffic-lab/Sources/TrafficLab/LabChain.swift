@@ -85,13 +85,18 @@ struct LabChain: Sendable {
 
     private static func source(_ provider: SamplingProvider, _ clock: LabClock) -> FlowSource {
         FlowSource(id: .sampling, provider: provider, streamTime: { clock.date }, status: {
-            let state: CoverageState = switch await provider.status.reading {
+            let status = await provider.status
+            let state: CoverageState = switch status.reading {
             case .off: .switchedOff
             case .stuck, .behind, .notObserving, .behindCap: .overdue
             case .starting, .quiet: .looking
             }
             let capabilities: ProcessCapabilities = await provider.capabilities()
-            return FlowSourceStatus(state: state, processesOverLimit: FlowFact(capabilities.processesOverLimit))
+            return FlowSourceStatus(
+                state: state,
+                processesOverLimit: FlowFact(capabilities.processesOverLimit),
+                watchLimited: status.watchLimited
+            )
         })
     }
 
