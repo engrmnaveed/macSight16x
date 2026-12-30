@@ -4,7 +4,7 @@ import Foundation
 
 /// The words for what Sight's looking is doing now, a whole sentence for each state (`WordsKey` says how they are
 /// looked up; `Sentence.observing(_:now:context:)` which is said). All are proposals, listed in
-/// `docs/engineering/views.md` §13.15.
+/// `docs/engineering/views.md` §13.15, one of them in the owner's words.
 enum ObserverStateKey: WordsKey {
     /// "Sight isn't looking right now, so anything since 10:01 may be missing here."
     case offSince
@@ -22,7 +22,9 @@ enum ObserverStateKey: WordsKey {
     case notObservingSince
     /// "Sight couldn't see what's running when it last looked, so this may not be everything."
     case notObserving
-    /// "More was running than Sight could keep up with, so this may not be everything."
+    /// "More was running than Sight could keep up with, so this may not be everything.": in the owner's words of
+    /// 30 December 2026, one sentence for both of Sight's limits, on what a look reads and on what is followed between
+    /// two looks. Which of them was reached helps no reader.
     case behindCap
     /// "Sight has just started looking, so this may not be everything yet."
     case starting
@@ -76,7 +78,7 @@ enum ObserverStateKey: WordsKey {
         case .behindCap:
             LocalizedStringResource(
                 "More was running than Sight could keep up with, so this may not be everything.",
-                comment: "Sight reads up to a fixed number of programs and connections in one look, and reached it."
+                comment: "Sight reached the most it reads in one look, or the most it follows between two looks."
             )
         case .starting:
             LocalizedStringResource(

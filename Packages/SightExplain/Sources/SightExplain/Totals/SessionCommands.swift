@@ -10,6 +10,8 @@ import SightCore
 /// alone, as its other figures are. **All in all is the least there were** where one may have been missed: the source
 /// only looks from time to time, a gap in the process stream lies in the time, the stream was not read up to now, or
 /// Sight first saw the session already running. A stretch that such a gap or such an unread time lies in is not known.
+/// One in which the looks went on (`StreamGap.looksWentOn`) is no such gap: they counted all through it, and a lane
+/// left blank there would be blank when an agent is busiest.
 public struct SessionCommands: Sendable, Equatable {
     /// How many slices of the lane beside it a stretch has: enough that its commands can be drawn apart.
     static let slicesInStretch = 5
@@ -39,7 +41,7 @@ public struct SessionCommands: Sendable, Equatable {
         var isShort = Array(repeating: false, count: cut.count)
         var read = LedgerReading(of: .processes)
         for input in inputs {
-            if case let .gap(gap) = input, gap.stream == .processes, gap.mayHaveMissed {
+            if case let .gap(gap) = input, gap.stream == .processes, gap.mayHaveMissed, !gap.looksWentOn {
                 for slice in cut.slices(from: gap.from, to: gap.to) {
                     isShort[slice] = true
                 }

@@ -176,7 +176,7 @@ struct LedgerSummaryTests {
             testDescription: "more times than are listed",
             gaps: (1 ... 3).map { Gap(Double($0) * 3600, Double($0) * 3600 + 600) }
                 + [Gap(14400, 15000, because: .unknown(.notReported))],
-            notes: ["Sight may have missed connections at 4 times today."]
+            notes: ["Sight may have missed connections 4 times on this day."]
         ),
         Missed(
             testDescription: "a look every five seconds",
@@ -223,7 +223,7 @@ struct LedgerSummaryTests {
     @Test func `gaps the ledger only counted are counted with those it lists`() throws {
         let gaps = try [LedgerWords.gap(3600, 7200), LedgerWords.gap(10800, 14400)]
         let summary = try LedgerWords.summary(Self.services(2), and: gaps, limits: Ledgers.limits(gaps: 1))
-        #expect(summary.notes.map(\.text) == ["Sight may have missed connections at 2 times today."])
+        #expect(summary.notes.map(\.text) == ["Sight may have missed connections 2 times on this day."])
     }
 
     @Test func `one place of a day something may be missing from is not said to be all so far`() throws {

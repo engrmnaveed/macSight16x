@@ -84,9 +84,11 @@ struct StoredDaysTests {
         #expect(page.records(of: 4).map(\.lastSeen) == [Clock.at(15), Clock.at(160)])
     }
 
-    /// While the processes are not observed the gap in them is stored again each minute, with a later end. No
-    /// connection that was told of hangs on it, so the day is not told again each minute.
-    @Test func `a gap in the processes alone that grows takes nothing back`() async throws {
+    /// While the processes are not observed, or the watch between two looks is at its limit, the gap in them is stored
+    /// again and again, with a later end. No connection that was told of hangs on it, so the day is not told again each
+    /// time.
+    @Test(arguments: [GapReason.sourceFailed, .watchLimited])
+    func `a gap in the processes alone that grows takes nothing back`(reason: GapReason) async throws {
         let (day, run) = try Self.made()
         let store = DayStore(day)
         var page = DayPage(over: store)
@@ -95,7 +97,7 @@ struct StoredDaysTests {
         for moment in [160.0, 220, 280] {
             try await store.change { day in
                 day.gaps = []
-                try day.gap(90, moment, .known(.sourceFailed), in: [.processes])
+                try day.gap(90, moment, .known(reason), in: [.processes])
                 try day.read(run, through: moment)
             }
             try await page.read(at: moment)

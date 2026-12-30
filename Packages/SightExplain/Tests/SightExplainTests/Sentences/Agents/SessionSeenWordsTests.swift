@@ -98,11 +98,20 @@ struct SessionSeenWordsTests {
         #expect(try notice([morning]) == "Sight looked every 5 seconds from 12:00\u{202F}AM to 3:25\u{202F}AM, "
             + "so short connections may have been missed.")
         // The page has a line for one time, and says of several how many there were.
-        #expect(try notice([morning, night]) == "Sight may have missed connections at 2 times today.")
+        #expect(try notice([morning, night]) == "Sight may have missed connections 2 times on this day.")
         #expect(try notice([night, LedgerWords.gap(36000, 36600), LedgerWords.gap(37000, 37600), morning])
-            == "Sight may have missed connections at 4 times today.")
+            == "Sight may have missed connections 4 times on this day.")
         // One from before the session began took nothing from it.
         #expect(try notice([night], start: 30000) == nil)
+        // The same of a watch that was at its limit.
+        let limited = try [
+            Marks.gap(12300, 27600, .watchLimited, stream: .processes),
+            Marks.gap(12300, 27660, .watchLimited, stream: .processes),
+        ]
+        #expect(try notice(limited) == "Sight may have missed connections from 3:25\u{202F}AM to 7:41\u{202F}AM.")
+        #expect(try notice(limited, start: 30000) == nil)
+        #expect(try notice(limited + [Marks.gap(36000, 36600, .watchLimited, stream: .processes)])
+            == "Sight may have missed connections 2 times on this day.")
     }
 
     /// One function has the words of both, so that the page and Network cannot say two things of one night.

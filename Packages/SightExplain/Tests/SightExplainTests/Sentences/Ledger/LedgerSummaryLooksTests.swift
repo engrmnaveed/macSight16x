@@ -88,7 +88,7 @@ struct LedgerSummaryLooksTests {
             testDescription: "more times than are listed, and one that goes on",
             looks: [Stretch(3600, 4000), Stretch(5000, 6000), Stretch(9000, nil)],
             gaps: [(4000, 4500), (6000, 7000)],
-            notes: ["Sight may have missed connections at 4 times today.", looks]
+            notes: ["Sight may have missed connections 4 times on this day.", looks]
         ),
         Case(
             testDescription: "one that is over, with the connection seen in it",

@@ -18,7 +18,8 @@ public struct ObserverState: Sendable, Hashable {
         case behind
         /// Its latest look could not read which processes there are.
         case notObserving
-        /// Its latest look stopped at the most processes or connections it reads.
+        /// It is at one of its two limits: its latest look stopped at the most processes or connections it reads, or
+        /// less than a minute ago more short-lived programs started between two looks than its watch on them follows.
         case behindCap
         /// It was turned on, and has not finished a look yet.
         case starting
