@@ -19,11 +19,20 @@ public enum ScriptRunner: Sendable, Hashable, CaseIterable {
     /// if neither is on a list. One signed under an identifier that is on no list, and given a name that is on none, is
     /// not known for what it is.
     public init?(of process: ObservedProcess) {
-        if case let .known(path) = process.executablePath, let runner = ScriptRunner(programAt: path) {
+        self.init(at: process.executablePath, signing: process.signing)
+    }
+
+    /// The same of a process that hosts a session.
+    public init?(of host: HostProcess) {
+        self.init(at: host.executablePath, signing: host.signing)
+    }
+
+    private init?(at path: Observed<ObservedString>, signing: Observed<SigningIdentity>) {
+        if case let .known(path) = path, let runner = ScriptRunner(programAt: path) {
             self = runner
             return
         }
-        guard case let .known(signing) = process.signing else { return nil }
+        guard case let .known(signing) = signing else { return nil }
         self.init(signedAs: signing)
     }
 

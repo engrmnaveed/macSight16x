@@ -34,6 +34,8 @@ public struct DaySessions: Sendable {
         /// The Mac's clock less the session engine's, in seconds. The engine's times are those of the stream it reads,
         /// which the store moves by the offset of its run.
         let engineOffset: Double
+        /// The day's apps, by where each one's bundle is (`DayTeller.apps`).
+        let apps: [ActorKey: ActorID]
     }
 
     /// Those of a day of which nothing was read, and nothing said what it would be named by, as demo mode's.
@@ -50,8 +52,8 @@ public struct DaySessions: Sendable {
 
     /// Those of a day by its runs: the session engine reads its stream since Sight started, so its clock is that of
     /// this start's latest run. Before there is one, it is the Mac's. The last start's run may still be there then,
-    /// with no end, and its clock is not the engine's.
-    init(_ frame: FlowDayFrame, by clock: DayClock, names: DayNames) {
+    /// with no end, and its clock is not the engine's. `apps` are those that connected in the day.
+    init(_ frame: FlowDayFrame, by clock: DayClock, names: DayNames, apps: [ActorKey: ActorID]) {
         let sessions = frame.sessions.sessions
         let latest = frame.runs.filter { frame.runsOfThisStart.contains($0.id) }
             .max { $0.run.started < $1.run.started }
@@ -63,7 +65,8 @@ public struct DaySessions: Sendable {
             isWhole: frame.sessions.unreadable == 0 && !frame.sessions.isCut,
             names: names,
             clock: clock,
-            engineOffset: latest.map { $0.run.streamOffset + clock.ahead } ?? 0
+            engineOffset: latest.map { $0.run.streamOffset + clock.ahead } ?? 0,
+            apps: apps
         )
     }
 
@@ -97,6 +100,7 @@ public struct DaySessions: Sendable {
             subject: subject,
             project: AgentRun.Project(session.project.finding, label: label),
             host: AgentRun.Host(of: session),
+            hostApp: session.runningHostBundle.flatMap { stored.apps[ActorKey(of: .app(bundlePath: $0))] },
             start: row.session.firstSeenIsStart ? .began(firstSeen) : .seenSince(firstSeen),
             activity: session.activity.moved(by: stored.engineOffset),
             latestGapEnd: session.gaps.latest.map { $0.to + stored.engineOffset },

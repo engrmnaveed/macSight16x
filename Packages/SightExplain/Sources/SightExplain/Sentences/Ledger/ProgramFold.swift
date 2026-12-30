@@ -3,8 +3,9 @@
 import SightCore
 
 /// Which programs of a day a list by program shows before "Show all", and what it says of the rest (the lead's ruling
-/// R1 on M2-13): the first `LedgerFold.rows`, and every agent, bot and possible agent whatever the number, since they
-/// come first in the order (`LedgerByProgram`). After it the list shows `LedgerFold.rowsOpened` at most.
+/// R1 on M2-13): the first `LedgerFold.rows`, and every agent, bot, possible agent and app with an agent inside
+/// whatever the number, since they come first in the order (`LedgerByProgram`). After it the list shows
+/// `LedgerFold.rowsOpened` at most.
 ///
 /// "This Mac only" is a row of its own under them (`ThisMacRow`): it always shows, and is no program, so no count here
 /// has it.
@@ -23,7 +24,7 @@ public struct ProgramFold: Sendable, Equatable {
     public init(_ day: LedgerByProgram, isOpen: Bool = false, context: SentenceContext) {
         let all = day.programs
         let most = LedgerFold.rowsOpened
-        let first = isOpen ? most : max(LedgerFold.rows, all.count(where: \.mayBeAnAgent))
+        let first = isOpen ? most : max(LedgerFold.rows, all.count(where: \.isNeverFolded))
         shown = Array(all.prefix(min(first, most)))
         let hidden = all.count - shown.count
         guard hidden > 0 else {

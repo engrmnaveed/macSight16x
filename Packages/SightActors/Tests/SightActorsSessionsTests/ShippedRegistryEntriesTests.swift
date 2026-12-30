@@ -248,6 +248,16 @@ struct ShippedRegistryEntriesTests {
         }
     }
 
+    /// Which entries have the mark "Agent inside" by themselves, with no agent running in them (actors-and-agents §3).
+    /// An app added to the file with the surface `ide` gets it, so review asks that it has an agent of its own.
+    @Test func `the apps with an agent of their own are the two editors`() throws {
+        let entries = try Self.shipped().registry.entries
+
+        #expect(entries.filter(\.hasOwnAgent).map(\.name.untrusted) == ["Cursor", "Visual Studio Code"])
+        #expect(Set(entries.filter { $0.kind == .app && !$0.hasOwnAgent }.map(\.name.untrusted))
+            .isSuperset(of: ["Claude", "ChatGPT", "Ollama"]))
+    }
+
     /// The schema lets a file give no scope wider than Coding agent (`Trusted` and `Custom` are refused). Within
     /// that, an agent gets Coding agent at most, and a bot Assistant bot at most.
     @Test func `every default scope is one a file may give, and no wider than the entry's kind needs`() throws {

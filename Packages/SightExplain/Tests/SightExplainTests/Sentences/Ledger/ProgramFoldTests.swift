@@ -65,6 +65,18 @@ struct ProgramFoldTests {
         #expect(open.footer?.text == row.footerOpen && open.showAll == nil)
     }
 
+    @Test func `an app with an agent inside shows whatever the number, and is counted as an app`() throws {
+        let apps = try (0 ..< 20).map { try Actors.app("app-\($0)") }
+        let day = try Ledgers.day(of: apps.enumerated().map { place, app in
+            try Sampled.record(app, LedgerWords.address(UInt8(place), .notCovered))
+        })
+        let agent = try LedgerWords.claudeCode()
+        let inside = AgentsInside(apps.suffix(14).map { Inside.session(agent, in: $0) })
+        let fold = ProgramFold(LedgerByProgram(day, agentsInside: inside), context: LedgerWords.context)
+        #expect(Set(fold.shown.map(\.user.subject.id)) == Set(apps.suffix(14).map(\.id)))
+        #expect(fold.footer?.text == "6 more apps." && fold.showAll?.text == "Show all 20")
+    }
+
     /// How many a line says there are.
     static func number(in words: Sentence) -> Int? {
         Int(words.text.filter(\.isNumber))

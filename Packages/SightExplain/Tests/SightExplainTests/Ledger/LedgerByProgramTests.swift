@@ -54,7 +54,29 @@ struct LedgerByProgramTests {
         #expect(day.programs.map(\.placeCount) == [1, 3, 4, 2, 2, 0])
         #expect(day.programs.map(\.key).suffix(4) == [mail, zoom, slack].map(LedgerProgram.Key.init)
             + [day.programs[5].key])
-        #expect(day.programs.map(\.mayBeAnAgent) == [true, true, false, false, false, false])
+        #expect(day.programs.map(\.isNeverFolded) == [true, true, false, false, false, false])
+    }
+
+    /// An app with an agent inside moves up, and nothing else of the day is another.
+    @Test func `the apps with an agent inside stand after the agents and before the rest`() throws {
+        let (agent, possible) = try (LedgerWords.claudeCode(), Subjects.observed("tool", kind: .possibleAgent))
+        let (cursor, mail, slack) = try (Inside.registered("Cursor"), Actors.app("Mail"), Actors.app("Slack"))
+        let records = try Sampled.addresses(4, by: slack) + Sampled.addresses(3, by: mail)
+            + Sampled.addresses(2, by: cursor) + Sampled.addresses(1, by: possible) + Sampled.addresses(1, by: agent)
+            + Sampled.ports(1, by: slack) + Sampled.ports(1, by: mail)
+        let day = try Ledgers.day(of: records)
+        let marked = LedgerByProgram(day, agentsInside: AgentsInside([Inside.session(agent, in: mail)]))
+        #expect(marked.programs.map(\.user.subject) == [agent, possible, mail, cursor, slack])
+        #expect(marked.programs.map(\.isNeverFolded) == [true, true, true, true, false])
+        #expect(marked.programs.map { $0.inside?.hasOwn } == [nil, nil, false, true, nil])
+        let plain = LedgerByProgram(day)
+        #expect(plain.programs.map(\.user.subject) == [agent, possible, cursor, slack, mail])
+        for program in plain.programs {
+            let same = try #require(marked.programs.first { $0.key == program.key })
+            #expect(same.user == program.user && same.places == program.places)
+        }
+        #expect(marked.thisMacOnly?.named.map(\.subject) == [mail, slack])
+        #expect(marked.mayMissPrograms == plain.mayMissPrograms)
     }
 
     /// What is open now is what a reader looks for first, and the rest is by when it was last there.

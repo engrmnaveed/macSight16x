@@ -68,6 +68,9 @@ public struct ActorsToday: Sendable {
     /// When the day began.
     let dayStart: Date
 
+    /// Which of the person's apps have an agent inside now, and so the mark (`markedApps`).
+    let agentsInside: AgentsInside
+
     /// The moment the day is asked for, by the reader's own clock.
     private let moment: Date
 
@@ -104,20 +107,28 @@ public struct ActorsToday: Sendable {
     ) {
         var ledger = ActorsLedger(dayStart: dayStart)
         ledger.apply(inputs, treatedAsBrowsers: [])
-        self.init(ledger, connections: connections, at: moment, configuration: configuration)
+        self.init(ledger, connections: connections, at: moment, agentsInside: .none, configuration: configuration)
     }
 
-    /// What a ledger's connections add up to, by the same `connections` and `moment`.
-    public init(_ ledger: ActorsLedger, connections: AgentSessionReading.Connections, at moment: Date) {
-        self.init(ledger, connections: connections, at: moment, configuration: .standard)
+    /// What a ledger's connections add up to, by the same `connections` and `moment`. `agentsInside` says which apps
+    /// agents run inside then, which changes no figure.
+    public init(
+        _ ledger: ActorsLedger,
+        connections: AgentSessionReading.Connections,
+        at moment: Date,
+        agentsInside: AgentsInside = .none
+    ) {
+        self.init(ledger, connections: connections, at: moment, agentsInside: agentsInside, configuration: .standard)
     }
 
     private init(
         _ ledger: ActorsLedger,
         connections: AgentSessionReading.Connections,
         at moment: Date,
+        agentsInside: AgentsInside,
         configuration: BurstGrouper.Configuration
     ) {
+        self.agentsInside = agentsInside
         let time = CoveredTime(dayStart: ledger.dayStart)
         let isBehind = time.isBehind(readThrough: ledger.reading.value, at: moment)
         let mayHaveMissed = time.mayHaveMissed(ledger.unseen) || isBehind || ledger.hasUnreadable

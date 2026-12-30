@@ -5,9 +5,11 @@ import SightCore
 /// What else is online, under Glance's agents (A3, F1): the line "5 apps and macOS are also online.", and the short
 /// list it opens to.
 ///
-/// - **Who is counted.** The programs of the Agents list's Apps row (`ActorsToday.appsRow`) with a connection open
-///   now, by the row's own rule for a figure (`AppsSummary.onlineNow`), so the two agree. A possible agent has a row of
-///   its own there and none here, so here it is one of the apps, named by its program and never called an agent.
+/// - **Who is counted.** The apps of the Agents list, those with an agent inside (`ActorsToday.markedApps`) and those
+///   of its Apps row (`ActorsToday.appsRow`), with a connection open now, by the row's own rule for a figure
+///   (`AppsSummary.onlineNow`), so the two agree. A possible agent has a row of its own there and none here, so here
+///   it is one of the apps, named by its program and never called an agent.
+/// - **An app with an agent inside** is counted as every app is, and stands before the others in the short list.
 /// - **macOS** is named only where Sight read a connection as macOS's from the process table as it stands, as the
 ///   Agents list has its row only then (`ActorsToday.macOS`). What only looks like part of it is one of the apps, one
 ///   for all of it, and says so in the list.
@@ -23,6 +25,9 @@ public struct AlsoOnline: Sendable, Equatable {
 
         /// "Another account on this Mac", for a program of one; `nil` otherwise.
         public let detail: Sentence?
+
+        /// Whether it has the mark "Agent inside" (`AgentsInside`).
+        public let hasAgentInside: Bool
     }
 
     /// How many programs the short list names at most.
@@ -31,8 +36,8 @@ public struct AlsoOnline: Sendable, Equatable {
     /// "5 apps and macOS are also online."
     public let line: Sentence
 
-    /// The programs the line counts, in the Apps row's order, up to `most`. Empty when macOS alone is online, which the
-    /// line has named.
+    /// The programs the line counts, up to `most`: the apps with an agent inside, then the rest, each in the Apps row's
+    /// order. Empty when macOS alone is online, which the line has named.
     public let programs: [Program]
 
     /// "12 more.", under a list that is cut, or `nil`.
@@ -53,7 +58,11 @@ public struct AlsoOnline: Sendable, Equatable {
         guard let line = Self.line(said, isMacOSOnline: isMacOSOnline, followsRows: followsRows, context.formatter)
         else { return nil }
         self.line = Sentence(body: line)
-        programs = online.prefix(Self.most).map { Program($0, context: context) }
+        let marked = online.filter { today.mark(of: $0) != nil }
+        let rest = online.filter { today.mark(of: $0) == nil }
+        programs = (marked + rest).prefix(Self.most).enumerated().map { place, actor in
+            Program(actor, hasAgentInside: place < marked.count, context: context)
+        }
         more = online.count > Self.most
             ? Sentence(body: SessionKey.more.text(context.formatter.count(online.count - Self.most)))
             : nil
@@ -90,7 +99,8 @@ public struct AlsoOnline: Sendable, Equatable {
 }
 
 private extension AlsoOnline.Program {
-    init(_ actor: ActorToday, context: SentenceContext) {
+    init(_ actor: ActorToday, hasAgentInside: Bool, context: SentenceContext) {
+        self.hasAgentInside = hasAgentInside
         kind = actor.subject.shownKind
         name = .appName(actor, context: context)
         detail = actor.subject.account == .another ? Sentence(body: RowKey.anotherAccount.text()) : nil

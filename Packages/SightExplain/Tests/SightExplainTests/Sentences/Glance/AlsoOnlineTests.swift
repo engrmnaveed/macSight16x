@@ -159,6 +159,21 @@ struct AlsoOnlineTests {
         #expect(try Self.online(Self.today([Subjects.system()]))?.programs.isEmpty == true, "the line has named it")
     }
 
+    /// They are counted as every app is, and the line is the one it was.
+    @Test func `the apps with an agent inside come first, with the mark, and the line counts them as apps`() throws {
+        let (cursor, mail) = try (Inside.registered("Cursor"), Subjects.observed("Mail"))
+        let agent = try Subjects.registered("Claude Code")
+        let subjects = try Self.apps(AlsoOnline.most) + [cursor, mail, agent, Subjects.system()]
+        let marked = try #require(Self.online(Inside.today(subjects, [Inside.session(agent, in: mail)])))
+        #expect(marked.programs.prefix(3).map(\.name.text) == ["Cursor", "Mail", "app-0"])
+        #expect(marked.programs.map(\.hasAgentInside) == [true, true] + Array(repeating: false, count: 38))
+        #expect(marked.programs.allSatisfy { $0.kind == .app })
+        #expect(marked.line.text == "42 apps and macOS are also online." && marked.more?.text == "2 more.")
+        // One that made no connection is not in the list, though an agent runs in it.
+        let without = try Inside.today([mail, agent], [Inside.session(agent, in: cursor)])
+        #expect(Self.online(without)?.programs.map(\.hasAgentInside) == [false])
+    }
+
     @Test func `a long list is cut, and says how many more there are`() throws {
         let most = AlsoOnline.most
         let whole = try #require(Self.online(Self.today(Self.apps(most))))

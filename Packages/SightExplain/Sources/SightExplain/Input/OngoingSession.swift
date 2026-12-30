@@ -24,6 +24,11 @@ public struct OngoingSession: Sendable, Equatable {
     /// What it runs inside now, or `notKnown` where the source does not say, as demo mode's does not.
     public let host: AgentRun.Host
 
+    /// Which of the day's actors the app is that it runs inside, while that app's process runs: what gives the app its
+    /// mark (`AgentsInside`). It is told by where the app's bundle is, and never by its name. `nil` where no app hosts
+    /// it, where the app has exited or has made no connection in the day, and where the source does not say.
+    public let hostApp: ActorID?
+
     /// When it began, or since when Sight has seen it: the session's first sighting either way.
     public let start: AgentRun.Start
 
@@ -51,6 +56,7 @@ public struct OngoingSession: Sendable, Equatable {
         subject: Subject,
         project: AgentRun.Project,
         host: AgentRun.Host = .notKnown,
+        hostApp: ActorID? = nil,
         start: AgentRun.Start,
         activity: SessionActivity,
         latestGapEnd: Date? = nil,
@@ -62,6 +68,7 @@ public struct OngoingSession: Sendable, Equatable {
         self.subject = subject
         self.project = project
         self.host = host
+        self.hostApp = hostApp
         self.start = start
         self.activity = activity
         self.latestGapEnd = latestGapEnd

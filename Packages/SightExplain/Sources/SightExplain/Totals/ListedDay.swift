@@ -58,7 +58,10 @@ public struct ListedDay: Sendable {
     public init(_ reading: AgentsReading, at moment: Date) {
         self.init(
             reading.sessions,
-            today: ActorsToday(reading.ledger, connections: reading.connections, at: moment),
+            today: ActorsToday(
+                reading.ledger, connections: reading.connections, at: moment,
+                agentsInside: AgentsInside(reading.sessions)
+            ),
             countedSince: reading.connectionsCountedSince,
             closed: reading.closed,
             hasEvery: reading.goingOn.hasEvery,
