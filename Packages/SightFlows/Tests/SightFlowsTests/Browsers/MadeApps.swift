@@ -39,10 +39,10 @@ final class MadeApps: InstalledApps {
         }
     }
 
-    func currentPlace(of place: ObservedString) async -> ObservedString? {
+    func currentApp(at place: ObservedString) async -> InstalledApp? {
         state.withLock { state in
             let now = state.links[place] ?? place
-            return state.installed.contains { $0.place == now } ? now : nil
+            return state.installed.first { $0.place == now }
         }
     }
 
@@ -154,11 +154,25 @@ final class MadeKeeper: PersonsBrowserKeeper {
         }
     }
 
+    /// Of the apps at its place the one with its signature, or else the one with none, is this app under what it is
+    /// called now. One that has no signature now is the first there, which stays as it was where it has one.
     private static func keep(
         _ app: BrowserApp, _ ground: PersonsBrowser.Ground, in state: inout State
     ) -> PersonsBrowser {
-        if let known = state.browsers.first(where: { $0.app == app }) {
-            return known
+        func signer(_ app: BrowserApp) -> [String?]? {
+            app.signature.map { [$0.teamIdentifier, $0.signingIdentifier] }
+        }
+        let there = state.browsers.indices.filter { state.browsers[$0].app.place == app.place }
+        let signed = there.first { signer(state.browsers[$0].app) == signer(app) }
+        let known = app.signature == nil
+            ? there.first
+            : signed ?? there.first { state.browsers[$0].app.signature == nil }
+        if let known {
+            let row = state.browsers[known]
+            if app.signature != nil || row.app.signature == nil {
+                state.browsers[known] = PersonsBrowser(id: row.id, app: app, ground: row.ground, since: row.since)
+            }
+            return state.browsers[known]
         }
         let number = Int64(state.browsers.count + 1)
         let kept = PersonsBrowser(

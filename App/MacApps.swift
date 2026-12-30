@@ -30,7 +30,7 @@ struct MacApps: InstalledApps {
     }
 
     @concurrent
-    func currentPlace(of place: ObservedString) async -> ObservedString? {
-        reader.currentPlace(of: place)
+    func currentApp(at place: ObservedString) async -> InstalledApp? {
+        reader.currentApp(at: place)
     }
 }

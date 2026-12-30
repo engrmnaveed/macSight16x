@@ -134,6 +134,62 @@ struct BrowserListPlacesTests {
         #expect(try Made.keepsStarted(by: Made.orbit, signedBy: .team("EXAMPLETM2"), list))
     }
 
+    /// The browser may be another build by now: one that the person made, or that its maker signs under another team.
+    /// Its programs are the browser's all the same, and nobody would be told that they are not. The same over the table
+    /// that lasts is `PersonsBrowserListTests`', in the store's package.
+    @Test(arguments: [PersonsBrowser.Ground.added, .defaultBrowser], [true, false])
+    func `an app of the person's that somebody else signs today covers the programs of both`(
+        ground: PersonsBrowser.Ground, isDefault: Bool
+    ) async throws {
+        for (today, isKnown) in [
+            (MadeApps.app("Orbit", "com.example.orbit", team: "EXAMPLETM2"), true),
+            (MadeApps.app("Orbit", "com.example.orbit", isAdHoc: true), false),
+        ] {
+            let mac = try Made.Mac((Made.orbit, ground))
+            mac.apps.install(today)
+            mac.apps.setDefault(isDefault ? today : nil)
+            let made = try await mac.make()
+            for signer in [BrowserSigner.team("EXAMPLETM1"), .team("EXAMPLETM2"), .notKnown] {
+                #expect(!Made.keepsHelper(of: today, signedBy: signer, made.list), "\(signer)")
+            }
+            #expect(Made.keepsHelper(of: today, signedBy: .team("EXAMPLETM3"), made.list) == isKnown)
+            #expect(made.apps.count == (isDefault && isKnown ? 2 : 1), "as the table keeps them")
+        }
+    }
+
+    /// As one that was moved and is being updated. Left off, where its helpers connect would be stored, and nobody
+    /// would be told. It covers no more than a copy that can be read.
+    @Test(arguments: [nil, SignatureValidity.invalid, .notChecked])
+    func `a copy of the person's app that cannot be checked covers what is signed as the app is kept`(
+        validity: SignatureValidity?
+    ) async throws {
+        let mac = try Made.Mac((Made.orbit, .added))
+        let copy = MadeApps.app(
+            "Orbit", "com.example.orbit", in: "/Volumes/Work", validity: validity ?? .anchoredToApple
+        )
+        if validity == nil {
+            mac.apps.install(unread: copy, claiming: "com.example.orbit")
+        } else {
+            mac.apps.install(copy)
+        }
+        // Any app can claim the identifier.
+        let claimants = [
+            MadeApps.app("Another Team", "com.example.orbit", team: "EXAMPLETM2", validity: validity ?? .invalid),
+            MadeApps.app("Ad Hoc", "com.example.orbit", isAdHoc: true),
+            MadeApps.app("Not Apple's", "com.example.orbit", validity: .validWithoutAppleAnchor),
+        ]
+        claimants.forEach { mac.apps.install($0) }
+        let list = try await mac.make().list
+        for signer in [BrowserSigner.team("EXAMPLETM1"), .notKnown] {
+            #expect(!Made.keepsHelper(of: copy, signedBy: signer, list), "\(signer)")
+            for other in claimants {
+                #expect(Made.keepsHelper(of: other, signedBy: signer, list), "\(other.place.untrusted), \(signer)")
+            }
+        }
+        #expect(Made.keepsHelper(of: copy, signedBy: .team("EXAMPLETM2"), list))
+        #expect(mac.keeper.state.withLock { $0.browsers.map(\.app) } == [BrowserApp(Made.orbit)], "no copy is saved")
+    }
+
     /// Nobody can tell who signs there, so whatever is there, and whatever it starts, is taken for the browser's.
     @Test func `an app of the person's that no team signed covers all that is in it`() async throws {
         let unsigned = MadeApps.app("Plain", nil)

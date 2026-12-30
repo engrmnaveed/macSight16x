@@ -22,8 +22,7 @@ public struct LiveAppReader: Sendable {
     /// that may be run and not read.
     public func app(at url: URL) -> InstalledApp? {
         guard let place = Self.kernelPath(of: url), Self.isCalledAnApp(place) else { return nil }
-        guard let found = AppleAnchorCheck.app(at: URL(filePath: place)) else { return Self.unread(at: place) }
-        return Self.app(found, at: place)
+        return Self.read(at: place)
     }
 
     /// The person's default browser, from what macOS named as the app that opens web links, or `nil` where it named
@@ -52,13 +51,23 @@ public struct LiveAppReader: Sendable {
         return .app(Self.app(found, at: place))
     }
 
-    /// Where the app at a place is now, as the kernel spells it: the same place, or the one that a link leads to. `nil`
-    /// where nothing is, or where a link leads to something that is not called an app.
-    public func currentPlace(of place: ObservedString) -> ObservedString? {
+    /// The app that is at a place now, where an app was found before: with that place, or with the one that a link
+    /// leads to, as the kernel spells it. `nil` where nothing is, or where a link leads to something that is not called
+    /// an app.
+    ///
+    /// The place itself need not be called one, as that of a default browser need not. Whatever is there is then given,
+    /// also where it would no longer pass as a default browser: the place is on the list as it is, and this only says
+    /// who signs there today.
+    public func currentApp(at place: ObservedString) -> InstalledApp? {
         guard !place.isTruncated, let now = Self.kernelPath(of: URL(filePath: place.untrusted)),
               now == place.untrusted || Self.isCalledAnApp(now)
         else { return nil }
-        return ObservedString(now)
+        return Self.read(at: now)
+    }
+
+    /// What is at a place in the kernel's spelling, also where it cannot be read.
+    private static func read(at place: String) -> InstalledApp {
+        AppleAnchorCheck.app(at: URL(filePath: place)).map { app($0, at: place) } ?? unread(at: place)
     }
 
     private static func isCalledAnApp(_ place: String) -> Bool {
