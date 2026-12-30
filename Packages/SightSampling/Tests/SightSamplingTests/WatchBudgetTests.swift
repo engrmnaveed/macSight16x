@@ -82,30 +82,51 @@ struct WatchBudgetTests {
         found.calls = 40
         _ = watch.complete(first, read: found, isOn: true)
         // 200 less a round and 40 reads leaves 150: a poll would go below the reserve.
-        #expect(watch.polled[child]?.next == .seconds(1) + .milliseconds(2))
-        #expect(watch.nextDue() == .seconds(1) + .milliseconds(12))
-        // A fork at 4 ms is served from the reserve; the poll due is moved to its next slot.
+        #expect(watch.polled[child]?.next == .seconds(1) + .milliseconds(10))
+        #expect(watch.nextDue() == .seconds(1) + .milliseconds(20))
+        // A fork at 12 ms is served from the reserve; the poll due is moved to its next slot.
         watch.note(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
-        let fork = ForkWatchStateTests.plan(&watch, at: .seconds(1) + .milliseconds(4))
+        let fork = ForkWatchStateTests.plan(&watch, at: .seconds(1) + .milliseconds(12))
         #expect(fork?.rereads == [Self.shell])
-        #expect(watch.polled[child]?.next == .seconds(1) + .milliseconds(6))
+        #expect(watch.polled[child]?.next == .seconds(1) + .milliseconds(20))
         #expect(watch.counts.pollsPutOff == 1)
     }
 
-    @Test func `the exit or exec of a child being polled waits for its next poll, not a round of its own`() {
+    @Test func `the exit of a child being polled waits for its next poll, not a round of its own`() {
         var watch = Self.watching(.unlimited)
         let child = Fixture.key(11, started: 2)
         watch.note(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
         guard let fork = ForkWatchStateTests.plan(&watch, at: .seconds(1)) else { return }
         _ = watch.complete(fork, read: ForkWatchStateTests.found([child], watched: true), isOn: true)
+        // A new program that has ended again leaves nothing to read, so it asks for no round either.
         watch.note(ForkNotices(notices: [.execed(child), .exited(child)], dropped: 0))
-        #expect(watch.nextDue() == .seconds(1) + .milliseconds(2))
-        let poll = ForkWatchStateTests.plan(&watch, at: .seconds(1) + .milliseconds(2))
+        #expect(watch.nextDue() == .seconds(1) + .milliseconds(10))
+        let poll = ForkWatchStateTests.plan(&watch, at: .seconds(1) + .milliseconds(10))
         #expect(poll?.exits == [child])
         #expect(poll?.rereads.isEmpty == true)
         // The shell is watched and not polled: its exit asks for a round at once.
         watch.note(ForkNotices(notices: [.exited(Self.shell)], dropped: 0))
-        #expect((watch.nextDue() ?? .seconds(9)) <= .seconds(1) + .milliseconds(2))
+        #expect((watch.nextDue() ?? .seconds(9)) <= .seconds(1) + .milliseconds(10))
+    }
+
+    @Test func `the exec of a child being polled is read at once, and its polls keep their slots`() {
+        var watch = Self.watching(.proposed)
+        let child = Fixture.key(11, started: 2)
+        watch.note(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
+        guard let fork = ForkWatchStateTests.plan(&watch, at: .seconds(1)) else { return }
+        _ = watch.complete(fork, read: ForkWatchStateTests.found([child], watched: true), isOn: true)
+        #expect(ForkWatchStateTests.plan(&watch, at: .seconds(1) + .milliseconds(3)) == nil)
+        watch.note(ForkNotices(notices: [.execed(child)], dropped: 0))
+        #expect((watch.nextDue() ?? .seconds(9)) <= .seconds(1) + .milliseconds(3))
+        guard let exec = ForkWatchStateTests.plan(&watch, at: .seconds(1) + .milliseconds(3)) else {
+            Issue.record("The exec of a polled child was not read at once")
+            return
+        }
+        #expect(exec.rereads == [child] && exec.parents.isEmpty)
+        _ = watch.complete(exec, read: ForkWatchStateTests.reread(child), isOn: true)
+        #expect(watch.polled[child]?.next == .seconds(1) + .milliseconds(10))
+        #expect(watch.counts.polls == 0)
+        #expect(watch.limited == nil)
     }
 
     @Test func `a listing costs more the more children it lists`() {
@@ -145,8 +166,8 @@ struct WatchBudgetTests {
         watch.note(ForkNotices(notices: [.forked(Self.shell)], dropped: 0))
         guard let two = ForkWatchStateTests.plan(&watch, at: .seconds(1) + .microseconds(1700)) else { return }
         _ = watch.complete(two, read: ForkWatchStateTests.found([second]), isOn: true)
-        #expect(watch.nextDue() == .seconds(1) + .milliseconds(2))
-        let shared = ForkWatchStateTests.plan(&watch, at: .seconds(1) + .milliseconds(2))
+        #expect(watch.nextDue() == .seconds(1) + .milliseconds(10))
+        let shared = ForkWatchStateTests.plan(&watch, at: .seconds(1) + .milliseconds(10))
         #expect(shared?.rereads == [first, second])
     }
 

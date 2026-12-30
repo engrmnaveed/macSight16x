@@ -3,16 +3,16 @@
 import SightSampling
 import Testing
 
-/// The schedule on which the fork watch reads a child it found: at once, then on a 2 ms grid up to 100 ms, then on a
-/// 10 ms grid up to a second, then never again: the pass has it from there. The grid is the provider's, the same for
+/// The schedule on which the fork watch reads a child it found: at once, then on a 10 ms grid up to 100 ms, then on a
+/// 20 ms grid up to a second, then never again: the pass has it from there. The grid is the provider's, the same for
 /// every child.
 struct ForkPollingTests {
     @Test(arguments: [
         // (last read, next read), in milliseconds from the moment the child was found, on a slot of the grid.
-        (0, 2), (1, 2), (2, 4), (50, 52), (98, 100), (99, 100),
-        (100, 110), (101, 110), (109, 110), (110, 120), (555, 560), (990, 1000), (999, 1000),
+        (0, 10), (1, 10), (10, 20), (50, 60), (90, 100), (99, 100),
+        (100, 120), (101, 120), (119, 120), (120, 140), (555, 560), (980, 1000), (999, 1000),
     ])
-    func `a child is read every 2 ms for its first 100 ms, then every 10 ms up to a second`(last: Int, next: Int) {
+    func `a child is read every 10 ms for its first 100 ms, then every 20 ms up to a second`(last: Int, next: Int) {
         let found = Duration.seconds(30)
         #expect(ForkPolling.next(found: found, after: found + .milliseconds(last)) == found + .milliseconds(next))
     }
@@ -26,44 +26,49 @@ struct ForkPollingTests {
     @Test func `the slots are the provider's grid, so children found apart are read in the same rounds`() {
         let first = Duration.seconds(30) + .microseconds(700)
         let second = Duration.seconds(30) + .microseconds(1300)
-        #expect(ForkPolling.next(found: first, after: first) == .seconds(30) + .milliseconds(2))
-        #expect(ForkPolling.next(found: second, after: second) == .seconds(30) + .milliseconds(2))
-        // Past its first 100 ms a child moves to the 10 ms grid, whose slots are slots of the 2 ms grid too.
-        #expect(ForkPolling.next(found: first, after: .seconds(30) + .milliseconds(98)) ==
+        #expect(ForkPolling.next(found: first, after: first) == .seconds(30) + .milliseconds(10))
+        #expect(ForkPolling.next(found: second, after: second) == .seconds(30) + .milliseconds(10))
+        // Past its first 100 ms a child moves to the 20 ms grid, whose slots are slots of the 10 ms grid too.
+        #expect(ForkPolling.next(found: first, after: .seconds(30) + .milliseconds(90)) ==
             .seconds(30) + .milliseconds(100))
-        #expect(ForkPolling.next(found: second, after: .seconds(30) + .milliseconds(98)) ==
+        #expect(ForkPolling.next(found: second, after: .seconds(30) + .milliseconds(90)) ==
             .seconds(30) + .milliseconds(100))
         #expect(ForkPolling.next(found: first, after: .seconds(30) + .milliseconds(100)) ==
-            .seconds(30) + .milliseconds(110))
+            .seconds(30) + .milliseconds(120))
         #expect(ForkPolling.next(found: second, after: .seconds(30) + .milliseconds(100)) ==
-            .seconds(30) + .milliseconds(110))
+            .seconds(30) + .milliseconds(120))
         // Its last read is the last slot within a second of its finding.
-        #expect(ForkPolling.next(found: first, after: .seconds(30) + .milliseconds(990)) == .seconds(31))
+        #expect(ForkPolling.next(found: first, after: .seconds(30) + .milliseconds(980)) == .seconds(31))
         #expect(ForkPolling.next(found: first, after: .seconds(31)) == nil)
     }
 
     @Test func `a read that came late is not made up: the next is the first slot after it`() {
         let found = Duration.seconds(7)
         // A look held the fork watch for 37 ms: the slots it passed are not read.
-        #expect(ForkPolling.next(found: found, after: found + .milliseconds(41)) == found + .milliseconds(42))
+        #expect(ForkPolling.next(found: found, after: found + .milliseconds(41)) == found + .milliseconds(50))
         #expect(ForkPolling.next(found: found, after: found + .milliseconds(337)) == found + .milliseconds(340))
     }
 
     @Test func `a read before the child was found, as from a clock that went back, reads it at the first slot`() {
         let found = Duration.seconds(7)
-        #expect(ForkPolling.next(found: found, after: found - .milliseconds(5)) == found + .milliseconds(2))
+        #expect(ForkPolling.next(found: found, after: found - .milliseconds(5)) == found + .milliseconds(10))
     }
 
-    @Test(arguments: [Duration.zero, .microseconds(700), .milliseconds(5) + .microseconds(1)])
-    func `the schedule reads a child that lives a second about 140 times`(offset: Duration) {
+    /// Wherever on the grid it was found, the change from one step to the other included: what is held for 20 ms is
+    /// open at a read, and what the documents promise is no more than that.
+    @Test(arguments: stride(from: 0, to: 20000, by: 1300).map { Duration.microseconds($0) })
+    func `a child that lives a second is read 56 times, never more than 20 ms apart`(offset: Duration) {
         let found = Duration.seconds(3) + offset
-        var reads = 1
-        var last = found
-        while let next = ForkPolling.next(found: found, after: last) {
-            reads += 1
-            last = next
+        var reads = [found]
+        while let last = reads.last, let next = ForkPolling.next(found: found, after: last) {
+            reads.append(next)
         }
-        #expect((140 ... 141).contains(reads), "\(reads) reads")
-        #expect(last <= found + .seconds(1) && last > found + .milliseconds(990))
+        #expect(reads.count == 56)
+        let apart = zip(reads, reads.dropFirst()).map { ($0, $1 - $0) }
+        #expect(apart.map(\.1).max() == .milliseconds(20))
+        #expect(apart.filter { $0.0 < found + .milliseconds(80) }.allSatisfy { $0.1 <= .milliseconds(10) })
+        #expect(reads.last.map { $0 <= found + .seconds(1) && $0 > found + .milliseconds(980) } == true)
+        // What the timer that wakes the watch for them may add to that.
+        #expect(SamplingProvider.pollLeeway == .milliseconds(1))
     }
 }

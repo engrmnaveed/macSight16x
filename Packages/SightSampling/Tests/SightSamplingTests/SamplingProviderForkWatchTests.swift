@@ -203,7 +203,7 @@ struct SamplingProviderForkWatchTests {
         #expect(setup.watch.watched == [Self.shell, Self.child])
         #expect(await setup.provider.forkWatchCounts.childrenRead == 1)
         // The look's timer still waits for its slot; the poll timer for the child's next read.
-        #expect(await setup.clock.waitForSleeper(at: Self.origin + .milliseconds(302)))
+        #expect(await setup.clock.waitForSleeper(at: Self.origin + .milliseconds(310)))
         #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(5)))
         await setup.provider.switchOff()
     }
@@ -218,18 +218,44 @@ struct SamplingProviderForkWatchTests {
         setup.processes.set([Fixture.facts(Self.shell), Fixture.facts(Self.child, parent: Self.shell)])
         setup.watch.post(.forked(Self.shell))
         _ = await Self.take(1, from: &iterator)
-        #expect(await setup.clock.waitForSleeper(at: Self.origin + .milliseconds(302)))
+        #expect(await setup.clock.waitForSleeper(at: Self.origin + .milliseconds(310)))
         setup.processes.set([Fixture.facts(Self.shell, program: "example-other")])
-        setup.clock.advance(to: Self.origin + .milliseconds(302))
+        setup.clock.advance(to: Self.origin + .milliseconds(310))
         let gone = await Self.take(1, from: &iterator)
         #expect(gone.map(\.summary) == ["exited 11"])
         if case let .exited(process)? = gone.first {
-            #expect(process.exit == ProcessExit(time: Fixture.start.addingTimeInterval(0.302), isExact: false))
+            #expect(process.exit == ProcessExit(time: Fixture.start.addingTimeInterval(0.31), isExact: false))
         }
         #expect(await setup.provider.forkWatchCounts.polls == 1)
         // Nothing more to poll: only the look's timer waits.
         #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(5)))
         #expect(setup.clock.waiting == [Self.origin + .seconds(5)])
+        await setup.provider.switchOff()
+    }
+
+    @Test func `a polled child that runs another program is read then, not at its next slot`() async {
+        let setup = Setup()
+        let events: AsyncStream<ProcessEvent> = setup.provider.events()
+        var iterator = events.makeAsyncIterator()
+        #expect(await setup.start(&iterator))
+        setup.clock.advance(to: Self.origin + .milliseconds(300))
+        setup.processes.set([Fixture.facts(Self.shell), Fixture.facts(Self.child, parent: Self.shell)])
+        setup.watch.post(.forked(Self.shell))
+        _ = await Self.take(1, from: &iterator)
+        setup.clock.advance(to: Self.origin + .milliseconds(303))
+        setup.processes.set([
+            Fixture.facts(Self.shell),
+            Fixture.facts(Self.child, parent: Self.shell, program: "example-other"),
+        ])
+        setup.watch.post(.execed(Self.child))
+        let changed = await Self.take(1, from: &iterator)
+        #expect(changed.map(\.summary) == ["changed 11"])
+        if case let .changed(process)? = changed.first {
+            #expect(process.lastSeen == Fixture.start.addingTimeInterval(0.303))
+        }
+        // Its poll keeps its slot.
+        #expect(await setup.clock.waitForSleeper(at: Self.origin + .milliseconds(310)))
+        #expect(await setup.provider.forkWatchCounts.polls == 0)
         await setup.provider.switchOff()
     }
 
@@ -309,7 +335,7 @@ struct SamplingProviderForkWatchTests {
         setup.watch.post(.forked(Self.shell))
         _ = await Self.take(1, from: &iterator)
         // Both timers sleep: the poll's, for the child's next read, and the look's. Turning off lets go of both.
-        #expect(await setup.clock.waitForSleeper(at: Self.origin + .milliseconds(302)))
+        #expect(await setup.clock.waitForSleeper(at: Self.origin + .milliseconds(310)))
         #expect(await setup.clock.waitForSleeper(at: Self.origin + .seconds(5)))
         await setup.provider.switchOff()
         #expect(Set(setup.watch.stopped) == [Self.shell, Self.child])
