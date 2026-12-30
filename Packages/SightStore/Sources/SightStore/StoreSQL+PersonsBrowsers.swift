@@ -7,17 +7,18 @@ extension StoreSQL {
     /// Migration `browsers-1`: the apps the person added to the list of browsers, and those Sight saw as their default
     /// browser. Released migrations never change; a change is a new one.
     ///
-    /// `place` is where the app's bundle is, an absolute path with no slash at its end. The team, the identifier and
-    /// the file name of the app's own program are there together or not at all: they are what a checked signature gave.
-    /// Each app at each place is one row: two copies of one app are two, and a place has one app with no signature at
-    /// the most. `name` is what the app calls itself. `ground` is 0 for one the person added and 1 for one that was
-    /// seen as the default browser. `since` is Unix seconds by the Mac's clock. `GLOB` reads a text up to its first
-    /// NUL, so each CHECK that uses it refuses one.
+    /// A number is never given a second time (`AUTOINCREMENT`): whoever still holds that of an app which was taken off
+    /// could else take another one off by it. `place` is where the app's bundle is, an absolute path with no slash at
+    /// its end. The team, the identifier and the file name of the app's own program are there together or not at all:
+    /// they are what a checked signature gave. Each app at each place is one row: two copies of one app are two, and a
+    /// place has one app with no signature at the most. `name` is what the app calls itself. `ground` is 0 for one the
+    /// person added and 1 for one that was seen as the default browser. `since` is Unix seconds by the Mac's clock.
+    /// `GLOB` reads a text up to its first NUL, so each CHECK that uses it refuses one.
     ///
     /// `own_browsers_used` has one row once Sight's own list was used: the number of the last one.
     static let browsers1 = """
     CREATE TABLE persons_browser (
-      id INTEGER PRIMARY KEY,
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
       place TEXT NOT NULL CONSTRAINT browser_place CHECK (length(CAST(place AS BLOB)) BETWEEN 2 AND 4096
         AND substr(CAST(place AS BLOB), 1, 1) = x'2F' AND substr(CAST(place AS BLOB), -1) <> x'2F'
         AND instr(CAST(place AS BLOB), x'00') = 0),

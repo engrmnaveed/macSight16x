@@ -171,6 +171,25 @@ struct PersonsBrowserStoreTests {
         #expect(fixture.flows.database.debt.withLock(\.reason) == .cleared)
     }
 
+    /// Whoever was slow, or asked twice, still holds the number of an app that is gone. The next app must not have it.
+    @Test func `taking an app off twice takes off no other that came in between`() async throws {
+        let fixture = try await Fixture()
+        let first = try await fixture.store.keep(Self.app(), as: .added)
+        try await fixture.store.takeOff(first.id)
+        let next = try await fixture.store.keep(Self.app("/Applications", "Next", "com.example.b"), as: .defaultBrowser)
+        try await fixture.store.takeOff(first.id)
+        #expect(try await fixture.store.browsers() == [next])
+        #expect(next.id != first.id)
+
+        // Nor after Sight was opened again, with nothing left in the table to count from.
+        try await fixture.store.takeOff(next.id)
+        fixture.flows.database.close()
+        let database = try await SightDatabase.open(at: fixture.flows.database.url)
+        defer { database.close() }
+        let last = try await PersonsBrowserStore(database: database).keep(Self.app(), as: .added)
+        #expect(![first.id, next.id].contains(last.id))
+    }
+
     // MARK: - What it is told, and what it tells
 
     @Test func `the number of the own list is the last one noted`() async throws {

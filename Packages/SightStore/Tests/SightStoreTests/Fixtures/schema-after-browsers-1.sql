@@ -357,7 +357,7 @@ CREATE TABLE own_browsers_used (
 ) STRICT;
 
 CREATE TABLE persons_browser (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   place TEXT NOT NULL CONSTRAINT browser_place CHECK (length(CAST(place AS BLOB)) BETWEEN 2 AND 4096
     AND substr(CAST(place AS BLOB), 1, 1) = x'2F' AND substr(CAST(place AS BLOB), -1) <> x'2F'
     AND instr(CAST(place AS BLOB), x'00') = 0),

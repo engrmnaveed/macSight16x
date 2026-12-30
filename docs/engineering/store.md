@@ -1331,14 +1331,14 @@ Migration `browsers-1` (M2-34) adds two tables to the same file, after `flows-2`
 
 | Column | Holds |
 |---|---|
-| `id` | The store's number for the row, a `PersonsBrowserID` |
+| `id` | The store's number for the row, a `PersonsBrowserID`. It is never given a second time (`AUTOINCREMENT`), so an app that is taken off twice takes no other with it. SQLite keeps the highest number given so far, in a table of its own |
 | `place` | Where the app's bundle is: an absolute path with no slash at its end, compared byte for byte |
 | `team_id`, `signing_id`, `program` | Who signed the app's own program, under which identifier, and what its file is called. All three or none |
 | `name` | What the app calls itself, to be shown and nothing else |
 | `ground` | 0 the person added it, 1 it was seen as the default browser |
 | `since` | When it came to the list, in Unix seconds by the Mac's own clock. Nothing is measured from it or deleted by it |
 
-**What is known of an app** is a `BrowserApp`, which is made in one way from what was found on the disk. A signature is kept only where it passed the checks that a person's answer needs (`ProgramSignature`, §16), and only of a program that lies in the bundle. An app with none is known by its place alone. The table's CHECKs refuse whatever such an app cannot hold, whoever writes the row.
+**What is known of an app** is a `BrowserApp`, which is made in one way from what was found on the disk. A signature is kept only where it passed the checks that a person's answer needs (`ProgramSignature`, §16), and only of a program that lies in the bundle. Both paths are compared in their plain form, and one with a `..` in it is refused, since it can lead out of the folder that it names: such a place gives no app, and such a program no signature. An app with none is known by its place alone. The table's CHECKs refuse whatever such an app cannot hold, whoever writes the row.
 
 **An app is its place and its signature together.** So a copy at another place is a row of its own, and so is an app that was moved: the old place stays until it is taken off. Were a known app given its new place instead, the copy at the old one would leave the list with nobody told, and Sight would store where it connects. For an app that is there already:
 - *Its reason and its time stay,* whichever way it comes again. The default browser of today is the caller's to know and is not in the table.
@@ -1348,7 +1348,7 @@ Migration `browsers-1` (M2-34) adds two tables to the same file, after `flows-2`
 
 **The number** is the `sequence` of the last list of Sight's own that was used (`browsers.json`). A later version of Sight can so tell that its own list is longer than the one before, and that something is to be cleared for it. It is what the caller last noted, also where that is a smaller one.
 
-**"Delete everything" leaves both tables** (#196 d), and so does every retention and every clearing. Without them Sight would store at once where those apps connect. `EraseCoverageTests` names the two as the only ones that no erase empties, and holds that none changes them. An uninstall takes them only with the whole file (§18).
+**"Delete everything" leaves both tables** (#196 d), and so does every retention and every clearing. Without them Sight would store at once where those apps connect. `EraseCoverageTests` names the two as the only ones that no erase empties, and holds that none changes them. `PersonsBrowserStaysTests` holds the rest: the clearing of a browser with the rebuild after it, the days' work on old connections, and the deleting of old vitals. An uninstall takes them only with the whole file (§18).
 
 **Taking an app off** deletes its row. That is something a person takes back, so the same transaction owes the rebuild of the files that §15.8 describes, and the log is emptied after it. The store of connections begins the rebuild ten minutes after its next write, and otherwise the next start does it. A clean-up of its own, as the answers have, would save rewriting the file each time, and an app is taken off too seldom for that. A name that was replaced by a newer one owes nothing.
 
