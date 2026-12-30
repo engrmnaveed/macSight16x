@@ -117,7 +117,8 @@ struct BrowserNameTests {
             ),
             list: BrowserList(bundlePaths: [], signatures: []),
             entries: [entry, pages],
-            apps: [app(1, .wasDefault, isMissing: true), app(2, .added), app(3, .isDefault, isNew: true)]
+            apps: [app(1, .wasDefault, isMissing: true), app(2, .added), app(3, .isDefault, isNew: true)],
+            earlierOwnList: nil
         )
         let list = ListedBrowser.list(made, clearing: .underWay)
         #expect(list.map(\.name) == [.known(entry), .webPages] + (1 ... 3).map { .app(ObservedString("Orbit \($0)")) })

@@ -25,7 +25,7 @@ public struct MadeBrowserList: Sendable {
         /// Why it is there.
         public let reason: Reason
 
-        /// Whether no app is at its place any more.
+        /// Whether no app is at its place any more, nor where a link there leads.
         public let isMissing: Bool
 
         /// Whether it came to the list as this one was made, as a new default browser does. What was stored of where it
@@ -44,6 +44,14 @@ public struct MadeBrowserList: Sendable {
 
     /// The other apps, in the order they came to the list.
     public let apps: [App]
+
+    /// The number of the list of Sight's own that was used before, where this one has a later one, and `nil` otherwise.
+    ///
+    /// The later one can hold browsers that the earlier did not, and the store clears by a list as soon as it is given
+    /// one, for good. So whoever gets a number here shows the person what is new before the store is given the list.
+    /// Once the store has cleared by it, they call `BrowserListMaker.noteOwnListUsed()`. Until then each list that is
+    /// made has the number.
+    public let earlierOwnList: Int?
 }
 
 extension MadeBrowserList: RedactedPrinting {
