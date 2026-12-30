@@ -104,24 +104,40 @@ struct GlanceChromeTests {
     /// a piece of glass on its own as well, the test stops and says that it cannot tell.
     @Test(arguments: [ColorScheme.light, .dark])
     func `without Increase Contrast the rim is glass and has no outline`(scheme: ColorScheme) throws {
-        let glass = Color.clear.glassEffect(.regular, in: Rectangle()).frame(height: 40)
-        let alone = try #require(Self.renderGlass(glass, scheme: scheme, at: [(360, 40)])[360, 40])
+        let alone = try Self.glassImages(scheme: scheme, at: [(360, 40)]) { Self.glass(isDrawn: true) }
         try #require(
-            alone[3] == 255,
+            alone.contains { Self.isCovered($0, at: [(360, 40)]) },
             "cannot tell: macOS \(ReferenceImages.release) drew no glass into any of \(Self.glassTries) images"
         )
         // At the side and at the top: the glass covers what is behind it, and where there is none nothing is drawn.
         let rims = [(6, Self.stripRow), (360, 6)]
-        let pixels = try Self.renderGlass(Self.inApp(), scheme: scheme, at: rims)
-        for (column, row) in rims {
-            let rim = try #require(pixels[column, row])
-            #expect(rim[3] == 255, "no glass at (\(column), \(row)): \(rim)")
-            #expect(rim != rgba(.surface0, scheme), "the rim is drawn as opaque surface-0")
+        let images = try Self.glassImages(scheme: scheme, at: rims) { Self.inApp() }
+        for pixels in images.suffix(Self.glassImagesInARow) {
+            for (column, row) in rims {
+                let rim = try #require(pixels[column, row])
+                #expect(rim[3] == 255, "no glass at (\(column), \(row)): \(rim)")
+                #expect(rim != rgba(.surface0, scheme), "the rim is drawn as opaque surface-0")
+            }
         }
-        let edge = try #require(pixels[0, Self.stripRow])
-        #expect(edge != rgba(.lineStrong, scheme), "the rim has Increase Contrast's outline")
-        // Outside the corner there is the glass's own faint shade, 7 of 255 in light and 11 in dark, and no more.
-        #expect(try #require(pixels[0, 0])[3] <= 20, "the window shows outside its corner")
+        // Metal has no part in these, so they hold in every image, be the glass in it or not.
+        for pixels in images {
+            let edge = try #require(pixels[0, Self.stripRow])
+            #expect(edge != rgba(.lineStrong, scheme), "the rim has Increase Contrast's outline")
+            // Outside the corner there is the glass's own faint shade, 7 of 255 in light and 11 in dark, and no more.
+            #expect(try #require(pixels[0, 0])[3] <= 20, "the window shows outside its corner")
+        }
+    }
+
+    /// Drawing again until the glass is there must not let a rim pass that is glass in some of its images alone.
+    @Test(arguments: [2, 3, 9])
+    func `glass that is in one image of several is not taken for glass`(several: Int) throws {
+        var drawn = 0
+        let images = try Self.glassImages(scheme: .dark, at: [(360, 40)]) {
+            drawn += 1
+            return Self.glass(isDrawn: drawn.isMultiple(of: several))
+        }
+        let isGlass = images.suffix(Self.glassImagesInARow).map { Self.isCovered($0, at: [(360, 40)]) }
+        #expect(isGlass.contains(false), "\(drawn) images drawn")
     }
 
     /// Increase Contrast and Reduce Transparency each make the rim opaque `surface-0` with a 1 pt `line-strong`
@@ -246,21 +262,39 @@ struct GlanceChromeTests {
         return try #require(Pixels(image))
     }
 
+    /// A piece of glass on its own, or the room it would take.
+    static func glass(isDrawn: Bool) -> some View {
+        Color.clear.glassEffect(isDrawn ? .regular : .identity, in: Rectangle()).frame(height: 40)
+    }
+
     /// How many images are drawn at most before one without its glass counts as having none.
     static let glassTries = 10
 
-    /// A view with glass at some pixels, drawn again until every one of them is covered.
+    /// How many images one after the other have to have the glass.
+    static let glassImagesInARow = 3
+
+    /// Whether every one of some pixels is covered, as by glass.
+    static func isCovered(_ pixels: Pixels, at places: [(Int, Int)]) -> Bool {
+        places.allSatisfy { pixels[$0, $1]?[3] == 255 }
+    }
+
+    /// The images of a view with glass at some pixels: drawn again until every one of them is covered, and then twice
+    /// more, so that a view passes only if its glass stays.
     ///
     /// The graphics processor draws the glass. When Metal can't make what it needs for that, SwiftUI leaves the glass
-    /// out of that image, says nothing, and tries again at the next (views.md §5.1). A view that has no glass there has
-    /// none in any image.
-    static func renderGlass(_ view: some View, scheme: ColorScheme, at places: [(Int, Int)]) throws -> Pixels {
-        var pixels = try render(view, scheme: scheme)
-        for _ in 1 ..< glassTries where !places.allSatisfy({ pixels[$0, $1]?[3] == 255 }) {
-            SpareTime.wait()
-            pixels = try render(view, scheme: scheme)
+    /// out of that image, says nothing, and tries again at the next (views.md §5.1). What Metal has made is kept, so
+    /// the images after one with its glass have theirs.
+    static func glassImages(
+        scheme: ColorScheme, at places: [(Int, Int)], of view: () -> some View
+    ) throws -> [Pixels] {
+        var images = try [render(view(), scheme: scheme)]
+        while !isCovered(images[images.count - 1], at: places), images.count < glassTries, SpareTime.wait() {
+            try images.append(render(view(), scheme: scheme))
         }
-        return pixels
+        for _ in 1 ..< glassImagesInARow {
+            try images.append(render(view(), scheme: scheme))
+        }
+        return images
     }
 
     /// The rectangles of the probed parts, in Glance's coordinates.

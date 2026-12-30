@@ -77,20 +77,22 @@ struct DropdownOverflowTests {
 
     /// Each part of the middle is built at an update once at most, whether the middle overflows or not, and exactly as
     /// often when it overflows as when it is drawn whole. The two are drawn again until they agree, since SwiftUI
-    /// builds parts without need while it settles in a new process (`DropdownRedrawTests.check`); a middle built twice
-    /// is built twice in every pass.
+    /// builds parts without need while it settles in a new process, and after each pass that work gets its turn
+    /// (`DropdownRedrawTests.check`). The first pass never counts: before SwiftUI has settled the two can agree by
+    /// chance. A middle built twice is built twice in every pass.
     @Test(arguments: Kind.allCases)
     func `a middle that overflows is built once, as one that fits is`(kind: Kind) {
         let limit: CGFloat = 480
         #expect(FrameCheck.size(of: kind.view(at: 0).environment(\.dropdownHeightLimit, limit)).height == limit)
         let updates = 30
         var (whole, overflowing) = ([DropdownBuilds.Part: Int](), [DropdownBuilds.Part: Int]())
-        for _ in 1 ... DropdownRedrawTests.passes {
+        for pass in 1 ... DropdownRedrawTests.passes {
             whole = Self.builds(kind, limit: .infinity, updates: updates)
             overflowing = Self.builds(kind, limit: limit, updates: updates)
-            if whole == overflowing {
+            if pass > 1, whole == overflowing {
                 break
             }
+            guard SpareTime.wait() else { return }
         }
         #expect(overflowing[.topUsers, default: 0] > 0, "the scrolling middle was not built at all")
         for part in DropdownBuilds.Part.allCases {
