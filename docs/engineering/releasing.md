@@ -320,10 +320,10 @@ The keychain file must be one that the account searches. Keychain Access should 
 | Step 5, at the terminal | `notarytool` | What step 5 names. Nothing shows as the app-specific password is typed. And macOS asks for the keychain file's password, if it is locked |
 | A run, once, after the build | `security`, at the terminal | The keychain file's password. There is no Touch ID here |
 | A run, at each signature | macOS, in a window that names `codesign` | Whether it may use the key, and with that the keychain file's password, not the Mac's. **Four times one after the other, right after the line above, and a fifth time for the disk image, only after Apple's answer about the app.** That can be hours later |
-| A run, in step 6 and again in step 7 | macOS, in a window that names `notarytool` | Perhaps nothing, since `notarytool` put the credentials into the file itself. If the window comes, it asks whether `notarytool` may use them. **Choose Allow**, with the keychain file's password. It can come at each of three calls: as the app is sent, as the script waits for Apple's answer, and as it fetches Apple's log; and at the same three for the disk image. With "Deny" the run ends |
+| A run, in step 6 and again in step 7 | macOS, in a window that names `notarytool` | Perhaps nothing, since `notarytool` put the credentials into the file itself. If the window comes, it asks whether `notarytool` may use them. **Choose Allow**, with the keychain file's password. It can come at each of three calls: as the app is sent, as the script waits for Apple's answer, and as it fetches Apple's log; and at the same three for the disk image. With "Deny" at one of the first two the run ends. Denied as Apple's log is fetched, the run goes on and says that Apple's notes could not be fetched (§6.5) |
 | §6.5, asking Apple by hand | macOS or `notarytool` | The keychain file's password |
 
-A password is typed there and nowhere else. No script, document or person needs one from you. If a window names another program than `codesign` or `notarytool` during a run, choose Deny and look at what it is.
+A password is typed there and nowhere else. No script, document or person needs one from you. If a window names another program than `codesign` or `notarytool` during a run, choose Deny and look at what it is. Until the script has asked for the password at the terminal, and after it has said that the file is locked again, no window should come at all: choose Deny then, whatever it names.
 
 **"Allow" or "Always Allow".** "Allow" answers for one signature. With "Always Allow" macOS should not ask again for this key, so nobody has to be there for the fifth signature. The price: as long as the file is open, any program of the account can then have `codesign` sign with the key, and no question shows it. The file is open from step 5 of a run to the end of step 7 (§6.3).
 
@@ -347,10 +347,10 @@ caffeinate -i python3 -c 'import os, signal; print(signal.getsignal(signal.SIGIN
 It must print `<built-in function default_int_handler> True`, and `3` below it.
 
 - **`True` is missing:** Ctrl-C does not reach the script there. Start the script without `caffeinate -i` in front, and let `caffeinate -i` run by itself in a second Terminal window. End it there with Ctrl-C when the run is over.
-- **Another name stands before `True`:** nothing to do. Ctrl-C is ignored there, and a run that signs takes it back.
+- **Anything else stands before `True`:** nothing to do. Ctrl-C is ignored there, and a run that signs takes it back.
 - **There is no `3`:** the script's exit status is lost there. Go by what the screen says.
 
-To stop a run, press Ctrl-C once and wait for the line "REFUSED: interrupted". The file is locked before that line is written, and if it could not be locked, the line above says so. The prompt can come back before either does.
+To stop a run, press Ctrl-C once and wait for the line "REFUSED: interrupted". If it does not come, lock the file as in step 7 of §6.1. The file is locked before that line is written, and if it could not be locked, the line above says so. The prompt can come back before either does.
 
 **When to be at the Mac.** After the build, which takes some minutes, for the password, the first four questions, and the ones about `notarytool` if they come. And once Apple has answered about the app, for the fifth. `codesign` waits for four hours at a question, and then the run ends: all of it begins anew. A question about `notarytool` has less time: an hour as something is sent, and ten minutes as Apple's log is fetched. Do not halt the run with Ctrl-Z, since the keychain file would stay open for as long as it stands still.
 
@@ -432,6 +432,7 @@ The list of versions that the app asks for updates is written after that, by a c
 - **The script says that `xcrun` did not finish in time,** in step 6 or 7. The network was slow, or macOS asked whether `notarytool` may use the credentials and nobody answered. Start again.
 - **The script stops at step 0, since the keychain file could not be locked.** Nothing was built. Lock the file twice, as in step 7 of §6.1. If the second line prints `0`, start again. If it prints another number, or the script still stops there, do not go on locking the file: the fault is the script's. Tell the lead the number after `exit` below the first `lock-keychain` in the work folder's `log.txt`, and nothing else of that log.
 - **The script says at its end that the keychain file could not be locked.** The last line begins with "NOT A SUCCESS", and the exit status is 3. The release itself is finished, and as good as any other. But the file may be open, with the key in it: lock it at once, as in step 7 of §6.1, before you do anything with the release. If that does not work either, restart the Mac, which locks it, and tell the lead before the next run.
+- **A run is refused in a later step than 0, and its last line says "Lock it yourself now".** The exit status is 1. Nothing was finished, and the file may be open, with the key in it. Lock it at once, as in step 7 of §6.1. If that does not work either, restart the Mac, which locks it, and tell the lead before the next run. Only then look at why the run was refused: the lines above say at which step, and why.
 - **A release that is out turns out to be bad.** It is followed by a newer one, with a higher version and a higher build number. It stays on GitHub and on the list of versions (§6.4), and its tag does not go into `Config/tags-that-do-not-count.txt`: that file is for a tag that was pushed by mistake and from which nothing was published.
 
 **What the disk image does not have yet:** a background, places for the two things in it, or an icon of its own (M6-17). It shows the app and the link as any folder would.
