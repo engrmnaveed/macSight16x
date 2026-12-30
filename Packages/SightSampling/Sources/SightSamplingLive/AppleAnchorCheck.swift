@@ -132,11 +132,16 @@ enum AppleAnchorCheck {
     /// The app in a bundle on the disk, whether it runs or not: its signature, checked against the same two
     /// requirements, and what its own `Info.plist` says, which that signature covers.
     ///
-    /// The check covers the app's own program and every file its signature seals. It is the strict one
+    /// The check covers the app's own program and the files that the app's signature seals. It is the strict one
     /// (`kSecCSStrictValidate`, `<Security/SecStaticCode.h>`): it also refuses an app with something beside its sealed
-    /// contents, and one whose seal leaves files out. So nobody can put a program of theirs into a copy of somebody's
-    /// app and have the copy pass. But an app that says it is part of macOS gets the plain check, since macOS's own
-    /// leave files out. Of a copy of one, what lies in it is not shown to be Apple's: whoever asks goes by where it is.
+    /// contents, and one whose seal leaves files out. But an app that says it is part of macOS gets the plain check,
+    /// since macOS's own leave files out. Of a copy of one nobody can say what was added: whoever asks goes by where
+    /// it is.
+    ///
+    /// **An app that passes can still hold a program that somebody else put there.** Code with a signature of its own
+    /// that lies in the app, such as a framework or a helper app, is looked at only from outside: what changed among
+    /// the files that it seals is not found. Nor is a change to the half of the app's program that is for the other
+    /// kind of processor (architecture §16.9). So a program is not its app's for lying in an app that passed.
     ///
     /// The bundle is opened by its path, unlike in `check(pid:)`, since there may be no process. A check that does not
     /// run to an answer leaves the app without a signature, not without a place. That goes for a seal that the strict
