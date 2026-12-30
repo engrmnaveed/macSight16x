@@ -194,7 +194,7 @@ struct SamplingCoreTests {
         #expect(Set(released) == [Self.agent, Self.tool, Self.browser, Self.helper])
     }
 
-    @Test func `a look reads sockets up to its cap; what it did not reach is not read, and the span is a gap`() {
+    @Test func `a look reads sockets up to its cap; the rest is not read, which a span tells and no gap`() {
         let processes = ScriptedProcesses(list: Fixture.list(Self.processes))
         let all = Dictionary(uniqueKeysWithValues: Self.processes.map { facts in
             (
