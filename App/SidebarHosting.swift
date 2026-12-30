@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import SightCore
 import SwiftUI
 
 /// Hosts the content of a window with a sidebar, the main window's or the help's, and says to AppKit the two things
@@ -12,6 +13,11 @@ final class SidebarHosting<Content: View>: NSHostingController<Content> {
     override func viewDidLayout() {
         super.viewDidLayout()
         sidebar.keep(in: view)
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        sidebar.tellOfAMiss(in: view)
     }
 }
 
@@ -25,9 +31,11 @@ final class SidebarHosting<Content: View>: NSHostingController<Content> {
 /// the Mac's accent color in a window in front. What is selected, the arrow keys and what VoiceOver says of a row are
 /// the list's own still.
 @MainActor
-private final class SidebarKeeper {
+final class SidebarKeeper {
     private var item: NSSplitViewItem?
     private var watch: NSKeyValueObservation?
+    /// Whether the log has been told that there is no item to keep.
+    private(set) var hasToldOfAMiss = false
 
     func keep(in content: NSView) {
         let split: NSSplitView? = content.firstInside()
@@ -40,6 +48,16 @@ private final class SidebarKeeper {
             }
         }
         keepItem()
+    }
+
+    /// Says once in the log that a window that is shown has no item to keep, as on a macOS that builds a split view
+    /// otherwise. Nothing else would tell of it until somebody hid the sidebar.
+    func tellOfAMiss(in content: NSView) {
+        content.layoutSubtreeIfNeeded()
+        keep(in: content)
+        guard item == nil, !hasToldOfAMiss else { return }
+        hasToldOfAMiss = true
+        SightLog(.app).fault("A window's sidebar was not found under SwiftUI's split view, so it can be hidden")
     }
 
     private func keepItem() {
