@@ -194,6 +194,7 @@ struct UpdateWorld: Hashable {
     /// Remembers what the rules ask about later.
     private mutating func note(_ event: UpdateModel.Event) {
         wasLaunched = wasLaunched || event == .launched
+        isOwedAStart = isOwedAStart || (model.isStopped && startsWhenTold(event))
         hasAgreed = (hasAgreed && ![.began, .ended].contains(event)) || (isRead && event == .agreed(mayReplace: true))
         isRead = switch event {
         case .readOffer: true
@@ -205,7 +206,7 @@ struct UpdateWorld: Hashable {
             named = isOld ? named : newest
         }
         isOutOfReach = isOld ? isOutOfReach : Self.saysOutOfReach(event) ?? isOutOfReach
-        isOwedAStart = isOwedAStart || (model.isStopped && startsByPress(event))
+        isOwedAStart = isOwedAStart || (model.isStopped && Self.startsByPress(event))
     }
 
     private static func isKeep(_ step: UpdateModel.Step) -> Bool {
@@ -253,10 +254,15 @@ struct UpdateWorld: Hashable {
         return nil
     }
 
-    /// The person's acts that start the updater: what they do beside the sentence about what a check sends. "Done" on
-    /// the last screen of the first run is one only where the switch there stands at on.
-    private func startsByPress(_ event: UpdateModel.Event) -> Bool {
-        event == .turned(isAutomatic: true) || (event == .told && model.isAutomatic)
+    /// The person's act in Settings that starts the updater whatever stood there: the switch turned on, beside the
+    /// sentence about what a check sends.
+    private static func startsByPress(_ event: UpdateModel.Event) -> Bool {
+        event == .turned(isAutomatic: true)
+    }
+
+    /// "Done" on the last screen of the first run starts it too, but only where the switch there stands at on.
+    private func startsWhenTold(_ event: UpdateModel.Event) -> Bool {
+        event == .told && model.isAutomatic
     }
 
     /// The rules about the person: what each step needs them to have done, seen from the moment before it.
@@ -266,7 +272,7 @@ struct UpdateWorld: Hashable {
         let isAllowed = switch step {
         case .start:
             model.setup.mayAsk && (event == .resumed ? isOwedAStart : !model.isStopped)
-                && (isPressInSettings || startsByPress(event) || event == .resumed
+                && (isPressInSettings || startsWhenTold(event) || event == .resumed
                     || (event == .launched && model.isTold && model.isAutomatic))
         case .stop: event == .stopped || (event == .ended && model.isStopped)
         case .check: !model.isStopped
