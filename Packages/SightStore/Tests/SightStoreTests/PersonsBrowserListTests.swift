@@ -165,6 +165,52 @@ struct PersonsBrowserListTests {
         }
     }
 
+    // MARK: - A default browser that is not called an app
+
+    /// What the reader lets through of a folder that is not called an app: one with a `Contents` that passes the strict
+    /// check whole, and so has the signature of a team (`LiveAppReaderTests`). From there to what is cleared: its own
+    /// programs, and any there that nobody could read. The session seam names each by its own path there.
+    @Test func `a default browser in a folder that is not called an app is cleared as one, and no planted program`(
+    ) async throws {
+        let folder = "/opt/example/Example Web"
+        let fixture = try await FlowStoreFixture.make()
+        // The first three are cleared.
+        let programs: [(name: String, signing: FlowFact<SigningIdentity>)] = [
+            ("MacOS/Example Web", .known(Today.signing())),
+            ("Helpers/helper", .known(Today.signing("com.example.web.helper"))),
+            ("Helpers/unread", .unknown(.notReported)),
+            ("Helpers/planted", .known(Today.signing("com.example.stranger", team: "EXAMPLETM3"))),
+            ("Helpers/unsigned", .known(.ofNobody)),
+        ]
+        let flows = try programs.enumerated().map { number, program in
+            let path = ObservedString(folder + "/Contents/" + program.name)
+            let process = try Made.process(5001 + Int32(number)).with(path: .known(path), signing: program.signing)
+            let who = try Made.attribution(of: .program(path: path), process: process)
+            return try MadeFlow.seen(UInt8(number + 1), at: Double(number), to: UInt8(number + 1), who)
+        }
+        try await fixture.open(flows)
+
+        let found = InstalledApp(
+            place: ObservedString(folder), name: ObservedString("Example Web"),
+            program: ObservedString(folder + "/Contents/MacOS/Example Web"), signing: Today.signing()
+        )
+        let table = PersonsBrowserStore(database: fixture.flows.database, clock: ManualStoreClock(wall: Made.time(0)))
+        for isDefault in [true, false] {
+            // It stays on the list once another is the default browser.
+            let apps = OneApp(app: found, isDefault: isDefault)
+            let made = try await BrowserListMaker(shipped: Self.shipped(), persons: table, apps: apps).make()
+            #expect(made.apps.map(\.app.place) == [ObservedString(folder)])
+            let result = try await fixture.store.scrubFarEnds(of: made.list)
+            #expect(result.connections == (isDefault ? 3 : 0))
+            for (number, flow) in flows.enumerated() {
+                let record = try await fixture.record(flow)
+                #expect(record.facts.isFarEndNotKept == (number < 3), "\(programs[number].name)")
+            }
+        }
+    }
+
+    // MARK: - Another app at the browser's place
+
     /// Whoever puts an app of their own there gets its place, and not its program wherever it is. A default browser is
     /// the person's under its new signature as well.
     @Test(arguments: Standing.allCases)
