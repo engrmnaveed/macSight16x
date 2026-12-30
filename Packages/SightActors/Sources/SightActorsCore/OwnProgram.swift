@@ -23,6 +23,12 @@ public enum OwnProgram {
         }
     }
 
+    /// Whether a program at a path is in an app's bundle. The resolver then names that app for it and never the path
+    /// (`LineageResolver`). It says where the program is, and not that it is the app's.
+    public static func isInApp(programAt path: ObservedString) -> Bool {
+        AppBundle.enclosing(.known(path)) != nil
+    }
+
     /// Whether two processes run programs of one app: both in one bundle, and neither a shell, an interpreter or a
     /// launcher, which runs whatever it is given and so is never the app, whoever started it.
     public static func isSameApp(_ record: ObservedProcess, as other: ObservedProcess) -> Bool {
