@@ -62,7 +62,7 @@ public enum BrowserListText {
     /// and what was stored before stays.
     public static let unreadable = String(
         localized: """
-        Sight couldn't read this list. Until it can, no new connections are kept. It tries again every minute.
+        Sight couldn't read this list. Until it can, no new connections are kept.
         """,
         comment: "Sheet with the list of browsers, in place of its rows: the list could not be read from the disk."
     )
