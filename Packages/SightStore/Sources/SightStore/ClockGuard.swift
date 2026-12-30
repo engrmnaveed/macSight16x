@@ -33,7 +33,8 @@ struct ClockState: Sendable, Equatable {
 ///
 /// - At a start, store time takes the wall clock if it is at or past the last store time. If it is behind, store time
 ///   takes it only where the caller found no stored history just after it (`wallIsClear`); otherwise store time
-///   carries on from its last value.
+///   carries on from its last value. But a last value so late that nothing can go on from it, which no clock gives,
+///   holds nothing back (`StoreProgress.lastGoneOnFrom`).
 /// - For fifteen minutes after a start, a change of the wall clock of any size is followed as a correction, under the
 ///   same rule when it moves store time back, and the store writes no reading. What it has written of the connections
 ///   moves with store time, so a correction is not followed where an earlier start's would move too (`isHeld`).
@@ -98,7 +99,7 @@ enum ClockGuard {
             skewChanged = abs((wall - time) - state.skew) > jumpThreshold
             jumped = abs(time - kept) > jumpThreshold || skewChanged
         } else {
-            let last = state.lastStoreTime ?? wall
+            let last = state.lastStoreTime.flatMap { $0 <= StoreProgress.lastGoneOnFrom ? $0 : nil } ?? wall
             time = wall >= last || wallIsClear ? wall : last
             state.startedAt = state.lastStoreTime == nil ? nil : monotonic
             state.absorbable = 0

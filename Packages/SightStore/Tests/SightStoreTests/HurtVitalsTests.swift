@@ -237,6 +237,58 @@ struct HurtVitalsTests {
         #expect(try await fixture.reopened().recordedThrough() == StoreFixture.at(420), "and the next start opens it")
     }
 
+    /// The last times that the row may hold. Going on from them, the store would be past them a moment later.
+    static let farthest = """
+    UPDATE metric_progress SET clock_last_store_time = 253402300799, retention_reference = 253402300799
+    """
+
+    @Test func `a store time at the end of all times stops no pull and no erase`() async throws {
+        let file = try await HurtVitals.make(Self.farthest)
+        let clock = HurtVitals.clock()
+        for _ in 1 ... 3 {
+            let store = try await file.open(clock)
+            let provider = ScriptedProvider(clock: clock)
+            for _ in 0 ..< 24 {
+                clock.advance(by: 3600)
+                try await store.pull(from: provider)
+            }
+            #expect(await store.close())
+        }
+        let store = try await file.open(clock)
+        let progress = try await store.loadedProgress()
+        #expect(progress.clock.lastStoreTime == clock.wall.timeIntervalSince1970, "store time is the Mac's again")
+        #expect(progress.downsampledThrough == HurtVitals.day + 3 * 86400)
+        #expect(try await HurtVitals.minutesCounted(in: store, of: 1) == 25)
+        let dayBefore = try await store.database.pool.read { connection in
+            try Int.fetchOne(
+                connection, sql: "SELECT count(*) FROM metric_15m WHERE start < ?", arguments: [HurtVitals.day]
+            )
+        }
+        #expect(dayBefore == 2, "and what is not old is kept")
+        #expect(try await store.eraseAll() == .erased)
+        #expect(await store.close())
+        let next = try await file.open(clock)
+        try await next.pull(from: ScriptedProvider(clock: clock))
+        #expect(await next.close())
+    }
+
+    /// Before the first pull has read the row, nothing else says where the store stands.
+    @Test(arguments: ["UPDATE metric_progress SET pulled_through = 'text'", "DELETE FROM metric_progress", farthest])
+    func `an erase goes by nothing that the row says`(change: String) async throws {
+        let file = try await HurtVitals.make("SELECT 1")
+        let clock = HurtVitals.clock()
+        let store = try await file.open(clock)
+        try await store.database.pool.write { try $0.execute(sql: change) }
+        #expect(try await store.eraseAll() == .erased)
+        // Past the first quarter of an hour after a start, in which a pull saves the clock alone.
+        clock.advance(by: 16 * 60)
+        try await store.pull(from: ScriptedProvider(clock: clock))
+        #expect(await store.close())
+        let next = try await file.open(clock)
+        #expect(try await next.recordedThrough() == HurtVitals.range.end.addingTimeInterval(16 * 60))
+        #expect(await next.close())
+    }
+
     /// What a day's page is told of the clock comes from the same row.
     @Test(arguments: ["'\(HurtVitals.text)'", "1e300"])
     func `a day is not read by a clock that no clock gives`(skew: String) async throws {
