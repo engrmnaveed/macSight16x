@@ -37,14 +37,16 @@ struct KeepingRowTests {
     }
 
     /// What a browser is connected to in an agent's session is kept with the agent, so no place on the page may say
-    /// without that exception that it is not kept.
+    /// without that exception that it is not kept. Nor may one say it of browsers in general: one that is not on the
+    /// list is kept like any other app.
     @Test func `nothing is said to be never stored that is stored for an agent`() throws {
         let row = try #require(Self.rows.first { $0.id == .neverStored }).text
         let captions = [nil, [BrowserListWordsTests.browser(1)], [1, 2].map { BrowserListWordsTests.browser($0) }]
             .map { BrowserListText.rowCaption($0, formatter: Formats.formatter) }
         #expect(Set(captions).count == 3)
+        let said = "the apps on your list of browsers are connected to, unless an agent opened them."
         for text in captions + [row] {
-            #expect(text.contains("browsers are connected to, unless an agent opened them."), "\(text)")
+            #expect(text.contains(said), "\(text)")
         }
         // Where the person decides, of one app: what is no longer kept, and what is cleared.
         let app = ObservedString("Orbit")

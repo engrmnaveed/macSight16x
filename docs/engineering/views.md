@@ -4972,7 +4972,7 @@ Under them: “Sight clears out what is past its time once a day, while it runs.
 - **A new kind of record does not build before it has a place** (`KeptRecord.told`): in a row, in a row's sentence, or on the help page only. Two are only there: vitals by the minute, which are kept 48 hours, and where the program of a session is, which is kept 31 days.
 - **Every kind in a row has the row's time,** and a test fails when one gets another.
 - **The year's row names no service.** 1.0 knows no service by name (`../decisions.md` #176). When a version does, its hours keep that name, and the row says so then.
-- **What is never stored is said of the apps on the list of browsers.** A browser that is not on it is stored like any other app ([store.md](store.md) §15.8), so the row does not speak of browsers in general.
+- **What is never stored is said of the apps on the list of browsers.** A browser that is not on it is stored like any other app ([store.md](store.md) §15.8), so neither the row nor the caption of the list (§20.4) speaks of browsers in general.
 - **What is never stored is said with its one exception.** A browser that an agent opens is part of the agent's session, and what it is connected to is kept as the agent's is (`../decisions.md` #98). The row says so, and so do the caption of the list of browsers and the question before an app is added to it (§20.4). "Up to" 10 minutes, since the oldest go first when there are too many, and all go when Sight quits.
 - 365 days is "1 year" (`SightFormatter.retention(_:)`). A time that was measured is never said in years.
 
@@ -5003,7 +5003,7 @@ Under them: “Sight clears out what is past its time once a day, while it runs.
 
 ### 20.4 The list of browsers
 
-One row on the page, “Browsers”, says: “Sight doesn't keep what browsers are connected to, unless an agent opened them. It treats 7 apps as browsers.” The list is in a sheet (`BrowserRow`): each app, why it is there, and what is still to be cleared.
+One row on the page, “Browsers”, says: “Sight doesn't keep what the apps on your list of browsers are connected to, unless an agent opened them. It treats 7 apps as browsers.” While the list is not known it says the first sentence alone, which is true then too: until the store has the list it stores no connection ([store.md](store.md) §15.8). The help says that sentence as well. The list is in a sheet (`BrowserRow`): each app, why it is there, and what is still to be cleared.
 
 | Why it is there | Says | Can be taken off |
 |---|---|---|
