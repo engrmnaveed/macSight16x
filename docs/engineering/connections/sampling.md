@@ -147,7 +147,7 @@ A look under way that is not yet overdue and did not begin late is part of the n
 | A round left forks or execs already taken, or processes that a look asked to watch, to a later one for want of budget | The moment of each round that left some |
 | A look found more descendants of a focus process than are watched | The look's moment |
 
-- Two signs less than 60 seconds apart are one span. That is four of the times the flow pipeline asks for the status, so no span is replaced before it was seen. A span that has begun keeps its start, by which its stored gap is found.
+- Two signs less than 60 seconds apart are one span. That is four of the times the flow pipeline asks for the status, so while the Mac is awake no span is replaced before it was seen. After a sleep one can be: where a new one begins before the pipeline asks again, what the one before it grew since the last question is lost, some seconds of it ([`../store.md`](../store.md) §15.9). A span that has begun keeps its start, by which its stored gap is found.
 - A poll that only a look made late is no sign: the budget then held enough at the poll's slot.
 - What the watch misses below its limit, such as a child that lives less than the time to its first read, is not in it (§4).
 
