@@ -77,8 +77,8 @@ struct SamplingLatestLookTests {
     }
 
     @Test func `a look that stopped at a cap is the latest look, and one that failed is not`() {
-        // A capped look turns not sighted every connection it could not read, and its gap starts at its own moment, so
-        // a connection still sighted after it was seen then (the lead's ruling on the review, T3).
+        // A capped look turns not sighted every connection it could not read, so a connection still sighted after it
+        // was seen then (the lead's ruling on the review, T3).
         var driver = CoreDriver()
         let tool = Fixture.facts(Self.tool)
         driver.look(at: 0, [tool])

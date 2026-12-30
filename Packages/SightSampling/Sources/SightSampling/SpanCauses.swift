@@ -20,8 +20,9 @@ public struct SpanCauses: OptionSet, Sendable, Hashable {
     /// provider could not keep up.
     public static let overran = SpanCauses(rawValue: 1 << 2)
 
-    /// A look stopped at one of its caps and read less than there was. It sent its events and counts as completed;
-    /// the span after it, to the next look, is what it may have missed.
+    /// A look's list of processes stopped at its cap. It sent its events and counts as completed; the span after it, to
+    /// the next look, is what it may have missed. The cap on sockets is no cause: the status says when looks stopped
+    /// there (`LookLimit`).
     public static let hitCap = SpanCauses(rawValue: 1 << 3)
 
     /// A look began later than its slot allows, though the look before it had ended in time: the Mac slept, or the

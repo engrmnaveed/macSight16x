@@ -10,8 +10,8 @@ extension ActivityText {
     /// visibility was off from … to …." while the person had it off; for every other cause that is known (a provider
     /// that fell behind, a source that failed, the timeline itself falling behind) "Sight may have missed connections
     /// from … to …."; and "Sight wasn't looking from … to …." while it ran and had not begun to look, and where the
-    /// cause is not known, since that claims none. A watch at its limit would read as the third, and has no line here:
-    /// the page says it over them (`TimelineSummary`).
+    /// cause is not known, since that claims none. A time at one of Sight's two limits would read as the third, and has
+    /// no line here: the page says it over them (`TimelineSummary`).
     static func gap(_ reason: Observed<GapReason>, from start: String, to end: String) -> String {
         switch reason {
         case .unknown, .known(.notLooking):
@@ -32,7 +32,8 @@ extension ActivityText {
                 bundle: .module,
                 comment: "Activity line for a stretch with network visibility off. The arguments are clock times."
             )
-        case .known(.fellBehind), .known(.sourceFailed), .known(.subscriberFellBehind), .known(.watchLimited):
+        case .known(.fellBehind), .known(.sourceFailed), .known(.subscriberFellBehind), .known(.watchLimited),
+             .known(.lookLimited):
             String(
                 localized: "Sight may have missed connections from \(start) to \(end).",
                 bundle: .module,
@@ -63,7 +64,8 @@ extension ActivityText {
                 bundle: .module,
                 comment: "Activity line for a stretch with it off, within one minute. A length and a clock time."
             )
-        case .known(.fellBehind), .known(.sourceFailed), .known(.subscriberFellBehind), .known(.watchLimited):
+        case .known(.fellBehind), .known(.sourceFailed), .known(.subscriberFellBehind), .known(.watchLimited),
+             .known(.lookLimited):
             String(
                 localized: "Sight may have missed connections for \(length) at \(time).",
                 bundle: .module,

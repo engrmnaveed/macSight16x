@@ -10,11 +10,11 @@ import Testing
 /// A gap whose reason is not known, on its way from the feed's inputs to the timeline's line (views.md §13.8).
 extension ActivityFeedTests {
     /// Every reason a gap can have, known or not, as the lines of gaps with the same two times stand: by their words,
-    /// and by the reason where those are alike. Three are "Sight wasn't looking", and four "Sight may have missed".
+    /// and by the reason where those are alike. Three are "Sight wasn't looking", and five "Sight may have missed".
     static let reasonsInOrder: [Observed<GapReason>] = [
         .known(.notRunning), .unknown(.notReported), .unknown(.notCovered), .known(.notLooking),
-        .known(.watchLimited), .known(.subscriberFellBehind), .known(.sourceFailed), .known(.fellBehind),
-        .known(.switchedOff),
+        .known(.watchLimited), .known(.subscriberFellBehind), .known(.sourceFailed), .known(.lookLimited),
+        .known(.fellBehind), .known(.switchedOff),
     ]
 
     /// A feed over gaps of the sample day's 3:25 to 7:41, one for each reason.

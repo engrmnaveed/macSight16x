@@ -64,8 +64,8 @@ struct FlowCodeTests {
         #expect(
             [
                 GapReason.notRunning, .switchedOff, .fellBehind, .sourceFailed, .subscriberFellBehind, .notLooking,
-                .watchLimited,
-            ].map(\.code) == [0, 1, 2, 3, 4, 5, 6]
+                .watchLimited, .lookLimited,
+            ].map(\.code) == [0, 1, 2, 3, 4, 5, 6, 7]
         )
         #expect([Coverage.exact, .sampled, .inferred, .unavailable].map(\.code) == [0, 1, 2, 3])
         #expect([ProcessScope.sameUser, .allProcesses].map(\.code) == [0, 1])
@@ -116,7 +116,7 @@ struct FlowCodeTests {
         try roundTrip(CoverageState.self)
         try roundTrip(NameSource.self)
         try roundTrip(DestinationClass.self)
-        for code in Int64(7) ... 15 {
+        for code in Int64(8) ... 15 {
             let refused = Fixture.refuses(.unknownCode) { () throws(FlowValueRefusal) in try GapReason(code: code) }
             #expect(refused, "gap reason \(code) has room in the table and no case yet")
         }

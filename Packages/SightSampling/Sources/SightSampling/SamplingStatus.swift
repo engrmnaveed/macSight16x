@@ -18,13 +18,13 @@ import SightCore
 ///   provider was not woken in time; and while the look that began late is itself under way (`lookUnderWayIsLate`),
 ///   until it completes and sends the gap;
 /// - not observing, when `latestLookFailed` is set;
-/// - behind a cap, when `latestLookHitCap` is, or while the fork watch was at its limit less than a minute ago
-///   (`watchLimited`);
+/// - behind a cap, when `latestLookHitCap` is, or less than a minute after the provider was at one of its two limits
+///   (`lookLimited`, `watchLimited`);
 /// - starting, when `turnedOnSince` is set: no look begun since the provider was turned on has completed;
 /// - and only otherwise a silent stream as quiet.
 /// Once a look has completed, every case but quiet has a gap coming over the span, sent when a look completes. The one
-/// exception is a fork watch at its limit: no look was lost, so the streams send no gap, and `watchLimited` alone says
-/// when it was, for whoever stores the day.
+/// exception is a provider at one of its limits: its looks went on, so the streams send no gap, and `lookLimited` and
+/// `watchLimited` alone say when it was, for whoever stores the day.
 public struct SamplingStatus: Sendable, Equatable {
     /// The stream moment this status describes: the provider's clock when it was taken, as its events are stamped.
     public var moment: Date
@@ -54,7 +54,8 @@ public struct SamplingStatus: Sendable, Equatable {
     /// Whether the latest look failed to read the process list: the span since the last completed look is lost.
     public var latestLookFailed: Bool
 
-    /// Whether the latest completed look stopped at a cap: the next look sends a gap (`fellBehind`) over the span.
+    /// Whether the latest completed look stopped at a cap. Where its list of processes did, the next look sends a gap
+    /// (`fellBehind`) over the span; where its sockets did, `lookLimited` says when.
     public var latestLookHitCap: Bool
 
     /// When the provider was turned on, while no look begun since then has completed; `nil` once one has.
@@ -92,6 +93,11 @@ public struct SamplingStatus: Sendable, Equatable {
     /// `watchLimited`; `nil` when it never was. It grows under the same start while the watch stays there. A
     /// short-lived program may have been missed in it, and its connections with it.
     public var watchLimited: ObservationGap?
+
+    /// The latest span in which looks stopped at the most sockets one reads (`LookLimit`), in stream time and with the
+    /// reason `lookLimited`; `nil` when none ever did. It grows as `watchLimited` does. Some programs went unread in
+    /// it, which nothing names, and a connection of theirs that opened and closed meanwhile may have been missed.
+    public var lookLimited: ObservationGap?
 }
 
 public extension SamplingStatus {
@@ -105,7 +111,7 @@ public extension SamplingStatus {
         case behind
         /// The latest look could not read the process list.
         case notObserving
-        /// The latest completed look stopped at a cap, or the fork watch was at its limit less than a minute ago.
+        /// The latest completed look stopped at a cap, or the provider was at one of its limits less than a minute ago.
         case behindCap
         /// Turned on, and no look begun since has completed.
         case starting
@@ -124,7 +130,7 @@ public extension SamplingStatus {
             .behind
         } else if latestLookFailed {
             .notObserving
-        } else if latestLookHitCap || isWatchLimited {
+        } else if latestLookHitCap || isLimited {
             .behindCap
         } else if turnedOnSince != nil {
             .starting
@@ -139,10 +145,11 @@ public extension SamplingStatus {
         overdueSince != nil
     }
 
-    /// Whether the fork watch is at its limit, or was less than a minute ago: a sign that comes within that time goes
-    /// on with the same span (`LimitSpan.joinedWithin`).
-    var isWatchLimited: Bool {
-        watchLimited.map { moment.timeIntervalSince($0.to) < LimitSpan.joinedWithin / .seconds(1) } ?? false
+    /// Whether the provider is at one of its two limits, or was less than a minute ago: a sign that comes within that
+    /// time goes on with the same span (`LimitSpan.joinedWithin`).
+    var isLimited: Bool {
+        [watchLimited, lookLimited].compactMap(\.self)
+            .contains { moment.timeIntervalSince($0.to) < LimitSpan.joinedWithin / .seconds(1) }
     }
 }
 
@@ -185,13 +192,17 @@ public extension SamplingCore {
             processesWatched: forkWatch.watched.count,
             childrenPolled: forkWatch.polled.count,
             noticesHeldBackSince: noticesHeldBackSince.map(time.moment(afterElapsed:)),
-            watchLimited: forkWatch.limited.flatMap { span in
-                ObservationGap(
-                    from: time.moment(afterElapsed: span.from),
-                    to: time.moment(afterElapsed: span.to),
-                    reason: .watchLimited
-                )
-            }
+            watchLimited: gap(over: forkWatch.limited, .watchLimited),
+            lookLimited: gap(over: lookLimit.span, .lookLimited)
         )
+    }
+
+    /// A span at one of the limits in stream time, with the reason that says which.
+    private func gap(over span: LimitSpan?, _ reason: GapReason) -> ObservationGap? {
+        span.flatMap { span in
+            ObservationGap(
+                from: time.moment(afterElapsed: span.from), to: time.moment(afterElapsed: span.to), reason: reason
+            )
+        }
     }
 }

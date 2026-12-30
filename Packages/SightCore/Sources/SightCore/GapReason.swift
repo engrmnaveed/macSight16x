@@ -22,6 +22,11 @@ public enum GapReason: String, Sendable, Codable, Hashable, CaseIterable {
     /// program that ran only then may have been missed, and its connections with it. It is a gap of the process stream
     /// alone: what the looks could see they saw, so no line ends at it, and none is parted by it (architecture §16.5).
     case watchLimited
+    /// The provider went on looking, but its looks stopped at the most sockets one reads, so some programs went unread,
+    /// and a connection of theirs that opened and closed meanwhile may have been missed. It is a gap of the process
+    /// stream alone, as `watchLimited` is: a connection that a look could not see again says so itself (architecture
+    /// §16.3).
+    case lookLimited
 }
 
 public extension GapReason {
@@ -40,7 +45,15 @@ public extension GapReason {
     var mayHaveMissed: Bool {
         switch self {
         case .notRunning, .switchedOff, .fellBehind, .sourceFailed, .subscriberFellBehind, .notLooking,
-             .watchLimited: true
+             .watchLimited, .lookLimited: true
+        }
+    }
+
+    /// Whether the provider went on looking all through it, and only one of its two limits held something back.
+    var looksWentOn: Bool {
+        switch self {
+        case .watchLimited, .lookLimited: true
+        case .notRunning, .switchedOff, .fellBehind, .sourceFailed, .subscriberFellBehind, .notLooking: false
         }
     }
 }

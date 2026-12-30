@@ -16,8 +16,8 @@ import SightNet
 ///   the look's events, and says which signatures to ask for, with what budget (`FirstPass`), and what to forget;
 /// - each subscriber has a bounded buffer (`SubscriberBuffer`), and asks for its next event when it is ready.
 public struct SamplingCore: Sendable {
-    /// The most socket records of every family one look reads: a look that reaches it is capped, and the span after it
-    /// is a gap (`fellBehind`).
+    /// The most socket records of every family one look reads: a look that reaches it leaves the programs after it
+    /// unread, and the status says when (`LookLimit`).
     public static let defaultSocketLimit = 16384
 
     /// The pass and what it holds.
@@ -44,6 +44,9 @@ public struct SamplingCore: Sendable {
 
     /// Whether every process of the first look has been asked who signed its program.
     public private(set) var firstPass = FirstPass()
+
+    /// When looks stopped at the most sockets one reads.
+    public internal(set) var lookLimit = LookLimit()
 
     /// What the fork watch watches and polls, and what it has done.
     public internal(set) var forkWatch: ForkWatchState
@@ -207,7 +210,7 @@ public extension SamplingCore {
             told.processEvents += isFirstPassOver ? [.firstPassEnded(moment)] : []
             deliver(told)
             requests = linked(signingRequests(found, focus: plan.start.attention.focus))
-            (lastEmittedElapsed, lastCompletedLookElapsed) = (plan.start.elapsed, plan.start.elapsed)
+            noteCompleted(outcome, of: plan)
         }
         // A look that did not complete leaves its gap to the next that does: no round until then. (A look whose moment
         // is not after the stream's latest, which a clock that moves on does not give, leaves its causes the same way.)

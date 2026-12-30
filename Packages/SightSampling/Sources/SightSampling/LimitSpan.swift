@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/// A span in which the fork watch was at its limit, on the continuous clock from the provider's start: its budget or
-/// its room held something back, so a short-lived program may have been missed, and its connections with it
-/// (architecture §16.9). Nothing else says so: the looks go on, and a connection nobody saw looks like a quiet Mac.
+/// A span in which the provider was at one of its two limits, on the continuous clock from its start (architecture
+/// §16.9). Nothing else says so: the looks go on, and a connection nobody saw looks like a quiet Mac.
 ///
-/// Six signs make one (`ForkWatchState.noteLimit(from:to:)`):
+/// **The most sockets a look reads.** Looks that stop there make one (`LookLimit`).
+///
+/// **What the fork watch follows between two looks.** Its budget or its room held something back, so a short-lived
+/// program may have been missed, and its connections with it. Six signs make one
+/// (`ForkWatchState.noteLimit(from:to:)`):
 /// - the budget held a poll past its slot, from the slot until it held the poll's round;
 /// - a poll due was put off for want of budget;
 /// - a round left a new child to the pass, or could not watch one, for want of room;

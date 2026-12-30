@@ -226,8 +226,10 @@ public struct SamplingState: Sendable, Equatable {
         )
         lastCompletedLook = moment
         latestCounts = counts
+        // A cut process list costs both streams a gap. The cap on sockets costs none: the looks go on, and the status
+        // says when some programs went unread (`LookLimit`).
         pendingProcessCauses = census.isComplete ? [] : .hitCap
-        pendingConnectionCauses = census.isComplete && !connections.hitCap ? [] : .hitCap
+        pendingConnectionCauses = pendingProcessCauses
         return counts
     }
 }
