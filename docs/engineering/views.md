@@ -2513,7 +2513,7 @@ The states are those of [connections/sampling.md](connections/sampling.md) §5, 
 | `stuck` | “Sight's look is taking longer than it should, so anything since 10:01 may be missing here.” | “Sight's look is taking longer than it should, so this may not be everything.” |
 | `behind` | “Sight's look is late, so anything since 10:01 may be missing here.” | “Sight's look is late, so this may not be everything.” |
 | `notObserving` | “Sight couldn't see what's running when it last looked, so anything since 10:01 may be missing here.” | “Sight couldn't see what's running when it last looked, so this may not be everything.” |
-| `behindCap` | “Sight stopped its latest look at the most it reads at once, so this may not be everything.” | the same |
+| `behindCap` | “More was running than Sight could keep up with, so this may not be everything.” | the same |
 | `starting` | “Sight has just started looking, so this may not be everything yet.” | the same |
 | `observing` | none | none |
 
