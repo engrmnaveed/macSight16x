@@ -136,6 +136,29 @@ struct PersonsBrowserListTests {
         #expect(rows == (standing == .isDefault && today.team == "EXAMPLETM2" ? 2 : 1))
     }
 
+    /// It was being updated, or could not be read, when it came to the list. The table has it as one that nobody is
+    /// known to sign until a list is made while it can be read.
+    @Test(arguments: [PersonsBrowser.Ground.added, .defaultBrowser], [Today.inAnUpdate, .unread])
+    func `a browser that was kept unread learns its signature from the next list`(
+        ground: PersonsBrowser.Ground, first: Today
+    ) async throws {
+        let flows = try await FlowsDatabase.make(withGraph: false)
+        let table = PersonsBrowserStore(database: flows.database, clock: ManualStoreClock(wall: Made.time(0)))
+        let before = try await table.keep(#require(BrowserApp(Self.app(first.signing))), as: ground)
+        #expect(before.app.signature == nil)
+        let helper = Self.place + "/Contents/Helpers/helper"
+        let stranger = Today.signing("com.example.stranger", team: "EXAMPLETM3")
+        for (today, isKnown) in [(first, false), (.unchanged, true), (first, true)] {
+            let apps = OneApp(app: Self.app(today.signing), isDefault: false)
+            let list = try await BrowserListMaker(shipped: Self.shipped(), persons: table, apps: apps).make().list
+            #expect(Self.keeps(helper, stranger, list) == isKnown, "\(today)")
+            #expect(!Self.keeps(helper, Today.signing("com.example.web.helper"), list), "\(today)")
+            let rows = try await table.browsers()
+            #expect(rows.map(\.id) == [before.id] && rows.map(\.ground) == [ground])
+            #expect(rows.map(\.app.signature?.teamIdentifier) == [isKnown ? "EXAMPLETM1" : nil], "\(today)")
+        }
+    }
+
     /// Whoever puts an app of their own there gets its place, and not its program wherever it is. A default browser is
     /// the person's under its new signature as well.
     @Test(arguments: Standing.allCases)

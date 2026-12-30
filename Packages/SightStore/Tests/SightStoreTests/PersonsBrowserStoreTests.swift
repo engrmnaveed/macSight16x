@@ -122,6 +122,49 @@ struct PersonsBrowserStoreTests {
         #expect(try await fixture.store.browsers() == [signed])
     }
 
+    /// Whoever makes a list has read the apps some time before, and the person can have taken one off since.
+    @Test func `an app learns who signs it by its number, and none is put on the list for that`() async throws {
+        let fixture = try await Fixture()
+        let unsigned = try await fixture.store.keep(Self.app("/Applications", "Example Web", nil), as: .defaultBrowser)
+        let other = try await fixture.store.keep(Self.app("/Applications", "Other", nil), as: .added)
+        for (app, id) in try [
+            (Self.app("/Applications", "Example Web", nil), unsigned.id), (Self.app(), other.id),
+            (Self.app("/Volumes/Work"), unsigned.id), (Self.app(), PersonsBrowser.ID(rawValue: 99)),
+        ] {
+            #expect(try await fixture.store.learn(app, for: id) == nil)
+        }
+        #expect(try await fixture.store.browsers() == [unsigned, other])
+
+        let learned = try await fixture.store.learn(Self.app(), for: unsigned.id)
+        #expect(try learned == PersonsBrowser(
+            id: unsigned.id, app: Self.app(), ground: .defaultBrowser, since: unsigned.since
+        ))
+        #expect(try await fixture.store.browsers() == [learned, other])
+        #expect(try await fixture.store.learn(Self.app(), for: unsigned.id) == nil, "it knows")
+        let another = try Self.app("/Applications", "Example Web", "com.example.b")
+        #expect(try await fixture.store.learn(another, for: unsigned.id) == nil, "it is another app")
+
+        try await fixture.store.takeOff(other.id)
+        #expect(try await fixture.store.learn(Self.app("/Applications", "Other"), for: other.id) == nil)
+        #expect(try await fixture.store.browsers() == [learned])
+    }
+
+    /// Only an older version could have left one without a signature beside it. Which of the two the app is that is
+    /// there now, its signature says.
+    @Test func `an app that is kept at a place under its signature teaches no other there`() async throws {
+        let fixture = try await Fixture()
+        let signed = try await fixture.store.keep(Self.app(), as: .added)
+        try await fixture.flows.pool.write { connection in
+            try connection.execute(
+                sql: "INSERT INTO persons_browser (place, name, ground, since) VALUES (?, 'x', 0, 0)",
+                arguments: [signed.app.place.untrusted]
+            )
+        }
+        let unsigned = try #require(await fixture.store.browsers().last)
+        #expect(try await fixture.store.learn(Self.app(), for: unsigned.id) == nil)
+        #expect(try await fixture.store.browsers() == [signed, unsigned])
+    }
+
     /// Another app in the place of one that has a signature is another app. Both stay: in doubt less is kept.
     @Test func `another app at the same place is one more`() async throws {
         let fixture = try await Fixture()
@@ -222,6 +265,9 @@ struct PersonsBrowserStoreTests {
         #expect(await Self.refusal { _ = try await store.browsers() } == .notOpen)
         #expect(await Self.refusal { _ = try await store.ownListUsed() } == .notOpen)
         #expect(await Self.refusal { try await store.keep(Self.app(), as: .added) } == .notOpen)
+        #expect(await Self.refusal {
+            try await store.learn(Self.app(), for: PersonsBrowser.ID(rawValue: 1))
+        } == .notOpen)
         #expect(await Self.refusal { try await store.takeOff(PersonsBrowser.ID(rawValue: 1)) } == .notOpen)
         #expect(await Self.refusal { try await store.noteOwnList(1) } == .notOpen)
     }

@@ -58,9 +58,10 @@ public struct BrowserListMaker: Sendable {
             }
         }
         let currents = [current].compactMap(\.self)
-        let others = before.filter { $0.id != current?.id }
-        let kept = (others + currents).sorted { $0.id.rawValue < $1.id.rawValue }
+        var others = before.filter { $0.id != current?.id }
         var now = await currentApps(of: others)
+        others = await taught(others, by: now)
+        let kept = (others + currents).sorted { $0.id.rawValue < $1.id.rawValue }
         if let current {
             now[current.id] = named?.found
         }
@@ -199,6 +200,28 @@ public struct BrowserListMaker: Sendable {
             found[browser.id] = await apps.currentApp(at: browser.app.place)
         }
         return found
+    }
+
+    /// The apps as they are kept, where one that has no signature learns that of the app that is at its place now, if
+    /// that one's was checked. It has to be at that very place and not where a link leads, which may be somebody else's
+    /// app. One can have come to the list while it was being updated or could not be read. Until it learns who signs
+    /// there, whatever is there, or was started by it, is taken for the browser's.
+    ///
+    /// The list is made though that could not be saved. The place then goes on covering everything until the next one.
+    private func taught(
+        _ kept: [PersonsBrowser],
+        by now: [PersonsBrowserID: InstalledApp]
+    ) async -> [PersonsBrowser] {
+        var taught = kept
+        for (index, browser) in kept.enumerated() where browser.app.signature == nil {
+            guard let app = now[browser.id].flatMap({ BrowserApp($0) }), app.signature != nil,
+                  BrowserRule.isSameText(app.place, browser.app.place)
+            else { continue }
+            if let learned = try? await persons.learn(app, for: browser.id) {
+                taught[index] = learned
+            }
+        }
+        return taught
     }
 
     /// Each app at every place it is known to have, so that its helpers are covered, whose identifiers nobody has read:

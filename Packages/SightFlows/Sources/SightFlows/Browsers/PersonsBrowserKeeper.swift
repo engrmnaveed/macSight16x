@@ -13,6 +13,12 @@ public protocol PersonsBrowserKeeper: Sendable {
     @discardableResult
     func keep(_ app: BrowserApp, as ground: PersonsBrowser.Ground) async throws(PersonsBrowserRefusal) -> PersonsBrowser
 
+    /// Teaches an app that is kept without a signature who signs it, from the app that is at its place now, and gives
+    /// it as it is kept from then on. It gives `nil` where it taught nothing: the app has a signature by now or was
+    /// taken off, or the one that is given is at another place, has no checked signature, or is kept there itself. It
+    /// never puts an app on the list, as keeping one does.
+    func learn(_ app: BrowserApp, for id: PersonsBrowserID) async throws(PersonsBrowserRefusal) -> PersonsBrowser?
+
     /// The number of the last list of Sight's own that was used, or `nil` before the first.
     func ownListUsed() async throws(PersonsBrowserRefusal) -> Int?
 
