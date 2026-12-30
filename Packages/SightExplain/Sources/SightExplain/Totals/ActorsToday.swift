@@ -43,7 +43,7 @@ public struct ActorsToday: Sendable {
 
     /// The end of the latest gap in either stream, or `nil` when there was none: quiet is never counted from before it
     /// (`IdleRule`). A time in which the looks went on (`StreamGap.looksWentOn`) is none, here or in what follows: each
-    /// of them still saw what ran and what was open.
+    /// of them still saw every program that ran, though one that stopped at its cap did not see all that was open.
     public let latestGapEnd: Date?
 
     /// The end of every gap in the process stream: the moments of the looks that found which processes had started or
