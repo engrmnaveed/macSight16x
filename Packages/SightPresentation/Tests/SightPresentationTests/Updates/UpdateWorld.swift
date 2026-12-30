@@ -82,7 +82,7 @@ struct UpdateWorld: Hashable {
     private var personsEvents: [UpdateModel.Event] {
         var events: [UpdateModel.Event] = [.pressedCheckNow, .turned(isAutomatic: true), .turned(isAutomatic: false)]
         if !model.isTold {
-            events += [.told(isAutomatic: true), .told(isAutomatic: false)]
+            events += [.told, .chosen(isAutomatic: true), .chosen(isAutomatic: false)]
         }
         let actions = UpdateFixtures.offered(by: model)
         // A press that was under way when the uninstall began comes after it.
@@ -205,7 +205,7 @@ struct UpdateWorld: Hashable {
             named = isOld ? named : newest
         }
         isOutOfReach = isOld ? isOutOfReach : Self.saysOutOfReach(event) ?? isOutOfReach
-        isOwedAStart = isOwedAStart || (model.isStopped && Self.startsByPress(event))
+        isOwedAStart = isOwedAStart || (model.isStopped && startsByPress(event))
     }
 
     private static func isKeep(_ step: UpdateModel.Step) -> Bool {
@@ -253,9 +253,10 @@ struct UpdateWorld: Hashable {
         return nil
     }
 
-    /// The person's acts that start the updater: what they do beside the sentence about what a check sends.
-    private static func startsByPress(_ event: UpdateModel.Event) -> Bool {
-        [.told(isAutomatic: true), .turned(isAutomatic: true)].contains(event)
+    /// The person's acts that start the updater: what they do beside the sentence about what a check sends. "Done" on
+    /// the last screen of the first run is one only where the switch there stands at on.
+    private func startsByPress(_ event: UpdateModel.Event) -> Bool {
+        event == .turned(isAutomatic: true) || (event == .told && model.isAutomatic)
     }
 
     /// The rules about the person: what each step needs them to have done, seen from the moment before it.
@@ -265,7 +266,7 @@ struct UpdateWorld: Hashable {
         let isAllowed = switch step {
         case .start:
             model.setup.mayAsk && (event == .resumed ? isOwedAStart : !model.isStopped)
-                && (isPressInSettings || [.told(isAutomatic: true), .resumed].contains(event)
+                && (isPressInSettings || startsByPress(event) || event == .resumed
                     || (event == .launched && model.isTold && model.isAutomatic))
         case .stop: event == .stopped || (event == .ended && model.isStopped)
         case .check: !model.isStopped

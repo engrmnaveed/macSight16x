@@ -45,11 +45,13 @@ struct FirstRunFlowTests {
 
     // MARK: Whether it opens
 
+    /// That it was begun is kept as it opens, so nothing later can take the person for one who had been through it.
     @Test func `it opens at the very first start, on the first screen, and nothing is done yet`() {
         let flow = FirstRunFlow(Self.start())
         #expect(flow.screen == .welcome)
-        #expect(flow.actionsAtStart.isEmpty)
+        #expect(flow.actionsAtStart == [.keep(0)])
         #expect(!flow.mayStartUpdater)
+        #expect(FirstRunFlow(Self.start(lasts: false)).actionsAtStart.isEmpty)
     }
 
     @Test(arguments: [
@@ -58,14 +60,22 @@ struct FirstRunFlowTests {
     func `it opens unless this version's number or a later one's is kept`(kept: Int?, opens: Bool) {
         let flow = FirstRunFlow(Self.start(kept: kept))
         #expect((flow.screen != nil) == opens)
-        #expect(flow.actionsAtStart == (opens ? [] : [.startUpdater]))
+        #expect(flow.actionsAtStart == (!opens ? [.startUpdater] : kept == nil ? [.keep(0)] : []))
     }
 
-    @Test func `opening at login counts as done, and is kept so that turning it off does not bring it back`() {
+    @Test func `opening at login counts as done where nothing was kept, and is kept from then on`() {
         let flow = FirstRunFlow(Self.start(login: true))
         #expect(flow.screen == nil)
         #expect(flow.actionsAtStart == [.keep(1), .startUpdater])
         #expect(FirstRunFlow(Self.start(kept: 1, login: false)).screen == nil)
+    }
+
+    /// The switch for it stands on the last screen, and is stored as it is turned. So a person can turn it on there and
+    /// never press "Done".
+    @Test func `opening at login does not finish a first run that was begun`() {
+        let flow = FirstRunFlow(Self.start(kept: 0, login: true))
+        #expect(flow.screen == .welcome)
+        #expect(flow.actionsAtStart.isEmpty && !flow.mayStartUpdater)
     }
 
     /// Nobody is counted as told by a build whose live mode does not do what the screens say, or the first build that
@@ -94,12 +104,13 @@ struct FirstRunFlowTests {
             screens.append(flow.screen)
         }
         #expect(screens == FirstRunScreen.allCases)
-        #expect(flow.handle(.forward) == [.closeWindow])
-        #expect(flow.screen == .menuBar, "the window is still there until it says that it closed")
         #expect(!flow.mayStartUpdater)
-        #expect(flow.handle(.closed) == [.keep(1), .startUpdater])
-        #expect(flow.screen == nil)
+        #expect(flow.handle(.forward) == [.keep(1), .startUpdater, .closeWindow])
         #expect(flow.mayStartUpdater)
+        #expect(flow.screen == .menuBar, "the window is still there until it says that it closed")
+        #expect(flow.handle(.forward) == [.closeWindow], "what was done is not done again")
+        #expect(flow.handle(.closed).isEmpty)
+        #expect(flow.screen == nil)
     }
 
     @Test func `going back leads a screen back, and does nothing on the first`() {
@@ -110,8 +121,9 @@ struct FirstRunFlowTests {
         #expect(flow.screen == .welcome)
     }
 
-    @Test(arguments: [0, 1, 2])
-    func `closed on an earlier screen nothing is kept, and it opens again at the next start`(screens: Int) {
+    /// On the last screen too: the red button, Command-W, and AppKit as the app quits are no "Done".
+    @Test(arguments: [0, 1, 2, 3])
+    func `closed on any screen nothing is done, and it opens again at the next start`(screens: Int) {
         var flow = FirstRunFlow(Self.start())
         #expect(Self.run(&flow, Array(repeating: .forward, count: screens) + [.closed]).isEmpty)
         #expect(flow.screen == nil)
@@ -122,15 +134,6 @@ struct FirstRunFlowTests {
         var flow = FirstRunFlow(Self.start())
         #expect(Self.run(&flow, [.forward, .forward, .forward, .back, .closed]).isEmpty)
         #expect(!flow.mayStartUpdater)
-    }
-
-    @Test func `closing the window on the last screen does what Done does`() {
-        var done = FirstRunFlow(Self.start())
-        var closed = FirstRunFlow(Self.start())
-        let there: [Event] = [.forward, .forward, .forward]
-        #expect(Self.run(&done, there + [.forward]) == [.closeWindow, .keep(1), .startUpdater])
-        #expect(Self.run(&closed, there + [.closed]) == [.keep(1), .startUpdater])
-        #expect(done == closed)
     }
 
     // MARK: What the last screen offers
@@ -148,9 +151,9 @@ struct FirstRunFlowTests {
 
     // MARK: Over every start and every way through
 
-    /// Every run of up to six events, over every start. Something is kept only by a live copy in a place that lasts,
-    /// once, and where it was not yet. The updater starts once at most, and only where the person had been through the
-    /// first run before, or has left the last screen in this one.
+    /// Every run of up to six events, over every start. Something is kept only by a live copy in a place that lasts:
+    /// that the window opened, and that the first run is done, each once and where it was not yet. The updater starts
+    /// once at most, and only where the person had been through the first run before, or pressed "Done" in this one.
     @Test func `whatever a person does, the updater never starts before they have been told`() {
         var ofLength: [[[Event]]] = [[[]]]
         for length in 0 ..< 6 {
@@ -161,14 +164,16 @@ struct FirstRunFlowTests {
             for events in ofLength.joined() {
                 var flow = FirstRunFlow(start)
                 var actions = flow.actionsAtStart
-                var isTold = start.opensAtLogin || (start.kept ?? 0) >= 1
+                let wasTold = start.kept.map { $0 >= 1 } ?? start.opensAtLogin
+                var isTold = wasTold
                 for event in events {
-                    let before = flow.screen
+                    isTold = isTold || (flow.screen == .menuBar && event == .forward)
                     actions += Self.run(&flow, [event])
-                    isTold = isTold || (before == .menuBar && flow.screen == nil)
                 }
-                let mayAct = start.mode == .live && start.isTrueOfLiveMode && start.isInPlaceThatLasts && isTold
-                let expected: [Action] = (mayAct && (start.kept ?? 0) < 1 ? [.keep(1)] : [])
+                let mayKeep = start.mode == .live && start.isTrueOfLiveMode && start.isInPlaceThatLasts
+                let mayAct = mayKeep && isTold
+                let expected: [Action] = (mayKeep && !wasTold && start.kept == nil ? [.keep(0)] : [])
+                    + (mayAct && (start.kept ?? 0) < 1 ? [.keep(1)] : [])
                     + (mayAct && start.asksForUpdates ? [.startUpdater] : [])
                 if actions.filter({ $0 != .closeWindow }) != expected
                     || flow.mayStartUpdater != expected.contains(.startUpdater)

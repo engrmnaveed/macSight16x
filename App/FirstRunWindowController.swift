@@ -78,8 +78,9 @@ final class FirstRunWindowController: NSObject, NSWindowDelegate {
         tellWhetherSeen()
     }
 
-    /// Lets the window and its content go, tells the model, which keeps that the first run is done where it is, and
-    /// puts Sight back into the menu bar when no other window is open.
+    /// Lets the window and its content go, tells the model, and puts Sight back into the menu bar when no other window
+    /// is open. AppKit calls this as the app quits too (seen on macOS 27.2.1), so nothing may follow from it that a
+    /// person did not ask for: only "Done" finishes the first run (`FirstRunFlow`).
     func windowWillClose(_: Notification) {
         let closing = window
         window = nil

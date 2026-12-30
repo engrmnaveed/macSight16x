@@ -10,11 +10,14 @@ public extension UpdateModel {
     enum Event: Sendable, Hashable {
         /// The app was opened.
         case launched
-        /// The person left the last screen of the first run, with the switch for automatic checks as it stood there. Or
-        /// the app was opened by someone who had left it in an earlier run, with the switch as it stands now.
-        case told(isAutomatic: Bool)
-        /// The person turned the switch in Settings.
+        /// The person was told what a check sends: they pressed "Done" on the last screen of the first run, or the app
+        /// was opened by someone who had done so before. The updater starts if the switch stands at on.
+        case told
+        /// The person turned the switch in Settings. Turned on, it starts the updater.
         case turned(isAutomatic: Bool)
+        /// The person turned the same switch on the last screen of the first run. It is stored at once, as in Settings,
+        /// and starts nothing: that is for `told`.
+        case chosen(isAutomatic: Bool)
         /// The person pressed "Check now" in Settings.
         case pressedCheckNow
         /// The person asked for the window: "Update…", "Check for updates…", "Try again".
