@@ -263,7 +263,7 @@ struct NetworkFeedTests {
     @Test func `with no source it is Unavailable at once and reads nothing`() async {
         let page = NetworkPage.unavailable(NetworkUnavailable(title: "Connections aren't visible yet."))
         let made = NetworkFeed(
-            source: nil, context: ActivityDemoTests.context, refresh: .everyMinute, now: { .now }
+            source: nil, running: nil, context: ActivityDemoTests.context, refresh: .everyMinute, now: { .now }
         )
         for feed in [made, NetworkFeed.unavailable()] {
             #expect(feed.page == page)
