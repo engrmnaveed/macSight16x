@@ -140,7 +140,7 @@ The Watch line is the owner's (`../decisions.md` #51): a pause and the person's 
 - Option: "Also freeze their programs", with "Pausing stops their network and leaves their programs running. Freezing stops the programs too, until you resume." (C4)
 - A possible agent: "Not paused. Sight pauses it once you say it is an agent." (C4)
 
-**Destination categories** (B9, X5): Model providers, Code hosting, Package registries, Documentation, Your own services, Messaging, Analytics, Content delivery, Unrecognized. Content delivery is described as "Pictures, video and page files. Opens grouped by owner." (X5; decision #6c). The frame adds "mostly for Safari", which no longer holds: where a browser connects, or a program that could not be told from one in time, is shown live and never stored (decision #98), so no category counts it, except inside an agent's or a bot's session, where it is that agent's activity and is kept and counted. Words about what is not kept never say that its program is a browser unless Sight knows it. Documentation is the ninth, added for the Coding agent preset, which names it (decision #50); the frames do not draw it yet, for design. A service whose owner is unknown shows "Owner not known" (B9).
+**Destination categories** (B9, X5): Model providers, Code hosting, Package registries, Documentation, Your own services, Messaging, Analytics, Content delivery, Unrecognized. Content delivery is described as "Pictures, video and page files. Opens grouped by owner." (X5; decision #6c). The frame adds "mostly for Safari", which no longer holds: where an app on the list of browsers connects, or a program that could not be told from one in time, is shown live and never stored (decision #98), so no category counts it, except inside an agent's or a bot's session, where it is that agent's activity and is kept and counted. Words about what is not kept never say that its program is a browser unless Sight knows it. Documentation is the ninth, added for the Coding agent preset, which names it (decision #50); the frames do not draw it yet, for design. A service whose owner is unknown shows "Owner not known" (B9).
 
 **This Mac only** is a class of address, not a category: it comes from the address alone, never from a name, so a connection to loopback reads "This Mac only" whatever name it carries (`../engineering/destinations.md` §4, decision #56).
 
@@ -422,7 +422,7 @@ OpenClaw's night is seen by the sampling tier, which counts no bytes, so the 03:
   2. "Upload: 1.2 MB, more than this agent usually sends to a new service" — Medium
   3. "New: no app on this Mac other than a browser has contacted it before" — Light
 - Where only one line fits (A4), it is the strongest signal: "12 seconds earlier it read your AWS credentials file."
-- What a browser contacts is shown live and kept nowhere (decision #98), so no sentence says that no app has contacted a destination: it says "no app on this Mac other than a browser". The design frames were drawn before that and leave the words out.
+- What an app on the list of browsers contacts is shown live and kept nowhere (decision #98), so no sentence says that no app has contacted a destination: it says "no app on this Mac other than a browser". The design frames were drawn before that and leave the words out.
 - Countdown: "Stops by itself in 0:24"
 - Choices and their consequences: see "The hold choices" in section 5.
 

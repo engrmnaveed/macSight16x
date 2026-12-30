@@ -143,8 +143,8 @@ import SightCore
                     .rows([
                         Row(name: "2 days", text: "This Mac's vitals, minute by minute."),
                         Row(name: "Never stored", text: """
-                        What browsers are connected to, unless an agent opened them. Sight holds it in memory for up \
-                        to 10 min after a connection ends.
+                        What the apps on your list of browsers are connected to, unless an agent opened them. Sight \
+                        holds it in memory for up to 10 min after a connection ends.
                         """),
                     ]),
                 ]),

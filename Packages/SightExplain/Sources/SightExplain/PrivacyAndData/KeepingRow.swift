@@ -112,12 +112,12 @@ private enum Words {
     static func browsers(time: String) -> String {
         String(
             localized: """
-            What browsers are connected to, unless an agent opened them. Sight holds it in memory for up to \(time) \
-            after a connection ends.
+            What the apps on your list of browsers are connected to, unless an agent opened them. Sight holds it in \
+            memory for up to \(time) after a connection ends.
             """,
             comment: """
-            Settings, Privacy and data: what is never stored. “Them” are the browsers. The argument is a time, as in \
-            “10 min”.
+            Settings, Privacy and data: what is never stored. “Them” are the apps on the list. The argument is a \
+            time, as in “10 min”.
             """
         )
     }
