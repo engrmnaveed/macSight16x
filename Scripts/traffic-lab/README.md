@@ -111,4 +111,8 @@ The third row is the second one's load with nothing changed but the budget, whic
 
 `check` ran at the first paces until this was seen, and runs at the last one since. The floor for 20 ms was first set at 90 per cent, before any run, and was lowered to 80 after the fourth row.
 
+**The soak, ten minutes of it.** 50 process starts a second for ten minutes, a load of 85 at the start and 8 at the end. Of 15,708 connections none was under a wrong session or under none though in one, and all of the 2,607 that were open across a whole look were reported. The lab's allocations held 7.5 MB in every minute from the second on, and its processor time was 3.1 to 3.7% of a core, the server and the comparing included. No look was late, so there was no gap to tell of, and the memory of sessions let nothing go. (The row of the first minute says "Broken 1": nothing is old enough to be compared yet.) The hour has not been run.
+
+The watched sessions started twenty shells a second here, far past the budget: 23% of their `curl`s' connections were seen, 5.1% of those that lived 20 ms, 25.7% at 100 ms and 39.0% at 300 ms. That is about what the looks see alone (0.2, 18.8 and 38.9% for the shells of the program in no session).
+
 **Until an agent is known.** Between an agent's start and the moment Sight knew of its session, 1.0 to 25.0 s passed, and for the first agent alone 1.0, 2.0, 4.6, 16.0 and 25.0 s. Its signature has to be read first. The lab starts some forty programs within seconds, whose signatures are read by the same queue, which is a likely reason for the long ones and was not tested. Until an agent is known, the fork watch does not look at its children.
