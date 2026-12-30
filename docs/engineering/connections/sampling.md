@@ -61,6 +61,8 @@ On the development Mac, release builds, counts and times only (architecture §16
 
 **Against NFR-1** ([`../../product/PRD.md`](../../product/PRD.md): under 1% of a core idle with the menu bar updating every second, under 0.5% at five seconds): the menu bar meter at one second and this provider at five come to about 0.49 to 0.81%, inside the 1%. The five-second clause is tight: the meter and the provider at five seconds come to about 0.36 to 0.53% against 0.5%. The one-second rate runs only while a connections view is open, which is not NFR-1's idle case, and the PRD has no figure for it. All of these are for the test Mac (M1-17).
 
+**Not yet in these figures: the program's identifier** (M6-13), read for each of the person's processes at every whole scan, so every five seconds at both rates. Worked out from the vitals' own measurement of the same call and not measured over a look, it adds about 1 to 3 ms of CPU a whole scan, 0.02 to 0.06% of a core (architecture §16.9). That makes the five-second clause tighter: the meter and the provider would come to about 0.38 to 0.59% against 0.5%.
+
 ## 4. What it cannot see
 
 Said plainly, because the interface must never imply more (hard rule 12):
@@ -78,9 +80,10 @@ Said plainly, because the interface must never imply more (hard rule 12):
 - **Before it joined.** A subscriber joins when it first asks for an event and gets what is open then, never earlier history; the store keeps history (M2-07).
 - **A program whose file is gone.** Once a running program's file is removed, which a program can do to its own, macOS gives no path for it and its signature can no longer be checked.
   - *Gone after a look had read its path:* the sampler keeps that path, and the signature if one had been read, for as long as the process runs the same program: the same process, the same short name and the same identifier. The path was true when it was read. It says where the program ran from, not that a file is still there.
-  - *Gone before the first look:* there is nothing to keep, so its path and its signature are not known. The same holds for a process that such a program forks, which is new to the sampler. Sight then cannot rule out that it is a browser, so outside a known session its connections are stored without their far end ([`../store.md`](../store.md) §15.9, `../../decisions.md` #98).
-  - *What the identifier cannot tell:* whoever builds a program chooses it, and a copy has the same one. A process that goes on to run another program with the same short name and the same identifier, whose file is gone by the next look, still goes by the path and the signature of the one before.
+  - *Gone before the first look:* there is nothing to keep, so its path and its signature are not known. The same holds for a process that a program forks once its file is gone, however late that was: the new process is new to the sampler. Sight then cannot rule out that it is a browser, so outside a known session its connections are stored without their far end ([`../store.md`](../store.md) §15.9, `../../decisions.md` #98).
+  - *What the identifier cannot tell:* whoever builds a program chooses it, a copy has the same one, and two programs built without one compare as the same. A process that goes on to run another program with the same short name and the same identifier, whose file is gone by the next look, still goes by the path and the signature of the one before.
   - *Another account's process:* its identifier is refused, so once the file is gone its path is not known, as a program put in its place could not be told from it.
+- **Another program at the same path.** One that is put at the same path and run there by the same process goes by the signature of the one before, whatever it was built with. Its file need not be gone: a signature that was read is kept for as long as the process's path stays the same.
 - **Where the program came from.** A signature is the file on disk that the running program matches, not a reading of its memory, and a short process that exits before the next look reads its signature as not reported.
 
 ## 5. Gaps, and what "stuck" means
@@ -175,6 +178,7 @@ Still to verify, on the test Mac unless said otherwise:
 
 - macOS 26, and a second logged-in user.
 - The cost inside the built app, against NFR-1's five-second clause (M1-17), and the one-second figure for the owner.
+- What reading the program's identifier adds to a whole scan (§3): `scan-cost` with it and on the commit before it, the runs at five seconds and at one compared, not the back-to-back run.
 - Gaps from sleep and App Nap, and what the status says in the moments after a wake, before the late look begins.
 - The fork watch's budget (800 reads a second, a burst of 9,000, a reserve of 250, 13 a round) and S7's load at the default priority, quiet and busy: on the development Mac, 40 of 40 at 20, 100 and 300 ms holds when quiet; 37 to 40 at 20 ms and 39 to 40 at 300 ms when busy.
 - The hour-long soak, with its processor time.
