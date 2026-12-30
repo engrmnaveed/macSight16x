@@ -159,8 +159,7 @@ public struct BrowserList: Sendable, Hashable {
 
     private static let slash = UInt8(ascii: "/")
 
-    /// A path as the list compares it, or `nil` where it cannot name a bundle.
-    static func bundle(_ path: ObservedString) -> [UInt8]? {
+    private static func bundle(_ path: ObservedString) -> [UInt8]? {
         var bytes = Array(path.untrusted.utf8)
         while bytes.last == slash {
             bytes.removeLast()

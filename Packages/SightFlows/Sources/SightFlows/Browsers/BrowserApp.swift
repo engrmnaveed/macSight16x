@@ -19,13 +19,13 @@ public struct BrowserApp: Sendable {
     /// by. It then is known by its place alone.
     public let signature: BrowserSignature?
 
-    /// An app as it was found, or `nil` where its place cannot name a bundle: a relative path, `/` itself, or one that
-    /// was cut.
+    /// An app as it was found, or `nil` where its place cannot name a bundle: a relative path, `/` itself, one with a
+    /// `..` in it, or one that was cut.
     ///
     /// Its signature is kept only where it passed the checks that let a program be known by one (`ProgramSignature`),
-    /// and where the program that was checked lies in the bundle.
+    /// and where the program that was checked lies in the bundle. Both paths are compared in their plain form.
     public init?(place: ObservedString, name: ObservedString, program: ObservedString, signing: SigningIdentity?) {
-        guard let place = Self.place(place) else { return nil }
+        guard let place = Self.plain(place) else { return nil }
         self.init(checkedPlace: place, name: name, signature: signing.flatMap { signing in
             Self.signature(ofProgramAt: program, in: place, signing: signing)
         })
@@ -34,7 +34,7 @@ public struct BrowserApp: Sendable {
     /// An app read back from where it was stored, or `nil` where the place is none it could have been stored with. For
     /// the store of the person's browsers and nobody else: it cannot know whether the signature was ever checked.
     public init?(storedPlace: String, name: ObservedString, signature: BrowserSignature?) {
-        guard let place = Self.place(ObservedString(storedPlace)), BrowserRule.isSameText(place, .init(storedPlace))
+        guard let place = Self.plain(ObservedString(storedPlace)), BrowserRule.isSameText(place, .init(storedPlace))
         else { return nil }
         self.init(checkedPlace: place, name: name, signature: signature)
     }
@@ -46,9 +46,16 @@ public struct BrowserApp: Sendable {
         self.signature = signature
     }
 
-    private static func place(_ path: ObservedString) -> ObservedString? {
-        guard let bytes = BrowserList.bundle(path), !bytes.contains(0) else { return nil }
-        return String(bytes: bytes, encoding: .utf8).map { ObservedString($0) }
+    /// An absolute path in its plain form: one slash between two parts, none at the end, and no `.` among them. One
+    /// that names nothing below `/`, was cut or holds a NUL has none. Nor has one with a `..`: it says that it lies in
+    /// a folder and leads out of it.
+    private static func plain(_ path: ObservedString) -> ObservedString? {
+        let text = path.untrusted.utf8
+        let slash = UInt8(ascii: "/")
+        guard !path.isTruncated, text.first == slash, !text.contains(0) else { return nil }
+        let parts = text.split(separator: slash).filter { !$0.elementsEqual(".".utf8) }
+        guard !parts.isEmpty, !parts.contains(where: { $0.elementsEqual("..".utf8) }) else { return nil }
+        return String(bytes: parts.flatMap { [slash] + $0 }, encoding: .utf8).map { ObservedString($0) }
     }
 
     private static func signature(
@@ -56,7 +63,8 @@ public struct BrowserApp: Sendable {
         in place: ObservedString,
         signing: SigningIdentity
     ) -> BrowserSignature? {
-        guard BrowserList.lies(program.untrusted.utf8, in: [Array(place.untrusted.utf8)]),
+        guard let program = plain(program),
+              BrowserList.lies(program.untrusted.utf8, in: [Array(place.untrusted.utf8)]),
               let known = ProgramSignature(ofProgramAt: program, signing: signing),
               let file = program.untrusted.utf8.split(separator: UInt8(ascii: "/")).last,
               let name = String(bytes: file, encoding: .utf8)
