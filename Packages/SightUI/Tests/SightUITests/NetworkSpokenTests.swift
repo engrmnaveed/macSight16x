@@ -24,7 +24,7 @@ struct NetworkSpokenTests {
         let pypi = try label("pypi")
         let toolchain = try label("toolchain-telemetry")
         let gmail = try label("gmail")
-        #expect(anthropic == "Model providers, Anthropic, Anthropic, Used by aider, Cursor, and Claude Code, "
+        #expect(anthropic == "Model providers, Anthropic, Anthropic, Used by aider and Claude Code, "
             + "Data today At least 13 MB, First seen Seen before, Allowed")
         #expect(pypi == "Package registries, PyPI, Python Software Foundation, "
             + "Used by Claude Code, Data today At least 2.1 MB, First seen Seen before, In scope")
@@ -84,7 +84,7 @@ struct NetworkSpokenTests {
         let drop = try row("files-drop")
         #expect(NetworkSpoken.help(anthropic) == NetworkHelp(
             service: "Anthropic, Anthropic", title: "Anthropic", detail: "Anthropic",
-            users: "aider, Cursor, and Claude Code", firstSeen: "Seen before", status: "Allowed"
+            users: "aider and Claude Code", firstSeen: "Seen before", status: "Allowed"
         ))
         let place = NetworkSpoken.help(drop)
         #expect(place.title == "files.drop.example")

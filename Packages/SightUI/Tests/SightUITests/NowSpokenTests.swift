@@ -15,7 +15,9 @@ struct NowSpokenTests {
             SpokenElement(
                 label: "Claude Code, “acme-api” · 50 min", value: "Talking to Anthropic. 14 services, 2 new"
             ),
-            SpokenElement(label: "Cursor, “storefront-web” · 1 h 15 min", value: "Talking to Anthropic. 6 services"),
+            SpokenElement(
+                label: "Claude Code, “storefront-web” · 1 h 15 min", value: "Talking to Anthropic. 5 services"
+            ),
             SpokenElement(
                 label: "OpenClaw, Always on · 19 days", value: "Talking to Telegram. Today: at least 9 services"
             ),

@@ -63,7 +63,7 @@ struct ActivityOpenElementTests {
     @Test func `pressing an hour opens it, and pressing it again closes it`() throws {
         let (tree, host) = Self.tree(ActivitySamples.longDay)
         let before = Self.said(tree)
-        let closed = "9:00\u{202F}AM to 10:00\u{202F}AM. Claude Code, Codex, Cursor, and 7 more."
+        let closed = "9:00\u{202F}AM to 10:00\u{202F}AM. Claude Code, Codex, OpenClaw, and 7 more."
         #expect(before.contains("\(closed) (24 events, Collapsed)"))
         #expect(before.contains("10:00\u{202F}AM to now (4 events, Expanded)"))
         #expect(before.contains("Sight wasn't running from 3:25\u{202F}AM to 3:50\u{202F}AM. (3:50\u{202F}AM)"))
@@ -86,7 +86,7 @@ struct ActivityOpenElementTests {
     @Test func `an hour with something still connected is closed and still reads that line`() throws {
         let (tree, host) = Self.tree(ActivitySamples.longDay)
         let before = Self.said(tree)
-        let header = "6:00\u{202F}AM to 7:00\u{202F}AM. Claude Code, Codex, Cursor, and 7 more."
+        let header = "6:00\u{202F}AM to 7:00\u{202F}AM. Claude Code, Codex, OpenClaw, and 7 more."
         let connected = "Slack is connected to 198.51.100.90. (6:22\u{202F}AM)"
         let place = try #require(before.firstIndex(of: "\(header) (24 events, 1 still connected, Collapsed)"))
         #expect(before[place + 1] == connected && before[place + 2].hasPrefix("5:00\u{202F}AM to 6:00\u{202F}AM"))

@@ -23,15 +23,26 @@ enum SampleDayPolicy {
         }
     }
 
-    /// The places off this Mac that an actor's connections of the day went to, whatever became of them, as a history
-    /// would hold them: worked out here from the provider's records, a browser's included, and not from the
-    /// timeline's.
+    /// The session of a sample actor, as the day's activity has it, or `nil` for an app, macOS and the possible agent.
+    static func session(of actor: DemoActor, in activity: DemoActivity) throws -> SessionID? {
+        try #require(activity.attribution.actors.first { $0.actor == actor }, "no such actor in the day").session
+    }
+
+    /// The scope of a sample actor in its session, or `nil` for one that has none.
+    static func scope(of actor: DemoActor, in demo: DemoPolicy) throws -> Scope? {
+        try session(of: actor, in: Activity.make()).flatMap { demo.scope(of: $0) }
+    }
+
+    /// The places off this Mac that an actor's connections of the day went to in all its sessions, whatever became of
+    /// them, as a history would hold them: worked out here from the provider's records, a browser's included, and not
+    /// from the timeline's.
     static func places(of name: String) throws -> Set<KnownDestination> {
         let knowledgeBase = try Activity.make().knowledgeBase
-        let actor = try #require(Day.scenario.actors.first { $0.name.untrusted == name })
+        let processes = Set(Day.scenario.actors.filter { $0.name.untrusted == name }.flatMap(\.processes))
+        try #require(!processes.isEmpty)
         var places: Set<KnownDestination> = []
         for connection in Day.scenario.connections
-            where connection.process.knownValue.map(actor.processes.contains) == true
+            where connection.process.knownValue.map(processes.contains) == true
         {
             let remote = try #require(connection.remote.knownValue)
             guard let given = connection.hostName.knownValue else {

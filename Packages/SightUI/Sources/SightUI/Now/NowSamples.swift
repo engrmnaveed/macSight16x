@@ -38,9 +38,10 @@ import Foundation
                 1, .agent, "Claude Code", in: "acme-api", for: "50 min",
                 line: Words.words("Talking to ", "Anthropic", "."), places: "14 services, 2 new"
             ),
+            // B1 has Cursor here. It is an app, and this is the session that runs inside it (M2-41).
             row(
-                2, .agent, "Cursor", in: "storefront-web", for: "1 h 15 min",
-                line: Words.words("Talking to ", "Anthropic", "."), places: "6 services"
+                2, .agent, "Claude Code", in: "storefront-web", for: "1 h 15 min",
+                line: Words.words("Talking to ", "Anthropic", "."), places: "5 services"
             ),
             row(
                 5, .bot, "OpenClaw", for: "Always on · 19 days",
@@ -65,18 +66,18 @@ import Foundation
 
         private typealias Line = ActivitySamples
 
-        /// B1's five.
+        /// B1's five, with an app's mark on Cursor's two.
         static let sinceLines: [ActivityLine] = [
             Line.line(25, .agent, minutesAgo: 1, [
                 .name("Claude Code"), .words(" is talking to "), .name("Anthropic"), .words("."),
             ]),
-            Line.line(24, .agent, minutesAgo: 4, [
+            Line.line(24, .other, minutesAgo: 4, [
                 .name("Cursor"), .words(" received 4.1 MB from "), .name("GitHub"), .words("."),
             ]),
             Line.line(23, .agent, minutesAgo: 11, [
                 .name("Claude Code"), .words(" sent 64 KB to "), .name("Acme staging"), .words("."),
             ]),
-            Line.line(22, .agent, minutesAgo: 15, [
+            Line.line(22, .other, minutesAgo: 15, [
                 .name("Cursor"), .words(" sent 240 KB to "), .name("Figma"), .words("."),
             ]),
             Line.line(21, .agent, minutesAgo: 18, [

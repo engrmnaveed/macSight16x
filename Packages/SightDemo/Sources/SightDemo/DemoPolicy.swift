@@ -68,16 +68,10 @@ public struct DemoPolicy: Sendable {
         )
     }
 
-    /// The scope of a sample session, or `nil` for one that has none.
+    /// The scope of a sample session, or `nil` for one that has none. An agent with two sessions has two scopes, so no
+    /// scope is an actor's.
     public func scope(of session: SessionID) -> Scope? {
         scopes[session]?.scope
-    }
-
-    /// The scope of a sample actor that has exactly one. It is `nil` for one that has none (an app, macOS and the
-    /// possible agent), and for an agent with several, one for each of its sessions: ask for those by the session.
-    public func scope(of actor: ActorID) -> Scope? {
-        let own = scopes.values.filter { $0.actor == actor }
-        return own.count == 1 ? own.first?.scope : nil
     }
 
     /// How many bytes a sample session usually uploads to a new service, or `nil` where that is not known.

@@ -165,7 +165,7 @@ struct AccessInputsTests {
             port: .known(5432)
         )
         let devServer = try Exposure(
-            subject: Subjects.registered("Cursor", rule: .executablePath),
+            subject: Inside.registered("Cursor"),
             reach: .known(.thisMacOnly),
             port: .known(3000)
         )

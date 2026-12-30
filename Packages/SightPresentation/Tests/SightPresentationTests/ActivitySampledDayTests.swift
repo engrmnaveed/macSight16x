@@ -65,7 +65,7 @@ struct ActivitySampledDayTests {
         }
         // Once by its own words, since the pins ask the rule: where no name can be known an address stands alone.
         #expect(rows.first == Row("10:01", "Claude Code is connected to 198.51.100.10."))
-        // What a line for each burst would come to, beside these 30 and the three sessions' starts.
+        // What a line for each burst would come to, beside these 32 and the three sessions' starts.
         let inputs = try Demo.activity(seenBy: .sampler).inputs(through: Demo.scenario.now)
         #expect(BurstGrouper.group(inputs).count == 135)
     }
@@ -92,7 +92,9 @@ struct ActivitySampledDayTests {
 
     static let pinned = [
         Pin("10:01", "Claude Code is connected to", .ipv4(198, 51, 100, 10)),
-        Pin("10:00", "Cursor is connected to", .ipv4(198, 51, 100, 10)),
+        Pin("10:00", "Claude Code is connected to", .ipv4(198, 51, 100, 10)),
+        // The first of the hour that a look found: Cursor's are of two seconds, and Sight looks every five.
+        Pin("09:41", "Cursor was connected to", .ipv4(198, 51, 100, 21)),
         Pin("09:30", "OpenClaw is connected to", .ipv4(198, 51, 100, 70)),
         Pin("09:21", "Claude Code was connected to a program on this Mac."),
         Pin("09:18", "A tool Claude Code ran (curl) was connected to 2 addresses."),
@@ -106,10 +108,11 @@ struct ActivitySampledDayTests {
         Pin("09:05", "Slack was connected to", .ipv4(192, 0, 2, 20)),
         Pin("09:02", "Codex was connected to", .ipv4(198, 51, 100, 21)),
         Pin("09:02", "Mail was connected to", .ipv4(198, 51, 100, 60)),
-        Pin("09:00", "Cursor was connected to 5 addresses."),
+        Pin("09:00", "Claude Code was connected to 4 addresses."),
         Pin("09:00", "Safari was online."),
-        Pin("08:48", "Cursor was connected to 3 addresses."),
-        Pin("08:47", "Cursor started in storefront-web."),
+        Pin("08:50", "Cursor was connected to", .ipv4(198, 51, 100, 21)),
+        Pin("08:48", "Claude Code was connected to 2 addresses."),
+        Pin("08:47", "Claude Code started in storefront-web."),
         Pin("08:41", "Xcode was connected to 3 addresses."),
         Pin("08:34", "aider was connected to", .ipv4(198, 51, 100, 10)),
         Pin("08:30", "OpenClaw was connected to", .ipv4(198, 51, 100, 60)),

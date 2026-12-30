@@ -183,10 +183,11 @@ struct SampleDayPossibleAgentTests {
         #expect(marked.allSatisfy { $0.subject.id == claudeCode.id })
     }
 
-    /// Its rows stand after every other in each table, so no other actor's or connection's identifier moved when it
-    /// joined the day.
-    @Test func `its rows are the last of the actors and of the connections`() throws {
-        #expect(try Self.scenario.actors.last == Self.aider())
+    /// Its rows stood after every other in each table, so no other actor's or connection's identifier moved when it
+    /// joined the day. After it came Claude Code's second session (M2-41), which made no connection that was not there.
+    @Test func `its rows are the last of the actors, but for a later session's, and of the connections`() throws {
+        #expect(try Self.scenario.actors.suffix(2)
+            == [Self.aider(), #require(DemoScenarioTests.actor(named: "Claude Code", in: "storefront-web"))])
         let own = try Set(Self.records().map(\.id))
         #expect(own.count == 3)
         #expect(Set(Self.scenario.connections.suffix(3).map(\.id)) == own)

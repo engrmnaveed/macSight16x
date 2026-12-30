@@ -34,11 +34,13 @@ enum SampleDayReview {
         return reached[0]
     }
 
-    /// The scope of a sample actor, by its name.
+    /// The scope of a sample actor, by its name: Claude Code's for acme-api, whose session is the first of its two here
+    /// and the only one that review is about.
     static func scope(of name: String, in policy: Policy) throws -> Scope {
         let actor = try #require(Day.scenario.actors.first { $0.name.untrusted == name })
-        let made = try #require(SampleDayPolicy.make().scope(of: actor.id))
-        return try #require(policy.scopes.first { $0.id == made.id })
+        let demo = try SampleDayPolicy.make()
+        let made = try SampleDayPolicy.scope(of: actor, in: demo)
+        return try #require(policy.scopes.first { $0.id == made?.id })
     }
 
     /// The hosts of the note and of the hold, and the address of the stop: the guide's.

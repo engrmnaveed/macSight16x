@@ -45,7 +45,7 @@ struct VitalsWiringNowTests {
             == ["23%", "61%", "4.2 MB/s", "310 KB/s", "78%"])
         #expect(feed.page.status == NowFeedReadTests.quiet)
         guard case let .listed(day) = feed.page.content else { throw AgentsFixtureFailure.otherPage }
-        #expect(day.actors.rows.map { AgentsDay.drawn($0.name) } == ["Claude Code", "Cursor", "OpenClaw"])
+        #expect(day.actors.rows.map { AgentsDay.drawn($0.name) } == ["Claude Code", "Claude Code", "OpenClaw"])
         #expect(day.lines?.heading == .sinceYouLooked && day.lines?.entries.count == NowLines.maximumLines)
         let tiles = AttentionBoard.Attention(vitals: VitalsAttention(watched: NowFeedReadTests.laptop))
         #expect(board.wanted == tiles && !board.wantsConnections)

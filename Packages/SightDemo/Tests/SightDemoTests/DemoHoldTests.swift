@@ -42,8 +42,9 @@ struct DemoHoldTests {
         #expect(actor.processes.first == session.root.process)
         let entry = try #require(Bundled.registry?.entries.first { $0.key == session.root.agent })
         let process = try #require(Day.scenario.processes.first { $0.key == first.process.knownValue })
-        let scope = try #require(SampleDayPolicy.make().scope(of: actor.id))
-        #expect(session.project.knownValue == scope.project)
+        let demo = try SampleDayPolicy.make()
+        let scope = try SampleDayPolicy.scope(of: actor, in: demo)
+        #expect(scope != nil && session.project.knownValue == scope?.project)
         #expect(session.kind == .agent)
         #expect(session.chain == .none)
         let words = try [

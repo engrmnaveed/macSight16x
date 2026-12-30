@@ -57,10 +57,13 @@ enum SampleProcess: Hashable {
     case xcode
     case codex
     case cursor
+    /// Claude Code in acme-api, started from Terminal.
     case claudeCode
+    /// Claude Code in storefront-web, its second session, started inside Cursor.
+    case claudeCodeInCursor
     case npx
     case curl
-    /// Another command Claude Code ran, numbered from 1 in the order of `SampleDay.commandRows`.
+    /// Another command Claude Code ran in acme-api, numbered from 1 in the order of `SampleDay.commandRows`.
     case command(Int)
     /// aider, the possible agent, and the three programs it started.
     case aider

@@ -15,7 +15,8 @@ enum SampleActivity: Equatable {
 /// way, from nothing read on a Mac.
 ///
 /// A second session of an agent or a bot is a second row of the same name, kind and registry key, with a project, an
-/// activity and processes of its own (`SampleTables`).
+/// activity and processes of its own (`SampleTables`). `inside` is the app of the day that a session runs inside, by
+/// the part the app's first process plays, or `nil` where the day does not say.
 struct ActorRow: Equatable {
     let name: String
     let kind: DemoActor.Kind
@@ -24,6 +25,7 @@ struct ActorRow: Equatable {
     let processes: [SampleProcess]
     var registryKey: String?
     var isBrowser = false
+    var inside: SampleProcess?
 
     /// Whether where this actor connected is kept: not a browser's, unless it is an agent or a bot, whose activity it
     /// then is (decision 98).
@@ -40,10 +42,8 @@ extension SampleDay {
             name: "Claude Code", kind: .agent, project: "acme-api", activity: .working,
             processes: [.claudeCode, .npx, .curl] + commandProcessRows.map(\.role), registryKey: "claude-code"
         ),
-        ActorRow(
-            name: "Cursor", kind: .agent, project: "storefront-web", activity: .working,
-            processes: [.cursor], registryKey: "cursor"
-        ),
+        // An app, as the registry has it, with an agent of its own that nothing tells apart from it (M2-41).
+        ActorRow(name: "Cursor", kind: .app, activity: .notTracked, processes: [.cursor], registryKey: "cursor"),
         // "Idle 22 min" at 10:02: its last connection ended at 09:40.
         ActorRow(
             name: "Codex", kind: .agent, project: "infra-scripts", activity: .idle(since: at(9, 40)),
@@ -61,6 +61,11 @@ extension SampleDay {
         ActorRow(
             name: "aider", kind: .possibleAgent, activity: .notTracked,
             processes: [.aider, .aiderGit, .aiderPytest, .aiderShell]
+        ),
+        // Claude Code's second session, inside Cursor.
+        ActorRow(
+            name: "Claude Code", kind: .agent, project: "storefront-web", activity: .working,
+            processes: [.claudeCodeInCursor], registryKey: "claude-code", inside: .cursor
         ),
     ]
 

@@ -53,13 +53,15 @@ struct AgentsGeometryTests {
 
     // MARK: The page
 
-    @Test func `the status line and the card sit inside the content's insets, 16 apart`() throws {
+    /// The agents, the app with an agent inside, and the other apps, in that order (the owner's decision, M2-41).
+    @Test func `the status line and the cards sit inside the content's insets, 16 apart`() throws {
         let rects = rects(.list(AgentsSamples.list))
         expectRect(rects, "content", left: 0, top: 0, width: 972, height: 708)
         expectRect(rects, "status", left: 24, top: 20, width: 924, height: 20)
         expectRect(rects, "card", left: 24, top: 56, width: 924)
         let card = try part(rects, "card")
-        expectRect(rects, "others", left: 24, top: card.maxY + 16, width: 924)
+        expectRect(rects, "marked", left: 24, top: card.maxY + 16, width: 924)
+        try expectRect(rects, "others", left: 24, top: part(rects, "marked").maxY + 16, width: 924)
         #expect(rects["footnote"] == nil)
         #expect(rects["offline"] == nil)
     }

@@ -42,9 +42,10 @@ extension SampleDay {
             session: .claudeCode, preset: .codingAgent, learned: [.anthropic, .acmeStaging] + samples(1, 2, 3, 4, 5, 6),
             usualUpload: 30000
         ),
+        // In place of the scope the frames draw for Cursor, and the same but for whose it is. Claude Code reached all
+        // it lists on the day itself, in one session or the other.
         ScopeRow(
-            session: .cursor, preset: .codingAgent, learned: [.anthropic] + samples(1, 2, 3, 4, 6),
-            earlier: [.pypi] + samples(4, 6)
+            session: .claudeCodeInCursor, preset: .codingAgent, learned: [.anthropic] + samples(1, 2, 3, 4, 6)
         ),
         ScopeRow(
             session: .codex, preset: .codingAgent, onNew: .stop, learned: samples(1, 2, 3, 4, 6),

@@ -103,7 +103,7 @@ struct ActivityEventRowFeedTests {
         #expect(events.map(Self.printed) == [
             "09:39 Claude Code | Read your AWS credentials file | \u{2014} | \u{2014} | \u{2014} | Not a connection",
             "09:12 Claude Code | Started working in acme-api | \u{2014} | \u{2014} | \u{2014} | Not a connection",
-            "08:47 Cursor | Started working in storefront-web | \u{2014} | \u{2014} | \u{2014} | Not a connection",
+            "08:47 Claude Code | Started working in storefront-web | \u{2014} | \u{2014} | \u{2014} | Not a connection",
             "08:05 Codex | Started working in infra-scripts | \u{2014} | \u{2014} | \u{2014} | Not a connection",
         ])
         let times = table.rows.map(\.time)
@@ -124,7 +124,7 @@ struct ActivityEventRowFeedTests {
         #expect(strips == [
             "Claude Code | Claude Code read your AWS credentials file.",
             "Claude Code · acme-api | Claude Code started working in acme-api.",
-            "Cursor · storefront-web | Cursor started working in storefront-web.",
+            "Claude Code · storefront-web | Claude Code started working in storefront-web.",
             "Codex · infra-scripts | Codex started working in infra-scripts.",
         ])
         for row in rows {

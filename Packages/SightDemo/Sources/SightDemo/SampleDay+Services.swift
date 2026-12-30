@@ -15,10 +15,10 @@ extension SampleDay {
     /// Each is under a name reserved for examples (RFC 2606), with labels that say what the thing is, and each has a
     /// registrable domain of its own, so no two are one destination. The demo's knowledge base lists none of them, so
     /// each reads as its host, as the guide's own `files.drop.example` does. Who reaches each (`traffic`): 1 to 3
-    /// Claude Code, Cursor, Codex, OpenClaw, Safari and macOS; 4 to 6 Claude Code, OpenClaw, Safari and macOS; 7
-    /// OpenClaw, Safari and macOS; 8 Safari and macOS; 9 and 10 Slack and macOS; 11 Mail and macOS; 12 Spotify and
-    /// macOS; 13 Spotify; 14 to 16 Xcode. Safari is a browser, so only the connection stream says it reached 1 to 8:
-    /// where it connected is not kept (`keepsDestinations(of:)`).
+    /// Claude Code in both its sessions, Codex, OpenClaw, Safari and macOS; 4 to 6 Claude Code, OpenClaw, Safari and
+    /// macOS; 7 OpenClaw, Safari and macOS; 8 Safari and macOS; 9 and 10 Slack and macOS; 11 Mail and macOS; 12 Spotify
+    /// and macOS; 13 Spotify; 14 to 16 Xcode. Safari is a browser, so only the connection stream says it reached 1 to
+    /// 8: where it connected is not kept (`keepsDestinations(of:)`).
     static let sampleHosts = [
         "cdn.static-assets.example",
         "files.object-store.example",

@@ -104,7 +104,8 @@ import Foundation
         }
 
         static let claudeCode = ActivityLine.Actor.agent
-        static let cursor = ActivityLine.Actor.agent
+        /// An app, whose own agent nothing tells apart from it (M2-41).
+        static let cursor = ActivityLine.Actor.other
         static let codex = ActivityLine.Actor.agent
         static let openClaw = ActivityLine.Actor.bot
         /// aider, which may be an agent and is not called one: the neutral mark.
@@ -115,16 +116,18 @@ import Foundation
         static let services: [NetworkRow] = [
             Sample(
                 id: "anthropic", group: modelProviders, title: "Anthropic", detail: "Anthropic",
-                users: users([aider, cursor, claudeCode], "aider, Cursor, and Claude Code"), data: atLeast("13 MB"),
+                users: users([aider, claudeCode], "aider and Claude Code"), data: atLeast("13 MB"),
+                status: .allowed, statusText: "Allowed"
+            ),
+            // B9: "In scope". An app with no scope, Cursor, used it too.
+            Sample(
+                id: "github", group: codeHosting, title: "GitHub", detail: "GitHub",
+                users: users([codex, cursor, claudeCode], "Codex, Cursor, and Claude Code"), data: atLeast("28 MB"),
                 status: .allowed, statusText: "Allowed"
             ),
             Sample(
-                id: "github", group: codeHosting, title: "GitHub", detail: "GitHub",
-                users: users([codex, cursor, claudeCode], "Codex, Cursor, and Claude Code"), data: atLeast("28 MB")
-            ),
-            Sample(
                 id: "npm", group: packageRegistries, title: "npm", detail: "GitHub",
-                users: users([cursor, claudeCode], "Cursor and Claude Code"), data: atLeast("41 MB")
+                users: users([claudeCode], "Claude Code"), data: atLeast("41 MB")
             ),
             Sample(
                 id: "pypi", group: packageRegistries, title: "PyPI", detail: "Python Software Foundation",

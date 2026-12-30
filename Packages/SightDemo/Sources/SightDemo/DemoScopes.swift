@@ -9,7 +9,6 @@ import SightPolicy
 struct DemoScopes {
     /// One scope, and whose it is.
     struct Row {
-        let actor: ActorID
         /// The session it is for. An actor with two has a scope for each.
         let session: SessionID
         let scope: Scope
@@ -62,7 +61,7 @@ struct DemoScopes {
                 guard let place = places[service] else { throw .incompleteRecord }
                 earlier[owner, default: []].append(place)
             }
-            rows.append(Row(actor: actor.id, session: session, scope: scope, usualUpload: row.usualUpload))
+            rows.append(Row(session: session, scope: scope, usualUpload: row.usualUpload))
             owners[actor.id] = owner
         }
     }

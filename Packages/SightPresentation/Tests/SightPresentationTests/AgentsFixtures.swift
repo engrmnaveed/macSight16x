@@ -96,12 +96,22 @@ enum AgentsDay {
         words.map { String($0.drawn(.body).characters) }
     }
 
+    /// The project a row says, without the app it runs inside: one agent can have several sessions in the day, each in
+    /// a project of its own (`session(named:in:)`).
+    nonisolated static func project(of row: AgentRow) -> String? {
+        drawn(row.project)?.components(separatedBy: " · ").first
+    }
+
     // MARK: - Lists made up
 
-    /// A session of the sample day by its agent's name.
-    static func session(named name: String) throws -> OngoingSession {
+    /// A session of the sample day by its agent's name, and by its project where one is given. With none it is the
+    /// first of that name: Claude Code's in acme-api.
+    static func session(named name: String, in project: String? = nil) throws -> OngoingSession {
         try #require(agents().reading(at: now).sessions.first { session in
-            switch session.subject.name {
+            guard project == nil || session.project == project.map({ .named(ObservedString($0), parent: nil) }) else {
+                return false
+            }
+            return switch session.subject.name {
             case let .registered(entry): entry.name.untrusted == name
             case let .observed(observed): observed.untrusted == name
             case .unnamed: false

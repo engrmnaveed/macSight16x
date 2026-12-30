@@ -4,7 +4,7 @@ import Foundation
 import SightCore
 
 /// Whose lines stand in an hour of a long day, said on the hour's own row while it is closed (views.md §12.4): "Claude
-/// Code, Codex, Cursor, and 25 more".
+/// Code, Codex, OpenClaw, and 25 more".
 public extension ConnectionTimeline {
     /// The programs of a set of lines, or `nil` where none can be named: all of up to four, or the first three and how
     /// many more there are.

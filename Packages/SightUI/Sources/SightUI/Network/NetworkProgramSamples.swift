@@ -13,6 +13,7 @@ import Foundation
             _ id: String,
             _ actor: ActivityLine.Actor,
             _ name: String,
+            hasAgentInside: Bool = false,
             title: String? = nil,
             addresses: [String] = [],
             moreWhenClosed: String? = nil,
@@ -24,6 +25,7 @@ import Foundation
                 id: NetworkRow.Identity(id),
                 actor: actor,
                 name: named(name),
+                hasAgentInside: hasAgentInside,
                 title: title,
                 lines: addresses.map { .init(text: cell($0, style: .data), content: .address) },
                 linesWhenClosed: moreWhenClosed == nil ? nil : 2,
@@ -39,7 +41,8 @@ import Foundation
             ActivityCellText(text: name, names: [0 ..< name.unicodeScalars.count], spoken: name)
         }
 
-        /// The programs of the sample day at 10:02, the agents and the bot first.
+        /// The programs of the sample day at 10:02: the agents and the bot, then the possible agent, then the app with
+        /// an agent inside, then the rest.
         static let programs = NetworkPrograms(
             rows: [
                 program(
@@ -60,18 +63,15 @@ import Foundation
                     moreWhenClosed: "7 more addresses"
                 ),
                 program(
-                    "cursor", cursor, "Cursor", title: "6 addresses",
-                    addresses: [
-                        "198.51.100.10", "198.51.100.21", "192.0.2.13", "192.0.2.12", "192.0.2.11", "104.16.3.35",
-                    ],
-                    moreWhenClosed: "4 more addresses"
-                ),
-                program(
                     "codex", codex, "Codex", title: "4 addresses",
                     addresses: ["198.51.100.21", "192.0.2.13", "192.0.2.12", "192.0.2.11"],
                     moreWhenClosed: "2 more addresses", lastSeen: "9:39\u{202F}AM"
                 ),
                 program("aider", aider, "aider", addresses: ["198.51.100.10"], lastSeen: "8:38\u{202F}AM"),
+                program(
+                    "cursor", cursor, "Cursor", hasAgentInside: true, addresses: ["198.51.100.21"],
+                    notes: ["This may include what Cursor's own agent connected to."], lastSeen: "9:58\u{202F}AM"
+                ),
                 program(
                     "xcode", .other, "Xcode", title: "3 addresses",
                     addresses: ["192.0.2.26", "192.0.2.25", "192.0.2.24"], lastSeen: "8:43\u{202F}AM"

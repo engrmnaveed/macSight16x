@@ -32,7 +32,7 @@ extension ActivitySpokenTests {
         #expect(groups.count == 11)
         let past = try #require(groups.first { $0.hour == ActivitySamples.hour(8) })
         #expect(ActivitySpoken.header(past, now: Self.now, formatter: Self.formatter, isOpen: false) == SpokenElement(
-            label: "8:00\u{202F}AM to 9:00\u{202F}AM. Claude Code, Codex, Cursor, and 7 more.",
+            label: "8:00\u{202F}AM to 9:00\u{202F}AM. Claude Code, Codex, OpenClaw, and 7 more.",
             value: "24 events, Collapsed"
         ))
         #expect(ActivitySpoken.header(past, now: Self.now, formatter: Self.formatter, isOpen: true) == SpokenElement(
@@ -56,7 +56,7 @@ extension ActivitySpokenTests {
             label: "6:00\u{202F}AM to 7:00\u{202F}AM", value: "24 events, Expanded"
         ))
         #expect(ActivitySpoken.header(past, now: Self.now, formatter: Self.formatter, isOpen: false) == SpokenElement(
-            label: "6:00\u{202F}AM to 7:00\u{202F}AM. Claude Code, Codex, Cursor, and 7 more.",
+            label: "6:00\u{202F}AM to 7:00\u{202F}AM. Claude Code, Codex, OpenClaw, and 7 more.",
             value: "24 events, 1 still connected, Collapsed"
         ))
         #expect(groups[0].goingOnCount == 3)

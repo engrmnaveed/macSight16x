@@ -37,7 +37,7 @@ struct NowSectionTests {
         ))
         let day = try NowInTheWindow.day(of: page)
         #expect(day.actors.heading == .workingNow)
-        #expect(day.actors.rows.map(\.name.spoken) == ["Claude Code", "Cursor", "OpenClaw"])
+        #expect(day.actors.rows.map(\.name.spoken) == ["Claude Code", "Claude Code", "OpenClaw"])
         #expect(day.lines?.heading == .sinceYouLooked)
         let drawn = NowInTheWindow.drawn(now.section(feed))
         for part in ["status.sentence", "row.2", "entry.4", "lines.link", "tile.0.value", "tile.3.value"] {

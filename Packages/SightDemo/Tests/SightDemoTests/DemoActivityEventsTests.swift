@@ -46,11 +46,11 @@ struct DemoActivityEventsTests {
         let activity = try Activity.make()
         let read = try #require(activity.sensitiveReads(through: Day.now).first)
         let start = try #require(
-            activity.sessionStarts(through: Day.now).first { $0.subject.id == read.subject.id }
+            activity.sessionStarts(through: Day.now).first { $0.project == .known(ObservedString("acme-api")) }
         )
         #expect(start.subject == read.subject)
         let record = try #require(
-            Activity.records(activity.inputs(through: Day.now)).first { $0.subject.id == read.subject.id }
+            Activity.records(activity.inputs(through: Day.now)).first { $0.firstSeen == Day.at(9, 12, 5) }
         )
         #expect(record.subject == read.subject)
     }

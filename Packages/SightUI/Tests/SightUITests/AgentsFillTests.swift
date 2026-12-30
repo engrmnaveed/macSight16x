@@ -173,13 +173,14 @@ struct AgentsFillTests {
         #expect(Self.contains(agent, in: agentRow, rgba(.accentSoft, scheme), tolerance: 2), "the tile")
     }
 
-    /// A calm list uses no status color: three agents at work and the rows of everything else draw no `notice`, `warn`
-    /// or `danger`, and no `ok`.
+    /// A calm list uses no status color: three agents at work, the app with an agent inside and the rows of everything
+    /// else draw no `notice`, `warn` or `danger`, and no `ok`.
     @Test(arguments: schemes, contrasts)
     func `a calm list uses no status color`(scheme: ColorScheme, contrast: Bool) throws {
         let calm = AgentsList(
             status: AgentsSamples.status,
-            agents: [AgentsSamples.claudeCode, AgentsSamples.cursor, AgentsSamples.codex],
+            agents: [AgentsSamples.claudeCode, AgentsSamples.storefront, AgentsSamples.codex],
+            marked: AgentsSamples.marked,
             others: [AgentsSamples.apps, AgentsSamples.system]
         )
         let (pixels, rects) = try render(.list(calm), scheme: scheme, contrast: contrast, open: [.apps])

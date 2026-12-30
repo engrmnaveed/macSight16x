@@ -130,11 +130,27 @@ import Foundation
         // MARK: The day at 10:02
 
         private static let talking = words("Talking to ", "Anthropic")
+        /// A session of Claude Code's beside another of its own, whose button says which of them it opens.
+        private static func claudeCode(_ id: UInt64, in project: String, line: AgentWords, was: Bool = false)
+            -> GlanceActorRow
+        {
+            row(
+                id, .agent, "Claude Code", project: project, line: line,
+                opens: opens("Claude Code", was: was, in: project)
+            )
+        }
+
+        /// Claude Code with the one session in the list.
         static let claudeCode = row(1, .agent, "Claude Code", project: "acme-api", line: talking)
-        static let cursor = row(2, .agent, "Cursor", project: "storefront-web", line: talking)
         static let openClaw = row(5, .bot, "OpenClaw", line: plain("Always on · 19 days"))
         static let codex = row(3, .agent, "Codex", project: "infra-scripts", line: plain("Idle 22 min"))
-        static let rows = [claudeCode, cursor, openClaw, codex]
+
+        /// The day's four. Where A3 has Cursor there is Claude Code's session in storefront-web: Cursor is an app, and
+        /// has no row here (the owner's decision of 30 December 2026, M2-41).
+        static let rows = [
+            claudeCode(1, in: "acme-api", line: talking), claudeCode(2, in: "storefront-web", line: talking), openClaw,
+            codex,
+        ]
 
         /// Five apps, one of them of another account, as A3's line has it: the sample day has none online at 10:02.
         static let online = GlanceOnline(
@@ -174,15 +190,9 @@ import Foundation
 
         static let veryMuch = GlanceActors.listed(GlanceActorList(
             rows: [
-                row(
-                    1, .agent, "Claude Code", project: "acme-api", line: words("Talking to ", "Anthropic"),
-                    opens: opens("Claude Code", in: "acme-api")
-                ),
-                row(
-                    2, .agent, "Claude Code", project: "billing-service", line: words("Talking to ", "GitHub"),
-                    opens: opens("Claude Code", in: "billing-service")
-                ),
-                row(3, .agent, "Cursor", project: "storefront-web", line: words("Talking to ", "GitHub")),
+                claudeCode(1, in: "acme-api", line: talking),
+                claudeCode(2, in: "billing-service", line: words("Talking to ", "GitHub")),
+                claudeCode(3, in: "storefront-web", line: words("Talking to ", "GitHub")),
                 row(4, .agent, "Codex", project: "infra-scripts", line: words("Talking to ", "npm")),
             ],
             more: "5 more agents and 3 bots",
@@ -193,14 +203,8 @@ import Foundation
         ))
 
         static let offline = GlanceActors.listed(GlanceActorList(rows: [
-            row(
-                1, .agent, "Claude Code", project: "acme-api", line: plain("Waiting for a connection"),
-                opens: opens("Claude Code", was: true)
-            ),
-            row(
-                2, .agent, "Cursor", project: "storefront-web", line: plain("Waiting for a connection"),
-                opens: opens("Cursor", was: true)
-            ),
+            claudeCode(1, in: "acme-api", line: plain("Waiting for a connection"), was: true),
+            claudeCode(2, in: "storefront-web", line: plain("Waiting for a connection"), was: true),
             row(5, .bot, "OpenClaw", line: plain("Waiting for a connection"), opens: opens("OpenClaw", was: true)),
             row(
                 3, .agent, "Codex", project: "infra-scripts", line: plain("Idle 22 min"),

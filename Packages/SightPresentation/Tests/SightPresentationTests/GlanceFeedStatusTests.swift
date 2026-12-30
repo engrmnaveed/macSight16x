@@ -218,7 +218,8 @@ struct GlanceFeedStatusTests {
         let model = try #require(glance.model)
         #expect(GlanceTileText.shown(model) == ["23%", "61%", "4.2 MB/s", "310 KB/s", "78%"])
         #expect(model.status == Self.quiet)
-        #expect(try GlanceDay.names(GlanceDay.list(feed.actors)) == ["Claude Code", "Cursor", "OpenClaw", "Codex"])
+        #expect(try GlanceDay.names(GlanceDay.list(feed.actors))
+            == ["Claude Code", "Claude Code", "OpenClaw", "Codex"])
         glance.close()
     }
 }

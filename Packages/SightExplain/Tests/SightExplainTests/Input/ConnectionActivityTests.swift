@@ -147,7 +147,7 @@ extension ConnectionActivityTests {
         },
         Sample(line: "09:58 Cursor received 4.1 MB from GitHub") {
             try [activity(
-                subject: Subjects.registered("Cursor", rule: .executablePath),
+                subject: Inside.registered("Cursor"),
                 destination: service("github", "GitHub", host: "github.com", category: "code-hosting"),
                 bytes: .known(ByteCounts(sent: 12000, received: 4_100_000)),
                 firstSeen: SampleTime.at(9, 58),

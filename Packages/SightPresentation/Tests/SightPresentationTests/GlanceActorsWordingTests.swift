@@ -16,17 +16,19 @@ import Testing
 struct GlanceActorsWordingTests {
     // MARK: The sample day
 
-    @Test func `at 10-02 the sample day's agents are A3's`() async throws {
+    /// A3's four, but that its second is Cursor: under "Active now" an app has no row (the owner's decision of 30
+    /// December 2026, M2-41), and the session that runs inside it stands there.
+    @Test func `at 10-02 the sample day's agents are A3's, with Claude Code twice and Cursor in none`() async throws {
         let list = try await GlanceDay.list(GlanceDay.read(GlanceDay.reading()).actors)
         #expect(list.heading == .activeNow)
-        #expect(GlanceDay.names(list) == ["Claude Code", "Cursor", "OpenClaw", "Codex"])
+        #expect(GlanceDay.names(list) == ["Claude Code", "Claude Code", "OpenClaw", "Codex"])
         #expect(list.rows.map { AgentsDay.drawn($0.project) } == ["acme-api", "storefront-web", nil, "infra-scripts"])
         #expect(GlanceDay.lines(list) == [
             "Talking to Anthropic", "Talking to Anthropic", "Always on · 19 days", "Idle 22 min",
         ])
         #expect(list.rows.map(\.kind) == [.agent, .agent, .bot, .agent])
-        #expect(AgentsDay.drawn(list.rows.first?.opens?.show) == "Show what Claude Code is talking to")
-        #expect(AgentsDay.drawn(list.rows.first?.opens?.hide) == "Hide what Claude Code is talking to")
+        #expect(AgentsDay.drawn(list.rows.first?.opens?.show) == "Show what Claude Code is talking to in acme-api")
+        #expect(AgentsDay.drawn(list.rows.first?.opens?.hide) == "Hide what Claude Code is talking to in acme-api")
         // Nothing else is online at 10:02 (ruling R4: the sample day stays as it is), and nothing is behind.
         #expect(list.more == nil && list.online == nil && list.notice == nil && list.open == nil)
     }
@@ -84,9 +86,9 @@ struct GlanceActorsWordingTests {
         let reading = try GlanceDay.looked()
         let list = try await GlanceDay.list(GlanceDay.read(reading).actors)
         #expect(list.heading == .runningNow)
-        #expect(Set(GlanceDay.names(list)) == ["Claude Code", "Cursor", "Codex", "OpenClaw"])
-        let row = try #require(list.rows.first { AgentsDay.drawn($0.name) == "Claude Code" })
-        #expect(AgentsDay.drawn(row.opens?.show) == "Show what Claude Code was connected to")
+        #expect(list.rows.count == 4 && Set(GlanceDay.names(list)) == ["Claude Code", "Codex", "OpenClaw"])
+        let row = try #require(list.rows.first { AgentsDay.drawn($0.project) == "acme-api" })
+        #expect(AgentsDay.drawn(row.opens?.show) == "Show what Claude Code was connected to in acme-api")
         #expect(AgentsDay.drawn(row.line)?.hasPrefix("Connected to ") == true)
         for line in GlanceDay.lines(list) {
             let line = try #require(line)

@@ -15,15 +15,21 @@ struct DemoScenarioTests {
 
     @Test func `the actors match the copy guide's actors table`() throws {
         let rows = try CopyGuide.table(after: "**Actors today:**")
-        #expect(rows.count == 7)
+        #expect(rows.count == 8)
+        var listed: [DemoActor] = []
         for row in rows {
             try #require(row.count == 9, "Actors table row has \(row.count) cells")
             let actors = try row[0].components(separatedBy: ", ").map { name in
-                try #require(Self.actor(named: name), "No fixture actor named \(name)")
+                let project = row[3] == "—" ? nil : row[3]
+                return try #require(Self.actor(named: name, in: project), "No fixture actor named \(name)")
             }
             let derived = Self.row(for: actors)
             #expect(derived == row, "Fixtures give \(derived) for the guide's \(row)")
+            listed += actors
         }
+        // Terminal, which made no connection, is the one that the guide leaves out.
+        #expect(Set(Self.scenario.actors).subtracting(listed).map(\.name.untrusted) == ["Terminal"])
+        #expect(Set(listed).count == listed.count)
     }
 
     /// The nine cells of the actors table, worked out from the fixtures as a screen would: what stands for the
@@ -56,9 +62,15 @@ struct DemoScenarioTests {
         case [.bot]: "Bot"
         case [.system]: "System"
         case [.possibleAgent]: "Possible agent"
+        case [.app] where hasOwnAgent(actors[0]): "App with an agent inside"
         case let kinds where kinds.allSatisfy { $0 == .app }: "Apps"
         default: "Mixed"
         }
+    }
+
+    /// Whether the bundled registry has an entry of this name for an app with an agent of its own.
+    static func hasOwnAgent(_ actor: DemoActor) -> Bool {
+        Bundled.registry?.entries.contains { $0.name == actor.name && $0.hasOwnAgent } == true
     }
 
     static func activityText(_ activity: DemoActor.Activity) -> String {
@@ -185,15 +197,24 @@ struct DemoScenarioTests {
     }
 
     @Test func `the timeline's starts are in the fixtures`() throws {
-        // "09:12 Claude Code started working in acme-api." and "08:47 Cursor started working in storefront-web."
-        for (name, project, start) in [
-            ("Claude Code", "acme-api", Day.at(9, 12)),
-            ("Cursor", "storefront-web", Day.at(8, 47)),
-        ] {
-            let actor = try #require(Self.actor(named: name))
-            #expect(actor.project?.untrusted == project)
+        // "09:12 Claude Code started working in acme-api." and "08:47 Claude Code started working in storefront-web."
+        for (project, start) in [("acme-api", Day.at(9, 12)), ("storefront-web", Day.at(8, 47))] {
+            let actor = try #require(Self.actor(named: "Claude Code", in: project))
             #expect(actor.processes.first?.startDate == start)
         }
+    }
+
+    /// The owner's decision of 30 December 2026 (M2-41): Cursor is an app, and the session in storefront-web runs
+    /// inside it, so Cursor started it and was there before it.
+    @Test func `the session in storefront-web was started by Cursor, which is an app`() throws {
+        let cursor = try #require(Self.actor(named: "Cursor"))
+        #expect(cursor.kind == .app && cursor.project == nil && cursor.activity == .notTracked)
+        let app = try #require(cursor.processes.first)
+        let session = try #require(Self.actor(named: "Claude Code", in: "storefront-web"))
+        let root = try #require(Self.scenario.processes.first { $0.key == session.processes.first })
+        #expect(root.parent == .known(app) && root.responsible == .known(app))
+        #expect(app.startDate < root.firstSeen)
+        #expect(session.id == Self.actor(named: "Claude Code", in: "acme-api")?.id)
     }
 
     @Test func `the held upload is in the fixtures`() throws {
@@ -260,11 +281,20 @@ struct DemoScenarioTests {
         })
         #expect(local == [[192, 168, 1, 24], [127, 0, 0, 1]])
     }
+}
 
-    // MARK: - Helpers
+// MARK: - Helpers
 
-    static func actor(named name: String) -> DemoActor? {
-        scenario.actors.first { $0.name.untrusted == name }
+extension DemoScenarioTests {
+    /// An actor by its name, in the session that works in a project where one is given. With none it is the first of
+    /// its name: Claude Code in acme-api.
+    static func actor(named name: String, in project: String? = nil) -> DemoActor? {
+        scenario.actors.first { $0.name.untrusted == name && (project == nil || $0.project?.untrusted == project) }
+    }
+
+    /// What the tests call an actor in one session: its name, and where it works, "Claude Code in acme-api".
+    static func label(_ actor: DemoActor) -> String {
+        actor.project.map { "\(actor.name.untrusted) in \($0.untrusted)" } ?? actor.name.untrusted
     }
 
     static func connections(of actor: DemoActor) -> [ObservedConnection] {

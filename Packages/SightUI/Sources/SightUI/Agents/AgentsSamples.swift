@@ -7,11 +7,13 @@ import SwiftUI
 #if DEBUG
 
     /// The copy guide's sample day (§8) as B6 and F3 draw it at 10:02, for previews and the frame checks: hand-built
-    /// values, since nothing feeds the Agents section yet. Every name is given as the whole of a cell or as a part of
-    /// one, so its place comes from how the cell is put together, never from searching the text. The sample names are
-    /// the registry's or of one word, so but for a project's (`project(_:)`) the plain reading is the same text.
-    /// Illustrative values for design only (copy guide §8); the per-app figures of the Apps row are made up to add up
-    /// to its totals.
+    /// values. Where the frames have a row for Cursor, an agent, the day has Claude Code's second session, which runs
+    /// inside Cursor, and Cursor is an app with the mark "Agent inside" (the owner's decision of 30 December 2026,
+    /// M2-41). Every name is given as the whole of a cell or as a part of one, so its place comes from how the cell is
+    /// put together, never from searching the text. The sample names are the registry's or of one word, so but for a
+    /// project's (`project(_:)`) the plain reading is the same text. Illustrative values for design only (copy guide
+    /// §8). The apps' rows are what the app says of the day, whose night makes their figures lower bounds; the bot's
+    /// and macOS's are the frames', which say no "at least".
     enum AgentsSamples {
         static func name(_ text: String) -> AgentWords {
             AgentWords(name: text)
@@ -26,13 +28,15 @@ import SwiftUI
             AgentWords(plain: text)
         }
 
-        /// A row of the sample day. A project is a name; every other cell is figures and fixed words.
+        /// A row of the sample day. A project is a name, and so is the app it says the agent runs inside; every other
+        /// cell is figures and fixed words.
         static func row(
             _ id: UInt64,
             _ kind: AgentRow.Kind,
             _ name: String,
             state: String,
             project: String? = nil,
+            inside app: String? = nil,
             totals: String? = nil,
             sent: String? = nil,
             exposure: String? = nil,
@@ -44,7 +48,9 @@ import SwiftUI
                 kind: kind,
                 name: Self.name(name),
                 state: plain(state),
-                project: project.map(Self.project),
+                project: project.map { project in
+                    app.map { place(project, inside: $0) } ?? Self.project(project)
+                },
                 totals: totals.map(plain),
                 sent: sent.map(plain),
                 exposure: exposure.map(plain),
@@ -65,9 +71,10 @@ import SwiftUI
             totals: "14 services, 2 new · sent 3.4 MB", sent: "sent 3.4 MB"
         )
 
-        static let cursor = row(
-            2, .agent, "Cursor", state: "Working for 1 h 15 min", project: "storefront-web",
-            totals: "6 services · sent 1.1 MB", sent: "sent 1.1 MB"
+        /// Claude Code's second session, inside Cursor.
+        static let storefront = row(
+            2, .agent, "Claude Code", state: "Working for 1 h 15 min", project: "storefront-web", inside: "Cursor",
+            totals: "5 services · sent 810 KB", sent: "sent 810 KB"
         )
 
         static let codex = row(
@@ -100,27 +107,27 @@ import SwiftUI
 
         static let status = "2 agents are working. 1 is idle, and 1 bot is always on."
 
-        /// The Apps row: twelve apps, five of them online, as B6 says; a browser reads connections where an app reads
-        /// services (the owner's ruling of 16 December), with the browsers' line above the rows. The 9 services are the
-        /// sample day's (copy guide §8), where B6 draws 17: a browser's are not kept, so they are not counted.
+        /// The day's one app with an agent inside: a known agent runs in it, and it has one of its own.
+        static let marked = AgentsMarkedApps([
+            AgentInsideSamples.app(7, "Cursor", AgentInsideSamples.both, "At least 1 service · sent at least 300 KB"),
+        ])
+
+        /// The row for the rest of the apps: the day's five and another account's program, none of them online at
+        /// 10:02. B6 draws "Apps (12)", five of them online, with 17 services. A browser reads connections where an app
+        /// reads services (the owner's ruling of 16 December), with the browsers' line above the rows, and its places
+        /// are not kept, so they are not counted.
         static let apps = AgentsGroup(
             kind: .apps,
-            title: "Apps (12)",
-            summary: "5 online now · 9 services · sent 5.2 MB",
+            title: "Other apps (at least 6)",
+            summary: "0 online now · at least 9 services and at least 1 address · sent at least 5.2 MB",
             note: "Sight doesn't keep what the apps on your list of browsers are connected to.",
             entries: [
-                entry(1, "Safari", "8 connections · sent 2.0 MB"),
-                entry(2, "Slack", "2 services · sent 1.4 MB"),
-                entry(3, "Xcode", "3 services · sent 600 KB"),
-                entry(4, "Mail", "2 services · sent 900 KB"),
-                entry(5, "Spotify", "2 services · sent 310 KB"),
-                entry(6, "Zoom", "1 service · sent 120 KB"),
-                entry(7, "Terminal", "1 service · sent 18 KB"),
-                entry(8, "Raycast", "1 service · sent 9.0 KB"),
-                entry(9, "Figma", "1 service · sent 7.2 KB"),
-                entry(10, "Loom", "1 service · sent 4.1 KB"),
-                entry(11, "Notes", "1 service · sent 2.6 KB"),
-                entry(12, "Calendar", "1 service · sent 1.0 KB"),
+                entry(1, "Safari", "At least 8 connections · sent at least 2.0 MB"),
+                entry(2, "Slack", "At least 2 services · sent at least 1.5 MB"),
+                entry(3, "Mail", "At least 2 services · sent at least 1.0 MB"),
+                entry(4, "Xcode", "At least 3 services · sent at least 500 KB"),
+                entry(5, "Spotify", "At least 2 services · sent at least 200 KB"),
+                entry(6, "sync-helper", "Another account on this Mac · at least 1 connection · sent at least 12 KB"),
             ]
         )
 
@@ -131,12 +138,14 @@ import SwiftUI
             AgentsGroup.Entry(id: id, name: Self.name(name), detail: plain(detail))
         }
 
-        /// B6 at 10:02: three agents, the possible agent last among them, one bot, and everything else.
+        /// B6 at 10:02: three agents' sessions, the possible agent last among them, one bot, the app with an agent
+        /// inside, and everything else.
         static let list = AgentsList(
             status: status,
-            agents: [claudeCode, cursor, codex],
+            agents: [claudeCode, storefront, codex],
             possibleAgents: [aider],
             bots: [openClaw],
+            marked: marked,
             others: [apps, system]
         )
 
@@ -146,8 +155,8 @@ import SwiftUI
             agents: [
                 claudeCodeWithScope,
                 row(
-                    2, .agent, "Cursor", state: "Working for 1 h 15 min", project: "storefront-web",
-                    totals: "6 services · sent 1.1 MB",
+                    2, .agent, "Claude Code", state: "Working for 1 h 15 min", project: "storefront-web",
+                    inside: "Cursor", totals: "5 services · sent 810 KB",
                     scope: scope("Coding agent scope", "9 services allowed"),
                     trend: AgentTrend(heights: [0.31, 0.25, 0.38, 0.31, 0.5, 0.38, 0.81, 0.44, 0.38])
                 ),
@@ -160,6 +169,7 @@ import SwiftUI
             ],
             possibleAgents: [aider],
             bots: [openClawWithScope],
+            marked: marked,
             others: [apps, system]
         )
 
@@ -181,7 +191,7 @@ import SwiftUI
         /// Offline: the banner, two agents and a bot that was last active in the night.
         static let offline = AgentsList(
             status: "2 agents are working. 1 bot is always on.",
-            agents: [claudeCode, cursor],
+            agents: [claudeCode, storefront],
             bots: [
                 row(
                     5, .bot, "OpenClaw", state: "Always on · 19 days", totals: "9 services · sent 640 KB",
@@ -208,8 +218,9 @@ import SwiftUI
         /// Rows are listed and something cannot be seen: the list with one line under it (the lead's ruling G3).
         static let listWithNotice = AgentsList(
             status: status,
-            agents: [claudeCode, cursor, codex],
+            agents: [claudeCode, storefront, codex],
             bots: [openClaw],
+            marked: marked,
             others: [apps, system],
             notice: notice
         )

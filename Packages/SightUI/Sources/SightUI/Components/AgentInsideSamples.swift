@@ -6,8 +6,8 @@ import Foundation
 #if DEBUG
 
     /// A made-up day of looks with apps that agents run inside, in the Agents list, in Glance and in Network by
-    /// program. No frame draws one, and the sample day has no such app yet. `AgentInsidePagesTests` holds the words to
-    /// those the app makes of such a day.
+    /// program. No frame draws one, and the sample day has one such app alone (`AgentsSamples.marked`).
+    /// `AgentInsidePagesTests` holds the words to those the app makes of such a day.
     enum AgentInsideSamples {
         // MARK: The Agents list
 

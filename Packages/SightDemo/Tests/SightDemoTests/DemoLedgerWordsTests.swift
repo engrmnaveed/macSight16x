@@ -33,14 +33,14 @@ struct DemoLedgerWordsTests {
     ///
     /// Departures from B9: the numbers are the sample day's own (ruling Q2 on M2-13), each at least, since Sight was
     /// not running from 3:25 to 7:41 AM, so the stopped upload reads "Not known" and not "Nothing sent"; Postgres is
-    /// "This Mac" (Q5); Acme staging reads as the host it is (Q5); Gmail and Anthropic read "Allowed", since an app
-    /// with no scope and a possible agent used them too (Q18); a first contact has no date but today's (Q16); Slack is
-    /// not in the demo's knowledge base; the owners are those the knowledge base names.
+    /// "This Mac" (Q5); Acme staging reads as the host it is (Q5); Gmail, GitHub and Anthropic read "Allowed", since an
+    /// app with no scope, Mail and Cursor (M2-41), and a possible agent used them too (Q18); a first contact has no
+    /// date but today's (Q16); Slack is not in the demo's knowledge base; the owners are those the knowledge base
+    /// names.
     static let shown = [
-        "Model providers | Anthropic / Anthropic | aider, Cursor, and Claude Code | At least 13 MB | Seen before "
-            + "| Allowed",
-        "Code hosting | GitHub / GitHub | Codex, Cursor, and Claude Code | At least 28 MB | Seen before | In scope",
-        "Package registries | npm / GitHub | Cursor and Claude Code | At least 41 MB | Seen before | In scope",
+        "Model providers | Anthropic / Anthropic | aider and Claude Code | At least 13 MB | Seen before | Allowed",
+        "Code hosting | GitHub / GitHub | Codex, Cursor, and Claude Code | At least 28 MB | Seen before | Allowed",
+        "Package registries | npm / GitHub | Claude Code | At least 41 MB | Seen before | In scope",
         "Package registries | PyPI / Python Software Foundation | Claude Code | At least 2.1 MB | Seen before "
             + "| In scope",
         "Messaging | Gmail / Google | OpenClaw and Mail | At least 14 MB | Seen before | Allowed",
@@ -110,8 +110,7 @@ struct DemoLedgerWordsTests {
     /// sent", and amounts and counts with no "at least". It has no sentence of the day.
     @Test func `the coding agent's session reads whole`() throws {
         let inputs = try Activity.make().inputs(through: Day.now)
-        let agent = try #require(Day.scenario.actors.first { $0.name.untrusted == "Claude Code" })
-        let subject = try #require(Activity.records(inputs).first { $0.subject.id == agent.id }?.subject)
+        let subject = try Activity.subject(startedAs: .claudeCode)
         let life = LedgerScope.Life(start: .began(Day.at(9, 12)))
         let session = DemoLedgerTests.day(of: inputs, scope: LedgerScope(subject, life: life))
         let cells = LedgerFold(session, context: Activity.context).all.map(Self.cells)

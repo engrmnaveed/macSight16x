@@ -121,7 +121,7 @@ struct ActivitySpokenTests {
         let row = ActivityTableSamples.rows[1]
         let label = ActivitySpoken.tableRow(row, now: now, formatter: formatter).label
         #expect(!ActivityLayout.showsAmounts(width: 704))
-        #expect(label.hasSuffix("Sent 4.0 KB, Received 4.1 MB, In scope"))
+        #expect(label.hasSuffix("Sent 4.0 KB, Received 4.1 MB, Allowed"))
     }
 
     /// A column's title is a button that says how the table is sorted by it.

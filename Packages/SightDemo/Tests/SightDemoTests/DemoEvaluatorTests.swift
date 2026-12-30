@@ -28,7 +28,7 @@ struct DemoEvaluatorTests {
             let given = try day.evaluation(of: asked)
             #expect(given.decision.verdict == stated.verdict, "\(asked.label)")
             #expect(given.decision.reason == stated.reason, "\(asked.label)")
-            #expect(given.decision.scope == day.demo.scope(of: asked.actor)?.id, "\(asked.label)")
+            #expect(given.decision.scope == day.scope(of: asked)?.id, "\(asked.label)")
             #expect(given.decision.onNew == stated.onNew, "\(asked.label)")
             #expect(DecisionFacts.History(given.signals) == stated.history, "\(asked.label)")
             #expect(given.decision.isConfirmed, "\(asked.label)")
@@ -235,19 +235,18 @@ struct DemoEvaluatorTests {
         let day = try EvaluatedDay.standard()
         let telemetry = try day.connection(to: SampleDayReview.telemetry)
         let expected: [(name: String, decided: (verdict: Verdict, reason: ReasonCode))] = [
-            ("Claude Code", (.note, .scored)), ("Cursor", (.note, .scored)),
-            ("Codex", (.stop, .onNewFloor)), ("OpenClaw", (.hold, .onNewFloor)),
+            ("Claude Code in acme-api", (.note, .scored)), ("Claude Code in storefront-web", (.note, .scored)),
+            ("Codex in infra-scripts", (.stop, .onNewFloor)), ("OpenClaw", (.hold, .onNewFloor)),
         ]
         #expect(expected.count == day.demo.admitted.policy.scopes.count)
         for row in expected {
-            let actor = try #require(Day.scenario.actors.first { $0.name.untrusted == row.name })
-            let own = try #require(day.asked.first { $0.actor == actor.id && $0.key.actor.sessionKind != nil })
+            let own = try #require(day.asked.first { $0.actor == row.name && $0.key.actor.sessionKind != nil })
             var key = telemetry.key
             key.actor = own.key.actor
             let given = try day.evaluation(of: key, at: telemetry.start)
             #expect(given.decision.verdict == row.decided.verdict, "\(row.name)")
             #expect(given.decision.reason == row.decided.reason, "\(row.name)")
-            #expect(given.decision.scope == day.demo.scope(of: actor.id)?.id, "\(row.name)")
+            #expect(given.decision.scope == day.scope(of: own)?.id, "\(row.name)")
             #expect(given.signals.newForActor == .new && given.signals.newForMac == .new, "\(row.name)")
         }
     }
@@ -281,25 +280,30 @@ struct DemoEvaluatorTests {
 
     // MARK: - What the comparison does not cover
 
-    /// Who made a connection is the day's word on both sides, so nothing here speaks of attribution. Of the three
-    /// agents the registry lists, it has Cursor as an app that starts no session, and an app has no scope: Cursor's
-    /// 52 connections would pass all the same, for having no scope and not for being in scope.
-    @Test func `as the app the registry has it as, Cursor would pass for having no scope`() throws {
-        let day = try EvaluatedDay.standard()
-        let sample = Set(SampleDay.actorRows.compactMap(\.registryKey))
-        let entries = try #require(Bundled.registry).entries.filter { sample.contains($0.key.rawValue) }
-        #expect(entries.count == 3)
-        #expect(entries.filter { !$0.isSessionRoot }.map(\.key.rawValue) == ["cursor"])
+    /// Who made a connection is the day's word on both sides, so nothing here speaks of attribution. The day's word is
+    /// the registry's all the same (M2-41): what it lists as an agent has a session, and Cursor, an app that starts
+    /// none, has none, no scope either, and nine connections that pass for having no scope.
+    @Test func `each actor the registry lists is what the registry has it as, and Cursor is an app`() throws {
+        let entries = try #require(Bundled.registry).entries
+        var apps: [String] = []
+        for row in SampleDay.actorRows {
+            guard let key = row.registryKey else { continue }
+            let entry = try #require(entries.first { $0.key.rawValue == key })
+            #expect((row.kind == .agent) == (entry.kind == .agent) && (row.kind == .app) == (entry.kind == .app))
+            #expect((row.kind == .agent) == entry.isSessionRoot, "\(row.name)")
+            if row.kind == .app {
+                apps.append(row.name)
+            }
+        }
+        #expect(apps == ["Cursor"])
 
-        let cursor = try #require(Day.scenario.actors.first { $0.name.untrusted == "Cursor" })
-        let connections = day.asked.filter { $0.actor == cursor.id }
-        #expect(connections.count == 52)
+        let day = try EvaluatedDay.standard()
+        let connections = day.asked.filter { $0.actor == "Cursor" }
+        #expect(connections.count == 9)
         for asked in connections {
-            var app = asked.key
-            app.actor = .app(signature: nil)
-            let given = try day.evaluation(of: app, at: asked.start).decision
-            #expect(try given.verdict == day.stated(asked).verdict, "\(asked.label)")
-            #expect(given.reason == .noScope, "\(asked.label)")
+            let given = try day.evaluation(of: asked).decision
+            #expect(given.verdict == .pass && given.reason == .noScope && given.scope == nil, "\(asked.label)")
+            #expect(try day.stated(asked).reason == .noScope, "\(asked.label)")
         }
     }
 }

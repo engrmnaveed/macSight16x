@@ -20,8 +20,10 @@ extension SampleDay {
     /// (`commandRows`), then aider and what it ran. A stream reports each at its start, wherever it is here.
     ///
     /// The pids of Terminal, Claude Code and curl are the ones the connection inspector frame (B10) shows.
-    /// Claude Code and Codex run in Terminal (permissions table). npx and curl are the two of Claude Code's
-    /// commands that made connections (timeline and the hold).
+    /// Claude Code in acme-api and Codex run in Terminal (permissions table), and Claude Code in storefront-web runs in
+    /// Cursor, which started before it. That session's pid is one of the two `node` processes that the usage table
+    /// already has among Claude Code's four (`SampleUsage.claudeCode`), so the table counts it. npx and curl are the
+    /// two of Claude Code's commands that made connections (timeline and the hold).
     static let processRows: [ProcessRow] = [
         ProcessRow(role: .macOS, pid: 340, start: daysBeforeNow(20), ownedBySystem: true),
         ProcessRow(role: .openClaw, pid: 812, start: daysBeforeNow(19), name: "OpenClaw"),
@@ -35,7 +37,11 @@ extension SampleDay {
             role: .codex, pid: 45120, start: at(8, 5), name: "Codex",
             parent: .terminal, responsible: .terminal
         ),
-        ProcessRow(role: .cursor, pid: 46010, start: at(8, 47), name: "Cursor"),
+        ProcessRow(role: .cursor, pid: 46010, start: at(8, 46), name: "Cursor"),
+        ProcessRow(
+            role: .claudeCodeInCursor, pid: 47388, start: at(8, 47), name: "Claude Code",
+            parent: .cursor, responsible: .cursor
+        ),
         ProcessRow(
             role: .claudeCode, pid: 47102, start: at(9, 12), name: "Claude Code",
             parent: .terminal, responsible: .terminal

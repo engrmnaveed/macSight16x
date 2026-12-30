@@ -19,6 +19,9 @@ import Testing
 ///
 /// aider, the possible agent, joined the day later (M2-12): three connections to Anthropic, 45,000 bytes sent and
 /// 240,000 received. They are a row of its own, and all that Anthropic's totals and the day's gained.
+///
+/// What was Cursor's as an agent is now that of two: Claude Code's session in storefront-web and Cursor the app
+/// (M2-41). No destination's totals nor the day's moved.
 struct DemoTrafficTotalsTests {
     /// What some of the day's connections add up to.
     struct Total: Equatable, CustomTestStringConvertible {
@@ -67,9 +70,32 @@ struct DemoTrafficTotalsTests {
                 guard case let .known(key) = connection.process else { return false }
                 return processes.contains(key)
             }
-            found[actor.name.untrusted] = Self.total(of: connections)
+            found[DemoScenarioTests.label(actor)] = Self.total(of: connections)
         }
         #expect(found == Self.byActor)
+    }
+
+    /// The row the frames draw for Cursor (A3, B1, B6): 6 services, 1.1 MB sent and 18 MB received, of 52 connections.
+    @Test func `the session in storefront-web and Cursor add up to what Cursor's row had`() throws {
+        let session = try #require(Self.byActor["Claude Code in storefront-web"])
+        let cursor = try #require(Self.byActor["Cursor"])
+        #expect(Self.sum([session, cursor]) == Total(52, sent: 1_110_000, received: 18_000_000))
+        let actors = [
+            DemoScenarioTests.actor(named: "Claude Code", in: "storefront-web"),
+            DemoScenarioTests.actor(named: "Cursor"),
+        ]
+        let services = try actors.map { actor in
+            try Set(DemoScenarioTests.connections(of: #require(actor)).map(Self.name))
+        }
+        #expect(services.map(\.count) == [5, 1] && services[0].isDisjoint(with: services[1]))
+        #expect(services[1] == ["GitHub"])
+        #expect(services[0].isSuperset(of: ["Anthropic", "npm"]))
+    }
+
+    static func sum(_ totals: [Total]) -> Total {
+        totals.reduce(Total(0, sent: 0, received: 0)) {
+            Total($0.connections + $1.connections, sent: $0.sent + $1.sent, received: $0.received + $1.received)
+        }
     }
 
     @Test func `each destination's totals are as pinned`() {
@@ -81,19 +107,17 @@ struct DemoTrafficTotalsTests {
         let day = Self.total(of: Day.scenario.connections)
         #expect(day == Self.wholeDay)
         for parts in [Array(Self.byActor.values), Array(Self.byDestination.values)] {
-            let sum = parts.reduce(Total(0, sent: 0, received: 0)) {
-                Total($0.connections + $1.connections, sent: $0.sent + $1.sent, received: $0.received + $1.received)
-            }
-            #expect(sum == day)
+            #expect(Self.sum(parts) == day)
         }
     }
 
     // MARK: - The totals as they stood before the reshaping
 
     static let byActor: [String: Total] = [
-        "Claude Code": Total(217, sent: 3_412_000, received: 60_954_000),
-        "Cursor": Total(52, sent: 1_110_000, received: 18_000_000),
-        "Codex": Total(9, sent: 210_000, received: 2_300_000),
+        "Claude Code in acme-api": Total(217, sent: 3_412_000, received: 60_954_000),
+        "Claude Code in storefront-web": Total(43, sent: 810_000, received: 8_500_000),
+        "Cursor": Total(9, sent: 300_000, received: 9_500_000),
+        "Codex in infra-scripts": Total(9, sent: 210_000, received: 2_300_000),
         "OpenClaw": Total(14, sent: 640_000, received: 4_800_000),
         "Safari": Total(8, sent: 2_000_000, received: 90_000_000),
         "Slack": Total(2, sent: 1_500_000, received: 30_000_000),

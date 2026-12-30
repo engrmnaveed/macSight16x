@@ -35,17 +35,17 @@ struct DemoPolicyTests {
     }
 
     /// The presets are B6's, C4's and C5's, and OpenClaw's is the one its frames call a messaging bot's.
-    @Test func `each agent and the bot has one scope, and no other actor has one`() throws {
+    @Test func `each session of an agent and the bot's has one scope, and no other actor has one`() throws {
         let demo = try SampleDayPolicy.make()
         let expected = [
-            "Claude Code": Expected(key: "claude-code"),
-            "Cursor": Expected(key: "cursor"),
-            "Codex": Expected(key: "codex", onNew: .stop),
+            "Claude Code in acme-api": Expected(key: "claude-code"),
+            "Claude Code in storefront-web": Expected(key: "claude-code"),
+            "Codex in infra-scripts": Expected(key: "codex", onNew: .stop),
             "OpenClaw": Expected(key: "sample-openclaw", hasProject: false, preset: .assistantBot, onNew: .hold),
         ]
         for actor in Day.scenario.actors {
-            let scope = demo.scope(of: actor.id)
-            let name = actor.name.untrusted
+            let scope = try SampleDayPolicy.scope(of: actor, in: demo)
+            let name = DemoScenarioTests.label(actor)
             guard let row = expected[name] else {
                 #expect(scope == nil, "\(name) has a scope")
                 continue
@@ -86,13 +86,13 @@ struct DemoPolicyTests {
         }
     }
 
-    /// The three agents the bundled registry lists are named by its keys. OpenClaw is not in it, so its key is the
-    /// sample data's own and must stay one no registry entry has.
+    /// The two agents the bundled registry lists are named by its keys, Claude Code in both its scopes. OpenClaw is not
+    /// in it, so its key is the sample data's own and must stay one no registry entry has. Cursor, an app, has none.
     @Test func `an agent the registry lists has its key, and the sample key is no entry's`() throws {
         let registry = try #require(Bundled.registry)
         let keys = Set(registry.entries.map(\.key.rawValue))
         let owners = try SampleDayPolicy.make().admitted.policy.scopes.compactMap(\.owner.agent?.rawValue)
-        #expect(owners.filter(keys.contains) == ["claude-code", "cursor", "codex"])
+        #expect(owners.filter(keys.contains) == ["claude-code", "claude-code", "codex"])
         #expect(owners.filter { !keys.contains($0) } == ["sample-openclaw"])
     }
 
@@ -138,7 +138,9 @@ struct DemoPolicyTests {
 
     // MARK: - The services a scope allows
 
-    /// "11 services allowed", "9", "8" and "9": the frame's own words, in the order of its rows.
+    /// "11 services allowed", "9", "8" and "9": the frame's own words, in the order of its rows. The second is the
+    /// frame's for Cursor, and the day's for Claude Code's session in storefront-web: of the services that Claude Code
+    /// reached in either session, those its scope there allows.
     @Test func `the services each scope allows are the frame's`() throws {
         let demo = try SampleDayPolicy.make()
         let frame = String(bytes: Bundled.bytes("docs/design/handoff/B6-Agents.dc.html"), encoding: .utf8) ?? ""
@@ -175,14 +177,14 @@ struct DemoPolicyTests {
     // MARK: - What was reached
 
     /// The services an agent reached before the sample day and not on it are services another actor reaches in the day,
-    /// so the history makes nothing up; and all an agent had reached before the day is in its scope.
+    /// so the history makes nothing up; and all an agent had reached before the day is in its scope. Of Claude Code's
+    /// two, that is the one for acme-api: the other session's does not list all that both have reached.
     @Test func `what an agent reached only before the day is a service of the day, in its scope`() throws {
         let demo = try SampleDayPolicy.make()
         let kept = Day.scenario.actors.map(\.name.untrusted).filter { $0 != "Safari" }
         let places = try kept.reduce(into: Set()) { try $0.formUnion(SampleDayPolicy.places(of: $1)) }
-        for (name, count) in [("Claude Code", 0), ("Cursor", 3), ("Codex", 4), ("OpenClaw", 0)] {
-            let actor = try #require(Day.scenario.actors.first { $0.name.untrusted == name })
-            let scope = try #require(demo.scope(of: actor.id))
+        for (name, count) in [("Claude Code", 0), ("Codex", 4), ("OpenClaw", 0)] {
+            let scope = try SampleDayReview.scope(of: name, in: demo.admitted.policy)
             let known = try #require(demo.history(before: Day.scenario.dayStart).byActor[scope.owner])
             let earlier = try known.subtracting(SampleDayPolicy.places(of: name))
             #expect(earlier.count == count, "\(name)")
@@ -214,7 +216,7 @@ struct DemoPolicyTests {
         }
     }
 
-    /// Only the four with a scope and macOS have a history of their own, since only their connections can be scored.
+    /// Only the three with a scope and macOS have a history of their own, since only their connections can be scored.
     /// Another account's address is in neither history, nor is this Mac itself.
     @Test func `the history is the scored actors' and this Mac's`() throws {
         let demo = try SampleDayPolicy.make()

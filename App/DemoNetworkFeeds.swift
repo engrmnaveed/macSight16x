@@ -26,7 +26,8 @@ final class DemoNetworkFeeds {
         let (clock, scenario) = (day.session.clock, day.session.scenario)
         return NetworkFeed(
             source: day.reading.activity.map { DemoDayTelling(scenario: scenario, activity: $0).source },
-            running: nil, // the sample day says of no session what it runs inside
+            // An agent runs in one app of the sample day, Cursor, which has the mark for its own agent.
+            running: nil,
             context: day.reading.sentences,
             refresh: .everyMinute,
             connectivity: connectivity,

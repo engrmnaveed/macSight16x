@@ -140,7 +140,7 @@ The Watch line is the owner's (`../decisions.md` #51): a pause and the person's 
 **An app with an agent inside** (M2-41; no artboard draws it). An app that a known agent runs in, for as long as both run, and an app with an agent of its own have a mark beside their name, "Agent inside": neutral, with the four-point spark, never in the accent, since the app is not an agent. The app stays an **app** in every count and every sentence.
 
 - Where the pointer rests on the mark: "An agent runs inside this app, or the app has one of its own. An agent Sight can tell apart has its own row. Everything else is shown as the app's."
-- In the Agents list these apps are a group, "Apps with an agent inside", and the row for the rest reads "Other apps (6)". With none of them it reads "Apps (6)".
+- In the Agents list these apps are a group, "Apps with an agent inside", and the row for the rest reads "Other apps (6)". With none of them it reads "Apps (6)". On a day with a time that Sight did not see, the count is a lower bound and says so: "Other apps (at least 6)". The sample day (§8) is such a day, since Sight was not running from 03:25 to 07:41.
 
 **Paused** (A6, C4):
 
@@ -382,12 +382,15 @@ The second line takes its figures from the dropdown frames (A7a to A7d), with nu
 | Actor | Kind | State | Project | Active since | Services | New | Sent | Received |
 |---|---|---|---|---|---|---|---|---|
 | Claude Code | Agent | Working | acme-api | 09:12 | 14 | 2 | 3.4 MB | 61 MB |
-| Cursor | Agent | Working | storefront-web | 08:47 | 6 | 0 | 1.1 MB | 18 MB |
+| Claude Code | Agent | Working | storefront-web | 08:47 | 5 | 0 | 810 KB | 8.5 MB |
 | Codex | Agent | Idle 22 min | infra-scripts | 08:05 | 4 | 0 | 210 KB | 2.3 MB |
 | aider | Possible agent | — | — | — | 1 | — | 45 KB | 240 KB |
 | OpenClaw | Bot | Always on · 19 days | — | — | 9 | 0 | 640 KB | 4.8 MB |
+| Cursor | App with an agent inside | — | — | — | 1 | — | 300 KB | 9.5 MB |
 | Safari, Slack, Mail, Spotify, Xcode | Apps | — | — | — | 9 | — | 5.2 MB | 240 MB |
 | macOS | System | — | — | — | 12 | — | 1.4 MB | 33 MB |
+
+**Claude Code has two sessions, and Cursor is an app** (the owner's decision of 30 December 2026, M2-41). The session in storefront-web runs inside Cursor: its row reads "storefront-web · Inside Cursor", and Cursor has the mark "Agent inside" on every page that lists apps, never an agent's row. The frames were drawn before that. A3, B1, B6 and C4 have a row for Cursor, an agent in storefront-web with 6 services, 1.1 MB sent and 18 MB received. The two rows above add up to that row: of its 52 connections the session has 43, to Anthropic, npm and three more services, and Cursor nine, to GitHub. Both sessions of one agent count among the agents, so the status line reads "2 agents are working."
 
 The Apps row's 9 services are those of Slack, Mail, Spotify and Xcode. Safari is a browser, so where it connected is not kept and is not counted (decision #98); its connections and their bytes are, so Sent and Received are of all five. The same holds for a connection of any program that could not be told from a browser in time; the samples have none. The frames that draw 17 (B6) are from before that decision.
 
@@ -404,7 +407,7 @@ The Apps row's 9 services are those of Slack, Mail, Spotify and Xcode. Safari is
 | Toolchain telemetry | Analytics | `telemetry.toolchain.example` | New · noted |
 | Not recognized | Unrecognized | `files.drop.example` | New · held |
 
-The product cannot name what listens on a port of this Mac, so no screen says "Postgres on this Mac" from what Sight sees: a session's page and the destinations card both say **This Mac**, and after it "this Mac only". The row above changes together with the demo's fixture, which a test holds to it.
+This is the session in acme-api, the one B7 and B8 draw. The product cannot name what listens on a port of this Mac, so no screen says "Postgres on this Mac" from what Sight sees: a session's page and the destinations card both say **This Mac**, and after it "this Mac only". The row above changes together with the demo's fixture, which a test holds to it.
 
 **Timeline, newest first:**
 
@@ -418,7 +421,7 @@ The product cannot name what listens on a port of this Mac, so no screen says "P
 | 09:26 | New: a tool Claude Code ran (npx) contacted Toolchain telemetry for the first time. |
 | 09:14 | Claude Code downloaded 38 MB from npm. |
 | 09:12 | Claude Code started working in acme-api. |
-| 08:47 | Cursor started working in storefront-web. |
+| 08:47 | Claude Code started working in storefront-web. |
 | 03:10 | OpenClaw talked to Gmail and Telegram. |
 
 OpenClaw's night is seen by the sampling tier, which counts no bytes, so the 03:10 row names no amount, and its two services can share one line (`../engineering/views.md` §12.4).

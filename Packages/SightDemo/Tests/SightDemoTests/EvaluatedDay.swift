@@ -19,8 +19,8 @@ struct EvaluatedDay {
     /// One connection as the evaluator is asked about it, at its start.
     struct Asked {
         let connection: ConnectionID
-        /// The actor behind it.
-        let actor: ActorID
+        /// The actor behind it, as the tests call one in its session (`DemoScenarioTests.label`).
+        let actor: String
         /// The host it went to, or `nil` where it had none.
         let host: String?
         /// Whose it is, where it went and when, for a failure's text.
@@ -40,6 +40,8 @@ struct EvaluatedDay {
     let review: DemoReview
     /// Every connection of the day: the scenario's, then another account's.
     let asked: [Asked]
+    /// Which session each process of an agent's or the bot's is the first of.
+    private let sessions: [ProcessKey: SessionID]
     /// The day's own policy, or that policy changed.
     private let policy: AdmittedPolicy
     private let evaluators: [Situation: PolicyEvaluator]
@@ -60,6 +62,9 @@ struct EvaluatedDay {
         self.scenario = scenario
         demo = try SampleDayPolicy.make(activity, scenario: scenario)
         review = try SampleDayReview.make(activity, scenario: scenario)
+        sessions = Dictionary(uniqueKeysWithValues: activity.attribution.actors.compactMap { facts in
+            facts.session.map { (facts.root.key, $0) }
+        })
         var changed = demo.admitted.policy
         try change(&changed)
         policy = try AdmittedPolicy(changed)
@@ -104,6 +109,12 @@ struct EvaluatedDay {
     func hasSession(of asked: Asked, at moment: Date) -> Bool {
         guard case let .session(session) = asked.key.actor else { return true }
         return review.sessions(at: moment).contains(session)
+    }
+
+    /// The scope of the session a connection was made in, or `nil` for one made in none.
+    func scope(of asked: Asked) -> Scope? {
+        guard case let .session(session) = asked.key.actor else { return nil }
+        return sessions[session.root.process].flatMap { demo.scope(of: $0) }
     }
 
     /// The one connection of the day to a host.
@@ -195,14 +206,14 @@ private extension EvaluatedDay {
             let process = try #require(connection.process.knownValue)
             let actor = try #require(scenario.actor(of: process))
             let root = try #require(actor.processes.first)
-            let name = actor.name.untrusted
+            let label = DemoScenarioTests.label(actor)
             let host = connection.hostName.knownValue
             let session = review.sessions(at: connection.firstSeen).first { $0.root.process == root }
             return try Asked(
                 connection: connection.id,
-                actor: actor.id,
+                actor: label,
                 host: host?.name.untrusted,
-                label: "\(name) to \(host?.name.untrusted ?? "an address") at "
+                label: "\(label) to \(host?.name.untrusted ?? "an address") at "
                     + Day.formatter.clockTimeWithSeconds(connection.firstSeen),
                 start: connection.firstSeen,
                 key: FlowKey(
@@ -213,7 +224,7 @@ private extension EvaluatedDay {
                         direction: connection.direction
                     ),
                     transport: connection.transport,
-                    historyIsNotKept: SampleDay.actorRows.contains { $0.name == name && $0.isBrowser },
+                    historyIsNotKept: SampleDay.actorRows.contains { $0.name == label && $0.isBrowser },
                     isOtherAccount: OtherAccountRule.isOtherAccount(
                         account(process),
                         sessions: session == nil ? [] : [account(root)],
@@ -242,7 +253,7 @@ private extension EvaluatedDay {
         return Activity.otherAccountRecords(inputs).filter { seen.insert($0.id).inserted }.map { record in
             Asked(
                 connection: record.id,
-                actor: record.subject.id,
+                actor: "another account's program",
                 host: nil,
                 label: "another account's program",
                 start: record.firstSeen,

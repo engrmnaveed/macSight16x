@@ -29,8 +29,8 @@ struct SessionInputsTests {
             time: SampleTime.at(9, 12)
         ),
         Start(
-            line: "08:47 Cursor started working in storefront-web",
-            agent: "Cursor",
+            line: "08:47 Claude Code started working in storefront-web",
+            agent: "Claude Code",
             project: .known(ObservedString("storefront-web")),
             time: SampleTime.at(8, 47, 31)
         ),
