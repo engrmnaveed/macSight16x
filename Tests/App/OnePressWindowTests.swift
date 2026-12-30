@@ -56,7 +56,9 @@ struct OnePressWindowTests {
         #expect(keys.typed == 1)
     }
 
-    @Test(arguments: [PressedKey.upArrow, .downArrow, .pageUp, .pageDown, .home, .end, .tab])
+    @Test(arguments: [
+        PressedKey.upArrow, .downArrow, .leftArrow, .rightArrow, .pageUp, .pageDown, .home, .end, .tab, .backTab,
+    ])
     func `what scrolls or moves the focus goes on while it is held`(key: PressedKey) throws {
         let (window, keys) = try Self.window()
         try window.sendEvent(key.event(in: window))

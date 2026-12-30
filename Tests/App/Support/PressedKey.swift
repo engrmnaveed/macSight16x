@@ -50,6 +50,10 @@ extension PressedKey {
     // The characters AppKit has for the keys that give none (`NSEvent.SpecialKey`).
     static let upArrow = PressedKey("\u{F700}", code: 126)
     static let downArrow = PressedKey("\u{F701}", code: 125)
+    static let leftArrow = PressedKey("\u{F702}", code: 123)
+    static let rightArrow = PressedKey("\u{F703}", code: 124)
+    /// Tab with Shift, which comes with a character of its own.
+    static let backTab = PressedKey("\u{19}", code: 48)
     static let home = PressedKey("\u{F729}", code: 115)
     static let end = PressedKey("\u{F72B}", code: 119)
     static let pageUp = PressedKey("\u{F72C}", code: 116)
