@@ -178,6 +178,8 @@ struct EraseFilesTests {
     @Test func `something cleared before the log is emptied stays owed, and these vitals are out`() async throws {
         let (fixture, _) = try await Self.stored()
         let database = fixture.store.database
+        // What the writer is given here holds the database, which holds the writer.
+        defer { database.close() }
         try await database.pool.whenWriterBegins(StoreSQL.checkpointTruncate) {
             database.debt.withLock { $0.owe(.cleared) }
         }
