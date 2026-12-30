@@ -17,11 +17,9 @@ struct MacApps: InstalledApps {
 
     /// The app that macOS opens a page of the web with. No page is opened, and the address is never asked for.
     @concurrent
-    func defaultBrowser() async -> InstalledApp? {
-        guard let link = URL(string: "https://example.com"),
-              let app = NSWorkspace.shared.urlForApplication(toOpen: link)
-        else { return nil }
-        return reader.app(named: app)
+    func defaultBrowser() async -> DefaultBrowser {
+        let link = URL(string: "https://example.com")
+        return reader.defaultBrowser(named: link.flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) })
     }
 
     @concurrent

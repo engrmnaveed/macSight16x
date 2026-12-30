@@ -163,8 +163,10 @@ enum AppleAnchorCheck {
             },
             reading: { validity in .success(signature(from: values, validity: validity)) }
         )
+        let signature = try? checked.get()
         return AppOnDisk(
-            signature: try? checked.get(),
+            signature: signature,
+            passedStrictCheck: !saysMacOS && signature?.validity == .anchoredToApple,
             program: values[kSecCodeInfoMainExecutable] as? URL,
             properties: values[kSecCodeInfoPList] as? NSDictionary
         )
@@ -174,6 +176,10 @@ enum AppleAnchorCheck {
     struct AppOnDisk {
         /// Its signature, or `nil` where the check did not run to an answer.
         let signature: Signature?
+        /// Whether it passed the strict check, so that nothing lies beside its sealed contents. Never so for one that
+        /// says it is part of macOS, which gets the plain check, nor for one that no team signed: the system asks who
+        /// signed it first, and then looks no further.
+        let passedStrictCheck: Bool
         /// Where its own program is, or `nil` where it has none.
         let program: URL?
         /// What its `Info.plist` says.

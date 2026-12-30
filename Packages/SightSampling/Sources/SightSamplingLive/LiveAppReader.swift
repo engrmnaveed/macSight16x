@@ -23,20 +23,40 @@ public struct LiveAppReader: Sendable {
     public func app(at url: URL) -> InstalledApp? {
         guard let place = Self.kernelPath(of: url), Self.isCalledAnApp(place) else { return nil }
         guard let found = AppleAnchorCheck.app(at: URL(filePath: place)) else { return Self.unread(at: place) }
-        let program = found.program.flatMap(Self.kernelPath)
-        return InstalledApp(
-            place: ObservedString(place),
-            name: ObservedString(Self.name(from: found.properties) ?? Self.folderName(of: place)),
-            program: ObservedString(program ?? place),
-            signing: found.signature.flatMap(Self.identity)
-        )
+        return Self.app(found, at: place)
     }
 
-    /// The app that macOS named by itself, such as the person's default browser. There always is an answer, so nobody
-    /// can take it for macOS having named none: what `app(at:)` finds no app in is given where macOS says it is, with
-    /// no signature. Not for an app that was looked for by what apps say of themselves.
-    public func app(named url: URL) -> InstalledApp {
-        app(at: url) ?? Self.unread(at: Self.kernelPath(of: url) ?? url.path(percentEncoded: false))
+    /// The person's default browser, from what macOS named as the app that opens web links, or `nil` where it named
+    /// none.
+    ///
+    /// Its place is on the list wherever it is, but no place may hold other apps:
+    /// - *a folder that is not called an app* is taken only where it passes the strict check as an app, which finds
+    ///   whatever lies beside an app's own contents. Any other is not one app, as far as anyone can tell;
+    /// - *a link that is called an app and leads to such a folder,* or to nothing, keeps the place that macOS gave.
+    ///   What lies in the folder runs under another path, so none of it is taken for the browser.
+    public func defaultBrowser(named url: URL?) -> DefaultBrowser {
+        defaultBrowser(named: url) { AppleAnchorCheck.app(at: $0) }
+    }
+
+    /// `reading` reads a folder that is not called an app. It is there for tests, whose apps no team has signed.
+    func defaultBrowser(
+        named url: URL?,
+        reading: (URL) -> AppleAnchorCheck.AppOnDisk?
+    ) -> DefaultBrowser {
+        guard let url else { return .notNamed }
+        let calledAnApp = app(at: url)
+        if let calledAnApp {
+            return .app(calledAnApp)
+        }
+        if let place = Self.kernelPath(of: url), let found = reading(URL(filePath: place)), found.passedStrictCheck {
+            return .app(Self.app(found, at: place))
+        }
+        // The address of a folder can end in a slash.
+        var named = url.path(percentEncoded: false)
+        while named.hasSuffix("/") {
+            named.removeLast()
+        }
+        return Self.isCalledAnApp(named) ? .app(Self.unread(at: named)) : .notOneApp
     }
 
     /// Where the app at a place is now, as the kernel spells it: the same place, or the one that a link leads to. `nil`
@@ -50,6 +70,15 @@ public struct LiveAppReader: Sendable {
 
     private static func isCalledAnApp(_ place: String) -> Bool {
         place.lowercased().hasSuffix(".app")
+    }
+
+    private static func app(_ found: AppleAnchorCheck.AppOnDisk, at place: String) -> InstalledApp {
+        InstalledApp(
+            place: ObservedString(place),
+            name: ObservedString(name(from: found.properties) ?? folderName(of: place)),
+            program: ObservedString(found.program.flatMap(kernelPath) ?? place),
+            signing: found.signature.flatMap(identity)
+        )
     }
 
     /// An app of which nothing is known but its place.

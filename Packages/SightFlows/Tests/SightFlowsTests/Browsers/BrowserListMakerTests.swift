@@ -6,8 +6,9 @@ import SightCore
 import Testing
 
 /// The list of browsers as it is made for a Mac: from the files the app ships with, over made-up apps (store.md §19).
+/// Where there can be no list is `NoBrowserListTests`'.
 struct BrowserListMakerTests {
-    private struct Mac {
+    struct Mac {
         let apps = MadeApps()
         let keeper: MadeKeeper
         let shipped: ShippedLists
@@ -21,7 +22,7 @@ struct BrowserListMakerTests {
             BrowserListMaker(shipped: shipped, persons: keeper, apps: apps)
         }
 
-        func make() async throws(PersonsBrowserRefusal) -> MadeBrowserList {
+        func make() async throws(NoBrowserList) -> MadeBrowserList {
             try await maker.make()
         }
     }
@@ -279,24 +280,6 @@ struct BrowserListMakerTests {
         let made = try await mac.make()
         #expect(made.apps.map(\.app.name) == [Self.orbit.name])
         #expect(!Self.keepsHelper(of: own, made.list), "its place counts all the same")
-    }
-
-    // MARK: - Where there is no list
-
-    /// An empty list in place of one that failed would have those apps' places stored, and nobody would be told.
-    @Test(arguments: ["browsers", "ownListUsed", "keep", "noteOwnList"], PersonsBrowserRefusal.allCases)
-    func `where the person's apps cannot be read or saved there is no list`(
-        call: String, refusal: PersonsBrowserRefusal
-    ) async throws {
-        let mac = try Mac((Self.orbit, .added))
-        mac.apps.setDefault(MadeApps.app("Next", "com.example.next"))
-        mac.keeper.state.withLock { $0.refusing = [call: refusal] }
-        await #expect(throws: refusal) { try await mac.make() }
-        #expect(mac.apps.state.withLock { $0.asked.isEmpty }, "no copy is read for a list that cannot be")
-        #expect(mac.apps.state.withLock { $0.askedForDefault } == (call == "keep" ? 1 : 0))
-        #expect(mac.keeper.state.withLock { $0.browsers.count } == 1, "nothing was saved for a list nobody has")
-        mac.keeper.state.withLock { $0.refusing = [:] }
-        #expect(try await mac.make().apps.map(\.isNew) == [false, true], "so the next one still calls it new")
     }
 
     @Test func `printing a list that was made shows nothing of it`() async throws {

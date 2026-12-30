@@ -11,7 +11,7 @@ import Synchronization
 final class MadeApps: InstalledApps {
     struct State {
         var installed: [InstalledApp] = []
-        var defaultBrowser: InstalledApp?
+        var defaultBrowser = DefaultBrowser.notNamed
         /// Where a link leads that stands at a place, or above it.
         var links: [ObservedString: ObservedString] = [:]
         /// Which identifiers were asked for.
@@ -22,7 +22,7 @@ final class MadeApps: InstalledApps {
 
     let state = Mutex(State())
 
-    func defaultBrowser() async -> InstalledApp? {
+    func defaultBrowser() async -> DefaultBrowser {
         state.withLock { state in
             state.askedForDefault += 1
             return state.defaultBrowser
@@ -58,7 +58,7 @@ final class MadeApps: InstalledApps {
     }
 
     func setDefault(_ app: InstalledApp?) {
-        state.withLock { $0.defaultBrowser = app }
+        state.withLock { $0.defaultBrowser = app.map(DefaultBrowser.app) ?? .notNamed }
     }
 
     /// An app called "Example …" in a folder, signed by a team under an identifier, or by nobody Sight can tell.
