@@ -29,11 +29,10 @@ public struct LiveAppReader: Sendable {
     /// The person's default browser, from what macOS named as the app that opens web links, or `nil` where it named
     /// none.
     ///
-    /// Its place is on the list wherever it is, but no place may hold other apps:
-    /// - *a folder that is not called an app* is taken only where it passes the strict check as an app, which finds
-    ///   whatever lies beside an app's own contents. Any other is not one app, as far as anyone can tell;
-    /// - *a link that is called an app and leads to such a folder,* or to nothing, keeps the place that macOS gave.
-    ///   What lies in the folder runs under another path, so none of it is taken for the browser.
+    /// What macOS named is followed to where it is, through any link, since what runs there runs under that path. What
+    /// is there is judged by one rule, since no place may hold other apps: it is the browser where it is called an app,
+    /// or where it passes the strict check as one, which finds whatever lies beside an app's own contents. Anything
+    /// else is not one app, as far as anyone can tell, and neither is something that is not there.
     public func defaultBrowser(named url: URL?) -> DefaultBrowser {
         defaultBrowser(named: url) { AppleAnchorCheck.app(at: $0) }
     }
@@ -48,15 +47,9 @@ public struct LiveAppReader: Sendable {
         if let calledAnApp {
             return .app(calledAnApp)
         }
-        if let place = Self.kernelPath(of: url), let found = reading(URL(filePath: place)), found.passedStrictCheck {
-            return .app(Self.app(found, at: place))
-        }
-        // The address of a folder can end in a slash.
-        var named = url.path(percentEncoded: false)
-        while named.hasSuffix("/") {
-            named.removeLast()
-        }
-        return Self.isCalledAnApp(named) ? .app(Self.unread(at: named)) : .notOneApp
+        guard let place = Self.kernelPath(of: url), let found = reading(URL(filePath: place)), found.passedStrictCheck
+        else { return .notOneApp }
+        return .app(Self.app(found, at: place))
     }
 
     /// Where the app at a place is now, as the kernel spells it: the same place, or the one that a link leads to. `nil`
@@ -94,8 +87,15 @@ public struct LiveAppReader: Sendable {
     /// A path as the kernel spells it: links followed, letter case as on the disk, and one spelling for a folder that
     /// can be reached by two. The path of a running program comes in this spelling, and the two are compared byte for
     /// byte.
+    ///
+    /// `nil` where nothing is. A link that leads to nothing, or to where Sight cannot look, is left as it is when links
+    /// are followed. No program runs under a link's own path, so that is nothing too.
     static func kernelPath(of url: URL) -> String? {
-        try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.canonicalPathKey]).canonicalPath
+        let keys: Set<URLResourceKey> = [.canonicalPathKey, .isSymbolicLinkKey]
+        guard let found = try? url.resolvingSymlinksInPath().resourceValues(forKeys: keys),
+              found.isSymbolicLink == false
+        else { return nil }
+        return found.canonicalPath
     }
 
     /// What an app calls itself, or `nil` where it says nothing.
