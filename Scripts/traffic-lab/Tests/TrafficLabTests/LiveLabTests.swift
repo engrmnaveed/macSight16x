@@ -133,6 +133,9 @@ struct LiveLabTests {
 
     /// A short run of the whole lab, held to what does not depend on how fast the Mac is. It says little of the
     /// sampler that its own tests do not; it says that the lab runs, on GitHub's Macs too.
+    ///
+    /// It is told of a Mac that is quiet at the start and busy at the end, whatever this one is: so it judges no share,
+    /// and does not end like a pass.
     @Test(.timeLimit(.minutes(10)))
     func `a short run holds`() async throws {
         let check = LabCheck(
@@ -140,10 +143,17 @@ struct LiveLabTests {
             length: .seconds(8),
             size: LabPlan.Size(lives: [500, 2000], perLife: 12, childHolds: [300], perChildHold: 8, bursts: [8]),
             hasDrill: true,
-            rules: LabRules(holdsShares: false)
+            rules: LabRules(holdsShares: true)
         )
-        let outcome = try await check.run(program: Self.program())
+        let loads = [0, Double(LabReport.cores) + 1]
+        var asked = 0
+        let outcome = try await check.run(program: Self.program()) {
+            asked += 1
+            return asked <= loads.count ? loads[asked - 1] : nil
+        }
+        #expect(asked == 2 && outcome.loads == loads)
         #expect(outcome.broken.isEmpty, "\(check.lines(outcome).joined(separator: "\n"))")
+        #expect(LabCheck.conclusion(of: [outcome]).status == (outcome.broken.isEmpty ? 4 : 1))
         #expect(outcome.findings.right > 12)
         #expect(outcome.findings.browserSeen > 0)
         #expect(outcome.findings.serverEnds > 0)
@@ -165,7 +175,29 @@ struct LiveLabTests {
 
     @Test(.enabled(if: measure == "traffic-lab"), .timeLimit(.minutes(30)))
     func `the check holds`() async throws {
-        #expect(try await LabCommand.run(arguments: ["check"], program: Self.program()) { print($0) } == 0)
+        let status = try await LabCommand.run(arguments: ["check"], program: Self.program()) { print($0) }
+        if let why = Self.whyNoPass(status) {
+            Issue.record("\(why)")
+        }
+    }
+
+    /// Why the exit status of a check is no pass, or `nil` for 0, which alone is one. A check that did not judge the
+    /// shares is told apart from one that does not hold.
+    private static func whyNoPass(_ status: Int32) -> String? {
+        switch status {
+        case 0: nil
+        case LabCheck.sharesNotJudged:
+            "NOT JUDGED: this Mac was too busy to judge the shares. Run the check again on a quiet one."
+        default: "The check ended with status \(status). Its last lines say why."
+        }
+    }
+
+    @Test func `only a check that held and was judged passes`() {
+        #expect(Self.whyNoPass(0) == nil)
+        #expect(Self.whyNoPass(4)?.hasPrefix("NOT JUDGED") == true)
+        for status: Int32 in 1 ... 3 {
+            #expect(Self.whyNoPass(status)?.contains("status \(status)") == true)
+        }
     }
 
     @Test(.enabled(if: measure == "traffic-lab-soak"), .timeLimit(.minutes(120)))
