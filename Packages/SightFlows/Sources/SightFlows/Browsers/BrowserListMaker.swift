@@ -45,7 +45,7 @@ public struct BrowserListMaker: Sendable {
         }
         // Asked for before the copies are looked for, since there may be no list for it, and judged after: one that
         // can't be read is known as Sight's own only by its place among theirs.
-        let named = try await namedDefaultBrowser()
+        let named = try await namedDefaultBrowser(besides: before)
         var own = await ownCopies()
         var current: PersonsBrowser?
         if let named {
@@ -171,10 +171,20 @@ public struct BrowserListMaker: Sendable {
     // MARK: - The person's
 
     /// The app that macOS names as the default browser, as it was found and as it would be kept, or `nil` where macOS
-    /// names none.
-    private func namedDefaultBrowser() async throws(NoBrowserList) -> (found: InstalledApp, app: BrowserApp)? {
+    /// names none, or one that was deleted and whose place is on the list already.
+    ///
+    /// Of one that is gone from any other place there is no list, as nobody knows which browser it was: one that was
+    /// moved may be running somewhere else.
+    private func namedDefaultBrowser(
+        besides kept: [PersonsBrowser]
+    ) async throws(NoBrowserList) -> (found: InstalledApp, app: BrowserApp)? {
         switch await apps.defaultBrowser() {
         case .notNamed:
+            return nil
+        case let .gone(place):
+            guard kept.contains(where: { BrowserRule.isSameText($0.app.place, place) }) else {
+                throw .defaultBrowserIsNotOneApp
+            }
             return nil
         case .notOneApp:
             throw .defaultBrowserIsNotOneApp

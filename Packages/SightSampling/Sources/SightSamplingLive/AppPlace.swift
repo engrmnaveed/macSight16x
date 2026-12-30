@@ -49,6 +49,24 @@ enum AppPlace: Equatable {
         self.init(target, linksLeft: linksLeft - 1)
     }
 
+    /// A path at which nothing is, spelled as the kernel would: as far as there still is something, and from there on
+    /// as it was given. `nil` where something is there, if only a link that leads to nothing: what ran there ran under
+    /// another path, and nobody can say which. `nil` too where Sight cannot tell.
+    static func gone(_ url: URL) -> String? {
+        // Made anew, since a URL can keep what was read of it before.
+        let url = URL(filePath: url.path)
+        guard url.pathComponents.count > 1 else { return nil }
+        do {
+            _ = try url.resourceValues(forKeys: [.isSymbolicLinkKey])
+            return nil
+        } catch {
+            guard saysNothingIsThere(error) else { return nil }
+        }
+        let folder = url.deletingLastPathComponent()
+        guard let above = AppPlace(folder)?.path ?? gone(folder) else { return nil }
+        return (above == "/" ? "" : above) + "/" + url.lastPathComponent
+    }
+
     /// Whether an error says that nothing has this path. Any other leaves that open, as where macOS keeps Sight out of
     /// a folder.
     private static func saysNothingIsThere(_ error: any Error) -> Bool {
