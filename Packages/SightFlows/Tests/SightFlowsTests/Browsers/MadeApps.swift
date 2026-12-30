@@ -14,6 +14,8 @@ final class MadeApps: InstalledApps {
         var defaultBrowser = DefaultBrowser.notNamed
         /// Where a link leads that stands at a place, or above it.
         var links: [ObservedString: ObservedString] = [:]
+        /// The identifier that an app writes of itself, by its place, where its signature cannot be read.
+        var claims: [ObservedString: ObservedString] = [:]
         /// Which identifiers were asked for.
         var asked: Set<String> = []
         /// How often macOS was asked for the default browser.
@@ -33,7 +35,7 @@ final class MadeApps: InstalledApps {
     func copies(of identifier: ObservedString) async -> [InstalledApp] {
         state.withLock { state in
             state.asked.insert(identifier.untrusted)
-            return state.installed.filter { $0.signing?.signingIdentifier == identifier }
+            return state.installed.filter { ($0.signing?.signingIdentifier ?? state.claims[$0.place]) == identifier }
         }
     }
 
@@ -46,6 +48,14 @@ final class MadeApps: InstalledApps {
 
     func install(_ apps: InstalledApp...) {
         state.withLock { $0.installed += apps }
+    }
+
+    /// Installs an app whose signature cannot be read, and that says of itself that it has an identifier.
+    func install(unread app: InstalledApp, claiming identifier: String) {
+        state.withLock { state in
+            state.installed.append(InstalledApp(place: app.place, name: app.name, program: app.program, signing: nil))
+            state.claims[app.place] = ObservedString(identifier)
+        }
     }
 
     /// Leaves a link where an app was, to where another is.
@@ -67,7 +77,8 @@ final class MadeApps: InstalledApps {
         _ identifier: String?,
         team: String? = "EXAMPLETM1",
         in folder: String = "/Applications",
-        isAdHoc: Bool = false
+        isAdHoc: Bool = false,
+        validity: SignatureValidity = .anchoredToApple
     ) -> InstalledApp {
         let place = "\(folder)/Example \(name).app"
         return InstalledApp(
@@ -80,7 +91,7 @@ final class MadeApps: InstalledApps {
                     teamIdentifier: team.map { ObservedString($0) },
                     isPlatformBinary: team == nil,
                     isAdHoc: isAdHoc,
-                    validity: isAdHoc ? .validWithoutAppleAnchor : .anchoredToApple
+                    validity: isAdHoc ? .validWithoutAppleAnchor : validity
                 )
             }
         )

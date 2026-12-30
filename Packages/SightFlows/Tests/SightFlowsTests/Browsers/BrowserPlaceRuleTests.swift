@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+@testable import SightActorsSessions
+import SightCore
+@testable import SightFlows
+import Testing
+
+/// What a place on the list of browsers covers: the programs of whoever signs the browser there, and no other's
+/// (store.md §15.9). Whoever signs there, a program is asked about by its own signature.
+struct BrowserPlaceRuleTests {
+    private static let app = "/Applications/Example Browser.app"
+
+    /// What a signature says to one signer's place.
+    enum Says {
+        /// It is that signer's.
+        case itsOwn
+        /// It is somebody else's, or one that anybody can write.
+        case anothers
+        /// Nothing: it was not read.
+        case nothing
+    }
+
+    /// One signature, and what it says where a team signs, and where macOS does.
+    struct Signed: CustomTestStringConvertible {
+        let testDescription: String
+        let signing: FlowFact<SigningIdentity>
+        let toTeam: Says
+        let toMacOS: Says
+
+        init(_ name: String, _ signing: FlowFact<SigningIdentity>, team: Says, macOS: Says) {
+            testDescription = name
+            self.signing = signing
+            toTeam = team
+            toMacOS = macOS
+        }
+    }
+
+    private static func made(
+        team: String? = "EXAMPLEWEB",
+        _ validity: SignatureValidity = .anchoredToApple,
+        isAdHoc: Bool = false
+    ) -> FlowFact<SigningIdentity> {
+        .known(MadeProcess.signature(
+            "com.example.any", team: team, validity: validity, isPlatformBinary: team == nil, isAdHoc: isAdHoc
+        ))
+    }
+
+    static let signatures = [
+        Signed("the team's, checked", made(), team: .itsOwn, macOS: .anothers),
+        // Its file was changed or replaced since it started, or nobody has checked it yet.
+        Signed("the team's, no longer valid", made(.invalid), team: .itsOwn, macOS: .anothers),
+        Signed("the team's, not checked", made(.notChecked), team: .itsOwn, macOS: .anothers),
+        Signed("one that says the team and is ad hoc", made(isAdHoc: true), team: .anothers, macOS: .anothers),
+        Signed(
+            "one that says the team and does not lead to Apple", made(.validWithoutAppleAnchor),
+            team: .anothers, macOS: .anothers
+        ),
+        Signed("another team's", made(team: "EXAMPLETEAM"), team: .anothers, macOS: .anothers),
+        // A team is ten letters and digits to a byte, and one that was cut may be any.
+        Signed("a team's that begins alike", made(team: "EXAMPLEWEB2"), team: .anothers, macOS: .anothers),
+        Signed("macOS's", made(team: nil), team: .anothers, macOS: .itsOwn),
+        Signed("macOS's, no longer valid", made(team: nil, .invalid), team: .anothers, macOS: .itsOwn),
+        Signed(
+            "one that says macOS and does not lead to Apple", made(team: nil, .validWithoutAppleAnchor),
+            team: .anothers, macOS: .anothers
+        ),
+        Signed("one that is still to come", .unknown(.notReported), team: .nothing, macOS: .nothing),
+        Signed("one that cannot be read", .unknown(.notCovered), team: .nothing, macOS: .nothing),
+    ]
+
+    /// Where a program is, and whom the session seam names for it.
+    enum Place: CaseIterable {
+        /// In the app, and named as the app.
+        case inside
+        /// In the app, and named as macOS or by its own path, as one is that nothing ties to the app.
+        case insideAlone, insideItself
+        /// Elsewhere, started by the app and named as the app.
+        case elsewhere
+        /// Nobody knows where. It is named as the app.
+        case notKnown
+
+        var isInside: Bool {
+            self == .inside || self == .insideAlone || self == .insideItself
+        }
+
+        var path: FlowFact<ObservedString> {
+            switch self {
+            case .inside, .insideAlone, .insideItself: .known(ObservedString(app + "/Contents/Helpers/any"))
+            case .elsewhere: .known(ObservedString("/opt/example/bin/any"))
+            case .notKnown: .unknown(.notReported)
+            }
+        }
+
+        var actor: AttributedActor {
+            switch self {
+            case .inside, .elsewhere, .notKnown: .app(bundlePath: ObservedString(app))
+            case .insideAlone: .system
+            case .insideItself: .program(path: ObservedString(app + "/Contents/Helpers/any"))
+            }
+        }
+    }
+
+    private static func list(_ signer: BrowserSigner) -> BrowserList {
+        BrowserList(bundlePaths: [ObservedString(app)], signer: signer, signatures: [])
+    }
+
+    private static func attribution(
+        _ place: Place, _ signing: FlowFact<SigningIdentity>, actor: AttributedActor? = nil
+    ) throws -> FlowAttribution {
+        try FlowAttribution(
+            process: FlowProcess(
+                key: Fixture.processKey, path: place.path, name: .unknown(.notReported), signing: signing,
+                parent: .unknown(.notReported), account: .unknown(.notReported)
+            ),
+            actor: FlowActor(of: actor ?? place.actor, sessionKind: nil),
+            rootProgram: nil,
+            strength: .observed,
+            chainComplete: nil,
+            rootRunning: nil,
+            joinFlags: [],
+            tool: .subjectItself
+        )
+    }
+
+    /// What is decided where a signature says so much of a program at a place.
+    private static func expected(_ says: Says, _ place: Place, isVerified: Bool) -> BrowserDecision {
+        switch (says, place) {
+        case (.itsOwn, _): .browser
+        // Knowing where it is could still make it one.
+        case (.anothers, .notKnown), (.nothing, .notKnown): .mayBeBrowser
+        case (.anothers, _): .kept(isVerified ? .signature : .path)
+        case (.nothing, .elsewhere): .kept(.path)
+        case (.nothing, _): .unreadInPlace
+        }
+    }
+
+    @Test(arguments: signatures, Place.allCases)
+    func `a place covers whom its signer signed, and holds back whom nobody could read`(
+        signed: Signed, place: Place
+    ) throws {
+        let isVerified = signed.signing.value?.validity == .anchoredToApple
+        let attribution = try Self.attribution(place, signed.signing)
+        for (signer, says) in [(BrowserSigner.team("EXAMPLEWEB"), signed.toTeam), (.macOS, signed.toMacOS)] {
+            let list = Self.list(signer)
+            let expected = Self.expected(says, place, isVerified: isVerified)
+            #expect(BrowserRule.decision(for: BrowserEvidence(attribution), in: list) == expected, "\(signer)")
+            // What reads the store back, and what clears it, says the same.
+            #expect(list.clearsFarEnd(of: attribution) == !expected.isKept, "\(signer)")
+            if place.isInside {
+                #expect(list.keepsFarEnds(ofProgramAt: place.path, signing: signed.signing) == expected.isKept)
+            }
+        }
+    }
+
+    /// An app that no team signed. There the place is all there is to go by, for what the app starts as well.
+    @Test(arguments: signatures, Place.allCases)
+    func `a place covers everything where nobody can tell who signs there`(signed: Signed, place: Place) throws {
+        let attribution = try Self.attribution(place, signed.signing)
+        #expect(BrowserRule.decision(for: BrowserEvidence(attribution), in: Self.list(.notKnown)) == .browser)
+    }
+
+    /// Every connection that names the app and that may not be told is the browser's to a reader, also of a program
+    /// that nobody could read. One of somebody else's never is.
+    @Test(arguments: signatures, Place.allCases)
+    func `what may not be told of an app on the list is the browser's`(signed: Signed, place: Place) throws {
+        let attribution = try Self.attribution(place, signed.signing)
+        let isApps = attribution.actor.key.kind == .appBundle
+        let isKnown: Bool = switch Self.expected(signed.toTeam, place, isVerified: true) {
+        // In the app and named as macOS: it is a browser's, and macOS is none.
+        case .browser: place != .insideAlone
+        case .mayBeBrowser, .unreadInPlace: isApps
+        default: false
+        }
+        #expect(Self.list(.team("EXAMPLEWEB")).isKnownBrowser(attribution) == isKnown)
+    }
+
+    /// One app was at a place after another, or changed its signer, or its signature could not be read the first time.
+    @Test func `a place with two signers covers what either signed`() throws {
+        let one = Self.list(.team("EXAMPLEWEB"))
+        let both = one.union(Self.list(.team("EXAMPLETEAM")))
+        let planted = try Self.attribution(.inside, Self.made(team: "EXAMPLETEAM"))
+        let third = try Self.attribution(.inside, Self.made(team: "EXAMPLETM3"))
+        #expect(!one.clearsFarEnd(of: planted))
+        #expect(both.clearsFarEnd(of: planted))
+        #expect(try both.clearsFarEnd(of: Self.attribution(.inside, Self.made())))
+        #expect(!both.clearsFarEnd(of: third))
+        #expect(both.union(Self.list(.notKnown)).clearsFarEnd(of: third))
+    }
+
+    /// Another browser's place inside the one, or around it, covers its own programs all the same.
+    @Test func `of two places that hold a program either may cover it`() throws {
+        let inner = BrowserList(
+            bundlePaths: [ObservedString(Self.app + "/Contents/Helpers")], signer: .team("EXAMPLETEAM"), signatures: []
+        )
+        let list = Self.list(.team("EXAMPLEWEB")).union(inner)
+        for (team, isBrowsers) in [("EXAMPLEWEB", true), ("EXAMPLETEAM", true), ("EXAMPLETM3", false)] {
+            let attribution = try Self.attribution(.inside, Self.made(team: team))
+            #expect(list.clearsFarEnd(of: attribution) == isBrowsers, "\(team)")
+        }
+    }
+
+    /// A program that somebody else signed can still be a listed one, wherever it is: another browser inside the app,
+    /// or what connects for the web pages it shows.
+    @Test func `a listed signature counts in a place of another signer`() throws {
+        let web = BrowserSignature(teamIdentifier: nil, signingIdentifier: "com.example.any", programName: "any")
+        let list = BrowserList(bundlePaths: [ObservedString(Self.app)], signer: .team("EXAMPLEWEB"), signatures: [web])
+        for place in Place.allCases where place != .notKnown {
+            let attribution = try Self.attribution(place, Self.made(team: nil))
+            #expect(BrowserRule.decision(for: BrowserEvidence(attribution), in: list) == .browser, "\(place)")
+        }
+    }
+
+    @Test func `a place prints nothing of its path`() throws {
+        let app = try #require(BrowserApp(MadeApps.app("Orbit", "com.example.orbit")))
+        for value in [BrowserPlace(app), BrowserPlaces([BrowserPlace(app)])] as [Any] {
+            for form in RedactionTests.printed(value) {
+                #expect(!form.contains("Orbit") && !form.contains("Applications") && !form.contains("EXAMPLE"))
+            }
+        }
+    }
+}

@@ -13,7 +13,7 @@ struct FlowJoinerTests {
     private static let joiner = FlowJoiner(personUserID: 501, agents: FlowAgents([
         (Fixture.agentKey, FlowAgent(kind: .bot, name: ObservedString("Example Bot"))),
         (Fixture.agentKey, FlowAgent(kind: .agent, name: nil)),
-    ]))
+    ]), browsers: MadeProcess.signedBrowsers)
 
     private static func attribution(
         _ process: MadeProcess,
@@ -44,6 +44,72 @@ struct FlowJoinerTests {
         let itself = try Self.attribution(root)
         #expect(itself.tool == .subjectItself)
         #expect(itself.rootRunning == .known(true), "its own record has no exit")
+    }
+
+    /// A process that the session seam says is the example browser, and whether it is by the list.
+    struct Named: CustomTestStringConvertible {
+        let testDescription: String
+        let process: MadeProcess
+        var list = MadeProcess.signedBrowsers
+        /// Whether the program is an actor of its own, by its path.
+        let isItself: Bool
+        /// Whether where it connects may be stored, where that is another thing.
+        var isKept: Bool?
+    }
+
+    static let named = [
+        Named(testDescription: "the browser itself", process: .browser(10), isItself: false),
+        Named(testDescription: "a program somebody put into it", process: .planted(10), isItself: true),
+        // What may not be told stays the browser's: nobody can say that it is anybody else's.
+        Named(
+            testDescription: "one there whose signature is still to come",
+            process: .planted(10, signedAt: nil), isItself: false
+        ),
+        Named(testDescription: "a program it started elsewhere", process: .started(10), isItself: true),
+        Named(
+            testDescription: "one it started elsewhere whose signature is still to come",
+            process: .started(10, signedAt: nil), isItself: true
+        ),
+        Named(testDescription: "one it started that its own team signed", process: with(.started(10)) {
+            $0.signing = MadeProcess.browser(10).signing
+        }, isItself: false),
+        // As what connects for the web pages that the browser shows.
+        Named(testDescription: "one it started that is on the list", process: with(.helper(10)) {
+            $0.bundle = MadeProcess.browser(10).bundle
+        }, isItself: false),
+        Named(
+            testDescription: "a program put into a browser that nobody is known to sign",
+            process: .planted(10), list: MadeProcess.browsers, isItself: false
+        ),
+        Named(testDescription: "an app that is on no list", process: .app(10), isItself: false, isKept: true),
+        Named(testDescription: "one put into it that may have lost its session", process: with(.planted(10)) {
+            $0.mayHaveLostSession = true
+        }, isItself: true, isKept: false),
+        Named(testDescription: "one put into it, in an agent's session", process: with(.planted(10)) {
+            $0.session = Fixture.root
+        }, isItself: false, isKept: true),
+    ]
+
+    private static func with(_ process: MadeProcess, _ change: (inout MadeProcess) -> Void) -> MadeProcess {
+        var process = process
+        change(&process)
+        return process
+    }
+
+    /// Were it left under the browser's name, a page would show none of its places, or blame the browser for them.
+    @Test(arguments: named) func `a program that is not the browser's is an actor of its own`(test: Named) throws {
+        var joiner = Self.joiner
+        joiner.browsers = test.list
+        let answer = test.process.answer(at: 0)
+        let attribution = try joiner.attribution(of: .known(test.process.key), answer, .init())
+        let itself = AttributedActor.program(path: ObservedString(test.process.path))
+        #expect(attribution.actor.key == ActorKey(of: test.isItself ? itself : test.process.actor))
+        #expect(attribution.process?.path.value == ObservedString(test.process.path))
+        #expect(attribution.strength == .observed)
+        // Whoever reads it back by the same list says the same of it.
+        let isKept = BrowserRule.decision(for: BrowserEvidence(attribution), in: test.list).isKept
+        #expect(isKept == test.isKept ?? test.isItself)
+        #expect(!test.isItself || !test.list.isKnownBrowser(attribution))
     }
 
     @Test func `an agent the registry does not name is still an agent, with no name`() throws {

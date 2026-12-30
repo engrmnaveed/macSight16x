@@ -6,7 +6,7 @@ import SightCore
 import Testing
 
 /// The list of browsers as it is made for a Mac: from the files the app ships with, over made-up apps (store.md §19).
-/// Where there can be no list is `NoBrowserListTests`'.
+/// What the places on it cover is `BrowserListPlacesTests`', and where there can be no list `NoBrowserListTests`'.
 struct BrowserListMakerTests {
     struct Mac {
         let apps = MadeApps()
@@ -27,14 +27,6 @@ struct BrowserListMakerTests {
         }
     }
 
-    private static let orbit = MadeApps.app("Orbit", "com.example.orbit")
-
-    /// Whether where a helper of an app connects may be stored. No list has the helper's own signature.
-    private static func keepsHelper(of app: InstalledApp, _ list: BrowserList) -> Bool {
-        let helper = app.place.untrusted + "/Contents/Frameworks/Helper.app/Contents/MacOS/Helper"
-        return keeps(helper, "com.example.a-helper", list)
-    }
-
     private static func keeps(
         _ path: String, _ identifier: String, team: String? = "EXAMPLETM1", _ list: BrowserList
     ) -> Bool {
@@ -42,17 +34,6 @@ struct BrowserListMakerTests {
             ofProgramAt: .known(ObservedString(path)),
             signing: .known(MadeProcess.signature(identifier, team: team, isPlatformBinary: team == nil))
         )
-    }
-
-    /// Each browser of Sight's own list, as an app that is installed.
-    private static func ownApps(_ shipped: ShippedLists) throws -> [InstalledApp] {
-        try shipped.browsers.entries.filter { $0.kind == .browser }.map { entry in
-            let own = try #require(entry.programs.first)
-            return MadeApps.app(
-                entry.name.untrusted, own.signingIdentifier.untrusted, team: own.team?.untrusted,
-                in: own.team == nil ? "/System/Volumes/Preboot/Cryptexes/App/System/Applications" : "/Volumes/Work"
-            )
-        }
     }
 
     // MARK: - Sight's own
@@ -93,54 +74,6 @@ struct BrowserListMakerTests {
         #expect(mac.keeper.state.withLock { $0.ownListUsed } == own)
     }
 
-    @Test func `a browser of Sight's own is on the list with all that its app holds`() async throws {
-        let mac = try Mac()
-        let own = try Self.ownApps(mac.shipped)
-        #expect(own.count == 7)
-        let before = try await mac.make().list
-        mac.apps.state.withLock { $0.installed = own }
-        let after = try await mac.make()
-        for app in own {
-            #expect(Self.keepsHelper(of: app, before))
-            #expect(!Self.keepsHelper(of: app, after.list), "\(app.place.untrusted)")
-        }
-        #expect(after.apps.isEmpty, "they are there as Sight's own")
-    }
-
-    /// Any app can call itself by a listed identifier, and macOS then gives it as a copy. Were its place on the list,
-    /// it could keep where it connects out of Sight's history (`../decisions.md` #175).
-    @Test func `an app that only claims to be one of Sight's own has no place on the list`() async throws {
-        let mac = try Mac()
-        let identifier = "com.google.Chrome"
-        let team = "EQHXZ8M8AV"
-        let claimants = [
-            MadeApps.app("Another Team", identifier),
-            MadeApps.app("Ad Hoc", identifier, team: team, isAdHoc: true),
-            MadeApps.app("Platform", identifier, team: nil),
-            MadeApps.app("Safari By Team", "com.apple.Safari"),
-            // Copies of macOS's own, to which anything can have been added.
-            MadeApps.app("Safari Copied", "com.apple.Safari", team: nil),
-            MadeApps.app("Safari Copied", "com.apple.Safari", team: nil, in: "/System/Volumes/Data/Example"),
-        ]
-        // Apps that are given the signature of a program which is not in them.
-        let folder = "/System/Volumes/Preboot/Example"
-        let outside = [
-            (MadeApps.app("Outside", identifier, team: team), "/opt/example/Chrome"),
-            (MadeApps.app("Led Out", identifier, team: team), "/Applications/Example Led Out.app/../Chrome"),
-            (
-                MadeApps.app("Led Out", "com.apple.Safari", team: nil, in: folder),
-                folder + "/Example Led Out.app/../Safari"
-            ),
-        ].map { app, program in
-            InstalledApp(place: app.place, name: app.name, program: ObservedString(program), signing: app.signing)
-        }
-        mac.apps.state.withLock { $0.installed = claimants + outside }
-        let list = try await mac.make().list
-        for app in claimants + outside {
-            #expect(Self.keepsHelper(of: app, list), "\(app.place.untrusted)")
-        }
-    }
-
     /// Its signature is on the list and says nothing of who it connects for. It is no app, and none is looked for.
     @Test func `what connects for web pages is called no browser by the list that is made`() async throws {
         let mac = try Mac((Self.orbit, .added))
@@ -150,7 +83,8 @@ struct BrowserListMakerTests {
         let path = "/System/Library/Example/" + identifier
         #expect(!Self.keeps(path, identifier, team: nil, made.list))
         let signing = FlowFact.known(MadeProcess.signature(identifier, team: nil, isPlatformBinary: true))
-        #expect(!BrowserRule.isBrowsersOwn(.known(ObservedString(path)), signing, in: made.list))
+        let own = FlowProgram(path: .known(ObservedString(path)), signing: signing)
+        #expect(!BrowserRule.isBrowsersOwn(own, in: made.list))
         #expect(!mac.apps.state.withLock { $0.asked.contains(identifier) })
     }
 
@@ -188,7 +122,8 @@ struct BrowserListMakerTests {
             mac.apps.setDefault(app)
             let made = try await mac.make()
             #expect(made.apps.isEmpty)
-            #expect(!Self.keepsHelper(of: app, made.list))
+            #expect(!Self.keepsHelper(of: app, signedBy: Self.signer(of: app), made.list))
+            #expect(Self.keepsHelper(of: app, made.list), "its place is the listed signer's")
         }
         let claimant = MadeApps.app("Claimant", "com.google.Chrome", team: "EQHXZ8M8AV", isAdHoc: true)
         mac.apps.setDefault(claimant)
@@ -230,7 +165,9 @@ struct BrowserListMakerTests {
         let made = try await mac.make()
         #expect(!Self.keepsHelper(of: Self.orbit, made.list), "its old place stays")
         #expect(!Self.keepsHelper(of: moved, made.list))
-        #expect(Self.keepsHelper(of: another, made.list), "another maker's app of the same identifier")
+        #expect(
+            Self.keepsHelper(of: another, signedBy: .notKnown, made.list), "another maker's app of the same identifier"
+        )
         #expect(!Self.keeps("/opt/example/Orbit", "com.example.orbit", made.list), "its own program, anywhere")
         #expect(made.apps.map(\.isMissing) == [true])
         #expect(mac.keeper.state.withLock { $0.browsers.count } == 1, "the copy is no app of its own")
@@ -255,6 +192,8 @@ struct BrowserListMakerTests {
         let made = try await mac.make()
         #expect(!Self.keepsHelper(of: app, made.list), "the place it is kept with stays")
         #expect(!Self.keepsHelper(of: moved, made.list))
+        // Whoever put the link there may have led it to somebody else's app.
+        #expect(Self.keepsHelper(of: moved, signedBy: .team("EXAMPLETM2"), made.list) == (identifier != nil))
         #expect(made.apps.map(\.isMissing) == [false])
         #expect(made.apps.map(\.app) == [BrowserApp(app)], "the row is as it was")
         #expect(mac.keeper.state.withLock { $0.browsers.map(\.app) } == [BrowserApp(app)])
@@ -279,7 +218,7 @@ struct BrowserListMakerTests {
         let mac = try Mac((own, .added), (Self.orbit, .added))
         let made = try await mac.make()
         #expect(made.apps.map(\.app.name) == [Self.orbit.name])
-        #expect(!Self.keepsHelper(of: own, made.list), "its place counts all the same")
+        #expect(!Self.keepsHelper(of: own, signedBy: Self.signer(of: own), made.list), "its place counts all the same")
     }
 
     @Test func `printing a list that was made shows nothing of it`() async throws {

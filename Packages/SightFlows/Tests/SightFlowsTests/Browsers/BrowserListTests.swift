@@ -22,14 +22,15 @@ struct BrowserListTests {
         ("Applications/Example Browser.app", false),
         ("", false),
     ]) func `a path is held when it is a bundle or inside one`(path: String, isHeld: Bool) {
-        #expect(Self.list("/Applications/Example Browser.app").holds(path.utf8) == isHeld)
+        #expect(Self.list("/Applications/Example Browser.app").places.hold(path.utf8) == isHeld)
+        #expect(BrowserPlaces.lies(path.utf8, in: Array("/Applications/Example Browser.app".utf8)) == isHeld)
     }
 
     /// Two spellings of one letter are two paths, as they are to the store's keys.
     @Test func `paths are compared by their bytes`() {
         let list = Self.list("/Applications/Caf\u{E9}.app")
-        #expect(list.holds("/Applications/Caf\u{E9}.app/Contents".utf8))
-        #expect(!list.holds("/Applications/Cafe\u{301}.app/Contents".utf8))
+        #expect(list.places.hold("/Applications/Caf\u{E9}.app/Contents".utf8))
+        #expect(!list.places.hold("/Applications/Cafe\u{301}.app/Contents".utf8))
     }
 
     @Test func `a bundle given twice is listed once, a slash at the end dropped`() {
@@ -41,12 +42,22 @@ struct BrowserListTests {
     @Test func `the default browser is held like any app, and told from one the person added`() {
         let one = ObservedString("/Applications/One.app/")
         let list = BrowserList(defaultBrowser: one, bundlePaths: [one], signatures: [])
-        #expect(list.bundles == Self.list("/Applications/One.app").bundles)
+        #expect(list.places == Self.list("/Applications/One.app").places)
         #expect(list != Self.list("/Applications/One.app"))
         #expect(list == BrowserList(defaultBrowser: one, bundlePaths: [], signatures: []))
         #expect(list.union(Self.list("/Applications/One.app")) == list)
         let none = BrowserList(defaultBrowser: ObservedString("One.app"), bundlePaths: [], signatures: [])
         #expect(none == Self.list())
+    }
+
+    /// A list that only knows better who signs there covers other programs, so the store has to be told it.
+    @Test func `a list says who signs at a place`() {
+        let path = [ObservedString("/Applications/One.app")]
+        let signed = BrowserList(bundlePaths: path, signer: .team("EXAMPLETM1"), signatures: [])
+        #expect(signed != Self.list("/Applications/One.app"))
+        #expect(signed != BrowserList(bundlePaths: path, signer: .macOS, signatures: []))
+        #expect(signed.union(signed) == signed)
+        #expect(signed.union(Self.list("/Applications/Two.app")) == Self.list("/Applications/Two.app").union(signed))
     }
 
     /// An app and a program are held by where they are. Nothing else is ever a browser, whatever its key's bytes say.
@@ -74,7 +85,7 @@ struct BrowserListTests {
         let paths = ["/", "", "relative.app"].map { ObservedString($0) } + [cut]
         let list = BrowserList(bundlePaths: paths, signatures: [])
         #expect(list == Self.list())
-        #expect(!list.holds("/anything".utf8))
+        #expect(!list.places.hold("/anything".utf8))
     }
 
     @Test func `a list prints none of its paths`() {

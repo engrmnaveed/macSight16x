@@ -136,7 +136,7 @@ extension FlowCore {
             return counts.recordsRefused += 1
         }
         let decision = decision(for: attribution)
-        write(flow, attribution, decision, at: moment)
+        write(flow, FlowJoined(attribution), decision, at: moment)
         guard !decision.isSettled else { return }
         switch (decision, reason) {
         // Of these two the wait is not what was too short, but what the answers know.
@@ -152,10 +152,11 @@ extension FlowCore {
     /// Hands over a connection, and counts it if a browser was ruled in or out.
     mutating func write(
         _ flow: HeldFlow,
-        _ attribution: FlowAttribution,
+        _ joined: FlowJoined,
         _ decision: BrowserDecision,
         at moment: FlowMoment
     ) {
+        let (attribution, owner) = (joined.attribution, joined.owner)
         let connection = flow.facts.connection
         _ = waiting.release(connection)
         guard let run = lanes[flow.facts.source]?.run else { return }
@@ -172,7 +173,6 @@ extension FlowCore {
         if !attribution.joinFlags.contains(.provisional) {
             noteUnsigned(attribution, decision)
         }
-        let owner = FlowOwner(attribution)
         queue.append(.change(.opened(opening), owner: owner))
         if !decision.isKept {
             noteRecent(flow.facts, at: moment)
@@ -210,7 +210,7 @@ extension FlowCore {
         case .kept(.signature): counts.farEndsKept.bySignature += 1
         case .kept(.path): counts.farEndsKept.byPath += 1
         case .browser: counts.farEndsNotKept.browser += 1
-        case .mayBeBrowser, .actorNotKnown, .rootNotKnown, .sessionMayBeLost: break
+        case .mayBeBrowser, .unreadInPlace, .actorNotKnown, .rootNotKnown, .sessionMayBeLost: break
         }
     }
 

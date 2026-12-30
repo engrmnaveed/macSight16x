@@ -14,6 +14,9 @@ struct WorldProcess {
         case lookalike
         /// A copy of a listed browser's program under another name, which only its signature shows.
         case renamed
+        /// A program that somebody put into the listed browser, and one elsewhere that the browser started. Both are
+        /// signed by somebody else, and the session seam says of both that they are the browser.
+        case planted, started
 
         // What follows runs in a session of its own, by the program that session was recognized by.
 
@@ -49,6 +52,8 @@ struct WorldProcess {
         case .helper: .helper(pid)
         case .lookalike: MadeProcess(pid: pid, path: "/opt/example/bin/web-helper")
         case .renamed: .renamed(pid)
+        case .planted: .planted(pid)
+        case .started: .started(pid)
         default: MadeProcess(pid: pid)
         }
         if let program = Self.rootProgram(of: kind) {
@@ -64,7 +69,7 @@ struct WorldProcess {
     /// The program that the session of its own was recognized by; `nil` for a kind that has none.
     private static func rootProgram(of kind: Kind) -> SessionRootProgram? {
         switch kind {
-        case .app, .tool, .program, .browser, .helper, .lookalike, .renamed: nil
+        case .app, .tool, .program, .browser, .helper, .lookalike, .renamed, .planted, .started: nil
         case .listedAgents, .lateListedAgents: MadeSession.listedProgram
         case .toldBrowsers, .bundledAgents: MadeSession.openerProgram
         case .toldApps: SessionRootProgram(
@@ -79,9 +84,16 @@ struct WorldProcess {
     var isBrowser: Bool {
         switch kind {
         case .browser, .helper, .listedAgents, .toldBrowsers, .lateListedAgents: true
-        case .app, .tool, .program, .lookalike, .renamed, .agentsBrowser, .toldApps, .bundledAgents, .lateAgents,
-             .forgottenAgents, .unknownAgents: false
+        case .app, .tool, .program, .lookalike, .renamed, .planted, .started, .agentsBrowser, .toldApps,
+             .bundledAgents, .lateAgents, .forgottenAgents, .unknownAgents: false
         }
+    }
+
+    /// Who its connections are by, once all is known: whom the seam names, but for a program that is not the browser it
+    /// is taken for. Of one in the browser's folder only its signature says that it is not.
+    var actor: AttributedActor {
+        kind == .started || (kind == .planted && isSignatureRead)
+            ? .program(path: ObservedString(made.path)) : made.actor
     }
 
     /// Whether where it connects may not be stored either once the longer list is in use.
@@ -104,7 +116,7 @@ struct WorldProcess {
     var settles: Double? {
         guard let known = made.knownAt, !isInDoubt else { return nil }
         switch kind {
-        case .helper, .lookalike:
+        case .helper, .lookalike, .browser, .planted:
             return isSignatureRead ? made.signedAt.map { max(known, $0) } : nil
         case .lateAgents, .lateListedAgents:
             return made.rootSignedAt.map { max(known, $0) }
@@ -112,7 +124,7 @@ struct WorldProcess {
             return made.rootForgottenAt.flatMap { known < $0 ? known : nil }
         case .unknownAgents:
             return nil
-        case .app, .tool, .program, .browser, .renamed, .agentsBrowser, .listedAgents, .toldBrowsers, .toldApps,
+        case .app, .tool, .program, .renamed, .started, .agentsBrowser, .listedAgents, .toldBrowsers, .toldApps,
              .bundledAgents:
             return known
         }

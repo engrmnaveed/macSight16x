@@ -35,18 +35,25 @@ extension FlowWorld {
         checkedBatches = bench.sink.batches.count
     }
 
-    /// Whose far end a change would have the store keep, if it would.
+    /// Whose far end a change would have the store keep, if it would. Of a row that the store has cleared a later
+    /// record may still say it, for a few seconds after the list changed, where the pipeline knows only that the
+    /// program may be a browser's (`FlowOwner.isBrowsers(by:)`). The store then leaves it out.
     private func keptFarEnd(of change: FlowChange) -> WorldProcess? {
         switch change {
         case let .opened(opening) where !opening.facts.isFarEndNotKept:
             opening.facts.process.value.flatMap { processes[$0] }
-        case let .updated(facts) where !facts.isFarEndNotKept:
+        case let .updated(facts) where !facts.isFarEndNotKept && !hasCleared(facts.connection):
             facts.process.value.flatMap { processes[$0] }
         case let .revised(revision) where revision.keepsFarEnd:
             revision.attribution.process.flatMap { processes[$0.key] }
         case .opened, .updated, .revised, .endedInsideGap:
             nil
         }
+    }
+
+    /// Whether a far end is gone from the store, or was never there. None ever comes back.
+    private func hasCleared(_ connection: ConnectionID) -> Bool {
+        bench.sink.rows[connection]?.facts.isFarEndNotKept == true
     }
 
     /// Whatever the store says a run was read through, it has: if Sight stopped now, the next start's gap would cover
@@ -171,7 +178,7 @@ extension FlowWorld {
         guard entry.isOpen, let process = row.facts.process.value.flatMap({ processes[$0] }),
               let known = process.isFinal, known < bench.now - 10
         else { return }
-        #expect(row.attribution.actor.key == ActorKey(of: process.made.actor), "seed \(seed)")
+        #expect(row.attribution.actor.key == ActorKey(of: process.actor), "seed \(seed): \(process.kind)")
         #expect(!row.attribution.joinFlags.contains(.provisional), "seed \(seed)")
         #expect(row.attribution.joinFlags.contains(.mayHaveLostSession) == process.isInDoubt, "seed \(seed)")
     }

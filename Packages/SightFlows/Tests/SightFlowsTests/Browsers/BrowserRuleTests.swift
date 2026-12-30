@@ -5,7 +5,8 @@ import SightCore
 @testable import SightFlows
 import Testing
 
-/// Whose far ends are stored (`../decisions.md` #98), one line of the rule at a time.
+/// Whose far ends are stored (`../decisions.md` #98), one line of the rule at a time. Nobody knows who signs at the
+/// place on the list here; where somebody does is `BrowserPlaceRuleTests`'.
 struct BrowserRuleTests {
     /// One program and what the rule says of it.
     struct Case: CustomTestStringConvertible, Sendable {
@@ -207,7 +208,8 @@ struct BrowserRuleTests {
         #expect(try Self.decision(test, other.union(.mayHaveLostSession)) == expected)
     }
 
-    /// The store asks of a program what the pipeline asked of its connection, and must be told the same.
+    /// The store asks of a program what the pipeline asked of its connection, and must be told the same. Nobody is
+    /// known to sign at this list's place, so an actor in it is a browser by that alone.
     @Test(arguments: cases) func `a program's far ends are kept exactly where its connection's are`(test: Case) {
         let actor = ActorKey(of: test.actor)
         guard actor.kind != .registryAgent, actor.kind != .notKnown else { return }
@@ -272,6 +274,7 @@ struct BrowserRuleTests {
         let settled: [BrowserDecision] = [.kept(.session), .kept(.signature), .kept(.path), .browser]
         #expect(settled.map(\.isSettled) == [true, true, true, true])
         #expect(!BrowserDecision.mayBeBrowser.isSettled)
+        #expect(!BrowserDecision.unreadInPlace.isSettled)
         #expect(!BrowserDecision.actorNotKnown.isSettled)
         #expect(!BrowserDecision.sessionMayBeLost.isSettled)
         #expect(!BrowserDecision.browser.isKept)

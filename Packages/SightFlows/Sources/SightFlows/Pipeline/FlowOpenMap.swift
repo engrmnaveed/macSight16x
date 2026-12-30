@@ -68,13 +68,14 @@ struct FlowOpenMap: Sendable {
 
     /// Takes in what a later answer made of its row. It is still provisional when the row was not written yet and that
     /// answer is not the final one.
-    mutating func revise(_ id: ConnectionID, _ attribution: FlowAttribution, keepsFarEnd: Bool) {
+    mutating func revise(_ id: ConnectionID, _ joined: FlowJoined, keepsFarEnd: Bool) {
         guard var flow = flows[id] else { return }
-        if !attribution.joinFlags.contains(.provisional) {
+        flow.owner = joined.owner
+        let joinFlags = joined.attribution.joinFlags
+        if !joinFlags.contains(.provisional) {
             settle(id, flow)
         }
-        flow.owner = FlowOwner(attribution)
-        flow.joinFlags = attribution.joinFlags
+        flow.joinFlags = joinFlags
         if !keepsFarEnd {
             flow.farEnd = nil
         }

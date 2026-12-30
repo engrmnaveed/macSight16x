@@ -39,15 +39,19 @@ public struct BrowserSignature: Sendable, Hashable {
 /// those of Sight's own list, by the signatures read with the probe (`BrowserCatalog`); the person's default browser;
 /// and the apps they added. That an app has registered itself as able to open web links puts it on no list.
 ///
+/// Where an app on the list is, its place, covers those of its programs that are signed by who signs the browser there
+/// (`BrowserPlaces`). A program there that somebody else signed is an actor of its own (`FlowJoiner`), and where it
+/// connects is stored: nobody hides a program by putting it into a browser, or by having a browser start it.
+///
 /// A path is observed text and is compared by its bytes, with no resolving of links and no folding: whoever makes the
 /// list gives each path in the form a provider reports it. A browser that is not on the list is stored like any app
 /// until the list is fixed (store.md §15.8).
 public struct BrowserList: Sendable, Hashable {
-    /// Where the bundles are, the default browser's among them, without a trailing slash. Untrusted.
-    let bundles: Set<[UInt8]>
+    /// Where the apps are, the default browser among them.
+    let places: BrowserPlaces
 
-    /// Which of the bundles are the default browser's: each copy of it that is known.
-    let defaultBrowsers: Set<[UInt8]>
+    /// Which of the places are the default browser's: each copy of it that is known.
+    let defaultBrowsers: BrowserPlaces
 
     /// The signatures of Sight's own list.
     let signatures: Set<BrowserSignature>
@@ -66,23 +70,25 @@ public struct BrowserList: Sendable, Hashable {
     /// Makes the list to use with a registry, from the apps as they were found, one for each place that a copy of an
     /// app has:
     ///
-    /// - `own`: the browsers of Sight's own list, found with their listed signatures;
+    /// - `own`: the browsers of Sight's own list, each with the signer that is listed for it;
     /// - `defaultBrowser`: the person's, or none when macOS named none;
     /// - `added`: the other apps on the list by the person's hand, an earlier default browser among them
     ///   (`../decisions.md` #185);
     /// - `pair`: gives the signatures of Sight's own list, and was asked whether an agent and a browser are one program
     ///   (`AgentsAndBrowsers`).
+    ///
+    /// The signer of an app of the person's is the team of its own program, where that is known. Two of them at one
+    /// place, or one and a browser of Sight's own, have the signers of both.
     public init(
-        own: some Sequence<BrowserApp>,
+        own: some Sequence<BrowserPlace>,
         defaultBrowser: some Collection<BrowserApp>,
         added: some Collection<BrowserApp>,
         signaturesOf pair: AgentsAndBrowsers
     ) {
-        let defaultBrowsers = Set(defaultBrowser.compactMap { Self.bundle($0.place) })
-        let others = own.compactMap { Self.bundle($0.place) } + added.compactMap { Self.bundle($0.place) }
+        let defaultPlaces = defaultBrowser.map { BrowserPlace($0) }
         self.init(
-            bundles: defaultBrowsers.union(others),
-            defaultBrowsers: defaultBrowsers,
+            places: BrowserPlaces(Array(own) + defaultPlaces + added.map { BrowserPlace($0) }),
+            defaultBrowsers: BrowserPlaces(defaultPlaces),
             signatures: Set(pair.browsers),
             personsSignatures: PersonsSignatures(
                 ofDefault: Set(defaultBrowser.compactMap(\.signature)), ofAdded: Set(added.compactMap(\.signature))
@@ -91,30 +97,35 @@ public struct BrowserList: Sendable, Hashable {
     }
 
     /// Makes a list. A path that cannot name a bundle is left out: a relative one, `/` itself, or one that was cut.
+    /// `signer` signs the browsers at all of them.
     ///
     /// Only for tests: signatures given here were asked about by nobody.
     init(
         defaultBrowser: ObservedString? = nil,
         bundlePaths: some Sequence<ObservedString>,
+        signer: BrowserSigner = .notKnown,
         signatures: some Sequence<BrowserSignature>,
         personsSignatures: PersonsSignatures = PersonsSignatures()
     ) {
-        let defaultBrowsers = Set([defaultBrowser].compactMap { $0.flatMap(Self.bundle) })
+        func places(_ paths: [ObservedString]) -> [BrowserPlace] {
+            paths.compactMap(Self.bundle).map { BrowserPlace(path: $0, signer: signer) }
+        }
+        let defaultPlaces = places([defaultBrowser].compactMap(\.self))
         self.init(
-            bundles: defaultBrowsers.union(bundlePaths.compactMap(Self.bundle)),
-            defaultBrowsers: defaultBrowsers,
+            places: BrowserPlaces(defaultPlaces + places(Array(bundlePaths))),
+            defaultBrowsers: BrowserPlaces(defaultPlaces),
             signatures: Set(signatures),
             personsSignatures: personsSignatures
         )
     }
 
     private init(
-        bundles: Set<[UInt8]>,
-        defaultBrowsers: Set<[UInt8]>,
+        places: BrowserPlaces,
+        defaultBrowsers: BrowserPlaces,
         signatures: Set<BrowserSignature>,
         personsSignatures: PersonsSignatures
     ) {
-        self.bundles = bundles
+        self.places = places
         self.defaultBrowsers = defaultBrowsers
         self.signatures = signatures
         self.personsSignatures = personsSignatures
@@ -124,7 +135,7 @@ public struct BrowserList: Sendable, Hashable {
     /// (`FlowPipeline.change(to:agents:recognizing:)`).
     func union(_ other: BrowserList) -> BrowserList {
         BrowserList(
-            bundles: bundles.union(other.bundles),
+            places: places.union(other.places),
             defaultBrowsers: defaultBrowsers.union(other.defaultBrowsers),
             signatures: signatures.union(other.signatures),
             personsSignatures: PersonsSignatures(
@@ -140,24 +151,24 @@ public struct BrowserList: Sendable, Hashable {
             || personsSignatures.ofAdded.contains(where: isOne)
     }
 
-    /// Whether an actor is a listed browser: an app or a program that is one of the bundles or lies inside one. An
-    /// agent, macOS and an actor that is not known never are, whatever program connects for them. Whether an agent's
-    /// session is a browser's is another question, which its actor cannot answer (`standing(of:)`).
+    /// Whether an actor is in a listed place: an app or a program that is there or lies inside it. An agent, macOS and
+    /// an actor that is not known never are, whatever program connects for them.
+    ///
+    /// It does not say that what connects for the actor is a browser's: that is asked of each program by its own
+    /// signature (`clearsFarEnd(of:)`). Whether an agent's session is a browser's is another question again
+    /// (`standing(of:)`).
     public func holds(_ actor: ActorKey) -> Bool {
-        switch actor.kind {
-        case .appBundle, .programPath: holds(actor.payload)
-        case .registryAgent, .system, .notKnown: false
-        }
+        actor.path.map(places.hold) ?? false
     }
 
     /// Whether the far ends of a program's connections may be stored, by where the program is and who signed it. It
-    /// speaks of connections outside any session, whose actor is known and is no listed browser. When in doubt they may
-    /// not (`BrowserRule`).
+    /// speaks of connections outside any session, whose actor is known and is in no listed place. When in doubt they
+    /// may not (`BrowserRule`).
     public func keepsFarEnds(
         ofProgramAt path: FlowFact<ObservedString>,
         signing: FlowFact<SigningIdentity>
     ) -> Bool {
-        BrowserRule.decision(forProgramAt: path, signing: signing, in: self).isKept
+        BrowserRule.decision(for: FlowProgram(path: path, signing: signing), of: nil, in: self).isKept
     }
 
     /// Whether a stored connection may be called a browser's: Sight knows that its actor is a program on the list. The
@@ -165,11 +176,20 @@ public struct BrowserList: Sendable, Hashable {
     /// that could not be told from a browser has none kept either, and neither has a web view, whose connections a
     /// listed program makes for an app that is no browser and goes elsewhere itself. Where nothing says for which app
     /// that program connects it is the actor itself, and no browser all the same (`BrowserEntry.Kind.webViews`).
+    ///
+    /// What could not be told in time of a program that connects for a listed app is that app's: once a program is
+    /// known to be somebody else's, the app is not its actor any more (`FlowJoiner`).
     public func isKnownBrowser(_ attribution: FlowAttribution) -> Bool {
         let evidence = BrowserEvidence(attribution)
-        guard BrowserRule.decision(for: evidence, in: self) == .browser else { return false }
-        return holds(evidence.actor)
-            || (evidence.isActorsOwnProgram && BrowserRule.isBrowsersOwn(evidence.path, evidence.signing, in: self))
+        return switch BrowserRule.decision(for: evidence, in: self) {
+        case .browser:
+            holds(evidence.actor)
+                || (evidence.isActorsOwnProgram && BrowserRule.isBrowsersOwn(evidence.program, in: self))
+        case .mayBeBrowser, .unreadInPlace:
+            evidence.actor.kind == .appBundle && holds(evidence.actor)
+        case .kept, .actorNotKnown, .rootNotKnown, .sessionMayBeLost:
+            false
+        }
     }
 
     /// Whether nobody may be told where a stored connection went, by what this list says of it today: it is a
@@ -179,31 +199,14 @@ public struct BrowserList: Sendable, Hashable {
     ///
     /// Of a session its program says it (`SessionBrowserStanding.clearsFarEnds`).
     public func clearsFarEnd(of attribution: FlowAttribution) -> Bool {
-        let evidence = BrowserEvidence(attribution)
-        guard let program = evidence.rootProgram else {
-            return holds(evidence.actor) || !keepsFarEnds(ofProgramAt: evidence.path, signing: evidence.signing)
+        guard let program = attribution.rootProgram else {
+            return !BrowserRule.decision(for: attribution.program, of: attribution.actor.key, in: self).isKept
         }
         return standing(of: program).clearsFarEnds
     }
 
-    /// Whether a path is one of the bundles or lies inside one.
-    func holds(_ path: some Collection<UInt8>) -> Bool {
-        Self.lies(path, in: bundles)
-    }
-
-    /// Whether a path is one of some paths or lies inside one, cut only at a slash.
-    static func lies(_ path: some Collection<UInt8>, in places: Set<[UInt8]>) -> Bool {
-        guard !places.isEmpty else { return false }
-        let bytes = Array(path)
-        if places.contains(bytes) {
-            return true
-        }
-        return bytes.indices.contains { bytes[$0] == slash && places.contains(Array(bytes[..<$0])) }
-    }
-
-    private static let slash = UInt8(ascii: "/")
-
     private static func bundle(_ path: ObservedString) -> [UInt8]? {
+        let slash = UInt8(ascii: "/")
         var bytes = Array(path.untrusted.utf8)
         while bytes.last == slash {
             bytes.removeLast()

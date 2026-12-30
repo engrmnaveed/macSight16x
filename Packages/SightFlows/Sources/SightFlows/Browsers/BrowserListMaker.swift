@@ -13,10 +13,10 @@ import SightCore
 /// cannot be saved or has no place that is its own, it throws, and nothing that connects is to be stored until it does
 /// not. A list without them would be taken at its word: those apps' places would be stored, and nobody would be told.
 ///
-/// **Of Sight's own it can lack the place of one, and does not say so.** A copy whose signature did not pass, or could
-/// not be read, is left off as one that only claims to be that browser is. Then those of its programs that the own list
-/// names are known by their signatures, and where its other programs connect is stored. Any app can claim to be one, so
-/// a list that was refused for such a copy would let it stop Sight's record.
+/// **Of Sight's own it has every copy that macOS knows of and that is not shown to be somebody else's app.** One in the
+/// middle of an update, or one that can't be read, has its place too. All that a place gives is cover for programs of
+/// the signer that is listed for the browser, and for those there that can't be read, and anybody gets as much from a
+/// copy of the real one.
 public struct BrowserListMaker: Sendable {
     private let shipped: ShippedLists
     private let persons: any PersonsBrowserKeeper
@@ -43,12 +43,19 @@ public struct BrowserListMaker: Sendable {
         } catch {
             throw .persons(error)
         }
-        // The last step that can fail. Were there one after it, the default browser would be saved and no list given,
-        // and the next list would not call it new.
-        let (ownDefault, current) = try await defaultBrowser()
-        var own = ownDefault
-        for program in ownPrograms {
-            own += await apps.copies(of: program.signingIdentifier).compactMap(ownBrowser)
+        // Asked for before the copies are looked for, since there may be no list for it, and judged after: one that
+        // can't be read is known as Sight's own only by its place among theirs.
+        let named = try await namedDefaultBrowser()
+        var own = await ownCopies()
+        var current: PersonsBrowser?
+        if let named {
+            if let place = ownPlace(ofDefault: named.found, named.app, among: own) {
+                own.append(place)
+            } else {
+                // The last step that can fail. Were there one after it, the default browser would be saved and no list
+                // given, and the next list would not call it new.
+                current = try await saved(named.app)
+            }
         }
         let others = before.filter { $0.id != current?.id }
         let kept = (others + [current].compactMap(\.self)).sorted { $0.id.rawValue < $1.id.rawValue }
@@ -94,14 +101,56 @@ public struct BrowserListMaker: Sendable {
         shipped.browsers.entries.filter { $0.kind == .browser }.compactMap(\.programs.first)
     }
 
-    /// An app that was found, if it is one of Sight's own by the listed signature, and only then. By its identifier
-    /// alone any app could be, since each writes its own.
-    private func ownBrowser(_ found: InstalledApp) -> BrowserApp? {
-        guard let app = BrowserApp(found) else { return nil }
-        return isOwn(app) || isMacOSsOwn(found, app) ? app : nil
+    /// Where each copy of a browser on Sight's list is, with the signer that is listed for it.
+    private func ownCopies() async -> [BrowserPlace] {
+        var copies: [BrowserPlace] = []
+        for program in ownPrograms {
+            copies += await apps.copies(of: program.signingIdentifier).compactMap { ownPlace(of: $0, as: program) }
+        }
+        return copies
     }
 
-    /// Whether an app has the signature of a listed browser that a team signs.
+    /// Where an app is that macOS found under a listed browser's identifier, unless it is shown to be another one: its
+    /// own program was read and has another signature, or one that anybody can write, or is not in the app. Any app can
+    /// use any identifier.
+    ///
+    /// One whose signature could not be read has its place, as one of its programs would be covered there.
+    private func ownPlace(of found: InstalledApp, as program: BrowserProgram) -> BrowserPlace? {
+        guard let app = BrowserApp(found) else { return nil }
+        let team = program.team?.untrusted
+        if let signing = found.signing {
+            let listed = BrowserSignature(
+                teamIdentifier: team, signingIdentifier: program.signingIdentifier.untrusted, programName: nil
+            )
+            guard app.holds(found.program), BrowserRule.isAmong([listed], signing) else { return nil }
+        }
+        guard let team else {
+            return Self.isPutThereByMacOS(app) ? BrowserPlace(app, signer: .macOS) : nil
+        }
+        return BrowserPlace(app, signer: .team(team))
+    }
+
+    /// Whether an app is where only macOS can put one. A listed browser that is part of macOS has no team, and macOS
+    /// signs a great many programs: a copy of it somewhere else would cover every one of them that is put into it.
+    private static func isPutThereByMacOS(_ app: BrowserApp) -> Bool {
+        let place = app.place.untrusted
+        return place.hasPrefix("/System/") && !place.hasPrefix("/System/Volumes/Data/")
+    }
+
+    /// The default browser's place, if it is one of Sight's own: by the signature of its program, or where that could
+    /// not be read, because one of their copies is there.
+    private func ownPlace(
+        ofDefault found: InstalledApp,
+        _ app: BrowserApp,
+        among copies: [BrowserPlace]
+    ) -> BrowserPlace? {
+        guard found.signing == nil else {
+            return ownPrograms.lazy.compactMap { ownPlace(of: found, as: $0) }.first
+        }
+        return copies.first { $0.path.elementsEqual(app.place.untrusted.utf8) }
+    }
+
+    /// Whether an app that is kept is one of Sight's own, by the signature it is kept with.
     private func isOwn(_ app: BrowserApp) -> Bool {
         ownPrograms.contains { program in
             guard let team = program.team?.untrusted else { return false }
@@ -109,41 +158,28 @@ public struct BrowserListMaker: Sendable {
         }
     }
 
-    /// Whether an app is a listed browser that is part of macOS. Such a one has no team, and so no signature that is
-    /// kept (`BrowserApp`).
-    ///
-    /// It has to be where only macOS can put it. The check of its signature does not show that nothing was added to a
-    /// copy of it (`LiveAppReader`), and anyone can make one.
-    private func isMacOSsOwn(_ found: InstalledApp, _ app: BrowserApp) -> Bool {
-        let place = app.place.untrusted
-        guard let signing = found.signing, signing.isPartOfMacOS, app.holds(found.program),
-              place.hasPrefix("/System/"), !place.hasPrefix("/System/Volumes/Data/")
-        else { return false }
-        return ownPrograms.contains { program in
-            program.team == nil && BrowserRule.isSameText(signing.signingIdentifier, program.signingIdentifier)
-        }
-    }
-
     // MARK: - The person's
 
-    /// The default browser: as one of Sight's own, or saved as the person's, or neither where macOS names none.
-    private func defaultBrowser() async throws(NoBrowserList) -> (own: [BrowserApp], persons: PersonsBrowser?) {
+    /// The app that macOS names as the default browser, as it was found and as it would be kept, or `nil` where macOS
+    /// names none.
+    private func namedDefaultBrowser() async throws(NoBrowserList) -> (found: InstalledApp, app: BrowserApp)? {
         switch await apps.defaultBrowser() {
         case .notNamed:
-            return ([], nil)
+            return nil
         case .notOneApp:
             throw .defaultBrowserIsNotOneApp
         case let .app(found):
-            if let app = ownBrowser(found) {
-                return ([app], nil)
-            }
             // Its place may name no bundle, such as `/` itself. That is no app either.
             guard let app = BrowserApp(found) else { throw .defaultBrowserIsNotOneApp }
-            do {
-                return try await ([], persons.keep(app, as: .defaultBrowser))
-            } catch {
-                throw .persons(error)
-            }
+            return (found, app)
+        }
+    }
+
+    private func saved(_ app: BrowserApp) async throws(NoBrowserList) -> PersonsBrowser {
+        do {
+            return try await persons.keep(app, as: .defaultBrowser)
+        } catch {
+            throw .persons(error)
         }
     }
 
@@ -156,21 +192,19 @@ public struct BrowserListMaker: Sendable {
         return places
     }
 
-    /// Each app at every place it is known to have, so that all its helpers are on the list, whose own signatures
-    /// nobody has read: the place it is kept with; where that leads now, since a program that runs there is found under
-    /// that path and no other; and that of every copy that macOS knows of and that has its signature.
+    /// Each app at every place it is known to have, so that its helpers are covered, whose identifiers nobody has read:
+    /// the place it is kept with; where that leads now, since a program that runs there is found under that path and no
+    /// other; and that of every copy that macOS knows of and that has its signature.
     ///
-    /// Only the first is saved. The others are on the list for as long as the app is, and leave it with the app.
+    /// Each has the signature that the app is kept with, also where a link leads: whoever put the link there may have
+    /// led it to somebody else's app. Only the first is saved. The others are on the list for as long as the app is,
+    /// and leave it with the app.
     private func everyPlace(
         of kept: [PersonsBrowser],
         now places: [PersonsBrowserID: ObservedString]
     ) async -> [BrowserApp] {
         var found = kept.map(\.app)
-        found += kept.compactMap { browser in
-            places[browser.id].flatMap { place in
-                BrowserApp(place: place, name: browser.app.name, program: place, signing: nil)
-            }
-        }
+        found += kept.compactMap { browser in places[browser.id].flatMap(browser.app.moved) }
         for app in kept.map(\.app) {
             guard let signature = app.signature, let team = signature.teamIdentifier else { continue }
             found += await apps.copies(of: ObservedString(signature.signingIdentifier)).compactMap(BrowserApp.init)

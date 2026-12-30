@@ -18,7 +18,7 @@ extension FlowCore {
         asks.finish()
         let held = waiting.connections(of: process)
         // One answer says the same of all of them, so a process that opens thousands is stored in memory once.
-        var made: [Bool: FlowAttribution] = [:]
+        var made: [Bool: FlowJoined] = [:]
         for connection in held {
             take(answer, forHeld: connection, &made, at: moment)
         }
@@ -40,20 +40,20 @@ extension FlowCore {
     private mutating func take(
         _ answer: FlowAnswer,
         forHeld connection: ConnectionID,
-        _ made: inout [Bool: FlowAttribution],
+        _ made: inout [Bool: FlowJoined],
         at moment: FlowMoment
     ) {
         waiting.change(connection) { $0.answer = answer }
         guard let flow = waiting[connection],
-              let attribution = try? made[flow.isInsideProcessGap] ?? attribution(of: flow, answer)
+              let joined = try? made[flow.isInsideProcessGap] ?? FlowJoined(attribution(of: flow, answer))
         else {
             _ = waiting.release(connection)
             return counts.recordsRefused += 1
         }
-        made[flow.isInsideProcessGap] = attribution
-        let decision = decision(for: attribution)
+        made[flow.isInsideProcessGap] = joined
+        let decision = decision(for: joined.attribution)
         if decision.isSettled {
-            write(flow, attribution, decision, at: moment)
+            write(flow, joined, decision, at: moment)
         }
     }
 

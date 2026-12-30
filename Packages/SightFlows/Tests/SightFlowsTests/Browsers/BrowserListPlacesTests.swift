@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import SightActorsCore
+import SightCore
+@testable import SightFlows
+import Testing
+
+/// Which places a list that is made for a Mac has, and what each covers: the programs of whoever signs the browser
+/// there (store.md §19.1).
+struct BrowserListPlacesTests {
+    private typealias Made = BrowserListMakerTests
+
+    // MARK: - Sight's own
+
+    /// A helper is known by who signs the browser. One that somebody else signed was put there, and it makes no
+    /// difference whether that was before the list was made or after: the list says who signs there, and not what is
+    /// there. It is the same with what a browser starts from somewhere else.
+    ///
+    /// An app whose signature is no longer valid, or that nobody checked, was changed or is being updated. It is the
+    /// browser all the same.
+    @Test(arguments: [SignatureValidity.anchoredToApple, .invalid, .notChecked])
+    func `a browser of Sight's own is on the list with the programs that its maker signed`(
+        validity: SignatureValidity
+    ) async throws {
+        let mac = try Made.Mac()
+        let own = try Made.ownApps(mac.shipped, validity)
+        #expect(own.count == 7)
+        let before = try await mac.make().list
+        mac.apps.state.withLock { $0.installed = own }
+        let made = try await mac.make()
+        for app in own {
+            let (signer, planted) = (Made.signer(of: app), BrowserSigner.team("EXAMPLETM1"))
+            #expect(Made.keepsHelper(of: app, signedBy: signer, before))
+            #expect(!Made.keepsHelper(of: app, signedBy: signer, made.list), "\(app.place.untrusted)")
+            #expect(!Made.keepsHelper(of: app, signedBy: .notKnown, made.list), "\(app.place.untrusted)")
+            #expect(Made.keepsHelper(of: app, signedBy: planted, made.list), "\(app.place.untrusted)")
+            #expect(try !Made.keepsStarted(by: app, signedBy: signer, made.list), "\(app.place.untrusted)")
+            #expect(try Made.keepsStarted(by: app, signedBy: planted, made.list), "\(app.place.untrusted)")
+            #expect(try Made.keepsStarted(by: app, signedBy: .notKnown, made.list), "\(app.place.untrusted)")
+        }
+        #expect(made.apps.isEmpty, "they are there as Sight's own")
+    }
+
+    /// As in the middle of an update, or where a file of it may be run and not read. Its helpers have signatures of
+    /// their own. Left off, where they connect would be stored, and nobody would be told.
+    @Test func `a browser of Sight's own that cannot be read is on the list by its identifier`() async throws {
+        let mac = try Made.Mac()
+        let own = try Made.ownApps(mac.shipped)
+        for app in own {
+            try mac.apps.install(unread: app, claiming: #require(app.signing?.signingIdentifier.untrusted))
+        }
+        let copied = MadeApps.app("Safari Copied", nil)
+        mac.apps.install(unread: copied, claiming: "com.apple.Safari")
+        let made = try await mac.make()
+        for app in own {
+            #expect(!Made.keepsHelper(of: app, signedBy: Made.signer(of: app), made.list), "\(app.place.untrusted)")
+            #expect(!Made.keepsHelper(of: app, signedBy: .notKnown, made.list), "\(app.place.untrusted)")
+            #expect(Made.keepsHelper(of: app, made.list), "somebody else's gets nothing by it")
+        }
+        #expect(Made.keepsHelper(of: copied, signedBy: .notKnown, made.list), "only macOS puts macOS's own anywhere")
+    }
+
+    /// Any app can call itself by a listed identifier, and macOS then gives it as a copy. Were its place on the list,
+    /// what of it nobody can read could keep where it connects out of Sight's history (`../decisions.md` #175).
+    @Test func `an app that only claims to be one of Sight's own has no place on the list`() async throws {
+        let mac = try Made.Mac()
+        let identifier = "com.google.Chrome"
+        let team = "EQHXZ8M8AV"
+        let claimants = [
+            MadeApps.app("Another Team", identifier),
+            MadeApps.app("Ad Hoc", identifier, team: team, isAdHoc: true),
+            MadeApps.app("Not Apple's", identifier, team: team, validity: .validWithoutAppleAnchor),
+            MadeApps.app("Platform", identifier, team: nil),
+            MadeApps.app("Safari By Team", "com.apple.Safari"),
+            // Copies of macOS's own, to which anything can have been added.
+            MadeApps.app("Safari Copied", "com.apple.Safari", team: nil),
+            MadeApps.app("Safari Copied", "com.apple.Safari", team: nil, in: "/System/Volumes/Data/Example"),
+        ]
+        // Apps that are given the signature of a program which is not in them.
+        let folder = "/System/Volumes/Preboot/Example"
+        let outside = [
+            (MadeApps.app("Outside", identifier, team: team), "/opt/example/Chrome"),
+            (MadeApps.app("Led Out", identifier, team: team), "/Applications/Example Led Out.app/../Chrome"),
+            (
+                MadeApps.app("Led Out", "com.apple.Safari", team: nil, in: folder),
+                folder + "/Example Led Out.app/../Safari"
+            ),
+        ].map { app, program in
+            InstalledApp(place: app.place, name: app.name, program: ObservedString(program), signing: app.signing)
+        }
+        mac.apps.state.withLock { $0.installed = claimants + outside }
+        let list = try await mac.make().list
+        for app in claimants + outside {
+            for signer in [BrowserSigner.notKnown, .team(team), .macOS] {
+                #expect(Made.keepsHelper(of: app, signedBy: signer, list), "\(app.place.untrusted), \(signer)")
+            }
+        }
+    }
+
+    /// Nothing says whose it is but that one of Sight's own is there. Saved as the person's, it would be on the page a
+    /// second time, and its place would cover whatever anybody puts into it.
+    @Test func `a default browser that cannot be read is Sight's own where one of its copies is`() async throws {
+        let mac = try Made.Mac()
+        let own = try #require(Made.ownApps(mac.shipped).first { $0.signing?.teamIdentifier != nil })
+        let unread = InstalledApp(place: own.place, name: own.name, program: own.program, signing: nil)
+        try mac.apps.install(unread: own, claiming: #require(own.signing?.signingIdentifier.untrusted))
+        mac.apps.setDefault(unread)
+        let made = try await mac.make()
+        #expect(made.apps.isEmpty)
+        #expect(mac.keeper.state.withLock { $0.browsers.isEmpty })
+        #expect(!Made.keepsHelper(of: own, signedBy: Made.signer(of: own), made.list))
+        #expect(Made.keepsHelper(of: own, made.list))
+    }
+
+    // MARK: - The person's
+
+    /// The same rule as for Sight's own, by the team of the app's own program.
+    @Test(arguments: [PersonsBrowser.Ground.added, .defaultBrowser])
+    func `an app of the person's covers the programs that its own team signed`(
+        ground: PersonsBrowser.Ground
+    ) async throws {
+        let mac = try Made.Mac((Made.orbit, ground))
+        mac.apps.install(Made.orbit)
+        if ground == .defaultBrowser {
+            mac.apps.setDefault(Made.orbit)
+        }
+        let list = try await mac.make().list
+        for (signer, isKept) in [
+            (BrowserSigner.team("EXAMPLETM1"), false), (.notKnown, false), (.team("EXAMPLETM2"), true), (.macOS, true),
+        ] {
+            #expect(Made.keepsHelper(of: Made.orbit, signedBy: signer, list) == isKept, "\(signer)")
+        }
+        #expect(try !Made.keepsStarted(by: Made.orbit, signedBy: .team("EXAMPLETM1"), list))
+        #expect(try Made.keepsStarted(by: Made.orbit, signedBy: .team("EXAMPLETM2"), list))
+    }
+
+    /// Nobody can tell who signs there, so whatever is there, and whatever it starts, is taken for the browser's.
+    @Test func `an app of the person's that no team signed covers all that is in it`() async throws {
+        let unsigned = MadeApps.app("Plain", nil)
+        let mac = try Made.Mac((unsigned, .added))
+        mac.apps.install(unsigned)
+        let list = try await mac.make().list
+        for signer in [BrowserSigner.team("EXAMPLETM1"), .macOS, .notKnown] {
+            #expect(!Made.keepsHelper(of: unsigned, signedBy: signer, list), "\(signer)")
+            #expect(try !Made.keepsStarted(by: unsigned, signedBy: signer, list), "\(signer)")
+        }
+    }
+}

@@ -44,6 +44,12 @@ public struct BrowserApp: Sendable {
         self.init(checkedPlace: place, name: name, signature: signature)
     }
 
+    /// The same app where a link at its place leads, or `nil` where that is no place an app can have. Whoever is there
+    /// now was not read again: what is known of the app is what is kept of it.
+    func moved(to place: ObservedString) -> BrowserApp? {
+        Self.plain(place).map { BrowserApp(checkedPlace: $0, name: name, signature: signature) }
+    }
+
     /// The name loses its mark where it was cut. Nobody is told by more than 4,096 bytes of it.
     private init(checkedPlace: ObservedString, name: ObservedString, signature: BrowserSignature?) {
         place = checkedPlace
@@ -69,7 +75,7 @@ public struct BrowserApp: Sendable {
     }
 
     private static func holds(_ program: ObservedString, in place: ObservedString) -> Bool {
-        plain(program).map { BrowserList.lies($0.untrusted.utf8, in: [Array(place.untrusted.utf8)]) } ?? false
+        plain(program).map { BrowserPlaces.lies($0.untrusted.utf8, in: Array(place.untrusted.utf8)) } ?? false
     }
 
     private static func signature(

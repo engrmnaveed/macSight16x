@@ -260,3 +260,53 @@ struct SessionBrowserStandingTests {
         #expect(!BrowserDecision.rootNotKnown.isSettled)
     }
 }
+
+/// Where it is known who signs the apps on the list.
+extension SessionBrowserStandingTests {
+    /// The default browser by one team, and what the person added by another.
+    private static let signedList = BrowserList(
+        defaultBrowser: ObservedString("/Applications/Example Default.app"),
+        bundlePaths: [], signer: .team("EXAMPLETM1"), signatures: []
+    ).union(BrowserList(
+        bundlePaths: ["/Applications/Example Browser.app", "/Applications/Example Default.app/Contents/Inner.app"]
+            .map { ObservedString($0) },
+        signer: .team("EXAMPLETM2"), signatures: []
+    ))
+
+    private static func signed(_ team: String) -> FlowFact<SigningIdentity> {
+        .known(MadeProcess.signature("com.example.any", team: team))
+    }
+
+    private static let inDefault = known("/Applications/Example Default.app/Contents/MacOS/Example")
+    private static let inInner = known("/Applications/Example Default.app/Contents/Inner.app/Contents/MacOS/Inner")
+
+    /// A program that somebody put into an app on the list, and that the person said is an agent, is that agent: its
+    /// own signature decides. An agent of the registry is asked about none of it.
+    static let inSignedPlaces: [Case] = [
+        Case("one of the default browser's", inDefault, signed("EXAMPLETM1"), .notABrowser, told: .inDefaultBrowser),
+        Case("one of an added app's", bundled, signed("EXAMPLETM2"), .notABrowser, told: .inAddedApp),
+        Case("one that was put into the default browser", inDefault, signed("EXAMPLETM3"), .notABrowser),
+        Case("one that was put into an added app", bundled, signed("EXAMPLETM1"), .notABrowser),
+        Case(
+            "one of an added app's that lies in the default browser",
+            inInner, signed("EXAMPLETM2"), .notABrowser, told: .inAddedApp
+        ),
+        Case(
+            "one of the default browser's that lies in that app",
+            inInner, signed("EXAMPLETM1"), .notABrowser, told: .inDefaultBrowser
+        ),
+        Case(
+            "one in the default browser that says its team and signed itself", inDefault,
+            .known(MadeProcess.signature("com.example.any", team: "EXAMPLETM1", isAdHoc: true)), .notABrowser
+        ),
+        Case("one there whose signature is still to come", inDefault, notReported, .mayBeABrowser),
+        Case("one there whose signature cannot be read", inDefault, notCovered, .notABrowser, told: .mayBeABrowser),
+        Case("one elsewhere of the default browser's team", elsewhere, signed("EXAMPLETM1"), .notABrowser),
+    ]
+
+    @Test(arguments: inSignedPlaces)
+    func `an agent the person added is a browser's in an app only where the app's signer signed it`(test: Case) {
+        #expect(Self.signedList.standing(of: Self.program(test, .registry, .codeSignature)) == test.registry)
+        #expect(Self.signedList.standing(of: Self.program(test, .told, .codeSignature)) == test.told)
+    }
+}

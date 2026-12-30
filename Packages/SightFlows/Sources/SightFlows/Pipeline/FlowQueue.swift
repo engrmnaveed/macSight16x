@@ -83,14 +83,13 @@ enum FlowItem: Sendable, Hashable {
 
     /// The same item once its connection is attributed otherwise: a first record says so itself, and a later one is of
     /// the row it then has.
-    func attributed(to attribution: FlowAttribution) -> FlowItem {
+    func attributed(to joined: FlowJoined) -> FlowItem {
         guard case let .change(change, _) = self else { return self }
-        let owner = FlowOwner(attribution)
-        guard let opening else { return .change(change, owner: owner) }
+        guard let opening else { return .change(change, owner: joined.owner) }
         let given = try? FlowOpening(
-            run: opening.run, facts: opening.facts, attribution: attribution, destination: opening.destination
+            run: opening.run, facts: opening.facts, attribution: joined.attribution, destination: opening.destination
         )
-        return given.map { .change(.opened($0), owner: owner) } ?? self
+        return given.map { .change(.opened($0), owner: joined.owner) } ?? self
     }
 }
 
@@ -205,7 +204,7 @@ struct FlowQueue: Sendable {
     /// remembered of it. What is being written stays as it is, and so do the later records of its connections.
     mutating func putRight(_ correction: FlowCorrection) -> FlowCorrected {
         var corrected = FlowCorrected()
-        var attributions: [ConnectionID: FlowAttribution] = [:]
+        var given: [ConnectionID: FlowJoined] = [:]
         var takenBack: Set<ConnectionID> = []
         if correction.clearsSettled, items[..<inFlight].contains(where: { $0.processToClear == correction.process }) {
             browsers.insert(correction.process)
@@ -214,9 +213,9 @@ struct FlowQueue: Sendable {
             guard let connection = items[index].connection else { continue }
             if let opening = items[index].opening, opening.facts.process.value == correction.process {
                 let isTakenBack = correction.takesBack(items[index])
-                let attribution = isTakenBack || correction.isFinal ? correction.answer(for: opening) : nil
-                attributions[connection] = attribution
-                corrected.note(connection, isAttributed: attribution != nil, isTakenBack: isTakenBack)
+                let joined = isTakenBack || correction.isFinal ? correction.answer(for: opening) : nil
+                given[connection] = joined
+                corrected.note(connection, isAttributed: joined != nil, isTakenBack: isTakenBack)
                 if isTakenBack {
                     takenBack.insert(connection)
                 }
@@ -224,8 +223,8 @@ struct FlowQueue: Sendable {
             if takenBack.contains(connection) {
                 items[index] = items[index].farEndNotKept()
             }
-            if let attribution = attributions[connection] {
-                items[index] = items[index].attributed(to: attribution)
+            if let joined = given[connection] {
+                items[index] = items[index].attributed(to: joined)
             }
         }
         return corrected

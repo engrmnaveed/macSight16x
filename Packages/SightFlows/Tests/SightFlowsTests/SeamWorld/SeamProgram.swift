@@ -12,6 +12,9 @@ enum SeamProgram: CaseIterable {
     case shell, tool
     /// The default browser.
     case browser
+    /// A program that somebody put into that app and that somebody else signed: no browser. The person may say that it
+    /// is an agent.
+    case planted
     /// A program outside that app, whose signature the registry lists as a browser's.
     case webHelper
     /// An app the person adds in the longer list, and a browser of the second registry by its signature.
@@ -32,6 +35,7 @@ enum SeamProgram: CaseIterable {
         case .shell: "/bin/zsh"
         case .tool: "/usr/bin/curl"
         case .browser: "/Applications/Example Browser.app/Contents/MacOS/Example Browser"
+        case .planted: "/Applications/Example Browser.app/Contents/Helpers/planted"
         case .webHelper: "/Library/Example/web-helper"
         case .app: "/Applications/Example.app/Contents/MacOS/Example"
         case .plain: "/opt/example/bin/plain"
@@ -46,6 +50,7 @@ enum SeamProgram: CaseIterable {
         switch self {
         case .shell, .tool: nil
         case .browser: ("EXAMPLEWEB", "com.example.browser")
+        case .planted: ("EXAMPLETM6", "com.example.planted")
         case .webHelper: ("EXAMPLEWEB", "com.example.web-helper")
         case .app: ("EXAMPLETM4", "com.example.app")
         case .plain: ("EXAMPLETM5", "com.example.plain")
@@ -68,7 +73,7 @@ enum SeamProgram: CaseIterable {
     }
 
     /// Those the person may say are agents.
-    static let mayBeTold: [SeamProgram] = [.browser, .webHelper, .app, .plain]
+    static let mayBeTold: [SeamProgram] = [.browser, .planted, .webHelper, .app, .plain]
 
     /// The key its sessions have, by the registry's file or by the person's answer.
     var agentKey: AgentKey? {
@@ -77,7 +82,7 @@ enum SeamProgram: CaseIterable {
         case .signedAgent: AgentKey(rawValue: "example-0")
         case .placedAgent, .placedBrowser: AgentKey(rawValue: "example-1")
         case .laterAgent: AgentKey(rawValue: "example-3")
-        case .browser, .webHelper, .app, .plain: asked.map { AgentKey(toldFor: $0) }
+        case .browser, .planted, .webHelper, .app, .plain: asked.map { AgentKey(toldFor: $0) }
         }
     }
 
@@ -95,7 +100,7 @@ enum SeamProgram: CaseIterable {
         case .placedAgent, .placedBrowser: true
         case .signedAgent: isSigned
         case .laterAgent: isSigned && known.isSecondRegistry
-        case .browser, .webHelper, .app, .plain: isSigned && known.told.contains(self)
+        case .browser, .planted, .webHelper, .app, .plain: isSigned && known.told.contains(self)
         }
     }
 
@@ -105,7 +110,7 @@ enum SeamProgram: CaseIterable {
         switch self {
         case .browser, .webHelper, .placedBrowser: true
         case .app: list.hasAddedApp || list.isSecondRegistry
-        case .shell, .tool, .plain, .signedAgent, .placedAgent, .laterAgent: false
+        case .shell, .tool, .planted, .plain, .signedAgent, .placedAgent, .laterAgent: false
         }
     }
 }
@@ -114,7 +119,7 @@ enum SeamProgram: CaseIterable {
 struct SeamKnowledge: Equatable {
     var isSecondRegistry = false
     /// The programs the person said are agents.
-    var told: Set<SeamProgram> = [.browser, .webHelper, .app, .plain]
+    var told = Set(SeamProgram.mayBeTold)
 
     func recognizer() throws -> ToldRecognizer {
         let answers = told.compactMap(\.asked).map { ($0, PersonsAnswer.agent) }
@@ -156,15 +161,22 @@ struct SeamList: Hashable {
     func browsers() throws -> BrowserList {
         try BrowserList(
             own: [],
-            defaultBrowser: Self.app("/Applications/Example Browser.app"),
-            added: hasAddedApp ? Self.app("/Applications/Example.app") : [],
+            defaultBrowser: Self.app("/Applications/Example Browser.app", .browser),
+            added: hasAddedApp ? Self.app("/Applications/Example.app", nil) : [],
             signaturesOf: Self.pair(isSecond: isSecondRegistry)
         )
     }
 
-    /// An app that is known by its place alone.
-    private static func app(_ place: String) -> [BrowserApp] {
-        [BrowserApp(storedPlace: place, name: ObservedString("Example"), signature: nil)].compactMap(\.self)
+    /// An app with the signature of its own program, or one that is known by its place alone.
+    private static func app(_ place: String, _ program: SeamProgram?) -> [BrowserApp] {
+        let signature = (program?.asked).map { asked in
+            BrowserSignature(
+                teamIdentifier: asked.team.untrusted, signingIdentifier: asked.signingIdentifier.untrusted,
+                programName: "Example Browser"
+            )
+        }
+        return [BrowserApp(storedPlace: place, name: ObservedString("Example"), signature: signature)]
+            .compactMap(\.self)
     }
 
     /// What names everything that either names: the second registry's file has all of the first's.

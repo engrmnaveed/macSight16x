@@ -97,7 +97,7 @@ struct FlowQueueTests {
         init(_ number: Int, keepsFarEnd: Bool = false) throws {
             let process = MadeProcess(pid: Int32(number), signedAt: nil)
             let facts = try FlowFacts(MadeFlow(number, process).record(), sighted: true) { $0 }
-            let joiner = FlowJoiner(personUserID: 501, agents: .none)
+            let joiner = FlowJoiner(personUserID: 501, agents: .none, browsers: MadeProcess.browsers)
             let answer = process.answer(at: 0)
             let given = try joiner.attribution(of: .known(process.key), answer, .init(joinFlags: []))
             let owner = FlowOwner(given)
@@ -187,10 +187,12 @@ struct FlowQueueTests {
         isFinal: Bool = true
     ) throws -> FlowCorrection {
         let process = MadeProcess(pid: Int32(number))
-        let joiner = FlowJoiner(personUserID: 501, agents: .none)
-        func given(_ joinFlags: JoinFlags) throws -> [JoinFlags: FlowAttribution] {
+        let joiner = FlowJoiner(personUserID: 501, agents: .none, browsers: MadeProcess.browsers)
+        func given(_ joinFlags: JoinFlags) throws -> [JoinFlags: FlowJoined] {
             let answer = process.answer(at: 0)
-            return try [.provisional: joiner.attribution(of: .known(process.key), answer, .init(joinFlags: joinFlags))]
+            return try [.provisional: FlowJoined(
+                joiner.attribution(of: .known(process.key), answer, .init(joinFlags: joinFlags))
+            )]
         }
         return try FlowCorrection(
             process: process.key,

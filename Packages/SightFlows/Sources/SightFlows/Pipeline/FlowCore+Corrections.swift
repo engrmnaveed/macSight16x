@@ -14,7 +14,8 @@ extension FlowCore {
     // MARK: - A later answer
 
     /// Puts right what was handed over on a provisional answer about a process, now that there is another. The final
-    /// answer replaces the provisional one, once. An answer that names a browser counts though it is not final.
+    /// answer replaces the provisional one, once. An answer that names a browser counts though it is not final, and so
+    /// does one that finds the program in a browser's place with nobody known to have signed it.
     ///
     /// A first record that still waits is made what it would have been, had the answer come before it was handed over.
     /// One that is written, or being written, is revised: as there is room while its connection is open, and whether
@@ -27,7 +28,7 @@ extension FlowCore {
             open.forgetFarEnd(of: connection)
         }
         let kept = putRightOpen(correction, &corrected) + putRightOver(correction, &corrected)
-        if let sample = correction.revisions.values.first {
+        if let sample = correction.revisions.values.first?.attribution {
             noteUnsigned(sample, decision(for: sample), connections: kept)
         }
     }
@@ -46,19 +47,21 @@ extension FlowCore {
         // How each was joined is all that differs between them, so the answer is made into a few attributions. One is
         // made though none is awaited, for what it says of the process.
         let joined = Set(awaited.compactMap { open[$0]?.joinFlags } + over.map(\.joinFlags) + [.provisional])
-        var openings: [JoinFlags: FlowAttribution] = [:]
-        var revisions: [JoinFlags: FlowAttribution] = [:]
+        var openings: [JoinFlags: FlowJoined] = [:]
+        var revisions: [JoinFlags: FlowJoined] = [:]
         for joinFlags in joined {
             let kept = joinFlags.subtracting([.provisional, .afterWait, .mayHaveLostSession])
-            openings[joinFlags] = try? joiner.attribution(
+            openings[joinFlags] = try? FlowJoined(joiner.attribution(
                 of: .known(process), answer, circumstances(kept, of: answer, program)
-            )
-            revisions[joinFlags] = try? joiner.attribution(
+            ))
+            revisions[joinFlags] = try? FlowJoined(joiner.attribution(
                 of: .known(process), answer, circumstances(kept.union(.revised), of: answer, program)
-            )
+            ))
         }
         let isAwaited = !awaited.isEmpty || !over.isEmpty
-        guard let sample = openings.values.first, openings.count == joined.count, revisions.count == joined.count else {
+        guard let sample = openings.values.first?.attribution, openings.count == joined.count,
+              revisions.count == joined.count
+        else {
             counts.recordsRefused += isAwaited ? 1 : 0
             return nil
         }
@@ -68,10 +71,12 @@ extension FlowCore {
         // have lost a session.
         let clearsSettled = switch decision {
         case .kept, .rootNotKnown, .sessionMayBeLost: false
-        case .browser: true
+        case .browser, .unreadInPlace: true
         case .mayBeBrowser, .actorNotKnown: sample.session == nil
         }
-        guard answer.isFinal || decision == .browser, isAwaited || clearsSettled else { return nil }
+        // The signature of a program in a browser's place may never come, and what it did before would then stay.
+        let isTold = answer.isFinal || decision == .browser || decision == .unreadInPlace
+        guard isTold, isAwaited || clearsSettled else { return nil }
         return FlowCorrection(
             process: process,
             isFinal: answer.isFinal,
@@ -90,7 +95,7 @@ extension FlowCore {
             guard let flow = open[connection] else { continue }
             let keepsFarEnd = flow.farEnd != nil && correction.keepsFarEnds
             let isTakenBack = flow.farEnd != nil && !correction.keepsFarEnds
-            var given: FlowAttribution?
+            var given: FlowJoined?
             if corrected.take(connection) {
                 given = correction.openings[flow.joinFlags]
                 counts.revisions += 1
@@ -130,13 +135,13 @@ extension FlowCore {
     private mutating func revise(
         _ connection: ConnectionID,
         of owner: FlowOwner,
-        _ attribution: FlowAttribution,
+        _ joined: FlowJoined,
         keepsFarEnd: Bool,
         isTakenBack: Bool
-    ) -> FlowAttribution? {
+    ) -> FlowJoined? {
         guard let revision = try? FlowRevision(
             connection: connection,
-            attribution: attribution,
+            attribution: joined.attribution,
             keepsFarEnd: keepsFarEnd
         ) else {
             counts.recordsRefused += 1
@@ -148,7 +153,7 @@ extension FlowCore {
             counts.farEndsTakenBack.afterStored += 1
             isCommitDue = true
         }
-        return attribution
+        return joined
     }
 
     // MARK: - A write that did not succeed

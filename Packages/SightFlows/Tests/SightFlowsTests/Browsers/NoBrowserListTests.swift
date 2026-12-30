@@ -18,7 +18,8 @@ struct NoBrowserListTests {
         mac.apps.setDefault(MadeApps.app("Next", "com.example.next"))
         mac.keeper.state.withLock { $0.refusing = [call: refusal] }
         await #expect(throws: NoBrowserList.persons(refusal)) { try await mac.make() }
-        #expect(mac.apps.state.withLock { $0.asked.isEmpty }, "no copy is read for a list that cannot be")
+        // The default browser is saved last. Whether it is Sight's own can rest on where their copies are.
+        #expect(mac.apps.state.withLock { $0.asked.isEmpty } == (call != "keep"), "no copy is read for no list")
         #expect(mac.apps.state.withLock { $0.askedForDefault } == (call == "keep" ? 1 : 0))
         #expect(mac.keeper.state.withLock { $0.browsers.count } == 1, "nothing was saved for a list nobody has")
         mac.keeper.state.withLock { $0.refusing = [:] }
@@ -39,6 +40,7 @@ struct NoBrowserListTests {
         }
         await #expect(throws: NoBrowserList.defaultBrowserIsNotOneApp) { try await mac.make() }
         #expect(mac.keeper.state.withLock { $0.browsers.map(\.app) } == [BrowserApp(Self.orbit)], "nothing was saved")
+        #expect(mac.apps.state.withLock { $0.asked.isEmpty }, "no copy is read for no list")
         mac.apps.setDefault(nil)
         #expect(try await mac.make().apps.map(\.reason) == [.added])
     }
