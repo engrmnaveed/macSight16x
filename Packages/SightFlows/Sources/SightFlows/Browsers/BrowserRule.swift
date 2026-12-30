@@ -209,6 +209,14 @@ enum BrowserRule {
 
     /// Whether what a signature says of its signer may be true. Anyone can write any name in one that was shown not to
     /// lead to Apple, or that is ad hoc.
+    ///
+    /// **One that is `invalid` or `notChecked` may be,** though nothing shows that it leads to Apple. A browser that
+    /// was updated and not yet opened again reads so: its files are no longer those that run. Were its signature not
+    /// taken, its programs would be somebody else's until then, and where the person browses would be stored. In doubt
+    /// less is kept.
+    ///
+    /// Nothing here keeps a made-up signature from naming a team and being taken for that team's. macOS does: it ended
+    /// each such program that was tried as it started (macOS 27.2). **Verify** on macOS 26 (store.md §15.9).
     private static func mayBeTrue(_ signing: SigningIdentity) -> Bool {
         signing.validity != .validWithoutAppleAnchor && !signing.isAdHoc
     }

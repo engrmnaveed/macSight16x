@@ -154,24 +154,28 @@ struct FlowCorePlaceTests {
     // MARK: - A process that becomes a program of the browser's
 
     /// Its signature may never be read, as of a browser that was updated and not opened again. Nothing else would then
-    /// take back what the process was stored with before.
-    @Test(arguments: [false, true])
-    func `what a process did before it ran a program in the browser goes at once`(isStored: Bool) {
-        var process = MadeProcess(pid: 10, signedAt: nil)
+    /// take back what the process was stored with before. What still waits goes too where that answer was the last one.
+    @Test(arguments: [false, true], [false, true])
+    func `what a process did before it ran a program in the browser goes at once`(isStored: Bool, isFinal: Bool) {
+        var process = MadeProcess(pid: 10, signedAt: isFinal ? 0 : nil)
         // Right after a regular commit, so that the next one, at 120, comes after the process is asked about again.
         var (bench, flow) = Self.bench(process, at: 106)
         bench.pass(1)
         if isStored {
             bench.commit()
         }
-        #expect(bench.core.counts.farEndsKept.byPath == 1)
-        (process.path, process.bundle) = (MadeProcess.browser(10).path, MadeProcess.browser(10).bundle)
+        #expect(bench.core.counts.farEndsKept.byPath == (isFinal ? 0 : 1))
+        let browser = MadeProcess.browser(10)
+        (process.path, process.bundle, process.signedAt) = (browser.path, browser.bundle, nil)
         bench.add(process)
+        // After a last answer only another connection of the process has it asked about again.
+        bench.look(.appeared(MadeFlow(2, process, at: 107).record()))
         bench.pass(6)
         bench.commit()
-        #expect(bench.isFarEndKept(flow) == false)
+        #expect(bench.isFarEndKept(flow) == (isStored && isFinal))
         #expect(bench.wasFarEndStored(flow) == isStored)
-        #expect(bench.core.counts.farEndsTakenBack == (isStored ? .of(after: 1) : .of(before: 1)))
+        let takenBack = bench.core.counts.farEndsTakenBack
+        #expect(takenBack == (isStored ? .of(after: isFinal ? 0 : 1) : .of(before: 1)))
         #expect(bench.sink.refusals.isEmpty)
     }
 
@@ -268,8 +272,13 @@ struct FlowCorePlaceTests {
             let joiner = FlowJoiner(personUserID: 501, agents: .none, browsers: list)
             return try FlowOwner(joiner.attribution(of: .known(process.key), process.answer(at: 0), .init()))
         }
+        // Neither its place nor its signature is on the list. That the browser started it says whose it is.
+        var updater = MadeProcess.started(10)
+        updater.signing = MadeProcess.browser(10).signing
         let empty = BrowserList(bundlePaths: [], signatures: [])
         for list in [MadeProcess.signedBrowsers, empty] {
+            #expect(try owner(updater, list).isBrowsers(by: MadeProcess.signedBrowsers))
+            #expect(try !owner(.started(10), list).isBrowsers(by: MadeProcess.signedBrowsers))
             #expect(try owner(.browser(10), list).isBrowsers(by: MadeProcess.signedBrowsers))
             #expect(try !owner(.planted(10), list).isBrowsers(by: MadeProcess.signedBrowsers))
             #expect(try owner(.planted(10), list).isBrowsers(by: MadeProcess.browsers))
