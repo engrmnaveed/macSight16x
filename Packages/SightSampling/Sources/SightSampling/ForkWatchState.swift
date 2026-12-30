@@ -58,7 +58,7 @@ public struct ForkWatchState: Sendable, Equatable {
     public internal(set) var counts = ForkWatchCounts()
 
     /// The latest span in which it was at its limit, or `nil` when it never was.
-    public private(set) var limited: WatchLimitSpan?
+    public private(set) var limited: LimitSpan?
 
     /// Processes to watch at the next round, each with its focus process.
     var starting: [ProcessKey: ProcessKey] = [:]
@@ -114,9 +114,9 @@ public struct ForkWatchState: Sendable, Equatable {
 
     // MARK: - At its limit
 
-    /// Notes that the watch was at its limit from one moment to another: one of the six signs (`WatchLimitSpan`).
+    /// Notes that the watch was at its limit from one moment to another: one of the six signs (`LimitSpan`).
     mutating func noteLimit(from: Duration, to: Duration) {
-        let sign = WatchLimitSpan(from: from, to: to)
+        let sign = LimitSpan(from: from, to: to)
         limited = limited?.joined(with: sign) ?? sign
     }
 

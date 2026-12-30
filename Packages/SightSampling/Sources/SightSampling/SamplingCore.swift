@@ -237,7 +237,7 @@ public extension SamplingCore {
 
     /// What the fork watch watches follows each look: the focus in force, and what the stream now reports running.
     /// Returns the processes to stop watching. More descendants than are watched are a sign that the watch is at its
-    /// limit (`WatchLimitSpan`).
+    /// limit (`LimitSpan`).
     private mutating func refocus(after plan: LookPlan, _ outcome: LookOutcome) -> [ProcessKey] {
         if scheduler.isSwitchedOff {
             return forkWatch.stopAll()

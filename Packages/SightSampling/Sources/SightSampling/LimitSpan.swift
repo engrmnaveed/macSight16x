@@ -13,7 +13,7 @@
 /// - a look found more descendants of a focus process than are watched.
 ///
 /// A poll that only a look made late is none of them.
-public struct WatchLimitSpan: Sendable, Hashable {
+public struct LimitSpan: Sendable, Hashable {
     /// Two signs less than this apart are one span, and the provider reads as behind a cap for this long after one.
     /// It is four of the times the flow pipeline takes the provider's status in, so no span ends and is replaced
     /// between two of them.
@@ -38,8 +38,8 @@ public struct WatchLimitSpan: Sendable, Hashable {
 
     /// The span with one more sign: this one, grown to the sign's end, or, where the sign began `joinedWithin` or more
     /// after this one's end, one of its own. A sign from before this span began does not move its start.
-    func joined(with sign: WatchLimitSpan) -> WatchLimitSpan {
+    func joined(with sign: LimitSpan) -> LimitSpan {
         guard sign.from < to + Self.joinedWithin else { return sign }
-        return WatchLimitSpan(from: from, to: max(to, sign.to))
+        return LimitSpan(from: from, to: max(to, sign.to))
     }
 }

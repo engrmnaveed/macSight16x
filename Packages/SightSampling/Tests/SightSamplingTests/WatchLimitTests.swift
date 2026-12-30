@@ -6,7 +6,7 @@ import SightCore
 @testable import SightSampling
 import Testing
 
-/// When the fork watch says that it was at its limit (`WatchLimitSpan`): each of the six signs, none where a look
+/// When the fork watch says that it was at its limit (`LimitSpan`): each of the six signs, none where a look
 /// alone was the reason, what makes two signs one span, and what the status says of it.
 struct WatchLimitTests {
     static let shell = Fixture.key(10)
@@ -47,7 +47,7 @@ struct WatchLimitTests {
         let plan = try #require(ForkWatchStateTests.plan(&watch, at: Self.milliseconds(12)))
         _ = watch.complete(plan, read: ForkWatchStateTests.reread(Self.child), isOn: true)
         #expect(watch.counts.pollsPutOff == 0 && watch.counts.pollsLate == 1)
-        #expect(watch.limited == WatchLimitSpan(from: Self.milliseconds(2), to: Self.milliseconds(12)))
+        #expect(watch.limited == LimitSpan(from: Self.milliseconds(2), to: Self.milliseconds(12)))
     }
 
     @Test func `a poll put off for want of budget is a sign`() throws {
@@ -56,16 +56,16 @@ struct WatchLimitTests {
         let plan = try #require(ForkWatchStateTests.plan(&watch, at: Self.milliseconds(2)))
         #expect(plan.rereads == [Self.sibling])
         #expect(watch.counts.pollsPutOff == 1)
-        #expect(watch.limited == WatchLimitSpan(at: Self.milliseconds(2)))
+        #expect(watch.limited == LimitSpan(at: Self.milliseconds(2)))
     }
 
     @Test func `a child left for want of room is a sign, and so is one that cannot be watched`() throws {
         let left = try Self.found([], reading: 0, budget: .proposed) { $0.leftToPass = [13] }
         #expect(left.counts.childrenLeftToPass == 1)
-        #expect(left.limited == WatchLimitSpan(at: .seconds(1)))
+        #expect(left.limited == LimitSpan(at: .seconds(1)))
         let unwatched = try Self.found([Self.child], reading: 0, budget: .proposed) { $0.watchesOverLimit = 1 }
         #expect(unwatched.counts.watchesLeftToPass == 1)
-        #expect(unwatched.limited == WatchLimitSpan(at: .seconds(1)))
+        #expect(unwatched.limited == LimitSpan(at: .seconds(1)))
         let whole = try Self.found([Self.child], reading: 0, budget: .proposed)
         #expect(whole.limited == nil)
     }
@@ -81,10 +81,10 @@ struct WatchLimitTests {
         var driver = Self.spent(at: .zero)
         let early = driver.core.takesNotices(at: .seconds(2), waiting: true)
         #expect(!early)
-        #expect(driver.core.forkWatch.limited == WatchLimitSpan(at: .seconds(2)))
+        #expect(driver.core.forkWatch.limited == LimitSpan(at: .seconds(2)))
         let late = driver.core.takesNotices(at: .seconds(10), waiting: true)
         #expect(late)
-        #expect(driver.core.forkWatch.limited == WatchLimitSpan(from: .seconds(2), to: .seconds(10)))
+        #expect(driver.core.forkWatch.limited == LimitSpan(from: .seconds(2), to: .seconds(10)))
         // With nothing waiting, a spent budget holds nothing back.
         var idle = Self.spent(at: .zero)
         let taken = idle.core.takesNotices(at: .seconds(2), waiting: false)
@@ -99,14 +99,14 @@ struct WatchLimitTests {
         driver.look(at: 300, [Fixture.facts(Self.shell)])
         let taken = driver.core.takesNotices(at: .seconds(301), waiting: true)
         #expect(taken)
-        #expect(driver.core.forkWatch.limited == WatchLimitSpan(from: .seconds(2), to: .seconds(10)))
+        #expect(driver.core.forkWatch.limited == LimitSpan(from: .seconds(2), to: .seconds(10)))
     }
 
     @Test func `turned off while the budget holds notices back, the span ends there`() {
         var driver = Self.spent(at: .zero)
         _ = driver.core.takesNotices(at: .seconds(2), waiting: true)
         driver.core.switchOff(at: .seconds(4))
-        #expect(driver.core.forkWatch.limited == WatchLimitSpan(from: .seconds(2), to: .seconds(4)))
+        #expect(driver.core.forkWatch.limited == LimitSpan(from: .seconds(2), to: .seconds(4)))
     }
 
     /// The work that waits in the watch for a round.
@@ -141,11 +141,11 @@ struct WatchLimitTests {
     func `work that the budget leaves out of a round is a sign, at each round that leaves some`(work: Work) throws {
         var watch = work.waiting(holding: 2)
         let first = try #require(ForkWatchStateTests.plan(&watch, at: .seconds(1)))
-        #expect(watch.limited == WatchLimitSpan(at: .seconds(1)))
+        #expect(watch.limited == LimitSpan(at: .seconds(1)))
         _ = watch.complete(first, read: WatchRoundRead(calls: 2 * work.cost), isOn: true)
         // The next round has the last of it, and leaves nothing.
         _ = try #require(ForkWatchStateTests.plan(&watch, at: .seconds(2)))
-        #expect(watch.limited == WatchLimitSpan(at: .seconds(1)))
+        #expect(watch.limited == LimitSpan(at: .seconds(1)))
         var whole = work.waiting(holding: 3)
         _ = try #require(ForkWatchStateTests.plan(&whole, at: .seconds(1)))
         #expect(whole.limited == nil)
@@ -168,12 +168,12 @@ struct WatchLimitTests {
     @Test func `a look with more descendants than are watched is a sign, and each after it goes on with the span`() {
         #expect(Self.looked(children: 1).core.forkWatch.limited == nil)
         var driver = Self.looked(children: 2)
-        #expect(driver.core.forkWatch.limited == WatchLimitSpan(at: .seconds(5)))
+        #expect(driver.core.forkWatch.limited == LimitSpan(at: .seconds(5)))
         for seconds in [10.0, 15, 20] {
             driver.look(at: seconds, Self.family(3))
         }
         driver.look(at: 25, Self.family(1))
-        #expect(driver.core.forkWatch.limited == WatchLimitSpan(from: .seconds(5), to: .seconds(20)))
+        #expect(driver.core.forkWatch.limited == LimitSpan(from: .seconds(5), to: .seconds(20)))
     }
 
     // MARK: - No sign
@@ -190,7 +190,7 @@ struct WatchLimitTests {
     @Test func `a poll that the budget held and then a look says only how long the budget did`() throws {
         var watch = try Self.found([Self.child], reading: 40, budget: Self.tight)
         _ = try #require(ForkWatchStateTests.plan(&watch, at: Self.milliseconds(500)))
-        #expect(watch.limited == WatchLimitSpan(from: Self.milliseconds(2), to: Self.milliseconds(12)))
+        #expect(watch.limited == LimitSpan(from: Self.milliseconds(2), to: Self.milliseconds(12)))
     }
 
     // MARK: - One span or two
@@ -199,9 +199,9 @@ struct WatchLimitTests {
         var watch = ForkWatchState()
         watch.noteLimit(from: .seconds(10), to: .seconds(12))
         watch.noteLimit(from: .milliseconds(71999), to: .milliseconds(71999))
-        #expect(watch.limited == WatchLimitSpan(from: .seconds(10), to: .milliseconds(71999)))
+        #expect(watch.limited == LimitSpan(from: .seconds(10), to: .milliseconds(71999)))
         watch.noteLimit(from: .milliseconds(131_999), to: .seconds(132))
-        #expect(watch.limited == WatchLimitSpan(from: .milliseconds(131_999), to: .seconds(132)))
+        #expect(watch.limited == LimitSpan(from: .milliseconds(131_999), to: .seconds(132)))
     }
 
     /// The store finds the span by its start, so one that has begun keeps it, and it never gets shorter.
@@ -210,7 +210,7 @@ struct WatchLimitTests {
         watch.noteLimit(from: .seconds(100), to: .seconds(110))
         watch.noteLimit(from: .seconds(20), to: .seconds(25))
         watch.noteLimit(from: .seconds(99), to: .seconds(104))
-        #expect(watch.limited == WatchLimitSpan(from: .seconds(100), to: .seconds(110)))
+        #expect(watch.limited == LimitSpan(from: .seconds(100), to: .seconds(110)))
     }
 
     // MARK: - The status
