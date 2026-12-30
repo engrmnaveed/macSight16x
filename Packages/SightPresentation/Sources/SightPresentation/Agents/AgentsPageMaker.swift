@@ -158,7 +158,7 @@ struct AgentsPageMaker {
             return .unavailable(AgentsUnavailable(notice, lacks: lacks))
         }
         return .list(AgentsList(
-            status: notice.heading.text,
+            status: (marked == nil ? notice.heading : notice.headingOverMarkedApps).text,
             marked: marked,
             others: others,
             // With nothing at all the view draws F3's Empty, which has both sentences.

@@ -165,7 +165,40 @@ struct AgentInsidePagesTests {
         #expect(several.marked?.apps.map(\.name.spoken) == ["Cursor", "Visual Studio Code"])
         #expect(several.others.isEmpty)
         // The group stands in the list also where no agent is, and is not the Unavailable card's to hide.
-        #expect(several.status == "No agents found." && !several.isEmpty && several.agents.isEmpty)
+        #expect(!several.isEmpty && several.agents.isEmpty)
+    }
+
+    /// The owner's decision of 30 December 2026. "Below" is true only where the card stands on the page, and the reason
+    /// why an agent may run and not be listed is said over it as anywhere.
+    @Test func `with no agent the first line says outside the apps below, where such apps are below`() async throws {
+        let day = try InsideDay()
+        func list(_ app: Subject, _ goingOn: (GivenDay) -> GivenDay = { $0 }) async throws -> AgentsList {
+            let given = try InsideDay.day([], InsideDay.connections(of: app, to: 1 ... 1))
+            return try await AgentsDay.list(AgentsDay.page(goingOn(given).reading))
+        }
+        let marked = try await list(day.cursor)
+        #expect(marked.status == "No agents found outside the apps below." && marked.marked?.apps.count == 1)
+        #expect(marked.footnote == "When you run one, it appears here by itself." && marked.agents.isEmpty)
+        let plain = try await list(day.others[0])
+        #expect(plain.status == "No agents found." && plain.marked == nil && plain.others.count == 1)
+        #expect(plain.footnote == marked.footnote)
+        let waiting = try await list(day.cursor) { $0.knowing(notStored: 1) }
+        #expect(waiting.status == "An agent is running that isn't listed yet." && waiting.marked != nil)
+    }
+
+    /// Neither has that card, and neither says that no agent was found: that is the list's to say.
+    @Test func `with no agent Glance and the Now page say nothing of agents over a marked app`() async throws {
+        let app = try InsideDay().cursor
+        let day = try InsideDay.day([], InsideDay.connections(of: app, to: 1 ... 1, isOpen: true))
+        let glance = try await GlanceDay.list(GlanceDay.read(day).actors)
+        #expect(glance.rows.isEmpty && glance.notice == nil)
+        #expect(glance.online?.line == "At least 1 app is online.")
+        #expect(glance.online?.programs.map(\.hasAgentInside) == [true])
+        let stage = NowStage(isOfLooks: true, source: { NowStage.given(day) })
+        await stage.connect(.connected)
+        await stage.show()
+        let now = try stage.day()
+        #expect(now.actors.isEmpty && now.lines != nil && now.notice?.contains("agent") != true)
     }
 
     @Test func `the mark goes when the session is over, and the app keeps its number`() async throws {

@@ -95,4 +95,13 @@ struct AgentsNoticeTests {
             == [Shown(notice: .empty, placement: .inPlaceOfRows)])
         #expect(try Frames.draws("No agents found.", in: AgentsGoldenTests.statesFrame))
     }
+
+    /// The owner's decision of 30 December 2026: only that none was found has other words over the apps with an agent
+    /// inside. It is no notice of its own, so the order is what it was.
+    @Test func `over the apps with an agent inside only No agents found reads otherwise`() throws {
+        #expect(AgentsNotice.empty.headingOverMarkedApps.text == "No agents found outside the apps below.")
+        for notice in try AgentsNotice.each() where notice != .empty {
+            #expect(notice.headingOverMarkedApps == notice.heading)
+        }
+    }
 }
