@@ -106,10 +106,12 @@ public struct UpdateModel: Sendable, Hashable {
         switch event {
         case .launched:
             return isTold && isAutomatic && !isStopped ? start() : []
-        case let .told(automatic):
+        case .told:
             isTold = true
-            return set(automatic)
+            return isAutomatic ? start() : []
         case let .turned(automatic):
+            return set(automatic) + (automatic ? start() : [])
+        case let .chosen(automatic):
             return set(automatic)
         case .stopped:
             return stopped()
@@ -142,7 +144,7 @@ public struct UpdateModel: Sendable, Hashable {
             return closedWindow()
         case .pressedDownloadPage:
             return [.openDownloadPage]
-        case .launched, .told, .turned, .stopped, .resumed, .updater:
+        case .launched, .told, .turned, .chosen, .stopped, .resumed, .updater:
             return []
         }
     }
@@ -187,10 +189,11 @@ public struct UpdateModel: Sendable, Hashable {
         return [.start]
     }
 
+    /// Has the one choice there is stored at once, wherever it was made. It starts nothing.
     private mutating func set(_ automatic: Bool) -> [Step] {
         let isChanged = automatic != isAutomatic
         isAutomatic = automatic
-        return (isChanged ? [.setAutomatic(automatic)] : []) + (automatic ? start() : [])
+        return isChanged ? [.setAutomatic(automatic)] : []
     }
 
     /// Asks the list of versions, unless a check is under way whose answer will do. While the updater ends the last

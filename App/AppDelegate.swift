@@ -125,7 +125,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             acts: FirstRunModel.Acts(
                 showWindow: { [weak self] in self?.firstRunWindow?.show() },
                 closeWindow: { [weak self] in self?.firstRunWindow?.close() },
-                tellUpdates: { [weak updates] in updates?.handle(.told(isAutomatic: $0)) }
+                chooseUpdates: { [weak updates] in updates?.handle(.chosen(isAutomatic: $0)) },
+                sayTold: { [weak updates] in updates?.handle(.told) }
             )
         )
         return FirstRunWindowController(model: model, loginItem: shared.loginItem, windows: shared.windows)

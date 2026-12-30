@@ -14,10 +14,12 @@ import Testing
 struct UpdateTellingSourceTests {
     private typealias App = SettingsWindowSourceTests
 
-    /// Every line of the app that tells the updates something. The first is the first run's (M1-16): it says that the
-    /// person was told, as they leave the last screen or at a start after that (`FirstRunModelTests`).
+    /// Every line of the app that tells the updates something. The first two are the first run's (M1-16): its switch,
+    /// which is stored and starts nothing, and that the person was told, by "Done" on the last screen or at a start
+    /// after that (`FirstRunModelTests`).
     private static let telling = [
-        "AppDelegate.swift: tellUpdates: { [weak updates] in updates?.handle(.told(isAutomatic: $0)) }",
+        "AppDelegate.swift: chooseUpdates: { [weak updates] in updates?.handle(.chosen(isAutomatic: $0)) },",
+        "AppDelegate.swift: sayTold: { [weak updates] in updates?.handle(.told) }",
         "AppDelegate.swift: async let updatesEnd = updatesHandle.updates?.stopUpdates(within: Self.stopLimit)",
         "GeneralSettings.swift: setAutomaticUpdates: { [updates] in updates?.handle(.turned(isAutomatic: $0)) },",
         "GeneralSettings.swift: pressUpdates: { [updates] in updates?.pressSettingsRow() }",
@@ -74,7 +76,7 @@ struct UpdateTellingSourceTests {
 
     @Test(arguments: [
         "AppDelegate.swift: updates?.handle(.stopped)",
-        "AppDelegate.swift: updatesHandle.updates?.handle(.told(isAutomatic: true))",
+        "AppDelegate.swift: updatesHandle.updates?.handle(.told)",
         "AppDelegate.swift: windowsShare.updates!.handle(event)",
         "AppUpdates+App.swift: handle(.launched)",
         "AppUpdates+App.swift: self.handle(.launched)",

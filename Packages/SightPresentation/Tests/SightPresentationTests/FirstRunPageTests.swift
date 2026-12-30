@@ -47,9 +47,9 @@ struct FirstRunPageTests {
     /// The pictures draw the switch for updates as a new copy has it, and as demo mode does: the updates' own switch
     /// (`UpdateModel`), whose sentence says what a check sends.
     @Test func `the pictures have the switch for updates that the window has`() {
-        #expect(UpdateFixtures.model(isTold: false).automaticSwitch() == UpdateSamples.settings.automatic)
+        #expect(UpdateFixtures.model(isTold: false).automaticSwitch == UpdateSamples.settings.automatic)
         let demo = UpdateFixtures.model(UpdateFixtures.setup(.demo), isTold: false)
-        #expect(demo.automaticSwitch() == UpdateSamples.settingsInDemoMode.automatic)
+        #expect(demo.automaticSwitch == UpdateSamples.settingsInDemoMode.automatic)
     }
 
     @Test func `there is no page while the window is not open`() {

@@ -58,12 +58,15 @@ struct FirstRunWindowTests {
         let shown = try await Self.begun()
         for kind in FirstRunPage.Kind.allCases {
             #expect(shown.model.page?.kind == kind)
-            #expect(shown.kept.isEmpty && shown.told.isEmpty)
+            #expect(shown.kept == Self.begunAlone && shown.updater.calls.isEmpty)
             #expect(try shown.pressReturn())
         }
         #expect(shown.kept == [FirstRunFlow.key: .number(1)])
-        #expect(shown.told == [true])
+        #expect(shown.updater.calls == ["start"])
     }
+
+    /// What is kept from the moment the window opens until the last button is pressed.
+    private static let begunAlone = [FirstRunFlow.key: SettingValue.number(0)]
 
     /// AppKit sends a key that is held down again and again, and each screen has its button on Return.
     @Test func `a held Return goes on by one screen`() async throws {
@@ -73,18 +76,28 @@ struct FirstRunWindowTests {
             try shown.pressReturn(staysDown: true)
         }
         #expect(shown.model.page?.kind == .vitals)
-        #expect(shown.told.isEmpty)
+        #expect(shown.updater.calls.isEmpty)
     }
 
-    /// By the red button or Command-W, on the first screen: nothing is kept, and it comes back.
-    @Test func `closed early nothing is kept`() async throws {
+    /// Command-W, the red button, and AppKit, which closes every window as the app quits: on the last screen too none
+    /// of them is its button. It comes back at the next start, and the updater is asked for nothing.
+    @Test(arguments: [0, 3], [true, false])
+    func `closed in any other way the first run is not done`(screens: Int, byKey: Bool) async throws {
         let shown = try await Self.begun()
+        for _ in 0 ..< screens {
+            try shown.pressReturn()
+        }
         let window = try #require(shown.window)
-        #expect(try window.performKeyEquivalent(with: PressedKey.letterW.event(held: .command, in: window)))
-        #expect(shown.kept.isEmpty && shown.told.isEmpty)
+        if byKey {
+            #expect(try window.performKeyEquivalent(with: PressedKey.letterW.event(held: .command, in: window)))
+        } else {
+            window.close()
+        }
+        #expect(shown.kept == Self.begunAlone && shown.updater.calls.isEmpty)
         // The window has gone from the first run: Return in what is left of it leads nowhere.
-        shown.model.goOn()
-        #expect(shown.model.page?.kind == .welcome)
+        try shown.pressReturn()
+        #expect(shown.model.page?.kind == FirstRunPage.Kind.allCases[screens])
+        #expect(shown.kept == Self.begunAlone && shown.updater.calls.isEmpty)
     }
 
     // MARK: The choices
@@ -101,9 +114,10 @@ struct FirstRunWindowTests {
         while !shown.loginItem.isOn {
             await Task.yield()
         }
-        #expect(shown.told.isEmpty, "the updates hear of it as the person leaves the screen")
+        #expect(shown.updater.calls == ["setAutomatic"], "it is stored as it is turned, and starts nothing")
         try shown.pressReturn()
-        #expect(shown.told == [false])
+        #expect(shown.kept == [FirstRunFlow.key: .number(1)])
+        #expect(shown.updater.calls == ["setAutomatic"], "the person said no")
     }
 
     // MARK: The vitals

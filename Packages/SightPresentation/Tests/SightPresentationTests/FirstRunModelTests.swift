@@ -5,80 +5,15 @@ import SightExplain
 @testable import SightUI
 import Testing
 
-/// What joins the first run's rules with its window, the settings and the updates (docs/engineering/views.md §18.5).
-/// When the window opens and when the updater may start is `FirstRunFlowTests`'.
+/// What joins the first run's rules with its window, the settings and the updates (docs/engineering/views.md §18.5),
+/// over one start of Sight and over several. When the window opens and when the updater may start is
+/// `FirstRunFlowTests`'.
 @Suite(.hangCeiling)
 @MainActor
 struct FirstRunModelTests {
-    /// What the first run did, in order.
-    enum Did: Equatable {
-        case showWindow, closeWindow
-        case keep(Int)
-        case tellUpdates(Bool)
-    }
-
-    /// A first run over made-up settings, a made-up login item and a made-up updater. Its window tells it that it
-    /// closed, as the app's does.
-    @MainActor
-    final class Stage {
-        let storage: ScriptedStorage
-        let login: ScriptedLoginItem
-        let updates: AppUpdates
-        let feed = FirstRunFeedTests.Stage()
-        private(set) var did: [Did] = []
-        private var time = ContinuousClock.now
-        private(set) var model: FirstRunModel?
-
-        init(
-            _ mode: FirstRunStart.Mode = .live, isTrue: Bool = true, kept: SettingValue? = nil,
-            login status: LoginItemStatus = .off, lasts: Bool = true, setup: UpdateSetup? = nil,
-            isAutomatic: Bool = true
-        ) {
-            storage = ScriptedStorage(kept.map { [FirstRunFlow.key: $0] } ?? [:])
-            login = ScriptedLoginItem(status, isInPlaceThatLasts: lasts)
-            updates = AppUpdates(
-                setup: setup ?? UpdateFixtures.setup(), isTold: false,
-                answers: UpdateAnswerStore(storage: ScriptedStorage()),
-                acts: .init(showWindow: {}, closeWindow: {}, openDownloadPage: {}, sayAnswer: {}),
-                now: { UpdateFixtures.now }, makeService: { ScriptedUpdater(isAutomatic: isAutomatic) }
-            )
-            let isLive = mode == .live
-            model = FirstRunModel(
-                mode: mode, isTrueOfLiveMode: isTrue, isInPlaceThatLasts: lasts, storage: isLive ? storage : nil,
-                loginItem: LoginItemModel(service: isLive ? login : nil), updates: updates, feed: feed.feed,
-                acts: FirstRunModel.Acts(
-                    showWindow: { [unowned self] in did.append(.showWindow) },
-                    closeWindow: { [unowned self] in
-                        did.append(.closeWindow)
-                        model?.windowClosed()
-                    },
-                    tellUpdates: { [unowned self] in
-                        // What was kept comes before what is told, so a quit in between asks nothing twice.
-                        did += storage.changes.compactMap { change in
-                            guard case let .number(number) = change.value else { return nil }
-                            return .keep(number)
-                        }
-                        did.append(.tellUpdates($0))
-                        updates.handle(.told(isAutomatic: $0))
-                    }
-                ),
-                time: { [unowned self] in time }
-            )
-        }
-
-        /// Goes on so many times, each once the screen was read.
-        func goOn(_ times: Int = 1) {
-            for _ in 0 ..< times {
-                time += .seconds(1)
-                model?.goOn()
-            }
-        }
-
-        /// So much time passes.
-        func wait(_ duration: Duration) {
-            time += duration
-        }
-    }
+    typealias Mac = FirstRunMac
+    typealias Stage = FirstRunStage
+    typealias Did = FirstRunStage.Did
 
     /// A first run that has begun.
     private static func begun(_ stage: Stage) async throws -> (Stage, FirstRunModel) {
@@ -91,40 +26,41 @@ struct FirstRunModelTests {
 
     @Test func `the first start opens the window on the first screen`() async throws {
         let (stage, model) = try await Self.begun(Stage())
-        #expect(stage.did == [.showWindow])
+        #expect(stage.did == [.keep(0), .showWindow])
         #expect(model.page == FirstRunFlow(FirstRunFlowTests.start()).page)
-        #expect(!stage.updates.model.isTold && stage.storage.changes.isEmpty)
+        #expect(!stage.updates.model.isTold)
     }
 
-    /// The updates hear of it at every later start, with the switch as it stands, and macOS is not asked.
+    /// The updates hear of it at every later start, and macOS is not asked. The switch says whether anything starts.
     @Test(arguments: [true, false])
-    func `once it was kept a start opens nothing and tells the updates`(isAutomatic: Bool) async throws {
-        let (stage, model) = try await Self.begun(Stage(kept: .number(1), isAutomatic: isAutomatic))
+    func `once it was done a start opens nothing and tells the updates`(isAutomatic: Bool) async throws {
+        let (stage, model) = try await Self.begun(Stage(on: Mac(kept: .number(1), isAutomatic: isAutomatic)))
         #expect(model.page == nil)
-        #expect(stage.did == [.tellUpdates(isAutomatic)])
-        #expect(stage.updates.model.isTold && stage.updates.model.isStarted == isAutomatic)
-        #expect(stage.login.calls.isEmpty && stage.storage.changes.isEmpty)
+        #expect(stage.did == [.sayTold])
+        #expect(stage.updates.model.isTold && stage.updater.calls == (isAutomatic ? [.start] : []))
+        #expect(stage.mac.login.calls.isEmpty)
     }
 
     /// Anybody can edit the file.
-    @Test(arguments: [SettingValue.text("1"), .texts(["1"]), .number(0)])
-    func `what is no number of a first run counts as nothing`(kept: SettingValue) async throws {
-        #expect(try await Self.begun(Stage(kept: kept)).0.did == [.showWindow])
+    @Test(arguments: [SettingValue.text("1"), .texts(["1"])])
+    func `what is no number counts as nothing`(kept: SettingValue) async throws {
+        #expect(try await Self.begun(Stage(on: Mac(kept: kept))).0.did == [.keep(0), .showWindow])
     }
 
     @Test(arguments: [
-        (.opensAtLogin, [.keep(1), .tellUpdates(true)]), (.off, [.showWindow]), (.offInSystemSettings, [.showWindow]),
+        (.opensAtLogin, [.keep(1), .sayTold]), (.off, [.keep(0), .showWindow]),
+        (.offInSystemSettings, [.keep(0), .showWindow]),
     ] as [(LoginItemStatus, [Did])])
     func `with opening at login on it is done, by what macOS says`(status: LoginItemStatus, did: [Did]) async throws {
-        #expect(try await Self.begun(Stage(login: status)).0.did == did)
+        #expect(try await Self.begun(Stage(on: Mac(login: status))).0.did == did)
     }
 
     /// The gate on live mode: neither the settings nor macOS is asked, and the updates stay with nobody told.
     @Test func `where it is not true of live mode yet nothing is read, shown, kept or told`() async throws {
-        let (stage, model) = try await Self.begun(Stage(isTrue: false, kept: .number(1), login: .opensAtLogin))
+        let mac = Mac(kept: .number(1), login: .opensAtLogin)
+        let (stage, model) = try await Self.begun(Stage(on: mac, isTrue: false))
         #expect(model.page == nil && stage.did.isEmpty)
-        #expect(stage.storage.reads.isEmpty && stage.storage.changes.isEmpty && stage.login.calls.isEmpty)
-        #expect(!stage.updates.model.isTold)
+        #expect(mac.reads == 0 && mac.login.calls.isEmpty && !stage.updates.model.isTold)
     }
 
     /// Whoever adds the tab to live mode opens the first run there. `FirstRunKeySourceTests` fails on that day.
@@ -140,35 +76,30 @@ struct FirstRunModelTests {
         guard isAskedFor else { return }
         // Its switch shows how a new copy has it, and can't be turned.
         model.setAutomaticUpdates(false)
-        #expect(model.updateSwitch == UpdateModel(
-            setup: UpdateFixtures.setup(.demo), isTold: false, isAutomatic: true, answer: nil
-        ).automaticSwitch())
         #expect(model.updateSwitch?.canChange == false && model.updateSwitch?.isOn == true)
         stage.goOn(4)
         #expect(stage.did == [.showWindow, .closeWindow])
-        #expect(stage.storage.reads.isEmpty && stage.storage.changes.isEmpty && stage.login.calls.isEmpty)
+        #expect(stage.mac.reads == 0 && stage.mac.login.calls.isEmpty && stage.updater.calls.isEmpty)
     }
 
     // MARK: Through the screens
 
-    @Test func `the last button closes the window, keeps that it is done and tells the updates`() async throws {
+    @Test func `the last button keeps that it is done, tells the updates and closes the window`() async throws {
         let (stage, model) = try await Self.begun(Stage())
         stage.goOn(3)
-        #expect(model.page?.kind == .menuBar && stage.did == [.showWindow])
+        #expect(model.page?.kind == .menuBar && stage.did == [.keep(0), .showWindow])
         stage.goOn()
-        #expect(stage.did == [.showWindow, .closeWindow, .keep(1), .tellUpdates(true)])
-        #expect(stage.updates.model.isStarted)
+        #expect(stage.did == [.keep(0), .showWindow, .keep(1), .sayTold, .closeWindow])
+        #expect(stage.updater.calls == [.start])
         // The window draws its last screen until it has gone.
         #expect(model.page?.kind == .menuBar)
     }
 
-    @Test func `closed early it keeps and tells nothing, and Back leads back`() async throws {
+    @Test func `the button that goes back leads back`() async throws {
         let (stage, model) = try await Self.begun(Stage())
         stage.goOn(3)
         model.goBack()
         #expect(model.page?.kind == .connections)
-        model.windowClosed()
-        #expect(stage.did == [.showWindow] && stage.storage.changes.isEmpty && !stage.updates.model.isTold)
     }
 
     @Test func `from a disk image nothing is kept or told, and a line stands for the switches`() async throws {
@@ -177,7 +108,7 @@ struct FirstRunModelTests {
         stage.goOn(3)
         #expect(model.page?.insteadOfChoices == FirstRunWords.moveToApplications(getsUpdates: true))
         stage.goOn()
-        #expect(stage.did == [.showWindow, .closeWindow] && stage.storage.changes.isEmpty)
+        #expect(stage.did == [.showWindow, .closeWindow])
     }
 
     /// The button stands where the one of the screen before stood. A double-click there would leave the last screen
@@ -188,49 +119,111 @@ struct FirstRunModelTests {
         model.goOn()
         stage.wait(.milliseconds(499))
         model.goOn()
-        #expect(stage.did == [.showWindow] && model.page?.kind == .menuBar)
+        #expect(stage.updater.calls.isEmpty && model.page?.kind == .menuBar)
         // Back is always taken, and the screen that comes again counts from then on.
         model.goBack()
         #expect(model.page?.kind == .connections)
         model.goOn()
         model.goOn()
-        #expect(stage.did == [.showWindow] && model.page?.kind == .menuBar)
+        #expect(stage.updater.calls.isEmpty && model.page?.kind == .menuBar)
         stage.wait(.milliseconds(500))
         model.goOn()
-        #expect(stage.did.last == .tellUpdates(true))
+        #expect(stage.updater.calls == [.start])
     }
 
-    // MARK: The switch for updates
+    // MARK: What is no "Done"
 
-    /// A person can have turned it off in Settings, before the first run or while its window is open.
-    @Test func `it stands where Settings has it until it is turned here`() async throws {
-        let (stage, model) = try await Self.begun(Stage(isAutomatic: false))
-        #expect(model.updateSwitch?.isOn == false)
-        stage.updates.handle(.turned(isAutomatic: true))
-        #expect(model.updateSwitch?.isOn == true)
+    /// The red button and Command-W, as soon as the screen came or long after, and a quit, which closes the window too.
+    /// None of them counts a person as told, on the last screen as little as on the first.
+    @Test(arguments: [0, 1, 2, 3], [(false, .zero), (false, .seconds(60)), (true, .seconds(60))] as [(Bool, Duration)])
+    func `however the window goes but by the last button, the first run comes back`(
+        screens: Int, end: (byQuit: Bool, after: Duration)
+    ) async throws {
+        let (first, model) = try await Self.begun(Stage())
+        first.goOn(screens)
+        first.wait(end.after)
+        if end.byQuit {
+            first.quit()
+        } else {
+            model.windowClosed()
+            first.end()
+        }
+        #expect(first.did == [.keep(0), .showWindow])
+        #expect(first.updater.calls.isEmpty)
+
+        let (second, _) = try await Self.begun(Stage(on: first.mac))
+        #expect(second.did == [.showWindow])
+        #expect(second.updater.calls.isEmpty)
+    }
+
+    // MARK: The one value for updates
+
+    /// The switch for opening at login is stored as it is turned, and so is this one. With login on and checks off, a
+    /// first run that is left without "Done" comes back, and nothing is asked for against the person's word.
+    @Test(arguments: [true, false])
+    func `a person who turned checks off is never asked for`(byQuit: Bool) async throws {
+        let (first, model) = try await Self.begun(Stage())
+        first.goOn(3)
+        await first.loginItem.refresh()
+        await first.loginItem.set(true)
         model.setAutomaticUpdates(false)
-        #expect(model.updateSwitch?.isOn == false)
-        #expect(stage.updates.model.isAutomatic, "the updates hear of it as the person leaves the last screen")
-        stage.goOn(4)
-        #expect(stage.did.last == .tellUpdates(false))
-        #expect(!stage.updates.model.isAutomatic)
+        if byQuit {
+            first.quit()
+        } else {
+            model.goBack()
+            model.windowClosed()
+            first.end()
+        }
+        #expect(first.mac.login.reading.status == .opensAtLogin)
+
+        let (second, again) = try await Self.begun(Stage(on: first.mac))
+        #expect(second.did == [.showWindow])
+        #expect(again.updateSwitch?.isOn == false)
+        second.goOn(4)
+        #expect(second.did.suffix(2) == [.sayTold, .closeWindow])
+        second.end()
+
+        let (third, _) = try await Self.begun(Stage(on: first.mac))
+        #expect(third.did == [.sayTold])
+        #expect([first, second, third].allSatisfy { !$0.updater.calls.contains(.start) })
     }
 
-    @Test func `left with the switch off the updater does not start`() async throws {
+    /// Settings can be open beside it. There is one value: each shows what was said last, wherever it was said.
+    @Test func `the last word is the person's, in this window or in Settings`() async throws {
         let (stage, model) = try await Self.begun(Stage())
         stage.goOn(3)
-        model.setAutomaticUpdates(false)
+        for isOn in [false, true] {
+            model.setAutomaticUpdates(isOn)
+            #expect(Self.isOnInSettings(stage) == isOn && model.updateSwitch?.isOn == isOn)
+        }
+        stage.updates.handle(.turned(isAutomatic: false))
+        #expect(Self.isOnInSettings(stage) == false && model.updateSwitch?.isOn == false)
         stage.goOn()
-        #expect(stage.did.last == .tellUpdates(false))
-        #expect(stage.updates.model.isTold && !stage.updates.model.isStarted)
+        #expect(stage.did.last == .closeWindow)
+        #expect(stage.updater.calls == [.setAutomatic(false), .setAutomatic(true), .setAutomatic(false)])
+        #expect(!stage.updater.isAutomatic)
+    }
+
+    private static func isOnInSettings(_ stage: Stage) -> Bool? {
+        stage.updates.model.updateSettings(now: UpdateFixtures.now, formatter: UpdateFixtures.formatter).automatic?.isOn
+    }
+
+    /// In Settings the switch starts the updater as it is turned on, which is the person's own act. Here "Done" does.
+    @Test func `turned on here it is stored, and starts nothing before the last button`() async throws {
+        let (stage, model) = try await Self.begun(Stage(on: Mac(isAutomatic: false)))
+        stage.goOn(3)
+        #expect(model.updateSwitch?.isOn == false)
+        model.setAutomaticUpdates(true)
+        #expect(stage.updater.calls == [.setAutomatic(true)])
+        stage.goOn()
+        #expect(stage.updater.calls == [.setAutomatic(true), .start])
     }
 
     @Test func `a copy built from source has no switch, and tells the updates nothing`() async throws {
         let (stage, model) = try await Self.begun(Stage(setup: UpdateFixtures.setup(hasAddress: false)))
         #expect(model.updateSwitch == nil)
         stage.goOn(4)
-        #expect(stage.did == [.showWindow, .closeWindow])
-        #expect(stage.storage.changes.map(\.value) == [.number(1)])
+        #expect(stage.did == [.keep(0), .showWindow, .keep(1), .closeWindow])
     }
 
     // MARK: What it reads

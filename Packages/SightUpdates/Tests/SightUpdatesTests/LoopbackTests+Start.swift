@@ -42,7 +42,7 @@ extension LoopbackTests {
                 updates.handle(.launched)
                 try await Task.sleep(for: LoopbackTests.quiet)
                 #expect(server.requests.isEmpty)
-                updates.handle(.told(isAutomatic: true))
+                updates.handle(.told)
                 try await Self.settle(updates)
                 #expect(server.requests.count == 1)
                 #expect(updates.model.newer?.version.text == "1.0.1")
@@ -50,12 +50,15 @@ extension LoopbackTests {
             }
         }
 
+        /// As the first run tells it: the switch as it is turned, then "Done", and at the next start that alone.
         @Test func `left with the switch off, nothing is asked, in this run or the next`() async throws {
             try await withMadeUpApp(.newer, isAutomatic: true) { app, server in
-                try Self.updates(of: app, isTold: false).handle(.told(isAutomatic: false))
-                let next = try Self.updates(of: app, isTold: true)
+                let first = try Self.updates(of: app, isTold: false)
+                first.handle(.chosen(isAutomatic: false))
+                first.handle(.told)
+                let next = try Self.updates(of: app, isTold: false)
                 #expect(!next.model.isAutomatic)
-                next.handle(.launched)
+                next.handle(.told)
                 try await Task.sleep(for: LoopbackTests.quiet)
                 #expect(server.requests.isEmpty)
             }
@@ -77,7 +80,7 @@ extension LoopbackTests {
         func `demo mode and tests ask nothing, whatever is pressed`(launch: UpdateSetup.Launch) async throws {
             try await withMadeUpApp(.newer, isAutomatic: true) { app, server in
                 let updates = try Self.updates(of: app, launch, isTold: true)
-                for event in [UpdateModel.Event.launched, .told(isAutomatic: true), .pressedCheckNow, .pressedUpdate] {
+                for event in [UpdateModel.Event.launched, .told, .pressedCheckNow, .pressedUpdate] {
                     updates.handle(event)
                 }
                 try await Task.sleep(for: LoopbackTests.quiet)

@@ -169,13 +169,13 @@ Three parts, each of which knows only the next:
 
 ### 4.1 When it starts
 
-**Sight makes no check by itself before the person has left the last screen of the first run.** No clock, no start of the app and no opening of a window starts the updater before that. That screen has the switch "Check for updates automatically" and the sentence that says what a check sends.
+**Sight makes no check by itself before the person has pressed "Done" on the last screen of the first run.** No clock, no start of the app and no opening of a window starts the updater before that. That screen has the switch "Check for updates automatically" and the sentence that says what a check sends. The switch is the one that Settings has, over one value: turned off in either place, it is off, and nothing starts by itself.
 
-**A press of the person's own may start it earlier**: "Check now" in Settings, or a change of the switch there. The same sentence stands beside both, and the first run counts a person who was in Settings › General as having seen it. After such a press, with the switch on as it is at first, the daily checks go on for as long as Sight runs, also if the first run is not left meanwhile: the person has seen the switch and the sentence. At the next start of Sight the rule above holds again.
+**A press of the person's own may start it earlier**: "Check now" in Settings, or a change of the switch there. The same sentence stands beside both. The first run counts somebody as told without it in one case alone: Sight already opens at login, and nothing was ever kept of a first run ([views.md](views.md) §18.1). After such a press, with the switch on as it is at first, the daily checks go on for as long as Sight runs, also if the first run is not left meanwhile: the person has seen the switch and the sentence. At the next start of Sight the rule above holds again.
 
 It matters because **starting the library's updater for the first time checks at once**, and no setting of the library's holds that back. Making one does nothing. What holds the rule:
 
-- the model gives `start` for those acts alone, and for a launch after the first run was left in an earlier run. Its tests go through every state;
+- the model gives `start` for those acts alone, and for a launch after the first run was done in an earlier run. Its tests go through every state;
 - `AppUpdates` is the only code that passes `start` on, and one file makes the library's updater (`UpdateStartTests` reads the sources for it);
 - in demo mode, in a test, in a copy built from source and on the disk image no updater is made at all;
 - with the library itself: no request reaches the server before the first run is left, and one does after (`LoopbackTests`).

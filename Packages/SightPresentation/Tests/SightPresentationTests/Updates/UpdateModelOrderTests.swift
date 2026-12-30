@@ -83,7 +83,7 @@ struct UpdateModelOrderTests {
     // MARK: - With any events at all
 
     private static let everyEvent: [UpdateModel.Event] = [
-        .launched, .told(isAutomatic: true), .told(isAutomatic: false), .turned(isAutomatic: true),
+        .launched, .told, .chosen(isAutomatic: true), .chosen(isAutomatic: false), .turned(isAutomatic: true),
         .turned(isAutomatic: false), .pressedCheckNow, .pressedUpdate, .sawOffer, .readOffer,
         .agreed(mayReplace: true), .agreed(mayReplace: false), .closedWindow, .pressedDownloadPage, .stopped, .resumed,
         .began, .read(Fixture.running), .read(Fixture.next), .nothingNewer(date: Fixture.now),
@@ -171,7 +171,8 @@ struct UpdateModelOrderTests {
     private static func mayStart(_ model: UpdateModel, _ event: UpdateModel.Event) -> Bool {
         switch event {
         case .launched: model.isTold && model.isAutomatic
-        case .told(isAutomatic: true), .turned(isAutomatic: true), .pressedCheckNow, .pressedUpdate: !model.isStopped
+        case .told: model.isAutomatic && !model.isStopped
+        case .turned(isAutomatic: true), .pressedCheckNow, .pressedUpdate: !model.isStopped
         // Only where it ran before the uninstall was asked for, or where the person did one of these things meanwhile.
         case .resumed: model.isStopped && model.startsAgain
         default: false

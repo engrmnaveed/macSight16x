@@ -214,7 +214,8 @@ struct UpdateLinesTests {
     @Test func `the menus' line comes with the first run left, or with the updater started in Settings`() {
         let start = Fixture.model(isTold: false)
         #expect(start.menuLine == nil)
-        #expect(Fixture.run([.told(isAutomatic: false)], in: start).model.menuLine != nil)
+        #expect(Fixture.run([.chosen(isAutomatic: false)], in: start).model.menuLine == nil)
+        #expect(Fixture.run([.chosen(isAutomatic: false), .told], in: start).model.menuLine != nil)
         #expect(Fixture.run([.pressedCheckNow], in: start).model.menuLine != nil)
     }
 }

@@ -8,9 +8,12 @@ import SightUI
 /// finds out what is known at a start, takes what happens to the window, and has each action of `FirstRunFlow` carried
 /// out, in its order.
 ///
-/// It decides nothing about when the window opens or when the updater may start: the flow does. What is its own is the
-/// switch for updates, which holds what a person chose until they leave the last screen, and that "Done" is not taken
-/// from someone who cannot have read that screen yet.
+/// It decides nothing about when the window opens or when the updater may start: the flow does. What is its own is that
+/// "Done" is not taken from someone who cannot have read the last screen yet.
+///
+/// **It holds no choice.** Both switches of the last screen are the ones that Settings has, over the same two values:
+/// what macOS says of the login item, and what the updates keep of automatic checks. Each is stored as it is turned, so
+/// the two windows never say two things, and nothing is lost however the first run ends.
 @MainActor
 @Observable
 public final class FirstRunModel {
@@ -18,17 +21,19 @@ public final class FirstRunModel {
     public struct Acts {
         let showWindow: @MainActor () -> Void
         let closeWindow: @MainActor () -> Void
-        let tellUpdates: @MainActor (Bool) -> Void
+        let chooseUpdates: @MainActor (Bool) -> Void
+        let sayTold: @MainActor () -> Void
 
-        /// Names what opens the window, what closes it, and what tells the updates that the person has been told what a
-        /// check sends, with whether Sight is to check by itself.
+        /// Names what opens the window, what closes it, what has the updates store whether Sight checks by itself, and
+        /// what tells them that the person has been told what a check sends.
         public init(
             showWindow: @escaping @MainActor () -> Void, closeWindow: @escaping @MainActor () -> Void,
-            tellUpdates: @escaping @MainActor (Bool) -> Void
+            chooseUpdates: @escaping @MainActor (Bool) -> Void, sayTold: @escaping @MainActor () -> Void
         ) {
             self.showWindow = showWindow
             self.closeWindow = closeWindow
-            self.tellUpdates = tellUpdates
+            self.chooseUpdates = chooseUpdates
+            self.sayTold = sayTold
         }
     }
 
@@ -37,9 +42,6 @@ public final class FirstRunModel {
 
     /// What two of the screens show of this Mac.
     public let feed: FirstRunFeed
-
-    /// What the person chose for automatic checks on the last screen, or `nil` while they left the switch alone.
-    private var chosen: Bool?
 
     @ObservationIgnored private var flow: FirstRunFlow?
     @ObservationIgnored private var isSeen = false
@@ -106,7 +108,7 @@ public final class FirstRunModel {
     }
 
     /// What is known. macOS is asked whether Sight opens at login only where that decides something: not in demo mode,
-    /// and not once it was kept that the first run is done.
+    /// and not once anything was kept of the first run.
     ///
     /// Where another look at the login item begins meanwhile, as when Settings opens in the same moment, this one gets
     /// no answer and takes it for off. The first run then opens for someone who need not see it, and no harm is done.
@@ -120,7 +122,7 @@ public final class FirstRunModel {
                 asksForUpdates: updates?.model.setup.hasAddressAndKey ?? false
             )
         }
-        guard isAsked, !known(false).isKept else { return known(false) }
+        guard isAsked, kept == nil else { return known(false) }
         await loginItem.refresh()
         return known(loginItem.row.isOn)
     }
@@ -148,7 +150,8 @@ public final class FirstRunModel {
         handle(.back)
     }
 
-    /// The window closed, whatever closed it.
+    /// The window closed, whatever closed it: "Done", the person in another way, or AppKit as the app quits. It means
+    /// nothing by itself, on any screen.
     public func windowClosed() {
         handle(.closed)
     }
@@ -176,21 +179,19 @@ public final class FirstRunModel {
         switch action {
         case .closeWindow: acts.closeWindow()
         case let .keep(number): storage?.keep(.number(number), forKey: FirstRunFlow.key)
-        case .startUpdater: acts.tellUpdates(chosen ?? updates?.model.isAutomatic ?? false)
+        case .startUpdater: acts.sayTold()
         }
     }
 
     // MARK: - The choices
 
-    /// The switch for updates on the last screen, or `nil` for a copy that has none. It stands where Settings has it
-    /// until a person turns it here, and then where they put it.
+    /// The switch for updates on the last screen, which is Settings' own, or `nil` for a copy that has none.
     public var updateSwitch: UpdateSettings.Switch? {
-        updates?.model.automaticSwitch(chosen: chosen)
+        updates?.model.automaticSwitch
     }
 
-    /// Takes the switch for updates. The updates hear of it as the person leaves the last screen, and not before.
+    /// Takes the switch for updates. The updates store it at once, and start nothing for it.
     public func setAutomaticUpdates(_ isAutomatic: Bool) {
-        guard updates?.model.isSwitchEnabled == true else { return }
-        chosen = isAutomatic
+        acts.chooseUpdates(isAutomatic)
     }
 }

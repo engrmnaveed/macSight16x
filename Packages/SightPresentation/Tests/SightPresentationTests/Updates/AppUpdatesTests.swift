@@ -20,7 +20,7 @@ struct AppUpdatesTests {
     ])
     func `a copy that may not ask has no updater at all`(setup: UpdateSetup) async throws {
         try await UpdateCopy.with(setup, kept: UpdateAnswer(date: Fixture.now, newest: Fixture.next)) { copy in
-            for event in [UpdateModel.Event.launched, .told(isAutomatic: true)] {
+            for event in [UpdateModel.Event.launched, .told] {
                 copy.updates.handle(event)
             }
             UpdateAction.allCases.forEach(copy.updates.press)
@@ -124,7 +124,7 @@ struct AppUpdatesTests {
             copy.updates.resumeUpdates()
             copy.updates.handle(.closedWindow)
             #expect(copy.mac.calls.isEmpty)
-            copy.updates.handle(.told(isAutomatic: true))
+            copy.updates.handle(.told)
             #expect(copy.mac.calls == [.start])
         }
     }

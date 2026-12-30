@@ -13,10 +13,10 @@ final class FirstRunInItsWindow {
     let controller: FirstRunWindowController
     let windows: OpenWindows
     let loginItem: PlayedLoginItem
+    /// The updater, which notes what it is asked for.
+    let updater = PlayedUpdater()
     private(set) var window: OnePressWindow?
 
-    /// What the updates were told, in order.
-    private(set) var told: [Bool] = []
     /// What was kept, by its name.
     var kept: [String: SettingValue] {
         storage.values
@@ -31,7 +31,7 @@ final class FirstRunInItsWindow {
     /// the screens say.
     init() throws {
         let hooks = Hooks()
-        let updates = try AppUpdates.played(by: PlayedUpdater()) {}
+        let updates = try AppUpdates.played(by: updater) {}
         let item = PlayedLoginItem()
         let row = LoginItemModel(service: item)
         let meter = MeterPicture(cpu: 1, memory: 2, network: 4, agents: 0)
@@ -43,7 +43,8 @@ final class FirstRunInItsWindow {
             acts: FirstRunModel.Acts(
                 showWindow: { hooks.owner?.make() },
                 closeWindow: { hooks.owner?.controller.close() },
-                tellUpdates: { hooks.owner?.told.append($0) }
+                chooseUpdates: { updates.handle(.chosen(isAutomatic: $0)) },
+                sayTold: { updates.handle(.told) }
             ),
             time: { hooks.owner?.time ?? .now }
         )

@@ -22,14 +22,19 @@ struct UpdateModelTests {
         let start = Fixture.model(isTold: false)
         let early = Fixture.run([.launched], in: start)
         #expect(early.steps.isEmpty)
-        #expect(Fixture.run([.told(isAutomatic: true)], in: early.model).steps == [.start])
+        #expect(Fixture.run([.told], in: early.model).steps == [.start])
     }
 
-    /// The switch on the last screen of the first run: what it stood at when the person left counts.
-    @Test func `a first run left with the switch off keeps that and starts nothing`() {
-        let left = Fixture.run([.launched, .told(isAutomatic: false)], in: Fixture.model(isTold: false))
-        #expect(left.steps == [.setAutomatic(false)])
-        #expect(!left.model.isAutomatic)
+    /// The switch on the last screen of the first run. It is stored as it is turned, either way, and "Done" goes by it.
+    @Test func `the switch in the first run is stored at once, and starts nothing by itself`() {
+        let start = Fixture.model(isTold: false)
+        let turnedOff = Fixture.run([.chosen(isAutomatic: false)], in: start)
+        #expect(turnedOff.steps == [.setAutomatic(false)])
+        #expect(!turnedOff.model.isAutomatic && !turnedOff.model.isTold)
+        #expect(Fixture.run([.told], in: turnedOff.model).steps.isEmpty)
+        let turnedOn = Fixture.run([.chosen(isAutomatic: true)], in: turnedOff.model)
+        #expect(turnedOn.steps == [.setAutomatic(true)])
+        #expect(Fixture.run([.told], in: turnedOn.model).steps == [.start])
     }
 
     @Test func `with the switch off a launch starts nothing, and a press does`() {

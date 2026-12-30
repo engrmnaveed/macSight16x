@@ -19,7 +19,7 @@ struct UpdateWindowSourceTests {
         ("UpdateAnswerStore(", "AppUpdates+App.swift"),
         ("SightProduct.downloadPage", "AppUpdates+App.swift"),
         ("UpdateWindowController(", "AppDelegate.swift"),
-        (".handle(.told(", "AppDelegate.swift"),
+        (".handle(.told)", "AppDelegate.swift"),
         (".windowPage(", "UpdateWindowController.swift"),
     ])
     func `one file of the app does it`(text: String, file: String) throws {

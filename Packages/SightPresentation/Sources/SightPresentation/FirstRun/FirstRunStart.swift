@@ -17,7 +17,8 @@ public struct FirstRunStart: Sendable, Equatable {
     /// record can be deleted. Until it does, a live start shows nothing and counts nobody as told.
     public let isTrueOfLiveMode: Bool
 
-    /// The number kept under `FirstRunFlow.key`, or `nil` when there is none, or none that can be read.
+    /// The number kept under `FirstRunFlow.key`, or `nil` when there is none, or none that can be read. Below
+    /// `FirstRunFlow.current` the window was opened before and the first run was not finished.
     public let kept: Int?
 
     /// Whether macOS says that Sight opens at login.

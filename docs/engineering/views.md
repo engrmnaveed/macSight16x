@@ -4657,7 +4657,7 @@ Every copy of Sight carries two files in `Contents/Resources`, the repository's 
 
 ## 18. The first run (M1-16, M6-15)
 
-Four screens in one small window, shown once, when Sight is first opened: D1, D2, one of 1.0's own, and D6. **What stands:** all of it, the window with it. Demo mode shows it with `--demo --demo-first-run`. Live mode opens it from the day that Sight does there what the screens say (§18.4).
+Four screens in one small window, shown when Sight is first opened, and at each start after that until "Done": D1, D2, one of 1.0's own, and D6. **What stands:** all of it, the window with it. Demo mode shows it with `--demo --demo-first-run`. Live mode opens it from the day that Sight does there what the screens say (§18.4).
 
 ### 18.1 When it is shown, and what waits for it
 
@@ -4665,9 +4665,11 @@ Four screens in one small window, shown once, when Sight is first opened: D1, D2
 
 | Rule | What follows |
 |---|---|
-| It is done when the person leaves the **last** screen, by "Done" or by closing the window there | The number 1 is kept under `FirstRun.finished`, the one key it has |
-| Closed on an earlier screen | Nothing is kept, and it comes back at the next start |
-| Opening at login is already on | It counts as done and is kept, though nobody saw it here: that switch stands beside the one for updates in Settings too. A login then opens no window |
+| It is done when the person presses **"Done"** on the last screen, and by nothing else | The number 1 is kept under `FirstRun.finished`, the one key it has |
+| The window goes in any other way, on any screen: the close button, Command-W, a quit, a restart of the Mac, a crash | It is not done, and comes back at the next start. What was chosen on the last screen stays chosen (§18.2) |
+| The window opens for the first time | The number 0 is kept, until "Done". So a person who was shown the first run and did not finish it is never taken for one who had Sight before it had a first run |
+| Opening at login is already on, and nothing was ever kept | It counts as done and is kept, though nobody saw it here: that switch stands beside the one for updates in Settings. A login then opens no window |
+| Opening at login was turned on since the window first opened | It counts for nothing. The first run comes back, at a login too, until "Done" |
 | Sight runs from a place that does not last, such as a disk image | Nothing is kept, or the copy in Applications would never ask. A line stands in the place of the choices |
 | Demo mode | It opens only when a launch argument asks, and neither reads nor keeps anything |
 
@@ -4688,7 +4690,7 @@ Sight looks at connections from its first start, before anybody has read the thi
 
 **The choices** are the two that Settings has (§17.5, §19.7), in one card: `FirstRunChoices` puts the login item's own row there, and the switch for updates from the same parts and the same words as the card in Settings. A copy that doesn't ask for updates has the first alone. In pictures their switches are outlines, neither on nor off, as in Settings' own (§17.5).
 
-**The switch for updates begins as Settings has it** (the updates' model's `isAutomatic`), and not always at on: a person who turned it off in Settings before the first run was done finds it off here. It is on only where nothing was ever chosen. Until it is turned here it follows Settings, whose window can be open beside this one. What it says is told to the updates as the person leaves the screen, and not before.
+**There is one value for each switch, and both windows read and write it**: what macOS says of the login item, and the updates' `isAutomatic`. So Settings, which can be open beside this window, never says something else than the last screen does, and a person who turned checks off in Settings before finds them off here. Each is stored as it is turned, whatever then becomes of the window. **The one thing that waits is the updater.** Turned on in Settings, the switch starts it, which is the person's own act there. Turned on here it starts nothing (`.chosen`): "Done" does, and only if the switch then stands at on.
 
 - **Return presses the button that goes on.** Escape does nothing: closing the window early loses the screens after it, so it takes the close button or Command-W.
 - **VoiceOver** goes to the title as each screen comes, and reads the step with it ("Vitals are live., Step 2 of 4"). The dots say the same and are hidden. The vitals are read as Glance reads them, and the meter as one element: its rows' names from the top. Each screen is another view (`.id`), so its title asks to be read again.
@@ -4720,21 +4722,21 @@ One value decides it, `FirstRunModel.isTrueOfLiveMode`: whether live mode's Sett
 
 | Where | What it does |
 |---|---|
-| `FirstRunModel` (`SightPresentation/FirstRun/`) | Finds out what is known at a start, holds the flow, and has its actions carried out in their order. It keeps and reads the one key. macOS is asked about the login item only where the answer decides something: not in demo mode, and not once the key is kept |
+| `FirstRunModel` (`SightPresentation/FirstRun/`) | Finds out what is known at a start, holds the flow, and has its actions carried out in their order. It keeps and reads the one key. macOS is asked about the login item only where the answer decides something: not in demo mode, and not once anything is kept. It holds no choice of the person's |
 | `FirstRunFeed` (`SightPresentation/FirstRun/`) | What two screens show of this Mac, read each second: Glance's four tiles on the second, whose sources it claims under a name of its own (§11.1), and the menu bar's picture on the last. On the other two, and while the window can't be seen, it reads and holds nothing |
 | `FirstRunWindowController` (`App/`) | The window, and what AppKit says of it. It counts among Sight's windows (§17.3), and the app opened again brings it forward, out of the Dock too |
 | `OnePressWindow` (`App/`) | The class of this window and of the update window: a key that is held down presses nothing (§19.8) |
 
 - **The window** is titled, 680 × 480 with its bar, in the middle of the screen, and saves nothing. The bar is clear and the content runs under it, with the window's three buttons on it. It can be minimized, since closing it early loses the screens after, and not resized. Its name, "Welcome to 16x Sight", is not drawn: the Window menu and VoiceOver have it.
-- **`AppDelegate` has it begin last,** once all that it leads to stands. The app tells the updates of its start through it alone: `.told`, with the switch as it stands, where the person was told in an earlier run.
+- **`AppDelegate` has it begin last,** once all that it leads to stands. The app tells the updates of its start through it alone: `.told`, where the person pressed "Done" in an earlier run.
 - **"Done" is taken once the last screen was there for half a second** (`UpdateModel.armsAfter`). It stands where "Continue" stood, so the second click of a double-click would else leave a screen that nobody has read, and Sight would ask for updates.
 - **A held Return goes on by one screen,** for the same reason.
-- **A quit is no leaving.** On any screen, the last among them, it keeps nothing, and the first run comes back at the next start.
+- **The closing of the window means nothing by itself.** AppKit sends `windowWillClose` to every open window as an app quits, after `applicationWillTerminate` (tried apart on macOS 27.2.1), and a restart of the Mac quits Sight with nobody at it. So "Done" is what says that the first run is done, and it says so before it closes the window.
 - **Demo mode** shows it only with `--demo-first-run` beside `--demo` ([architecture.md](architecture.md) §15.1), keeps nothing and tells the updates nothing. Both switches are there and can't be used.
 
 ### 18.6 Tests, and what is for a person
 
-`SightUI`: `FirstRunGeometryTests` (every number above, and the choices with each line the login item can have), `FirstRunFillTests` (light, dark, Increase Contrast), `FirstRunAccessibilityTests` (what is read on each screen and of the choices, in order; that both buttons and Return do what they say, and no other key does anything), `FirstRunSourceTests`, and `FirstRunReferenceTests`: seven views in light and dark. `SightPresentation`: `FirstRunPageTests` holds the pictures' words to those of the app, `FirstRunModelTests` what is read, kept and told at a start and on the way through, `FirstRunFeedTests` what is read of this Mac. `Tests/App`: `FirstRunWindowTests` makes the window and never shows it: its size, that the content begins at its top edge, Return, a held Return, Command-W, and what the switches reach; `OnePressWindowTests` has the held keys.
+`SightUI`: `FirstRunGeometryTests` (every number above, and the choices with each line the login item can have), `FirstRunFillTests` (light, dark, Increase Contrast), `FirstRunAccessibilityTests` (what is read on each screen and of the choices, in order; that both buttons and Return do what they say, and no other key does anything), `FirstRunSourceTests`, and `FirstRunReferenceTests`: seven views in light and dark. `SightPresentation`: `FirstRunPageTests` holds the pictures' words to those of the app, `FirstRunModelTests` what is read, kept and told over one start and over several on one made-up Mac: every way the window can go, and the two switches beside Settings. `FirstRunFeedTests` holds what is read of this Mac. `Tests/App`: `FirstRunWindowTests` makes the window and never shows it: its size, that the content begins at its top edge, Return, a held Return, a window that closes with and without Command-W on the first screen and on the last, and what the switches reach; `OnePressWindowTests` has the held keys.
 
 **Verify**, with a person at a Mac, in demo mode:
 
@@ -4751,8 +4753,9 @@ And in live mode, once it opens there:
 
 - The vitals move on the second screen, and the meter on the last with the menu bar's.
 - Tab reaches both switches, and the one for opening at login says what macOS answered.
-- With Sight opening at login, a login opens no window.
-- Quit on the last screen without "Done", Sight shows the first run again at the next start: whether AppKit tells a window that it closes as the app quits was not tried.
+- With the first run done and Sight opening at login, a login opens no window.
+- Quit on the last screen without "Done", Sight shows the first run again at the next start, with both switches as they were left.
+- With Settings open beside the last screen, each switch follows the other window's at once.
 - From the disk image the last screen has its line in the place of the switches, and the copy that was moved to Applications opens the first run again.
 
 ## 19. Updates (M6-02)
@@ -4765,11 +4768,11 @@ What Sight says about its own updates and when it does something about them. It 
 
 **The updater starts only after the person was told what a check sends**, because the update library asks at once when it is started for the first time:
 
-- at a launch, if the first run was left in an earlier run and automatic checks are on;
-- when the person leaves the last screen of the first run (Done, or closing it), with the switch on there. Left with the switch off, it stays off and nothing starts;
+- at a launch, if the first run was done in an earlier run and automatic checks are on;
+- when the person presses "Done" on the last screen of the first run, with the switch on there. With the switch off nothing starts. No other way out of that window tells anybody anything (§18.1);
 - by a press in Settings: the switch turned on, "Check now", "Update…". The sentence of §19.2 stands beside them, so it is the person's own act, also before the first run was left. With the switch on, as it is at first, the library then goes on with its daily checks for as long as Sight runs: the person has seen the switch and the sentence.
 
-The switch on that last screen begins at the model's `isAutomatic` and not always at on: a person may have turned it off in Settings before.
+The switch on that last screen and the one in Settings are one value, the model's `isAutomatic`, which is stored as it is turned in either. The updater never starts by itself against it.
 
 Never by a clock. The menus' line and Glance's have no such sentence beside them, so they are not there until the first run was left or the updater runs. **A copy that may not ask gives no step at all, whatever happens**: demo mode, a test, a copy built from source (it has no address and no key), and one that runs from its disk image or from the read-only place where macOS can run an app that was downloaded and not moved.
 
@@ -4977,7 +4980,7 @@ No frame draws it. It is our own and not the update library's, so that it says o
 
 **Who tells the updates what is a closed list** (`UpdateTellingSourceTests`), line by line, since one line more could start the updater with nobody told what a check sends. A line that is added goes on that list, by the rule of §19.1. A line counts where it calls or hands on `handle`, names `UpdateModel`, or asks for one of the other ways into `AppUpdates`; the name of an event alone does not, since others have the same.
 
-**The first run (M1-16) says when the person was told**, by one event, `.told(isAutomatic:)`: as they leave the last screen, with the switch as it stands there, and at each start after that, with the switch as Settings has it. Whether they left it in an earlier run is known only once macOS was asked about the login item, so it is no matter of how `AppUpdates` is made (`isTold: false`), and the app sends no `.launched`. The switch is `automaticSwitch(chosen:)`: Settings' own, standing where the person put it on that screen.
+**The first run (M1-16) says when the person was told**, by one event, `.told`: as they press "Done" on the last screen, and at each start after that. It has no word on the switch: `isAutomatic` decides whether anything starts. Whether they were told in an earlier run can hang on what macOS says of the login item, so it is no matter of how `AppUpdates` is made (`isTold: false`), and the app sends no `.launched`. Its switch is Settings' own (`automaticSwitch`), and `.chosen(isAutomatic:)` stores what it is turned to and starts nothing.
 
 **For the uninstall (M6-03):** `stopUpdates(within:)` and `resumeUpdates()`. **The page for downloads** is `SightProduct.downloadPage`.
 
