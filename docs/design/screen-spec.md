@@ -174,6 +174,8 @@ No "Needs you" region in this state: it does not exist when empty. No status col
 
 The first version of this spec put the row on one line ("Working in acme-api · talking to Anthropic"); that truncates at 360 px, so the project sits beside the name and the sentence goes below.
 
+**Where the app departs from the frame** (the owner's decision of 30 December 2026, M2-41; the reason is under B6). The frame's second row is Cursor in storefront-web. In the app it is Claude Code's second session, which works in storefront-web inside Cursor. Cursor is an app, so it has no row under "Active now": while it is online it is one of the apps of "Everything else", with the mark "Agent inside" beside its name. The same holds for the frames that repeat the row: A4, A6a, F1, P13 and X1.
+
 ### A4 — Glance, needs you (L/D)
 
 As A3, set at 09:40, with:
@@ -234,6 +236,8 @@ No Scopes count, no status color, a calm meter: fine is shown by absence and one
 
 **What the build has of it** (M2-14; the departures are listed in `../engineering/views.md` §16.4): no flow sketch in 1.0, since with no system extension nothing tells how much was received, and no CPU temperature, since macOS does not say which sensor is the CPU's. The lines take the room the sketch leaves.
 
+**Cursor is an app** (the owner's decision of 30 December 2026, M2-41; the reason is under B6). The frame's second row, "Cursor · storefront-web · 1 h 15 min" with 6 services, is in the app Claude Code's second session, which works in storefront-web inside Cursor and has 5. Under "Since you last looked" what Cursor itself did keeps its line, "Cursor received 4.1 MB from GitHub.", with the mark of an app. The same holds for B2 and C6.
+
 ### B2 — Now, needs you (L/D)
 
 Set at 09:40. Status sentence: "One thing needs you now." Second line: "Claude Code is held. 2 agents are working." The hold card sits directly under it at full width: a `warn-soft` strip with "Held: Claude Code wants to send data somewhere new" and "Stops by itself in 0:24"; Who, Where ("Not recognized") and Why it was held (three signals, strongest first); Keep stopped (ink-filled), Allow once, Allow for this session, the text link "Add to scope…", and Show details. No default button. Below, the same two columns as B1: Working now, with Claude Code first, a Held chip and "Tried to send 1.2 MB somewhere new.", and Since you last looked, with the hold first ("Just now"); then vitals.
@@ -243,6 +247,8 @@ Set at 09:40. Status sentence: "One thing needs you now." Second line: "Claude C
 A feed. Groups by time: "Just now", "Earlier today", "Yesterday". Each line: actor icon, sentence, time. Bursts collapse into one line ("Claude Code downloaded 38 MB from npm."), which expands to the items. Only New and Stopped lines carry color, each with its glyph and word. Set at 10:02, so the 09:40 hold reads as resolved: "Stopped: Claude Code tried to send 1.2 MB to files.drop.example. You kept it stopped." Filter chips above: All, New, Held and stopped. (The first version of this spec also had an Agents chip; the frames do not draw one.) [NET-3, EXP-1]
 
 ### B4 — Activity at 4× (L)
+
+**Cursor is an app** (M2-41; the reason is under B6), so here and in B3 the session that starts in storefront-web at 08:47 is Claude Code's, and Cursor's own rows have the mark of an app, no project and "Allowed" as their verdict, since an app has no scope. The same holds for F2 and X4.
 
 The same events as a table at `size-row-compact`. Columns: Time, Actor, What happened, Destination (service name with host in `data-small` beneath), Sent, Received, Verdict. Events that are not connections (a file read, a session start, a permission use) show "Not a connection" as their verdict. Sortable. Selecting a row opens a detail strip at the bottom: the event's sentence, Who, Tool, Host, Port, First seen, Sent, Received and Verdict (with a "What is this?"), and "Add to scope" and "Stop".
 
@@ -266,6 +272,12 @@ A status line in `heading`: "2 agents are working. 1 is idle, and 1 bot is alway
 OpenClaw's exposure shows as a `warn` triangle with the neutral words "Reachable from your network". A "Possible agent" row sits last in Agents with a `notice` chip, "Talks to a model provider and runs other tools." and "Tell Sight what this is". Below, collapsed: "Apps (12)" and "macOS", each with a one-line summary. [ACT-2, ACT-5, ACT-7]
 
 Row height: the frame draws the two-line rows at 56 px. Everything in them fits at 44 px (the two text lines are 32 px; the tile, button and chip are 28, 28 and 20 px), so they use `size-row-2`. The Apps and macOS disclosure rows are one line and are drawn at 40 px, which is not a token; their content fits `size-row`. C4, C5 and F3 reuse these rows.
+
+**Where the app departs from the frame** (the owner's decision of 30 December 2026, M2-41). The frame has Cursor as an agent, with a project and a scope.
+
+- **Why.** Cursor is an app that runs agents inside. A person's own work in it and its agent's are one program, which Sight cannot tell apart, so a row that says what "Cursor's agent" did would claim more than Sight knows (`../engineering/actors-and-agents.md` §3). An agent that runs in Cursor and has a program of its own, as Claude Code does, can be told apart, and has its row.
+- **How.** The second row is a second session of Claude Code, "storefront-web · Inside Cursor", 5 services and 810 KB sent. Under Agents and Bots comes a group the frame does not have, **Apps with an agent inside**: Cursor's row, with the mark "Agent inside" in a neutral chip, why it has it ("Claude Code is running in it. Cursor's own agent can't be told apart from the app."), and what it used itself, 1 service and 300 KB sent. The two together are what the frame's row has: 6 services and 1.1 MB. "Apps (12)" reads "Other apps (at least 6)", since the row leaves out Cursor and counts the apps the sample day has; "at least", because Sight was not running for a part of that day's night (copy guide §5). Visual Studio Code has the same mark where a day has it; the sample day does not.
+- **Where else.** C4, C5 and F3 repeat the list. B14, F6 and C3 say what Cursor's scope or its day was: in the app the scope and the day in storefront-web are that session's, and an app has no scope. D5 offers Cursor among the agents to confirm; it is an app there too.
 
 ### B7 — Agent session at 1× (L/D)
 
@@ -357,6 +369,8 @@ An Undo bar follows the action.
 3. **Scopes.** "What each agent may reach". Rows: actor, project, preset, number of services, last changed.
 4. **Rules** (advanced, collapsed, for power users): "The same scopes as a rule table, for people who want one."
 
+Cursor is an app and has no scope (M2-41; the reason is under B6). Its row under Scopes is that of Claude Code's session in storefront-web, and the Undo bar's sentence can name an agent there, never Cursor.
+
 [SCP-1, SCP-6, SCP-10]
 
 ### B15 — Scope editor (L)
@@ -432,6 +446,8 @@ A short page, a 600 px note inside the window: the date, "Today on this Mac" wit
 ### C4 — Paused state (D)
 
 The Agents view with agents paused. The toolbar Pause button shows as active and reads "Resume". A neutral banner states what is paused and since when ("Agents are paused since 10:02. Their network is stopped.") with "Resume" (ink-filled), which restores everything in one click. Under it, the option "Also freeze their programs", off by default, with its explanation. Each agent and bot row reads "Paused at 10:02 · was working for 50 min", shows a neutral Paused chip, and has its own Resume button, so one agent can be resumed without the others (decision #6d). A possible agent is not paused ("Not paused. Sight pauses it once you say it is an agent."), and Apps and macOS read "Not paused".
+
+The frame has Cursor among the paused agents. Cursor is an app (the owner's decision of 30 December 2026, M2-41; the reason is under B6), so it is not paused: the row "Paused at 10:02 · was working for 1 h 15 min" is that of Claude Code's session in storefront-web, which runs inside it. An app with an agent inside reads "Not paused", as the other apps do.
 
 ### C5 — Classify a possible agent (L)
 
