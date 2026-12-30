@@ -45,7 +45,35 @@ struct BrowserAppTests {
         ))
     }
 
-    @Test(arguments: ["", "/", "//", "Applications/Example Web.app", "/Applications/Example\0Web.app"])
+    /// It says that it lies in the bundle, and is another app's program. With its signature the first app would make
+    /// the second a browser too, and clear its past.
+    @Test(arguments: [
+        "/Applications/Example Web.app/../Other.app/Contents/MacOS/Other", "/Applications/Example Web.app/..",
+        "/Applications/Example Web.app/Contents/./../../Other.app/Contents/MacOS/Other",
+        "/Applications/Example Web.app//..//Other.app/Contents/MacOS/Other",
+        // Also where it comes back: text does not say where a `..` leads, since a folder can be a link.
+        "/Applications/Example Web.app/Contents/../Contents/MacOS/Example Web",
+    ])
+    func `a program whose path leads out of the bundle gives the app no signature`(program: String) {
+        let app = Self.app(program: program)
+        #expect(app?.place.untrusted == Self.place)
+        #expect(app?.signature == nil)
+    }
+
+    @Test func `paths are compared in their plain form`() {
+        let spelled = Self.app(
+            place: "//Applications/./Example Web.app/",
+            program: "/Applications//Example Web.app/./Contents/MacOS/Example Web"
+        )
+        #expect(spelled == Self.app())
+        #expect(spelled?.signature != nil)
+        #expect(Self.app(place: "/Applications/..Example Web.app") != nil, "two points can begin a name")
+    }
+
+    @Test(arguments: [
+        "", "/", "//", "/.", "Applications/Example Web.app", "/Applications/Example\0Web.app",
+        "/Applications/Example Web.app/..", "/Applications/../Example Web.app", "/..",
+    ])
     func `a place that names no bundle gives no app`(place: String) {
         #expect(Self.app(place: place) == nil)
         #expect(BrowserApp(storedPlace: place, name: ObservedString("x"), signature: nil) == nil)
@@ -53,7 +81,9 @@ struct BrowserAppTests {
 
     @Test func `a place that was cut, or was stored in another form, gives no app`() {
         #expect(Self.app(place: "/" + String(repeating: "a", count: ObservedString.byteLimit)) == nil)
-        #expect(BrowserApp(storedPlace: Self.place + "/", name: ObservedString("x"), signature: nil) == nil)
+        for other in [Self.place + "/", "/" + Self.place, "/Applications/./Example Web.app"] {
+            #expect(BrowserApp(storedPlace: other, name: ObservedString("x"), signature: nil) == nil)
+        }
         #expect(BrowserApp(storedPlace: Self.place, name: ObservedString("x"), signature: nil) != nil)
     }
 
