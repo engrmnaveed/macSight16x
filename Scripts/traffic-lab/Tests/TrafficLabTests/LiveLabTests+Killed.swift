@@ -25,7 +25,10 @@ extension LiveLabTests {
             var status: Int32 = 0
             waitpid(lab.pid, &status, 0)
         }
-        defer { killTheLab() }
+        defer {
+            killTheLab()
+            Self.endWhatIsLeft(of: processes)
+        }
         let key = try #require(processes.add(lab.pid))
 
         let running = try await Self.waitForList(of: processes) { list in
@@ -48,6 +51,16 @@ extension LiveLabTests {
         _ = Self.calls(to: strangers)
         try await Task.sleep(for: .seconds(4))
         #expect(Self.calls(to: strangers) == 0)
+    }
+
+    /// Ends every process on the list but this one, a few times over, so that a test that failed leaves nothing behind.
+    private static func endWhatIsLeft(of processes: LabProcesses) {
+        for _ in 0 ..< 10 {
+            let left = ((try? processes.readProcessList().get())?.processes ?? []).map(\.pid).filter { $0 != getpid() }
+            guard !left.isEmpty else { return }
+            left.forEach { kill($0, SIGKILL) }
+            usleep(20000)
+        }
     }
 
     /// Waits until the list of the lab's processes is as it should be.
