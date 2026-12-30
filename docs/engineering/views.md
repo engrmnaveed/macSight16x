@@ -2527,7 +2527,7 @@ All are proposals for the owner, but for the sentence of `behindCap`, which is i
 - **None promises when it is over.** A look that is stuck inside a system call may never come back.
 - **`observing` has no sentence,** and that is no word for "all is quiet". What a look misses by design is said by the line that Sight looks at intervals (§15.2).
 - **The time** is that of the latest look that finished, by the Mac's clock (`ObserverState.since`). A time ahead of now, or one that cannot be shown, is left out. A look that stopped at a limit did finish, and before the first look there is no time, so those two states never give one.
-- **How many programs could not be read** (`processesNotRead`) is in no sentence. It has the row of `../decisions.md` #33, "Could not be read".
+- **How many programs could not be read** (`processesNotRead`) is in no sentence. It is to have the row of `../decisions.md` #33, "Could not be read", beside "Covers" (§15.5). No page draws that row for the connections yet: the ones under System's list and in the dropdowns count what the vitals could not measure.
 
 **For the live wiring,** which makes an `ObserverState` from the sampler's status: `activity` is `status.reading`, case for case, with `quiet` as `observing`. `since` is `status.latestCompletedLook` in the Mac's time, and not `overdueSince`, which is some seconds later: what came between the two may be missing as well. The same service gives the pipeline `status.watchLimited` and `status.lookLimited`, so that the day says afterwards what this sentence said meanwhile ([connections/sampling.md](connections/sampling.md) §6).
 
