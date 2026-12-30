@@ -109,7 +109,13 @@ struct StandIn {
     private mutating func perform(_ order: StandInOrder) {
         switch order {
         case let .open(target, _):
-            guard let socket = try? Loopback.connect(to: target.port) else { return }
+            guard let socket = try? Loopback.connect(to: target.port) else {
+                // With its input closed and no server there, the lab is gone, and so is what the rest was for.
+                if isInputOver {
+                    later = []
+                }
+                return
+            }
             _ = target.request.bytes.withUnsafeBytes { write(socket, $0.baseAddress, $0.count) }
             sockets.insert(socket)
         case let .shell(target, count, _):
