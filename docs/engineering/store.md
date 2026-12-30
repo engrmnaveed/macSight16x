@@ -957,7 +957,7 @@ One more can remain and is not counted. When a program is replaced by a browser 
 - *It grows.* Handed over again each time it is longer, under the same start, it stays one row (`flowGapStore`).
 - *It ends nothing.* The looks went on, so no connection ends at it, no process that is joined then is marked as joined inside a gap, and no page tells its day again as it grows (§15.12).
 - *After an erase* it starts at the erase, with nothing from before.
-- *A crash* loses the last 15 seconds of it at the most, and so does a quit.
+- *A crash* loses the last 15 seconds of it at the most, and so does a quit. *A sleep* can lose some seconds of it too: a provider tells its latest span alone, so where a new one began after the sleep and before the pipeline asked again, what the one before it grew since the last question is stored nowhere.
 - *Two that overlap* are two rows, though the pages tell them as one time ([views.md](views.md) §15.1). Which limit it was matters to two readers: the lane of a session's page, and the history of contacts (§15.7), which leaves out the minutes in which looks left programs unread and not those of the watch.
 
 **What ends a connection the provider did not end:**

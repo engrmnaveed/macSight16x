@@ -18,8 +18,9 @@
 /// A poll that only a look made late is none of them.
 public struct LimitSpan: Sendable, Hashable {
     /// Two signs less than this apart are one span, and the provider reads as behind a cap for this long after one.
-    /// It is four of the times the flow pipeline takes the provider's status in, so no span ends and is replaced
-    /// between two of them.
+    /// It is four of the times the flow pipeline takes the provider's status in, so while the Mac is awake no span ends
+    /// and is replaced between two of them. After a sleep one can be, where a new one begins before the pipeline asks
+    /// again: what the one before it grew since the last question is then told to nobody, some seconds of it.
     public static let joinedWithin: Duration = .seconds(60)
 
     /// When the first sign began. It never moves: what is stored of a span that grows is found by it.
