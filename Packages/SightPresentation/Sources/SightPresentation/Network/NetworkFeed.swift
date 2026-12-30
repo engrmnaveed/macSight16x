@@ -91,7 +91,8 @@ public final class NetworkFeed {
     ///   - source: Where the day is read, or `nil` when this build has no source: the section then shows the
     ///     Unavailable state.
     ///   - running: Who runs now, the same as the Agents list's, for the mark of the apps with an agent inside. With
-    ///     `nil`, as in demo mode, only an app with an agent of its own has it.
+    ///     `nil`, as in demo mode, only an app with an agent of its own has it. It has no default: with it left out, a
+    ///     live page would miss the apps that agents run in, and nothing would say so.
     ///   - context: What the words are made with.
     ///   - refresh: What makes it read again while Network can be seen. It has no default: with it left out, a source
     ///     that tells of new data would be read by two clocks.
@@ -99,7 +100,7 @@ public final class NetworkFeed {
     ///   - now: The source's clock: the demo clock in demo mode.
     public convenience init(
         source: DaySource?,
-        running: RunningSessions? = nil,
+        running: RunningSessions?,
         context: SentenceContext,
         refresh: DayRefresh,
         connectivity: ActivityConnectivity? = nil,
@@ -124,7 +125,7 @@ public final class NetworkFeed {
     /// has passed, or when its task is cancelled.
     convenience init(
         source: DaySource?,
-        agentsInside: LedgerKeeper.AsksAgentsInside? = nil,
+        agentsInside: LedgerKeeper.AsksAgentsInside?,
         context: SentenceContext,
         refresh: DayRefresh,
         connectivity: ActivityConnectivity?,

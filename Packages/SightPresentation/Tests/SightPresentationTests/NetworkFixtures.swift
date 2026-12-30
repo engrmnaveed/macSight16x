@@ -52,6 +52,7 @@ enum NetworkDay {
     ) -> NetworkFeed {
         NetworkFeed(
             source: source,
+            agentsInside: nil,
             context: context,
             refresh: refresh,
             connectivity: connectivity,

@@ -89,9 +89,9 @@ actor LedgerKeeper: DayKeeping {
         return read(of: standing, isOpen: isOpen)
     }
 
-    /// Whether nothing of any day is kept: no ledger, no row and no place. For tests.
+    /// Whether nothing of any day is kept: no ledger, no row, no place, no session and no agent in an app. For tests.
     var keepsNothing: Bool {
-        standing == nil && ledger == nil && words.isEmpty
+        standing == nil && ledger == nil && words.isEmpty && sessions == nil && agentsInside == .none
     }
 
     // MARK: - The ledger

@@ -294,6 +294,29 @@ struct AgentInsidePagesTests {
         #expect(was.id == now.id && was.lines == now.lines && was.title == now.title)
     }
 
+    /// The feed as the app makes it, with who runs and with nobody to ask. It is read by its keeper: the feed's own
+    /// read has the app's limit, and no test depends on how long a read takes.
+    @Test(arguments: [true, false])
+    func `a feed asks who it was given, and keeps none of the answer once the day begins again`(
+        isGiven: Bool
+    ) async throws {
+        let day = try InsideDay()
+        let sessions = try day.sessions()
+        let goingOn = SessionsGoingOn(all: sessions, at: AgentsDay.now)
+        let running = RunningSessions { _ in goingOn }
+        let given = try LedgerInputs.onward(nil, mark: 1, day.connections(sessions), coverage: .sampled)
+        let feed = NetworkFeed(
+            source: .giving { given.read(through: $1) }, running: isGiven ? running : nil,
+            context: ActivityDemoTests.context, refresh: .everyMinute, now: { NetworkDay.now }
+        )
+        let keeper = try #require(feed.keeper)
+        let marked = try await Self.rows(keeper).filter(\.hasAgentInside)
+        #expect(marked.map(\.name.spoken) == (isGiven ? ["Cursor", "Xcode"] : ["Cursor"]))
+        #expect(await !keeper.keepsNothing)
+        await keeper.begin(1)
+        #expect(await keeper.keepsNothing)
+    }
+
     /// The engine is asked with the day in hand. A read that waited while the next day was told would else give a page
     /// of that day, with what the engine said of the one before.
     @Test func `a page whose day began again while the engine was asked is never made`() async throws {
