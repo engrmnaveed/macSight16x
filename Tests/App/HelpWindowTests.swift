@@ -38,6 +38,15 @@ struct HelpWindowTests {
         }
     }
 
+    /// Nothing in the window would show the list again if a drag hid it (`MainWindowTests`).
+    @Test(arguments: sizes, [90, 10, 400])
+    func `the list stays as it is when the line at its side is dragged`(size: CGSize, to width: CGFloat) throws {
+        let shown = HelpWindowOfEveryPage(size: size)
+        try shown.dragTheList(to: width)
+        let page = try #require(shown.parts["detail"])
+        #expect(abs(page.minX - HelpLayout.sidebarWidth) <= 1 && page.maxX == size.width)
+    }
+
     @Test(arguments: sizes)
     func `every page can be read to its last line, and the next one begins at its top`(size: CGSize) throws {
         let shown = HelpWindowOfEveryPage(size: size)

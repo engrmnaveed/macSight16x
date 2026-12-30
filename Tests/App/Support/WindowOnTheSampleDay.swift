@@ -159,16 +159,18 @@ final class WindowOnTheSampleDay {
         }
     }
 
-    /// How wide the sidebar is.
+    /// How wide the sidebar is: nothing where it is hidden, though its view keeps its width there.
     var sidebarWidth: CGFloat {
         get throws {
-            try #require(split.arrangedSubviews.first).frame.width
+            let split = try split
+            let sidebar = try #require(split.arrangedSubviews.first)
+            return split.isSubviewCollapsed(sidebar) ? 0 : sidebar.frame.width
         }
     }
 
-    /// Takes the line between the sidebar and the page elsewhere, as a person who drags it does.
+    /// Drags the line between the sidebar and the page elsewhere, with the mouse.
     func dragSidebar(to width: CGFloat) throws {
-        try split.setPosition(width, ofDividerAt: 0)
+        try split.dragLine(to: width)
         settle()
     }
 

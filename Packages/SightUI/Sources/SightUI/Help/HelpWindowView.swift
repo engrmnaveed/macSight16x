@@ -31,8 +31,9 @@ public struct HelpWindowView<Subject: Hashable & Sendable>: View {
             SidebarList(name: content.listName, selection: shown) {
                 HelpListRows(content: content, shown: shown.wrappedValue)
             }
-            .navigationSplitViewColumnWidth(HelpLayout.sidebarWidth)
             .toolbar(removing: .sidebarToggle)
+            // The last of them, as in the main window: what stands outside it keeps the width from the split view.
+            .navigationSplitViewColumnWidth(HelpLayout.sidebarWidth)
         } detail: {
             WindowContentArea {
                 if let page = content.page(selection) {
