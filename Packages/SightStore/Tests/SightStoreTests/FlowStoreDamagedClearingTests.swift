@@ -110,7 +110,7 @@ struct FlowStoreDamagedClearingTests {
 
     private static let ofSignatures = [
         "signing_id_truncated = 2", "team_id_truncated = 2", "platform = 2", "ad_hoc = 2", "ad_hoc = -1",
-        "validity = 9",
+        "validity = 9", "signing_none = 2",
     ]
 
     static let damages: [Damage] = ofSignatures.flatMap { change in
@@ -176,7 +176,7 @@ struct FlowStoreDamagedClearingTests {
 
     private static let ofPrograms = [
         "root_path_truncated = 2", "root_signing_id_truncated = 2", "root_team_id_truncated = 2", "root_platform = 2",
-        "root_ad_hoc = 2", "root_validity = 9",
+        "root_ad_hoc = 2", "root_validity = 9", "root_signing_none = 2", "root_signing_none = 1",
     ]
 
     /// Of a session the program is asked about, and nothing else on its row. One that cannot be read whole vouches for

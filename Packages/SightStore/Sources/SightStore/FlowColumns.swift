@@ -62,17 +62,32 @@ extension FlowRootProgram {
     /// The program on its session's row, each fact with its reason when it is not known. An insert must give them all:
     /// a reason that is left out is 2, beside a fact that is known too.
     var columns: FlowColumns {
-        let signing = signing.value
-        return [
+        [
             "root_path": path.value?.untrusted, "root_path_truncated": path.value?.isTruncated ?? false,
             "root_path_unknown": path.unknownCode?.code,
-            "root_signing_id": signing?.signingIdentifier.untrusted,
-            "root_signing_id_truncated": signing?.signingIdentifier.isTruncated ?? false,
-            "root_team_id": signing?.teamIdentifier?.untrusted,
-            "root_team_id_truncated": signing?.teamIdentifier?.isTruncated ?? false,
-            "root_platform": signing?.isPlatformBinary, "root_ad_hoc": signing?.isAdHoc,
-            "root_validity": signing?.validity.code, "root_signing_unknown": self.signing.unknownCode?.code,
+        ] + signing.columns(named: "root_")
+    }
+}
+
+private extension FlowFact<SigningIdentity> {
+    /// Who signed a program, on its row, with the reason where that is not known. The names of the columns begin with
+    /// `prefix`.
+    ///
+    /// That nobody signed it is known, and leaves no identifier to keep. The row then has the reason that the provider
+    /// gave none, and the flag that says that there is none (store.md §15.2). Any other signature without an identifier
+    /// is none that a reader gives, and is written as one that is not known.
+    func columns(named prefix: String) -> FlowColumns {
+        let named = value.flatMap { $0.signingIdentifier == nil ? nil : $0 }
+        let reason = isKnown && named == nil ? .notReported : unknownCode
+        let columns: FlowColumns = [
+            "signing_id": named?.signingIdentifier?.untrusted,
+            "signing_id_truncated": named?.signingIdentifier?.isTruncated ?? false,
+            "team_id": named?.teamIdentifier?.untrusted,
+            "team_id_truncated": named?.teamIdentifier?.isTruncated ?? false,
+            "platform": named?.isPlatformBinary, "ad_hoc": named?.isAdHoc, "validity": named?.validity.code,
+            "signing_unknown": reason?.code, "signing_none": value == .ofNobody,
         ]
+        return FlowColumns(uniqueKeysWithValues: columns.map { (prefix + $0.key, $0.value) })
     }
 }
 
@@ -127,15 +142,9 @@ extension FlowProcess {
         ["name": name.value?.untrusted, "name_truncated": name.value?.isTruncated ?? false]
     }
 
+    /// Who signed its program, and the reason where that is not known.
     var signingColumns: FlowColumns {
-        [
-            "signing_id": signing.value?.signingIdentifier.untrusted,
-            "signing_id_truncated": signing.value?.signingIdentifier.isTruncated ?? false,
-            "team_id": signing.value?.teamIdentifier?.untrusted,
-            "team_id_truncated": signing.value?.teamIdentifier?.isTruncated ?? false,
-            "platform": signing.value?.isPlatformBinary, "ad_hoc": signing.value?.isAdHoc,
-            "validity": signing.value?.validity.code,
-        ]
+        signing.columns(named: "")
     }
 
     var parentColumns: FlowColumns {
@@ -150,8 +159,7 @@ extension FlowProcess {
     var columns: FlowColumns {
         let reasons: FlowColumns = [
             "path_unknown": path.unknownCode?.code, "name_unknown": name.unknownCode?.code,
-            "signing_unknown": signing.unknownCode?.code, "parent_unknown": parent.unknownCode?.code,
-            "account_unknown": storedAccount.unknownCode?.code,
+            "parent_unknown": parent.unknownCode?.code, "account_unknown": storedAccount.unknownCode?.code,
         ]
         return pathColumns + nameColumns + signingColumns + parentColumns + accountColumns + reasons
     }

@@ -48,7 +48,7 @@ struct FlowStoreUnknownFactTests {
         "process.name_truncated", "process.signing_id_truncated", "process.team_id_truncated", "process.platform",
         "process.ad_hoc", "session.root_path_truncated", "session.root_signing_id_truncated",
         "session.root_team_id_truncated", "session.root_platform", "session.root_ad_hoc", "actor.key_truncated",
-        "actor.name_truncated",
+        "actor.name_truncated", "process.signing_none", "session.root_signing_none",
     ].map { (.agents, $0) } + [(.apps, "flow.sighted")]
 
     @Test(.serialized, arguments: flags, [2, -1])
@@ -221,6 +221,6 @@ struct SessionFact: CustomTestStringConvertible, Sendable {
         "session.chain_complete", "session.project_path_truncated", "session.project_none", "session.host_none",
         "session.first_seen_is_start", "session.end_exact", "session.root_path_truncated",
         "session.root_signing_id_truncated", "session.root_team_id_truncated", "session.root_platform",
-        "session.root_ad_hoc", "actor.key_truncated", "actor.name_truncated",
+        "session.root_ad_hoc", "session.root_signing_none", "actor.key_truncated", "actor.name_truncated",
     ]
 }

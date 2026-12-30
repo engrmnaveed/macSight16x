@@ -65,12 +65,19 @@ struct BrowserPlaceRuleTests {
             "one that says macOS and does not lead to Apple", made(team: nil, .validWithoutAppleAnchor),
             team: .anothers, macOS: .anothers
         ),
-        // As of a program with a bad certificate part. It was read, so it is not one that nobody could read.
+        // These were read, so none is one that nobody could read. The second is of a program with a bad certificate
+        // part.
         Signed(
             "nobody's: not valid, and with no team",
             .known(MadeProcess.signature("com.example.any", team: nil, validity: .invalid)),
             team: .anothers, macOS: .anothers
         ),
+        Signed(
+            "nobody's: not checked, and with no team",
+            .known(MadeProcess.signature("com.example.any", team: nil, validity: .notChecked)),
+            team: .anothers, macOS: .anothers
+        ),
+        Signed("none, as nobody signed the program", .known(.ofNobody), team: .anothers, macOS: .anothers),
         Signed("one that is still to come", .unknown(.notReported), team: .nothing, macOS: .nothing),
         Signed("one that cannot be read", .unknown(.notCovered), team: .nothing, macOS: .nothing),
     ]
@@ -111,7 +118,7 @@ struct BrowserPlaceRuleTests {
         BrowserList(bundlePaths: [ObservedString(app)], signer: signer, signatures: [])
     }
 
-    private static func attribution(
+    static func attribution(
         _ place: Place, _ signing: FlowFact<SigningIdentity>, actor: AttributedActor? = nil
     ) throws -> FlowAttribution {
         try FlowAttribution(

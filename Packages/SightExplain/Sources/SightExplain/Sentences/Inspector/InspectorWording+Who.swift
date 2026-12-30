@@ -61,7 +61,8 @@ extension InspectorWording {
         guard case let .known(signing) = maker?.signing else { return .notKnown() }
         switch signing.validity {
         case .anchoredToApple:
-            let itself = placed(signing.signingIdentifier, .claim).map { SignerKey.callsItself.text($0) }
+            let itself = signing.signingIdentifier.flatMap { placed($0, .claim) }
+                .map { SignerKey.callsItself.text($0) }
             guard !signing.isPlatformBinary else { return .init(SignerKey.partOfMacOS.text(), note: itself) }
             guard let team = signing.teamIdentifier.flatMap({ placed($0, .tool) }) else {
                 return .notKnown(note: itself)
@@ -83,7 +84,7 @@ extension InspectorWording {
         if let team = signing.teamIdentifier.flatMap({ placed($0, .claim) }) {
             return SignerKey.claimsTeam.text(team)
         }
-        return placed(signing.signingIdentifier, .claim).map { SignerKey.claimsIdentifier.text($0) }
+        return signing.signingIdentifier.flatMap { placed($0, .claim) }.map { SignerKey.claimsIdentifier.text($0) }
     }
 
     /// Observed text beside words of the package's own: cut and quoted as any name is.

@@ -79,6 +79,9 @@ struct RootProgramCoverTests {
         Case("another identifier", (path, honest), (path, signed("com.example.other")), false),
         Case("no team", (path, honest), (path, signed(team: nil)), false),
         Case("a part of macOS", (path, honest), (path, signed(isPlatformBinary: true)), false),
+        Case("one that nobody signed", (path, .known(.ofNobody)), (path, .known(.ofNobody)), true),
+        Case("one that nobody signed, for one that was not read", (path, noSigning), (path, .known(.ofNobody)), false),
+        Case("one that nobody signed, for a signed one", (path, honest), (path, .known(.ofNobody)), false),
         // The file on disk may be replaced while the program runs, and its signature is then no longer valid.
         Case("one no longer valid", (path, honest), (path, signed(validity: .invalid)), true),
         Case("one not checked", (path, honest), (path, signed(validity: .notChecked)), true),

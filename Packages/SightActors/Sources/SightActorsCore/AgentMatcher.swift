@@ -56,7 +56,9 @@ public struct AgentMatcher: SessionRootRecognizer {
                let team = signing.teamIdentifier, !team.untrusted.isEmpty
             {
                 signedTeam = team
-                if let entry = signatureEntry(team: team, signingIdentifier: signing.signingIdentifier) {
+                if let identifier = signing.signingIdentifier,
+                   let entry = signatureEntry(team: team, signingIdentifier: identifier)
+                {
                     return RegistryMatch(entry: registry.entries[entry], rule: .codeSignature)
                 }
             }

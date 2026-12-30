@@ -210,6 +210,7 @@ struct ChangedSignatureTests {
         ("re-signed ad hoc", Record.signing(validity: .validWithoutAppleAnchor, adHoc: true)),
         ("re-signed ad hoc and reported anchored", Record.signing(adHoc: true)),
         ("signature stripped", .unknown(.notReported)),
+        ("signature stripped, and read so", .known(.ofNobody)),
         ("reported invalid", Record.signing(validity: .invalid)),
         ("not checked", Record.signing(validity: .notChecked)),
         ("valid but not anchored to Apple", Record.signing(validity: .validWithoutAppleAnchor)),

@@ -47,7 +47,7 @@ struct BrowserListPlacesTests {
         let mac = try Made.Mac()
         let own = try Made.ownApps(mac.shipped)
         for app in own {
-            try mac.apps.install(unread: app, claiming: #require(app.signing?.signingIdentifier.untrusted))
+            try mac.apps.install(unread: app, claiming: #require(app.signing?.signingIdentifier?.untrusted))
         }
         let copied = MadeApps.app("Safari Copied", nil)
         mac.apps.install(unread: copied, claiming: "com.apple.Safari")
@@ -103,7 +103,7 @@ struct BrowserListPlacesTests {
         let mac = try Made.Mac()
         let own = try #require(Made.ownApps(mac.shipped).first { $0.signing?.teamIdentifier != nil })
         let unread = InstalledApp(place: own.place, name: own.name, program: own.program, signing: nil)
-        try mac.apps.install(unread: own, claiming: #require(own.signing?.signingIdentifier.untrusted))
+        try mac.apps.install(unread: own, claiming: #require(own.signing?.signingIdentifier?.untrusted))
         mac.apps.setDefault(unread)
         let made = try await mac.make()
         #expect(made.apps.isEmpty)

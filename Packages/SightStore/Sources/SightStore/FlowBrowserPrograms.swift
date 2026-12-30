@@ -78,7 +78,8 @@ enum FlowBrowserPrograms {
 struct StoredProgram {
     /// Where the program is, or `nil` where its row does not say. Untrusted.
     let path: String?
-    /// Whether the signature is there and every part of it could be read.
+    /// Whether the signature is there, or it is known that nobody signed the program, and every part of that could be
+    /// read.
     let isVouchedFor: Bool
     /// The program as a list finds it most easily, and the same as if nobody had read its signature.
     private let found, unread: FlowProgram
@@ -129,7 +130,7 @@ private extension BrowserList {
 
 private extension FlowRow {
     /// A process's signature of which a mark, a flag or the check cannot be read: each of those as it rules no listed
-    /// browser out, and all else as it is stored.
+    /// browser out, and all else as it is stored. That nobody signed the program is not taken from such a row.
     func damagedSigning() throws -> SigningIdentity? {
         guard let identifier: String = try optional("signing_id") else { return nil }
         let team: String? = try optional("team_id")

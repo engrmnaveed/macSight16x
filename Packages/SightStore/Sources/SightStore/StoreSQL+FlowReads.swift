@@ -20,11 +20,12 @@ extension StoreSQL {
       session.uuid AS session_uuid, session.root_pid, session.root_start, session.agent_key, session.rule,
       session.root_path, session.root_path_truncated, session.root_path_unknown, session.root_signing_id,
       session.root_signing_id_truncated, session.root_team_id, session.root_team_id_truncated, session.root_platform,
-      session.root_ad_hoc, session.root_validity, session.root_signing_unknown,
+      session.root_ad_hoc, session.root_validity, session.root_signing_unknown, session.root_signing_none,
       process.pid, process.start, process.path, process.path_truncated, process.path_unknown, process.name,
       process.name_truncated, process.name_unknown, process.signing_id, process.signing_id_truncated, process.team_id,
       process.team_id_truncated, process.platform, process.ad_hoc, process.validity, process.signing_unknown,
-      process.parent_pid, process.parent_start, process.parent_unknown, process.account, process.account_unknown
+      process.signing_none, process.parent_pid, process.parent_start, process.parent_unknown, process.account,
+      process.account_unknown
     FROM flow
       JOIN flow_run ON flow_run.id = flow.run
       JOIN actor ON actor.id = flow.actor

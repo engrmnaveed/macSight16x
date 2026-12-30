@@ -246,6 +246,7 @@ struct PossibleAgentRuleTests {
         Identity("a cut team", .helper.with { $0.teamIdentifier = cut }, .noTrustedSignature),
         Identity("no identifier", .helper.with { $0.signingIdentifier = ObservedString("") }, .noTrustedSignature),
         Identity("a cut identifier", .helper.with { $0.signingIdentifier = cut }, .noTrustedSignature),
+        Identity("nobody signed it", .helper.with { $0 = .ofNobody }, .noTrustedSignature),
         // The registry could not list these either: an answer is kept by what a rule of its own could name.
         Identity(
             "an identifier with a space",

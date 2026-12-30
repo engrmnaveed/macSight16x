@@ -67,6 +67,7 @@ struct ProgramSignatureTests {
 
     static let withNone: [Row] = [
         Row("a signature not reported", Record.at(path)),
+        Row("a program that nobody signed", Record.at(path, .known(.ofNobody))),
         Row("a signature not checked", validity: .notChecked),
         Row("a signature not valid", validity: .invalid),
         Row("a valid signature with no Apple anchor", validity: .validWithoutAppleAnchor),

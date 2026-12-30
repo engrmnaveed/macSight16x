@@ -217,10 +217,10 @@ enum BrowserRule {
         }
     }
 
-    /// Whether a program's signature names a listed browser and may be true.
+    /// Whether a program's signature names a listed browser and may be true. One without an identifier names none.
     private static func names(_ signature: BrowserSignature, _ signing: SigningIdentity) -> Bool {
         isSigned(signing, by: signature.teamIdentifier.map(BrowserSigner.team) ?? .macOS)
-            && isSame(signing.signingIdentifier, signature.signingIdentifier)
+            && signing.signingIdentifier.map { isSame($0, signature.signingIdentifier) } ?? false
     }
 
     /// Whether what a signature says of its signer may be true. Anyone can write any name in one that was shown not to

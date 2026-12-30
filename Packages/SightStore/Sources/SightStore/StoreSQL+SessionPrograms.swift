@@ -40,7 +40,7 @@ extension StoreSQL {
     static let sessionRootProgram = """
     SELECT root_pid, root_start, agent_key, rule, root_path, root_path_truncated, root_path_unknown,
       root_signing_id, root_signing_id_truncated, root_team_id, root_team_id_truncated, root_platform, root_ad_hoc,
-      root_validity, root_signing_unknown
+      root_validity, root_signing_unknown, root_signing_none
     FROM session WHERE id = :id
     """
 
@@ -51,7 +51,8 @@ extension StoreSQL {
       root_path_unknown = :root_path_unknown, root_signing_id = :root_signing_id,
       root_signing_id_truncated = :root_signing_id_truncated, root_team_id = :root_team_id,
       root_team_id_truncated = :root_team_id_truncated, root_platform = :root_platform, root_ad_hoc = :root_ad_hoc,
-      root_validity = :root_validity, root_signing_unknown = :root_signing_unknown
+      root_validity = :root_validity, root_signing_unknown = :root_signing_unknown,
+      root_signing_none = :root_signing_none
     WHERE id = :id
     """
 
