@@ -136,7 +136,7 @@ struct FlowStoreDamagedClearingTests {
         Damage(.copy, "path_truncated = 2, platform = 2, validity = 9", Process.browsers),
     ]
 
-    @Test(arguments: damages)
+    @Test(.serialized, arguments: damages)
     func `a damaged process hides no browser, and costs no other program its places`(damage: Damage) async throws {
         let fixture = try await FlowStoreFixture.make()
         try await fixture.ageContactHistory()

@@ -218,7 +218,7 @@ struct PipelineOverStoreTests {
     /// Made-up afternoons: programs that become known late, late signatures, browsers, sessions, a list that changes,
     /// crashes and quits, over one store each. Nothing is refused, and no browser's destination stays that was known to
     /// be one while the pipeline still had its record.
-    @Test(arguments: UInt64(0) ..< 25)
+    @Test(.serialized, arguments: UInt64(0) ..< 25)
     func `the store refuses nothing that the pipeline writes`(seed: UInt64) async throws {
         let (flows, store) = try await Self.store()
         var afternoon = PipelineAfternoon(seed: seed)

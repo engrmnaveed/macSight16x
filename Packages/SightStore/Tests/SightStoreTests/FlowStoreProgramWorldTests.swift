@@ -6,7 +6,7 @@ import Testing
 /// Made-up stretches in which a browser's programs are found out late, against the same with none of their far ends
 /// ever stored (store.md §15.8): no difference while every connection is there, and later only what the document says.
 struct FlowStoreProgramWorldTests {
-    @Test(arguments: 1 ... 60)
+    @Test(.serialized, arguments: 1 ... 60)
     func `what is left is what there would be had no far end of the browser's been stored`(seed: UInt64) async throws {
         var world = try await ProgramWorld(seed: seed, pace: .hours)
         try await world.play(steps: 120)
@@ -19,7 +19,7 @@ struct FlowStoreProgramWorldTests {
     }
 
     /// What went by its age cannot be told apart any more. No far end of the browser's is left all the same.
-    @Test(arguments: 1 ... 40)
+    @Test(.serialized, arguments: 1 ... 40)
     func `once connections are gone less is kept of the others, and no place of the browser's`(
         seed: UInt64
     ) async throws {

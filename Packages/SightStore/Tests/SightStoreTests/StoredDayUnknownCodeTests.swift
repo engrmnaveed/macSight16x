@@ -33,7 +33,7 @@ struct StoredDayUnknownCodeTests {
 
     /// The page has every connection still. It has no words for one of which nobody says where it went, and counts
     /// that as one it could not read, as it does of any such connection.
-    @Test(arguments: UnknownFact.all)
+    @Test(.serialized, arguments: UnknownFact.all)
     func `the connection is told, and none is lost`(fact: UnknownFact) async throws {
         let fixture = try await StoredFlow.stored()
         let before = try await Self.page(of: fixture)

@@ -14,7 +14,7 @@ import Testing
 struct FlowStoreUnknownFactTests {
     // MARK: - Connections
 
-    @Test(arguments: UnknownFact.all)
+    @Test(.serialized, arguments: UnknownFact.all)
     func `a connection is kept, and one fact of it is not known`(fact: UnknownFact) async throws {
         let fixture = try await StoredFlow.stored()
         var expected = try await fixture.records()
@@ -51,7 +51,7 @@ struct FlowStoreUnknownFactTests {
         "actor.name_truncated",
     ].map { (.agents, $0) } + [(.apps, "flow.sighted")]
 
-    @Test(arguments: flags, [2, -1])
+    @Test(.serialized, arguments: flags, [2, -1])
     func `a flag that is neither 0 nor 1 costs its connection, and never reads as yes`(
         flag: (flow: StoredFlow, column: String),
         value: Int
@@ -135,7 +135,7 @@ struct FlowStoreUnknownFactTests {
         #expect(now.unreadable == 0)
     }
 
-    @Test(arguments: SessionFact.flags, [2, -1])
+    @Test(.serialized, arguments: SessionFact.flags, [2, -1])
     func `a flag that is neither 0 nor 1 costs its session, and never reads as yes`(
         column: String,
         value: Int

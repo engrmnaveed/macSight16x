@@ -135,7 +135,7 @@ struct FlowStoreUnknownCodeTests {
         }
     }
 
-    @Test(arguments: ofGaps + ofRuns + ofMinutes)
+    @Test(.serialized, arguments: ofGaps + ofRuns + ofMinutes)
     func `the rest is read, and the row with the code claims nothing`(_ change: Case) async throws {
         let fixture = try await made()
         try await fixture.damage(change.testDescription)

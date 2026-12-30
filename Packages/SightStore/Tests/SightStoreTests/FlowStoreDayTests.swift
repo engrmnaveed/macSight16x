@@ -104,7 +104,7 @@ struct FlowStoreDayTests {
 
     /// Between two parts connections begin, end and change, early ones are stored late, and the store's clock is
     /// corrected, which moves some out of the day and others into it.
-    @Test(arguments: UInt64(1) ... 25)
+    @Test(.serialized, arguments: UInt64(1) ... 25)
     func `a day read in parts while it changes comes out as it is stored`(seed: UInt64) async throws {
         var random = SeededGenerator(state: seed)
         let fixture = try await FlowStoreFixture.make()

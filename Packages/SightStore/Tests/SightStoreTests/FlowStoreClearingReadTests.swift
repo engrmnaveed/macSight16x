@@ -162,7 +162,7 @@ struct FlowStoreClearingReadTests {
 
     // MARK: - Any order
 
-    @Test(arguments: 1 ... 60)
+    @Test(.serialized, arguments: 1 ... 60)
     func `in any order of naming, failing, starting again and reading none is given that is a browser's`(
         seed: UInt64
     ) async throws {
