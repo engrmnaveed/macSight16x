@@ -138,8 +138,12 @@ explain() {
     packages_not_fetched
     reason 'transport .https?. not allowed' \
         "git may not use the network here: GIT_ALLOW_PROTOCOL, or a setting of your own, keeps it from it."
-    reason 'out-of-date resolved file was detected|resolved file is required when automatic|does not match checksum specified by the manifest' \
-        "The packages are not the ones that this repository pins."
+    reason 'resolved file is required when automatic' \
+        "The file with the pinned versions of the packages (Package.resolved) is not where Xcode looks for it."
+    reason 'out-of-date resolved file was detected' \
+        "Xcode calls the file with the pinned versions of the packages (Package.resolved) out of date."
+    reason 'does not match checksum specified by the manifest' \
+        "A library that comes built does not have the checksum that its manifest names."
     reason 'error: .*(no signing certificate|no certificate for team)|no identity found' \
         "No certificate, with its key, was found for the team and the name in Config/Signing.local.xcconfig (SIGHT_LOCAL_TEAM, SIGHT_LOCAL_IDENTITY)."
     reason 'ambiguous \(matches' \
