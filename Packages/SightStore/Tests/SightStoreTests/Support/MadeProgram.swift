@@ -44,6 +44,15 @@ enum MadeProgram: CaseIterable {
         }
     }
 
+    /// Whether its signature was read and is not the browser's team's. In a browser's place whose signer is known, and
+    /// under that browser's name, nothing else is told from the browser.
+    var isReadAsAnothers: Bool {
+        switch self {
+        case .successor, .tool: true
+        case .helper, .copy, .copyUnread, .toolUnread, .namesake: false
+        }
+    }
+
     private var signing: FlowFact<SigningIdentity> {
         switch self {
         case .helper, .copy: Self.signed("com.example.browser.helper", by: "BROWSERTEAM")

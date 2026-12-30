@@ -7,14 +7,16 @@ import SightCore
 @testable import SightStore
 import Testing
 
-/// A made-up stretch of some hours or months in which a browser's programs connect among others, for macOS, for an app
-/// and for agents, some of whose sessions are a browser's too. It is played into two stores: one is told of the browser
-/// late and clears what it has, and one was never handed a far end of the browser's. Nobody tells the first store's
-/// writer what it cleared.
+/// A made-up stretch of some hours or months in which a browser's programs connect among others, for macOS, for an app,
+/// for another browser that somebody put programs into, and for agents, some of whose sessions are a browser's too. It
+/// is played into two stores: one is told of the browsers late and clears what it has, and one was never handed a far
+/// end of theirs. Nobody tells the first store's writer what it cleared.
 struct ProgramWorld {
     /// Who a connection is stored for, by the actor and the program.
     fileprivate enum Who: CaseIterable {
         case system, mail, browser
+        /// Another browser, whose programs a known team signs, and into which somebody put programs of their own.
+        case shared
         /// Two agents, one of the registry and one the person added, each with an honest session and a browser's.
         case agent, agentsBrowser, added, addedBrowser
 
@@ -28,6 +30,7 @@ struct ProgramWorld {
             case .system: try Made.attribution(of: .system, process: process, joinFlags: joinFlags)
             case .mail: try Made.app("/Applications/Mail.app", process: process, joinFlags: joinFlags)
             case .browser: try Made.app("/Applications/Browser.app", process: process, joinFlags: joinFlags)
+            case .shared: try Made.app(Self.sharedApp, process: process, joinFlags: joinFlags)
             case .agent: try MadeRoot.honest.attribution(of: process, joinFlags: joinFlags)
             case .agentsBrowser: try MadeRoot.signed.attribution(of: process, joinFlags: joinFlags)
             case .added: try MadeRoot.addedHonest.attribution(of: process, joinFlags: joinFlags)
@@ -38,15 +41,17 @@ struct ProgramWorld {
         func isBrowsers(_ program: MadeProgram) -> Bool {
             switch self {
             case .system, .mail: program.isBrowsers
+            case .shared: !program.isReadAsAnothers
             case .agent, .added: false
             case .browser, .agentsBrowser, .addedBrowser: true
             }
         }
 
-        /// Whether the writer is handed no far end of it once the browser is named, whatever connects for it.
-        var isNamedBrowsers: Bool {
+        /// Whether the writer is handed no far end of what the program does for it once the browsers are named.
+        func isNamedBrowsers(_ program: MadeProgram) -> Bool {
             switch self {
             case .browser, .agentsBrowser, .addedBrowser: true
+            case .shared: isBrowsers(program)
             case .system, .mail, .agent, .added: false
             }
         }
@@ -54,13 +59,18 @@ struct ProgramWorld {
         var isAgents: Bool {
             switch self {
             case .agent, .agentsBrowser, .added, .addedBrowser: true
-            case .system, .mail, .browser: false
+            case .system, .mail, .browser, .shared: false
             }
         }
+
+        static let sharedApp = "/Applications/Shared.app"
     }
 
-    /// The list that knows the browser by where its app is, its helper, and one agent's program, by who signed them.
-    static let browsers = MadeProgram.browsers.union(MadeRoot.browsers)
+    /// The list that knows one browser by where its app is, its helper, and one agent's program, by who signed them,
+    /// and the other browser by where it is and who signs it.
+    static let browsers = MadeProgram.browsers.union(MadeRoot.browsers).union(BrowserList(
+        bundlePaths: [ObservedString(Who.sharedApp)], signer: .team("BROWSERTEAM"), signatures: []
+    ))
 
     /// One connection, as it was opened and as it stands.
     struct Connection {
@@ -176,7 +186,7 @@ struct ProgramWorld {
         let place = isBrowsers ? UInt8.random(in: 1 ... 7, using: &random) : UInt8.random(in: 1 ... 5, using: &random)
         let attribution = try first.attribution(program, number, isProvisional ? .provisional : [])
         let flow = try MadeFlow.seen(number, at: now, to: place, attribution)
-        let isRefused = isNamed && first.isNamedBrowsers
+        let isRefused = isNamed && first.isNamedBrowsers(program)
         try await late.write(flow.opened(late.looks, farEndNotKept: isRefused))
         try await never.write(flow.opened(never.looks, farEndNotKept: isBrowsers))
         connections[number] = Connection(
@@ -208,7 +218,7 @@ struct ProgramWorld {
     private mutating func settle(_ number: UInt8) async throws {
         guard var connection = connections[number], connection.isProvisional else { return }
         let final = try connection.final.attribution(connection.program, number, .revised)
-        let isRefused = isNamed && connection.final.isNamedBrowsers
+        let isRefused = isNamed && connection.final.isNamedBrowsers(connection.program)
         try await late.write(connection.flow.revised(final, keepsFarEnd: !isRefused))
         try await never.write(connection.flow.revised(final, keepsFarEnd: !connection.isBrowsers))
         connection.isProvisional = false

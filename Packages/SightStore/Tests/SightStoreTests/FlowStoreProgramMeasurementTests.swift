@@ -41,6 +41,33 @@ struct FlowStoreProgramMeasurementTests {
         try await Self.clear("an app", in: flows) { try $0.run(app) }
     }
 
+    /// Where a team signs the browser each process is asked about: once all of the app's 180,000 are its own, and once
+    /// one program in three is somebody else's. What each start does after that is measured too. The search is as dear
+    /// as it gets, since every program of that history would be the browser's had it started one.
+    @Test(.timeLimit(.minutes(60)), arguments: [false, true])
+    func `an app with a known signer that joins the list, with thirty days stored`(isShared: Bool) async throws {
+        let flows = try await Self.history(1, .oneApp)
+        if isShared {
+            try await flows.pool.write { connection in
+                try connection.execute(sql: "UPDATE process SET team_id = 'EXAMPLETM2' WHERE id % 3 = 0")
+            }
+        }
+        let app = BrowserList(
+            bundlePaths: [ObservedString("/Applications/Example 6.app")], signer: .team("EXAMPLE123"), signatures: []
+        )
+        let what = isShared ? "two in three of an app's programs" : "an app by its signer"
+        try await Self.clear(what, in: flows) { try $0.run(app) }
+        try await Self.search(for: app, "for \(what), once cleared", in: flows)
+        var again = Spending()
+        let left = try await again.measure {
+            try await flows.pool.write { connection in
+                var scrub = try FlowScrub(connection, classifier: MadeServices.classifier, room: DiskRoom { nil })
+                return try scrub.run(app)
+            }
+        }
+        StoreMeasurementTests.report("\(what), \(left) left for the next start: \(again); load \(Spending.load)")
+    }
+
     /// Each of the 33 apps of that history made 909 connections a day.
     @Test(.timeLimit(.minutes(60)))
     func `an app with a thousand connections a day that joins the list`() async throws {

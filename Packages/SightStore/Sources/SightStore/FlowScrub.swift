@@ -38,26 +38,67 @@ struct FlowScrub {
         rollUps = try FlowRollUps(connection, classifier: classifier)
     }
 
-    /// Scrubs every actor that is a listed browser and returns how many connections it cleared.
+    /// Clears where the browsers in the places of a list connected, and returns how many connections it cleared.
+    ///
+    /// An app there is scrubbed whole, but where a program that connected for it is known to be somebody else's: then
+    /// the connections of the others go, as those of a browser's programs under macOS do. The app keeps of its
+    /// contacts, its minutes and its hours only what those that stay show, also where none goes this time: a browser's
+    /// may be gone by their age. The row of a program that is in such an app goes by its processes alone, and where
+    /// none of them is the browser's nothing of it is touched (`FlowBrowserActors`).
     mutating func run(_ browsers: BrowserList) throws -> Int {
         try clearing { scrub in
-            let (actors, extent) = try scrub.leftToClear(of: scrub.actors(in: browsers))
+            let (whole, parts) = try scrub.leftToClear(by: browsers)
+            let found = try scrub.look(for: parts)
+            let extent = try whole.map(\.extent).reduce(scrub.extent(of: found), +)
             try scrub.room.checkToClear(extent, scrub.connection)
-            return try actors.reduce(0) { try $0 + scrub.scrub($1) }
+            let cleared = try scrub.clear(found)
+            return try whole.reduce(cleared) { try $0 + scrub.scrub($1.actor) }
         }
     }
 
-    /// Those of some actors that have anything left to clear, and how much it is of them all.
-    private func leftToClear(of actors: [Int64]) throws -> (actors: [Int64], extent: FlowClearingExtent) {
+    /// The actors in the places of a list that have anything left to clear: those that go whole, with how much it is of
+    /// each, and what goes of the others. An honest browser that was cleared before has nothing, and none of its
+    /// processes is asked about.
+    private func leftToClear(
+        by browsers: BrowserList
+    ) throws -> (whole: [(actor: Int64, extent: FlowClearingExtent)], parts: Parts) {
+        let listed = try FlowBrowserActors.listed(by: browsers, in: connection)
+        let left = try extents(of: listed.map(\.id))
+        var whole: [(actor: Int64, extent: FlowClearingExtent)] = []
+        var parts = Parts(processes: [], actors: [], renewed: [])
+        for actor in listed {
+            guard let extent = left[actor.id] else { continue }
+            guard extent.connections > 0 else {
+                // What connections left that are gone says no more which program made them.
+                if !actor.isPrograms {
+                    whole.append((actor.id, extent))
+                }
+                continue
+            }
+            switch try FlowBrowserActors.covered(of: actor, by: browsers, in: connection) {
+            case .all:
+                whole.append((actor.id, extent))
+            case let .some(processes):
+                parts.processes.formUnion(processes)
+                parts.actors?.insert(actor.id)
+                if !actor.isPrograms {
+                    parts.renewed.insert(actor.id)
+                }
+            }
+        }
+        return (whole, parts)
+    }
+
+    /// How much there is left to clear of each of some actors, were it scrubbed whole, for those that have any.
+    private func extents(of actors: [Int64]) throws -> [Int64: FlowClearingExtent] {
         let statement = try connection.cachedStatement(sql: StoreSQL.scrubExtent)
         let kinds: [WritableKeyPath<FlowClearingExtent, Int64>] = [\.connections, \.contacts, \.minutes, \.hours]
-        var (left, extent): (Set<Int64>, FlowClearingExtent) = ([], FlowClearingExtent())
+        var extents: [Int64: FlowClearingExtent] = [:]
         try FlowRow.forEach(statement, ["actors": FlowColumns.list(actors)]) { row in
             let (kind, found): (Int, Int64) = try (row.value("kind"), row.value("found"))
-            extent[keyPath: kinds[kind]] += found
-            try left.insert(row.value("actor"))
+            try extents[row.value("actor"), default: FlowClearingExtent()][keyPath: kinds[kind]] += found
         }
-        return (left.sorted(), extent)
+        return extents
     }
 
     /// Does some clearing, which returns how many connections it cleared. If it changed anything, saves the next
@@ -75,16 +116,7 @@ struct FlowScrub {
         return cleared
     }
 
-    /// The rows of the apps and programs that a list holds. One whose key cannot be read is no path it could hold. What
-    /// is damaged beside the path hides none.
-    private func actors(in browsers: BrowserList) throws -> [Int64] {
-        let rows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.scrubActors), [:])
-        return try rows.compactMap { row in
-            guard let key = try row.actorPlace(), browsers.holds(key) else { return nil }
-            return try row.value("id")
-        }
-    }
-
+    /// Clears all that is stored of where an actor connected, also what its connections left that are gone.
     private mutating func scrub(_ actor: Int64) throws -> Int {
         let candidates = try connection.cachedStatement(sql: StoreSQL.scrubCandidates)
         let places = try FlowRow.read(candidates, ["actor": actor]) { row in

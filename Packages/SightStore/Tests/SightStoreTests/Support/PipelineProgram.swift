@@ -17,6 +17,7 @@ struct PipelineProgram {
     /// The session it is in, when it is an agent's.
     var session: SessionRoot?
     var identifier = "com.example.tool"
+    var team = "EXAMPLETEAM"
     /// When the seam first answers for it, and when its signature is known; `nil` when that never is.
     var knownAt: Double? = 0
     var signedAt: Double? = 0
@@ -195,7 +196,7 @@ struct PipelineProgram {
             name: .known(ObservedString("example-tool")),
             signing: isSigned ? .known(SigningIdentity(
                 signingIdentifier: ObservedString(identifier),
-                teamIdentifier: ObservedString("EXAMPLETEAM"),
+                teamIdentifier: ObservedString(team),
                 isPlatformBinary: false,
                 isAdHoc: false,
                 validity: .anchoredToApple

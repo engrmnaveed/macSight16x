@@ -4,14 +4,28 @@ import Foundation
 import GRDB
 import SightFlows
 
-/// Clears where a browser's programs connected under an actor that has other programs too, as macOS (store.md §15.8).
+/// Clears where a browser's programs connected under an actor that has other programs too: macOS, or the browser's own
+/// app where somebody put a program into it (store.md §15.8).
 ///
 /// The actor keeps what its other connections show. Its contacts are made again from the connections still stored, and
 /// where its roll-ups count some that are gone, they stop saying where: nothing tells whether those were the browser's.
 /// In doubt less is kept.
 extension FlowScrub {
+    /// Whose connections are cleared of actors that keep others.
+    struct Parts {
+        /// The processes that made them.
+        var processes: Set<Int64>
+
+        /// The actors they are stored for, or `nil` where they go whomever they are stored for.
+        var actors: Set<Int64>?
+
+        /// The actors whose contacts, minutes and hours are held to the connections they still have though none is
+        /// cleared now: what connections left that are gone by their age may be the browser's.
+        var renewed: Set<Int64>
+    }
+
     /// Some minutes or hours of an actor, by their starts in order.
-    private struct Fold {
+    fileprivate struct Fold {
         let tier: RollUpTier
         let actor: Int64
         let starts: [Int64]
@@ -23,29 +37,36 @@ extension FlowScrub {
 
     /// What there is of the connections about to be cleared. A long history has millions of them, so nothing here is
     /// kept for each.
-    private struct Found {
-        var connections: Int64 = 0
+    struct FoundInParts {
+        fileprivate let parts: Parts
+
+        fileprivate var connections: Int64 = 0
 
         /// Where each actor went. A far end that was not known is at no place.
-        var pairs: Set<Pair> = []
+        fileprivate var pairs: Set<Pair> = []
 
         /// The minutes each actor's connections were first seen in, those apart that no clock gives.
-        var minutes: [Int64: Set<Int64>] = [:]
+        fileprivate var minutes: [Int64: Set<Int64>]
 
         /// When those were first seen that the roll-ups may still count under another actor.
-        var unrolled: Set<Double> = []
+        fileprivate var unrolled: Set<Double> = []
 
         /// Each place, and whether something else was there before the browser.
-        var places: [Int64: Bool] = [:]
+        fileprivate var places: [Int64: Bool] = [:]
 
         /// The minutes and the hours of each actor whose rows stop saying where.
-        var folds: [Fold] = []
+        fileprivate var folds: [Fold] = []
 
-        var actors: [Int64] {
+        fileprivate var actors: [Int64] {
             minutes.keys.sorted()
         }
 
-        mutating func meet(_ actor: Int64, firstSeen: Double, isUnrolled: Bool) {
+        fileprivate init(_ parts: Parts) {
+            self.parts = parts
+            minutes = Dictionary(uniqueKeysWithValues: parts.renewed.map { ($0, []) })
+        }
+
+        fileprivate mutating func meet(_ actor: Int64, firstSeen: Double, isUnrolled: Bool) {
             connections += 1
             // Taken out meanwhile, so that it is not copied for each.
             var met = minutes.removeValue(forKey: actor) ?? []
@@ -65,15 +86,15 @@ extension FlowScrub {
         try clearing { scrub in
             let processes = try FlowBrowserPrograms.processes(of: browsers, in: scrub.connection)
             guard !processes.isEmpty else { return 0 }
-            let found = try scrub.look(for: processes)
+            let found = try scrub.look(for: Parts(processes: Set(processes), actors: nil, renewed: []))
             try scrub.room.checkToClear(scrub.extent(of: found), scrub.connection)
-            return try scrub.clear(processes, found)
+            return try scrub.clear(found)
         }
     }
 
     /// How much there is to clear: a contact made again is one that already says something else than the connections
     /// stored, or one that a cleared connection backs.
-    private func extent(of found: Found) throws -> FlowClearingExtent {
+    func extent(of found: FoundInParts) throws -> FlowClearingExtent {
         func count(_ statement: Statement, _ columns: FlowColumns) throws -> Int64 {
             try Int64.fetchOne(statement, arguments: columns.arguments) ?? 0
         }
@@ -92,11 +113,13 @@ extension FlowScrub {
         return extent
     }
 
-    private mutating func clear(_ processes: [Int64], _ met: Found) throws -> Int {
+    /// Clears what was found, and returns how many connections that was. Each step reads what the one before it left.
+    mutating func clear(_ met: FoundInParts) throws -> Int {
         var found = met
         var cleared = 0
-        for process in processes {
-            cleared += try clearFlows(ofProcess: process)
+        let actors = try found.parts.actors.map { try FlowColumns.list($0.sorted()) }
+        for process in found.parts.processes.sorted() {
+            cleared += try clearFlows(ofProcess: process, for: actors)
         }
 
         for actor in found.actors {
@@ -117,8 +140,9 @@ extension FlowScrub {
         return cleared
     }
 
-    /// Clears a process's connections, some at a time in the order they were stored.
-    private mutating func clearFlows(ofProcess process: Int64) throws -> Int {
+    /// Clears a process's connections for some actors, given as a list to bind, or for whomever, some at a time in the
+    /// order they were stored.
+    private mutating func clearFlows(ofProcess process: Int64, for actors: String?) throws -> Int {
         let bound = try connection.cachedStatement(sql: StoreSQL.programBound)
         let flows = try connection.cachedStatement(sql: StoreSQL.programFlows)
         let count = rowsAtOnce
@@ -126,19 +150,21 @@ extension FlowScrub {
             try Int64.fetchOne(bound, arguments: ["process": process, "from": from, "count": count])
         }, clear: { part, next in
             try flows.execute(arguments: [
-                "process": process, "from": part.lowerBound, "to": part.upperBound, "next": next,
+                "process": process, "from": part.lowerBound, "to": part.upperBound, "next": next, "actors": actors,
             ])
         })
     }
 
     // MARK: - What there is
 
-    private func look(for processes: [Int64]) throws -> Found {
-        var found = Found()
+    func look(for parts: Parts) throws -> FoundInParts {
+        var found = FoundInParts(parts)
         var places: [Int64: Earliest] = [:]
-        let flows = try connection.cachedStatement(sql: StoreSQL.programFound)
-        for part in processes.parts(of: rowsAtOnce) {
-            try FlowRow.forEach(flows, ["processes": FlowColumns.list(Array(part))]) { row in
+        let actors = try parts.actors.map { try FlowColumns.list($0.sorted()) }
+        for part in parts.processes.sorted().parts(of: rowsAtOnce) {
+            let flows = try connection.cachedStatement(sql: StoreSQL.programFound)
+            let whose: FlowColumns = try ["processes": FlowColumns.list(Array(part)), "actors": actors]
+            try FlowRow.forEach(flows, whose) { row in
                 let (actor, firstSeen): (Int64, Double) = try (row.value("actor"), row.value("first_seen"))
                 try found.meet(actor, firstSeen: firstSeen, isUnrolled: row.value("unrolled"))
                 guard let destination: Int64 = try row.optional("destination") else { return }

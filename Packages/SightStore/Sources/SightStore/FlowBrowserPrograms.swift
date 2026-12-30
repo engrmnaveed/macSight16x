@@ -9,9 +9,10 @@ import SightFlows
 /// Finds the stored processes that ran a browser's program, whoever their connections are stored for: a browser's
 /// helper that connects for macOS, or a renamed copy (store.md §15.8).
 ///
-/// Each stored program is asked about by the pipeline's own rule. One thing is added to it. A process whose signature
+/// Each stored program is asked about by the pipeline's own rule. Two things are added to it. A process whose signature
 /// was not read counts as a browser's where another at the same path was: a copy that was read once is then known on
-/// every other day too.
+/// every other day too. And a process that connected for a browser's app too was started by it, which says whose its
+/// program is where the browser's own team signed that, wherever it is.
 ///
 /// A clearing cannot be undone, and one that finds nothing says that all is well. So a damaged row must hide no
 /// browser, and must not count against any program but its own (`StoredProgram`).
@@ -20,17 +21,51 @@ enum FlowBrowserPrograms {
     /// their program's far ends are not kept.
     static func processes(of browsers: BrowserList, in connection: Database) throws -> [Int64] {
         let programs = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.programs), [:])
-            .map(StoredProgram.init).filter { !$0.isKept(by: browsers) }
+            .map(StoredProgram.init)
+        let isKept = Dictionary(grouping: programs) { $0.isKept(by: browsers.keepsFarEnds(of:)) }
+        let found = try Set(processes(of: isKept[false] ?? [], browsers, in: connection))
+            .union(started(isKept[true] ?? [], browsers, in: connection))
+        return found.sorted()
+    }
+
+    /// Those of some programs whose far ends the list does not let be kept, whoever started them.
+    private static func processes(
+        of programs: [StoredProgram],
+        _ browsers: BrowserList,
+        in connection: Database
+    ) throws -> [Int64] {
         guard !programs.isEmpty else { return [] }
         // By their bytes: text that only looks the same is another path.
-        let browsersPaths = Set(programs.filter { $0.isBrowsers(by: browsers) }.map { Array($0.path.utf8) })
+        let browsersPaths = Set(programs.filter { $0.isBrowsers(by: browsers.keepsFarEnds(of:)) }.map(\.pathBytes))
         let found = try connection.cachedStatement(sql: StoreSQL.programProcesses)
-        return try FlowRow.read(found, ["paths": FlowColumns.list(programs.map(\.path))]) { row in
+        return try FlowRow.read(found, ["paths": FlowColumns.list(programs.compactMap(\.path))]) { row in
             let process = try StoredProgram(row)
             // At a browser's path only a signature that says otherwise tells a process from it.
-            let isTakenForOne = !process.isVouchedFor && browsersPaths.contains(Array(process.path.utf8))
-            guard isTakenForOne || !process.isKept(by: browsers) else { return nil }
+            let isTakenForOne = !process.isVouchedFor && browsersPaths.contains(process.pathBytes)
+            guard isTakenForOne || !process.isKept(by: browsers.keepsFarEnds(of:)) else { return nil }
             return try row.value("id")
+        }
+    }
+
+    /// Those of the other programs that a listed app started, and whose far ends the list then does not let be kept: an
+    /// updater of the browser's, which its own team signed. One was stored under its own name while nobody had read its
+    /// signature, and Sight quit before anybody did. Its row learned the signature by a later connection, and that one
+    /// was stored for the browser. So it is by its connections that a process is known to be started by one.
+    ///
+    /// Only that process is: another at the same path may have been started by anybody.
+    private static func started(
+        _ programs: [StoredProgram],
+        _ browsers: BrowserList,
+        in connection: Database
+    ) throws -> [Int64] {
+        let found = try connection.cachedStatement(sql: StoreSQL.programProcessesOfActor)
+        return try FlowBrowserActors.listed(by: browsers, in: connection).filter { !$0.isPrograms }.flatMap { app in
+            let keeps = { browsers.keepsFarEnds(of: $0, startedBy: app.key) }
+            let paths = programs.filter { !$0.isKept(by: keeps) }.compactMap(\.path)
+            guard !paths.isEmpty else { return [Int64]() }
+            return try FlowRow.read(found, ["paths": FlowColumns.list(paths), "actor": app.id]) { row in
+                try StoredProgram(row).isKept(by: keeps) ? nil : row.value("id")
+            }
         }
     }
 }
@@ -40,19 +75,24 @@ enum FlowBrowserPrograms {
 /// What this version cannot read of a signature is read as whatever would let a list find a browser by it. So of a
 /// listed browser's signature no mark, no flag and no check can hide whose it is. Such a signature vouches for nobody:
 /// the program is asked about without it as well.
-private struct StoredProgram {
-    /// Where the program is. Untrusted.
-    let path: String
-    /// Whether the path may have been cut. A mark that is neither 0 nor 1 says so.
-    private let isPathCut: Bool
-    private let signing: SigningIdentity?
+struct StoredProgram {
+    /// Where the program is, or `nil` where its row does not say. Untrusted.
+    let path: String?
     /// Whether the signature is there and every part of it could be read.
     let isVouchedFor: Bool
+    /// The program as a list finds it most easily, and the same as if nobody had read its signature.
+    private let found, unread: FlowProgram
+
+    /// The path to compare it by.
+    var pathBytes: [UInt8] {
+        path.map { Array($0.utf8) } ?? []
+    }
 
     init(_ row: FlowRow) throws {
-        path = try row.value("path")
+        path = try row.optional("path")
+        // A mark that is neither 0 nor 1 says that the path may have been cut.
         let mark: Int64 = try row.value("path_truncated")
-        isPathCut = mark != 0
+        let signing: SigningIdentity?
         do {
             signing = try row.signingIdentity()
             isVouchedFor = signing != nil
@@ -61,25 +101,29 @@ private struct StoredProgram {
         } catch FlowRowRefusal.malformed {
             (signing, isVouchedFor) = try (row.damagedSigning(), false)
         }
+        let text = path.flatMap { ObservedString.stored($0, truncated: mark != 0) }
+        let place: FlowFact<ObservedString> = text.map { .known($0) } ?? .unknown(.notReported)
+        found = FlowProgram(path: place, signing: signing.map { .known($0) } ?? .unknown(.notReported))
+        unread = FlowProgram(path: place, signing: .unknown(.notReported))
     }
 
-    /// Whether the rule lets the program's far ends be kept.
-    func isKept(by browsers: BrowserList) -> Bool {
-        !isBrowsers(by: browsers) && (isVouchedFor || keeps(signing: nil, by: browsers))
+    /// Whether the program's far ends may be kept, by a question to a list that says so of one.
+    func isKept(by keeps: (FlowProgram) -> Bool) -> Bool {
+        keeps(found) && (isVouchedFor || keeps(unread))
     }
 
     /// Whether the program is a browser's, or may be one's, by what its row says. A program at the same path whose
     /// signature was not read then counts as one too. The doubt that a damaged signature leaves is no such word: it
     /// costs this program alone.
-    func isBrowsers(by browsers: BrowserList) -> Bool {
-        !keeps(signing: signing, by: browsers)
+    func isBrowsers(by keeps: (FlowProgram) -> Bool) -> Bool {
+        !keeps(found)
     }
+}
 
-    private func keeps(signing: SigningIdentity?, by browsers: BrowserList) -> Bool {
-        browsers.keepsFarEnds(
-            ofProgramAt: ObservedString.stored(path, truncated: isPathCut).map { .known($0) } ?? .unknown(.notReported),
-            signing: signing.map { .known($0) } ?? .unknown(.notReported)
-        )
+private extension BrowserList {
+    /// Of a program by itself, whoever started it.
+    func keepsFarEnds(of program: FlowProgram) -> Bool {
+        keepsFarEnds(ofProgramAt: program.path, signing: program.signing)
     }
 }
 

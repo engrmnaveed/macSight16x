@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 @testable import SightStore
 import Testing
 
@@ -95,9 +96,13 @@ struct FlowStoreProgramWorldTests {
 
     // MARK: - Reading a row
 
-    /// Whether an actor is macOS or the app that a browser's program connected for.
+    /// Whether an actor is macOS, the app that a browser's program connected for, or the browser that others' did.
     private static func isMixed(_ actor: String) -> Bool {
-        actor.hasPrefix("3") || actor.hasSuffix("2F4D61696C2E617070")
+        actor.hasPrefix("3") || actor.hasSuffix(hex("/Mail.app")) || actor.hasSuffix(hex("/Shared.app"))
+    }
+
+    private static func hex(_ text: String) -> String {
+        text.utf8.map { String(format: "%02X", $0) }.joined()
     }
 
     private static func isAgent(_ actor: String) -> Bool {
