@@ -39,9 +39,9 @@ public extension Sentence {
     }
 
     /// The line over the apps when Sight knows one of them to be a browser (`ActorToday.isBrowser`): "Sight doesn't
-    /// keep what browsers are connected to."
+    /// keep what the apps on your list of browsers are connected to."
     static var browsersNotKept: Sentence {
-        Sentence(body: AgentsListKey.browsersNotKept.text())
+        Sentence(body: AgentsListKey.listedBrowsersNotKept.text())
     }
 
     /// What a row sent today, for the long form of the list, which has room for no more (F3, Very much): "sent 3.4 MB",

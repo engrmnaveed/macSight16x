@@ -84,7 +84,8 @@ struct DemoLedgerWordsTests {
         #expect(summary.notes.map(\.text) == [
             "Sight looked every 5 seconds from 03:00 to 03:25, so short connections may have been missed.",
             "Sight wasn't running from 03:25 to 07:41, so any connections made then may not be counted.",
-            "Sight doesn't keep what browsers are connected to, so those places aren't counted.",
+            "Sight doesn't keep what the apps on your list of browsers are connected to, so those places aren't "
+                + "counted.",
             "Another account's places aren't counted.",
         ])
         #expect(summary.closing == nil)

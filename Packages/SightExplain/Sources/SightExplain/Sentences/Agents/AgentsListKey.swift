@@ -13,8 +13,12 @@ enum AgentsListKey: WordsKey {
     case connection
     /// "Online today": something that connected, with no figure known exactly. Proposal.
     case onlineToday
-    /// "Sight doesn't keep what browsers are connected to." Proposal (`../decisions.md` #98): why a browser's row
-    /// counts connections and no services. A state, since a look does not see who opened a connection.
+    /// "Sight doesn't keep what the apps on your list of browsers are connected to." Proposal (`../decisions.md` #98):
+    /// over the apps, why such an app's row counts connections and no services. A browser that is not on the list can
+    /// have its row there too, with its services. A state, since a look does not see who opened a connection.
+    case listedBrowsersNotKept
+    /// "Sight doesn't keep what browsers are connected to." Proposal (`../decisions.md` #98): in Network, under the
+    /// "Not kept" of a browser that is on the list.
     case browsersNotKept
     /// "Another account on this Mac · 1 connection · sent 12 KB". Proposal (`../decisions.md` #62 a).
     case anotherAccountAnd
@@ -56,10 +60,15 @@ enum AgentsListKey: WordsKey {
             )
         case .onlineToday:
             LocalizedStringResource("Online today", comment: "An app that connected today, with no figure known.")
+        case .listedBrowsersNotKept:
+            LocalizedStringResource(
+                "Sight doesn't keep what the apps on your list of browsers are connected to.",
+                comment: "Above the apps in the Agents list: why such an app has a count of connections, not services."
+            )
         case .browsersNotKept:
             LocalizedStringResource(
                 "Sight doesn't keep what browsers are connected to.",
-                comment: "Above the apps in the Agents list: why a browser has a count of connections, not services."
+                comment: "In Network, under “Not kept” in the row of a browser that is on the list."
             )
         case .anotherAccountAnd:
             LocalizedStringResource(

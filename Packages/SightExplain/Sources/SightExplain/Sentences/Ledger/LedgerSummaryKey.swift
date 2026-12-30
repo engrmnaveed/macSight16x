@@ -99,14 +99,14 @@ enum LedgerSummaryKey: WordsKey {
     /// "Sight can't see yet how much each app sends or receives.": on a day no source of amounts saw. The words the
     /// System section and Glance's network dropdown say already. Proposal (the lead's ruling R5).
     case noAmounts
-    /// "Sight doesn't keep what browsers are connected to, so those places aren't counted." Proposal
-    /// (`../decisions.md` #98).
+    /// "Sight doesn't keep what the apps on your list of browsers are connected to, so those places aren't counted."
+    /// Proposal (`../decisions.md` #98). The places of a browser that is not on the list are counted.
     case browsersNotCounted
     /// "Sight couldn't keep the addresses of some connections, so those places aren't counted.": those of programs that
     /// could not be told from a browser in time, none of which is known to be one. Proposal (`../decisions.md` #98).
     case placesNotCounted
-    /// "Sight doesn't keep what browsers are connected to and couldn't keep the addresses of some other connections, so
-    /// those places aren't counted.": both on one day. Proposal (`../decisions.md` #98).
+    /// "Sight doesn't keep what the apps on your list of browsers are connected to and couldn't keep the addresses of
+    /// some other connections, so those places aren't counted.": both on one day. Proposal (`../decisions.md` #98).
     case browsersAndPlacesNotCounted
     /// "Another account's places aren't counted." Proposal (`../decisions.md` #62 a).
     case anotherAccountsNotCounted
@@ -276,8 +276,11 @@ enum LedgerSummaryKey: WordsKey {
             )
         case .browsersNotCounted:
             LocalizedStringResource(
-                "Sight doesn't keep what browsers are connected to, so those places aren't counted.",
-                comment: "Under the day's summary, on a day a browser went online."
+                """
+                Sight doesn't keep what the apps on your list of browsers are connected to, so those places aren't \
+                counted.
+                """,
+                comment: "Under the day's summary, on a day an app on the list of browsers went online."
             )
         case .placesNotCounted:
             LocalizedStringResource(
@@ -287,10 +290,10 @@ enum LedgerSummaryKey: WordsKey {
         case .browsersAndPlacesNotCounted:
             LocalizedStringResource(
                 """
-                Sight doesn't keep what browsers are connected to and couldn't keep the addresses of some other \
-                connections, so those places aren't counted.
+                Sight doesn't keep what the apps on your list of browsers are connected to and couldn't keep the \
+                addresses of some other connections, so those places aren't counted.
                 """,
-                comment: "Under the day's summary, on a day with both a browser's connections and such others."
+                comment: "Under the day's summary, on a day with both a listed browser's connections and such others."
             )
         case .anotherAccountsNotCounted:
             LocalizedStringResource(

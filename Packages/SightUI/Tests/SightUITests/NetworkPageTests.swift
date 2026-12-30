@@ -40,7 +40,10 @@ struct NetworkPageTests {
     /// A day on which only browsers connected has no sentence, since no place of theirs is counted; what it leaves out
     /// and may have missed is said all the same.
     @Test func `what a day leaves out stands over the card where no sentence does`() {
-        let notes = ["Sight doesn't keep what browsers are connected to, so those places aren't counted."]
+        let notes = [
+            "Sight doesn't keep what the apps on your list of browsers are connected to, so those places aren't "
+                + "counted.",
+        ]
         let ledger = NetworkLedger(rows: [NetworkSamples.browsersRow])
         let rects = rects(.list(NetworkList(notes: notes, card: .byPlace(ledger))))
         expectRect(rects, "note.0", left: 24, top: 20, height: 14)

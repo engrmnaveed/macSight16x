@@ -104,9 +104,8 @@ struct HelpWordsTests {
             DeleteEverythingText.rowTitle, DeleteEverythingText.rowCaption,
         ]))
         for part in [
-            BrowserListText.rowCaption(nil, formatter: Formats.formatter), "“\(StatusItemText.openApp)”",
-            "“\(UninstallText.rowButton)”", "“\(HelpPage.Subject.meter.title)”", "“\(RowKey.notKept.text())”",
-            "“\(ExposureKey.thisMacOnlyRow.text())”",
+            "“\(StatusItemText.openApp)”", "“\(UninstallText.rowButton)”", "“\(HelpPage.Subject.meter.title)”",
+            "“\(RowKey.notKept.text())”", "“\(ExposureKey.thisMacOnlyRow.text())”",
         ] {
             #expect(whole.contains { $0.contains(part) }, "\(part)")
         }

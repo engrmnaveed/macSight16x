@@ -13,7 +13,8 @@ struct LedgerSummarySampledTests {
     static let noNames = "Sight can't see lookups on this Mac, so it has no names for these addresses."
     static let noName = "Sight can't see lookups on this Mac, so it has no name for this address."
     static let noAmounts = "Sight can't see yet how much each app sends or receives."
-    static let browsers = "Sight doesn't keep what browsers are connected to, so those places aren't counted."
+    static let browsers = "Sight doesn't keep what the apps on your list of browsers are connected to, so those places "
+        + "aren't counted."
 
     /// What the sampling provider covers, as its connections carry it.
     static let coverage = ProviderCapabilities.sampling.coverage

@@ -74,7 +74,6 @@ struct LedgerSummaryErasedTests {
         }
         let summary = try LedgerWords.summarySinceErase(at: Self.erase, [safari])
         #expect(summary.headline == nil)
-        #expect(summary.notes.map(\.text)
-            == [Self.line, "Sight doesn't keep what browsers are connected to, so those places aren't counted."])
+        #expect(summary.notes.map(\.text) == [Self.line, LedgerSummarySampledTests.browsers])
     }
 }

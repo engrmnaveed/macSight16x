@@ -84,8 +84,8 @@ public enum BrowserListText {
             Sight doesn't keep what the apps on your list of browsers are connected to, unless an agent opened them.
             """,
             comment: """
-            Settings, Privacy and data: caption of the row of browsers, while the list is not known. Also in Help, \
-            What Sight shows. “Them” are the apps on the list.
+            Settings, Privacy and data: caption of the row of browsers, while the list is not known. “Them” are the \
+            apps on the list.
             """
         )
     }
