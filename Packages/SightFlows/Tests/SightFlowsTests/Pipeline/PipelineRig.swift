@@ -297,7 +297,7 @@ struct PipelineRig {
         let streamTime = { @Sendable in CoreBench.streamTime(clock.seconds) }
         pipeline = FlowPipeline(
             sources: [FlowSource(id: .sampling, provider: provider, streamTime: streamTime) {
-                FlowSourceStatus(state: .looking, processesOverLimit: .known(0), watchLimited: nil)
+                FlowSourceStatus(state: .looking, processesOverLimit: .known(0), watchLimited: nil, lookLimited: nil)
             }],
             sessions: FlowSessionFeed(
                 id: .sampling, sessions: seam, processes: seam, streamTime: streamTime

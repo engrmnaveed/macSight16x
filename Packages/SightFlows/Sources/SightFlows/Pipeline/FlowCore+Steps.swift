@@ -244,23 +244,23 @@ extension FlowCore {
         if let gap = try? sessions.growingGap(now: moment.store), room >= 1 {
             queue.append(.gap(gap))
         }
-        if let span = status.watchLimited {
-            take(watchLimited: span, from: source)
-        }
+        take(status.watchLimited, as: .watchLimited, from: source)
+        take(status.lookLimited, as: .lookLimited, from: source)
     }
 
-    /// Hands over the time in which a provider's watch on short-lived programs was at its limit, as a gap of the
-    /// process stream: again each time it has grown, which takes the place of what is stored under the same start, and
-    /// with nothing from before the person erased. Where there is no room for it, the next answer has it still.
-    private mutating func take(watchLimited span: ObservationGap, from source: ConnectionProviderID) {
-        guard room >= 1, let span = lanes[source]?.storeTime(span),
+    /// Hands over the time in which a provider was at one of its two limits, as a gap of the process stream with the
+    /// reason that says which: again each time it has grown, which takes the place of what is stored under the same
+    /// start, and with nothing from before the person erased. Where there is no room for it, the next answer has it
+    /// still.
+    private mutating func take(_ span: ObservationGap?, as reason: GapReason, from source: ConnectionProviderID) {
+        guard room >= 1, let span = span.flatMap({ lanes[source]?.storeTime($0) }),
               let gap = ObservationGap(
-                  from: max(span.from, sessions.floor ?? span.from), to: span.to, reason: .watchLimited
+                  from: max(span.from, sessions.floor ?? span.from), to: span.to, reason: reason
               ),
-              lanes[source]?.watchLimited != gap,
+              lanes[source]?.limited[reason] != gap,
               let stored = try? FlowGap(source: source, stream: .processes, gap: gap)
         else { return }
-        lanes[source]?.watchLimited = gap
+        lanes[source]?.limited[reason] = gap
         queue.append(.gap(stored))
     }
 

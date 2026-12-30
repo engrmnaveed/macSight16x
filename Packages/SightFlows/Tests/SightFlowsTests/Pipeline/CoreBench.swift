@@ -32,7 +32,9 @@ struct CoreBench {
     private(set) var elapsed: Duration
     /// What each provider says of itself when asked.
     var capabilities: [ConnectionProviderID: ProviderCapabilities]
-    var status = FlowSourceStatus(state: .looking, processesOverLimit: .known(0), watchLimited: nil)
+    var status = FlowSourceStatus(
+        state: .looking, processesOverLimit: .known(0), watchLimited: nil, lookLimited: nil
+    )
     /// Whether the store answers. While it does not, a step stays under way.
     var storeAnswers = true
     private(set) var stepUnderWay: FlowStep?

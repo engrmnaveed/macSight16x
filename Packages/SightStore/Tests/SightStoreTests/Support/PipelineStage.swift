@@ -108,7 +108,7 @@ struct PipelineStage {
         )
         pipeline = FlowPipeline(
             sources: [FlowSource(id: .contentFilter, provider: provider, streamTime: streamTime) {
-                FlowSourceStatus(state: .looking, processesOverLimit: .known(0), watchLimited: nil)
+                FlowSourceStatus(state: .looking, processesOverLimit: .known(0), watchLimited: nil, lookLimited: nil)
             }],
             sessions: FlowSessionFeed(
                 id: .sampling, sessions: sessions, processes: sessions, streamTime: streamTime

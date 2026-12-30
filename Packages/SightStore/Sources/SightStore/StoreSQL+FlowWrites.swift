@@ -37,21 +37,24 @@ extension StoreSQL {
     static let nextRevisionRaise = "UPDATE flow_progress SET next_rev = max(next_rev, :next) WHERE id = 1"
 
     /// How many whole minutes, up to a limit, the store has contact history for: distinct minutes since the history
-    /// began in which a provider was looking (state 0) with no gap on its connection stream (stream 0).
+    /// began in which a provider was looking (state 0) with no gap on its connection stream (stream 0), and in which
+    /// its looks left no program unread (reason 7, on its process stream).
     ///
-    /// A gap whose stream or provider is a code this version does not know may be on that stream too, as
+    /// A gap whose stream, provider or reason is a code this version does not know may be one of these too, as
     /// `FlowRow.flowGaps()` reads it, and no minute of a run whose provider is one counts. Demo mode's (2) is never
     /// written, so it is one. Such gaps are looked for once and apart, so that the others are still found by their key.
     static let contactHistoryMinutes = """
     WITH unclear AS MATERIALIZED (
       SELECT source, start, finish FROM flow_gap
-      WHERE stream NOT IN (0, 1) OR (stream = 0 AND source NOT IN (0, 1)))
+      WHERE stream NOT IN (0, 1) OR (stream = 1 AND reason NOT BETWEEN 0 AND 7)
+        OR (source NOT IN (0, 1) AND (stream = 0 OR reason = 7)))
     SELECT count(*) FROM (
       SELECT DISTINCT flow_coverage.minute FROM flow_coverage JOIN flow_run ON flow_run.id = flow_coverage.run
       WHERE flow_coverage.state = 0 AND flow_run.source IN (0, 1)
         AND flow_coverage.minute >= (SELECT contacts_since FROM flow_progress WHERE id = 1)
-        AND NOT EXISTS (SELECT 1 FROM flow_gap WHERE flow_gap.source = flow_run.source AND flow_gap.stream = 0
-          AND flow_gap.start < flow_coverage.minute + 60 AND flow_gap.finish > flow_coverage.minute)
+        AND NOT EXISTS (SELECT 1 FROM flow_gap WHERE flow_gap.source = flow_run.source AND flow_gap.stream IN (0, 1)
+          AND flow_gap.start < flow_coverage.minute + 60 AND flow_gap.finish > flow_coverage.minute
+          AND (flow_gap.stream = 0 OR flow_gap.reason = 7))
         AND NOT EXISTS (SELECT 1 FROM unclear
           WHERE (unclear.source = flow_run.source OR unclear.source NOT IN (0, 1))
           AND unclear.start < flow_coverage.minute + 60 AND unclear.finish > flow_coverage.minute)
