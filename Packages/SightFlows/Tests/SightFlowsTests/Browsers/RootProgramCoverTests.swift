@@ -145,7 +145,7 @@ struct RootProgramCoverTests {
     /// The same of a process's program, by the rule for a connection outside any session.
     @Test func `whatever list names a process's other program names the one that covers it`() {
         func isBrowsers(_ program: FlowProgram, by list: BrowserList) -> Bool {
-            BrowserRule.decision(forProgramAt: program.path, signing: program.signing, in: list) == .browser
+            BrowserRule.decision(for: program, of: nil, in: list) == .browser
         }
         var named = 0
         for own in Self.words {
@@ -171,8 +171,29 @@ struct RootProgramCoverTests {
         }
     }()
 
-    /// Every list that can be made of what the programs of those tests say.
-    private static let lists: [BrowserList] = {
+    /// Two signatures that count as one signer's get one answer from every list, one that knows who signs there
+    /// included.
+    @Test func `no list tells two signatures of one signer apart`() {
+        let signatures = Set(Self.words.compactMap(\.signing.value))
+        var same = 0
+        for one in signatures {
+            for other in signatures where BrowserRule.isSameSigner(one, other) {
+                same += 1
+                for list in Self.lists {
+                    let programs = [one, other].map { FlowProgram(path: Self.otherPath, signing: .known($0)) }
+                    let isBrowsers = programs.map { BrowserRule.decision(for: $0, of: nil, in: list) == .browser }
+                    #expect(isBrowsers[0] == isBrowsers[1])
+                }
+            }
+        }
+        #expect(same > signatures.count)
+    }
+
+    /// Every list that can be made of what the programs of those tests say, by who signs at its places too.
+    private static let lists = [BrowserSigner.notKnown, .team("EXAMPLETEAM"), .team("EXAMPLEWEB"), .macOS]
+        .flatMap(every)
+
+    private static func every(signedBy signer: BrowserSigner) -> [BrowserList] {
         let bundles = ["/Applications/Example Browser.app", "/opt/example"].map { ObservedString($0) }
         let signatures = [
             BrowserSignature(
@@ -186,8 +207,9 @@ struct RootProgramCoverTests {
         return (0 ..< 32).map { mask in
             BrowserList(
                 bundlePaths: bundles.enumerated().filter { mask & (1 << $0.offset) != 0 }.map(\.element),
+                signer: signer,
                 signatures: Set(signatures.enumerated().filter { mask & (4 << $0.offset) != 0 }.map(\.element))
             )
         }
-    }()
+    }
 }

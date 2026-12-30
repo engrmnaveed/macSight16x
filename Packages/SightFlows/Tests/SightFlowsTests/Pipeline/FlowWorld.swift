@@ -19,11 +19,10 @@ struct FlowWorld {
 
     static let length = 150.0
 
-    /// The other list: the example app is a browser too.
-    static let longerList = BrowserList(
-        bundlePaths: ["/Applications/Example Browser.app", "/Applications/Example.app"].map { ObservedString($0) },
-        signatures: MadeProcess.browsers.signatures
-    )
+    /// The other list: the example app is a browser too. It is known who signs each.
+    static let longerList = MadeProcess.signedBrowsers.union(BrowserList(
+        bundlePaths: [ObservedString("/Applications/Example.app")], signer: .team("EXAMPLETEAM"), signatures: []
+    ))
 
     let seed: UInt64
     let allowed: Set<Event>
@@ -75,7 +74,7 @@ struct FlowWorld {
         case 1: [.sampling, .contentFilter(watchOnly: true)]
         default: [.sampling]
         }
-        bench = CoreBench(sources, limits: limits)
+        bench = CoreBench(sources, browsers: MadeProcess.signedBrowsers, limits: limits)
         let made = WorldProcess.made(&random)
         processes = Dictionary(uniqueKeysWithValues: made.map { ($0.made.key, $0) })
         for process in made {
@@ -220,7 +219,7 @@ struct FlowWorld {
             sources.randomElement(using: &random).map { endStream($0) }
         case .newBrowsers:
             hasNewBrowsers = true
-            bench.core.use(bench.core.browsers == Self.longerList ? MadeProcess.browsers : Self.longerList)
+            bench.core.use(bench.core.browsers == Self.longerList ? MadeProcess.signedBrowsers : Self.longerList)
         case .crash:
             crash()
         case .erase:

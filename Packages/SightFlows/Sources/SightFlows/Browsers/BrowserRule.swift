@@ -22,6 +22,10 @@ enum BrowserDecision: Sendable, Hashable {
     case browser
     /// It could be a listed browser's: a signature that would say so, or the program's path, is not known.
     case mayBeBrowser
+    /// Its program is in a listed browser's place, and nothing is known of who signed it. It is taken for the browser's
+    /// until its signature says that it is somebody else's. A real browser can stay so for days, as one that was
+    /// updated and not opened again (**Verify**, store.md §15.9).
+    case unreadInPlace
     /// Nothing is known about who made it, so nothing says it is not a browser's.
     case actorNotKnown
     /// It is of an agent's or a bot's session, and nothing is known of the program the session was recognized by. That
@@ -54,31 +58,24 @@ struct BrowserEvidence: Sendable, Hashable {
     let rootProgram: FlowRootProgram?
 
     /// The connection's own program.
-    let path: FlowFact<ObservedString>
-
-    /// Who signed that program.
-    let signing: FlowFact<SigningIdentity>
+    let program: FlowProgram
 
     /// Whether the answer names no session and may have lost one.
     let mayHaveLostSession: Bool
 
-    /// What an attribution says. A connection whose process is not known has a program that is not known.
+    /// What an attribution says.
     init(_ attribution: FlowAttribution) {
         actor = attribution.actor.key
         rootProgram = attribution.rootProgram
-        path = attribution.process?.path ?? .unknown(.notReported)
-        signing = attribution.process?.signing ?? .unknown(.notReported)
+        program = attribution.program
         mayHaveLostSession = attribution.joinFlags.contains(.mayHaveLostSession)
     }
 
     /// Whether the program that connects is the actor itself: the very program, or one in the app's bundle. A program
     /// elsewhere that connects for the app, as WebKit's does for a web view, is not.
     var isActorsOwnProgram: Bool {
-        guard case let .known(path) = path, !path.isTruncated else { return false }
-        return switch actor.kind {
-        case .appBundle, .programPath: BrowserList.lies(path.untrusted.utf8, in: [actor.payload])
-        case .registryAgent, .system, .notKnown: false
-        }
+        guard let place = actor.path, let path = program.path.value, !path.isTruncated else { return false }
+        return BrowserPlaces.lies(path.untrusted.utf8, in: place)
     }
 }
 
@@ -99,11 +96,14 @@ enum BrowserRule {
     ///   is a browser's. Is it none, everything the session does is that agent's activity, a browser it runs included:
     ///   kept. Is it not known, not settled.
     /// - Nothing known about the actor: not settled, since it may be a browser's.
-    /// - The actor's bundle, or the program itself, inside a listed bundle: a browser's.
+    /// - The program is in a listed place, or its actor is, and it is signed by who signs the browser there: a
+    ///   browser's. So is every such program where nobody can tell who that is. A program there that somebody else
+    ///   signed is none for its place: anybody can put one into a copy of a browser, or have a browser start one.
     /// - The program's signature names a listed browser: a browser's, though the signature was not checked or no longer
     ///   matches the file, since it could still be one. It is not one when the check showed that the signature does not
-    ///   lead to Apple, or it is ad hoc: anyone can write any name in those.
-    /// - The program's path or signature missing, where knowing it could give one of the two above: not settled.
+    ///   lead to Apple, or it is ad hoc: anyone can write any name in those. Of the signer of a place the same holds.
+    /// - The program's path or signature missing, where knowing it could give one of the two above: not settled. What
+    ///   an app in a listed place started somewhere else is judged as any program is until its signature is read.
     /// - None of these, but the answer may have lost a session: not settled, since that may be a browser's. This is
     ///   asked last. What is a browser's by its own program is so whatever was lost, and is not waited for.
     static func decision(for evidence: BrowserEvidence, in list: BrowserList) -> BrowserDecision {
@@ -111,8 +111,7 @@ enum BrowserRule {
             return decision(forSessionOf: list.standing(of: program))
         }
         guard evidence.actor.kind != .notKnown else { return .actorNotKnown }
-        guard !list.holds(evidence.actor) else { return .browser }
-        let byProgram = decision(forProgramAt: evidence.path, signing: evidence.signing, in: list)
+        let byProgram = decision(for: evidence.program, of: evidence.actor, in: list)
         return byProgram.isKept && evidence.mayHaveLostSession ? .sessionMayBeLost : byProgram
     }
 
@@ -127,21 +126,20 @@ enum BrowserRule {
         }
     }
 
-    /// Decides by the program alone, for a connection outside any session whose actor is known and no listed browser.
-    static func decision(
-        forProgramAt path: FlowFact<ObservedString>,
-        signing: FlowFact<SigningIdentity>,
-        in list: BrowserList
-    ) -> BrowserDecision {
-        guard case let .known(path) = path else { return .mayBeBrowser }
-        if list.holds(path.untrusted.utf8) {
-            return .browser
+    /// Decides by the program that connects and the actor it connects for, outside any session. Without an actor it is
+    /// the program alone that is asked about.
+    static func decision(for program: FlowProgram, of actor: ActorKey?, in list: BrowserList) -> BrowserDecision {
+        let isCovered = [program.path.value.map { Array($0.untrusted.utf8) }, actor?.path].contains { path in
+            path.map { list.places.cover($0, signing: program.signing) } ?? false
         }
-        switch signing {
+        guard !isCovered else { return .browser }
+        guard case let .known(path) = program.path else { return .mayBeBrowser }
+        switch program.signing {
         case let .known(signing):
             guard !isListed(signing, in: list) else { return .browser }
             return .kept(signing.validity == .anchoredToApple ? .signature : .path)
         case .unknown:
+            guard !list.places.hold(path.untrusted.utf8) else { return .unreadInPlace }
             return couldBeListed(path, in: list) ? .mayBeBrowser : .kept(.path)
         }
     }
@@ -158,15 +156,11 @@ enum BrowserRule {
 
     /// Whether a program is a listed browser's by where it is or by its signature, and not only what connects for the
     /// web pages of other apps.
-    static func isBrowsersOwn(
-        _ path: FlowFact<ObservedString>,
-        _ signing: FlowFact<SigningIdentity>,
-        in list: BrowserList
-    ) -> Bool {
-        if let path = path.value, list.holds(path.untrusted.utf8) {
+    static func isBrowsersOwn(_ program: FlowProgram, in list: BrowserList) -> Bool {
+        if let path = program.path.value, list.places.cover(path.untrusted.utf8, signing: program.signing) {
             return true
         }
-        guard let signing = signing.value else { return false }
+        guard let signing = program.signing.value else { return false }
         return list.hasSignature { $0.kind == .browser && names($0, signing) }
     }
 
@@ -196,11 +190,21 @@ enum BrowserRule {
         return one.isTruncated == other.isTruncated && one.untrusted.utf8.elementsEqual(other.untrusted.utf8)
     }
 
+    /// Whether a program's signature is that of whoever signs a browser's programs, and may be true. Of one whom nobody
+    /// knows no signature is.
+    static func isSigned(_ signing: SigningIdentity, by signer: BrowserSigner) -> Bool {
+        guard mayBeTrue(signing) else { return false }
+        return switch signer {
+        case let .team(team): signing.teamIdentifier.map { isSame($0, team) } ?? false
+        case .macOS: signing.isPlatformBinary
+        case .notKnown: false
+        }
+    }
+
     /// Whether a program's signature names a listed browser and may be true.
     private static func names(_ signature: BrowserSignature, _ signing: SigningIdentity) -> Bool {
-        guard mayBeTrue(signing), isSame(signing.signingIdentifier, signature.signingIdentifier) else { return false }
-        guard let team = signature.teamIdentifier else { return signing.isPlatformBinary }
-        return signing.teamIdentifier.map { isSame($0, team) } ?? false
+        isSigned(signing, by: signature.teamIdentifier.map(BrowserSigner.team) ?? .macOS)
+            && isSame(signing.signingIdentifier, signature.signingIdentifier)
     }
 
     /// Whether what a signature says of its signer may be true. Anyone can write any name in one that was shown not to

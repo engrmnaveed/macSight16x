@@ -24,8 +24,15 @@ struct FlowJoiner: Sendable {
     /// The agents of the registry in use.
     var agents: FlowAgents
 
+    /// The list of browsers in use.
+    var browsers: BrowserList
+
     /// Who a connection of `process` is attributed to. With no answer nothing is known of who made it. The flags
     /// `provisional` and `mayHaveLostSession` are the answer's to say.
+    ///
+    /// The answer's word for the actor stands, with one exception. The resolver goes by places and knows no list of
+    /// browsers, so of a program that somebody put into a browser, or that a browser started, it says that it is that
+    /// browser. Where the program is known not to be the browser's, it is an actor of its own (`itsOwn(_:_:)`).
     func attribution(
         of process: FlowFact<ProcessKey>,
         _ answer: FlowAnswer,
@@ -57,7 +64,7 @@ struct FlowJoiner: Sendable {
         let session = given.attribution.session
         let agent = session.flatMap { agents.agent($0.agent) }
         return try FlowAttribution(
-            given.attribution,
+            itsOwn(given.attribution, program),
             sessionKind: agent?.kind,
             registryName: agent?.name,
             rootProgram: session.map {
@@ -67,6 +74,25 @@ struct FlowJoiner: Sendable {
             rootRunning: session.map { rootRunning($0, answer.records, circumstances) },
             joinFlags: joinFlags,
             tool: Self.tool(given.attribution, program)
+        )
+    }
+
+    /// The answer with the program itself as the actor, by its path, where the answer names an app in a listed place
+    /// and the program is known not to be that browser's. Under the browser's name nobody would be told where it
+    /// connects: no page tells that of a browser. Any other answer stays as it is, since what may not be told is the
+    /// browser's.
+    private func itsOwn(_ given: Attribution, _ process: FlowProcess) -> Attribution {
+        let actor = ActorKey(of: given.actor)
+        guard browsers.holds(actor), case let .known(path) = process.path,
+              BrowserRule.decision(for: process.program, of: actor, in: browsers).isKept
+        else { return given }
+        return Attribution(
+            process: given.process,
+            actor: .program(path: path),
+            enclosing: nil,
+            link: .itself,
+            walkEnd: given.walkEnd,
+            responsibility: given.responsibility
         )
     }
 

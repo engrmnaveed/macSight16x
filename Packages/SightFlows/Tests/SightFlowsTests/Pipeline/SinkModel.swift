@@ -250,10 +250,16 @@ struct SinkModel {
     /// where what is stored says a browser and the connection's own word, which knows less, rightly does not.
     ///
     /// One whose answer names no session and may have lost one is refused: that session may have been a browser's.
+    ///
+    /// Outside a session it asks of the program what the pipeline asked. The store does not yet: it still refuses
+    /// whatever is of an app in a listed place, and clears it (store.md §15.8).
     private func keepsFarEnd(by attribution: FlowAttribution) throws(Refusal) -> Bool {
-        guard let browsers, !browsers.holds(attribution.actor.key) else { throw .browserFarEnd }
+        guard let browsers else { throw .browserFarEnd }
         guard !attribution.joinFlags.contains(.mayHaveLostSession) else { throw .lostSessionFarEnd }
-        guard let told = attribution.rootProgram else { return true }
+        guard let told = attribution.rootProgram else {
+            guard !browsers.clearsFarEnd(of: attribution) else { throw .browserFarEnd }
+            return true
+        }
         guard let stored = programs[told.session], Self.has(stored, allOf: told) else { return false }
         guard browsers.standing(of: told).keepsFarEnds || browsers.standing(of: stored).keepsFarEnds else {
             throw .sessionFarEnd

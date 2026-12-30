@@ -29,9 +29,8 @@ struct FlowCore: Sendable {
 
     let limits: FlowLimits
 
-    // What the app hands in, and may change while the pipeline runs.
+    /// What the app hands in, and may change while the pipeline runs: the agents and the browsers.
     var joiner: FlowJoiner
-    var browsers: BrowserList
 
     /// The providers, in the order they take turns. No order that a dictionary or a set happens to have decides what is
     /// written first, so that the same events always make the same batches.
@@ -99,8 +98,7 @@ struct FlowCore: Sendable {
     ) {
         self.limits = limits
         self.appStarted = appStarted ?? moment.store
-        joiner = FlowJoiner(personUserID: personUserID, agents: agents)
-        self.browsers = browsers
+        joiner = FlowJoiner(personUserID: personUserID, agents: agents, browsers: browsers)
         lanes = Dictionary(
             sources.map { ($0, FlowLane(subscribed: moment.store)) },
             uniquingKeysWith: { first, _ in first }
@@ -111,6 +109,12 @@ struct FlowCore: Sendable {
         queue = FlowQueue(limit: limits.queue, batch: limits.batch, clearings: limits.clearings)
         tail = BrowserTail(endedLimit: limits.recentFarEnds)
         nextCommit = moment.elapsed + limits.commitEvery
+    }
+
+    /// The list of browsers in use. There is one, for who a connection is attributed to and for whether where it goes
+    /// is kept.
+    var browsers: BrowserList {
+        joiner.browsers
     }
 
     // MARK: - Room

@@ -35,6 +35,13 @@ public extension FlowProcess {
     }
 }
 
+extension FlowAttribution {
+    /// The connection's own program. Of one whose process is not known nothing is known.
+    var program: FlowProgram {
+        process?.program ?? FlowProgram(path: .unknown(.notReported), signing: .unknown(.notReported))
+    }
+}
+
 extension FlowProgram: RedactedPrinting {
     /// A fixed placeholder. The path and the signature are never printed.
     public static let placeholder = "<program>"

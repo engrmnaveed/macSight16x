@@ -24,10 +24,10 @@ struct FlowCorrection: Sendable {
     let awaited: Set<ConnectionID>
 
     /// Who they are in a first record, by how each was joined.
-    let openings: [JoinFlags: FlowAttribution]
+    let openings: [JoinFlags: FlowJoined]
 
     /// Who they are in a revision, by how each was joined.
-    let revisions: [JoinFlags: FlowAttribution]
+    let revisions: [JoinFlags: FlowJoined]
 
     /// Whether a first record that waits may no longer say where its connection goes.
     func takesBack(_ item: FlowItem) -> Bool {
@@ -36,7 +36,7 @@ struct FlowCorrection: Sendable {
     }
 
     /// Who a first record is attributed to from now on, or `nil` when it stays whose it is.
-    func answer(for opening: FlowOpening) -> FlowAttribution? {
+    func answer(for opening: FlowOpening) -> FlowJoined? {
         awaited.contains(opening.facts.connection) ? openings[opening.attribution.joinFlags] : nil
     }
 }

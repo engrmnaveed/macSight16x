@@ -100,14 +100,33 @@ struct MadeProcess {
         )]
     )
 
-    /// Whether its connections are a listed browser's outside a session.
-    var isBrowser: Bool {
-        session == nil && (path.hasPrefix("/Applications/Example Browser.app/") || signing == Self.helper(1).signing)
+    /// The same, where it is known who signs the browser at that place. In `browsers` nobody is, and its place covers
+    /// whatever is there.
+    static let signedBrowsers = BrowserList(
+        bundlePaths: [ObservedString("/Applications/Example Browser.app")],
+        signer: .team("EXAMPLEWEB"),
+        signatures: browsers.signatures
+    )
+
+    /// A program that somebody put into the example browser. The session seam goes by the place and says that it is
+    /// that browser.
+    static func planted(_ pid: Int32, signedAt: Double? = 0) -> MadeProcess {
+        MadeProcess(
+            pid: pid,
+            path: "/Applications/Example Browser.app/Contents/Helpers/planted",
+            bundle: "/Applications/Example Browser.app",
+            signedAt: signedAt
+        )
     }
 
-    /// Whether only its signature shows that it is a browser's.
+    /// A program elsewhere that the example browser started, which the seam says is that browser too.
+    static func started(_ pid: Int32, signedAt: Double? = 0) -> MadeProcess {
+        MadeProcess(pid: pid, bundle: "/Applications/Example Browser.app", signedAt: signedAt)
+    }
+
+    /// Whether it is a copy of a listed browser's program outside a session, which only its signature shows.
     var isRenamed: Bool {
-        path == Self.renamed(pid).path && isBrowser
+        path == Self.renamed(pid).path && session == nil && signing == Self.helper(1).signing
     }
 
     /// What the seam says of it at a moment, given in seconds of the pipeline's clock.

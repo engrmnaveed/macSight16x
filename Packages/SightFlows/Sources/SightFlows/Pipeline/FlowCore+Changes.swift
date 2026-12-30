@@ -13,7 +13,7 @@ extension FlowCore {
     /// once, whatever failed before: from then on it gives none of these browsers' far ends either.
     mutating func use(_ browsers: BrowserList) {
         guard browsers != self.browsers else { return }
-        self.browsers = browsers
+        joiner.browsers = browsers
         owesScrub = true
         scrubsFailed = 0
         retryAt = nil

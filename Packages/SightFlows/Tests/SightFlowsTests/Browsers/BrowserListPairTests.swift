@@ -38,7 +38,7 @@ struct BrowserListPairTests {
     /// The three ways an app comes to the list (`../decisions.md` #175). There is no fourth to hand anything in by.
     @Test func `a list has the default browser, the apps the person added and the signatures of the pair`() throws {
         let list = try BrowserList(
-            own: [#require(BrowserApp(MadeApps.app("Own", nil)))],
+            own: [BrowserPlace(#require(BrowserApp(MadeApps.app("Own", nil))), signer: .team("EXAMPLETM9"))],
             defaultBrowser: [#require(BrowserApp(MadeApps.app("Default", "com.example.default")))],
             added: [#require(BrowserApp(MadeApps.app("Added", "com.example.added")))],
             signaturesOf: Self.pair()
@@ -46,9 +46,14 @@ struct BrowserListPairTests {
         #expect(Self.names(list, "EXAMPLETM2", "com.example.web"))
         #expect(Self.names(list, nil, "com.example.web-part"))
         #expect(!Self.names(list, "EXAMPLETM1", "com.example.agent"))
-        for (app, isListed) in [("Own", true), ("Default", true), ("Added", true), ("Other", false)] {
+        // Each place covers what is signed by the signer that was given with it, or by the app's own team.
+        let signers = ["Own": "EXAMPLETM9", "Default": "EXAMPLETM1", "Added": "EXAMPLETM1"]
+        for app in ["Own", "Default", "Added", "Other"] {
             let program = "/Applications/Example \(app).app/Contents/MacOS/Helper"
-            #expect(Self.names(list, "EXAMPLETM9", "com.example.app", at: program) == isListed, "\(app)")
+            for team in ["EXAMPLETM1", "EXAMPLETM9"] {
+                let isListed = Self.names(list, team, "com.example.app", at: program)
+                #expect(isListed == (team == signers[app]), "\(app), \(team)")
+            }
         }
         // The person's own are known by their signature too, wherever they are.
         for (app, isListed) in [("default", true), ("added", true), ("other", false)] {

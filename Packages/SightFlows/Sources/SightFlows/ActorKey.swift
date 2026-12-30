@@ -55,6 +55,14 @@ public struct ActorKey: Sendable, Hashable {
     /// with the same first bytes are one.
     public let isTruncated: Bool
 
+    /// The bytes of where the actor is, or `nil` for one that is no app and no program. Untrusted.
+    var path: [UInt8]? {
+        switch kind {
+        case .appBundle, .programPath: payload
+        case .registryAgent, .system, .notKnown: nil
+        }
+    }
+
     /// The key of the actor an attribution names.
     public init(of actor: AttributedActor) {
         switch actor {

@@ -14,7 +14,7 @@ public enum SessionBrowserStanding: Sendable, Hashable, CaseIterable {
     /// the registry, whose places are kept whatever app its program is in.
     case inDefaultBrowser
     /// The person added the agent, and its program is in any other app on the list: one they added, an earlier default
-    /// browser, or a program in one of Sight's own whose signature is not listed.
+    /// browser, or one of Sight's own, where the program's own signature is not listed.
     case inAddedApp
     /// The program is no listed browser's.
     case notABrowser
@@ -52,10 +52,12 @@ public extension BrowserList {
     ///
     /// - A signature of Sight's own list names it, whoever listed the agent and whatever rule recognized it.
     /// - An agent the person added is asked about the listed apps too, by where each is and by its signature, the
-    ///   default browser before the others. For it a path that is missing or was cut settles nothing else. An agent of
-    ///   the registry is never asked about them, and needs no path (`../decisions.md` #141 b).
+    ///   default browser before the others. In an app's place it is that app's only where whoever signs the app signed
+    ///   it, or where nobody can tell who that is: in a browser's folder a program can be anybody's. For it a path that
+    ///   is missing or was cut settles nothing else. An agent of the registry is never asked about them, and needs no
+    ///   path (`../decisions.md` #141 b).
     /// - A signature that is still to come is waited for, whatever the program's file is called. One that cannot be
-    ///   read leaves only that name, as for any program (`keepsFarEnds(ofProgramAt:signing:)`).
+    ///   read leaves only that name and the place, as for any program (`keepsFarEnds(ofProgramAt:signing:)`).
     /// - Where the store let go of the path, what would be a doubt without it is `pathGoneByAge`.
     func standing(of program: FlowRootProgram) -> SessionBrowserStanding {
         let standing = standing(byWhatIsKnownOf: program)
@@ -79,25 +81,25 @@ public extension BrowserList {
         case .known: return .notABrowser
         case .unknown(.notCovered):
             guard let path = program.path.value else { return .mayBeABrowser }
-            let couldBe = isTold ? BrowserRule.couldBeListed(path, in: self)
+            let couldBe = isTold ? places.hold(path.untrusted.utf8) || BrowserRule.couldBeListed(path, in: self)
                 : BrowserRule.couldBeOnOwnList(path, of: self)
             return couldBe ? .mayBeABrowser : .notABrowser
         case .unknown: return .mayBeABrowser
         }
     }
 
-    /// In which app on the list a program is, by where it is or by its signature, or `nil` where neither says one.
+    /// Which app on the list a program is of, by its place there or by its signature, or `nil` where neither says one.
     private func standingByThePersonsApps(of program: FlowRootProgram) -> SessionBrowserStanding? {
         func isAmong(_ signatures: Set<BrowserSignature>) -> Bool {
             program.signing.value.map { BrowserRule.isAmong(signatures, $0) } ?? false
         }
-        func lies(in places: Set<[UInt8]>) -> Bool {
-            program.path.value.map { Self.lies($0.untrusted.utf8, in: places) } ?? false
+        func isCovered(by places: BrowserPlaces) -> Bool {
+            program.path.value.map { places.cover($0.untrusted.utf8, signing: program.signing) } ?? false
         }
-        if isAmong(personsSignatures.ofDefault) || lies(in: defaultBrowsers) {
+        if isAmong(personsSignatures.ofDefault) || isCovered(by: defaultBrowsers) {
             return .inDefaultBrowser
         }
-        return isAmong(personsSignatures.ofAdded) || lies(in: bundles) ? .inAddedApp : nil
+        return isAmong(personsSignatures.ofAdded) || isCovered(by: places) ? .inAddedApp : nil
     }
 }
 
