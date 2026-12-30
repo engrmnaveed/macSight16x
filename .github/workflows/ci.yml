@@ -57,6 +57,10 @@ jobs:
       # file. Without color, Scripts/check finds every "error:" and "warning:"
       # line, and prints it.
       NO_COLOR: "1"
+      # Has SightSampling's tests start programs whose signatures were made by hand (HandSignedRunTests). That is off
+      # by default: one such trial was followed by a quarter of an hour in which no program started on a Mac. This
+      # machine is thrown away after the run. Without the variable a test fails here.
+      SIGHT_START_HAND_SIGNED: "1"
       SWIFTFORMAT_VERSION: 0.64.7
       SWIFTFORMAT_SHA256: e82e224325cbd3403fc7b68caf6c917926dc106de3af875fca4b87e3c4634038
       SWIFTLINT_VERSION: 0.65.1

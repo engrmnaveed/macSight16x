@@ -28,8 +28,8 @@ import Security
 ///   means valid but not anchored, since the signature is checked before the requirement; a failure of the signature
 ///   itself, or a running code the kernel no longer holds valid, means invalid; anything else means it was not
 ///   checked, among them a file on disk that no longer matches the running code (`errSecCSStaticCodeChanged`).
-/// - One kind of failure is read all the same: that of a certificate part that is none, in a signature that names no
-///   team (`withoutTeam(_:mayBeMacOS:reading:)`).
+/// - Where the check gave no answer and the signature names no team, the program is not valid all the same, but for the
+///   exceptions that `withoutTeam(_:exceptFor:mayBeMacOS:reading:)` names, that file first.
 /// - The check does no network work (`kSecCSNoNetworkAccess`, `<Security/CSCommon.h>`). Without it, validation may
 ///   check certificate revocation and notarization online, and Sight makes no network call but those hard rule 6
 ///   allows.
@@ -44,13 +44,22 @@ enum AppleAnchorCheck {
         case applesOwn
 
         /// The requirement, from its text.
-        fileprivate func make(_ requirement: inout SecRequirement?) -> OSStatus {
-            switch self {
+        fileprivate func made() -> Result<SecRequirement, Failure> {
+            var requirement: SecRequirement?
+            let status = switch self {
             case .appleIssued:
                 SecRequirementCreateWithString("anchor apple generic" as CFString, [], &requirement)
             case .applesOwn:
                 SecRequirementCreateWithString("anchor apple" as CFString, [], &requirement)
             }
+            return Self.made(requirement, status)
+        }
+
+        /// What the system made of a text, or why it made nothing. That is a failure of Sight's own, which says nothing
+        /// of any program.
+        static func made(_ requirement: SecRequirement?, _ status: OSStatus) -> Result<SecRequirement, Failure> {
+            guard status == errSecSuccess, let requirement else { return .failure(.noRequirement(status)) }
+            return .success(requirement)
         }
     }
 
@@ -76,6 +85,8 @@ enum AppleAnchorCheck {
     enum Failure: Error, Sendable, Equatable {
         case noSuchProcess
         case notPermitted
+        /// Sight could not make the requirement to check against, so nothing was asked of the program.
+        case noRequirement(OSStatus)
         case notChecked(OSStatus)
     }
 
@@ -98,42 +109,49 @@ enum AppleAnchorCheck {
     }
 
     /// The signature `reading` gives for a validity, from what `asking` answers for each requirement: first who signed
-    /// it, then, for the platform flag, whether it is Apple's own. `mayBeMacOS` is asked only where the first question
-    /// got no answer.
+    /// it, then, for the platform flag, whether it is Apple's own. The other two are for a first question that got no
+    /// answer (`withoutTeam(_:exceptFor:mayBeMacOS:reading:)`).
     static func signature(
         asking: (Requirement) -> Result<Validity, Failure>,
         reading: (Validity) -> Result<Signature, Failure>,
+        exceptFor unrelated: Set<OSStatus> = unrelatedStatuses,
         mayBeMacOS: () -> Bool = { true }
     ) -> Result<Signature, Failure> {
         switch asking(.appleIssued) {
         case let .success(validity):
             reading(validity).flatMap { read in confirmingFlag(of: read) { asking(.applesOwn) } }
         case let .failure(failure):
-            withoutTeam(failure, mayBeMacOS: mayBeMacOS, reading: reading)
+            withoutTeam(failure, exceptFor: unrelated, mayBeMacOS: mayBeMacOS, reading: reading)
         }
     }
 
-    /// The signature of code whose check failed for its certificate part alone, where it names no team: not valid, and
-    /// not part of macOS. Every other failure stays what it is.
+    /// The signature of code whose check gave no answer, where it names no team and is not macOS's: not valid.
     ///
-    /// macOS starts a program of its own architecture whose signature holds a few bytes of nonsense in place of
-    /// certificates, or a certificate that is not meant for signing code, as long as it names no team (seen on macOS
-    /// 27.2). Left as not read, it would pass for a browser's in a browser's folder, for as long as it runs
-    /// (docs/engineering/store.md §15.9).
+    /// macOS starts a program whose signature holds a few bytes of nonsense in place of certificates, or a certificate
+    /// that is not meant for signing code, as long as it names no team (seen on macOS 27.2). The system has very many
+    /// words for that, so this goes by a rule and not by a list of them. Left as not read, such a program would pass
+    /// for a browser's in a browser's folder, for as long as it runs (docs/engineering/store.md §15.9).
     ///
-    /// **What may be somebody's stays not read,** as these failures say nothing of who that is:
-    /// - *A signature that names a team.* Every browser's does but Safari's, also in a file that is half written.
-    /// - *Code that may be part of macOS* (`mayBeMacOS`), which names no team either. Some of these failures can pass,
-    ///   and Safari's programs would then be somebody else's.
+    /// **What stays not read:**
+    /// - *A signature that names a team,* since it may be that team's. Every browser's does but Safari's, also in a
+    ///   file that is half written.
+    /// - *Code that may be part of macOS* (`mayBeMacOS`), which names no team either. A failure can pass, and Safari's
+    ///   programs would then be somebody else's.
+    /// - *A failure that says nothing of the signature:* that the file is another than what runs, and the others in
+    ///   `unrelated`; a system error number (`posixBase` and up); and every failure that is not of the check itself.
+    ///
+    /// **The price:** the system's check can fail for a moment, for a reason of its own. A sound program that names no
+    /// team then counts as not valid until it ends.
     ///
     /// The system looks at the certificates before it compares the file with the code that runs. So this says who
     /// signed the file at the program's path, as every answer of `invalid` does.
     static func withoutTeam(
         _ failure: Failure,
+        exceptFor unrelated: Set<OSStatus> = unrelatedStatuses,
         mayBeMacOS: () -> Bool,
         reading: (Validity) -> Result<Signature, Failure>
     ) -> Result<Signature, Failure> {
-        guard case let .notChecked(status) = failure, badCertificateStatuses.contains(status), !mayBeMacOS(),
+        guard case let .notChecked(status) = failure, status < posixBase, !unrelated.contains(status), !mayBeMacOS(),
               case var .success(signature) = reading(.invalid), signature.teamIdentifier == nil
         else { return .failure(failure) }
         signature.isPlatformBinary = false
@@ -197,6 +215,7 @@ enum AppleAnchorCheck {
                 fileValidity(of: code, against: requirement, extent, checkFileValidity: checkFileValidity)
             },
             reading: { validity in .success(signature(from: values, validity: validity)) },
+            exceptFor: unrelatedStatuses.union(folderStatuses),
             mayBeMacOS: { saysMacOS }
         )
         let signature = try? checked.get()
@@ -238,12 +257,11 @@ enum AppleAnchorCheck {
         _ extent: Extent,
         checkFileValidity: FileValidityCall
     ) -> Result<Validity, Failure> {
-        var requirement: SecRequirement?
-        let made = text.make(&requirement)
-        guard made == errSecSuccess, let requirement else { return .failure(.notChecked(made)) }
-        return switch extent {
-        case .ownProgram: validity(status: checkFileValidity(code, [.noNetworkAccess, ownProgramOnly], requirement))
-        case .everything: validity(status: checkFileValidity(code, [.noNetworkAccess, strict], requirement))
+        text.made().flatMap { requirement in
+            switch extent {
+            case .ownProgram: validity(status: checkFileValidity(code, [.noNetworkAccess, ownProgramOnly], requirement))
+            case .everything: validity(status: checkFileValidity(code, [.noNetworkAccess, strict], requirement))
+            }
         }
     }
 
@@ -268,10 +286,9 @@ enum AppleAnchorCheck {
         against text: Requirement,
         checkValidity: ValidityCall
     ) -> Result<Validity, Failure> {
-        var requirement: SecRequirement?
-        let made = text.make(&requirement)
-        guard made == errSecSuccess, let requirement else { return .failure(.notChecked(made)) }
-        return validity(status: checkValidity(guest, [.noNetworkAccess], requirement))
+        text.made().flatMap { requirement in
+            validity(status: checkValidity(guest, [.noNetworkAccess], requirement))
+        }
     }
 
     /// What a status of the validity check says.
@@ -347,25 +364,20 @@ enum AppleAnchorCheck {
         errSecCSUnsignedNestedCode, errSecCSBadNestedCode, errSecCSGuestInvalid,
     ]
 
-    /// The statuses of a validity check that fails for the certificate part of a signature, and before anything else is
-    /// looked at (`<Security/SecBase.h>`, `cssmapple.h`, `cssmerr.h`). Each is one that a program made for it got that
-    /// ran, and no other is here (`BadCertificateTests`). `withoutTeam(_:mayBeMacOS:reading:)` says what they are for.
-    ///
-    /// The last two are the system's words for any failure of its own as well, and `CSSMERR_TP_NOT_TRUSTED` depends on
-    /// which certificates the Mac has. A failure of that kind can pass. A program that names no team is then taken for
-    /// not valid until it ends.
-    static let badCertificateStatuses: Set<OSStatus> = [
-        // Bytes that are no certificate part.
-        errSecUnknownFormat,
-        // A certificate that is not meant for signing code, or asks for what nobody knows or what it does not have.
-        OSStatus(CSSMERR_APPLETP_INVALID_KEY_USAGE), OSStatus(CSSMERR_APPLETP_INVALID_EXTENDED_KEY_USAGE),
-        OSStatus(CSSMERR_APPLETP_UNKNOWN_CRITICAL_EXTEN), OSStatus(CSSMERR_TP_INVALID_CERTIFICATE),
-        // One whose issuer is not there, or may not issue it.
-        OSStatus(CSSMERR_TP_NOT_TRUSTED), OSStatus(CSSMERR_APPLETP_INVALID_CA),
-        OSStatus(CSSMERR_APPLETP_NO_BASIC_CONSTRAINTS), OSStatus(CSSMERR_APPLETP_PATH_LEN_CONSTRAINT),
-        // A certificate part with nobody in it, and one that names a digest nobody knows.
-        errSecAllocate, errSecInternalComponent,
+    /// The statuses of a check that gave no answer which say nothing of the signature, beside the system's error
+    /// numbers (`posixBase` and up). `withoutTeam(_:exceptFor:mayBeMacOS:reading:)` leaves them as they are.
+    static let unrelatedStatuses: Set<OSStatus> = [
+        // The file is another than what runs, as of a browser that was updated and not opened again.
+        errSecCSStaticCodeChanged,
+        // The file cannot be read, or is gone.
+        errSecCSSignatureNotVerifiable, errSecCSStaticCodeNotFound, errSecIO,
+        // A fault of the system's. Nobody has seen a program bring it about.
+        errSecCSInternalError,
     ]
+
+    /// Of an app on the disk, those that say something of its folder and not of its signature. Read as not valid and
+    /// with no team, the person's own browser would look like another build.
+    static let folderStatuses: Set<OSStatus> = [errSecCSUnsealedAppRoot, errSecCSWeakResourceRules]
 
     /// The Security framework reports a missing process as `errSecCSNoSuchCode`, or as a system error number plus
     /// 100,000 (`kPOSIXErrorBase` in CoreServices' `MacErrors.h`).

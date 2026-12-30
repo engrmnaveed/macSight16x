@@ -52,7 +52,7 @@ struct LiveSignatureCalls: SignatureCalls {
             ))
         case .failure(.noSuchProcess): .failure(.gone)
         case .failure(.notPermitted): .failure(.refused)
-        case .failure(.notChecked): .failure(.notSupported)
+        case .failure(.notChecked), .failure(.noRequirement): .failure(.notSupported)
         }
     }
 

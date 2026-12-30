@@ -2,8 +2,10 @@
 
 import Foundation
 
-/// `/bin/sleep`, which every Mac has, with a signature written by hand in place of Apple's: `codesign` makes none that
+/// `/bin/cat`, which every Mac has, with a signature written by hand in place of Apple's: `codesign` makes none that
 /// macOS cannot read. No identity signs anything, and no keychain is asked.
+///
+/// **It is started by `HandSignedRunTests` and by no other test,** which says why.
 ///
 /// A signature is a code directory, which names the program and holds a hash of each of its pages, and a certificate
 /// part, which says who signed that directory (`<kern/cs_blobs.h>` in the SDK's Kernel framework). The hashes are the
@@ -11,7 +13,7 @@ import Foundation
 struct HandSigned {
     struct NotAsExpected: Error {}
 
-    var identifier = "com.example.sleep"
+    let identifier: String
     var team: String?
     /// Whether the directory says that the program is part of macOS, as anybody can write.
     var saysMacOS = false
@@ -20,7 +22,7 @@ struct HandSigned {
 
     /// The program, for every kind of processor it has a half for.
     func program() throws -> Data {
-        var program = try Data(contentsOf: URL(filePath: "/bin/sleep"))
+        var program = try Data(contentsOf: URL(filePath: "/bin/cat"))
         // `<mach-o/fat.h>`: the number of halves, and 20 bytes for each, its offset among them.
         let halves = program.big(0) == 0xCAFE_BABE ? (0 ..< program.big(4)).map { program.big(16 + 20 * $0) } : [0]
         for half in halves {
