@@ -83,7 +83,8 @@ public struct PersonsBrowserStore: PersonsBrowserKeeper {
     /// The number says which app is meant. Making a list takes a while, and one that the person took off meanwhile
     /// must not come back, as it would by `keep(_:as:)`. Nothing is learned from an app at another place, from one
     /// with no checked signature, or from one that is kept at that place itself: the one without a signature is
-    /// another then.
+    /// another then. The name it is kept with stays: of an app that is looked up at its place, what it calls itself is
+    /// not read (`InstalledApps.currentApp(at:)`).
     @discardableResult
     public func learn(
         _ app: BrowserApp,
@@ -91,9 +92,12 @@ public struct PersonsBrowserStore: PersonsBrowserKeeper {
     ) async throws(PersonsBrowserRefusal) -> PersonsBrowser? {
         try await write("learn who signs a browser") { connection in
             guard app.signature != nil, let known = try Self.known(app, in: connection), known.id == id,
-                  known.app.signature == nil
+                  known.app.signature == nil,
+                  let taught = BrowserApp(
+                      storedPlace: known.app.place.untrusted, name: known.app.name, signature: app.signature
+                  )
             else { return nil }
-            return try Self.update(known, to: app, in: connection)
+            return try Self.update(known, to: taught, in: connection)
         }
     }
 

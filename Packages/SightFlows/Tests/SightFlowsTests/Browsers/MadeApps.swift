@@ -129,15 +129,19 @@ final class MadeKeeper: PersonsBrowserKeeper {
         return state.withLock { Self.keep(app, ground, in: &$0) }
     }
 
-    /// The app without a signature, and no other, and none that is not there any more.
+    /// The app without a signature, and no other, and none that is not there any more. It keeps its name.
     func learn(_ app: BrowserApp, for id: PersonsBrowserID) async throws(PersonsBrowserRefusal) -> PersonsBrowser? {
         try refuse("learn")
         return state.withLock { state in
             let there = state.browsers.filter { $0.app.place == app.place }
-            guard let signature = app.signature, there.contains(where: { $0.id == id && $0.app.signature == nil }),
+            guard let signature = app.signature, let row = there.first(where: { $0.id == id }),
+                  row.app.signature == nil,
                   !there.contains(where: { $0.app.signature.map(Self.signer) == Self.signer(signature) })
             else { return nil }
-            return Self.keep(app, .added, in: &state)
+            let taught = BrowserApp(
+                storedPlace: row.app.place.untrusted, name: row.app.name, signature: signature
+            )
+            return taught.map { Self.keep($0, row.ground, in: &state) }
         }
     }
 
