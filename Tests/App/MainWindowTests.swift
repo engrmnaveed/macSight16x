@@ -45,9 +45,7 @@ struct MainWindowTests {
 
     /// The split view gives a list whose width does not reach it one of its own, 144.
     @Test(arguments: sizes)
-    func `the sidebar has the design's width beside every page, and keeps it when it is dragged`(
-        size: CGSize
-    ) async throws {
+    func `the sidebar has the design's width beside every page`(size: CGSize) async throws {
         let shown = WindowOnTheSampleDay(size: size)
         defer { shown.close() }
         for section in shown.state.sections {
@@ -56,10 +54,21 @@ struct MainWindowTests {
             // The page begins at the line between the two.
             #expect(try abs(#require(shown.parts["detail"]).minX - SightSize.sizeSidebar) <= 1, "\(section)")
         }
-        for width: CGFloat in [100, 400] {
-            try shown.dragSidebar(to: width)
-            #expect(try shown.sidebarWidth == SightSize.sizeSidebar, "dragged to \(width)")
-        }
+    }
+
+    /// AppKit hides a sidebar that is dragged past about half its width, and nothing in the window would show it again.
+    @Test(arguments: sizes, [90, 10, 400])
+    func `the sidebar stays as it is when the line at its side is dragged`(
+        size: CGSize, to width: CGFloat
+    ) async throws {
+        let shown = WindowOnTheSampleDay(size: size)
+        defer { shown.close() }
+        await shown.show(.system)
+        try shown.dragSidebar(to: width)
+        #expect(try shown.sidebarWidth == SightSize.sizeSidebar)
+        // The page has the rest: not the room under the sidebar, nor any past the window's edge.
+        let page = try #require(shown.parts["detail"])
+        #expect(abs(page.minX - SightSize.sizeSidebar) <= 1 && page.maxX == size.width)
     }
 
     @Test(arguments: sizes)

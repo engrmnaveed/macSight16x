@@ -56,16 +56,13 @@ final class HelpWindowOfEveryPage {
             })
         window.setContentSize(size)
         settle()
-        giveTheListItsWidth()
-        settle()
     }
 
-    /// Puts the line between the list and the page where the view asks for it. SwiftUI leaves the list at 144 pt in a
-    /// window that is never shown, the main window's too.
-    private func giveTheListItsWidth() {
+    /// Drags the line between the list and the page elsewhere, with the mouse.
+    func dragTheList(to width: CGFloat) throws {
         let splits = views.compactMap { $0 as? NSSplitView }
-        #expect(splits.count == 1)
-        splits.first?.setPosition(HelpLayout.sidebarWidth, ofDividerAt: 0)
+        try #require(splits.count == 1 ? splits.first : nil).dragLine(to: width)
+        settle()
     }
 
     private struct Root: View {

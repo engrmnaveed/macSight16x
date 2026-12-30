@@ -37,6 +37,28 @@ class SightWindow: NSWindow {
         }
     }
 
+    /// Keeps the mouse from the line between a sidebar and its page. A click there still brings the window forward.
+    override func sendEvent(_ event: NSEvent) {
+        if !isOnSidebarLine(event) {
+            super.sendEvent(event)
+        } else if isVisible {
+            makeKeyAndOrderFront(nil)
+        }
+    }
+
+    /// Whether the mouse goes down on the line between a sidebar and its page, where a drag would begin. The sidebar
+    /// has the design's width, so there is nothing to drag, and AppKit hides a sidebar whose line is dragged past about
+    /// half its width. Nothing in the window would show it again (docs/engineering/views.md §7.1).
+    func isOnSidebarLine(_ event: NSEvent) -> Bool {
+        // Beside its line, what is hit is a view of the sidebar or of the page.
+        event.type == .leftMouseDown && viewUnder(event) is NSSplitView
+    }
+
+    /// The view that a click goes to.
+    func viewUnder(_ event: NSEvent) -> NSView? {
+        (contentView?.superview ?? contentView)?.hitTest(event.locationInWindow)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.keyWithCommand == "w" {
             performClose(nil)
