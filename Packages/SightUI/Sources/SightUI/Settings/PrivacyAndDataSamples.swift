@@ -121,8 +121,8 @@ import SwiftUI
             title: "Browsers",
             name: "Browsers",
             caption: """
-            Sight doesn't keep what browsers are connected to, unless an agent opened them. It treats 7 apps as \
-            browsers.
+            Sight doesn't keep what the apps on your list of browsers are connected to, unless an agent opened them. \
+            It treats 7 apps as browsers.
             """,
             status: nil,
             button: "Show the list…",

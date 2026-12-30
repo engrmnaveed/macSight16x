@@ -126,7 +126,7 @@ Later versions will need more. The network extension of 1.1, for example, will r
 - **Until you change it:** which apps you added to the list of browsers.
 - **Also after you delete everything:** when you did that, and a count of how many changes Sight has ever recorded.
 
-Sight is to clear what is past its time once a day, while it runs. So things stay longer if it seldom runs. Of a browser it is to store that it was connected, and when, but not to which address, unless an agent opened the browser. The full table is in [security and privacy](docs/engineering/security-privacy.md) §4.
+Sight is to clear what is past its time once a day, while it runs. So things stay longer if it seldom runs. Of the apps on your list of browsers it is to store that they were connected, and when, but not to which address, unless an agent opened them. The full table is in [security and privacy](docs/engineering/security-privacy.md) §4.
 
 **What leaves your Mac:** nothing that Sight records. An app built from source makes no network request of its own. Version 1.0 is to make two kinds: a check for updates, which you can turn off, and the download of an update when you ask for it.
 

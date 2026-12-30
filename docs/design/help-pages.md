@@ -86,7 +86,7 @@ The programs that were connected today, each with its addresses. [looks]
 
 “This Mac only” names the programs that were connected to another program on this Mac. [looks]
 
-For a browser it says “Not kept”. Sight doesn't keep what browsers are connected to, unless an agent opened them. [looks]
+For a browser it says “Not kept”. Sight doesn't keep what the apps on your list of browsers are connected to, unless an agent opened them. [looks]
 
 #### System
 
