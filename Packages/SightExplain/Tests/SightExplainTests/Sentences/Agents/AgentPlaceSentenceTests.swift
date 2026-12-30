@@ -56,6 +56,22 @@ struct AgentPlaceSentenceTests {
         }
     }
 
+    /// An app that was recognized has the registry's name for it, as it has in its own row, and is not marked.
+    @Test(arguments: SentenceReading.Kind.allCases)
+    func `a host Sight recognized is said by its name`(_ kind: SentenceReading.Kind) throws {
+        let reading = try Self.reading(.recognized(BundledRegistry.entry(named: "Cursor")), kind)
+        #expect(reading.text.hasSuffix(" \u{B7} Inside Cursor"))
+        #expect(reading.names.map(\.origin) == [.observed, .dataFile])
+        #expect(reading.names.map(\.slot) == [.project, .tool])
+    }
+
+    @Test func `an app is a host by the name of its own row`() throws {
+        let entry = try BundledRegistry.entry(named: "Cursor")
+        #expect(AgentRun.Host.app(named: .registered(entry)) == .recognized(entry))
+        #expect(AgentRun.Host.app(named: .observed(ObservedString("Cursor"))) == .app(ObservedString("Cursor")))
+        #expect(AgentRun.Host.app(named: .unnamed) == .notKnown)
+    }
+
     @Test func `a host's name of 300 characters is cut as every other name is`() throws {
         let shown = String(repeating: "n", count: SentenceName.maximumCharacters - 1) + "\u{2026}"
         let long = try Self.reading(.app(ObservedString(String(repeating: "n", count: 300))))

@@ -79,23 +79,23 @@ public extension Sentence {
     }
 
     /// Where a run works and what it runs inside, on its row in the Agents list and on its page: "acme-api · Inside
-    /// Terminal", with both names' spans, the project in the words of `agentProject(_:context:)`. The app's name is a
-    /// folder's, so it keeps the name rules of every observed name beside Sight's words: "Inside a program named
-    /// Cursor" for a name that reads as another's.
+    /// Terminal", with both names' spans, the project in the words of `agentProject(_:context:)`. An app that was
+    /// recognized has its registry entry's name, "Inside Cursor". An observed name is a folder's, so it keeps the name
+    /// rules of every observed name beside Sight's words: "Inside a program named Cursor" for one that reads as
+    /// another's.
     ///
     /// Of a run that runs inside nothing, or whose host is not known or has no readable name, it is the project alone:
     /// nothing is said, and nothing guessed.
     static func agentPlace(_ run: AgentRun, context: SentenceContext) -> Sentence {
         let project = projectAlone(run, context)
-        switch run.host {
-        case let .app(text), let .program(text):
-            let name = SentenceName(observed: text, reserved: context.reserved)
-            guard name.isReadable else { return Sentence(body: project) }
-            let host = name.actorPhrase(atStart: false, slot: .tool)
-            return Sentence(body: AgentRowKey.projectInside.text(project, host))
-        case .none, .notKnown:
-            return Sentence(body: project)
+        let name: SentenceName? = switch run.host {
+        case let .recognized(entry): SentenceName(agent: entry)
+        case let .app(text), let .program(text): SentenceName(observed: text, reserved: context.reserved)
+        case .none, .notKnown: nil
         }
+        guard let name, name.isReadable else { return Sentence(body: project) }
+        let host = name.actorPhrase(atStart: false, slot: .tool)
+        return Sentence(body: AgentRowKey.projectInside.text(project, host))
     }
 
     /// How far what a run listens on can be reached from, where that is worth a look (B6): "Reachable from your

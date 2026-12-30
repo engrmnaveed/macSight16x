@@ -21,7 +21,7 @@ public struct OngoingSession: Sendable, Equatable {
     /// Where it works.
     public let project: AgentRun.Project
 
-    /// What it runs inside now, or `notKnown` where the source does not say, as demo mode's does not.
+    /// What it runs inside now, or `notKnown` where the source does not say.
     public let host: AgentRun.Host
 
     /// Which of the day's actors the app is that it runs inside, while that app's process runs: what gives the app its
