@@ -74,7 +74,7 @@ Jobs to be done, in priority order:
 
 | Concept | Definition |
 |---|---|
-| **Actor** | Who is behind activity. Kinds: **App** (person-driven), **Agent** (acts on instructions with its own initiative: Claude Code, Codex, Cursor agent mode), **Bot** (agent that runs unattended for long periods), **System** (macOS services). |
+| **Actor** | Who is behind activity. Kinds: **App** (person-driven; one that runs agents inside, as Cursor does, is still an app, with the mark "Agent inside", and an agent mode that is part of the app can't be told apart from it), **Agent** (acts on instructions with its own initiative: Claude Code, Codex), **Bot** (agent that runs unattended for long periods), **System** (macOS services). |
 | **Session** | One run of an agent: a start, an end, a working folder, a set of child processes, and everything they did. |
 | **Destination** | A service an actor talks to, shown by plain name and category first ("GitHub — code hosting"), hostname and address at 4× and deeper. |
 | **Depth** | 1× Glance (sentences), 4× Detail (tables: who, where, how much), 16× Inspect (connections, protocol detail, packets). |
