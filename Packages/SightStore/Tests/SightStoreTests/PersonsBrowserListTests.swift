@@ -144,7 +144,12 @@ struct PersonsBrowserListTests {
     ) async throws {
         let flows = try await FlowsDatabase.make(withGraph: false)
         let table = PersonsBrowserStore(database: flows.database, clock: ManualStoreClock(wall: Made.time(0)))
-        let before = try await table.keep(#require(BrowserApp(Self.app(first.signing))), as: ground)
+        // It was added by the name that it calls itself. Looked up at its place later, it has its folder's.
+        let found = Self.app(first.signing)
+        let added = InstalledApp(
+            place: found.place, name: ObservedString("Web, by Example"), program: found.program, signing: found.signing
+        )
+        let before = try await table.keep(#require(BrowserApp(added)), as: ground)
         #expect(before.app.signature == nil)
         let helper = Self.place + "/Contents/Helpers/helper"
         let stranger = Today.signing("com.example.stranger", team: "EXAMPLETM3")
@@ -155,6 +160,7 @@ struct PersonsBrowserListTests {
             #expect(!Self.keeps(helper, Today.signing("com.example.web.helper"), list), "\(today)")
             let rows = try await table.browsers()
             #expect(rows.map(\.id) == [before.id] && rows.map(\.ground) == [ground])
+            #expect(rows.map(\.app.name) == [added.name], "\(today)")
             #expect(rows.map(\.app.signature?.teamIdentifier) == [isKnown ? "EXAMPLETM1" : nil], "\(today)")
         }
     }
