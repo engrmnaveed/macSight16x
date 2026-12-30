@@ -187,7 +187,8 @@ import Foundation
             .firstSeen: ActivityExplanation(
                 name: "What does first seen mean?",
                 text: "The first time Sight saw a connection to this destination. Sight doesn't know what happened "
-                    + "before it was running, and doesn't count the apps on your list of browsers."
+                    + "before it was running, and doesn't count the apps on your list of browsers, unless an agent "
+                    + "opened them."
             ),
         ]
 

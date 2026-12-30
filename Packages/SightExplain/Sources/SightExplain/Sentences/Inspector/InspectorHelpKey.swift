@@ -42,7 +42,8 @@ enum InspectorHelpKey: WordsKey {
     /// "What does first seen mean?" (B10).
     case firstSeenQuestion
     /// "The first time Sight saw a connection to this destination. Sight doesn't know what happened before it was
-    /// running, and doesn't count the apps on your list of browsers." Proposal (`../decisions.md` #98).
+    /// running, and doesn't count the apps on your list of browsers, unless an agent opened them." Proposal
+    /// (`../decisions.md` #98).
     case firstSeenAnswer
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
@@ -107,7 +108,7 @@ enum InspectorHelpKey: WordsKey {
             LocalizedStringResource(
                 """
                 The first time Sight saw a connection to this destination. Sight doesn't know what happened before it \
-                was running, and doesn't count the apps on your list of browsers.
+                was running, and doesn't count the apps on your list of browsers, unless an agent opened them.
                 """,
                 comment: answer
             )
