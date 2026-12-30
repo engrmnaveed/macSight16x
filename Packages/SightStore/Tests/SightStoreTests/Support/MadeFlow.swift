@@ -73,12 +73,12 @@ enum Made {
 
     static func signing(
         _ identifier: String,
-        team: String = "EXAMPLETEAM",
+        team: String? = "EXAMPLETEAM",
         validity: SignatureValidity = .anchoredToApple
     ) -> SigningIdentity {
         SigningIdentity(
             signingIdentifier: ObservedString(identifier),
-            teamIdentifier: ObservedString(team),
+            teamIdentifier: team.map { ObservedString($0) },
             isPlatformBinary: false,
             isAdHoc: false,
             validity: validity

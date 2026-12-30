@@ -65,6 +65,12 @@ struct BrowserPlaceRuleTests {
             "one that says macOS and does not lead to Apple", made(team: nil, .validWithoutAppleAnchor),
             team: .anothers, macOS: .anothers
         ),
+        // As of a program with a bad certificate part. It was read, so it is not one that nobody could read.
+        Signed(
+            "nobody's: not valid, and with no team",
+            .known(MadeProcess.signature("com.example.any", team: nil, validity: .invalid)),
+            team: .anothers, macOS: .anothers
+        ),
         Signed("one that is still to come", .unknown(.notReported), team: .nothing, macOS: .nothing),
         Signed("one that cannot be read", .unknown(.notCovered), team: .nothing, macOS: .nothing),
     ]

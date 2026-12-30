@@ -8,8 +8,9 @@ import SightCore
 /// A made-up program that is in a listed browser's app or was started by it, by whom it was signed as far as anyone
 /// read. The browser has a known signer, so each is judged by its own signature (store.md §15.9).
 enum PlaceProgram: Int, CaseIterable {
-    /// In the app: the browser's own, one that nobody read, and one that somebody else signed and put there.
-    case own = 1, unread, planted
+    /// In the app: the browser's own, one that nobody read, one that somebody else signed and put there, and one that
+    /// was put there and read as nobody's, not valid and with no team, as with a bad certificate part.
+    case own = 1, unread, planted, nobodys
     /// Elsewhere: an updater that the browser's team signed, a tool that somebody else did, and one that nobody read.
     case updater, tool, toolUnread
 
@@ -34,6 +35,7 @@ enum PlaceProgram: Int, CaseIterable {
         case .own: Self.app + "/Contents/MacOS/Browser"
         case .unread: Self.app + "/Contents/Helpers/unread"
         case .planted: Self.app + "/Contents/Helpers/planted"
+        case .nobodys: Self.app + "/Contents/Helpers/nobodys"
         case .updater: "/Library/Example/updater"
         case .tool: "/opt/example/bin/tool"
         case .toolUnread: "/opt/example/bin/unread"
@@ -45,6 +47,7 @@ enum PlaceProgram: Int, CaseIterable {
         case .own: Made.signing("com.example.browser", team: "BROWSERTEAM")
         case .updater: Made.signing("com.example.updater", team: "BROWSERTEAM")
         case .planted, .tool: Made.signing("com.example.tool")
+        case .nobodys: Made.signing("com.example.tool", team: nil, validity: .invalid)
         case .unread, .toolUnread: nil
         }
     }
@@ -53,7 +56,7 @@ enum PlaceProgram: Int, CaseIterable {
     /// else's, and so it is for whatever stands under the app's name.
     func isKept(as name: Name) -> Bool {
         switch self {
-        case .planted, .tool: true
+        case .planted, .nobodys, .tool: true
         case .own, .unread: false
         case .updater, .toolUnread: name != .app
         }
