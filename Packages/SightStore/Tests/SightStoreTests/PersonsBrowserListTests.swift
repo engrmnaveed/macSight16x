@@ -32,12 +32,13 @@ struct PersonsBrowserListTests {
             }
         }
 
-        /// Who signs there today, where that can be known.
+        /// Who signs there today, or `nil` where nobody can tell. As long as nothing shows the app to be another one
+        /// than was kept, that is who signed the one that was.
         var team: String? {
             switch self {
-            case .unchanged: "EXAMPLETM1"
+            case .unchanged, .inAnUpdate, .unread: "EXAMPLETM1"
             case .ofAnotherTeam, .anotherApp: "EXAMPLETM2"
-            case .signedAdHoc, .inAnUpdate, .unread: nil
+            case .signedAdHoc: nil
             }
         }
 
@@ -128,7 +129,8 @@ struct PersonsBrowserListTests {
         helpers?.signingIdentifier = ObservedString("com.example.web.helper")
         #expect(!Self.keeps(helper, helpers, list))
         #expect(!Self.keeps(helper, Today.signing("com.example.web.helper"), list), "nor are those it was kept with")
-        // Where nobody can tell who signs there today, nobody's program there can be told from the browser's.
+        // A program that somebody put there is told from the browser's, also where putting it there broke the browser's
+        // seal. Only where nobody can tell who signs there today it is not.
         let stranger = Today.signing("com.example.stranger", team: "EXAMPLETM3")
         #expect(Self.keeps(helper, stranger, list) == (today.team != nil))
         #expect(rows == (standing == .isDefault && today.team == "EXAMPLETM2" ? 2 : 1))

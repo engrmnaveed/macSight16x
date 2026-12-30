@@ -74,8 +74,9 @@ public struct BrowserList: Sendable, Hashable {
     /// - `defaultBrowser`: the person's, or none when macOS named none;
     /// - `added`: the other apps on the list by the person's hand, an earlier default browser among them
     ///   (`../decisions.md` #185);
-    /// - `addedNow`: where those are, with who signs the app that is there today. Only the place is on the list by it.
-    ///   Were that app's signature too, whoever puts an app there would have its program covered anywhere;
+    /// - `addedNow`: where those are of which another build is there today, with who signs that one. Only the place is
+    ///   on the list by it. Were that build's signature too, whoever puts an app there would have its program covered
+    ///   anywhere;
     /// - `pair`: gives the signatures of Sight's own list, and was asked whether an agent and a browser are one program
     ///   (`AgentsAndBrowsers`).
     ///
