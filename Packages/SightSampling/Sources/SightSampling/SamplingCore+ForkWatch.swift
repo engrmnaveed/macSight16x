@@ -154,6 +154,7 @@ public extension SamplingCore {
         var taken = read
         if outcome.isCompleted {
             lastEmittedElapsed = plan.elapsed
+            lookLimit.note(roundAt: plan.elapsed)
             deliver(outcome)
         } else {
             // Nothing of it was sent: its children are not polled as if they had been reported.
