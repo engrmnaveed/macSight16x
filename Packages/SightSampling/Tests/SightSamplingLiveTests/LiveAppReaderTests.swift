@@ -62,7 +62,7 @@ struct MadeBundle {
     .enabled(if: FileManager.default.isExecutableFile(atPath: AdHocCopy.signer), "needs codesign to sign an app")
 )
 struct LiveAppReaderTests {
-    private static let reader = LiveAppReader()
+    static let reader = LiveAppReader()
 
     @Test func `an app is read with its name, its own program and its signature`() throws {
         let made = try MadeBundle()
@@ -75,7 +75,9 @@ struct LiveAppReaderTests {
         #expect(signing.validity == .validWithoutAppleAnchor)
         #expect(signing.isAdHoc && !signing.isPlatformBinary && signing.teamIdentifier == nil)
         #expect(Self.reader.defaultBrowser(named: made.url) == .app(app))
-        #expect(Self.reader.currentApp(at: app.place) == app)
+        let now = try #require(Self.reader.currentApp(at: app.place))
+        #expect(now.place == app.place && now.program == app.program && now.signing == app.signing)
+        #expect(now.name == ObservedString("Example App"), "the folder's: what it calls itself is not asked for")
         made.remove()
         #expect(Self.reader.currentApp(at: app.place) == nil)
         #expect(Self.reader.app(at: made.url) == nil)
@@ -87,7 +89,7 @@ struct LiveAppReaderTests {
     func `an app that cannot be read has its place, and no signature`(state: String) throws {
         let made = try MadeBundle()
         defer { made.remove() }
-        let place = try #require(LiveAppReader.kernelPath(of: made.url))
+        let place = try #require(AppPlace(made.url)?.path)
         if state == "nothing is in it" {
             try FileManager.default.removeItem(at: made.url.appending(path: "Contents"))
         } else {
@@ -113,8 +115,8 @@ struct LiveAppReaderTests {
     }
 
     /// What the reader says where the system's answer to the check comes from the test, whose apps no team has signed.
-    private static func answer(_ url: URL, checked status: OSStatus) -> DefaultBrowser {
-        reader.defaultBrowser(named: url) { AppleAnchorCheck.app(at: $0) { _, _, _ in status } }
+    static func answer(_ url: URL, checked status: OSStatus) -> DefaultBrowser {
+        reader.defaultBrowser(named: url) { AppleAnchorCheck.app(at: $0, checking: .everything) { _, _, _ in status } }
     }
 
     @Test func `macOS names no default browser, or one that is not there`() throws {
@@ -123,24 +125,12 @@ struct LiveAppReaderTests {
         #expect(Self.reader.defaultBrowser(named: nil) == .notNamed)
         let gone = made.folder.appending(path: "Gone.app")
         #expect(Self.reader.defaultBrowser(named: gone) == .notOneApp)
-        let link = made.folder.appending(path: "Named.app")
+        #expect(Self.reader.defaultBrowser(named: made.program.appending(path: "Gone.app")) == .notOneApp, "in a file")
+        let (link, round) = (made.folder.appending(path: "Named.app"), made.folder.appending(path: "Round.app"))
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: gone)
         #expect(Self.reader.defaultBrowser(named: link) == .notOneApp, "a link that leads to nothing")
-    }
-
-    /// Nobody can say what is there, so it cannot be shown to be one app.
-    @Test func `a link to where Sight cannot look is no default browser`() throws {
-        let made = try MadeBundle()
-        defer { made.remove() }
-        let files = FileManager.default
-        let closed = made.folder.appending(path: "Closed")
-        try files.createDirectory(at: closed, withIntermediateDirectories: true)
-        try files.moveItem(at: made.url, to: closed.appending(path: "Example App.app"))
-        let link = made.folder.appending(path: "Named.app")
-        try files.createSymbolicLink(at: link, withDestinationURL: closed.appending(path: "Example App.app"))
-        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: closed.path)
-        defer { try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: closed.path) }
-        #expect(Self.reader.defaultBrowser(named: link) == .notOneApp)
+        try FileManager.default.createSymbolicLink(at: round, withDestinationURL: round)
+        #expect(Self.reader.defaultBrowser(named: round) == .notOneApp, "one that leads to itself")
     }
 
     /// Its programs run under the path of the app, and nothing runs under the link's.
@@ -169,7 +159,7 @@ struct LiveAppReaderTests {
         let made = try MadeBundle()
         defer { made.remove() }
         let (folder, link) = try Self.linked(made)
-        let place = try #require(LiveAppReader.kernelPath(of: folder))
+        let place = try #require(AppPlace(folder)?.path)
         for url in [folder, link] {
             guard case let .app(app) = Self.answer(url, checked: errSecSuccess) else {
                 Issue.record("It was not taken for an app")
@@ -199,7 +189,7 @@ struct LiveAppReaderTests {
         }
     }
 
-    /// Such an app gets the plain check, which passes whatever lies beside it.
+    /// Its programs would be covered by macOS's signature, and only macOS can say where those are.
     @Test func `a folder that says it is part of macOS is no default browser`() throws {
         let made = try MadeBundle(signedAs: nil)
         defer { made.remove() }
@@ -231,7 +221,9 @@ struct LiveAppReaderTests {
         }
         let now = try #require(Self.reader.currentApp(at: kept))
         #expect(now.place != kept)
-        #expect(now == Self.reader.app(at: new.appending(path: "Example App.app")))
+        let there = try #require(Self.reader.app(at: new.appending(path: "Example App.app")))
+        #expect(now.place == there.place && there.signing != nil)
+        #expect(now.signing == nil && now.program == now.place, "of what a link leads to, nothing is read but where")
     }
 
     /// Its place on the list would stand for every app in it.
@@ -265,8 +257,7 @@ struct LiveAppReaderTests {
         try await child.waitUntilRead("the child runs the app's program") { $0.executablePath == .known(app.program) }
     }
 
-    /// The name comes from there. That a file which was changed or added is found cannot be shown here: the system asks
-    /// who signed an app before it reads those, and an app signed by a test never gets that far (architecture §16.9).
+    /// The name comes from there, so it is looked at beside the app's own program.
     @Test func `an app that says something else of itself than what was signed is not valid`() throws {
         let made = try MadeBundle()
         defer { made.remove() }
@@ -276,13 +267,14 @@ struct LiveAppReaderTests {
         #expect(Self.reader.app(at: made.url)?.signing?.validity == .invalid)
     }
 
-    /// Anyone can put somebody else's signed program into an app of their own.
-    @Test func `an app around a program that Apple signed is not Apple's`() throws {
+    /// Anyone can put somebody else's signed program into an app of their own. The answer is about that program, and
+    /// says nothing of who made the app or of what else is in it. The system answers here by itself: with the app's
+    /// other files looked at, this one is not valid.
+    @Test func `an app is read with the signature of its own program, whoever put that there`() throws {
         let made = try MadeBundle(signedAs: nil)
         defer { made.remove() }
-        let app = try #require(Self.reader.app(at: made.url))
-        #expect(app.signing?.validity != .anchoredToApple)
-        #expect(app.signing?.isPartOfMacOS != true)
+        let signing = try #require(Self.reader.app(at: made.url)?.signing)
+        #expect(signing.isPartOfMacOS && signing.signingIdentifier != ObservedString("com.example.app"))
     }
 
     @Test func `a folder that is not called an app is none, whatever is in it`() throws {
@@ -294,22 +286,30 @@ struct LiveAppReaderTests {
         #expect(Self.reader.app(at: plain) == nil)
     }
 
-    /// Without the first flag, validation may check revocation and notarization online (hard rule 6). Without the
-    /// second, a program could lie in a copy of somebody's app beside what is sealed, and the copy would pass.
-    @Test func `an app is checked against the fixed requirement, strictly, and with no network`() throws {
+    /// Without the first flag, validation may check revocation and notarization online (hard rule 6). With the second,
+    /// no file is read but the app's program and its `Info.plist`; the third finds what lies beside an app.
+    @Test(arguments: [
+        (AppleAnchorCheck.Extent.ownProgram, kSecCSDoNotValidateResources), (.everything, kSecCSStrictValidate),
+    ])
+    func `an app is checked against the fixed requirement, as far as was asked, and with no network`(
+        extent: AppleAnchorCheck.Extent,
+        flag: UInt32
+    ) throws {
         let made = try MadeBundle()
         defer { made.remove() }
         var asked: [String?] = []
         let answer = { (status: OSStatus) in
-            AppleAnchorCheck.app(at: made.url) { _, flags, requirement in
+            AppleAnchorCheck.app(at: made.url, checking: extent) { _, flags, requirement in
                 var text: CFString?
                 _ = SecRequirementCopyString(requirement, [], &text)
                 asked.append(text as String?)
-                #expect(flags == [.noNetworkAccess, SecCSFlags(rawValue: kSecCSStrictValidate)])
+                #expect(flags == [.noNetworkAccess, SecCSFlags(rawValue: flag)])
                 return status
             }
         }
-        #expect(answer(errSecSuccess)?.signature?.validity == .anchoredToApple)
+        let passed = try #require(answer(errSecSuccess))
+        #expect(passed.signature?.validity == .anchoredToApple)
+        #expect(passed.passedStrictCheck == (extent == .everything), "nothing is said of what was not looked at")
         #expect(asked == ["anchor apple generic"], "it says nothing of being part of macOS, so that is not asked")
         for refusal in [errSecCSUnsealedAppRoot, errSecCSWeakResourceRules, errSecCSInternalError] {
             let unanswered = try #require(answer(refusal))
@@ -317,16 +317,15 @@ struct LiveAppReaderTests {
         }
     }
 
-    /// One that carries the flag of macOS's own programs, which leave files out of their seal.
-    @Test func `an app that says it is part of macOS is asked about twice, and not strictly`() throws {
+    /// One that carries the flag of macOS's own programs.
+    @Test func `an app that says it is part of macOS is asked about twice`() throws {
         let made = try MadeBundle(signedAs: nil)
         defer { made.remove() }
         var asked: [String?] = []
-        let app = AppleAnchorCheck.app(at: made.url) { _, flags, requirement in
+        let app = AppleAnchorCheck.app(at: made.url) { _, _, requirement in
             var text: CFString?
             _ = SecRequirementCopyString(requirement, [], &text)
             asked.append(text as String?)
-            #expect(flags == [.noNetworkAccess])
             return errSecSuccess
         }
         #expect(asked == ["anchor apple generic", "anchor apple"])

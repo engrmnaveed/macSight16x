@@ -150,7 +150,7 @@ final class ChildProcess {
     }
 
     /// Whether the child has exited and was not reaped.
-    private var hasExited: Bool {
+    var hasExited: Bool {
         var info = siginfo_t()
         return waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT | WNOHANG) == 0 && info.si_pid == pid
     }

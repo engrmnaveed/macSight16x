@@ -27,10 +27,11 @@
 // - validity-unchecked: in the product's place, any of them other than the two in `allowedChecks`,
 //   `SecCodeCheckValidity` for a running process and `SecStaticCodeCheckValidity` for an app on the disk, each named in
 //   one of two forms: as the default of a parameter of its seam's type (`ValidityCall`, `FileValidityCall`), or called
-//   with some code, exactly `[.noNetworkAccess]` and a requirement that is not `nil`; a seam's type whose requirement
+//   with some code, exactly the flags it must have and a requirement that is not `nil`; a seam's type whose requirement
 //   is optional; and a call of a seam's parameter (`checkValidity`, `checkFileValidity`) that does not pass exactly
-//   `[.noNetworkAccess]` and a requirement that is not `nil`. For an app the flags may also be
-//   `[.noNetworkAccess, strict]`;
+//   those flags and a requirement that is not `nil`. The flags are `[.noNetworkAccess]` for a process. For an app they
+//   are `[.noNetworkAccess, ownProgramOnly]` or `[.noNetworkAccess, strict]`, and never the first alone: that would
+//   read every file that the app seals, and still not find what lies beside them;
 // - validity-second-use: in the product's place, any use of either check after its first.
 //
 // The probe (Scripts/probe) is a developer tool that does not ship. It makes its one requirement from its constant,
@@ -127,13 +128,14 @@ struct AllowedCheck {
     let seam: String
     let parameter: String
 
-    /// Another flag that may stand after the one that keeps the check off the network, by its name, or `nil` for none.
-    var alsoAllowed: String?
+    /// The flags, by their names, of which one must stand after the one that keeps the check off the network. With none
+    /// here, that one stands alone.
+    var oneMoreOf: [String] = []
 
-    /// The arguments a validity check must be given: some code, the flag that keeps the check off the network and at
-    /// most the one that is allowed beside it, and a requirement that is not `nil`.
+    /// The arguments a validity check must be given: some code, the flag that keeps the check off the network with one
+    /// of those that must stand beside it, and a requirement that is not `nil`.
     private var fixedArguments: String {
-        let other = alsoAllowed.map { #"(?:,\s*"# + $0 + #"\s*)?"# } ?? ""
+        let other = oneMoreOf.isEmpty ? "" : #",\s*(?:"# + oneMoreOf.joined(separator: "|") + #")\s*"#
         return #"\s*\(\s*\w+\s*,\s*\[\s*\.noNetworkAccess\s*"# + other + #"\]\s*,\s*(?!nil\b)\w+\s*\)"#
     }
 
@@ -206,7 +208,7 @@ enum SigningCheck {
         AllowedCheck(name: "SecCodeCheckValidity", code: "SecCode", seam: "ValidityCall", parameter: "checkValidity"),
         AllowedCheck(
             name: "SecStaticCodeCheckValidity", code: "SecStaticCode", seam: "FileValidityCall",
-            parameter: "checkFileValidity", alsoAllowed: "strict"
+            parameter: "checkFileValidity", oneMoreOf: ["ownProgramOnly", "strict"]
         ),
     ]
 
