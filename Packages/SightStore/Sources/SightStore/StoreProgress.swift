@@ -63,6 +63,16 @@ struct StoreProgress: Sendable, Equatable {
         return progress
     }
 
+    /// Reads the row for an erase, which writes it anew. One that cannot be read says nothing: the clocks, which are
+    /// all that an erase needs of it, then begin as on a first run.
+    static func loadToErase(_ connection: Database) throws -> StoreProgress {
+        do {
+            return try load(connection)
+        } catch is FlowRowRefusal {
+            return StoreProgress()
+        }
+    }
+
     /// Whether the row still says this, so that what was worked out from it may be written. An erase changes it.
     func isStored(_ connection: Database) throws -> Bool {
         var row = self
