@@ -52,8 +52,13 @@ struct NetworkCardWords: Sendable {
 
     /// The card of a day: by program where no source of the day has names (`LedgerCoverage.hasNoNames`), and by place
     /// on any other. What the sources cover decides it alone, never what the rows hold (the lead's rulings R1 and R3 on
-    /// M2-13), so a day of addresses is never shown by place.
-    mutating func card(of day: LedgerDay, isOpen: Bool, context: SentenceContext) -> Made {
+    /// M2-13), so a day of addresses is never shown by place. By program, the apps of `agentsInside` have their mark.
+    mutating func card(
+        of day: LedgerDay,
+        agentsInside: AgentsInside,
+        isOpen: Bool,
+        context: SentenceContext
+    ) -> Made {
         let words = ActivityWording.GapWords(at: day.start, formatter: context.formatter)
         if words != wordedWith {
             places = [:]
@@ -61,7 +66,7 @@ struct NetworkCardWords: Sendable {
             wordedWith = words
         }
         return day.coverage.hasNoNames
-            ? byProgram(day, isOpen: isOpen, context: context)
+            ? byProgram(LedgerByProgram(day, agentsInside: agentsInside), of: day, isOpen: isOpen, context: context)
             : byPlace(day, isOpen: isOpen, context: context)
     }
 
@@ -91,8 +96,12 @@ struct NetworkCardWords: Sendable {
         )
     }
 
-    private mutating func byProgram(_ day: LedgerDay, isOpen: Bool, context: SentenceContext) -> Made {
-        let turned = LedgerByProgram(day)
+    private mutating func byProgram(
+        _ turned: LedgerByProgram,
+        of day: LedgerDay,
+        isOpen: Bool,
+        context: SentenceContext
+    ) -> Made {
         let fold = ProgramFold(turned, isOpen: isOpen, context: context)
         let isBehind = day.coverage.isBehind
         var made: [LedgerProgram.Key: WordedProgram] = [:]

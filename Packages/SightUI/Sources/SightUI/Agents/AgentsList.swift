@@ -2,8 +2,9 @@
 
 import Foundation
 
-/// B6: the status line, the card with its Agents and Bots groups, and the card of everything else (Apps, macOS), with
-/// F3's Very little closing line and its Offline banner (views.md §14.4).
+/// B6: the status line, the card with its Agents and Bots groups, the apps with an agent inside, which no frame draws,
+/// and the card of everything else (Apps, macOS), with F3's Very little closing line and its Offline banner (views.md
+/// §14.4).
 ///
 /// A group with no row is not drawn, and the Bots group is never drawn empty: where no bot is recognized the page
 /// says so in `footnote` (ruling Q23). A possible agent sits last in the Agents group (B6), which `possibleAgents`
@@ -22,7 +23,10 @@ public struct AgentsList: Sendable, Hashable {
     /// The bots, in the order they are drawn.
     public let bots: [AgentRow]
 
-    /// The disclosure rows under the card, in order: Apps, then macOS.
+    /// The apps with an agent inside, always in sight, or `nil` for none.
+    public let marked: AgentsMarkedApps?
+
+    /// The disclosure rows under the cards, in order: Apps, then macOS.
     public let others: [AgentsGroup]
 
     /// A line under the cards in `caption` and `ink-3`: F3's "Bots and other agents appear here when they run.", or
@@ -48,6 +52,7 @@ public struct AgentsList: Sendable, Hashable {
         agents: [AgentRow] = [],
         possibleAgents: [AgentRow] = [],
         bots: [AgentRow] = [],
+        marked: AgentsMarkedApps? = nil,
         others: [AgentsGroup] = [],
         footnote: String? = nil,
         notice: String? = nil,
@@ -62,6 +67,7 @@ public struct AgentsList: Sendable, Hashable {
         self.agents = kept(agents, kind: .agent)
         self.possibleAgents = kept(possibleAgents, kind: .possibleAgent)
         self.bots = kept(bots, kind: .bot)
+        self.marked = marked
         self.others = others
         self.footnote = footnote
         self.notice = notice
@@ -69,9 +75,10 @@ public struct AgentsList: Sendable, Hashable {
         self.isOffline = isOffline
     }
 
-    /// Whether there is nothing to list: no agent, possible agent or bot, and no row of everything else. F3's Empty.
+    /// Whether there is nothing to list: no agent, possible agent or bot, no app with an agent inside, and no row of
+    /// everything else. F3's Empty.
     public var isEmpty: Bool {
-        agents.isEmpty && possibleAgents.isEmpty && bots.isEmpty && others.isEmpty
+        agents.isEmpty && possibleAgents.isEmpty && bots.isEmpty && marked == nil && others.isEmpty
     }
 
     /// Every row of the card, in the order drawn.

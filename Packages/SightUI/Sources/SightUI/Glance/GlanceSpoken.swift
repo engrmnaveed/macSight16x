@@ -32,7 +32,8 @@ enum GlanceSpoken {
 
     /// A program of the list of what else is online, as one element.
     static func program(_ program: GlanceOnline.Program) -> SpokenElement {
-        SpokenElement(label: VitalsText.listing([program.name.spoken, program.detail].compactMap(\.self)))
+        let mark = program.hasAgentInside ? AgentInsideText.mark : nil
+        return SpokenElement(label: VitalsText.listing([program.name.spoken, mark, program.detail].compactMap(\.self)))
     }
 
     /// The help tag of a row: its name and its project, whole, since the line they share is cut at its end.

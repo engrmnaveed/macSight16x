@@ -21,8 +21,15 @@ import SightUI
 /// **A day that came without its past connections** (`DayTelling.closed`) has no list, whatever the ledger holds: the
 /// page says why. After a read of the store that failed, the ledger goes on with the next one that is answered. Where
 /// the store has closed them, the source goes over to a book without them, so nothing of the ledger is left.
+///
+/// **Which apps have an agent inside** is the session engine's to say, as in the Agents list (`RunningSessions`). It is
+/// asked at each read, once the day was told. The page made again from the ledger held has what the last read had.
 actor LedgerKeeper: DayKeeping {
+    /// Says which of the day's apps have an agent inside now (`RunningSessions.agentsInside(in:)`).
+    typealias AsksAgentsInside = @Sendable (DaySessions) async -> AgentsInside
+
     let source: DaySource
+    private let askAgentsInside: AsksAgentsInside?
     private let context: SentenceContext
     private var words = NetworkCardWords()
     private var isOffline = false
@@ -32,6 +39,8 @@ actor LedgerKeeper: DayKeeping {
     var day = 0
     var standing: DayStanding?
     private var ledger: DestinationLedger?
+    private var sessions: DaySessions?
+    private var agentsInside = AgentsInside.none
 
     /// One page of the day, and what the feed goes by when it publishes it.
     struct Read: Sendable {
@@ -44,8 +53,9 @@ actor LedgerKeeper: DayKeeping {
         let worded: Int
     }
 
-    init(source: DaySource, context: SentenceContext) {
+    init(source: DaySource, agentsInside: AsksAgentsInside? = nil, context: SentenceContext) {
         self.source = source
+        askAgentsInside = agentsInside
         self.context = context
     }
 
@@ -60,7 +70,14 @@ actor LedgerKeeper: DayKeeping {
         of day: Int = 0,
         moved: @Sendable () async -> Void = {}
     ) async -> Read? {
-        guard begin(day), let standing = await catchUp(at: moment, moved: moved) else { return nil }
+        guard begin(day), var standing = await catchUp(at: moment, moved: moved) else { return nil }
+        if let askAgentsInside, let sessions {
+            let inside = await askAgentsInside(sessions)
+            // While it waited, the read may have been dropped, the day may have begun again, and another read may have
+            // told it further, which the page is then of.
+            guard !Task.isCancelled, begin(day), let now = self.standing, now.isWhole else { return nil }
+            (standing, agentsInside) = (now, inside)
+        }
         self.isOffline = isOffline
         return read(of: standing, isOpen: isOpen)
     }
@@ -84,6 +101,7 @@ actor LedgerKeeper: DayKeeping {
     }
 
     func apply(_ told: DayTelling) {
+        sessions = told.sessions
         ledger?.hasUnreadable = told.unreadable > 0
         ledger?.apply(told.inputs.inputs)
     }
@@ -91,6 +109,8 @@ actor LedgerKeeper: DayKeeping {
     /// Lets go of the ledger, the rows and their places. The rows' numbers go on, so none is given twice.
     func letGo() {
         ledger = nil
+        sessions = nil
+        agentsInside = .none
         words.forget()
     }
 
@@ -103,7 +123,7 @@ actor LedgerKeeper: DayKeeping {
             return Read(page: .unavailable(NetworkUnavailable(notice)), isOpen: isOpen, number: pages, worded: 0)
         }
         guard let day = ledger?.day(at: standing.moment) else { return nil }
-        let made = words.card(of: day, isOpen: isOpen, context: context)
+        let made = words.card(of: day, agentsInside: agentsInside, isOpen: isOpen, context: context)
         return Read(
             page: NetworkPage(
                 day: LedgerSummary(

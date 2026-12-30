@@ -10,10 +10,14 @@ public struct GlanceOnline: Sendable, Hashable {
         /// "Another account on this Mac", or `nil`.
         public let detail: String?
 
+        /// Whether it is an app with an agent inside, which has the mark beside its name.
+        public let hasAgentInside: Bool
+
         /// Makes a program.
-        public init(name: AgentWords, detail: String? = nil) {
+        public init(name: AgentWords, detail: String? = nil, hasAgentInside: Bool = false) {
             self.name = name
             self.detail = detail
+            self.hasAgentInside = hasAgentInside
         }
     }
 

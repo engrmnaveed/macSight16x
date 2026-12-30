@@ -48,6 +48,18 @@ struct AgentHostTests {
         #expect(!SessionSpoken.header(header).label.contains("Inside"))
     }
 
+    /// The app may have quit since the page was read (the lead's ruling), so neither what is drawn nor what is heard
+    /// says it.
+    @Test func `a page that stands as it was last read says the project alone`() throws {
+        let session = try SessionPageDay.reading("Claude Code")
+        let inside = session.session.inside(.app(ObservedString("Terminal")))
+        let maker = try SessionPageDay.maker(session.with(session: inside))
+        #expect(AgentsDay.drawn(maker.page().header.project) == "acme-api · Inside Terminal")
+        let standing = maker.page(standingAt: AgentsDay.now.addingTimeInterval(60))
+        #expect(AgentsDay.drawn(standing.header.project) == "acme-api" && standing.notReadAgain != nil)
+        #expect(!SessionSpoken.header(standing.header).label.contains("Inside"))
+    }
+
     /// A bot's row has its totals where an agent's has its project (B6).
     @Test func `a bot's row and page have no project, and no app beside it`() async throws {
         let (row, header) = try await Self.made("OpenClaw", inside: .app(ObservedString("Terminal")))

@@ -57,7 +57,8 @@ struct GlanceOnlineView: View {
 }
 
 /// A program of the list: the neutral tile, since it is neither an agent nor a bot, its name cut at its end with the
-/// whole in the help tag, and under it what tells it apart, which wraps. One element for VoiceOver.
+/// whole in the help tag, the mark beside it where it is an app with an agent inside, and under it what tells it apart,
+/// which wraps. One element for VoiceOver. The mark has a help tag of its own, so the name's is then the name's alone.
 struct GlanceProgramRow: View {
     let program: GlanceOnline.Program
     let place: Int
@@ -67,12 +68,16 @@ struct GlanceProgramRow: View {
             AgentTile(kind: .neutral, size: .small)
                 .frameProbe("program.\(place).tile")
             VStack(alignment: .leading, spacing: 0) {
-                Text(program.name.drawn(.body))
-                    .sightType(.body)
-                    .foregroundStyle(SightColor.ink)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frameProbe("program.\(place).name")
+                if program.hasAgentInside {
+                    HStack(spacing: AgentsLayout.nameChipGap) {
+                        name
+                            .helpTag(GlanceSpoken.help(program))
+                        AgentInsideChip()
+                            .frameProbe("program.\(place).chip")
+                    }
+                } else {
+                    name
+                }
                 if let detail = program.detail {
                     Text(verbatim: detail)
                         .sightType(.caption)
@@ -89,6 +94,15 @@ struct GlanceProgramRow: View {
         .frameProbe("program.\(place)")
         .accessibilityElement(children: .ignore)
         .spoken(GlanceSpoken.program(program))
-        .help(Text(verbatim: GlanceSpoken.help(program)))
+        .helpTag(program.hasAgentInside ? nil : GlanceSpoken.help(program))
+    }
+
+    private var name: some View {
+        Text(program.name.drawn(.body))
+            .sightType(.body)
+            .foregroundStyle(SightColor.ink)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frameProbe("program.\(place).name")
     }
 }

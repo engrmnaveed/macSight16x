@@ -9,8 +9,9 @@ extension EnvironmentValues {
     @Entry var agentsScrolls = true
 }
 
-/// B6: the status line in `heading`, the card of agents and bots, the card of Apps and macOS, and the closing line
-/// (views.md §14.4), at every depth alike (ruling Q18). The Offline banner stands above them (F3).
+/// B6: the status line in `heading`, the card of agents and bots, the card of the apps with an agent inside, the card
+/// of Apps and macOS, and the closing line (views.md §14.4), at every depth alike (ruling Q18). The Offline banner
+/// stands above them (F3).
 ///
 /// It takes a page made elsewhere and words nothing. The card is drawn at the widest of three variants that its width
 /// holds: with every optional column the page gives (the scope, the sparkline, Pause), without the sparkline, then
@@ -49,6 +50,9 @@ struct AgentsListView: View {
                     .foregroundStyle(SightColor.ink2)
                     .frameProbe("rest")
                     .padding(.horizontal, SightSpacing.space1)
+            }
+            if let marked = list.marked {
+                AgentsMarkedCard(group: marked)
             }
             if !list.others.isEmpty {
                 AgentsOthersCard(groups: list.others, initiallyOpen: initiallyOpen)

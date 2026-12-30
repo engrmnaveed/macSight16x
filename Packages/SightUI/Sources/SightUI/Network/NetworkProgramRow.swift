@@ -36,6 +36,9 @@ public struct NetworkProgramRow: Sendable, Hashable, Identifiable {
     /// Its name.
     public let name: ActivityCellText
 
+    /// Whether it is an app with an agent inside, which has the mark beside its name.
+    public let hasAgentInside: Bool
+
     /// "38 addresses", or "Not kept", or `nil` for one address, which stands alone.
     public let title: String?
 
@@ -51,7 +54,7 @@ public struct NetworkProgramRow: Sendable, Hashable, Identifiable {
     /// "2,900 more addresses", under the lines of an open row that has more than it lists, or `nil`.
     public let moreWhenOpened: String?
 
-    /// What is said of the places that are not kept, a line each.
+    /// What is said of the places, a line each: of those that are not kept, and that some may be an app's own agent's.
     public let notes: [String]
 
     /// "Now", or a time.
@@ -62,6 +65,7 @@ public struct NetworkProgramRow: Sendable, Hashable, Identifiable {
         id: NetworkRow.Identity,
         actor: ActivityLine.Actor,
         name: ActivityCellText,
+        hasAgentInside: Bool = false,
         title: String? = nil,
         lines: [Line] = [],
         linesWhenClosed: Int? = nil,
@@ -73,6 +77,7 @@ public struct NetworkProgramRow: Sendable, Hashable, Identifiable {
         self.id = id
         self.actor = actor
         self.name = name
+        self.hasAgentInside = hasAgentInside
         self.title = title
         self.lines = lines
         self.linesWhenClosed = min(max(0, linesWhenClosed ?? lines.count), lines.count)

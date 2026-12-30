@@ -50,6 +50,13 @@ struct AgentsWording: Sendable {
             let id = AgentRow.Identity(identities.number(of: evidence.program))
             return programs.insert(id).inserted ? AgentsPageMaker.Program(evidence: evidence, id: id) : nil
         }
+        let marked = today.markedApps.compactMap { actor in
+            today.mark(of: actor).map { mark in
+                AgentsPageMaker.MarkedApp(
+                    app: AgentsPageMaker.App(actor: actor, id: identities.number(of: actor.subject)), mark: mark
+                )
+            }
+        }
         let apps = today.appsRow.map { actor in
             AgentsPageMaker.App(actor: actor, id: identities.number(of: actor.subject))
         }
@@ -57,6 +64,7 @@ struct AgentsWording: Sendable {
         let maker = AgentsPageMaker(
             rows: rows,
             possible: possible,
+            marked: marked,
             apps: apps,
             appsSummary: today.appsSummary,
             macOS: today.macOS,
