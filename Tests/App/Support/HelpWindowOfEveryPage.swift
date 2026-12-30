@@ -58,10 +58,14 @@ final class HelpWindowOfEveryPage {
         settle()
     }
 
-    /// Drags the line between the list and the page elsewhere, with the mouse.
-    func dragTheList(to width: CGFloat) throws {
-        let splits = views.compactMap { $0 as? NSSplitView }
-        try #require(splits.count == 1 ? splits.first : nil).dragLine(to: width)
+    /// The sidebar with the list, as AppKit has it.
+    var sidebar: SidebarOfAWindow {
+        get throws { try SidebarOfAWindow(window) }
+    }
+
+    /// Asks AppKit to hide the list.
+    func ask(toHideTheListBy way: SidebarOfAWindow.Way) throws {
+        try sidebar.ask(toHideBy: way)
         settle()
     }
 
