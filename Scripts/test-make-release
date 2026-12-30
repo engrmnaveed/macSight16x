@@ -68,8 +68,9 @@ TEAM, OTHER_TEAM, PERSON, CERTIFICATE = "EXAMPLETM1", "EXAMPLETM2", "Somebody Ma
 LOCAL_FILE = "// made up\nSIGHT_LOCAL_TEAM = " + TEAM + " // the team\n"
 KEYCHAIN = "account/Library/Keychains/sight-release.keychain-db"
 SUBMISSION = "0f0f0f0f-1234-4abc-8def-0123456789ab"
-# What the script says when it could not lock the keychain file.
-LEFT_OPEN = "Lock it yourself now"
+# What the script says when it could not lock the keychain file, and when it did; and the status of a finished run that left it
+# open.
+LEFT_OPEN, LOCKED, STILL_OPEN = "Lock it yourself now", "The keychain file is locked again: yes", 3
 # Every signal that ends a program that does not catch it, and that can be caught: Ctrl-C, Ctrl-\\, a closed window, a request
 # to end, and then those that only a program or a limit sends. Not among them are the signals of a crash.
 SIGNALS = (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP, signal.SIGTERM, signal.SIGALRM, signal.SIGVTALRM, signal.SIGPROF,
@@ -719,8 +720,9 @@ class Sandbox:
             "certificates": [[CERTIFICATE, TEAM]], "verdict": "Accepted", "issues": None, **self.plan, **plan}))
 
     def run(self, arguments, plan, isolated=True, script=None, by_itself=False, out=subprocess.PIPE, unset=(),
-            terminal=False):
-        """With `terminal`, the script has one for its standard input, as a person's does: nobody types there."""
+            terminal=False, behind=None):
+        """With `terminal`, the script has one for its standard input, as a person's does: nobody types there. `behind` are
+        the words of a shell that starts the script as its child."""
         self.tell(plan)
         env = {"PATH": self.planted + ":/usr/bin:/bin", "HOME": self.home, "USER": "made-up", "TMPDIR": self.folder,
                # None of these may reach a tool, and nor may any other name that ALLOWED does not hold. SDKROOT and
@@ -738,6 +740,8 @@ class Sandbox:
                    *[self.commits.get(argument, argument) for argument in arguments]]
         if not by_itself:
             command = [sys.executable, *(["-I"] if isolated else []), *command]
+        if behind:
+            command = ["/bin/sh", "-c", behind, *command]
         ends = os.openpty() if terminal else ()
         try:
             # In a group of its own: a signal that a stand-in sends to the script does not reach this test.
@@ -782,11 +786,12 @@ def ran_while_open(sandbox):
 
 class Case:
     def __init__(self, name, arguments, code, says=(), step=None, plan=None, look=None, before=None, isolated=True,
-                 script=None, by_itself=False, edits=(), terminal=None, **sandbox):
+                 script=None, by_itself=False, edits=(), terminal=None, behind=None, **sandbox):
         """`says` are texts that must be printed. A refusal gives its `step`, and no finished folder may be there.
         `look` gets the sandbox and what was printed, and gives what it finds wrong. `before` changes the sandbox, and
-        `edits` the script. What is to be signed is started at a terminal, unless `terminal` says otherwise."""
-        self.name, self.arguments, self.code, self.step = name, arguments, code, step
+        `edits` the script. What is to be signed is started at a terminal, unless `terminal` says otherwise. `behind` is as
+        in `Sandbox.run`."""
+        self.name, self.arguments, self.code, self.step, self.behind = name, arguments, code, step, behind
         self.terminal = "--unsigned" not in arguments if terminal is None else terminal
         self.says = [says] if isinstance(says, str) else list(says)
         self.plan, self.look, self.before = plan or {}, look, before
@@ -801,7 +806,8 @@ class Case:
             there = finished_folders(sandbox)
             plan = {key: value(sandbox) if callable(value) else value for key, value in self.plan.items()}
             script = self.script(sandbox) if self.script else None
-            code, out, err = sandbox.run(self.arguments, plan, self.isolated, script, self.by_itself, terminal=self.terminal)
+            code, out, err = sandbox.run(self.arguments, plan, self.isolated, script, self.by_itself, terminal=self.terminal,
+                                         behind=self.behind)
             said = out + err
             found = []
             if code != self.code:
@@ -809,9 +815,9 @@ class Case:
             found += ["does not say: " + text for text in self.says if text not in said]
             if self.step is not None and "REFUSED at step {},".format(self.step) not in err:
                 found.append("does not refuse at step {}".format(self.step))
-            if self.code != 0 and finished_folders(sandbox) != there:
+            if self.code not in (0, STILL_OPEN) and finished_folders(sandbox) != there:
                 found.append("a folder with a finished name was left")
-            if self.code == 0 and sandbox.folders("unfinished"):
+            if self.code in (0, STILL_OPEN) and sandbox.folders("unfinished"):
                 found.append("a folder with an unfinished name was left")
             if self.step in (1, 2, 3) and any(os.listdir(place) for place in sandbox.folders("unfinished")):
                 found.append("something of the app was put aside before step 4")
@@ -821,7 +827,8 @@ class Case:
                 found.append("prints the team, the certificate or what Apple answered")
             # A kill leaves it open, and so does a macOS that cannot lock it, of which the person is told.
             left_open = os.path.exists(os.path.join(sandbox.stand_ins, "open")) and self.code != -signal.SIGKILL
-            if left_open != (LEFT_OPEN in said):
+            # A run that ends well has locked it, if only at a later try, and says that too.
+            if left_open != (LEFT_OPEN in said and not (self.code == 0 and LOCKED in said)):
                 found.append("the keychain file is {}open".format("still " if left_open else "said to be "))
             found += ["{} ran while the keychain file was open".format(name) for name in ran_while_open(sandbox)
                       if name in ("git", "curl", "unzip", "xcodebuild", "swift", "xcodegen", "check-release-app")]
@@ -1770,7 +1777,7 @@ def signing_cases():
     def notary(*to, **how):
         return answer("xcrun notarytool", *to, **how)
 
-    locked = "The keychain file is locked again: yes"
+    locked = LOCKED
     internal, no_stamp = "made up: errSecInternalComponent", "made up: The timestamp service is not available."
     the_app, the_image, key_refused = ("Made Up.app", ".dmg", "nobody chose Allow")
     entitled = '<plist version="1.0"><dict><key>com.apple.security.get-task-allow</key><true/></dict></plist>'
@@ -1786,10 +1793,15 @@ def signing_cases():
              before=keychain_opened, fails=["archive"]),
         case("a keychain file that somebody opens while the app is built, and a build that warns", "has warnings", 3,
              building_says="warning: made up", building=lambda sandbox: {os.path.join(sandbox.stand_ins, "open"): ""}),
-        case("a keychain file that cannot be locked at the start", ["may not be open while the app is built", LEFT_OPEN], 0,
+        case("a keychain file that cannot be locked at the start", ["may not be open while the app is built", LEFT_OPEN,
+                                                                    "If it is locked already, docs/engineering/releasing.md"], 0,
              answer("security lock-keychain"), before=keychain_opened, look=not_built),
-        Case("a keychain file that cannot be locked at the end", RELEASE, 0, LEFT_OPEN, plan={
-            "products": SIGNABLE_APP, "answers": [answer("security lock-keychain", after=1)]}),
+        Case("a keychain file that cannot be locked at the end", RELEASE, STILL_OPEN, [
+            LEFT_OPEN, ".build/releases/release-v1.0.0", "NOT A SUCCESS: the folder is finished, and the keychain file",
+            "security lock-keychain ~/Library/Keychains/sight-release.keychain-db"], look=signed_run(), plan={
+                "products": SIGNABLE_APP, "answers": [answer("security lock-keychain", after=1)]}),
+        Case("a keychain file that is locked only at the second try", RELEASE, 0, [LEFT_OPEN, locked], look=signed_run(), plan={
+            "products": SIGNABLE_APP, "answers": [answer("security lock-keychain", after=1, times=1)]}),
         Case("a log that cannot be written when the keychain file is locked", RELEASE, 0, locked, edits=[full],
              plan={"products": SIGNABLE_APP}),
 
@@ -1911,18 +1923,25 @@ def interrupt_cases():
     # as the file is being locked, which must wait until it is, and until that is said.
     calls = [" ".join([name, *arguments]) for name, arguments, _ in calls_expected_signed()]
 
-    def ended_by(its, what, locking=False, after=0, says=()):
+    def ended_by(its, what, locking=False, after=0, says=(), more="", **how):
         number = [number for number, call in enumerate(calls) if call.startswith(what)][after]
-        return Case("a release ended by {} at {}{}".format(its.name, what, ", the first" if locking and not after else ""),
+        return Case("a release ended by {} at {}{}".format(its.name, what, more or (", the first" if locking and not after
+                                                                                    else "")),
                     RELEASE, 1, ["interrupted. Nothing was finished", *says], look=None if locking else ended,
-                    plan={"signal": [number, its], "goes_on": locking, "products": SIGNABLE_APP})
+                    plan={"signal": [number, its], "goes_on": locking, "products": SIGNABLE_APP, "sleep": 20}, **how)
 
     cases += [ended_by(signal.SIGINT, what) for what in (
         "security unlock-keychain", "security find-identity", "codesign --sign", "xcrun notarytool submit", "hdiutil create",
         "hdiutil attach")]
     cases += [ended_by(its, "xcrun notarytool wait") for its in SIGNALS]
-    cases += [ended_by(its, "security lock-keychain", locking=True, after=1, says=["The keychain file is locked again: yes"])
+    cases += [ended_by(its, "security lock-keychain", locking=True, after=1, says=[LOCKED])
               for its in SIGNALS[:4]]
+    # Started by another program, as by caffeinate, and with Ctrl-C ignored: a run that signs is ended by it all the same. A
+    # build without a signature leaves it ignored, as a shell means it for what runs in the background.
+    ignores = 'trap "" INT; "$0" "$@"; exit $?'
+    cases += [ended_by(signal.SIGINT, "xcrun notarytool wait", more=", started to ignore it", behind=ignores),
+              Case("a build without a signature, started to ignore Ctrl-C", UNSIGNED, 0, "This is not a release", behind=ignores,
+                   plan={"signal": [4, signal.SIGINT], "goes_on": True}, look=good_run())]
     # The last call locks the file, once the folder has its final name. The one before it is the last that can be killed.
     return [*cases, ended_by(signal.SIGINT, "security lock-keychain", locking=True),
             Case("a release killed before its last act", RELEASE, -signal.SIGKILL, plan={
@@ -2190,11 +2209,21 @@ def broken_signing():
         ("a build with a file that could not be locked", ("        if not self.lock():\n            raise Failed(",
                                                           "        if not self.lock() and False:\n            raise Failed("),
          "a keychain file that cannot be locked at the start"),
-        ("the keychain file not locked as the last thing", ("            keychain.lock_again()\n", "            pass\n"),
+        ("the keychain file not locked as the last thing", ("            keychain.lock_again(quiet=True)\n", "            pass\n"),
          "a keychain file that somebody opens while the app is built, and a build that warns"),
         ("the keychain file locked after good signatures alone", (
-            '        finally:\n            self.lock_again("The', "        except ZeroDivisionError:\n            pass\n"
-            '        else:\n            self.lock_again("The'), "no certificate in the keychain file"),
+            "        finally:\n            self.lock_again()\n", "        except ZeroDivisionError:\n            pass\n"
+            "        else:\n            self.lock_again()\n"), "no certificate in the keychain file"),
+        ("a release that ends as a success with the keychain file open", ("        return STILL_OPEN\n", "        return 0\n"),
+         "a keychain file that cannot be locked at the end"),
+        ("a lock at the second try that nobody hears of", ("            elif before or not quiet:", "            elif not quiet:"),
+         "a keychain file that is locked only at the second try"),
+        ("a Ctrl-C that was ignored at the start left ignored", (
+            "        signal.signal(signal.SIGINT, signal.default_int_handler)\n", "        pass\n"),
+         "a release ended by SIGINT at xcrun notarytool wait, started to ignore it"),
+        ("a Ctrl-C that was ignored taken back in every run", ("    if not request.unsigned:\n        # Somebody",
+                                                               "    if True:\n        # Somebody"),
+         "a build without a signature, started to ignore Ctrl-C"),
         ("a closed window that ends the script at once", (ends, ends.replace(
             "!= signal.SIGINT", "not in (signal.SIGINT, signal.SIGHUP)")), "a release ended by SIGHUP at xcrun notarytool wait"),
         ("a Ctrl-\\ that ends the script at once", (ends, ends.replace(
@@ -2204,7 +2233,7 @@ def broken_signing():
         ("no signal waits while the file is locked", (holds, holds.replace("ENDING", "()")),
          "a release ended by SIGINT at security lock-keychain"),
         ("a file that could not be locked passed over in silence", (
-            "            if not self.lock():\n                say(", "            if self.lock() is None:\n                say("),
+            "            if self.left_open:\n                say(", "            if self.left_open is None:\n                say("),
          "a keychain file that cannot be locked at the end"),
         ("a word about the lock that hangs on the log", ("            with contextlib.suppress(OSError):\n                self",
                                                          "            with contextlib.nullcontext():\n                self"),
