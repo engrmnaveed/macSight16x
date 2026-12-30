@@ -13,9 +13,10 @@ enum SpareTime {
     /// Waits until a piece of work of the lowest priority has had 10 ms of a core in that pool, so work that was asked
     /// for before it has had its turn. On a quiet Mac that is about as long; on a busy one it is as long as it takes.
     ///
-    /// Half an hour without a turn is no slow machine but a pool that is stuck. Then it records an issue that says so
-    /// and gives `false`, and the test goes no further: what it would find is not the product's.
-    static func wait(atMost limit: TimeInterval = 1800, sourceLocation: SourceLocation = #_sourceLocation) -> Bool {
+    /// A quarter of an hour without a turn is no slow machine but a pool that is stuck: the tests that hold the pool
+    /// run for a few minutes at most, and the step that runs these tests ends after 65. Then it records an issue
+    /// that says so and gives `false`, and the test goes no further: what it would find is not the product's.
+    static func wait(atMost limit: TimeInterval = 900, sourceLocation: SourceLocation = #_sourceLocation) -> Bool {
         let done = DispatchSemaphore(value: 0)
         DispatchQueue.global(qos: .background).async {
             let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
