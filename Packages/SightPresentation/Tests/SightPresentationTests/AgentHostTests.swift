@@ -7,12 +7,16 @@ import SightExplain
 import Testing
 
 /// The app an agent runs inside, on its row in the Agents list and in the header of its page (M2-41): the sample day's
-/// own sessions say nothing of it, so each is given a host here.
+/// own session inside Cursor, and each of its sessions given another host.
 @Suite(.hangCeiling)
 @MainActor
 struct AgentHostTests {
     /// The row and the header the app makes of a session of the sample day, all of whose sessions have this host.
-    static func made(_ name: String, inside host: AgentRun.Host) async throws -> (AgentRow, AgentSessionHeader) {
+    static func made(
+        _ name: String,
+        in project: String? = nil,
+        inside host: AgentRun.Host
+    ) async throws -> (AgentRow, AgentSessionHeader) {
         let day = try AgentsDay.agents().reading(at: AgentsDay.now)
         let list = try await AgentsDay.list(AgentsDay.page(AgentsReading(
             ledger: day.ledger,
@@ -22,10 +26,26 @@ struct AgentHostTests {
             sessions: SessionsGoingOn(all: day.sessions.map { $0.inside(host) }, at: AgentsDay.now),
             recognizesBots: day.recognizesBots
         )))
-        let session = try SessionPageDay.reading(name)
+        let session = try SessionPageDay.reading(name, in: project)
         let page = try SessionPageDay.page(session.with(session: session.session.inside(host)))
-        let row = (list.agents + list.bots).first { AgentsDay.drawn($0.name) == name }
+        let row = (list.agents + list.bots).first { row in
+            AgentsDay.drawn(row.name) == name
+                && (project == nil || AgentsDay.drawn(row.project)?.hasPrefix(project ?? "") == true)
+        }
         return try (#require(row), page.header)
+    }
+
+    /// The owner's words (30 December 2026): "Inside Cursor", with the name the registry has for the app, and never "a
+    /// program named Cursor". Of its other sessions the sample day does not say what they run inside.
+    @Test func `the sample day's session in storefront-web is inside Cursor on its row and its page`() async throws {
+        let list = try await AgentsDay.list(AgentsDay.page())
+        #expect(list.agents.map { AgentsDay.drawn($0.project) }
+            == ["acme-api", "storefront-web · Inside Cursor", "infra-scripts"])
+        let row = try #require(list.agents.dropFirst().first)
+        #expect(AgentsSpoken.row(row, showsScope: false).label.contains(", “storefront-web” · Inside Cursor, "))
+        let header = try SessionPageDay.page(SessionPageDay.reading("Claude Code", in: "storefront-web")).header
+        #expect(header.project == row.project && header.name == row.name && header.state == row.state)
+        #expect(try AgentsDay.drawn(SessionPageDay.page(SessionPageDay.reading()).header.project) == "acme-api")
     }
 
     @Test func `the row and the page say the app an agent runs inside, beside its project`() async throws {
@@ -67,10 +87,10 @@ struct AgentHostTests {
     }
 
     @Test func `the samples of agents inside apps have the words the app makes`() async throws {
-        for (name, app, sample) in [
-            ("Claude Code", "Terminal", AgentsSamples.inTerminal), ("Cursor", "Xcode", AgentsSamples.inXcode),
+        for (project, app, sample) in [
+            ("acme-api", "Terminal", AgentsSamples.inTerminal), ("storefront-web", "Xcode", AgentsSamples.inXcode),
         ] {
-            let (row, _) = try await Self.made(name, inside: .app(ObservedString(app)))
+            let (row, _) = try await Self.made("Claude Code", in: project, inside: .app(ObservedString(app)))
             #expect(sample.project == row.project && sample.state == row.state)
         }
         #expect(SessionSamples.inTerminal.header.project == AgentsSamples.inTerminal.project)

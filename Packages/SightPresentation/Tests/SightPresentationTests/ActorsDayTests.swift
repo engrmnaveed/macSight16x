@@ -47,11 +47,12 @@ struct ActorsDayTests {
 
     // MARK: The rows
 
-    /// The number of each row by its agent's name.
+    /// The number of each row by its agent's name and project.
     static func numbers(_ day: ActorsDay, in place: StatusSentence.Place) throws -> [String: AgentRow.Identity] {
         let rows = day.rows(in: place, isOffline: false, context: ActivityDemoTests.context).rows
         return try Dictionary(uniqueKeysWithValues: rows.map { row in
-            try (row.name.text, #require(day.number(of: row.listed)))
+            let name = [row.name.text, row.project?.reading(.styled).text].compactMap(\.self).joined(separator: ", ")
+            return try (name, #require(day.number(of: row.listed)))
         })
     }
 
@@ -62,12 +63,13 @@ struct ActorsDayTests {
         let first = Self.day(agents.reading(at: AgentsDay.now))
         let glance = try Self.numbers(first, in: .glance)
         let window = try Self.numbers(first, in: .window)
-        #expect(Set(glance.keys) == ["Claude Code", "Cursor", "OpenClaw", "Codex"])
-        #expect(window == glance.filter { $0.key != "Codex" })
+        let codex = "Codex, infra-scripts"
+        #expect(Set(glance.keys) == ["Claude Code, acme-api", "Claude Code, storefront-web", "OpenClaw", codex])
+        #expect(window == glance.filter { $0.key != codex })
         let earlier = Self.day(
             agents.reading(at: AgentsDay.at(9, 0)), at: AgentsDay.at(9, 0), identities: first.identities
         )
-        #expect(try Self.numbers(earlier, in: .glance)["Codex"] == glance["Codex"])
+        #expect(try Self.numbers(earlier, in: .glance)[codex] == glance[codex])
     }
 
     @Test func `a number leads back to the agent it was given to, and one of no row to none`() throws {

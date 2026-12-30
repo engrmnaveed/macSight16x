@@ -22,6 +22,8 @@ import SightNet
 /// - **How long an agent was active today** is from the start of its session to its latest activity, for a session that
 ///   began in the day: the guide's 1 h 35 min for Codex, from 08:05 to 09:40. The bot's, which began before, is not
 ///   known, and nothing says it.
+/// - **What each runs inside** is the app the actors' table gives (`ActorRow.inside`), for as long as its process runs:
+///   Cursor for Claude Code's session in storefront-web. Of the others the day does not say it.
 /// - **What each can be reached from** is the session's own among the day's listeners (`SampleTables.listeners`).
 /// - **The possible agent** is aider, once it had reached its model provider and started every program the day says it
 ///   ran. It is called an agent only when the person said that it is one: a day made with their answer has it among the
@@ -34,6 +36,8 @@ public struct DemoAgents: Sendable {
     private struct Session {
         let subject: Subject
         let project: AgentRun.Project
+        /// The app it runs inside, where the day says one.
+        let app: DemoAttribution.Facts?
         let root: ObservedProcess
         let processes: [ObservedProcess]
         let exposure: AgentRun.Reach
@@ -57,6 +61,7 @@ public struct DemoAgents: Sendable {
         self.activity = activity
         dayStart = scenario.dayStart
         let attribution = activity.attribution
+        let listeners = try attribution.listenersBySession()
         var sessions: [Session] = []
         var programs: [Program] = []
         for facts in attribution.actors {
@@ -65,15 +70,13 @@ public struct DemoAgents: Sendable {
             case .agent, .bot:
                 // A session is given only while its root runs, so its subject is the one named while it does.
                 let subject = try attribution.subject(of: facts.actor, at: facts.root.firstSeen)
-                sessions.append(Session(
+                try sessions.append(Session(
                     subject: subject,
                     project: facts.actor.project.map { .named($0, parent: nil) } ?? .none,
+                    app: attribution.app(around: facts),
                     root: facts.root,
                     processes: processes,
-                    exposure: Self.exposure(
-                        of: subject,
-                        by: scenario.tables.listeners.filter { $0.session == facts.part }
-                    )
+                    exposure: Self.exposure(of: subject, by: listeners[facts.part] ?? [])
                 ))
             case .possibleAgent:
                 try programs.append(Program(
@@ -178,9 +181,13 @@ public struct DemoAgents: Sendable {
         } else {
             Figure(notKnown: .notReported)
         }
+        // The app the day says it runs inside, by its name in its own row, while its process runs.
+        let app = session.app.flatMap { DemoAttribution.isRunning($0.root, at: moment) ? $0 : nil }
         return OngoingSession(
             subject: session.subject,
             project: session.project,
+            host: app.map { .app(named: $0.name) } ?? (session.app == nil ? .notKnown : .none),
+            hostApp: app?.actor.id,
             start: .began(start),
             activity: activity,
             activeToday: activeToday,

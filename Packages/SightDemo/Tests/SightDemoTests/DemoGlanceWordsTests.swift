@@ -21,9 +21,13 @@ struct DemoGlanceWordsTests {
         ActiveRuns(day, isOffline: isOffline, in: place, context: Activity.context)
     }
 
-    /// The top places of the session of a row, from its own ledger.
+    /// The top places of the session of a row, from its own ledger. Of an agent with several it is the first in the
+    /// list: Claude Code's in acme-api.
     func places(_ name: String) throws -> TopPlaces {
-        let row = try #require(day.runs.first { DemoAgentsTests.name($0.run.subject) == name })
+        try places(#require(day.runs.first { DemoAgentsTests.name($0.run.subject) == name }))
+    }
+
+    func places(_ row: ListedRun) -> TopPlaces {
         let scope = LedgerScope(row.run.subject, life: LedgerScope.Life(start: row.run.start))
         return TopPlaces(
             DemoLedgerTests.day(of: inputs, scope: scope),
@@ -47,20 +51,22 @@ struct DemoGlanceWordsTests {
 
     // MARK: Glance
 
-    /// A3's four rows in its order. It has Cursor "Talking to GitHub", where the connection of its own that was active
-    /// last goes to Anthropic; and it words the bot's state and the idle agent's its own way ("Always on for 19 days ·
-    /// last active 03:10", "Idle for 22 min"), where the rows here have the Agents list's words.
-    @Test func `the rows of Glance are the frame's four, in its order`() {
+    /// A3's four rows in its order. Its second is Cursor, "Talking to GitHub": the day has Claude Code's session in
+    /// storefront-web there (M2-41), and no row for Cursor, an app. The two rows of one agent are told apart by where
+    /// each works, also in the words of the button that opens one. A3 words the bot's state and the idle agent's its
+    /// own way ("Always on for 19 days · last active 03:10", "Idle for 22 min"), where the rows here have the Agents
+    /// list's words.
+    @Test func `the rows of Glance are the frame's four, with Claude Code twice and Cursor in none`() {
         let runs = runs(in: .glance)
         #expect(runs.rows.map(Self.cells) == [
             "Claude Code | acme-api | Talking to Anthropic",
-            "Cursor | storefront-web | Talking to Anthropic",
+            "Claude Code | storefront-web | Talking to Anthropic",
             "OpenClaw | Always on · 19 days",
             "Codex | infra-scripts | Idle 22 min",
         ])
         #expect(runs.more == nil)
         #expect(runs.rows.map { $0.opens?.show.text } == [
-            "Show what Claude Code is talking to", "Show what Cursor is talking to",
+            "Show what Claude Code is talking to in acme-api", "Show what Claude Code is talking to in storefront-web",
             "Show what OpenClaw is talking to", "Show what Codex is talking to",
         ])
     }
@@ -77,12 +83,11 @@ struct DemoGlanceWordsTests {
     @Test func `behind, nobody is talking to anyone, and nobody is said to be working or idle`() throws {
         let behind = try DemoAgentsTests.day(late: 600)
         let glance = ActiveRuns(behind, isOffline: false, in: .glance, context: Activity.context)
-        #expect(Set(glance.rows.map(\.name.text)) == ["Claude Code", "Cursor", "Codex", "OpenClaw"])
-        let lines = Dictionary(uniqueKeysWithValues: glance.rows.map { ($0.name.text, $0.line?.text) })
-        #expect(lines == [
-            "Claude Code": "Running for 50 min", "Cursor": "Running for 1 h 15 min",
-            "Codex": "Running for 1 h 57 min", "OpenClaw": "Always on · 19 days",
+        #expect(Set(glance.rows.map(Self.cells)) == [
+            "Claude Code | acme-api | Running for 50 min", "Claude Code | storefront-web | Running for 1 h 15 min",
+            "Codex | infra-scripts | Running for 1 h 57 min", "OpenClaw | Always on · 19 days",
         ])
+        #expect(glance.rows.count == 4)
         let window = ActiveRuns(behind, isOffline: false, in: .window, context: Activity.context)
         #expect(window.rows.map { $0.line?.text } == ["Running.", "Running.", "Running.", nil])
     }
@@ -114,13 +119,12 @@ struct DemoGlanceWordsTests {
     }
 
     /// Every session's line for the rest and its rows add up to what its row in the Agents list counts.
-    @Test func `what shows and what does not add up to the list's count`() throws {
-        let said = try ["Claude Code", "Cursor", "Codex", "OpenClaw"].map { try places($0).more?.text }
-        #expect(said == [
-            "11 more services in Agents", "3 more services in Agents", "1 more service in Agents",
+    @Test func `what shows and what does not add up to the list's count`() {
+        #expect(day.runs.map { places($0).more?.text } == [
+            "11 more services in Agents", "2 more services in Agents", "1 more service in Agents",
             "At least 6 more services in Agents",
         ])
-        #expect(day.runs.map { $0.totals?.services.value } == [.known(14), .known(6), .known(4), .known(9)])
+        #expect(day.runs.map { $0.totals?.services.value } == [.known(14), .known(5), .known(4), .known(9)])
     }
 
     /// Ruling R4 on M2-14: no app and nothing of macOS has a connection open at 10:02, so there is no line, where A3
@@ -131,12 +135,13 @@ struct DemoGlanceWordsTests {
 
     // MARK: The Now view
 
-    /// B1's three rows. It has "Last checked Gmail at 03:10." for OpenClaw, which Sight cannot know.
-    @Test func `the Now view's rows are the frame's three, in its order`() {
+    /// B1's three rows, with Claude Code's session in storefront-web where it has Cursor (M2-41). It has "Last checked
+    /// Gmail at 03:10." for OpenClaw, which Sight cannot know.
+    @Test func `the Now view's rows are the frame's three, with Claude Code twice and Cursor in none`() {
         let runs = runs(in: .window)
         #expect(runs.rows.map(Self.cells) == [
             "Claude Code | acme-api | 50 min | Talking to Anthropic. | 14 services, 2 new",
-            "Cursor | storefront-web | 1 h 15 min | Talking to Anthropic. | 6 services",
+            "Claude Code | storefront-web | 1 h 15 min | Talking to Anthropic. | 5 services",
             "OpenClaw | Always on · 19 days | Talking to Telegram. | Today: at least 9 services",
         ])
         #expect(runs.more == nil)

@@ -27,6 +27,8 @@ struct DemoAttribution: Sendable {
         let part: SampleProcess
         /// The key of the registry's entry for the actor, where the tables give one.
         let registryKey: String?
+        /// The app that the session runs inside, by the part the app's first process plays, where the tables say one.
+        let inside: SampleProcess?
     }
 
     /// Every actor's facts, once for each of its sessions, in the scenario's order.
@@ -41,8 +43,11 @@ struct DemoAttribution: Sendable {
     /// The day's reads of a thing a person keeps secret, as the tables have them.
     private let samples: [SampleRead]
 
-    /// States who each actor is. An agent the registry lists is named by its entry, with the strongest kind of rule
-    /// that entry has; with no registry, or an entry it does not list, by its name as observed.
+    /// The day's programs that accept connections, as the tables have them.
+    private let listeners: [SampleListener]
+
+    /// States who each actor is. An agent or an app the registry lists is named by its entry, with the strongest kind
+    /// of rule that entry has; with no registry, or an entry it does not list, by its name as observed.
     ///
     /// `answers` is what the person said the sample day's possible agents are, by actor. It says nothing about any
     /// other actor, and no actor's name.
@@ -85,18 +90,49 @@ struct DemoAttribution: Sendable {
                 session: hasSession ? SessionID(rawValue: DemoIdentifier.uuid(.session, index)) : nil,
                 root: root,
                 part: part,
-                registryKey: row.registryKey
+                registryKey: row.registryKey,
+                inside: row.inside
             ))
         }
         self.actors = actors
         self.places = places
         self.processes = processes
         samples = scenario.tables.reads
+        listeners = scenario.tables.listeners
     }
 
     /// The facts of the actor that started from the process that plays `part`, or `nil` where none did.
     func facts(startedAs part: SampleProcess) -> Facts? {
         actors.first { $0.part == part }
+    }
+
+    /// The app of the day that the session of these facts runs inside, or `nil` where the day does not say. One that is
+    /// no app of the day's is a broken table.
+    func app(around facts: Facts) throws(DemoActivityRefusal) -> Facts? {
+        guard let part = facts.inside else { return nil }
+        guard let app = self.facts(startedAs: part), app.kind == .app else { throw .incompleteRecord }
+        return app
+    }
+
+    /// The day's listeners (`SampleTables.listeners`) by the session that each listens in; one of an app, or of a
+    /// program that is no actor of the day, is in none. As for a read, a session the tables do not list, or one of
+    /// another actor than the listener's name says, is a broken table; and so is an agent's or a bot's listener with no
+    /// session, whose reach nothing would then say.
+    func listenersBySession() throws(DemoActivityRefusal) -> [SampleProcess: [SampleListener]] {
+        var bySession: [SampleProcess: [SampleListener]] = [:]
+        for listener in listeners {
+            if let part = listener.session {
+                guard let facts = facts(startedAs: part), facts.session != nil,
+                      facts.actor.name.untrusted == listener.name
+                else {
+                    throw .incompleteRecord
+                }
+                bySession[part, default: []].append(listener)
+            } else if actors.contains(where: { $0.session != nil && $0.actor.name.untrusted == listener.name }) {
+                throw .incompleteRecord
+            }
+        }
+        return bySession
     }
 
     /// The subject behind `actor`'s connections at `time`, in the session `actor` is of.

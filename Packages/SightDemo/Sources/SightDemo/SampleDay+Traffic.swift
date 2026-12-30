@@ -43,7 +43,7 @@ struct TrafficRow: Equatable {
 
 extension SampleDay {
     /// Every sample connection, by actor. The amounts add up to the copy guide's "Actors today" table; the
-    /// amounts per service for Claude Code are those of the agent session frame (B8).
+    /// amounts per service for Claude Code in acme-api are those of the agent session frame (B8).
     ///
     /// The times are set so that the day's 1× timeline gives the guide's rows in the guide's order (M2-11, the lead's
     /// ruling D3): no other connection of Claude Code's to GitHub falls near its 09:31 upload, so the upload has a line
@@ -53,7 +53,8 @@ extension SampleDay {
     ///
     /// A connection's identifier and its local port come from its place here, so a new actor's rows go at the end.
     static var traffic: [TrafficRow] {
-        claudeCodeTraffic + cursorTraffic + codexTraffic + openClawTraffic + appTraffic + macOSTraffic + aiderTraffic
+        claudeCodeTraffic + storefrontTraffic + codexTraffic + openClawTraffic + appTraffic + macOSTraffic
+            + aiderTraffic
     }
 
     private enum Remote {
@@ -161,10 +162,14 @@ extension SampleDay {
         ),
     ] + (1 ... 6).map { sample($0, from: .claudeCode, at: at(9, 30 + $0), sent: 2000, received: 6000) }
 
-    /// 6 services, 1.1 MB sent, 18 MB received, from 08:47.
-    private static let cursorTraffic: [TrafficRow] = [
+    /// What is done in storefront-web, from 08:47, by Claude Code's session there and by Cursor, the app it runs
+    /// inside: 52 connections to 6 services, 1.1 MB sent, 18 MB received. The session made 43 of them, to 5 services,
+    /// with 810 KB sent and 8.5 MB received; Cursor the other nine, to GitHub, with 300 KB sent and 9.5 MB received.
+    /// The frames draw all 52 as Cursor's. They stand in one order, so that each has the identifier and the port it
+    /// had.
+    private static let storefrontTraffic: [TrafficRow] = [
         TrafficRow(
-            process: .cursor, service: .anthropic, host: "api.anthropic.com", remote: Remote.anthropic,
+            process: .claudeCodeInCursor, service: .anthropic, host: "api.anthropic.com", remote: Remote.anthropic,
             first: at(8, 48), last: at(10, 0), count: 30, sent: 600_000, received: 5_000_000, length: 20,
             staysOpen: true
         ),
@@ -178,10 +183,10 @@ extension SampleDay {
             first: at(9, 58), sent: 20000, received: 4_100_000, length: 6
         ),
         TrafficRow(
-            process: .cursor, service: .npm, host: "registry.npmjs.org", remote: Remote.npm,
+            process: .claudeCodeInCursor, service: .npm, host: "registry.npmjs.org", remote: Remote.npm,
             first: at(8, 52), last: at(8, 53), count: 10, sent: 150_000, received: 3_200_000, length: 1
         ),
-    ] + (1 ... 3).map { sample($0, from: .cursor, at: at(9, 5 * $0), sent: 20000, received: 100_000) }
+    ] + (1 ... 3).map { sample($0, from: .claudeCodeInCursor, at: at(9, 5 * $0), sent: 20000, received: 100_000) }
 
     /// 4 services, 210 KB sent, 2.3 MB received, from 08:05. Its last connection ends at 09:40.
     private static let codexTraffic: [TrafficRow] = [

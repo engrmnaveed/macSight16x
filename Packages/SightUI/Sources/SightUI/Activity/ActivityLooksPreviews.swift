@@ -93,7 +93,7 @@ import SwiftUI
         static let looks = ActivityTimeline(
             lines: [
                 connected(12, "Claude Code", .agent, minutesAgo: 1, to: "198.51.100.10"),
-                connected(11, "Cursor", .agent, minutesAgo: 2, to: "198.51.100.10"),
+                connected(11, "Claude Code", .agent, minutesAgo: 2, to: "198.51.100.10"),
                 connected(10, "OpenClaw", .bot, minutesAgo: 32, to: "198.51.100.70"),
                 looked(9, "Claude Code", .agent, minutesAgo: 41, " was connected to a program on this Mac."),
                 looked(
@@ -109,9 +109,9 @@ import SwiftUI
                 openLine,
                 looked(5, "Safari", .other, minutesAgo: 62, " was online."),
                 looked(
-                    4, "Cursor", .agent, minutesAgo: 74, " was connected to 3 addresses.",
+                    4, "Claude Code", .agent, minutesAgo: 74, " was connected to 2 addresses.",
                     addresses: ActivityAddresses(listed: [
-                        seen("198.51.100.21", 63, 62), seen("192.0.2.40", 70, 68), seen("198.51.100.10", 74, 63),
+                        seen("198.51.100.10", 74, 63), seen("104.16.3.35", 70, 68),
                     ], more: nil)
                 ),
                 looked(
@@ -134,9 +134,10 @@ import SwiftUI
 
         // MARK: A day told by hour
 
-        /// The programs of `longDay`, the agents first and then by name, as an hour lists them.
+        /// The programs of `longDay`, the agents and the bot first, then what may be an agent, and the rest by name, as
+        /// an hour lists them.
         private static let programs: [(name: String, actor: ActivityLine.Actor)] = [
-            ("Claude Code", .agent), ("Codex", .agent), ("Cursor", .agent), ("OpenClaw", .bot), ("aider", .other),
+            ("Claude Code", .agent), ("Codex", .agent), ("OpenClaw", .bot), ("aider", .other), ("Cursor", .other),
             ("Mail", .other), ("Safari", .other), ("Slack", .other), ("Spotify", .other), ("Xcode", .other),
         ]
 

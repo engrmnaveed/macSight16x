@@ -46,7 +46,7 @@ struct NowAccessibilityTests {
             "All quiet., 2 agents are working. Nothing new since 9:40 AM.",
             "Working now", "Working now",
             "Claude Code, “acme-api” · 50 min: Talking to Anthropic. 14 services, 2 new",
-            "Cursor, “storefront-web” · 1 h 15 min: Talking to Anthropic. 6 services",
+            "Claude Code, “storefront-web” · 1 h 15 min: Talking to Anthropic. 5 services",
             "OpenClaw, Always on · 19 days: Talking to Telegram. Today: at least 9 services",
             "Since you last looked", "Since you last looked", "See all activity",
             "Claude Code is talking to Anthropic.: 1 min ago", "Cursor received 4.1 MB from GitHub.: 4 min ago",

@@ -184,7 +184,7 @@ struct DemoReviewTests {
 
     // MARK: - The sessions and what they are read with
 
-    /// The sessions that run are the ones the Agents list has at the same moment, each judged by its agent's scope.
+    /// The sessions that run are the ones the Agents list has at the same moment, each judged by its own scope.
     @Test func `the sessions are the Agents list's`() throws {
         let review = try SampleDayReview.make()
         let demo = try SampleDayPolicy.make()
@@ -194,7 +194,7 @@ struct DemoReviewTests {
             let listed = agents.reading(at: moment).sessions.map(\.subject)
             #expect(sessions.count == listed.count)
             for (session, subject) in zip(sessions, listed) {
-                let scope = try #require(demo.scope(of: subject.id))
+                let scope = try #require(subject.session.flatMap { demo.scope(of: $0) })
                 #expect(scope.owner.agent == session.root.agent)
                 #expect(session.project.knownValue == scope.project)
                 #expect(session.kind == (subject.kind == .bot ? .bot : .agent))

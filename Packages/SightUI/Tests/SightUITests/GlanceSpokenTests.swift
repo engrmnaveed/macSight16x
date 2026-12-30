@@ -112,8 +112,8 @@ struct GlanceActorsAccessibilityTests {
     }
 
     private static let rows = [
-        "Claude Code, “acme-api”, Talking to Anthropic", "Show what Claude Code is talking to",
-        "Cursor, “storefront-web”, Talking to Anthropic", "Show what Cursor is talking to",
+        "Claude Code, “acme-api”, Talking to Anthropic", "Show what Claude Code is talking to in acme-api",
+        "Claude Code, “storefront-web”, Talking to Anthropic", "Show what Claude Code is talking to in storefront-web",
         "OpenClaw, Always on · 19 days", "Show what OpenClaw is talking to",
         "Codex, “infra-scripts”, Idle 22 min", "Show what Codex is talking to",
     ]
@@ -128,7 +128,7 @@ struct GlanceActorsAccessibilityTests {
 
     @Test func `an open row reads its places after its button, then the way to the rest`() throws {
         let words = try heard(GlanceActorsSamples.claudeCodeOpen)
-        #expect(words == ["Active now", "Active now", Self.rows[0], "Hide what Claude Code is talking to"]
+        #expect(words == ["Active now", "Active now", Self.rows[0], "Hide what Claude Code is talking to in acme-api"]
             + GlanceActorsSamples.claudeCodePlaces.rows.map { GlanceSpoken.place($0).label }
             + ["11 more services in Agents"] + Self.rows.dropFirst(2) + Self.online)
         #expect(try tree(GlanceActorsSamples.claudeCodeOpen).button("11 more services in Agents") != nil)
@@ -145,8 +145,9 @@ struct GlanceActorsAccessibilityTests {
     @Test func `each button reports its own part`() throws {
         let tree = try tree(GlanceActorsSamples.veryMuch)
         for label in [
-            "Show what Claude Code is talking to in billing-service", "Show what Cursor is talking to",
-            "Open Agents to see all of them", "Show the apps that are online",
+            "Show what Claude Code is talking to in billing-service",
+            "Show what Claude Code is talking to in storefront-web", "Open Agents to see all of them",
+            "Show the apps that are online",
         ] {
             let button = try #require(tree.button(label), "\(label)")
             #expect(button.press(), "\(label) cannot be pressed")
@@ -155,17 +156,17 @@ struct GlanceActorsAccessibilityTests {
         #expect(pressed.log == ["row 2", "row 3", "agents", "online"])
         let open = try self.tree(GlanceActorsSamples.claudeCodeOpen)
         try #require(open.button("11 more services in Agents")).press()
-        try #require(open.button("Hide what Claude Code is talking to")).press()
+        try #require(open.button("Hide what Claude Code is talking to in acme-api")).press()
         #expect(pressed.log.suffix(2) == ["agents", "row 1"])
     }
 
     /// A press changes the value, and the same button stands in the same place with its other words.
     @Test func `a row that opens keeps its button`() throws {
         let tree = try tree(GlanceActorsSamples.withApps)
-        let before = try #require(tree.button("Show what Claude Code is talking to")).frame
+        let before = try #require(tree.button("Show what Claude Code is talking to in acme-api")).frame
         try tree.show(#require(GlanceActorsRegion(GlanceActorsSamples.claudeCodeOpen, actions: pressed.actions)))
-        #expect(tree.button("Hide what Claude Code is talking to")?.frame == before)
-        #expect(tree.button("Show what Claude Code is talking to") == nil)
+        #expect(tree.button("Hide what Claude Code is talking to in acme-api")?.frame == before)
+        #expect(tree.button("Show what Claude Code is talking to in acme-api") == nil)
     }
 
     @Test func `the states are read as one thing each`() throws {

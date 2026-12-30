@@ -107,11 +107,15 @@ struct DemoLedgerTests {
         #expect(day.entries.contains { $0.firstSeen > Day.at(7, 41) })
     }
 
+    /// An agent's are those of all its sessions.
     @Test func `one actor's ledger has that actor's totals and no other user`() throws {
         for actor in Day.scenario.actors {
             let scope = LedgerScope.actor(actor.id, account: .person)
             let entries = Self.day(of: inputs, scope: scope).entries
-            let expected = try #require(DemoTrafficTotalsTests.byActor[actor.name.untrusted])
+            let sessions = Day.scenario.actors.filter { $0.id == actor.id }.map(DemoScenarioTests.label)
+            let expected = try DemoTrafficTotalsTests.sum(sessions.map { session in
+                try #require(DemoTrafficTotalsTests.byActor[session])
+            })
             #expect(entries.isEmpty == (expected.connections == 0), "\(actor.name.untrusted)")
             guard !entries.isEmpty else { continue }
             #expect(Self.total(entries) == expected, "\(actor.name.untrusted)")
@@ -122,8 +126,7 @@ struct DemoLedgerTests {
     /// The Agents session page's (B7, B8), over the same roll-up. The session began at 9:12 AM, after the time that
     /// Sight was not running, so its totals are all there was.
     @Test func `the coding agent's session has its services, whole, and nothing of any other`() throws {
-        let agent = try #require(Day.scenario.actors.first { $0.name.untrusted == "Claude Code" })
-        let subject = try #require(Activity.records(inputs).first { $0.subject.id == agent.id }?.subject)
+        let subject = try Activity.subject(startedAs: .claudeCode)
         let scope = LedgerScope(subject, life: LedgerScope.Life(start: .began(Day.at(9, 12))))
         guard case .session = scope else {
             Issue.record("the agent's connections are of no session")
@@ -131,10 +134,10 @@ struct DemoLedgerTests {
         }
         let session = Self.day(of: inputs, scope: scope)
         #expect(session.entries.count == 14)
-        #expect(Self.total(session.entries) == DemoTrafficTotalsTests.byActor["Claude Code"])
+        #expect(Self.total(session.entries) == DemoTrafficTotalsTests.byActor["Claude Code in acme-api"])
         #expect(session.coverage.countsEveryConnection && session.coverage.gaps.isEmpty)
         #expect(session.entries.allSatisfy { $0.connections.isExact })
-        let expected = try #require(DemoTrafficTotalsTests.byActor["Claude Code"])
+        let expected = try #require(DemoTrafficTotalsTests.byActor["Claude Code in acme-api"])
         #expect(session.bytes(of: .person) == LedgerBytes(
             sent: .exact(expected.sent),
             received: .exact(expected.received)

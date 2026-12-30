@@ -40,8 +40,8 @@ struct NetworkSkeletonTests {
             for (block, title) in [("skeleton.title.0", "header.usedBy"), ("skeleton.title.1", "header.address")] {
                 try expectRect(loading, block, left: part(list, title).minX)
             }
-            // The fifth program has one address, so its row has no count and is a row of one line.
-            let row = try part(list, "program.4")
+            // The fourth program has one address, so its row has no count and is a row of one line.
+            let row = try part(list, "program.3")
             for place in 0 ..< 6 {
                 let top = card.minY + 28 + CGFloat(place) * 36
                 expectRect(loading, "skeleton.\(place)", top: top, height: row.height)
@@ -52,7 +52,7 @@ struct NetworkSkeletonTests {
                     ("lastSeen", "lastSeen"),
                 ] {
                     let (block, cell) = try (
-                        part(loading, "skeleton.\(place).\(name)"), part(list, "program.4.\(cell)")
+                        part(loading, "skeleton.\(place).\(name)"), part(list, "program.3.\(cell)")
                     )
                     #expect(abs(block.minX - cell.minX) <= 0.5, "\(name) of \(place)")
                     #expect(abs((block.midY - top) - (cell.midY - row.minY)) <= 2, "\(name) of \(place)")

@@ -31,7 +31,7 @@ extension GlanceControllerTests {
         try await glance.open()
         let list = try await glance.readAgents()
         #expect(list.heading == .activeNow)
-        #expect(list.rows.map(\.name.spoken) == ["Claude Code", "Cursor", "OpenClaw", "Codex"])
+        #expect(list.rows.map(\.name.spoken) == ["Claude Code", "Claude Code", "OpenClaw", "Codex"])
         let closed = try glance.height
         #expect(try closed > glance.heightWithoutAgents)
         try await glance.press(#require(list.rows.first))

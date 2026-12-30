@@ -73,7 +73,8 @@ struct DemoPolicyDecisionTests {
         for connection in Day.scenario.connections {
             let decision = try #require(demo.decision(of: connection.id, through: Day.now))
             let actor = try #require(connection.process.knownValue.flatMap(Day.scenario.actor))
-            guard let scope = demo.scope(of: actor.id) else {
+            let session = try SampleDayPolicy.session(of: actor, in: activity)
+            guard let scope = session.flatMap({ demo.scope(of: $0) }) else {
                 #expect(decision.reason == .noScope)
                 #expect(decision.verdict == .pass)
                 continue
@@ -102,7 +103,7 @@ struct DemoPolicyDecisionTests {
     @Test func `the scope that stops something new stopped nothing today`() throws {
         let demo = try SampleDayPolicy.make()
         let codex = try #require(Day.scenario.actors.first { $0.name.untrusted == "Codex" })
-        #expect(demo.scope(of: codex.id)?.onNew == .stop)
+        #expect(try SampleDayPolicy.scope(of: codex, in: demo)?.onNew == .stop)
         let mine = Day.scenario.connections.filter { $0.process.knownValue.map(codex.processes.contains) == true }
         #expect(mine.count == 9)
         for connection in mine {

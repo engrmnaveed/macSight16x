@@ -181,8 +181,8 @@ struct NetworkGeometryTests {
             #expect(abs(rect.minX - (column.minX + CGFloat(mark) * 26)) <= 0.5, "mark \(mark) at \(rect.minX)")
         }
         #expect(rects["row.\(github).more"] == nil)
-        let npm = Self.place("npm")
-        #expect(rects["row.\(npm).mark.1"] != nil && rects["row.\(npm).mark.2"] == nil)
+        let gmail = Self.place("gmail")
+        #expect(rects["row.\(gmail).mark.1"] != nil && rects["row.\(gmail).mark.2"] == nil)
     }
 
     @Test func `more than three users are two marks and a count, inside the column`() throws {

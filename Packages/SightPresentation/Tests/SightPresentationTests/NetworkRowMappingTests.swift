@@ -118,11 +118,11 @@ struct NetworkRowMappingTests {
         #expect(row.status == .seenOnly && row.group.kind == .unrecognized)
     }
 
-    /// Each user has the mark of its kind, in the ledger's order.
+    /// Each user has the mark of its kind, in the ledger's order: Cursor, between Codex and Claude Code, an app's.
     @Test func `the users of a row have their marks`() throws {
         let rows = try Self.rows()
         let github = try #require(rows.first { Self.drawn($0.row.title) == "GitHub" }?.row)
-        #expect(github.users.actors == [.agent, .agent, .agent] && github.users.more == 0)
+        #expect(github.users.actors == [.agent, .other, .agent] && github.users.more == 0)
         let gmail = try #require(rows.first { Self.drawn($0.row.title) == "Gmail" }?.row)
         #expect(gmail.users.actors == [.bot, .other] && gmail.users.spoken == "OpenClaw and Mail")
     }

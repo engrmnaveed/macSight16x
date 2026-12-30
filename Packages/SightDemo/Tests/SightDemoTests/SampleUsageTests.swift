@@ -231,10 +231,14 @@ struct SampleUsageTests {
             uniquingKeysWith: { first, _ in first }
         )
         let shared = scenario.filter { keys[$0.key.pid] != nil }
-        // Claude Code's git, 47240, is a command of its session that still runs at 10:02 (`SampleDay.commandRows`), and
-        // 38104 is aider, which has run since the day before.
-        #expect(Set(shared.map(\.key.pid)) == [611, 812, 902, 915, 921, 930, 944, 38104, 45120, 46010, 47102, 47240])
+        // Claude Code's git, 47240, is a command of its session that still runs at 10:02 (`SampleDay.commandRows`),
+        // 47388 is its second session's own process, and 38104 is aider, which has run since the day before.
+        #expect(Set(shared.map(\.key.pid))
+            == [611, 812, 902, 915, 921, 930, 944, 38104, 45120, 46010, 47102, 47240, 47388])
         #expect(shared.allSatisfy { keys[$0.key.pid] == $0.key })
+        // And none of the person's that runs at 10:02 is missing from the list, which covers "Your processes".
+        let running = Day.scenario.processes.filter { Day.whetherOwnedByPerson($0) && $0.exit == nil }
+        #expect(Set(running.map(\.key)) == Set(shared.map(\.key)))
         // None starts after "now".
         #expect(scenario.allSatisfy { $0.key.startDate <= Day.now })
     }

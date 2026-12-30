@@ -60,11 +60,13 @@ struct DemoAgentsTests {
 
     // MARK: - The sessions
 
-    @Test func `at 10:02 the rows are the frame's four, in its order, with its words`() throws {
+    /// B6's four, in its order and with its words, but that its second is Cursor: the day has Claude Code's session in
+    /// storefront-web there, inside Cursor (the owner's decision of 30 December 2026, M2-41).
+    @Test func `at 10:02 the rows are the frame's four, with Claude Code twice`() throws {
         let rows = try Self.rows()
         let context = Activity.context
         #expect(rows.map { Sentence.agentName($0.run, context: context).text }
-            == ["Claude Code", "Cursor", "Codex", "OpenClaw"])
+            == ["Claude Code", "Claude Code", "Codex", "OpenClaw"])
         #expect(rows.map { Sentence.agentState($0.run, now: Day.now, context: context).text } == [
             "Working for 50 min", "Working for 1 h 15 min", "Idle 22 min · active 1 h 35 min today",
             "Always on · 19 days",
@@ -76,6 +78,30 @@ struct DemoAgentsTests {
             == "2 agents are working. 1 is idle, and 1 bot is always on.")
     }
 
+    /// "Inside Cursor", as the registry's entry has the name, for as long as the app runs. Of the others the day does
+    /// not say it, and their rows have the project alone.
+    @Test func `the session in storefront-web runs inside Cursor, while Cursor runs`() throws {
+        func places(_ agents: DemoAgents) -> [String] {
+            ListedDay(agents.reading(at: Day.now), at: Day.now).runs.map {
+                Sentence.agentPlace($0.run, context: Activity.context).reading(.styled).text
+            }
+        }
+        #expect(try places(Self.agents()) == [
+            "acme-api", "storefront-web \u{B7} Inside Cursor", "infra-scripts", "No project",
+        ])
+        let sessions = try Self.reading().sessions
+        #expect(sessions.map(\.hostApp).compactMap(\.self) == [DemoScenarioTests.actor(named: "Cursor")?.id])
+
+        var tables = SampleTables()
+        let row = try #require(tables.processes.firstIndex { $0.role == .cursor })
+        tables.processes[row].exit = SampleDay.at(10, 1)
+        let scenario = DemoScenario(now: Day.now, tables: tables)
+        let agents = try DemoAgents(scenario: scenario, activity: Activity.make(scenario: scenario))
+        #expect(places(agents)[1] == "storefront-web")
+        let after = agents.reading(at: Day.now).sessions.map { ($0.host, $0.hostApp) }
+        #expect(after.contains { $0.0 == .none } && after.allSatisfy { $0.1 == nil })
+    }
+
     /// The guide's "Actors today" (§8). OpenClaw's 03:10 connections were seen by the sampling provider, which counts
     /// no bytes, so what it reached and sent is at least the guide's 9 services and 640 KB, and the words say so.
     /// It has run for 19 days, and its figures are today's.
@@ -83,7 +109,7 @@ struct DemoAgentsTests {
         let rows = try Self.rows()
         let totals = rows.map { $0.totals.flatMap { Sentence.serviceTotals($0, context: Activity.context)?.text } }
         #expect(totals == [
-            "14 services, 2 new · sent 3.4 MB", "6 services · sent 1.1 MB", "4 services · sent 210 KB",
+            "14 services, 2 new · sent 3.4 MB", "5 services · sent 810 KB", "4 services · sent 210 KB",
             "Today: at least 9 services · sent at least 640 KB",
         ])
         let bot = try #require(rows.last?.totals)
@@ -95,7 +121,8 @@ struct DemoAgentsTests {
         #expect(try Self.names(at: Day.at(3, 0)) == ["OpenClaw"])
         #expect(try Self.names(at: Day.at(8, 4, 59)) == ["OpenClaw"])
         #expect(try Self.names(at: Day.at(8, 30)) == ["Codex", "OpenClaw"])
-        #expect(try Set(Self.names(at: Day.at(9, 0))) == ["Cursor", "Codex", "OpenClaw"])
+        #expect(try Self.names(at: Day.at(8, 46, 59)) == ["Codex", "OpenClaw"])
+        #expect(try Self.names(at: Day.at(9, 0)).sorted() == ["Claude Code", "Codex", "OpenClaw"])
         #expect(try Self.names(at: Day.at(9, 12, 30)).count == 4)
     }
 
@@ -159,19 +186,36 @@ struct DemoAgentsTests {
         let today = try ActorsToday(Self.reading(), at: Day.now)
         let context = Activity.context
         let apps = try #require(today.appsSummary)
-        // The five apps of the guide's table, and another account's program, whose one place has no name.
-        #expect(Sentence.appsTitle(apps, context: context).text == "Apps (at least 6)")
+        // The five apps of the guide's table, and another account's program, whose one place has no name. Cursor, which
+        // has the mark, is not among them.
+        #expect(Sentence.otherAppsTitle(apps, context: context).text == "Other apps (at least 6)")
         #expect(Sentence.appsTotals(apps, context: context)?.text
             == "0 online now · at least 9 services and at least 1 address · sent at least 5.2 MB")
         #expect(try Sentence.macOSTotals(#require(today.macOS), context: context)?.text
             == "At least 12 services · sent at least 1.4 MB")
         #expect(today.apps.map { Sentence.appName($0, context: context).text }
-            == ["Safari", "Slack", "Mail", "Xcode", "Spotify"])
+            == ["Safari", "Slack", "Mail", "Xcode", "Cursor", "Spotify"])
         #expect(today.apps.map { Sentence.appDetail($0, context: context).text } == [
             "At least 8 connections · sent at least 2.0 MB", "At least 2 services · sent at least 1.5 MB",
             "At least 2 services · sent at least 1.0 MB", "At least 3 services · sent at least 500 KB",
-            "At least 2 services · sent at least 200 KB",
+            "At least 1 service · sent at least 300 KB", "At least 2 services · sent at least 200 KB",
         ])
+    }
+
+    /// Cursor has the mark for both reasons: a known agent runs in it, and it has an agent of its own. It is an app all
+    /// the same, and the one of the day with the mark.
+    @Test func `the day's one app with an agent inside is Cursor`() throws {
+        let today = try Self.day().today
+        #expect(today.markedApps.map { Sentence.appName($0, context: Activity.context).text } == ["Cursor"])
+        let cursor = try #require(today.markedApps.first)
+        #expect(cursor.subject.kind == .app && cursor.subject.session == nil)
+        let mark = try #require(today.mark(of: cursor))
+        #expect(Sentence.agentsInside(mark, of: cursor, context: Activity.context).text
+            == "Claude Code is running in it. Cursor's own agent can't be told apart from the app.")
+        // With its session over, or not told, what its entry says is left.
+        let alone = try ActorsToday(Self.reading(), at: Day.now)
+        #expect(try Sentence.agentsInside(#require(alone.mark(of: cursor)), of: cursor, context: Activity.context).text
+            == "Cursor's own agent can't be told apart from the app.")
     }
 
     /// What of the night can hide a connection: the time Sight was not running, the stretch in which it only looked,
@@ -198,14 +242,14 @@ struct DemoAgentsTests {
         let context = Activity.context
         let day = ActorsToday(toldOf: inputs.filter { Night($0) == nil }, at: Day.now)
         let apps = try #require(day.appsSummary)
-        #expect(Sentence.appsTitle(apps, context: context).text == "Apps (6)")
+        #expect(Sentence.otherAppsTitle(apps, context: context).text == "Other apps (6)")
         #expect(Sentence.appsTotals(apps, context: context)?.text
             == "0 online now · 9 services and 1 address · sent 5.2 MB")
         #expect(try Sentence.macOSTotals(#require(day.macOS), context: context)?.text == "12 services · sent 1.4 MB")
         for night in Night.allCases {
             let some = inputs.filter { Night($0) == nil || Night($0) == night }
             let apps = try #require(ActorsToday(toldOf: some, at: Day.now).appsSummary)
-            #expect(Sentence.appsTitle(apps, context: context).text == "Apps (at least 6)", "\(night)")
+            #expect(Sentence.otherAppsTitle(apps, context: context).text == "Other apps (at least 6)", "\(night)")
         }
     }
 
@@ -253,8 +297,30 @@ struct DemoAgentsTests {
         #expect(today.otherAccounts.map { Sentence.appDetail($0, context: Activity.context).text }
             == ["Another account on this Mac · at least 1 connection · sent at least 12 KB"])
     }
+}
 
-    // MARK: - One day
+// MARK: - One day
+
+extension DemoAgentsTests {
+    /// The owner's decision (M2-41): Visual Studio Code is marked as Cursor is, wherever the day has it. The guide's
+    /// day has it nowhere, so here it stands in Cursor's place.
+    @Test func `a day with Visual Studio Code in the place of Cursor marks it the same`() throws {
+        var tables = SampleTables()
+        let place = try #require(tables.actors.firstIndex { $0.name == "Cursor" })
+        tables.actors[place] = ActorRow(
+            name: "Visual Studio Code", kind: .app, activity: .notTracked, processes: [.cursor], registryKey: "vscode"
+        )
+        let scenario = DemoScenario(now: Day.now, tables: tables)
+        let agents = try DemoAgents(scenario: scenario, activity: Activity.make(scenario: scenario))
+        let day = ListedDay(agents.reading(at: Day.now), at: Day.now)
+        let app = try #require(day.today.markedApps.first)
+        #expect(day.today.markedApps.count == 1 && app.subject.kind == .app)
+        #expect(try Sentence.agentsInside(#require(day.today.mark(of: app)), of: app, context: Activity.context).text
+            == "Claude Code is running in it. Visual Studio Code's own agent can't be told apart from the app.")
+        #expect(day.runs.map { Sentence.agentPlace($0.run, context: Activity.context).reading(.styled).text }
+            .contains("storefront-web \u{B7} Inside Visual Studio Code"))
+        #expect(!day.runs.map { Self.name($0.run.subject) }.contains("Visual Studio Code"))
+    }
 
     @Test func `its connections are Activity's own inputs, and its agents Activity's subjects`() throws {
         let activity = try Activity.make()

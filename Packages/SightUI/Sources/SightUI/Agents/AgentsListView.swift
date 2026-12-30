@@ -74,7 +74,8 @@ struct AgentsListView: View {
             ScrollView(.vertical) { page }
                 .scrollBounceBehavior(.basedOnSize)
         } else {
-            page
+            // As high as it is, as in a scroll view: a page taller than its room is cut there, and squeezes no row.
+            page.fixedSize(horizontal: false, vertical: true)
         }
     }
 

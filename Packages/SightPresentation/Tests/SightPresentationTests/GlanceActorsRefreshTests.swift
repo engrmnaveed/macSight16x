@@ -37,7 +37,7 @@ struct GlanceActorsRefreshTests {
     /// By another number the row that is open would close, and by another agent's it would open that agent's places.
     @Test func `the feed keeps its rows' numbers from read to read`() async throws {
         let names = ["Claude Code", "OpenClaw"]
-        let sessions = try names.map(AgentsDay.session(named:))
+        let sessions = try names.map { try AgentsDay.session(named: $0) }
         let (all, fewer) = (AgentsDay.reading(sessions), AgentsDay.reading(Array(sessions.dropFirst())))
         let (clock, gone) = (Clock(AgentsDay.now), Self.later(60))
         let feed = GlanceActorsFeedTests.feed(clock: clock) { $0 == gone ? fewer : all }

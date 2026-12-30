@@ -164,14 +164,15 @@ import SwiftUI
                 sentence: [.name("Claude Code"), .words(" is talking to "), .name("Anthropic"), .words(".")],
                 project: "acme-api", firstSeen: seenBefore
             ).row,
+            // B4: an agent's row, in scope, in storefront-web. Cursor is an app (M2-41), with no scope and no project.
             Sample(
-                id: 15, actor: .agent, secondsAgo: 200, who: "Cursor",
+                id: 15, actor: .other, secondsAgo: 200, who: "Cursor",
                 what: [.words("Received data from "), .name("GitHub")],
                 destination: [.name("GitHub")], host: [.name("github.com")],
                 sent: size("4.0 KB", 4000), received: size("4.1 MB", 4_100_000),
-                verdict: .inScope, verdictText: "In scope",
+                verdict: .allowed, verdictText: "Allowed",
                 sentence: [.name("Cursor"), .words(" received 4.1 MB from "), .name("GitHub"), .words(".")],
-                project: "storefront-web", firstSeen: seenBefore
+                firstSeen: seenBefore
             ).row,
             Sample(
                 id: 14, actor: .agent, secondsAgo: 1313, notice: .stopped, who: "Claude Code",

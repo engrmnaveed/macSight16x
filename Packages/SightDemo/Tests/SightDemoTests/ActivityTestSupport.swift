@@ -68,6 +68,13 @@ enum Activity {
         )
     }
 
+    /// The subject of the session that started from the process that plays a part, as the day's connections name it: an
+    /// agent's name and identifier are those of each of its sessions.
+    static func subject(startedAs part: SampleProcess) throws -> Subject {
+        let attribution = try make().attribution
+        return try attribution.subject(of: #require(attribution.facts(startedAs: part)).actor, at: Day.now)
+    }
+
     /// The words of the sample day, as the copy guide's examples write them: 24-hour, on the sample day's clock.
     static let context = SentenceContext(
         reserved: Bundled.registry.map(ReservedNames.init(registry:)) ?? .withoutRegistry,

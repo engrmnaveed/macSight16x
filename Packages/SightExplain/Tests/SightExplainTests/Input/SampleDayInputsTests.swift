@@ -55,7 +55,7 @@ struct SampleDayInputsTests {
         },
         Row(time: "08:47", what: "a session start in storefront-web") {
             try [SessionStart(
-                subject: Subjects.registered("Cursor", rule: .executablePath),
+                subject: Subjects.registered("Claude Code"),
                 project: .known(ObservedString("storefront-web")),
                 start: SampleTime.at(8, 47, 31)
             )]

@@ -73,9 +73,10 @@ struct DemoEvaluatorOrderTests {
         // Every agent's session starts in the day. The bot's has run since long before it.
         let agents = day.asked.filter { $0.key.actor.sessionKind == .agent }
         #expect(early == Set(agents.map(\.connection)))
-        for (name, count) in [("Claude Code", 136), ("Cursor", 3), ("Codex", 3)] {
-            let actor = try #require(Day.scenario.actors.first { $0.name.untrusted == name })
-            #expect(agents.count { $0.actor == actor.id && noted.contains($0.connection) } == count, "\(name)")
+        for (name, count) in [
+            ("Claude Code in acme-api", 136), ("Claude Code in storefront-web", 33), ("Codex in infra-scripts", 3),
+        ] {
+            #expect(agents.count { $0.actor == name && noted.contains($0.connection) } == count, "\(name)")
         }
         let first = try #require(agents.first { $0.start == Day.at(9, 12, 5) })
         #expect(first.host == "api.anthropic.com")

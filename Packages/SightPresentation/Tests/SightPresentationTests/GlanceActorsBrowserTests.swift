@@ -46,12 +46,12 @@ struct GlanceActorsBrowserTests {
         ]
     }
 
-    /// Claude Code's session of the sample day with one connection alone, open now, to a place.
+    /// Claude Code's session of the sample day in acme-api with one connection alone, open now, to a place.
     static func reading(
         to destination: Destination, isLooked: Bool, isBrowser: Bool
     ) throws -> GivenDay {
         let day = try isLooked ? GlanceDay.looked() : GlanceDay.reading()
-        let subject = try AgentsDay.session(named: "Claude Code").subject
+        let subject = try AgentsDay.session(named: "Claude Code", in: "acme-api").subject
         var kept: ConnectionActivity?
         let others = day.inputs.filter { input in
             guard case let .connection(record) = input, record.subject.session == subject.session else { return true }
@@ -77,7 +77,7 @@ struct GlanceActorsBrowserTests {
 
     static func words(_ reading: GivenDay) async throws -> Words {
         let closed = try await GlanceDay.list(GlanceDay.read(reading).actors)
-        let row = try #require(closed.rows.first { AgentsDay.drawn($0.name) == "Claude Code" })
+        let row = try #require(closed.rows.first { AgentsDay.drawn($0.project) == "acme-api" })
         let read = await GlanceDay.read(reading, opening: row.id)
         let list = try GlanceDay.list(read.actors)
         let places = try #require(read.opened?.places)
