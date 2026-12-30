@@ -135,7 +135,7 @@ struct FirstRunGeometryTests {
         )
     }
 
-    /// Settings' own rows in one card, 44 and 62 high as there, with a line between them.
+    /// Settings' own rows in one card, 48 and 62 high as there, with a line between them.
     @Test func `the choices are two rows of one card, as wide as the screen`() {
         let rects = rects(FirstRunSamples.menuBar())
         expectRect(rects, "login", left: 40, top: 228, width: 600, height: 48)
