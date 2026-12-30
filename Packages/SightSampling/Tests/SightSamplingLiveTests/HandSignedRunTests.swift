@@ -33,7 +33,7 @@ enum HandSignedRuns {
 struct HandSignedRunTests {
     /// Whatever the directory says of being part of macOS, as anybody can write.
     @Test(arguments: BadCertificateTests.kinds, [false, true])
-    func `such a program runs, and is read as nobody's: not valid, and with no team`(
+    func `such a program runs, and is read as nobody's: not checked, and with no team`(
         _ kind: BadCertificateTests.Kind,
         saysMacOS: Bool
     ) async throws {

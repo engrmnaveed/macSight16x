@@ -36,8 +36,8 @@ struct LiveSignatureCalls: SignatureCalls {
         Self.facts(AppleAnchorCheck.check(pid: pid))
     }
 
-    /// What the check found, in the words of the seam: a signature checked, or why there is none. A check that did not
-    /// run to an answer is not supported, never a signature.
+    /// What the check found, in the words of the seam: a signature with how far it was checked, or why there is none. A
+    /// failure that says nothing of who signed the program is not supported, never a signature.
     static func facts(_ checked: Result<AppleAnchorCheck.Signature, AppleAnchorCheck.Failure>)
         -> Result<SignatureFacts, ReadFailure>
     {
@@ -52,7 +52,7 @@ struct LiveSignatureCalls: SignatureCalls {
             ))
         case .failure(.noSuchProcess): .failure(.gone)
         case .failure(.notPermitted): .failure(.refused)
-        case .failure(.notChecked), .failure(.noRequirement): .failure(.notSupported)
+        case .failure(.notChecked), .failure(.noRequirement), .failure(.fileNamesNobody): .failure(.notSupported)
         }
     }
 
@@ -61,6 +61,7 @@ struct LiveSignatureCalls: SignatureCalls {
         case .anchoredToApple: .anchoredToApple
         case .validWithoutAppleAnchor: .validWithoutAppleAnchor
         case .invalid: .invalid
+        case .notChecked: .notChecked
         }
     }
 }

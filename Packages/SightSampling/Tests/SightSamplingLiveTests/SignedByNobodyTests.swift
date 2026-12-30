@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Darwin
+import Foundation
+import Security
+import SightActorsCore
+import SightCore
+import SightSampling
+@testable import SightSamplingLive
+import Testing
+
+/// `/bin/sleep` for Intel processors, in a temporary folder, with its signature taken off by `codesign`. macOS starts a
+/// program for the Mac's own processor only with a signature, and one for Intel processors without any.
+struct UnsignedIntelProgram {
+    /// Whether Rosetta is there to run it. Where it isn't, starting one would ask the person to install it.
+    static var canRun: Bool {
+        FileManager.default.fileExists(atPath: "/Library/Apple/usr/libexec/oah/libRosettaRuntime")
+    }
+
+    let folder: URL
+
+    var url: URL {
+        folder.appending(path: "sleep")
+    }
+
+    /// `nil` where the Mac's own program has no Intel half any more, or its signature cannot be taken off.
+    init?() throws {
+        let whole = try Data(contentsOf: URL(filePath: "/bin/sleep"))
+        guard let half = Self.intelHalf(of: whole) else { return nil }
+        folder = FileManager.default.temporaryDirectory.appending(path: "sight-unsigned-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        try half.write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        guard try ChildProcess(AdHocCopy.signer, ["--remove-signature", url.path]).exitStatus() == 0 else {
+            remove()
+            return nil
+        }
+    }
+
+    func remove() {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// `<mach-o/fat.h>`: the number of halves, and 20 bytes for each: its processor, offset and size among them.
+    private static func intelHalf(of program: Data) -> Data? {
+        func number(_ offset: Int) -> Int {
+            program[offset ..< offset + 4].reduce(0) { $0 << 8 | Int($1) }
+        }
+        guard program.count > 8, number(0) == 0xCAFE_BABE else { return nil }
+        return (0 ..< number(4)).map { 8 + 20 * $0 }.first { number($0) == 0x0100_0007 }.map { half in
+            Data(program[number(half + 8) ..< number(half + 8) + number(half + 12)])
+        }
+    }
+}
+
+/// A file that names nobody: whether that says that nobody signed the program that runs, or only that the file is not
+/// whole (docs/engineering/store.md §15.9). Nothing here is signed by hand. What stands in place of a running program's
+/// file is read and never started.
+struct SignedByNobodyTests {
+    private static func signature(_ identifier: String?, team: String? = nil) -> AppleAnchorCheck.Signature {
+        AppleAnchorCheck.Signature(
+            identifier: identifier, teamIdentifier: team, isPlatformBinary: false, isAdHoc: false, validity: .invalid
+        )
+    }
+
+    private typealias Read = Result<AppleAnchorCheck.Signature, AppleAnchorCheck.Failure>
+
+    /// In doubt less is kept: with the kernel's word for a signature, the program may be the person's browser.
+    @Test func `a program is nobody's where its file names nobody and the kernel has no signature for it either`() {
+        let nobodys = Self.signature(nil)
+        #expect(AppleAnchorCheck.namingNobody(nobodys) { false } == .success(nobodys))
+        #expect(AppleAnchorCheck.namingNobody(nobodys) { true } == Read.failure(.fileNamesNobody))
+        // Nobody has seen one that names a team and no identifier. It may be that team's.
+        let team = Self.signature(nil, team: "EXAMPLETM1")
+        #expect(AppleAnchorCheck.namingNobody(team) { false } == Read.failure(.fileNamesNobody))
+    }
+
+    /// An empty text is an identifier that somebody wrote.
+    @Test(arguments: ["com.example.tool", ""], [false, true])
+    func `one that has an identifier is read as it is, and the kernel is not asked`(
+        identifier: String, namesTeam: Bool
+    ) {
+        let read = Self.signature(identifier, team: namesTeam ? "EXAMPLETM1" : nil)
+        var isAsked = false
+        let answer = AppleAnchorCheck.namingNobody(read) {
+            isAsked = true
+            return true
+        }
+        #expect(answer == .success(read) && !isAsked)
+    }
+
+    @Test(
+        .tags(.live), .timeLimit(.minutes(10)),
+        .enabled(if: UnsignedIntelProgram.canRun, "needs Rosetta to run a program for Intel processors"),
+        .enabled(if: FileManager.default.isExecutableFile(atPath: AdHocCopy.signer), "needs codesign")
+    )
+    func `a program for Intel processors that nobody signed runs, and is read as nobody's`() async throws {
+        guard let program = try UnsignedIntelProgram() else {
+            try Test.cancel("An unsigned program for Intel processors could not be made here")
+        }
+        defer { program.remove() }
+        let child = try ChildProcess(program.url.path, [ChildProcess.outlastingTheTest])
+        defer { child.stop() }
+        try await child.waitUntilRead("the child runs its program") { $0.name == .known(ObservedString("sleep")) }
+        let facts = try #require(LiveSigningReaderTests.facts(child.pid))
+        let reading = try LiveSigningReaderTests.reader.readSigning(of: facts.key).get()
+        expectQuietly(reading.identity == .ofNobody, "it is read, and names nobody")
+        expectQuietly(facts.executablePath == .known(reading.path), "its path is the process reader's")
+    }
+
+    /// What is at a running program's path while a new version of it is written there.
+    enum Unfinished: CaseIterable {
+        case nothingYet, theBeginning, aHalf, zerosAtTheEnd
+        /// One that nobody signed, as somebody could put there.
+        case unsigned
+
+        func content(of whole: Data, unsigned: Data) -> Data {
+            switch self {
+            case .nothingYet: Data()
+            case .theBeginning: whole.prefix(1024)
+            case .aHalf: whole.prefix(whole.count / 2)
+            case .zerosAtTheEnd: whole.prefix(whole.count / 2) + Data(count: whole.count - whole.count / 2)
+            case .unsigned: unsigned
+            }
+        }
+    }
+
+    /// Taken for nobody's, the person's browser would be somebody else's while it is being updated, and where they
+    /// browse would be stored until the browser is opened again.
+    @Test(
+        .tags(.live), .timeLimit(.minutes(10)),
+        .enabled(if: FileManager.default.isExecutableFile(atPath: AdHocCopy.signer), "needs codesign to sign a copy"),
+        arguments: Unfinished.allCases
+    )
+    func `a signed program that runs is not nobody's while its file is being written`(
+        unfinished: Unfinished
+    ) async throws {
+        guard let copy = AdHocCopy(of: "/bin/sleep", identifier: "com.example.sleep"),
+              let bare = AdHocCopy(of: "/bin/sleep", identifier: "com.example.sleep")
+        else {
+            try Test.cancel("A copy could not be signed ad hoc here")
+        }
+        defer {
+            copy.remove()
+            bare.remove()
+        }
+        guard try ChildProcess(AdHocCopy.signer, ["--remove-signature", bare.path]).exitStatus() == 0 else {
+            try Test.cancel("A signature could not be taken off here")
+        }
+        let child = try ChildProcess(copy.path, [ChildProcess.outlastingTheTest])
+        defer { child.stop() }
+        try await child.waitUntilRead("the child runs the copy") { $0.name == .known(ObservedString("sleep")) }
+        let facts = try #require(LiveSigningReaderTests.facts(child.pid))
+        let path = URL(filePath: copy.path)
+        let content = try unfinished.content(
+            of: Data(contentsOf: path), unsigned: Data(contentsOf: URL(filePath: bare.path))
+        )
+        // A new file under the old name, as an update writes it.
+        try content.write(to: path, options: .atomic)
+        if unfinished == .unsigned {
+            let said = AppleAnchorCheck.check(pid: child.pid)
+            expectQuietly(said == .failure(.fileNamesNobody), "only the kernel's word tells it from nobody's")
+        }
+        expectQuietly(LiveSigningReaderTests.reader.readSigning(of: facts.key) == .failure(.notSupported), "not read")
+    }
+}

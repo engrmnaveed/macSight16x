@@ -93,13 +93,13 @@ struct SigningReadTests {
         #expect(Self.reading(script) == .failure(.notSupported))
     }
 
-    @Test func `a signature that could not be read says why, and one naming no identifier is not supported`() {
+    @Test func `a signature that could not be read says why, and that nobody signed is an answer`() throws {
         for failure in ReadFailure.allCases {
             #expect(Self.reading(signature: .failure(failure)) == .failure(failure))
         }
-        var unsigned = Self.facts
-        unsigned.identifier = nil
-        unsigned.validity = .invalid
-        #expect(Self.reading(signature: .success(unsigned)) == .failure(.notSupported))
+        let unsigned = SignatureFacts(
+            identifier: nil, teamIdentifier: nil, isPlatformBinary: false, isAdHoc: false, validity: .invalid
+        )
+        #expect(try Self.reading(signature: .success(unsigned)).get().identity == .ofNobody)
     }
 }

@@ -27,17 +27,22 @@ struct UnansweredCheckTests {
 
     /// Statuses that programs with a bad certificate part were given on macOS 27.2; two of a certificate that is not
     /// good any more; two that say something of an app's folder, which only the reader of apps leaves alone; and one
-    /// that nobody has named. The system has very many, so the rule has to hold for one that is on no list.
+    /// that nobody has named. The system has very many, so the rule has to hold for one that is on no list. The last
+    /// are system error numbers that say something else than that the file cannot be read or is gone, the first of them
+    /// as for an app whose `Info.plist` is a link.
     static let unanswered = BadCertificateTests.kinds.map(\.status) + [
         OSStatus(CSSMERR_APPLETP_INVALID_EMPTY_SUBJECT), OSStatus(CSSMERR_APPLETP_INVALID_AUTHORITY_ID),
         OSStatus(CSSMERR_APPLETP_UNKNOWN_CERT_EXTEN), errSecCoreFoundationUnknown, errSecDecode,
         OSStatus(CSSMERR_TP_CERT_REVOKED), OSStatus(CSSMERR_TP_CERT_EXPIRED),
         errSecCSUnsealedAppRoot, errSecCSWeakResourceRules, -1_234_567,
-    ]
+    ] + [ELOOP, EINVAL, ENOEXEC, EISDIR, EFBIG, ENAMETOOLONG, EFTYPE, EBADEXEC, EBADMACHO, 9999]
+        .map { AppleAnchorCheck.posixBase + $0 }
 
+    /// The signature is there to be read, and says that the program is no team's. That is all that is known: nothing
+    /// says that it is not valid.
     @Test(arguments: Set(unanswered))
-    func `a program that names no team is not valid, and no part of macOS`(status: OSStatus) {
-        #expect(Self.read(status) == .success(PlatformFlagTests.signature(flag: false, .invalid)))
+    func `a program that names no team was not checked, and is no part of macOS`(status: OSStatus) {
+        #expect(Self.read(status) == .success(PlatformFlagTests.signature(flag: false, .notChecked)))
     }
 
     @Test(arguments: Set(unanswered))
@@ -46,16 +51,22 @@ struct UnansweredCheckTests {
         #expect(Self.read(status, mayBeMacOS: true) == .failure(.notChecked(status)))
     }
 
-    /// The first is a browser that was updated and not opened again.
+    /// The first is a browser that was updated and not opened again. Then the file that cannot be read or is gone, a
+    /// fault of the system's, one that is gone, and four faults in how Sight asked. The numbers are the system's, of a
+    /// file, its volume, or a moment with no means to read it.
     @Test(arguments: [
         errSecCSStaticCodeChanged, errSecCSSignatureNotVerifiable, errSecCSStaticCodeNotFound, errSecIO,
         errSecCSInternalError, errSecCSNoSuchCode,
-    ] + [EPERM, ENOENT, ESRCH, EIO, EACCES, ESTALE].map { AppleAnchorCheck.posixBase + $0 })
+        errSecCSInvalidFlags, errSecCSInvalidObjectRef, errSecCSObjectRequired, errSecCSUnimplemented,
+    ] + [
+        EPERM, EACCES, ESRCH, ENOENT, ENOTDIR, EIO, ENXIO, ENODEV, ESTALE, ETIMEDOUT, EDEVERR, EBADF,
+        EINTR, ENOMEM, EAGAIN, EDEADLK, EMFILE, ENFILE,
+    ].map { AppleAnchorCheck.posixBase + $0 })
     func `what says nothing of the signature stays not read`(status: OSStatus) {
         #expect(Self.read(status) == .failure(AppleAnchorCheck.failure(status)))
     }
 
-    /// Were it taken for an answer about the program, every program that names no team would be not valid.
+    /// Were it taken for an answer about the program, every program that names no team would read as nobody's.
     @Test func `a requirement that Sight could not make says nothing of any program`() {
         guard case let .failure(failure) = AppleAnchorCheck.Requirement.made(nil, errSecAllocate) else {
             Issue.record("There is none")
@@ -86,7 +97,7 @@ struct UnansweredCheckTests {
             defer { child.stop() }
             try await child.waitUntilRead("the child runs its program") { $0.name == .known(ObservedString("sleep")) }
             let read = AppleAnchorCheck.check(pid: child.pid) { _, _, _ in errSecDecode }.map(\.validity)
-            #expect(read == (isMacOSs ? .failure(.notChecked(errSecDecode)) : .success(.invalid)))
+            #expect(read == (isMacOSs ? .failure(.notChecked(errSecDecode)) : .success(.notChecked)))
         }
     }
 }

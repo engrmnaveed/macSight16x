@@ -13,7 +13,8 @@ package protocol SignatureCalls: Sendable {
 
 /// What the system said of one running program's signature. The identifiers are untrusted text.
 package struct SignatureFacts: Sendable, Hashable {
-    /// The identifier the signature names, or `nil` when it names none, as for a program with no signature.
+    /// The identifier the signature names, or `nil` when the program was read and there is none, as for one that nobody
+    /// signed. Where a file that is not whole could be why there is none, the signature was not read.
     package var identifier: String?
 
     /// The team the signature names, or `nil` when it names none.
@@ -74,12 +75,10 @@ package struct SigningRead<Calls: ProcessCalls, Signatures: SignatureCalls>: Sen
         case .success: return .failure(.gone)
         case let .failure(failure): return .failure(failure)
         }
-        // A signature that names no identifier cannot be a `SigningIdentity`: the record says the signature was not
-        // read. (Code with no signature at all is rare on Apple silicon, where native code must be signed.)
-        guard let identifier = facts.identifier else { return .failure(.notSupported) }
+        // One without an identifier is an answer too: nobody signed the program (`SigningIdentity.ofNobody`).
         return .success(SignatureReading(
             identity: SigningIdentity(
-                signingIdentifier: ObservedString(identifier),
+                signingIdentifier: facts.identifier.map(ObservedString.init),
                 teamIdentifier: facts.teamIdentifier.map(ObservedString.init),
                 isPlatformBinary: facts.isPlatformBinary,
                 isAdHoc: facts.isAdHoc,

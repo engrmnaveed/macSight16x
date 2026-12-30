@@ -7,7 +7,8 @@
 /// requirement text `anchor apple generic`, whose certificates must lead to Apple's root, lets a team and a signing
 /// identifier be trusted. A provider never builds that requirement from observed text.
 public enum SignatureValidity: String, Sendable, Codable, Hashable, CaseIterable {
-    /// The provider did not check the signature.
+    /// The provider did not check the signature, or the check gave no answer, as for one whose certificates the system
+    /// can make nothing of. Whoever the signature names may have made it, or not.
     case notChecked
 
     /// The check failed: the program does not match its signature, or there is none.

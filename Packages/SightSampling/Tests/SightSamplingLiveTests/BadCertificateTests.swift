@@ -105,20 +105,20 @@ struct BadCertificateTests {
         ),
     ]
 
-    /// What each is read as.
+    /// What each is read as: the check gave no answer, and the signature names no team.
     static let nobodys = SigningIdentity(
         signingIdentifier: ObservedString("com.example.hidden"),
         teamIdentifier: nil,
         isPlatformBinary: false,
         isAdHoc: false,
-        validity: .invalid
+        validity: .notChecked
     )
 
     /// An app and its running program are read alike. Were the app not read where its program is, a browser that the
     /// person built with such a signature would lose the cover of its place (docs/engineering/store.md §19.1).
     ///
     /// macOS ended each program that was tried with such a signature and a team in it. Of a file nobody can say so, and
-    /// a browser's that is half written looks like that.
+    /// it may be that team's.
     @Test(arguments: kinds)
     func `an app with such a program is read as nobody's too, but not where it names a team or macOS`(
         _ kind: Kind
