@@ -244,6 +244,24 @@ extension FlowCore {
         if let gap = try? sessions.growingGap(now: moment.store), room >= 1 {
             queue.append(.gap(gap))
         }
+        if let span = status.watchLimited {
+            take(watchLimited: span, from: source)
+        }
+    }
+
+    /// Hands over the time in which a provider's watch on short-lived programs was at its limit, as a gap of the
+    /// process stream: again each time it has grown, which takes the place of what is stored under the same start, and
+    /// with nothing from before the person erased. Where there is no room for it, the next answer has it still.
+    private mutating func take(watchLimited span: ObservationGap, from source: ConnectionProviderID) {
+        guard room >= 1, let span = lanes[source]?.storeTime(span),
+              let gap = ObservationGap(
+                  from: max(span.from, sessions.floor ?? span.from), to: span.to, reason: .watchLimited
+              ),
+              lanes[source]?.watchLimited != gap,
+              let stored = try? FlowGap(source: source, stream: .processes, gap: gap)
+        else { return }
+        lanes[source]?.watchLimited = gap
+        queue.append(.gap(stored))
     }
 
     /// Forgets a minute the store has, unless it was read again since.

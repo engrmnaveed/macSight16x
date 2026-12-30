@@ -95,6 +95,9 @@ struct FlowLane: Sendable {
     /// The minutes of coverage not yet written, by their start.
     var coverage: [Int64: CoverageReading] = [:]
 
+    /// The span in which its watch was at its limit as it was last handed over, in store time.
+    var watchLimited: ObservationGap?
+
     /// A stream's moment in store time.
     func storeTime(_ time: Date) -> Date {
         time.addingTimeInterval(offset)
