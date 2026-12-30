@@ -38,8 +38,8 @@ public actor SamplingProvider: ConnectionProvider, ProcessProvider {
     /// coalesces with other wakeups is still on time.
     public static let timerLeeway: Duration = GapRules.wakeTolerance(for: LookScheduler.watchedInterval) / 5
 
-    /// How much later than asked the fork watch's poll timer may fire. Two reads of a child are as far apart as the
-    /// shortest connection the watch is sure to see (`ForkPolling`), and this adds to that, so it is small.
+    /// How much later than asked the fork watch's poll timer may fire. It adds to the time between two reads of a
+    /// child, and so to the shortest connection the watch is sure to see (`ForkPolling`): it is kept small.
     public static let pollLeeway: Duration = .milliseconds(1)
 
     var core: SamplingCore

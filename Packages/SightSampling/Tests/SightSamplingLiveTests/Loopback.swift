@@ -140,10 +140,23 @@ enum Loopback {
 
     /// The local port of a socket.
     static func localPort(of descriptor: Int32) -> UInt16? {
+        port(of: descriptor, named: getsockname)
+    }
+
+    /// The port at the other end of a connected socket.
+    static func remotePort(of descriptor: Int32) -> UInt16? {
+        port(of: descriptor, named: getpeername)
+    }
+
+    /// The port in the address that `name` gives of a socket.
+    private static func port(
+        of descriptor: Int32,
+        named name: (Int32, UnsafeMutablePointer<sockaddr>?, UnsafeMutablePointer<socklen_t>?) -> Int32
+    ) -> UInt16? {
         var found = sockaddr_storage()
         var length = socklen_t(MemoryLayout<sockaddr_storage>.size)
         let named = withUnsafeMutablePointer(to: &found) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(descriptor, $0, &length) }
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { name(descriptor, $0, &length) }
         }
         guard named == 0 else { return nil }
         return withUnsafeBytes(of: &found) { bytes in
