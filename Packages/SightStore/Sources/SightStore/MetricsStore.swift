@@ -215,13 +215,16 @@ public actor MetricsStore {
 
     // MARK: - Pull steps
 
-    func loadedProgress() async throws(StoreError) -> StoreProgress {
+    /// Where the store stands, which the caller's `load` reads from its row where nothing has yet.
+    func loadedProgress(
+        _ load: @escaping @Sendable (Database) throws -> StoreProgress = StoreProgress.load
+    ) async throws(StoreError) -> StoreProgress {
         if let progress {
             return progress
         }
         guard !database.isClosed else { throw .closed }
         do {
-            let loaded = try await database.pool.read { connection in try StoreProgress.load(connection) }
+            let loaded = try await database.pool.read(load)
             progress = loaded
             return loaded
         } catch {

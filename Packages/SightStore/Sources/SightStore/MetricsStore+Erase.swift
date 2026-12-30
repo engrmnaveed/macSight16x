@@ -28,7 +28,7 @@ public extension MetricsStore {
     /// Erases as `eraseAll()` does, and rebuilds the files as the caller says.
     internal func eraseAll(by rebuild: @escaping SightDatabase.Rebuild) async throws(StoreError) -> EraseResult {
         guard !database.isClosed else { throw .closed }
-        let stored = try await standing()
+        let stored = try await loadedProgress(StoreProgress.loadToErase)
         let now = clock.now()
         let step = try await stepClock(stored, now: now)
         var next = StoreProgress()
@@ -58,24 +58,5 @@ public extension MetricsStore {
         // One that something else had asked for may have taken these out, and one may be owed for something that was
         // cleared since.
         return database.debt.withLock { $0.isPaid(for: asked) } ? .erased : .oldPagesMayRemain
-    }
-
-    /// Where the store stands, for an erase: nowhere yet, where the row that says it cannot be read. The erase needs
-    /// the clocks alone of it, which then begin as on a first run, and it writes the row anew.
-    private func standing() async throws(StoreError) -> StoreProgress {
-        if let progress {
-            return progress
-        }
-        do {
-            return try await database.pool.read { connection in
-                do {
-                    return try StoreProgress.load(connection)
-                } catch is FlowRowRefusal {
-                    return StoreProgress()
-                }
-            }
-        } catch {
-            throw .writeFailed
-        }
     }
 }
