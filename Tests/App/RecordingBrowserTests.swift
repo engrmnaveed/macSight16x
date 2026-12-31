@@ -111,7 +111,10 @@ struct RecordingBrowserTests {
         let store = try #require(await owner.started.store)
         try await rig.record(1, by: owner, count: 1)
         try await rig.look(0, by: owner)
-        await owner.glanceOpens()
+        try await rig.advance {
+            await owner.glanceOpens()
+            return try rig.count("SELECT count(*) FROM flow WHERE end_time IS NOT NULL") == 1
+        }
         let before = try rig.places()
         try #require(before.flows == 1 && before.destinations == 1 && before.contacts == 1)
         #expect(before.minutes == 0)

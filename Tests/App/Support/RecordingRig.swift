@@ -80,6 +80,14 @@ final class RecordingRig: Sendable {
         // The vitals make their first pull immediately. Wait for its question too.
         try await wait { self.apps.answers.withLock { $0.checked.count >= checks + 2 } }
         try await wait { await owner.checking == nil }
+        // Session settling runs on its own clock. Have a known process before simulating its first connection.
+        let sessions = try #require(await owner.started.sessions)
+        try await wait {
+            if case .answered = await sessions.service.attribution(of: self.reads.key) {
+                return true
+            }
+            return false
+        }
         return owner
     }
 
