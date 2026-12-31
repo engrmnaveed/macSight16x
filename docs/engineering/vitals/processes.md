@@ -227,7 +227,7 @@ The earlier run in this ticket, with only the five busy loops and before the cha
 
 ## 5. Cost
 
-CPU time and wakeups of the test process (`proc_pid_rusage` on itself), release build (`SIGHT_MEASURE=processes`, `ProcessCostTests`, five minutes per run). Two runs some hours apart, with other work running both times. Run B is the code as it stands: passes timed in the pass (§3.1), rates for new processes (§3.4), and a third list of pids. About 940 to 970 processes were listed, 666 to 690 read.
+CPU time and wakeups of the test process (`proc_pid_rusage` on itself), release build (`SIGHT_MEASURE=processes`, `ProcessCostTests`, five minutes per run). Two runs some hours apart, with other work running both times. Run B predates the macOS subtotal and includes passes timed in the pass (§3.1), rates for new processes (§3.4), and a third list of pids. About 940 to 970 processes were listed, 666 to 690 read.
 
 | What | CPU, run A | CPU, run B | Notes |
 |---|---|---|---|
@@ -248,6 +248,16 @@ Package idle wakeups were 0.00 a second in every run. The two runs differ by mor
 - **One wakeup per pass**, on its own timer (§6).
 - **A pass spread out costs five to nine times one back to back.** Every pass in a run pays it, so the back-to-back figure is not the cost. The first design, which asked every process who it was before and after its counters, cost 9.6 ms a spread-out pass and 0.49% of a core watched (§3.1).
 - What is left is mostly `proc_pid_rusage` itself. Spread out, the `RUSAGE_INFO_V6` flavor took 4.4 ms for the person's processes against 2.9 ms for `RUSAGE_INFO_V2`, which has no energy; reading energy with a second, slower schedule was not worth the code.
+
+**M1-29, 31 December 2026.** These figures cover an earlier version that refreshed identities for a wider set of paths. The narrower rule in §3.5 has yet to be measured. The same release tests (`ProcessCostTests`, 120 seconds requested per sampler state) read 739 of 1,064 processes, 325 unreadable. The first pass took 5.705 ms CPU. Over 500 consecutive passes the mean was 2.346 ms CPU, with median wall time 2.279 ms and 90th percentile 2.555 ms. Building a snapshot from two passes took 0.882 ms CPU. A candidate costs four calls on each pass, three more than a cache hit.
+
+| State | Share of one core | Interrupt wakeups per second |
+|---|---|---|
+| Idle test process | 0.0003% | 0.02 |
+| Every 30 seconds | 0.0186% | 0.06 |
+| Every 2 seconds | 0.2907% | 0.48 |
+
+Package idle wakeups were 0.00 per second throughout. The scheduled shares fall within the earlier range, with different process counts and load. These runs measure the whole sampler and cannot isolate the extra calls' cost.
 
 ## 6. Sampling rule
 
