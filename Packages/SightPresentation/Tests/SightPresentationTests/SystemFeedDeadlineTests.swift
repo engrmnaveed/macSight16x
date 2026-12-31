@@ -107,7 +107,7 @@ struct SystemFeedDeadlineTests {
             #expect(Store.headline(world) == .value(0.23 + Double(second) / 1000), "\(second) s")
             #expect(Self.saysNotRead(world))
         }
-        #expect(await world.deadline.lengths == [.seconds(5)])
+        #expect(await world.deadline.lengths == [DayReads.partLimit])
         #expect(await store.reads.isEmpty, "the read has not returned")
         await store.release()
     }

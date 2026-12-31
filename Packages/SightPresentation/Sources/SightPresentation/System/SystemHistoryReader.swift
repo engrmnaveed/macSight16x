@@ -17,9 +17,8 @@ import SightVitals
 /// keeps nothing of a closed page alive.
 @MainActor
 final class SystemHistoryReader {
-    /// How long an answer is awaited. A read of one series took under 3 ms when measured (docs/engineering/store.md
-    /// §10), so one that takes this long is a store in trouble, and not a slow one.
-    nonisolated static let patience: Duration = .seconds(5)
+    /// Opening and reading history each get as long as a page waits for one part of its day.
+    nonisolated static let patience = DayReads.partLimit
 
     /// What a read is for: the charts of one range, from one state of the history handle.
     struct Question: Sendable, Equatable {
