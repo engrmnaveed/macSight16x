@@ -69,6 +69,29 @@ struct HourErasedTests {
 
     // MARK: - System
 
+    /// The erase alone or both the board's watch and the erase can lie in the future. Neither starts a
+    /// second wait when the clock reaches its old date again.
+    @Test(arguments: [-120.0, 10])
+    func `a clock set back after an erase cannot keep a silent GPU on its way`(start: TimeInterval) async throws {
+        let world = await SystemWorld.make()
+        await world.show()
+        world.clock.set(SystemWorld.start.addingTimeInterval(120))
+        await world.feed.take(world.provider.eraseHistory())
+        await world.feed.settle()
+        for elapsed in [0.0, 30, 31, 60, 120, 240] {
+            world.clock.set(SystemWorld.start.addingTimeInterval(start + elapsed))
+            world.feed.refresh()
+            await world.feed.settle()
+            let overview = try #require(world.overview)
+            let gpu = overview.gpu?.usage.now
+            switch elapsed {
+            case 0, 30: #expect(gpu?.state(at: overview.now) == .notReadYet)
+            case 31: #expect(gpu?.state(at: overview.now) == .noReading(nil))
+            default: #expect(gpu?.availability == .unavailable(nil))
+            }
+        }
+    }
+
     /// Every reading an overview's lines hold.
     static func points(of overview: SystemOverview?) -> [VitalPoint] {
         overview.map { SystemFeedClockTests.series(of: $0).flatMap(\.points) } ?? []
