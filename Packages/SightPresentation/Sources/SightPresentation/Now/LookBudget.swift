@@ -107,10 +107,10 @@ final class LookBudget: Sendable {
 
 extension DaySource {
     /// Reading up to the look costs time. Only inputs for the new interval count towards its work.
-    func limited(by budget: LookBudget, after look: Date) -> DaySource {
+    func limited(by budget: LookBudget, after look: Date, parts: LookParts) -> DaySource {
         DaySource(coverage: coverage, tell: { position, moment in
             guard !budget.exhausted else { throw CancellationError() }
-            let told = try await tell(from: position, at: moment)
+            let told = try await parts.read(self, from: position, at: moment)
             let count = told.inputs.inputs.count { input in
                 switch input {
                 case let .connection(record): record.firstSeen > look

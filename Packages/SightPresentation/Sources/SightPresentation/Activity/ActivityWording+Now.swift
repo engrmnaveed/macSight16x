@@ -69,7 +69,9 @@ extension ActivityWording {
             if budget.exhausted {
                 // A limit reached by a superseded read cannot clear the next book or speak for it.
                 try checkLook(budget, in: standing, day: day)
+                let old = sinceLook
                 sinceLook = nil
+                await old?.revoke()
                 await source.stored?.forget()
                 try checkLook(budget, in: standing, day: day)
                 return NowActivity(

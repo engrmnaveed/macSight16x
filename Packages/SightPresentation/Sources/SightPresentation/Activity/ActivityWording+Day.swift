@@ -158,7 +158,10 @@ extension ActivityWording {
     /// looked. The numbers go on, so none is given twice.
     func letGo() {
         whole.letGo()
-        sinceLook = nil
+        if let old = sinceLook {
+            retiring = Task { await old.revoke() }
+            sinceLook = nil
+        }
         allowance = nil
         book = nil
         gapLines = [:]
