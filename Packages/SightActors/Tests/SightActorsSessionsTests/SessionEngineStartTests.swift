@@ -53,6 +53,22 @@ struct SessionEngineStartTests {
         #expect(session.firstSeenIsStart == row.isStart, "\(row.name)")
     }
 
+    @Test func `admission after a wait over the open record limit is neither a start nor activity`() throws {
+        var world = EngineWorld()
+        let key = world.start(700, .agent)
+        var record = try #require(world.records[key])
+        world.tick()
+        record.lastSeen = world.time
+        var engine = Engine.fixture()
+        engine.apply(.appeared(record))
+        engine.settle()
+
+        let session = try #require(engine.session(key))
+        #expect(session.firstSeen == world.time)
+        #expect(!session.firstSeenIsStart)
+        #expect(session.activity.latest(.process) == .known(nil))
+    }
+
     @Test func `a signature read at the moment the agent started leaves its start exact`() throws {
         var world = EngineWorld()
         var engine = Engine.fixture()
