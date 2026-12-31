@@ -26,7 +26,7 @@ extension ActivityWording {
     /// It leaves how Activity's own page is told as it is: which form its days have is chosen as that page shows.
     func forNow(
         through moment: Date, lastLook: Date?, since source: DaySource, of day: Int = 0,
-        budget: LookBudget? = nil
+        budget: LookBudget? = nil, clock: LookBudget.Clock = .init()
     ) async -> NowActivity {
         do throws(DayNotTold) {
             guard begin(day), !Task.isCancelled else { throw DayNotTold(notice: .notRead) }
@@ -34,7 +34,7 @@ extension ActivityWording {
             if let lastLook, allowance?.look != lastLook || (budget != nil && allowance?.budget !== budget) {
                 await letGoOfNewer(for: allowance?.budget)
                 guard day == self.day, !Task.isCancelled else { throw DayNotTold(notice: .notRead) }
-                allowance = (lastLook, budget ?? LookBudget(lastLook))
+                allowance = (lastLook, budget ?? LookBudget(lastLook, clock: clock))
             }
             return try await newest(standing, lastLook: lastLook, since: source)
         } catch {

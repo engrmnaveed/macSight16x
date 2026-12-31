@@ -29,7 +29,7 @@ struct DayRevocationTests {
         let detail = try await Detail.opened(hidden, at: .detail)
         #expect(Detail.namesPlace(detail))
         let sample = try NowStage.sample()
-        let stage = NowStage(look: NowLastLook()) {
+        let stage = NowStage(look: NowLastLook.controlled()) {
             NowFeed.Source(
                 sample.agents, activity: NowSinceLookTests.feed(plain.sharing(source.browsers)), sinceLook: source,
                 context: sample.context
@@ -60,7 +60,7 @@ struct DayRevocationTests {
         let feed = try NowSinceLookTests.feed(Detail.source(of: agent, saying: []))
         let before = try await ActivitySampledDayTests.read(feed, depth: .detail)
         #expect(Detail.namesPlace(before.rows.map(ActivityBrowserTests.words)))
-        let budget = LookBudget()
+        let budget = NowSinceLookTests.paused()
         #expect(budget.take(inputs: LookBudget.inputLimit - 2))
         let result = try await feed.newestLines(
             through: AgentsDay.now, lastLook: NowSinceLookTests.look, since: Detail.source(of: agent, saying: [id]),
@@ -83,7 +83,9 @@ struct DayRevocationTests {
         let day = try ActivityDemoTests.activity()
         let feed = NowSinceLookTests.feed(.sampleDay(day))
         let batch = NowSinceLookTests.inParts(day, of: 10)
-        let gate = Gate(opensAfter: .seconds(45))
+        let timer = Pauses()
+        let budget = LookBudget(NetworkDay.midnight, clock: .held(timer))
+        let gate = Gate()
         let source = DaySource.telling { position, moment in
             if position != nil {
                 await gate.pass()
@@ -93,8 +95,7 @@ struct DayRevocationTests {
         let wording = try #require(feed.wording)
         let pending = Task {
             await feed.newestLines(
-                through: AgentsDay.now, lastLook: NetworkDay.midnight, since: source,
-                budget: end == .timeout ? LookBudget() : NowSinceLookTests.paused()
+                through: AgentsDay.now, lastLook: NetworkDay.midnight, since: source, budget: budget
             )
         }
         await gate.waitForArrivals(1)
@@ -103,7 +104,11 @@ struct DayRevocationTests {
         switch end {
         case .reset: feed.dayBeganAgain()
         case .stop: feed.stopDay()
-        case .timeout: #expect(await pending.value?.lines?.unavailable != nil)
+        case .timeout:
+            await timer.waitUntilAsked(1)
+            #expect(await timer.asked == [.seconds(10)])
+            await timer.endLast()
+            #expect(await pending.value?.lines?.unavailable == "Sight saw too much activity to sum up here.")
         }
         await feed.beginning?.value
         #expect(await previous?.standing == nil)
@@ -117,7 +122,7 @@ struct DayRevocationTests {
 
     @Test func `two windows cannot each spend seven hours of the same allowance`() async throws {
         let ordinary = try LookDay(heavy: false)
-        let (source, budget) = (ordinary.source, LookBudget())
+        let (source, budget) = (ordinary.source, LookBudget(clock: .held()))
         let first = NowSinceLookTests.feed(source)
         let second = NowSinceLookTests.feed(source)
         func read(_ feed: ActivityFeed) async -> NowActivity? {
@@ -127,6 +132,7 @@ struct DayRevocationTests {
             )
         }
         #expect(await read(first)?.lines?.entries.isEmpty == false)
+        #expect(!budget.exhausted && budget.measured.bytes > LookBudget.byteLimit / 2)
         #expect(await read(second)?.lines?.unavailable != nil)
         #expect(budget.exhausted)
         #expect(await first.wording?.sinceLook?.standing == nil)

@@ -14,7 +14,6 @@ struct DayBeginningTests {
     typealias Day = ActivityBrowserSessionTests
 
     private let moment = AgentsDay.now
-    private let context = ActivityDemoTests.context
 
     @Test func `hidden pages lose their books and spoken words at discovery`() async throws {
         let subject = try LookedDay.subject("Example", isAgent: true)
@@ -75,10 +74,8 @@ struct DayBeginningTests {
             }
             return SessionsGoingOn(all: [run], at: moment)
         }))
-        let list = AgentsFeed(source: agents, context: context, refresh: .whenTold, now: { [moment] in moment })
-        let glance = GlanceActorsFeed(isOfLooks: true, refresh: .everyMinute, now: { [moment] in moment }, source: {
-            GlanceActorsFeed.Source(agents, context: ActivityDemoTests.context)
-        })
+        let list = AgentsDay.visiting(agents)
+        let glance = AgentsDay.glance(agents)
         let window = MainWindowState(section: .agents, day: .seenInFull)
         weak var opened: SessionVisit?
         if session {
@@ -127,7 +124,7 @@ struct DayBeginningTests {
         let agents = AgentsSource(browsers: reader.browsers, session: { _, _ in before }, reading: {
             await reader.reading(at: $0)
         })
-        let list = AgentsFeed(source: agents, context: context, refresh: .whenTold, now: { [moment] in moment })
+        let list = AgentsDay.visiting(agents)
         let window = MainWindowState(section: .agents, day: .seenInFull)
         list.setShown(true)
         await list.settle()
@@ -201,11 +198,9 @@ struct DayBeginningTests {
         #expect(set.edition.day != first.day)
         erased.add()
         set.beginAgain()
-        for _ in 0 ..< 3 {
-            await Task.yield()
-            await activity.settle()
-        }
-        #expect(!Day.namesPlace((try? ActivityFeedAgainTests.spoken(activity)) ?? []))
+        await activity.beginning?.value
+        await activity.settle()
+        #expect(try ActivityFeedAgainTests.spoken(activity).isEmpty)
         activity.stopDay()
     }
 }

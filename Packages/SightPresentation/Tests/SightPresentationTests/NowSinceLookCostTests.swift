@@ -7,6 +7,7 @@ import SightCore
 import SightNet
 import SightPolicy
 @testable import SightPresentation
+import Synchronization
 import Testing
 
 /// Measures what the Now page's lines cost on a long day, and those since the last look on top of them, by the clock
@@ -114,7 +115,7 @@ struct NowSinceLookCostTests {
         func measure(since look: Date?) async throws -> Cost {
             let begun = ContinuousClock.now
             let told = try #require(
-                await feed.newestLines(through: end, lastLook: look, since: source)
+                await feed.newestLines(through: end, lastLook: look, since: source, clock: .held())
             )
             return Cost(seconds: ContinuousClock.now - begun, held: Self.held() - before, worded: told.worded)
         }
@@ -125,7 +126,7 @@ struct NowSinceLookCostTests {
         await feed.letGoOfNewestLines()
         let after = Self.held() - before
         #expect(whole.worded == count && look.worded == count && again.worded == 0)
-        print("look allowance used (time, inputs, bytes): \(measured)")
+        print("look allowance used (inputs, bytes): \(measured.inputs), \(measured.bytes)")
         print("""
         | \(count), \(isCounted ? "counted" : "looked at") | first \(whole.seconds) | look adds \(look.seconds) \
         | again \(again.seconds) | day \(whole.held) MB | look \(look.held - whole.held) MB \
@@ -146,7 +147,19 @@ struct NowSinceLookCostTests {
         print("whole \(first.worded) bursts, \(Self.held() - baseline) MB, stride \(MemoryLayout<Burst>.stride)")
         for minutes in [10, 60, 240, 600] {
             let look = day.end.addingTimeInterval(-Double(minutes * 60))
-            let budget = LookBudget()
+            // Measure the interval from the first to the last clock read of this look. Scheduling
+            // delays belong in the report, but must not decide how many inputs we get to measure.
+            let timing = Mutex((start: ContinuousClock.Instant?.none, elapsed: Duration.zero))
+            var clock = LookBudget.Clock.held()
+            clock.now = {
+                timing.withLock {
+                    let now = ContinuousClock.now
+                    let start = $0.start ?? now
+                    $0 = (start, now - start)
+                    return start
+                }
+            }
+            let budget = LookBudget(clock: clock)
             let start = ContinuousClock.now
             let answer = try #require(await feed.newestLines(
                 through: day.end, lastLook: look, since: source, budget: budget
@@ -159,7 +172,7 @@ struct NowSinceLookCostTests {
             let extra = Int(((kept - Self.held()) * 1_000_000).rounded())
             print("""
             working \(day.rate) \(minutes)m, inputs \(used.inputs), reserved \(used.bytes), held \(extra) B, \
-            look \(used.time), total \(elapsed), unavailable \(lines.unavailable != nil)
+            look \(timing.withLock { $0.elapsed }), total \(elapsed), unavailable \(lines.unavailable != nil)
             """)
             #expect(heavy || lines.unavailable == nil)
             #expect((lines.unavailable != nil) == budget.exhausted)

@@ -23,7 +23,7 @@ final class LookBudget: Sendable {
     }
 
     let moment: Date?
-    private let clock: Clock
+    let clock: Clock
 
     init(_ moment: Date? = nil, clock: Clock = Clock()) {
         self.moment = moment

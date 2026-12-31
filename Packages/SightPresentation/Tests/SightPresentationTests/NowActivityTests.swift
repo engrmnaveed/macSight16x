@@ -73,7 +73,7 @@ struct NowActivityTests {
     ) async throws -> NowActivity {
         let own = try #require(await feed.wording?.source)
         return try #require(
-            await feed.newestLines(through: moment, lastLook: lastLook, since: source ?? own)
+            await feed.newestLines(through: moment, lastLook: lastLook, since: source ?? own, clock: .held())
         )
     }
 

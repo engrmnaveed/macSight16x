@@ -64,6 +64,7 @@ public final class AgentsFeed {
         let wording: AgentsWording
         let reads: DayReads
         let sessionReads: DayReads
+        let sessionTime: @Sendable () -> ContinuousClock.Instant
         let soon: DaySoonAgain
         let refresh: DayRefresh
     }
@@ -110,10 +111,10 @@ public final class AgentsFeed {
 
     /// What it waits for. A test passes waits that it ends itself.
     struct Waits {
-        /// Returns once the limit of a read has passed, or when its task is cancelled.
         var limit: @Sendable () async -> Void = AgentsFeed.waitForReadLimit
         var session: @Sendable () async -> Void = { try? await Task.sleep(for: AgentsFeed.readLimit) }
-        /// Returns once so much time has passed, or when its task is cancelled.
+        /// The same clock as the session wait, in case the answer runs before the timeout callback.
+        var sessionTime: @Sendable () -> ContinuousClock.Instant = { .now }
         var soon: @Sendable (Duration) async -> Void = DaySoonAgain.wait(for:)
     }
 
@@ -132,6 +133,7 @@ public final class AgentsFeed {
                     wording: AgentsWording(source: source, context: context),
                     reads: DayReads(calendar: context.formatter.calendar, waitForLimit: waits.limit),
                     sessionReads: DayReads(calendar: context.formatter.calendar, waitForLimit: waits.session),
+                    sessionTime: waits.sessionTime,
                     soon: DaySoonAgain(wait: waits.soon),
                     refresh: refresh
                 )
@@ -333,7 +335,7 @@ private extension AgentsFeed {
             beginAgain()
         }
         if let visit {
-            visit.ask(now: now, recording: recording, context: source.wording.context)
+            visit.ask(now: now, time: source.sessionTime, recording: recording, context: source.wording.context)
             return
         }
         let (wording, reads, connectivity, identities) = (source.wording, source.reads, connectivity, identities)

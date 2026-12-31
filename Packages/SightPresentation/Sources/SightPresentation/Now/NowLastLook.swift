@@ -33,9 +33,9 @@ public final class NowLastLook {
 
     private let stays: Bool
 
-    init(_ budget: LookBudget) {
+    init(_ budget: LookBudget, stays: Bool = false) {
         self.budget = budget
-        stays = false
+        self.stays = stays
     }
 
     /// Makes one for a run of the app, with no look yet.
@@ -62,7 +62,7 @@ public final class NowLastLook {
     /// The day was reset, even if there is no window.
     func begin(keepingLook: Bool) {
         seen = nil
-        budget = LookBudget(stays || keepingLook ? moment : nil)
+        budget = LookBudget(stays || keepingLook ? moment : nil, clock: budget.clock)
     }
 
     public func forget() {
@@ -74,7 +74,7 @@ public final class NowLastLook {
         guard let seen else { return }
         self.seen = nil
         if !stays, !budget.exhausted, moment != seen {
-            budget = LookBudget(seen)
+            budget = LookBudget(seen, clock: budget.clock)
         }
     }
 }

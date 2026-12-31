@@ -24,7 +24,9 @@ struct WhoRunsNotKnownTests {
     }
 
     /// The Now section over a day, read once.
-    static func now(_ day: GivenDay, isOfLooks: Bool = false, look: NowLastLook = NowLastLook()) async -> NowStage {
+    static func now(
+        _ day: GivenDay, isOfLooks: Bool = false, look: NowLastLook = NowLastLook.controlled()
+    ) async -> NowStage {
         let stage = NowStage(look: look, isOfLooks: isOfLooks, source: { NowStage.given(day) })
         await stage.connect(.connected)
         await stage.show()
@@ -164,7 +166,7 @@ struct WhoRunsNotKnownTests {
     /// The Now page has the agents, and no line, since Activity's day is closed for the same reason. The reason is said
     /// once, and the page is no look: the person saw none of the day's lines.
     @Test func `the Now page lists who runs without a line, and it is no look`() async throws {
-        let (day, look) = try (GivenDay.sample().closed(.clearing), NowLastLook())
+        let (day, look) = try (GivenDay.sample().closed(.clearing), NowLastLook.controlled())
         let closed = DaySource.telling { position, moment in
             DayTelling(
                 nothingReadOf: NetworkDay.book(), after: position, at: moment, because: .clearing, .names(.exact)
@@ -235,7 +237,7 @@ struct WhoRunsNotKnownTests {
         await feed.settle()
         #expect(try AgentsDay.list(feed.page).agents.count == 3)
         let whole = try NowStage.sample()
-        let look = NowLastLook()
+        let look = NowLastLook.controlled()
         let stage = NowStage(look: look, source: {
             NowFeed.Source(
                 AgentsSource(browsers: .sampleDay) { _ in nil }, activity: whole.activity, sinceLook: whole.sinceLook,

@@ -54,7 +54,7 @@ struct LookBudgetTests {
     @Test(arguments: [true, false])
     func `a limit before the next part leaves no words, and a new look starts clean`(byTime: Bool) async throws {
         let source = try NowStage.sample()
-        let last = NowLastLook(staysAt: NowSinceLookTests.look)
+        let last = NowLastLook.controlled(staysAt: NowSinceLookTests.look)
         let stage = NowStage(look: last, source: { source })
         await stage.show()
         #expect(try stage.day().lines?.entries.isEmpty == false)
@@ -94,7 +94,7 @@ struct LookBudgetTests {
 
     @Test(arguments: [-1, 0, 1])
     func `a busy day never gives half a sum or advances a missed look`(offset: Int) async throws {
-        let look = NowLastLook()
+        let look = NowLastLook.controlled()
         look.showed(connectionsReadThrough: .known(NowSinceLookTests.look), at: AgentsDay.now)
         look.ended()
         #expect(look.budget.take(inputs: LookBudget.inputLimit - 4 + offset))

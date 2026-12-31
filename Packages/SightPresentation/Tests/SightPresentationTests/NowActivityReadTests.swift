@@ -80,7 +80,7 @@ struct NowActivityReadTests {
 
         let source = try #require(await feed.wording?.source)
         let dropped = Task {
-            await feed.newestLines(through: AgentsDay.now, lastLook: look, since: source)
+            await feed.newestLines(through: AgentsDay.now, lastLook: look, since: source, clock: .held())
         }
         dropped.cancel()
         _ = await dropped.value
