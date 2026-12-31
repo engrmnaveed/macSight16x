@@ -78,7 +78,7 @@ public final class AgentsFeed {
 
     /// Of the read published last: the session behind each row, the number of everything listed, and how many sessions
     /// were left out.
-    @ObservationIgnored private var sessions: [AgentRow.Identity: SessionID] = [:]
+    @ObservationIgnored private var sessions: [AgentRow.Identity: AgentsWording.Origin] = [:]
     @ObservationIgnored private var identities = AgentsIdentities()
     @ObservationIgnored private var refused = 0
 
@@ -236,7 +236,7 @@ public extension AgentsFeed {
     /// The session behind a row of the page shown, for a click on it, or `nil` for a row that has none (a possible
     /// agent's) or that is not on the page.
     func session(of row: AgentRow.Identity) -> SessionID? {
-        sessions[row]
+        sessions[row]?.id
     }
 
     func section(in window: MainWindowState) -> AgentsSectionView {
@@ -251,13 +251,13 @@ public extension AgentsFeed {
     }
 
     func open(_ row: AgentRow.Identity, in window: MainWindowState) {
-        guard isShown, !isClosed, window.section == .agents, let source, let id = sessions[row],
+        guard isShown, !isClosed, window.section == .agents, let source, let origin = sessions[row],
               let read = source.wording.source.session else { return }
         leaveSession()
         stop()
-        let visit = SessionVisit(row, id, window: window, reads: source.sessionReads, read: read)
+        let visit = SessionVisit(row, origin, window: window, reads: source.sessionReads, read: read)
         self.visit = visit
-        window.showAgentSession(id) { [weak self, weak visit] in
+        window.showAgentSession(origin.id) { [weak self, weak visit] in
             guard let self, let visit, self.visit === visit else { return }
             self.visit = nil
             visit.clear()

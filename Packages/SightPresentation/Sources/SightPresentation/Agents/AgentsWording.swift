@@ -16,10 +16,29 @@ struct AgentsWording: Sendable {
     let context: SentenceContext
 
     /// One read: the page, and what the feed keeps of it once it is published.
+    struct Origin: Sendable {
+        let id: SessionID
+        let actor: ActorID
+        let isBot: Bool
+        let start: AgentRun.Start
+
+        init?(_ run: AgentRun) {
+            guard let session = run.subject.session else { return nil }
+            id = session
+            actor = run.subject.id
+            isBot = run.subject.isBot
+            start = run.start
+        }
+
+        func matches(_ run: OngoingSession) -> Bool {
+            run.subject.session == id && run.subject.id == actor && run.subject.isBot == isBot && run.start == start
+        }
+    }
+
     struct Read: Sendable {
         let page: AgentsPage
         /// The session behind each of its rows that has one.
-        let sessions: [AgentRow.Identity: SessionID]
+        let sessions: [AgentRow.Identity: Origin]
         /// The number of everything it lists.
         let identities: AgentsIdentities
         /// How many sessions were left out because their parts cannot be right.
@@ -40,10 +59,10 @@ struct AgentsWording: Sendable {
         var identities = identities
         let day = ListedDay(reading, at: moment)
         let today = day.today
-        var sessions: [AgentRow.Identity: SessionID] = [:]
+        var sessions: [AgentRow.Identity: Origin] = [:]
         let rows = day.runs.map { run in
             let id = AgentRow.Identity(identities.number(of: run.run.subject))
-            sessions[id] = run.run.subject.session
+            sessions[id] = Origin(run.run)
             return AgentsPageMaker.Row(
                 run: run, id: id, isTreatedAsBrowser: reading.isTreatedAsBrowser(run.run.subject)
             )
