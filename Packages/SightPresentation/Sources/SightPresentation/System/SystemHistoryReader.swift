@@ -8,8 +8,9 @@ import SightVitals
 /// (docs/engineering/views.md §11.4). One read is awaited at most: a second question like the one being read joins it,
 /// another cancels it and takes its place, and only the newest question's answer is ever given.
 ///
-/// **A read has a deadline** (`patience`). When it passes, every line is answered as a failed read, so the charts can
-/// say so. The read itself goes on: if it answers after all, that answer is given too. Until it does, the store is not
+/// **Opening and reading have a deadline** (`patience`). At the deadline the charts say which failed. A late opening
+/// changes the history handle, so the next wakeup asks for a read.
+/// A late read goes on. If it answers after all, that answer is given too. Until it does, the store is not
 /// asked the same question again, so a store that is stuck is not given a read more every minute.
 ///
 /// The tasks hold the store and what is asked, and neither this reader nor the feed, so a read that never returns
@@ -26,7 +27,7 @@ final class SystemHistoryReader {
         let generation: Int
     }
 
-    /// What the store gave for each line asked about, or a failed read for each when the deadline passed first.
+    /// What the store gave for each line, or why it could not when the deadline passed first.
     struct Answer: Sendable {
         let question: Question
         /// The end of what was asked for: "now" when it was.
@@ -37,10 +38,11 @@ final class SystemHistoryReader {
     /// The question whose read is under way, its deadline passed or not.
     private var question: Question?
 
-    /// Whether the deadline of the read under way has passed.
-    private var isOverdue = false
+    /// Whether the deadline for opening or reading has passed.
+    private(set) var isOverdue = false
+    private var isOpening = false
 
-    /// How many reads were started: for tests and measurement, and to tell a replaced read's answer from the newest.
+    /// How many reads were started, excluding waits for opening, for tests and measurement.
     private(set) var reads = 0
 
     /// The read under way and its deadline, which a test waits for.
@@ -54,42 +56,43 @@ final class SystemHistoryReader {
 
     /// Whether an answer is awaited: a read is under way, and its deadline has not passed.
     var isAwaiting: Bool {
-        question != nil && !isOverdue
+        question != nil && !isOpening && !isOverdue
     }
 
     /// Reads the store for a question, unless its read is under way already. Another question's read is cancelled, and
     /// its answer dropped if it still comes. `onAnswer` is called on the main actor: once, or a second time when the
-    /// store answers after the deadline.
+    /// store answers after the deadline. With no store yet, only the deadline runs, for opening.
     func ask(
         _ question: Question,
         _ request: HistoryRequest,
         of lines: [SystemLine],
-        from store: any VitalsHistoryProvider,
+        from store: (any VitalsHistoryProvider)?,
         onAnswer: @escaping @MainActor (Answer) -> Void
     ) {
         guard question != self.question else { return }
         cancel()
         self.question = question
-        reads += 1
-        let number = reads
+        isOpening = store == nil
         let answer = { @MainActor (stored: (SystemLine) -> StoredHistory) in
             let stored = lines.map { ($0, stored($0)) }
             let answer = Dictionary(uniqueKeysWithValues: stored)
             onAnswer(Answer(question: question, end: request.range.end, stored: answer))
         }
-        let read = Task { [weak self] in
-            let read = await HistorySeries.read(request, of: lines.map(\.metric), from: store)
-            guard let self, isUnderWay(number) else { return }
-            cancel()
-            answer { read[$0.metric] ?? .readFailed }
+        if let store {
+            reads += 1
+            tasks.append(Task { [weak self] in
+                let read = await HistorySeries.read(request, of: lines.map(\.metric), from: store)
+                guard let self, !Task.isCancelled else { return }
+                cancel()
+                answer { read[$0.metric] ?? .readFailed }
+            })
         }
-        let deadline = Task { [weak self, wait] in
+        tasks.append(Task { [weak self, wait] in
             await wait(Self.patience)
-            guard let self, isUnderWay(number) else { return }
+            guard let self, !Task.isCancelled else { return }
             isOverdue = true
-            answer { _ in .readFailed }
-        }
-        tasks = [read, deadline]
+            answer { _ in isOpening ? .unavailable : .readFailed }
+        })
     }
 
     /// Stops waiting for the read under way, if any: its answer is dropped.
@@ -99,11 +102,7 @@ final class SystemHistoryReader {
         }
         tasks = []
         question = nil
+        isOpening = false
         isOverdue = false
-    }
-
-    /// Whether a read is still the one under way: not answered, not cancelled and not replaced.
-    private func isUnderWay(_ number: Int) -> Bool {
-        question != nil && number == reads
     }
 }
