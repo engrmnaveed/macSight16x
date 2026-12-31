@@ -124,9 +124,8 @@ final class SystemChartKeeper {
     }
 
     /// What is known of the store now for each line whose source can read, and whether the store is asked for more:
-    /// nothing to read when the tails cover the range; not answered while it opens; unavailable when closed; and when
-    /// open its last answer for the question, while it is asked again, or a failed read once that read's deadline has
-    /// passed.
+    /// nothing to read when the tails cover the range, not answered while opening, unavailable when opening took
+    /// too long or the store closed. When open, its last answer until the next comes or its deadline passes.
     private func known(
         for question: SystemHistoryReader.Question,
         at now: Date,
@@ -139,17 +138,19 @@ final class SystemChartKeeper {
             reader.cancel()
             return every(.notRead)
         }
+        let receive: @MainActor (SystemHistoryReader.Answer) -> Void = { [weak self] answer in
+            self?.answer = answer
+            self?.onAnswer()
+        }
         switch state {
         case .opening:
-            return every(.notAnswered)
+            reader.ask(question, request, of: Array(tails.keys), from: nil, onAnswer: receive)
+            return every(reader.isOverdue ? .unavailable : .notAnswered)
         case .closed:
             reader.cancel()
             return every(.unavailable)
         case let .open(store):
-            reader.ask(question, request, of: Array(tails.keys), from: store) { [weak self] answer in
-                self?.answer = answer
-                self?.onAnswer()
-            }
+            reader.ask(question, request, of: Array(tails.keys), from: store, onAnswer: receive)
             guard reader.isAwaiting else { return every(.readFailed) }
             let last = Dictionary(uniqueKeysWithValues: tails.keys.map { line in
                 (line, charts.lastAnswer(to: question, of: line))

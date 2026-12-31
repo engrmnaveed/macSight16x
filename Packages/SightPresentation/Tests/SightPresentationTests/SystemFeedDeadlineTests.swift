@@ -57,6 +57,31 @@ struct SystemFeedDeadlineTests {
 
     // MARK: - The deadline
 
+    /// No wakeup or change of the handle is needed to say that opening took too long. Opening later still works.
+    @Test func `a month says when the store never finishes opening`() async throws {
+        let world = await World.make(history: .opening, range: .month)
+        await world.record(from: -3599)
+        await world.show()
+        #expect(Store.usage(world)?.note == ChartNote.none)
+        let waiting = try #require(world.feed.charts.reader.tasks.last)
+        world.feed.refresh()
+        await world.feed.settle()
+        #expect(!waiting.isCancelled)
+        await world.deadline.pass()
+        await waiting.value
+        await world.feed.settle()
+        let missing = MissingHistory(reason: .notOpen, shown: .lastHour)
+        #expect(Store.usage(world)?.note.missingHistory == missing)
+        #expect(world.feed.storeReads == 0)
+        #expect(await world.deadline.lengths == [SystemHistoryReader.patience])
+        await world.wakeup(at: 60)
+        #expect(Store.usage(world)?.note.missingHistory?.reason == .notOpen)
+        world.history.open(FixtureHistory.known(0.4, through: History.base))
+        await world.wakeup(at: 61)
+        #expect(Store.usage(world)?.note.missingHistory == nil)
+        #expect(Store.usage(world)?.history.points.first?.reading == .known(0.4))
+    }
+
     /// The ticket's check: with a read that never returns, the figures change at each wakeup, the charts say nothing of
     /// their history until the deadline, and that it could not be read from then on.
     @Test(arguments: [SystemRoute.overview, .cpu], [SystemRange.day, .week, .month])
