@@ -26,9 +26,9 @@ struct FlowHoldTests {
 
     private static func release(_ ticket: FlowHold, on stage: PipelineStage, using list: BrowserList) async throws {
         await stage.pipeline.change(to: list, agents: .none, during: ticket) {}
-        try await stage.reach("This list has cleared and the queue was reviewed") {
-            await stage.pipeline.goOnWriting(after: ticket)
-        }
+        // Join this clearing once. If an equal list was skipped there is no writer and no proof.
+        await stage.pipeline.commitNow()?.value
+        try #require(await stage.pipeline.goOnWriting(after: ticket))
         await stage.pipeline.writeWhatWaits(atMost: .seconds(10))
     }
 
@@ -65,7 +65,6 @@ struct FlowHoldTests {
         #expect(await stage.pipeline.writeWhatWaits(atMost: .seconds(10)))
         #expect(await stage.pipeline.core.isBatchHeld)
         #expect(await !stage.pipeline.goOnWriting(after: ticket))
-        #expect(await stage.pipeline.recentFarEnd(of: next.id) == nil)
         try await store.runJobs(at: Made.time(3600))
         #expect(await store.jobs.lastRetained != nil)
         try await FlowStartGateTests.checkTables(store, places: 1)

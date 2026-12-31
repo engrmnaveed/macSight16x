@@ -93,6 +93,10 @@ extension FlowCore {
         let offset = stream == .connections ? lanes[source]?.offset : sessions.offset
         guard let offset else { return nil }
         let earlier = stream == .connections ? lanes[source]?.restated.gap : nil
+        // An opening already covers the whole time since the stream ended. Only a resync has its own gap.
+        if stream == .connections, lanes[source]?.phase == .restating, earlier == nil {
+            return nil
+        }
         guard let stored = ObservationGap(
             from: (earlier ?? gap).from.addingTimeInterval(offset),
             to: max((earlier ?? gap).to, gap.to).addingTimeInterval(offset), reason: gap.reason
