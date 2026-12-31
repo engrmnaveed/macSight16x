@@ -230,10 +230,12 @@ public final class ActivityFeed {
 // MARK: - For tests and measurement
 
 extension ActivityFeed {
-    func discardOldWords() {
-        guard pageValidity?.isCurrent == false else { return }
+    func discardOldWords(staleAnswer: Bool = false) {
+        guard staleAnswer || pageValidity?.isCurrent == false else { return }
         publish(nil)
-        refresh()
+        if isShown {
+            read(reword: true)
+        }
     }
 
     /// What keeps the day and words it, for the Now page's lines too (`ActivityFeed+Now.swift`).
@@ -287,7 +289,7 @@ private extension ActivityFeed {
         publish(nil)
     }
 
-    func read() {
+    func read(reword: Bool = false) {
         guard let source, !isClosed, recording?.keepsLists != false else { return }
         let recording = recording
         let moment = now()
@@ -300,7 +302,8 @@ private extension ActivityFeed {
             let isOffline = await connectivity?.isOffline(moment) ?? false
             guard self != nil, reads.begin(request) else { return }
             let result = await wording.read(
-                at: moment, depth: depth, isOffline: isOffline, showing: showing, of: day, recording: recording
+                at: moment, depth: depth, isOffline: isOffline, showing: showing, of: day,
+                recording: recording, reword: reword
             ) {
                 await reads.moved(request)
             }
@@ -321,8 +324,7 @@ private extension ActivityFeed {
             return
         }
         if result.validity?.isCurrent == false {
-            publish(nil)
-            refresh()
+            discardOldWords(staleAnswer: true)
             return
         }
         hasGivenUp = false

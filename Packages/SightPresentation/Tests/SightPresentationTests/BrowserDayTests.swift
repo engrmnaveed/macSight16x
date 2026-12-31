@@ -13,6 +13,24 @@ import Testing
 struct BrowserDayTests {
     typealias Programs = NetworkProgramsTests
 
+    @Test func `a visible timeline rewords the same completed book when Now identifies a browser`() async throws {
+        let agent = try LookedDay.subject("Claude Code", isAgent: true)
+        let session = try #require(agent.session)
+        let plain = try ActivityBrowserSessionTests.source(of: agent, saying: [])
+        let hidden = try ActivityBrowserSessionTests.source(of: agent, saying: [session])
+        let asks = NowSinceLookTests.Asks()
+        let feed = NowSinceLookTests.feed(NowSinceLookTests.noted(plain, asks))
+        let first = try await ActivitySampledDayTests.read(feed)
+        #expect(first.lines.first?.spoken.contains("203.0.113.1") == true)
+        let asked = await asks.from.count
+        let now = try await NowActivityTests.newest(feed, lastLook: NowSinceLookTests.look, since: hidden)
+        #expect(now.lines?.entries.compactMap(\.line?.spoken) == ["Claude Code was online."])
+        #expect(feed.page == nil)
+        await feed.settle()
+        #expect(try ActivityFeedAgainTests.spoken(feed) == ["Claude Code was online."])
+        #expect(await asks.from.count == asked + 1)
+    }
+
     @Test func `a hidden timeline cannot repeat a place that Now has learned to leave out`() async throws {
         let agent = try LookedDay.subject("Claude Code", isAgent: true)
         let session = try #require(agent.session)
