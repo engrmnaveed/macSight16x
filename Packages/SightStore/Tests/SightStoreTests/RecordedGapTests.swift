@@ -129,21 +129,83 @@ struct RecordedGapTests {
         }
     }
 
-    @Test func `the writer refuses every non-vitals reason before checking progress or writing a row`() async throws {
+    @Test(arguments: ["notRunning", "future"])
+    func `a gap starting before midnight breaks quiet on both days`(reason: String) async throws {
+        let fixture = try await StoreFixture()
+        let store = fixture.store
+        let metric = MetricID("cpu.user")
+        try await store.database.pool.write { connection in
+            try connection.execute(sql: JobTests.insertSeries)
+            for offset in stride(from: -7200, to: 7200, by: 60) {
+                try connection.execute(
+                    sql: "INSERT INTO metric_1m VALUES (1, ?, NULL, NULL, NULL, NULL, 0, 0)",
+                    arguments: [Self.start + Int64(offset)]
+                )
+            }
+            try connection.execute(sql: Self.insert, arguments: [Self.start - 20, Self.start + 10, reason])
+        }
+
+        func checkRanges() async throws {
+            for resolution in [HistoryResolution.minute, .quarterHour, .hour] {
+                for offset in [-7200.0, 0] {
+                    let range = DateInterval(start: StoreFixture.at(offset), duration: 7200)
+                    let results = try await store.history(of: [metric], in: range, resolution: resolution)
+                    let history = try #require(results[metric])
+                    #expect(history.gaps.map(\.from) == [StoreFixture.at(-20)])
+                    let breaks = history.buckets.filter { $0.content != .noReadDue }
+                    let expected = offset < 0 ? -resolution.interval : 0
+                    #expect(breaks.map(\.start) == [StoreFixture.at(expected)])
+                    #expect(breaks.first?.content == .unknown(.notReported))
+                }
+            }
+        }
+
+        try await checkRanges()
+        _ = try await store.loadedProgress()
+        try await store.downsampleIfDue(at: Self.start + 90000)
+        // Check what the job wrote before the read side can correct an all-quiet bucket.
+        let quiet = try await store.database.pool.read { connection in
+            try Int.fetchAll(connection, sql: "SELECT quiet_minutes FROM metric_1h ORDER BY start")
+        }
+        #expect(quiet == [60, 59, 59, 60])
+        try await checkRanges()
+    }
+
+    @Test func `a refused second gap leaves the whole batch unwritten and a good retry succeeds`() async throws {
         let fixture = try await StoreFixture()
         let store = fixture.store
         let allowed: [GapReason] = [.notRunning, .switchedOff, .fellBehind, .sourceFailed]
         #expect(MetricsStore.gapReasons == allowed)
+        let gap = try #require(ObservationGap(from: StoreFixture.at(60), to: StoreFixture.at(90), reason: .notRunning))
+        let row = MinuteRow(start: Self.start, points: StoreFixture.points(from: 0, to: 60, every: 5))
+        let minute = SeriesMinute(metric: Self.metrics[0], source: "cpu", row: row)
+        let good = PullBatch(minutes: [minute], gaps: [SourceGap(source: "cpu", gap: gap)])
+        let stored = try await store.loadedProgress()
+        let next = StoreProgress(pulledThrough: Self.start + 120)
+        // Compare every table, including the initial progress rows.
+        let empty = try await store.database.pool.read(MigrationTests.contents)
+        for table in ["metric_series", "metric_1m_recent", "metric_1m", "metric_15m", "metric_1h", "metric_gap"] {
+            #expect(empty[table]?.isEmpty == true)
+        }
         for reason in GapReason.allCases where !allowed.contains(reason) {
-            let gap = try #require(ObservationGap(from: Self.range.start, to: Self.range.end, reason: reason))
-            let batch = PullBatch(gaps: [SourceGap(source: "cpu", gap: gap)])
+            let second = try #require(ObservationGap(from: gap.to, to: StoreFixture.at(120), reason: reason))
+            var batch = good
+            batch.gaps.append(SourceGap(source: "cpu", gap: second))
             // The SQL path for stale progress returns nil. Refusal has to come before it.
             let stale = StoreProgress(pulledThrough: 1)
             await #expect(throws: StoreError.writeFailed) {
                 try await store.write(batch, from: stale, to: stale, within: nil)
             }
+            await #expect(throws: StoreError.writeFailed) {
+                try await store.write(batch, from: stored, to: next, within: nil)
+            }
+            #expect(try await store.database.pool.read(MigrationTests.contents) == empty)
         }
-        #expect(try await fixture.count("metric_gap") == 0)
+        #expect(try await store.write(good, from: stored, to: next, within: nil) != nil)
+        let history = try await IntakeTests.minuteHistory(fixture, Self.metrics[0], from: 0, to: 120)
+        #expect(history.buckets.first?.summary?.average == row.mean)
+        #expect(try history.gaps == [#require(RecordedGap(gap))])
+        #expect(history.recordedThrough == StoreFixture.at(120))
     }
 
     @Test func `repeated pulls preserve an unfamiliar name beside the four known ones`() async throws {
