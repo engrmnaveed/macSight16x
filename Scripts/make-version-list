@@ -1,0 +1,326 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: Apache-2.0
+"""After publishing a final: Scripts/make-version-list TAG COMMIT --account ALIAS (--first | --previous FILE).
+Only the person making the release runs this. It writes a file locally. See releasing.md §6.4.
+"""
+import sys
+
+if not sys.flags.isolated:
+    sys.exit("Run Scripts/make-version-list directly or with python3 -I.")
+
+import base64
+import json
+import os
+import plistlib
+import re
+import shutil
+import signal
+import tempfile
+from collections import namedtuple
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
+from xml.etree import ElementTree
+from xml.sax.saxutils import escape
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+PLACE = "Scripts/make-version-list"
+loader = SourceFileLoader("release", str(ROOT / "Scripts/make-release"))
+r = module_from_spec(spec_from_loader(loader.name, loader))
+loader.exec_module(r)
+
+SPACE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
+FORBIDDEN = {"minimumUpdateVersion", "phasedRolloutInterval", "channel", "informationalUpdate"}
+MARK = b"<!-- sparkle-signatures:\n"
+LIMIT = 8 * 1024 * 1024
+Item = namedtuple("Item", "version build minimum notes url length signature")
+
+
+def require(condition):
+    if not condition:
+        raise r.Failed()
+
+
+def signature(text):
+    raw = base64.b64decode(text, validate=True)
+    require(len(raw) == 64 and base64.b64encode(raw).decode() == text)
+    return text
+
+
+def block(body, signed):
+    return MARK + f"edSignature: {signature(signed)}\nlength: {len(body)}\n-->\n".encode()
+
+
+def check_notes(notes):
+    require(notes and len(notes.encode()) <= 4096 and len(notes.splitlines()) <= 40)
+    require(any(c.isprintable() and not c.isspace() for c in notes))
+
+
+def fields(item):
+    return (f"<item><title>{item.version}</title>\n"
+            f"<sparkle:version>{item.build}</sparkle:version>\n"
+            f"<sparkle:shortVersionString>{item.version}</sparkle:shortVersionString>\n"
+            f"<sparkle:minimumSystemVersion>{item.minimum}</sparkle:minimumSystemVersion>\n"
+            f'<description sparkle:format="plain-text">{escape(item.notes)}</description>\n'
+            f'<enclosure url="{item.url}" length="{item.length}" type="application/octet-stream"\n'
+            f'sparkle:edSignature="{item.signature}"/></item>\n')
+
+
+def render(items):
+    return ('<?xml version="1.0" encoding="utf-8"?>\n'
+            f'<rss version="2.0" xmlns:sparkle="{SPACE}">\n<channel><title>16x Sight</title>\n'
+            + "".join(map(fields, items)) + "</channel></rss>\n").encode()
+
+
+def address(tag, name):
+    return r.REPOSITORY[:-4] + "/releases/download/" + tag + "/" + name
+
+
+class Unique(dict):
+    def __setitem__(self, key, value):
+        require(key not in self)
+        super().__setitem__(key, value)
+
+
+class Writer(r.Tools):
+    step = "Run the tagged scripts in Terminal with the published final tag and full commit."
+
+    def note(self, *_):
+        # A tool's arguments and either stream can name the account or hold keys or signatures.
+        pass
+
+    def prepare(self, request):
+        self.tag, self.version = request.tag, request.tag[1:]
+        self.checkout = checkout = r.Checkout(str(self.work / "checkout"), self)
+        checkout.clone()
+        checkout.check_out(r.find_commit(request, checkout))
+        self.source = Path(checkout.folder)
+        require(checkout.is_exact() and (ROOT / PLACE).read_bytes() == (self.source / PLACE).read_bytes())
+        r.refuse_another_script(ROOT, checkout)
+        spec = checkout.read("project.yml")
+        self.product = r.shaped(r.setting(spec, "SIGHT_PRODUCT_NAME"), r.PRODUCT_NAME)
+        self.identifier = r.setting(spec, "SIGHT_BUNDLE_ID_PREFIX")
+        require(self.product and self.identifier)
+        self.step = "Couldn’t verify the pinned tools."
+        self.generator = r.the_tools(str(self.work), self)
+        self.library, = r.the_libraries(checkout, str(self.work), self)
+        require((self.library.package, self.library.name) == ("SightUpdates", "Sparkle"))
+        self.pinned = self.work / "pinned/SightUpdates/Sparkle"
+        self.reader = ["-j", "4", "--package-path", str(self.source / "Packages/SightUpdates")]
+
+    def download(self, request):
+        self.step = "Couldn’t confirm the public release and its files."
+        finals = {}
+        for page in range(1, r.RELEASE_PAGES + 1):
+            rows = json.loads(self.expect([*r.GET, r.RELEASES + str(page)], self.step, errors="strict"))
+            require(isinstance(rows, list))
+            if not rows:
+                break
+            for row in rows:
+                tag = row["tag_name"]
+                match = r.TAG.fullmatch(tag)
+                require(match and row["draft"] is False)
+                if not match[2]:
+                    require(row["prerelease"] is False and tag not in finals)
+                    finals[tag] = row
+        else:
+            raise r.Failed()
+        self.tags = sorted(finals, key=r.place_of)
+        require(self.tags[-1] == self.tag)
+        name = r.image_name(request, self)
+        local = ROOT / r.OUTPUT_PLACE / ("release-" + self.tag)
+        for filename in (name, "SHA256SUMS"):
+            asset, = [a for a in finals[self.tag]["assets"] if a["name"] == filename]
+            url = address(self.tag, filename)
+            require(asset["state"] == "uploaded" and asset["browser_download_url"] == url)
+            path = self.work / filename
+            self.expect([*r.GET, "--output", str(path), url], self.step, minutes=r.DOWNLOAD)
+            require(type(asset["size"]) is int and asset["size"] == path.stat().st_size > 0)
+        self.step = "The download doesn’t match the finished release."
+        self.image = self.work / name
+        self.length, self.digest = self.image.stat().st_size, r.digest_of(self.image)
+        require(self.digest == r.digest_of(local / name))
+        sums = (self.work / "SHA256SUMS").read_bytes()
+        require(sums == (local / "SHA256SUMS").read_bytes() == f"{self.digest}  {name}\n".encode())
+
+    def measured(self):
+        require(self.image.stat().st_size == self.length and r.digest_of(self.image) == self.digest)
+
+    def mounted(self, request, team):
+        self.step = "Couldn’t verify the disk image or its app."
+        image, volume = str(self.image), self.work / "volume"
+        r.signed_by(team, "the disk image", image, self)
+        r.refuse_not_notarized("the disk image", image, self)
+        r.refuse_another_ticket("the disk image", image, self)
+        volume.mkdir()
+        try:
+            self.must([r.HDIUTIL, "attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint",
+                       str(volume), image], self.step)
+            app = volume / (self.product + ".app")
+            require({p.name for p in volume.iterdir() if not p.name.startswith(".")} == {app.name, "Applications"})
+            require(os.readlink(volume / "Applications") == "/Applications")
+            plist = app / "Contents/Info.plist"
+            require(plist.resolve() == plist)
+            r.refuse_other_signatures(str(app), self.product, team, self)
+            r.refuse_not_notarized("the app", str(app), self)
+            self.step = "Couldn’t confirm the release settings or close the image."
+            r.check_updates(self.checkout, self.generator, self, "--release", str(app))
+            info = plistlib.loads(plist.read_bytes(), fmt=plistlib.FMT_XML, dict_type=Unique)
+            require(info["CFBundleName"] == self.product and info["CFBundleIdentifier"] == self.identifier)
+            require(info["SightBuildCommit"] == request.commit[:7] and info["SightBuildModified"] == "")
+            require(info["CFBundleShortVersionString"] == self.version)
+            self.build, self.minimum = info["CFBundleVersion"], info["LSMinimumSystemVersion"]
+            self.key = self.work / "public"
+            self.key.write_text(info["SUPublicEDKey"], encoding="ascii")
+        finally:
+            with r.interrupts_held():
+                self.must([r.HDIUTIL, "detach", str(volume), "-force"], self.step)
+                require(not os.path.ismount(volume))
+
+    def verify(self, path, signed):
+        proof = self.work / "signature"
+        proof.write_text(signature(signed), encoding="ascii")
+        self.expect([r.SWIFT, str(self.source / r.UPDATES_PLACE), "--verify-file",
+                     str(path), str(self.key), str(proof)], self.step)
+
+    def sign(self, path):
+        tool = self.pinned / "bin/sign_update"
+        require(self.library.files["bin/sign_update"][0] == "100755" and tool.resolve() == tool)
+        require(r.contents(str(self.pinned)) == self.library.files)
+        said = self.expect([str(tool), "--account", self.account, "-p", str(path)], self.step,
+                           env={"HOME": r.account_home()})
+        return signature(said.removesuffix("\n"))
+
+    def read(self, path, tags):
+        require(path.is_file() and path.stat().st_size <= LIMIT)
+        body, marker, footer = path.read_bytes().rpartition(MARK)
+        signed = footer.split(b"\n", 1)[0].decode().removeprefix("edSignature: ")
+        require(marker + footer == block(body, signed))
+        self.body.write_bytes(body)
+        self.verify(self.body, signed)
+        return self.parse(body, tags)
+
+    def parse(self, body, tags):
+        # Check the four exclusions independently of the renderer, including if the writer changes.
+        require(b"<!" not in body and b"\0" not in body and len(body) <= LIMIT)
+        root = ElementTree.fromstring(body.decode())
+        for node in root.iter():
+            for name in (node.tag, *node.attrib):
+                namespace, _, local = name.rpartition("}")
+                require(namespace != "{" + SPACE or local not in FORBIDDEN)
+        items = []
+        for node in root.findall("channel/item"):
+            file = node.find("enclosure").attrib
+            items.append(Item(node.findtext("title"), node.findtext(f"{{{SPACE}}}version"),
+                              node.findtext(f"{{{SPACE}}}minimumSystemVersion"), node.findtext("description"),
+                              file["url"], file["length"], signature(file[f"{{{SPACE}}}edSignature"])))
+        require(["v" + item.version for item in items] == tags)
+        last = "0"
+        for item, tag in zip(items, tags):
+            self.order(item.build, item.minimum, last)
+            last = item.build
+            check_notes(item.notes)
+            require(re.fullmatch("[1-9][0-9]*", item.length))
+            require(item.url == address(tag, r.image_name(r.Request("release", tag, None), self)))
+        # No other markup, spelling, extra attribute, duplicate or ignored field may disappear.
+        require(render(items) == body)
+        return items
+
+    def order(self, build, minimum, last):
+        require(r.BUILD_NUMBER.fullmatch(build) and int(build) > int(last))
+        require(re.fullmatch(r"(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){0,2}", minimum))
+
+    def append(self, previous, result):
+        self.step = "Restore the last signed list. Its signature, layout or history doesn’t match."
+        self.body = self.work / "body.txt"
+        require(bool(previous) == (len(self.tags) > 1))
+        old = self.read(Path(previous), self.tags[:-1]) if previous else []
+        prefix = self.body.read_bytes().removesuffix(b"</channel></rss>\n") if old else b""
+        self.step = "A release is invalid, repeated or out of order."
+        self.order(self.build, self.minimum, old[-1].build if old else "0")
+        self.step = "Correct or shorten this version’s plain-text notes."
+        notes = r.changes_text(self.checkout.read("CHANGELOG.md"), self.version)
+        check_notes(notes)
+        self.step = "Couldn’t sign the published image with the app’s update key."
+        self.measured()
+        signed = self.sign(self.image)
+        self.measured()
+        self.verify(self.image, signed)
+        self.step = "The list changed history or misstates the release."
+        new = Item(self.version, self.build, self.minimum, notes, address(self.tag, self.image.name),
+                   str(self.length), signed)
+        items = old + [new]
+        body = render(items)
+        require(body.startswith(prefix) and self.parse(body, self.tags) == old + [new])
+        self.step = "Couldn’t verify the signed list."
+        self.body.write_bytes(body)
+        require(self.body.read_bytes() == body)
+        data = body + block(body, self.sign(self.body))
+        result.write_bytes(data)
+        require(self.read(result, self.tags) == items)
+        self.verify(self.image, signed)
+        self.step = "Sight couldn’t confirm the signed release."
+        expected = dict(version=self.version, build=self.build, running=old[-1].build if old else self.build, notes=notes)
+        (self.work / "expected.json").write_text(json.dumps(expected))
+        said = self.expect([r.SWIFT, "test", *self.reader, "--skip-build", "--filter", "published"],
+                           self.step, env={"SIGHT_LIST_FOLDER": str(self.work)}, minutes=10)
+        require("Read " + r.digest_of(result) in said.splitlines() and result.read_bytes() == data)
+        self.measured()
+
+    def make(self, arguments):
+        request = r.Request("release", *arguments[:2])
+        match = r.TAG.fullmatch(request.tag)
+        require(match and not match[2] and r.COMMIT.fullmatch(request.commit))
+        require(arguments[2] == "--account" and r.PROFILE_NAME.fullmatch(arguments[3]))
+        self.account = arguments[3]
+        require(arguments[4:] == ["--first"] or (len(arguments) == 6 and arguments[4] == "--previous" and arguments[5]))
+        require(os.geteuid() and sys.stdin.isatty() and not r.misplaced(__file__, PLACE))
+        outputs = ROOT / r.OUTPUT_PLACE
+        finished = outputs / ("list-" + request.tag)
+        require(outputs.resolve() == outputs and not os.path.lexists(finished))
+        self.step = "Check the local signing settings and the finished release folder."
+        team = r.the_team(ROOT)
+        self.work = Path(tempfile.mkdtemp(prefix="work-list-", dir=outputs))
+        try:
+            home = self.work / "home"
+            home.mkdir()
+            self.env = r.tool_environment(os.environ, str(home))
+            self.step = Writer.step
+            self.prepare(request)
+            self.download(request)
+            self.mounted(request, team)
+            self.step = "Couldn’t build Sight’s list reader."
+            self.expect([r.SWIFT, "build", *self.reader, "--build-tests"], self.step, minutes=30)
+            out = self.work / "unfinished"
+            out.mkdir(mode=0o700)
+            self.append(arguments[5] if len(arguments) == 6 else None, out / "appcast.xml")
+            self.step = "Couldn’t save a new list. Check space and previous output."
+            r.on_the_disk(str(out))
+            require(not os.path.lexists(finished))
+            for number in r.ENDING:
+                signal.signal(number, signal.SIG_IGN)
+            os.rename(out, finished)
+        finally:
+            if not os.path.ismount(self.work / "volume"):
+                shutil.rmtree(self.work, ignore_errors=True)
+
+
+def main(arguments):
+    writer = Writer({}, None)
+    try:
+        for number in r.ENDING:
+            signal.signal(number, signal.default_int_handler)
+        writer.make(arguments)
+    except KeyboardInterrupt:
+        r.say("Interrupted. No new list was finished.", sys.stderr)
+        return 1
+    except Exception:
+        r.say(writer.step, sys.stderr)
+        return 1
+    r.say("Publish appcast.xml unchanged on Pages. Check the served bytes and keep this copy for next time.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

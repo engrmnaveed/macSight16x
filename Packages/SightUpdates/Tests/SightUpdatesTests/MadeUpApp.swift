@@ -38,7 +38,8 @@ final class MadeUpApp {
     /// Makes an app that asks this address, with this public key. `preferences` stand in its preferences before the
     /// updater is made.
     init(
-        asking address: URL, key: String, isAutomatic: Bool = false, preferences: [String: Any] = [:]
+        asking address: URL, key: String, build: String = "3", isAutomatic: Bool = false,
+        preferences: [String: Any] = [:]
     ) throws {
         _ = Self.cookiePolicy
         self.address = address
@@ -52,7 +53,7 @@ final class MadeUpApp {
         info["CFBundleIdentifier"] = identifier
         info["CFBundleName"] = "Made Up"
         info["CFBundleShortVersionString"] = "1.0.0"
-        info["CFBundleVersion"] = "3"
+        info["CFBundleVersion"] = build
         info["SUFeedURL"] = address.absoluteString
         info["SUPublicEDKey"] = key
         info["SUDefaultsDomain"] = domain

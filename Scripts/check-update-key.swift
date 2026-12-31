@@ -8,6 +8,8 @@
 //                                                           and no key
 //     swift Scripts/check-update-key.swift --release APP    a release: it must have the ones in project.yml, and the
 //                                                           repository must be as it has to be
+//     swift Scripts/check-update-key.swift --verify-file FILE PUBLIC SIGNATURE
+//                                                           only verify one signature for make-version-list
 //
 // The locks are judged by what a build gets and not by what a file says: project.yml can name a setting in ways that no
 // search of its text finds (another file it includes, a template, an escaped name, a target's own settings file). So
@@ -1938,6 +1940,18 @@ func finish(_ findings: [Finding], _ success: String) -> Never {
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
+// All three arguments are paths. Neither the key nor the signature belongs on a command line or in diagnostics.
+// The two base64 files hold just their text. FILE is the exact signed bytes, including any final line feed.
+if arguments.first == "--verify-file" {
+    guard arguments.count == 4 else { exit(2) }
+    guard let bytes = try? Data(contentsOf: URL(filePath: arguments[1])),
+          let key = try? String(contentsOfFile: arguments[2], encoding: .ascii),
+          let signature = try? String(contentsOfFile: arguments[3], encoding: .ascii),
+          isSigned(bytes, signature: signature, key: key)
+    else { exit(1) }
+    exit(0)
+}
+
 let isOneApp = arguments.count == 2 && ["--built", "--release"].contains(arguments[0])
 guard arguments.isEmpty || isOneApp else {
     print("usage: swift \(scriptPath) [--built APP | --release APP]")

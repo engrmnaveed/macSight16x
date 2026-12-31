@@ -411,9 +411,26 @@ After the four steps, on the very app that they looked at:
    >
    > The comparison excludes release signatures, Apple’s tickets, the disk image, extended attributes, empty folders and permissions beyond the owner’s execute bit. See docs/engineering/releasing.md §2 at this commit to repeat it.
 
-The list of versions that the app asks for updates is written after that, by a command of its own, which does not exist yet (M6-02). This script signs nothing with the update key and does not know it.
+6. **For a final release only**, write the list that Sight asks about updates. A candidate never goes on it. It shares the final’s display version and Sight has no channel a person could join to try candidates. An installed candidate can still receive the final by its higher build number.
 
-**A release that is out is never taken off that list.** An app that has seen a signed list refuses a later one whose newest release is older ([updates.md](updates.md) §4.4), since with an old list somebody could keep people on a version with a known fault. So if the newest release were taken off, the apps that saw it would refuse the list until a newer one is on it. The command that writes the list is to refuse to leave out any release that the list before it named.
+   Keep the finished folder from step 2. Stay at the tagged commit, with the same Xcode and local signing settings. Have the update key available as in [updates.md](updates.md) §3.4. In Terminal replace `TAG` and `COMMIT` with the same tag and full commit, `ALIAS` with the update key’s account name and `FILE` with your own copy of the last published list. Use the first command only when there has been no earlier final.
+
+   ```bash
+   DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/make-version-list TAG COMMIT --account ALIAS --first
+   DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Scripts/make-version-list TAG COMMIT --account ALIAS --previous FILE
+   ```
+
+   The command checks the tag and commit on `main`, the two scripts against the tag, and the public releases through the last page. The tag must be the newest final. It downloads that release’s disk image and `SHA256SUMS` and checks both against the finished files. It repeats the signature, notarization and ticket checks on the image, opens it read-only and asks the app inside for its signatures, notarization and release settings. The match to the finished image carries forward step 8’s comparison of the app’s files.
+
+   Under `## VERSION` in the tag’s `CHANGELOG.md`, give the version without the v. Its changes must fit in 4,096 UTF-8 bytes and 40 lines. The command quotes them as plain text. After building the reader and checking the earlier list, it signs the downloaded bytes and then the list. Allow each use individually. It verifies both signatures with the key in the app, and has Sight read the signed result on this Mac ([updates.md](updates.md) §4.4). **Verify** on the first run that the pinned signing tool gives both raw signatures and the reader confirms the result. Tests use stand-ins for signing and release services.
+
+7. Only on success, publish `.build/releases/list-TAG/appcast.xml` unchanged on Pages. The command publishes nothing. Compare the served file byte for byte with the finished one. Keep the file you published and a backup under your control, apart from the place that serves it. Never use that place as the source of history.
+
+**If the copies differ or one is lost**, stop. Restore the last published bytes from your independent backup, check the release record and resolve the discrepancy before continuing. If the served copy changed, investigate and restore the verified file there too. Without a trustworthy copy, leave publication stopped. Never start again with `--first`, reconstruct the list from tags or edit an old item.
+
+**If the command stops**, close any image still mounted and make sure the signing tool has stopped. Lock a separate keychain again. A hard stop can leave a child and a private `work-list-*` folder under `.build/releases`, including signed files. Discard that run’s unfinished work. Only the final rename makes a complete folder. Check for it before retrying. An existing finished list stays intact.
+
+**A release that is out is never taken off that list.** An app that has seen a signed list refuses a later one whose newest release is older ([updates.md](updates.md) §4.4). Taking the newest release off would block checks until a newer one appeared. The command authenticates your retained copy and requires exactly the earlier public finals in version order. It preserves their entries byte for byte and adds one higher build.
 
 **No list is signed that names a higher build than the one that is published.** Somebody could keep such a list and show it later, and every app that saw it would then refuse the true one. So the list is signed after the release is out, and only for a release whose build number was read out of the app in its own disk image: not out of the tag, `facts.txt` or `project.yml`. A trial (§6.2) never goes on it, since its build number may never come out.
 
