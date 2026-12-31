@@ -17,9 +17,23 @@
 // `intends <day>` before a day's calls and `committed <day>` after them.
 
 import Foundation
+import SightNet
 import SightStore
 
 let arguments = CommandLine.arguments
+if arguments.count == 4, arguments[2] == "erase" {
+    let database = try await SightDatabase.open(at: URL(filePath: arguments[1]))
+    let flows = FlowStore(database: database, classifier: DestinationClassifier(.listingNothing(suffixes: .notRead)))
+    let before = arguments[3] == "before"
+    try await flows.eraseEverything(with: MetricsStore(database: database)) {
+        if before {
+            raise(SIGKILL)
+        }
+    }
+    raise(SIGKILL)
+    exit(1)
+}
+
 if arguments.count == 5, arguments[2] == "jobs", let first = Int64(arguments[3]), let last = Int64(arguments[4]) {
     do {
         try await DailyJobs(URL(filePath: arguments[1])).run(from: first, through: last)

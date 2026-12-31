@@ -7,6 +7,7 @@ import SightFlows
 struct CompactionsUnderWay {
     /// Both reasons, until Sight is about to quit.
     var reasons: Set<CompactionReason> = [.cleared, .aged]
+    var paused = false
     var tasks: [UUID: Task<FlowCompaction, Never>] = [:]
 }
 
@@ -28,7 +29,7 @@ extension SightDatabase {
         guard let reason = debt.withLock(\.reason) else { return .notOwed }
         let number = UUID()
         let begun = compactions.withLock { compactions -> Task<FlowCompaction, Never>? in
-            guard compactions.reasons.contains(reason) else { return nil }
+            guard !compactions.paused, compactions.reasons.contains(reason) else { return nil }
             let work = Task { await compact(by: rebuild, room: room) }
             compactions.tasks[number] = work
             return work

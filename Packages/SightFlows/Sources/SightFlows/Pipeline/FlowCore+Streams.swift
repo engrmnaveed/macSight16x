@@ -207,7 +207,7 @@ extension FlowCore {
 
     /// Every connection of a provider that was open when its stream was last read: those handed over, those that are
     /// held, and those of an opening that was not applied to its end.
-    private func connections(of source: ConnectionProviderID) -> [ConnectionID] {
+    func connections(of source: ConnectionProviderID) -> [ConnectionID] {
         let pending = effects[nextEffect...].compactMap { effect -> ConnectionID? in
             guard case let .record(record, from) = effect, from == source, record.end == nil else { return nil }
             return open[record.id] == nil && waiting[record.id] == nil ? record.id : nil

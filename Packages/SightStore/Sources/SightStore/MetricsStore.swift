@@ -56,6 +56,8 @@ public actor MetricsStore {
     var isCursorOfThisRun = false
     /// Whether a pull is under way.
     private var isPulling = false
+    var deleting = false
+    var afterPull: CheckedContinuation<Void, Never>?
     var seriesIDs: [MetricID: Int64] = [:]
     /// Metrics refused since launch because of `seriesLimit`.
     private(set) var refusedMetrics: Set<MetricID> = []
@@ -151,9 +153,12 @@ public actor MetricsStore {
     /// The same, waiting for the writer no longer than a wait allows, if one is given. A pull that is given up has
     /// failed: it writes nothing then or later. One that is given up at a job has written its minutes.
     func pull(from provider: any VitalsProvider, within wait: WriterWait?) async throws(StoreError) {
-        guard !isPulling else { return }
+        guard !isPulling, !deleting else { return }
         isPulling = true
-        defer { isPulling = false }
+        defer {
+            isPulling = false
+            afterPull.take()?.resume()
+        }
         let now = clock.now()
         let stored = try await loadedProgress()
         let step = try await stepClock(stored, now: now)
@@ -214,6 +219,24 @@ public actor MetricsStore {
     }
 
     // MARK: - Pull steps
+
+    func pausePulls() async {
+        deleting = true
+        if isPulling {
+            await withCheckedContinuation { afterPull = $0 }
+        }
+    }
+
+    func resumePulls() {
+        deleting = false
+    }
+
+    func erased(_ saved: StoreProgress, at wall: Date) {
+        startAfresh(from: saved)
+        refusedMetrics.removeAll()
+        continuityFrom = max(continuityFrom ?? wall, wall)
+        isCursorOfThisRun = true
+    }
 
     /// Where the store stands, which the caller's `load` reads from its row where nothing has yet.
     func loadedProgress(

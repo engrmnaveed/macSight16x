@@ -63,7 +63,10 @@ extension FlowCore {
     /// provider is to be subscribed to again, under a new run.
     mutating func erase(at moment: FlowMoment) {
         for source in lanes.keys {
+            // A subscription can replay a connection first seen at this very clock reading.
+            let excluded = (lanes[source]?.erased ?? []).union(connections(of: source))
             lanes[source] = FlowLane(subscribed: moment.store)
+            lanes[source]?.erased = excluded
         }
         sessions = SessionBook(source: sessions.source, personUserID: sessions.personUserID)
         sessions.floor = moment.store
@@ -81,6 +84,7 @@ extension FlowCore {
         owesScrub = true
         scrubsFailed = 0
         retryAt = nil
+        isBatchHeld = false
         isCommitDue = false
         isCommitAsked = false
         isSeekingRefused = false

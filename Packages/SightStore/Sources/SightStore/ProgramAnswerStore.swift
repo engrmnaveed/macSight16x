@@ -124,10 +124,16 @@ public struct ProgramAnswerStore: PersonsAnswers {
     /// again included, or the next opening; no timer tries it. `notOwed` means there was nothing to erase.
     @discardableResult
     public func eraseAll() async throws(AnswerRefusal) -> FlowCompaction {
-        try await write("erase the answers") { connection in
-            try connection.execute(sql: StoreSQL.answersErase)
-            try Self.oweForWhatIsGone(connection)
-        }
+        try await write("erase the answers", Self.erase)
+    }
+
+    static func debt(in pool: DatabasePool) async -> Bool {
+        await (try? pool.read(owes)) ?? true
+    }
+
+    static func erase(_ connection: Database) throws {
+        try connection.execute(sql: StoreSQL.answersErase)
+        try oweForWhatIsGone(connection)
     }
 
     /// Runs one write transaction, says why it kept nothing if it did not, and then pays what is owed, from this

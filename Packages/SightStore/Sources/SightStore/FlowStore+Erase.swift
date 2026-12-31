@@ -21,9 +21,7 @@ public extension FlowStore {
         guard !database.isClosed else { throw .notOpen }
         do {
             try await database.writeUnchecked { [self] connection in
-                try connection.execute(sql: StoreSQL.eraseFlows)
-                try connection.execute(sql: StoreSQL.eraseMarks, arguments: ["time": time.stored])
-                try SightDatabase.oweCompaction(connection, for: .cleared)
+                try Self.eraseConnections(in: connection, at: time.stored)
                 database.debt.withLock { $0.owe(.cleared) }
                 database.farEnds.withLock { $0.memory.history = ContactHistory() }
             }
@@ -36,5 +34,12 @@ public extension FlowStore {
         // One that a revision had asked for may have come first, and cleared what this left too.
         let outcome = await compact()
         return outcome == .notOwed ? .done : outcome
+    }
+
+    internal static func eraseConnections(in connection: Database, at time: Double) throws {
+        try connection.execute(sql: StoreSQL.eraseFlows)
+        try connection.execute(sql: StoreSQL.eraseMarks, arguments: ["time": time])
+        guard connection.changesCount == 1 else { throw RecordDeletionError.other }
+        try SightDatabase.oweCompaction(connection, for: .cleared)
     }
 }
