@@ -124,6 +124,28 @@ struct UninstallViewTests {
         #expect(presses.log == page.buttons.map(\.action))
     }
 
+    /// The 800 × 400 display in SettingsRoomTests leaves 283 points below the menu bar and above the Dock.
+    @Test(arguments: [UninstallSamples.question(shared: true), UninstallSamples.left])
+    func `the smallest display scrolls the words and keeps every button in reach`(page: Page) throws {
+        let room = CGSize(width: SettingsLayout.questionWidth, height: 400 - 37 - 80)
+        let host = WindowCheck.Hosted(content(page), size: room)
+        let buttons = try #require(host.rects["uninstall.buttons"])
+        #expect(buttons.maxY <= room.height)
+        #expect(buttons.minY > 0)
+        for choice in page.buttons {
+            let button = try #require(host.tree.button(choice.label))
+            #expect(button.frame.minY >= buttons.minY && button.frame.maxY <= room.height)
+        }
+        let words = try #require(host.rects["uninstall.words"])
+        #expect(words.minY >= 0 && words.maxY > buttons.minY)
+        try #require(host.tree.scrollPage(toEnd: true))
+        let end = try #require(host.rects["uninstall.words"])
+        #expect(end.minY < words.minY && end.maxY <= buttons.minY)
+        #expect(host.rects["uninstall.buttons"] == buttons)
+        try #require(host.tree.scrollPage(toEnd: false))
+        #expect(host.rects["uninstall.words"] == words)
+    }
+
     @Test func `the longest question and notice fit and all the paths stand above the buttons`() throws {
         for page in [UninstallSamples.question(shared: true), UninstallSamples.left] {
             let rects = WindowCheck.rects(of: content(page))

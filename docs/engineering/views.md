@@ -4680,9 +4680,11 @@ Every copy of Sight carries two files in `Contents/Resources`, the repository's 
 
 ### 17.9 Advanced and the uninstall (E6, M6-03)
 
-The page has one row. It asks once, in a sheet over Settings. Neither choice about the record is made in advance. Return and Escape both cancel. In demo mode only Cancel works. The same sheet can show the wait for an update or an earlier deletion, and a notice while Sight still runs. The last window takes its words and buttons already made, so it can show them after the app moves. No frame draws these. `UninstallReferenceTests` has the page, the questions and two endings in light and dark.
+The page has one row. It asks once, in a sheet over Settings. Neither choice about the record is made in advance. Return and Escape both cancel. In demo mode only Cancel works. The same sheet can show the wait for an update or an earlier deletion, and a notice while Sight still runs. The last window takes its words and buttons already made, so it can show them after the app moves. In either window the words scroll when space runs short and the buttons stay in reach. E6 draws the row. No frame draws the question or the endings. `UninstallReferenceTests` has the page, the questions and two endings in light and dark.
 
-**Nothing opens it yet.** `App/Uninstall` has the parts for the running bundle and the Trash, login, updates, caches and settings. Only tests make them, with their own files and services (`UninstallSourceTests`). The tab, the windows' actions, stopping Sight, the lock on the record and keeping or deleting it wait for the live wiring (M6-14). **Verify** on the test Mac which volumes offer a Trash, what macOS asks when the app moves itself, and whether any settings or caches come back after quit.
+**Nothing opens it yet.** `App/Uninstall` has the parts for the running bundle and the Trash, login, updates, caches and settings. Only tests make them, with their own files and services (`UninstallSourceTests`). The tab, the windows' actions, stopping Sight, the lock on the record and keeping or deleting it wait for the live wiring (M6-14).
+
+**Verify** on the test Mac that macOS correctly reports whether the app can go to the Trash on a removable disk, a network volume and a disk image. Check what macOS asks when the app moves itself, how the sheet fits on a small display and whether any settings or caches come back after quit.
 
 ## 18. The first run (M1-16, M6-15)
 
