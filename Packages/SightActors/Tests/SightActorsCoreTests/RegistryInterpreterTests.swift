@@ -38,7 +38,7 @@ enum InterpreterCases {
     ]
 }
 
-@Suite("Shells, interpreters and launchers in a path rule")
+@Suite("Shells, interpreters and launchers in registry rules")
 struct RegistryInterpreterTests {
     static func refusal(_ name: String) -> RegistryRefusal? {
         File.refusal(RegistryPathRuleTests.file("/opt/example/bin", name))
@@ -62,5 +62,18 @@ struct RegistryInterpreterTests {
     @Test(arguments: InterpreterCases.reading)
     func `a name that only contains a listed name reads`(_ name: String) {
         #expect(Self.refusal(name) == nil)
+    }
+
+    @Test func `a signature cannot claim a listed runner by its identifier or its last part`() {
+        func refusal(_ identifier: String) -> RegistryRefusal? {
+            File.refusal(File.file(agents: [File.entry(match: [File.signature(id: .string(identifier))])]))
+        }
+        for name in InterpreterCases.listed + InterpreterCases.withVersion {
+            #expect(refusal(name) == .interpreter, "\(name)")
+        }
+        #expect(refusal("com.example.Node") == .interpreter)
+        #expect(refusal("com.example.python3") == .interpreter)
+        #expect(refusal("com.example.node-gyp") == nil)
+        #expect(refusal("com.electron.example") == nil)
     }
 }

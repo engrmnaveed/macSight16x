@@ -101,8 +101,8 @@ public enum RegistryRefusal: Error, Sendable, Hashable, CaseIterable, PubliclyLo
     /// to, or that belong to a person: temporary and variable folders, mounted disks, network volumes and every home
     /// folder.
     case sharedFolder
-    /// A path rule's file name is a listed shell, interpreter or launcher, which runs whatever it is given, or a
-    /// listed name followed by a digit and anything after it. The list is of what is known, not complete.
+    /// A file name, signing identifier or its last part names a listed shell, interpreter or launcher, including
+    /// versioned names. The list covers only known programs that run whatever they are given.
     case interpreter
     /// Two path rules name the same file, ignoring the letter case of ASCII letters.
     case repeatedPath

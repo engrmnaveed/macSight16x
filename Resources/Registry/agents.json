@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "kind": "agents",
-  "sequence": 2,
-  "updated": "2026-12-10",
+  "sequence": 3,
+  "updated": "2026-12-29",
   "agents": [
     {
       "key": "chatgpt-desktop",
@@ -84,6 +84,23 @@
           "kind": "codeSignature",
           "teamId": "VDXQ22DGB9",
           "signingId": "com.todesktop.230313mzl4w4u92"
+        }
+      ],
+      "modelHosts": [],
+      "defaultScope": "model-only"
+    },
+    {
+      "key": "lm-studio",
+      "name": "LM Studio",
+      "vendor": "LM Studio",
+      "kind": "app",
+      "surface": "desktop",
+      "sessionRoot": false,
+      "match": [
+        {
+          "kind": "codeSignature",
+          "teamId": "D65G88RHWN",
+          "signingId": "ai.elementlabs.lmstudio"
         }
       ],
       "modelHosts": [],

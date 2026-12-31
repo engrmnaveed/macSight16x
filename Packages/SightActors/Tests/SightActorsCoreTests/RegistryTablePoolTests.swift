@@ -163,7 +163,7 @@ struct RegistryTablePoolTests {
             .deletingLastPathComponent()
         let bytes = try Array(Data(contentsOf: root.appending(path: "Resources/Registry/agents.json")))
         let registry = try AgentRegistry(decoding: bytes)
-        // `claude-code` and `codex`; the five apps' keys are not counted, and no entry lists a model host yet.
+        // `claude-code` and `codex`; the six apps' keys are not counted, and no entry lists a model host yet.
         #expect(registry.tablePoolBytes == (11 + 2) + (5 + 2))
         #expect(registry.entries.allSatisfy { $0.modelHosts.isEmpty })
         #expect(Self.limit - registry.tablePoolBytes == 32748)
