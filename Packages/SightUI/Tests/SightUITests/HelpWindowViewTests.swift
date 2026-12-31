@@ -8,7 +8,9 @@ import Testing
 /// Where the parts of the help window stand (docs/engineering/views.md §21.3): a page by itself, the list by itself,
 /// and both in the split view, where a page that asks for room makes the window's content higher than the window.
 /// `HelpWindowTests`, with the app's own code, asks the same of the window itself with every word of the help in it.
-@Suite(.timeLimit(.minutes(30)))
+/// Time spent waiting for the main actor counts too. The whole package took 1,449 seconds to test on GitHub
+/// on 31 December 2026. Leave three times that and five minutes for the package runner to report a hang.
+@Suite(.timeLimit(.minutes(75)))
 @MainActor
 struct HelpWindowViewTests {
     private nonisolated static let sizes = [HelpLayout.firstSize, HelpLayout.minimumSize]

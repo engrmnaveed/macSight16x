@@ -64,20 +64,26 @@ Scripts/test-check-packages fails when it is not. A test's own limit also counts
 others, if the test waits at least once; one that only computes did not run out of its limit in line (known by trial,
 not from the test library's documentation).
 
-Each limit is also at least three times the longest that step took in 13 builds on GitHub's runner on 23 and 24 December
-2026. The longest build and the longest tests, in seconds, and the limit, in minutes:
-  SightPolicy 441, 1111: 56        SightUI 842, 1110: 65            SightActors 416, 772: 80
-  SightPresentation 710, 202: 36   SightExplain 556, 446: 30        SightDemo 470, 386: 25
-  SightStore 329, 401: 30          SightCapture 328, 198: 30
-  every other package 380 at the most: 20
-What the limits give: GitHub stops the job at 120 minutes. Take the build and test times of main at 76a35efe0 on
-31 December 2026, three packages at a time in the order below (SightUpdates first). Count a hung step at its limit,
-with no tests after a hung build. The packages take about 83 minutes. With one package hanging, the longest run takes
-106 minutes (SightCapture's tests), leaving time to name it. SightActors now has 80 minutes to give its tests five
-minutes beyond their own limit of 75. If its tests alone hang, the packages take 101 minutes. With two packages hanging
-the longest run needs 125 minutes, with three 137. If every step takes 1.5 times as long and the limits stay fixed,
-the figures for zero, one, two and three hangs are 125, 144, 157 and 167 minutes. All times are rounded up and cover
-the packages alone. Even a passing run that slow would be cut short.
+Each limit is at least three times the longer of build and tests in 13 builds on GitHub on 23 and 24 December 2026
+and the build of main at 76a35efe0 on 31 December. Longest build and tests in seconds, then the limit in minutes
+(for Updates and Sampling the figures are from 31 December alone, above the earlier bound of 380 s for either step).
+  SightPolicy 441, 1567: 79        SightUI 902, 1449: 80            SightActors 440, 1586: 80
+  SightPresentation 1042, 521: 53  SightExplain 808, 618: 41        SightDemo 470, 536: 27
+  SightStore 728, 506: 37          SightCapture 328, 210: 30        SightSampling 567, 136: 29
+  SightUpdates 670, 67: 34         every other package at most 380: 20
+
+What the limits give. Replay the 31 December times in each half of Scripts/check with three folders, in the order
+below (unlisted SightUpdates first). At each free folder start the next package. Try every choice of a hung build
+or hung tests, charging its limit with no tests after a hung build. These are the longest package runs in minutes,
+rounded up, for zero, one, two and three packages hanging. The slower run multiplies completed steps by 1.5.
+                         0    1    2    3
+  app                   45   73   76   92
+  spikes                45   96   96   98
+  app, slower           67   91   95  106
+  spikes, slower        67  103  103  115
+One or two hangs thus leave room to report failures before GitHub stops each job at 120 minutes. With one hang,
+the last to end are SightStore's tests in app and SightUI's in spikes. This is an estimate for the packages alone.
+It excludes setup, cleanup and the checks beside them. Different build reuse, load and new packages can change it.
 
 Environment. swift gets every variable of this script's but those that hold the repository's path, such as PWD, and
 GITHUB_WORKSPACE on GitHub. And it gets one setting for git, after those that the caller has there: to leave out the one
@@ -150,14 +156,16 @@ LONGEST_FIRST = (
 # Scripts/test-check-packages fails for the second, and for a name that is no package any more.
 DEFAULT_LIMIT_MINUTES = 20
 LIMIT_MINUTES = {
-    "SightPolicy": 56,
-    "SightUI": 65,
+    "SightPolicy": 79,
+    "SightUI": 80,
     "SightActors": 80,
-    "SightPresentation": 36,
-    "SightExplain": 30,
-    "SightStore": 30,
+    "SightPresentation": 53,
+    "SightExplain": 41,
+    "SightStore": 37,
     "SightCapture": 30,
-    "SightDemo": 25,
+    "SightDemo": 27,
+    "SightSampling": 29,
+    "SightUpdates": 34,
 }
 # How often this script looks whether a step has ended or is over its limit, and how long it waits until it asks the
 # processes of a run it is ending for their children again.
