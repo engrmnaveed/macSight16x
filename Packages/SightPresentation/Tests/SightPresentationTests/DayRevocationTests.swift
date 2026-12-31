@@ -110,6 +110,7 @@ struct DayRevocationTests {
         #expect(late?.lines?.entries.isEmpty != false)
         #expect(await wording.sinceLook == nil)
         #expect(await previous?.standing == nil)
+        previous = nil
     }
 
     @Test func `two windows cannot each spend seven hours of the same allowance`() async throws {
@@ -129,6 +130,18 @@ struct DayRevocationTests {
         #expect(await first.wording?.sinceLook?.standing == nil)
         #expect(await second.wording?.sinceLook?.standing == nil)
         #expect(await read(first)?.lines?.unavailable != nil)
+    }
+
+    @Test func `one reader finishing cannot end the other window's wait`() async {
+        let (budget, waiting) = (LookBudget(), Gate())
+        let first = Task {
+            await budget.read { await waiting.pass() }
+        }
+        await waiting.waitForArrivals(1)
+        #expect(await budget.read { true } == true)
+        #expect(budget.stopIfRunning())
+        await waiting.letOneThrough()
+        _ = await first.value
     }
 
     @Test func `the page deadline leaves the agent rows that have answered`() async throws {
