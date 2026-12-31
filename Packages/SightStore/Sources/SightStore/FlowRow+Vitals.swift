@@ -3,6 +3,7 @@
 import Foundation
 import GRDB
 import SightCore
+import SightVitals
 
 /// The rows of the vitals' tables. SQLite lets any value into most of their columns, so each is checked here: a figure
 /// is a finite number, a count one that a sum of two can hold, a time one that a clock gives, and a bucket starts on a
@@ -36,17 +37,19 @@ extension FlowRow {
         )
     }
 
-    /// A row of `StoreSQL.gapsOfSource`, or `nil` for a reason this version does not know and for a gap whose end comes
-    /// before its start.
-    func observationGap() throws -> ObservationGap? {
-        guard let reason = try GapReason(rawValue: value("reason")) else { return nil }
+    /// Check the interval before interpreting the reason. Bad times cost one row, an unknown reason costs no time.
+    func recordedGap() throws -> RecordedGap {
         let (start, finish): (Double, Double) = try (value("start"), value("finish"))
-        guard StoreProgress.times.contains(start), StoreProgress.times.contains(finish) else {
+        guard StoreProgress.times.contains(start), StoreProgress.times.contains(finish), start <= finish else {
             throw FlowRowRefusal.malformed
         }
-        return ObservationGap(
-            from: Date(timeIntervalSince1970: start), to: Date(timeIntervalSince1970: finish), reason: reason
-        )
+        let reason = try optional("known_reason").flatMap(GapReason.init(rawValue:))
+        guard let gap = RecordedGap(
+            from: Date(timeIntervalSince1970: start),
+            to: Date(timeIntervalSince1970: finish),
+            reason: reason.map(Observed.known) ?? .unknown(.notReported)
+        ) else { throw FlowRowRefusal.malformed }
+        return gap
     }
 
     /// When a bucket of so many seconds starts.

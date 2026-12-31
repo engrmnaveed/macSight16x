@@ -131,6 +131,12 @@ struct JobTests {
                 sql: "INSERT INTO metric_gap VALUES ('cpu', ?, ?, 'notRunning')",
                 arguments: [start - year - 99, start - year - 9]
             )
+            for finish in [start - year - 1, start - year] {
+                try connection.execute(
+                    sql: "INSERT INTO metric_gap VALUES ('cpu', ?, ?, 'future')",
+                    arguments: [finish - 1, finish]
+                )
+            }
             try connection.execute(
                 sql: "UPDATE metric_progress SET retention_reference = ?, downsampled_through = ?",
                 arguments: [start, start]
@@ -141,7 +147,11 @@ struct JobTests {
         try await store.retainIfDue(at: start)
         #expect(try await fixture.dump("metric_15m").count == 1)
         #expect(try await fixture.dump("metric_1h").count == 2)
-        #expect(try await fixture.dump("metric_gap").isEmpty)
+        let remaining = try await store.database.pool.read { connection in
+            try Int64.fetchAll(connection, sql: "SELECT finish FROM metric_gap WHERE reason = 'future'")
+        }
+        #expect(remaining == [start - year])
+        #expect(try await fixture.count("metric_gap") == 1)
         #expect(try await fixture.dump("metric_series").count == 1, "a series with no rows left is deleted")
     }
 

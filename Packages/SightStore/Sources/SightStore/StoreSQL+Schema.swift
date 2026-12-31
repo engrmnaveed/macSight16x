@@ -80,4 +80,19 @@ extension StoreSQL {
     );
     INSERT INTO metric_progress (id) VALUES (1);
     """
+
+    /// Migration `metrics-2`. Keep the original key and every reason. The writer knows the names it can give.
+    static let metrics2 = """
+    CREATE TABLE metric_gap_new (
+      source TEXT NOT NULL,
+      start REAL NOT NULL,
+      finish REAL NOT NULL CHECK (finish >= start),
+      reason TEXT NOT NULL CHECK (typeof(reason) = 'text'),
+      PRIMARY KEY (source, start, reason)
+    ) WITHOUT ROWID;
+    INSERT INTO metric_gap_new (source, start, finish, reason)
+    SELECT source, start, finish, reason FROM metric_gap;
+    DROP TABLE metric_gap;
+    ALTER TABLE metric_gap_new RENAME TO metric_gap;
+    """
 }

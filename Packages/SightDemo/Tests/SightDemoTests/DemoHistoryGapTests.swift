@@ -29,7 +29,7 @@ struct DemoHistoryGapTests {
             #expect(history.gaps == [gap])
             #expect(gap.from == Self.from)
             #expect(gap.to == Self.to)
-            #expect(gap.reason == .notRunning)
+            #expect(gap.reason == .known(.notRunning))
         }
         #expect(Self.to.timeIntervalSince(Self.from) == 4 * 3600 + 16 * 60)
         // Overnight: it begins after the bot's check at 03:10 and ends before the person's first app opens at 07:58.
@@ -154,7 +154,7 @@ struct DemoHistoryGapTests {
             #expect(history.buckets[last].start.addingTimeInterval(range.resolution.interval) <= Self.to)
             #expect(history.buckets[first - 1].summary != nil && history.buckets[last + 1].summary != nil)
             // The gap is there to be read as well.
-            #expect(history.gaps.map(\.reason) == [.notRunning])
+            #expect(history.gaps.map(\.reason) == [.known(.notRunning)])
         }
     }
 

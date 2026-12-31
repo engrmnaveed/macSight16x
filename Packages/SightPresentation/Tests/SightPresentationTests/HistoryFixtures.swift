@@ -55,7 +55,7 @@ enum History {
             metric: metric,
             resolution: resolution,
             buckets: buckets,
-            gaps: gaps,
+            gaps: gaps.compactMap(RecordedGap.init),
             recordedThrough: through.map(at)
         ))
     }

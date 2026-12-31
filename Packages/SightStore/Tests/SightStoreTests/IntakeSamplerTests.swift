@@ -29,7 +29,7 @@ struct IntakeSamplerTests {
         try await IntakeTests.pullEveryMinute(fixture, until: 190)
         let history = try await IntakeTests.minuteHistory(fixture, source.metric, from: 0, to: 180)
         #expect(history.buckets[1].content == .unknown(.notReported))
-        #expect(history.gaps == [gap], "the store keeps the gap as the sampler gave it")
+        #expect(try history.gaps == [#require(RecordedGap(gap))], "the store keeps the gap as the sampler gave it")
     }
 
     /// A failed read on a 60-second rule: its gap runs from its slot to the start of the next, where the next read
@@ -74,7 +74,7 @@ struct IntakeSamplerTests {
         await fixture.provider.record(gap, of: source.id)
         try await IntakeTests.pullEveryMinute(fixture, until: 1860)
         let history = try await IntakeTests.minuteHistory(fixture, source.metric, from: 0, to: 1800)
-        #expect(history.gaps == [gap])
+        #expect(try history.gaps == [#require(RecordedGap(gap))])
         #expect(try await fixture.dump("metric_gap").count == 1)
     }
 

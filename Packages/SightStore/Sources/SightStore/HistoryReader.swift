@@ -13,6 +13,7 @@ import SightVitals
 enum HistoryReader {
     /// A range of buckets in store time, in Unix seconds.
     struct Grid: Sendable {
+        let reached: Reached
         let starts: [Date]
         let resolution: HistoryResolution
         let start: Int64
@@ -56,6 +57,7 @@ enum HistoryReader {
         let first = starts.first.map { Int64($0.timeIntervalSince1970) } ?? 0
         let end = first + Int64(starts.count) * resolution.seconds
         return Grid(
+            reached: reached,
             starts: starts,
             resolution: resolution,
             start: first,
@@ -70,10 +72,11 @@ enum HistoryReader {
     static func history(
         of metric: MetricID,
         grid: Grid,
-        reached: Reached,
         in connection: Database,
+        gapRows: inout Gaps,
         leavingOut unreadable: inout Int
     ) throws -> RecordedHistory? {
+        let reached = grid.reached
         let skew = shift(reached.skew, for: grid.resolution)
         let recordedShift = shift(reached.skew, for: .minute)
         let recorded = reached.pulledThrough.map { Date(timeIntervalSince1970: TimeInterval($0) + recordedShift) }
@@ -82,11 +85,9 @@ enum HistoryReader {
         let lookup = try connection.cachedStatement(sql: StoreSQL.seriesLookup)
         let found = try series(lookup, with: SeriesKey(metric).lookupArguments, leavingOut: &ofChart).first
         var contents: [Int64: HistoryBucket.Content] = [:]
-        var gaps: [ObservationGap] = []
+        var gaps: [RecordedGap] = []
         if let found, let source = found.source {
-            gaps = try self.gaps(
-                of: source, from: grid.start, to: grid.end, in: connection, leavingOut: &unreadable
-            )
+            gaps = try gapRows.read(source, in: connection)
             contents = switch grid.resolution {
             case .minute:
                 try minuteContents(of: found.id, grid: grid, gaps: gaps, in: connection, leavingOut: &ofChart)
@@ -105,7 +106,7 @@ enum HistoryReader {
                 )
             },
             gaps: gaps.compactMap {
-                ObservationGap(
+                RecordedGap(
                     from: $0.from.addingTimeInterval(skew),
                     to: $0.to.addingTimeInterval(skew),
                     reason: $0.reason
@@ -118,7 +119,7 @@ enum HistoryReader {
     private static func minuteContents(
         of series: Int64,
         grid: Grid,
-        gaps: [ObservationGap],
+        gaps: [RecordedGap],
         in connection: Database,
         leavingOut unreadable: inout Int
     ) throws -> [Int64: HistoryBucket.Content] {
@@ -138,7 +139,7 @@ enum HistoryReader {
     private static func coarseContents(
         of series: Int64,
         grid: Grid,
-        gaps: [ObservationGap],
+        gaps: [RecordedGap],
         in connection: Database,
         leavingOut unreadable: inout Int
     ) throws -> [Int64: HistoryBucket.Content] {
@@ -159,7 +160,13 @@ enum HistoryReader {
         }
         var contents: [Int64: HistoryBucket.Content] = [:]
         for row in rows {
-            contents[row.start] = row.content(bucketMinutes: grid.resolution.minutes)
+            // A gap may have reached the store after this day was grouped.
+            let content = row.content(bucketMinutes: grid.resolution.minutes)
+            if content == .noReadDue, gaps.overlap(start: row.start, seconds: grid.resolution.seconds) {
+                contents[row.start] = .unknown(.notReported)
+            } else {
+                contents[row.start] = content
+            }
         }
         return contents
     }
@@ -205,18 +212,32 @@ enum HistoryReader {
         return rows.values.sorted { $0.start < $1.start }
     }
 
-    /// A source's gaps that overlap a range, oldest first. A reason this version does not know is skipped, and so is
-    /// a row whose end comes before its start.
-    static func gaps(
-        of source: String,
-        from start: Int64,
-        to end: Int64,
-        in connection: Database,
-        leavingOut unreadable: inout Int
-    ) throws -> [ObservationGap] {
-        let statement = try connection.cachedStatement(sql: StoreSQL.gapsOfSource)
-        return try FlowRow.read(statement, with: [source, Double(start), Double(end)], leavingOut: &unreadable) {
-            try $0.observationGap()
+    /// One range in one snapshot, shared by all metrics in a read or a day of downsampling. Count each row once.
+    struct Gaps {
+        private let from: Int64
+        private let to: Int64
+        private var sources: [String: [RecordedGap]] = [:]
+        private(set) var unreadable = 0
+        private(set) var unrecognized = 0
+
+        init(from: Int64, to: Int64) {
+            self.from = from
+            self.to = to
+        }
+
+        mutating func read(_ source: String, in connection: Database) throws -> [RecordedGap] {
+            if let found = sources[source] {
+                return found
+            }
+            let statement = try connection.cachedStatement(sql: StoreSQL.gapsOfSource)
+            var arguments = StatementArguments(MetricsStore.gapReasons.map(\.rawValue))
+            arguments += [source, Double(from), Double(to)]
+            let gaps = try FlowRow.read(statement, with: arguments, leavingOut: &unreadable) {
+                try $0.recordedGap()
+            }
+            unrecognized += gaps.count { !$0.reason.isKnown }
+            sources[source] = gaps
+            return gaps
         }
     }
 }

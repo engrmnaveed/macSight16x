@@ -128,6 +128,6 @@ struct SkewedReadTests {
         let history = try #require(try await fixture.store
             .history(of: [source.metric], in: range, resolution: .minute)[source.metric])
         let clipped = try #require(ObservationGap(from: floor, to: across.to, reason: .sourceFailed))
-        #expect(history.gaps == [clipped, after])
+        #expect(try history.gaps == [#require(RecordedGap(clipped)), #require(RecordedGap(after))])
     }
 }
