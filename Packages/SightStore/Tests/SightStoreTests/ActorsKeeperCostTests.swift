@@ -96,7 +96,9 @@ struct ActorsKeeperCostTests {
 
         func reader() -> AgentsReader {
             AgentsReader(
-                source: days().source { ObserverState(.observing, since: nil, processesNotRead: .known(0)) },
+                source: days().source(browsers: BrowserSessions()) {
+                    ObserverState(.observing, since: nil, processesNotRead: .known(0))
+                },
                 running: RunningSessions(nil, personUserID: 501)
             )
         }
