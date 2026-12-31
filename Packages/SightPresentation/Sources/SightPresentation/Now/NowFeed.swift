@@ -156,6 +156,7 @@ public final class NowFeed {
         page.status != nil
     }
 }
+
 // MARK: - What the window tells it
 
 public extension NowFeed {

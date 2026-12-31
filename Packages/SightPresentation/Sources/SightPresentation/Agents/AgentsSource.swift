@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import SightCore
 import SightExplain
 
 /// Where the Agents list, Glance and the Now page read what they show from: demo mode's sample day (`DemoAgents`), or
@@ -12,12 +13,16 @@ import SightExplain
 /// is told to stop (the task it runs in is cancelled), and may then return at once with anything, since nothing it
 /// gives is shown or kept. Nobody waits for it to stop, so it may be asked again before it has.
 public struct AgentsSource: Sendable {
+    public typealias Session = @Sendable (SessionID, Date) async -> AgentSessionReading?
+    let session: Session?
+
     /// Everything a page reads, at a moment, or `nil` where that could not be read, which the page says.
     let reading: @Sendable (Date) async -> AgentsReading?
 
     /// Makes a source from a function that reads everything a page needs, as it stood at a moment, or gives `nil`
     /// where it could not.
-    public init(reading: @escaping @Sendable (Date) async -> AgentsReading?) {
+    public init(session: Session? = nil, reading: @escaping @Sendable (Date) async -> AgentsReading?) {
+        self.session = session
         self.reading = reading
     }
 
@@ -25,6 +30,6 @@ public struct AgentsSource: Sendable {
     /// page that the day began again has told the reader first (`AgentsReader.dayBeganAgain()`), or the page would read
     /// the day before again.
     public init(_ reader: AgentsReader) {
-        self.init { await reader.reading(at: $0) }
+        self.init(session: { await reader.reading(of: $0, at: $1) }, reading: { await reader.reading(at: $0) })
     }
 }
