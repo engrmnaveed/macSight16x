@@ -15,6 +15,7 @@ import SightExplain
 public struct AgentsSource: Sendable {
     public typealias Session = @Sendable (SessionID, Date) async -> AgentSessionReading?
     let session: Session?
+    private(set) var browsers: BrowserSessions?
 
     /// Everything a page reads, at a moment, or `nil` where that could not be read, which the page says.
     let reading: @Sendable (Date) async -> AgentsReading?
@@ -31,5 +32,6 @@ public struct AgentsSource: Sendable {
     /// the day before again.
     public init(_ reader: AgentsReader) {
         self.init(session: { await reader.reading(of: $0, at: $1) }, reading: { await reader.reading(at: $0) })
+        browsers = reader.browsers
     }
 }

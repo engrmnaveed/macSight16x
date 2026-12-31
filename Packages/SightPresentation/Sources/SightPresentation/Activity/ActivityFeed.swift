@@ -38,7 +38,12 @@ public final class ActivityFeed {
 
     /// What the Activity section shows: `nil` before the first timeline, `.unavailable` with no source, while the
     /// source has no past connections to give and after a read that did not answer.
-    public private(set) var page: ActivityPage?
+    public var page: ActivityPage? {
+        let current = shown
+        return pageValidity?.isCurrent == false ? nil : current
+    }
+
+    private var shown: ActivityPage?
     @ObservationIgnored private var pageValidity: ActivityWording.PageValidity?
     @ObservationIgnored private var recording: RecordingNotice?
 
@@ -156,7 +161,12 @@ public final class ActivityFeed {
         self.source = source
         self.connectivity = connectivity
         self.now = now
-        page = source == nil ? ActivityPage(.notVisibleYet) : nil
+        shown = source == nil ? ActivityPage(.notVisibleYet) : nil
+        source?.wording.source.browsers.watch(self) { feed in
+            feed.shown = nil
+            let wording = feed.wording
+            return Task { await wording?.withdraw() }
+        }
     }
 
     /// Whether Activity can be seen (`SystemPresence.canBeSeen(_:)`). Coming into sight reads once, so what changed
@@ -171,7 +181,7 @@ public final class ActivityFeed {
         }
         if hasGivenUp, !isClosed {
             hasGivenUp = false
-            page = nil
+            self.shown = nil
         }
         showings += 1
         read()
@@ -349,8 +359,8 @@ private extension ActivityFeed {
         }
         let fallback = recording.map { ActivityPage.unavailable($0.line) }
         let new = hasGivenUp ? fallback ?? new : new ?? fallback
-        if new != page {
-            page = new
+        if new != shown {
+            shown = new
             published += 1
         }
     }

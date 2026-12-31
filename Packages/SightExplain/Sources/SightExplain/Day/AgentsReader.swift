@@ -10,6 +10,9 @@ import SightCore
 /// last (docs/engineering/views.md §14.5).
 public struct AgentsReader: Sendable {
     let keeper: ActorsKeeper
+    public var browsers: BrowserSessions {
+        keeper.source.browsers
+    }
 
     /// Makes a reader over a source of the day that no other page has, and what says who goes on now.
     public init(source: DaySource, running: RunningSessions) {

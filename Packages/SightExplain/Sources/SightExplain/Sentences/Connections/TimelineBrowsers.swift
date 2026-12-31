@@ -24,7 +24,9 @@ public struct TimelineBrowsers: Sendable, Equatable {
     }
 
     /// No browser known yet.
-    public init() {}
+    public init(sessions: Set<SessionID> = []) {
+        self.sessions = sessions
+    }
 
     /// Counts the program of a connection that is known as a browser's. It is counted from the connections, since the
     /// ones of a burst may have been known as that only after the first. A session that Sight treats as a browser is

@@ -197,7 +197,7 @@ final class ActorsReads<Page: ActorsPage> {
     }
 
     /// Lets go of what was shown, which then loads.
-    private func load() {
+    func load() {
         shownMoment = nil
         letGoOfDay()
         page?.load()
