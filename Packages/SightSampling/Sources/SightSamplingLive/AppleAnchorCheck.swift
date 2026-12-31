@@ -145,7 +145,8 @@ enum AppleAnchorCheck {
     /// macOS starts a program whose signature holds a few bytes of nonsense in place of certificates, or a certificate
     /// that is not meant for signing code, as long as it names no team (seen on macOS 27.2). The system has very many
     /// words for that, so this goes by a rule and not by a list of them. Left as not read, such a program would pass
-    /// for a browser's in a browser's folder, for as long as it runs (docs/engineering/store.md §15.9).
+    /// for a browser's wherever its file is called like a listed one, for as long as it runs. In a browser's folder it
+    /// does all the same, since nothing was confirmed (docs/engineering/store.md §15.9).
     ///
     /// **What stays not read:**
     /// - *A signature that names a team,* since it may be that team's. Every browser's does but Safari's.

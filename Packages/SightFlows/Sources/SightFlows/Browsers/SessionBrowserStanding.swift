@@ -53,9 +53,10 @@ public extension BrowserList {
     /// - A signature of Sight's own list names it, whoever listed the agent and whatever rule recognized it.
     /// - An agent the person added is asked about the listed apps too, by where each is and by its signature, the
     ///   default browser before the others. In an app's place it is that app's only where whoever signs the app signed
-    ///   it, or where nobody can tell who that is: in a browser's folder a program can be anybody's. For it a path that
-    ///   is missing or was cut settles nothing else. An agent of the registry is never asked about them, and needs no
-    ///   path (`../decisions.md` #141 b).
+    ///   it, or where nobody can tell who that is: in a browser's folder a program can be anybody's. One there whose
+    ///   signature was not confirmed may be that app's (`countsAsUnread(_:)`). For such an agent a path that is missing
+    ///   or was cut settles nothing else. An agent of the registry is never asked about them, and needs no path
+    ///   (`../decisions.md` #141 b).
     /// - A signature that is still to come is waited for, whatever the program's file is called. One that cannot be
     ///   read leaves only that name and the place, as for any program (`keepsFarEnds(ofProgramAt:signing:)`).
     /// - Where the store let go of the path, what would be a doubt without it is `pathGoneByAge`.
@@ -78,7 +79,9 @@ public extension BrowserList {
             guard program.path.value?.isTruncated == false else { return .mayBeABrowser }
         }
         switch program.signing {
-        case .known: return .notABrowser
+        case .known:
+            let isInDoubt = isTold && countsAsUnread(FlowProgram(path: program.path, signing: program.signing))
+            return isInDoubt ? .mayBeABrowser : .notABrowser
         case .unknown(.notCovered):
             guard let path = program.path.value else { return .mayBeABrowser }
             let couldBe = isTold ? places.hold(path.untrusted.utf8) || BrowserRule.couldBeListed(path, in: self)

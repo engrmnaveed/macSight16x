@@ -9,7 +9,8 @@ import SightCore
 import Testing
 
 /// That nobody signed a program is known, and is kept apart from a signature that nobody read (`flows-3`, store.md
-/// §15.2): in a browser's folder the first keeps where it connects and the second does not.
+/// §15.2). In a browser's folder neither keeps where it connects, and elsewhere a program that stands under the
+/// browser's name does by the first alone.
 struct FlowStoreSignedByNobodyTests {
     typealias Word = FlowStoreSessionProgramTests.Word
 
@@ -23,6 +24,16 @@ struct FlowStoreSignedByNobodyTests {
         let process = try PlaceProgram.unsigned.process(pid).with(signing: signing)
         return try MadeFlow.seen(number, at: Double(number), to: number, Made.attribution(
             of: .program(path: ObservedString(PlaceProgram.unsigned.path)), process: process
+        ))
+    }
+
+    /// A program elsewhere, which stands under the browser's name.
+    private static func started(
+        _ number: UInt8, _ pid: Int32, _ signing: FlowFact<SigningIdentity>
+    ) throws -> MadeFlow {
+        let process = try PlaceProgram.tool.process(pid).with(signing: signing)
+        return try MadeFlow.seen(number, at: Double(number), to: number, Made.attribution(
+            of: .app(bundlePath: ObservedString(PlaceProgram.app)), process: process
         ))
     }
 
@@ -135,11 +146,11 @@ struct FlowStoreSignedByNobodyTests {
     // MARK: - A clearing
 
     /// The file's first list, each start after it, and the daily search, with a process of each kind at one path. Only
-    /// the one that nobody read is taken for the browser's.
-    @Test func `it keeps its places in the browser's folder, beside one at its path that nobody read`() async throws {
+    /// the one that nobody read is taken for the browser's. In the browser's folder both are (`FlowStorePlaceTests`).
+    @Test func `it keeps its places under the browser's name, beside one at its path that nobody read`() async throws {
         let fixture = try await FlowStoreFixture.make()
         let flows = try [Self.nobody, .unknown(.notReported)].enumerated().map {
-            try Self.flow(UInt8($0 + 1), 5001 + Int32($0), $1)
+            try Self.started(UInt8($0 + 1), 5001 + Int32($0), $1)
         }
         try await fixture.open(flows)
         try await fixture.rollOnly()
@@ -164,7 +175,7 @@ struct FlowStoreSignedByNobodyTests {
     func `a damaged word that nobody signed hides no browser`(damage: String, cleared: [Int]) async throws {
         let fixture = try await FlowStoreFixture.make()
         let own = try MadeFlow.seen(2, at: 2, to: 2, PlaceProgram.own.attribution(as: .app, 5002))
-        try await fixture.open([Self.flow(1, 5001, Self.nobody), own])
+        try await fixture.open([Self.started(1, 5001, Self.nobody), own])
         try await fixture.damage("UPDATE process SET \(damage)")
         try await fixture.store.scrubFarEnds(of: PlaceProgram.browsers)
         #expect(try await fixture.rows("""
@@ -174,13 +185,14 @@ struct FlowStoreSignedByNobodyTests {
 
     // MARK: - The program of a session
 
-    /// An agent that the person added, whose program lies in a browser's folder: read as nobody's it is no browser's,
-    /// and where its session connects is stored. Unread it may be one's.
-    @Test(arguments: [(nobody, true), (.unknown(.notReported), false)] as [(FlowFact<SigningIdentity>, Bool)])
+    /// An agent that the person added: read as nobody's it is no browser's, and where its session connects is stored.
+    /// Unread it may be one's, and so it may in a browser's folder whether it was read or not.
+    @Test(arguments: [PlaceProgram.tool, .unsigned], [nobody, .unknown(.notReported)])
     func `a session's row keeps it, and the session is judged by it`(
-        signing: FlowFact<SigningIdentity>, isKept: Bool
+        place: PlaceProgram, signing: FlowFact<SigningIdentity>
     ) async throws {
-        let program = Word(.known(ObservedString(PlaceProgram.unsigned.path)), signing).program(of: ToldLife.session)
+        let isKept = place == .tool && signing == Self.nobody
+        let program = Word(.known(ObservedString(place.path)), signing).program(of: ToldLife.session)
         let list = PlaceProgram.browsers
         #expect(list.standing(of: program).keepsFarEnds == isKept)
         let fixture = try await FlowStoreFixture.make()

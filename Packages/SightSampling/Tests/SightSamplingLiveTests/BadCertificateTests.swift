@@ -8,7 +8,7 @@ import SightCore
 import Testing
 
 /// Programs whose signature has a certificate part that is none, or none for code. Left as not read, each would pass
-/// for a browser's in a browser's folder for as long as it runs (docs/engineering/store.md §15.9).
+/// for a browser's under a listed program's file name for as long as it runs (docs/engineering/store.md §15.9).
 ///
 /// The programs are the test's own, and so are the certificates. **Here they are read as files and never started**
 /// (`HandSignedRunTests` starts them). A failure names what was checked, and never anything that was read of this Mac.

@@ -288,3 +288,50 @@ struct FlowStorePlaceTests {
         #expect(try await fixture.rows("SELECT hex(key) FROM destination") == [["04"]])
     }
 }
+
+/// A program in the browser's place of which something was read and nothing confirmed.
+extension FlowStorePlaceTests {
+    /// What was stored of it while the browser was on no list, or by an earlier rule: under its own name, or under the
+    /// browser's. The next clearing takes all of it, and no later list brings any of it back or lets more in.
+    @Test(arguments: PlaceProgram.unconfirmed, [PlaceProgram.Name.itself, .app])
+    func `in the browser's place a program with no confirmed signature leaves no place in any table`(
+        program: PlaceProgram, name: PlaceProgram.Name
+    ) async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let who = try program.attribution(as: name, 5001)
+        try await fixture.open([MadeFlow.seen(1, at: 5, to: 1, who), MadeFlow.seen(2, at: 3700, to: 2, who)])
+        try await fixture.rollOnly()
+        #expect(try await Self.left(fixture).count == 6)
+        let row = name == .app ? "app" : "itself"
+        let nothing = [
+            ["hour", row, "-", "1"], ["hour", row, "-", "1"], ["minute", row, "-", "1"], ["minute", row, "-", "1"],
+        ]
+        #expect(try await fixture.store.scrubFarEnds(of: PlaceProgram.browsers).connections == 2)
+        // The browser leaves the list, and comes back with another beside it.
+        let more = BrowserList(bundlePaths: [ObservedString("/Applications/Other.app")], signatures: [])
+        for list in [Made.unrelated, PlaceProgram.browsers.union(more), PlaceProgram.browsers] {
+            #expect(try await fixture.store.scrubFarEnds(of: list).connections == 0)
+            #expect(try await Self.kept(fixture).isEmpty)
+            #expect(try await Self.left(fixture) == nothing)
+            #expect(try await fixture.number("SELECT count(*) FROM destination") == 1)
+        }
+        let later = try FlowBatch(changes: [MadeFlow.seen(3, at: 7300, to: 3, who).opened(fixture.looks)])
+        #expect(try await fixture.refusal(of: later, by: PlaceProgram.browsers) == "browserFarEnd")
+    }
+
+    /// The row keeps the first signature that was read. What a clearing would then take, nothing stores.
+    @Test func `a signature that is confirmed later keeps nothing beside a row that has it unconfirmed`() async throws {
+        let fixture = try await FlowStoreFixture.make()
+        let broken = PlaceProgram.broken
+        try await fixture.store.scrubFarEnds(of: PlaceProgram.browsers)
+        let first = try MadeFlow.seen(1, at: 5, to: 1, broken.attribution(as: .itself, 5001))
+        try await fixture.write(first.opened(fixture.looks, farEndNotKept: true))
+        let confirmed = try broken.process(5001).with(signing: .known(Made.signing("com.example.tool")))
+        let who = try Made.attribution(of: .program(path: ObservedString(broken.path)), process: confirmed)
+        let second = try MadeFlow.seen(2, at: 6, to: 2, who)
+        try await fixture.write(second.opened(fixture.looks))
+        #expect(try await fixture.record(second).facts.isFarEndNotKept)
+        #expect(fixture.store.farEndsLeftOut == 1)
+        #expect(try await fixture.store.clearPrograms() == nil, "nothing is left to find")
+    }
+}

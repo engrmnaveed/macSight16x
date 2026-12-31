@@ -36,9 +36,10 @@ extension FlowWriter {
 
     /// Whether the row of a connection's process has the program that the connection's answer names. The row has one
     /// program, the first, and a clearing finds the process by it: a list that names a second one later would not find
-    /// what that one did.
+    /// what that one did. Nor is a row enough by which the program counts as unread: the next clearing goes by it.
     func rowHasProgram(of process: FlowProcess, id: Int64?) -> Bool {
-        id.flatMap { programs[$0] }?.covers(process.program) ?? false
+        guard let stored = id.flatMap({ programs[$0] }), stored.covers(process.program) else { return false }
+        return memory.browsers?.countsAsUnread(stored) != true
     }
 }
 
