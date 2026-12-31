@@ -44,12 +44,28 @@ struct KeptStopPropertyTests {
     /// Names that a program may claim to have a Note rule of the person's fit it.
     static let noted = (0 ..< 4).map { "noted\($0).example" }
 
-    /// The evaluator of the table that `table(_:changing:)` gives.
-    static func evaluator(
-        _ drawn: RandomDecision,
-        changing change: (inout Policy) -> Void = { _ in }
-    ) throws -> PolicyEvaluator {
-        try PolicyEvaluator(table(drawn, changing: change))
+    /// The table and its evaluator belong to one seed. Few flows need the same policy without grants.
+    struct Evaluators {
+        private let drawn: RandomDecision
+        let table: DecisionTable
+        let whole: PolicyEvaluator
+        private(set) lazy var plain: TableReference = .init(table)
+        private var twin: PolicyEvaluator?
+
+        init(_ drawn: RandomDecision) throws {
+            self.drawn = drawn
+            table = try KeptStopPropertyTests.table(drawn)
+            whole = PolicyEvaluator(table)
+        }
+
+        mutating func withoutGrants() throws -> PolicyEvaluator {
+            if let twin {
+                return twin
+            }
+            let evaluator = try PolicyEvaluator(KeptStopPropertyTests.table(drawn) { $0.grants = [] })
+            twin = evaluator
+            return evaluator
+        }
     }
 
     /// A random table whose policy has a Note rule on each of `noted` as well, for everyone or for one of the agents in
@@ -74,14 +90,14 @@ struct KeptStopPropertyTests {
     /// Calls `check` for each flow of some random tables.
     static func eachFlow(
         _ count: Int,
-        _ check: (inout RandomDecision, PolicyEvaluator, Asked) throws -> Void
+        _ check: (inout RandomDecision, inout Evaluators, Asked) throws -> Void
     ) throws {
         for seed in FuzzRun(defaultCount: count).seeds {
             var drawn = try RandomDecision(seed: seed)
-            let evaluator = try Self.evaluator(drawn)
+            var evaluators = try Evaluators(drawn)
             for _ in 0 ..< DecisionPropertyTests.flowsPerTable {
                 let asked = drawn.asked()
-                try check(&drawn, evaluator, asked)
+                try check(&drawn, &evaluators, asked)
             }
         }
     }
@@ -126,10 +142,11 @@ struct KeptStopPropertyTests {
     /// **What it can still report.** A flow the rule covers, where a grant answers the Hold of a session around it: the
     /// question without the grants says no. Whether such a grant may help is open too, so it is not excused. It took
     /// 4,000 flows of one table to meet a few, and 20,000 tables with 40 flows each met none.
-    static func isCovered(_ silent: Asked, as claiming: Asked, _ drawn: RandomDecision) throws -> Bool {
+    static func isCovered(_ silent: Asked, as claiming: Asked, _ evaluators: inout Evaluators) throws -> Bool {
         let now = EvaluationMoment(time: silent.moment.time)
         let (asked, claimed) = (Self.asked(silent, at: now), Self.asked(claiming, at: now))
-        let (whole, withoutGrants) = try (evaluator(drawn), evaluator(drawn) { $0.grants = [] })
+        let whole = evaluators.whole
+        let withoutGrants = try evaluators.withoutGrants()
         if DecisionLooseningTests.decide(whole, silent).outweighsKeepStopped
             || DecisionLooseningTests.decide(withoutGrants, asked).outweighsKeepStopped
         {
@@ -139,18 +156,19 @@ struct KeptStopPropertyTests {
         guard after.reason == .rule, after.isConfirmed,
               DecisionLooseningTests.decide(withoutGrants, claimed).outweighsKeepStopped
         else { return false }
-        return try isCovered(silent, byRuleOf: after, table(drawn))
+        return isCovered(silent, byRuleOf: after, &evaluators)
     }
 
     /// Whether the rule that gave a decision surely covers a flow's own session, and no session around that one is held
     /// to more than the rule gives. The plain reading says so of each session by itself, with all that the table has
     /// for it: one around the flow may go through by a rule or a scope of its own.
-    private static func isCovered(_ flow: Asked, byRuleOf decision: Decision, _ table: DecisionTable) -> Bool {
-        let plain = TableReference(table)
+    private static func isCovered(_ flow: Asked, byRuleOf decision: Decision, _ evaluators: inout Evaluators) -> Bool {
+        let table = evaluators.table
+        let plain = evaluators.plain
         let members = plain.members(flow.flow.actor)
         let asked = TableReference.Asked(
             destination: flow.flow.destination,
-            signals: PolicyEvaluator(table).signals(for: flow.flow, facts: flow.facts),
+            signals: evaluators.whole.signals(for: flow.flow, facts: flow.facts),
             moment: flow.moment,
             own: members[0],
             project: nil,
@@ -186,9 +204,9 @@ struct KeptStopPropertyTests {
 
     @Test func `a flow the person kept stopped is stopped whatever the program says of it`() throws {
         var met: [String: Int] = [:]
-        try Self.eachFlow(150) { drawn, evaluator, asked in
+        try Self.eachFlow(150) { drawn, evaluators, asked in
             let silent = Self.silent(asked, drawn)
-            var bench = try Self.kept(silent, evaluator)
+            var bench = try Self.kept(silent, evaluators.whole)
             let before = Self.fate(silent, &bench)
             for _ in 0 ..< 3 {
                 let claiming = Self.claiming(silent, &drawn)
@@ -196,7 +214,7 @@ struct KeptStopPropertyTests {
                 if after.fate < before.fate {
                     met["covered", default: 0] += 1
                     #expect(
-                        try Self.isCovered(silent, as: claiming, drawn), """
+                        try Self.isCovered(silent, as: claiming, &evaluators), """
                         seed \(drawn.seed): \(before.decision.summary) became \(after.decision.summary): \
                         \(claiming.flow)
                         """
@@ -216,11 +234,11 @@ struct KeptStopPropertyTests {
 
     @Test func `what a program said when it was held never makes less of what was kept stopped`() throws {
         var otherTarget = 0
-        try Self.eachFlow(150) { drawn, evaluator, asked in
+        try Self.eachFlow(150) { drawn, evaluators, asked in
             let silent = Self.silent(asked, drawn)
             let held = Self.claiming(silent, &drawn)
-            var plain = try Self.kept(silent, evaluator)
-            var claimed = try Self.kept(held, evaluator)
+            var plain = try Self.kept(silent, evaluators.whole)
+            var claimed = try Self.kept(held, evaluators.whole)
             otherTarget += HoldTarget(held.flow.destination) == HoldTarget(silent.flow.destination) ? 0 : 1
             for retry in [silent, held, Self.claiming(silent, &drawn)] {
                 let before = Self.fate(retry, &plain)
@@ -245,12 +263,12 @@ struct KeptStopPropertyTests {
     /// `docs/decisions.md` #159 asks for, and this test has to change with it.
     @Test func `a flow to an address the person kept stopped is stopped by whatever name it goes there`() throws {
         var met: [String: Int] = [:]
-        try Self.eachFlow(150) { drawn, evaluator, asked in
+        try Self.eachFlow(150) { drawn, evaluators, asked in
             var bare = Self.silent(asked, drawn)
             let known = bare.flow.destination
             guard known.address != nil else { return }
             bare.flow.destination = FlowDestination(names: [], remote: known.remote, direction: known.direction)
-            var bench = try Self.kept(bare, evaluator)
+            var bench = try Self.kept(bare, evaluators.whole)
             for _ in 0 ..< 3 {
                 var named = bare
                 let own = drawn.random.chance(2) ? RandomInputs.name(&drawn.random) : drawn.random.pick(Self.noted)
@@ -262,7 +280,7 @@ struct KeptStopPropertyTests {
                 met["\(fate)", default: 0] += decision.verdict.isStricter(than: .note) ? 0 : 1
                 guard fate != .isStopped, !decision.isByGrant else { continue }
                 #expect(
-                    try [named, bare].contains { try Self.isCovered($0, as: retry, drawn) },
+                    try [named, bare].contains { try Self.isCovered($0, as: retry, &evaluators) },
                     "seed \(drawn.seed): \(decision.summary): \(retry.flow)"
                 )
             }
