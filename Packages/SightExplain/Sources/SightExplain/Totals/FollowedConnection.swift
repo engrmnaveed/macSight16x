@@ -89,14 +89,6 @@ struct FollowedConnection: Equatable {
         latest = arrival
     }
 
-    /// Lets go of where it went, and of whether that place was new: what it would be had no record said where.
-    mutating func forgetPlace() {
-        record = record.placeNotKept
-        if !wasOpenBefore {
-            isNew = record.firstContact.forActor
-        }
-    }
-
     /// Notes that it had carried more by a record's last sighting than the last count known of it.
     private mutating func noteCarried(by next: ConnectionActivity, but gaps: [StreamGap]) {
         guard next.bytes.carriesMore(than: carried) else { return }

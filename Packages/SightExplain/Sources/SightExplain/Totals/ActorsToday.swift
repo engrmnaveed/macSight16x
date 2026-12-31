@@ -106,8 +106,8 @@ public struct ActorsToday: Sendable {
         at moment: Date,
         configuration: BurstGrouper.Configuration
     ) {
-        var ledger = ActorsLedger(dayStart: dayStart)
-        ledger.apply(inputs, treatedAsBrowsers: [])
+        var ledger = ActorsLedger(dayStart: dayStart, treatedAsBrowsers: [])
+        ledger.apply(inputs)
         self.init(ledger, connections: connections, at: moment, agentsInside: .none, configuration: configuration)
     }
 

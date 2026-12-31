@@ -31,7 +31,8 @@ struct DayRevocationTests {
         let sample = try NowStage.sample()
         let stage = NowStage(look: NowLastLook()) {
             NowFeed.Source(
-                sample.agents, activity: NowSinceLookTests.feed(source), sinceLook: source, context: sample.context
+                sample.agents, activity: NowSinceLookTests.feed(plain.sharing(source.browsers)), sinceLook: source,
+                context: sample.context
             )
         }
         await stage.show()
@@ -62,11 +63,11 @@ struct DayRevocationTests {
         let budget = LookBudget()
         #expect(budget.take(inputs: LookBudget.inputLimit - 2))
         let result = try await feed.newestLines(
-            through: AgentsDay.now, lastLook: NowSinceLookTests.look, agents: NowActivityTests.agents,
-            since: Detail.source(of: agent, saying: [id]), budget: budget
+            through: AgentsDay.now, lastLook: NowSinceLookTests.look, since: Detail.source(of: agent, saying: [id]),
+            budget: budget
         )
-        #expect(result?.lines?.unavailable != nil)
-        #expect(result?.browsers.contains(id) == true)
+        #expect(result == nil)
+        #expect(feed.browsers?.ids.contains(id) == true)
         await feed.settle()
         if case let .timeline(page) = feed.page {
             #expect(!Detail.namesPlace(page.rows.map(ActivityBrowserTests.words)))
@@ -92,7 +93,7 @@ struct DayRevocationTests {
         let wording = try #require(feed.wording)
         let pending = Task {
             await feed.newestLines(
-                through: AgentsDay.now, lastLook: NetworkDay.midnight, agents: NowActivityTests.agents, since: source,
+                through: AgentsDay.now, lastLook: NetworkDay.midnight, since: source,
                 budget: end == .timeout ? LookBudget() : NowSinceLookTests.paused()
             )
         }
@@ -122,7 +123,7 @@ struct DayRevocationTests {
         func read(_ feed: ActivityFeed) async -> NowActivity? {
             await feed.newestLines(
                 through: ordinary.end, lastLook: ordinary.end.addingTimeInterval(-7 * 3600),
-                agents: NowActivityTests.agents, since: source, budget: budget
+                since: source, budget: budget
             )
         }
         #expect(await read(first)?.lines?.entries.isEmpty == false)

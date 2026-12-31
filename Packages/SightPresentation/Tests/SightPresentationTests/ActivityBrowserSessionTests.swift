@@ -136,11 +136,20 @@ struct ActivityBrowserSessionTests {
             Self.source(of: agent, saying: saysLook ? [session] : [])
         )
         let moment = NetworkDay.at(10, 5)
-        let newest = try await NowActivityTests.newest(
-            Sampled.feed(day, Clock(moment)), at: moment, lastLook: NetworkDay.at(9, 0), since: look
-        )
+        let sample = try NowStage.sample()
+        let stage = NowStage(clock: Clock(moment), look: NowLastLook(staysAt: NetworkDay.at(9, 0))) {
+            NowFeed.Source(
+                sample.agents,
+                activity: Sampled.feed(day, Clock(moment)),
+                sinceLook: look,
+                context: sample.context
+            )
+        }
+        await stage.show()
+        let newest = try stage.day()
         #expect(newest.lines?.heading == .sinceYouLooked)
         let line = saysActivity || saysLook ? "Claude Code was online." : "Claude Code was connected to 203.0.113.1."
         #expect(newest.lines?.entries.compactMap(\.line?.spoken) == [line])
+        stage.feed.stopDay()
     }
 }

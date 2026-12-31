@@ -55,9 +55,12 @@ final class SessionVisit {
         let start = ContinuousClock.now
         let edition = browsers.edition
         let identities = last.current?.identities ?? NetworkIdentities()
-        reads.ask(at: moment) { [weak self, reads, read, origin, row] request in
+        reads.ask(at: moment) { [weak self, reads, read, origin, row, browsers] request in
             guard reads.begin(request) else { return }
-            guard let reading = await read(origin.id, moment), origin.matches(reading.session) else {
+            guard let reading = await read(origin.id, moment), edition.isCurrent,
+                  reading.edition?.belongs(to: browsers) ?? (browsers.isSample && !edition.ids.contains(origin.id)),
+                  origin.matches(reading.session)
+            else {
                 if reads.finish(request) {
                     self?.leave()
                 }
@@ -70,7 +73,7 @@ final class SessionVisit {
             } else if ContinuousClock.now - start >= AgentsFeed.readLimit {
                 late(request, at: now(), recording)
             } else if !edition.isCurrent {
-                ask(now: now, recording: recording, context: context)
+                leave()
             } else if let maker {
                 last = Masked(maker, edition)
                 show(maker.page(), recording)

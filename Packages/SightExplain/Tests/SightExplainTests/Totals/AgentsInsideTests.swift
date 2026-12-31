@@ -35,11 +35,11 @@ enum Inside {
     /// last seen in the order given, within the second before now, so that no two tie.
     static func today(_ subjects: [Subject], _ sessions: [OngoingSession] = []) throws -> ActorsToday {
         let address = try LedgerWords.address(1)
-        var ledger = ActorsLedger(dayStart: Clock.start)
+        var ledger = ActorsLedger(dayStart: Clock.start, treatedAsBrowsers: [])
         let inputs = try subjects.enumerated().map { place, subject in
             try Record(subject, address).open(at: 99 + Double(place) / 100).input
         }
-        ledger.apply(inputs + [Marks.watermark(100)], treatedAsBrowsers: [])
+        ledger.apply(inputs + [Marks.watermark(100)])
         return ActorsToday(
             ledger, connections: AgentsReading.knowsAll, at: Clock.at(100), agentsInside: AgentsInside(sessions)
         )

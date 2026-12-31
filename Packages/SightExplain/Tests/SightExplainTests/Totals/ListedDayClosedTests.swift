@@ -20,9 +20,9 @@ struct ListedDayClosedTests {
         goingOn: ([OngoingSession]) -> SessionsGoingOn = { SessionsGoingOn(all: $0, at: Clock.at(read)) }
     ) throws -> AgentsReading {
         let made = try ListedDayTests.rows.map(ListedRunTests.session)
-        var ledger = ActorsLedger(dayStart: Clock.start)
+        var ledger = ActorsLedger(dayStart: Clock.start, treatedAsBrowsers: [])
         let mark = Watermark(connections: connections, processes: processes, now: Clock.at(read))
-        try ledger.apply(made.flatMap(\.1) + [Marks.gap(200, 300), .watermark(mark)], treatedAsBrowsers: [])
+        try ledger.apply(made.flatMap(\.1) + [Marks.gap(200, 300), .watermark(mark)])
         ledger.hasUnreadable = hasUnreadable
         return AgentsReading(
             ledger: ledger, connectionsCountedSince: AgentsReading.countedAllAlong,

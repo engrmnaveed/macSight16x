@@ -17,6 +17,11 @@ public extension NowFeed {
         /// (`ActivitySinceLook`). A source that keeps where one page stands, as a stored day does, is given here as one
         /// more of its own and never as Activity's, or each of the two would be told what the other had asked for.
         public init(_ agents: AgentsSource, activity: ActivityFeed, sinceLook: DaySource, context: SentenceContext) {
+            if let browsers = activity.browsers,
+               !browsers.isSample || !agents.browsers.isSample || !sinceLook.browsers.isSample
+            {
+                precondition(browsers === agents.browsers && browsers === sinceLook.browsers)
+            }
             self.agents = agents
             self.activity = activity
             self.sinceLook = sinceLook

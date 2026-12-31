@@ -20,37 +20,23 @@ import SightUI
 extension ActivityWording {
     /// The newest lines of the day at a moment, under the heading that is true of them, with what else the Now page
     /// takes of that read, or why the day cannot be told. `lastLook` is when the person last looked, or `nil` where
-    /// that is not known. `agents` is the agents' day that the page has beside the lines: a session that it treats as
-    /// a browser's has no place here either, also while the source still has some, nor on Activity's page until the
-    /// feed's day begins again. `source` tells the day to the lines since the look, and `day` is which of the feed's
+    /// that is not known. `source` tells the day to the lines since the look, and `day` is which of the feed's
     /// days it is asked for.
     ///
     /// It leaves how Activity's own page is told as it is: which form its days have is chosen as that page shows.
     func forNow(
-        through moment: Date, lastLook: Date?, agents: ActorsLedger, since source: DaySource, of day: Int = 0,
+        through moment: Date, lastLook: Date?, since source: DaySource, of day: Int = 0,
         budget: LookBudget? = nil
     ) async -> NowActivity {
         do throws(DayNotTold) {
             guard begin(day), !Task.isCancelled else { throw DayNotTold(notice: .notRead) }
-            for attempt in 0 ... 1 {
-                let standing = try await stand(at: moment, context.formatter)
-                if let lastLook, allowance?.look != lastLook || (budget != nil && allowance?.budget !== budget) {
-                    await letGoOfNewer(for: allowance?.budget)
-                    guard day == self.day, !Task.isCancelled else { throw DayNotTold(notice: .notRead) }
-                    allowance = (lastLook, budget ?? LookBudget(lastLook))
-                }
-                let edition = validity
-                do throws(DayNotTold) {
-                    var activity = try await newest(standing, lastLook: lastLook, agents: agents, since: source)
-                    activity.validity = validity
-                    return activity
-                } catch {
-                    guard attempt == 0, let edition, !edition.isCurrent, day == self.day, !Task.isCancelled,
-                          edition.day == self.source.browsers.edition.day,
-                          self.standing != nil || whole.replay else { throw error }
-                }
+            let standing = try await stand(at: moment, context.formatter)
+            if let lastLook, allowance?.look != lastLook || (budget != nil && allowance?.budget !== budget) {
+                await letGoOfNewer(for: allowance?.budget)
+                guard day == self.day, !Task.isCancelled else { throw DayNotTold(notice: .notRead) }
+                allowance = (lastLook, budget ?? LookBudget(lastLook))
             }
-            throw DayNotTold(notice: .notRead)
+            return try await newest(standing, lastLook: lastLook, since: source)
         } catch {
             return NowActivity(error.notice)
         }
@@ -75,9 +61,8 @@ extension ActivityWording {
     }
 
     private func newest(
-        _ standing: DayStanding, lastLook: Date?, agents: ActorsLedger, since source: DaySource
+        _ standing: DayStanding, lastLook: Date?, since source: DaySource
     ) async throws(DayNotTold) -> NowActivity {
-        book?.count(of: agents)
         let moment = standing.moment
         var after: (Date, Worded)?
         let day = day
@@ -90,7 +75,6 @@ extension ActivityWording {
                 try checkLook(budget, in: standing, day: day)
                 await budget.discardBooks()
                 try checkLook(budget, in: standing, day: day)
-                hideBrowsers()
                 return .tooMuch(at: moment)
             }
         } else if sinceLook != nil {
@@ -124,7 +108,7 @@ extension ActivityWording {
     }
 
     private func checkLook(_ budget: LookBudget, in standing: DayStanding, day: Int) throws(DayNotTold) {
-        guard day == self.day, allowance?.budget === budget,
+        guard standing.edition.isCurrent, day == self.day, allowance?.budget === budget,
               self.standing?.position.book == standing.position.book, !Task.isCancelled
         else {
             throw DayNotTold(notice: .notRead)
@@ -149,9 +133,7 @@ extension ActivityWording {
         guard let answer else { throw DayNotTold(notice: .notRead) }
         try checkLook(budget, in: standing, day: day)
         let result = try answer.get()
-        guard browsers == book?.browsers else { throw DayNotTold(notice: .notRead) }
-        hideBrowsers()
-        guard result.edition.isCurrent else { throw DayNotTold(notice: .notRead) }
+        guard browsers == book?.browsers, result.edition.isCurrent else { throw DayNotTold(notice: .notRead) }
         book?.include(result.browsers)
         return (look, result.words)
     }

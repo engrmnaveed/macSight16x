@@ -110,12 +110,11 @@ struct NowSinceLookCostTests {
             )
         }
         let feed = ActivityFeed.of(source, context: ActivityDemoTests.context, now: { end })
-        let agents = ActorsLedger(dayStart: Long.start)
         let before = Self.held()
         func measure(since look: Date?) async throws -> Cost {
             let begun = ContinuousClock.now
             let told = try #require(
-                await feed.newestLines(through: end, lastLook: look, agents: agents, since: source)
+                await feed.newestLines(through: end, lastLook: look, since: source)
             )
             return Cost(seconds: ContinuousClock.now - begun, held: Self.held() - before, worded: told.worded)
         }
@@ -139,10 +138,9 @@ struct NowSinceLookCostTests {
         let day = try LookDay(heavy: heavy)
         let source = day.source
         let feed = ActivityFeed.of(source, context: ActivityDemoTests.context, now: { day.end })
-        let actors = ActorsLedger(dayStart: LookedDay.start)
         let baseline = Self.held()
         let first = try #require(await feed.newestLines(
-            through: day.end, lastLook: nil, agents: actors, since: source
+            through: day.end, lastLook: nil, since: source
         ))
         #expect(first.lines != nil)
         print("whole \(first.worded) bursts, \(Self.held() - baseline) MB, stride \(MemoryLayout<Burst>.stride)")
@@ -151,7 +149,7 @@ struct NowSinceLookCostTests {
             let budget = LookBudget()
             let start = ContinuousClock.now
             let answer = try #require(await feed.newestLines(
-                through: day.end, lastLook: look, agents: actors, since: source, budget: budget
+                through: day.end, lastLook: look, since: source, budget: budget
             ))
             let elapsed = ContinuousClock.now - start
             let kept = Self.held()

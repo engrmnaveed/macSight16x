@@ -12,9 +12,9 @@ struct ActorsLedgerTests {
     static func ledger(
         _ calls: [[BurstGrouper.Input]], dayStart: Double = 0, treatedAsBrowsers: Set<SessionID> = []
     ) -> ActorsLedger {
-        var ledger = ActorsLedger(dayStart: Clock.at(dayStart))
+        var ledger = ActorsLedger(dayStart: Clock.at(dayStart), treatedAsBrowsers: treatedAsBrowsers)
         for call in calls {
-            ledger.apply(call, treatedAsBrowsers: treatedAsBrowsers)
+            ledger.apply(call)
         }
         return ledger
     }
@@ -33,15 +33,15 @@ struct ActorsLedgerTests {
     @Test func `a connection that has ended is held in its actor's sum alone`() throws {
         let app = try Actors.app("app-a")
         let place = try Places.service("svc-a")
-        var ledger = ActorsLedger(dayStart: Clock.start)
+        var ledger = ActorsLedger(dayStart: Clock.start, treatedAsBrowsers: [])
         for minute in 0 ..< 500 {
             let start = Double(minute * 60)
             let ended = Record(app, place).with { ($0.firstSeen, $0.end) = (start, start + 10) }
-            try ledger.apply([ended.input, Marks.watermark(start + 59)], treatedAsBrowsers: [])
+            try ledger.apply([ended.input, Marks.watermark(start + 59)])
             #expect(ledger.openConnections == 0 && ledger.heldRecords == 0)
         }
         let one = Record(app, place).open(at: 30000)
-        try ledger.apply([one.input], treatedAsBrowsers: [])
+        try ledger.apply([one.input])
         #expect(ledger.openConnections == 1)
         #expect(Self.today(ledger, at: 30000).actor(app)?.connections.exact == 501)
     }
@@ -65,17 +65,17 @@ struct ActorsLedgerTests {
             $0.interval = interval
             $0.coverage = Record.coverage(existence: interval == nil ? .exact : .sampled)
         }
-        var ledger = ActorsLedger(dayStart: Clock.start)
+        var ledger = ActorsLedger(dayStart: Clock.start, treatedAsBrowsers: [])
         for time in stride(from: 10.0, through: 3600, by: 60) {
-            try ledger.apply([record.open(at: time).input], treatedAsBrowsers: [])
+            try ledger.apply([record.open(at: time).input])
         }
         #expect(Self.records(of: agent, in: ledger).map(\.lastSeen) == [10, 3550].map(Clock.at))
         // One that says something new stays: it says when.
         record.bytes = Record.carrying(900, 900)
         for time in [3610.0, 3670, 3730] {
-            try ledger.apply([record.open(at: time).input], treatedAsBrowsers: [])
+            try ledger.apply([record.open(at: time).input])
         }
-        try ledger.apply([record.with { $0.end = 3750 }.input], treatedAsBrowsers: [])
+        try ledger.apply([record.with { $0.end = 3750 }.input])
         #expect(Self.records(of: agent, in: ledger).map(\.lastSeen) == [10, 3550, 3610, 3730, 3750].map(Clock.at))
     }
 
@@ -86,17 +86,16 @@ struct ActorsLedgerTests {
         let place = try Places.service("svc-a")
         let own = Record(app, place)
         let other = Record(app, place)
-        var ledger = ActorsLedger(dayStart: Clock.start)
+        var ledger = ActorsLedger(dayStart: Clock.start, treatedAsBrowsers: [])
         for time in [10.0, 20, 30] {
             let inputs = try [own, other].map { record in
                 try record.with { $0.bytes = Record.carrying(UInt64(time), 0) }.open(at: time).input
             }
-            ledger.apply(inputs, treatedAsBrowsers: [])
+            ledger.apply(inputs)
         }
         #expect(ledger.heldRecords == 4, "of a connection of no session, the first and the last")
         try ledger.apply(
-            [own.with { $0.subject = agent }.open(at: 40).input, other.with { $0.end = 40 }.input],
-            treatedAsBrowsers: []
+            [own.with { $0.subject = agent }.open(at: 40).input, other.with { $0.end = 40 }.input]
         )
         #expect(Self.records(of: agent, in: ledger).map(\.lastSeen) == [10, 30, 40].map(Clock.at))
         #expect(Self.records(of: agent, in: ledger).allSatisfy { $0.id == own.id })
@@ -121,9 +120,9 @@ struct ActorsLedgerTests {
             carried(1000, at: 180).with { ($0.remote, $0.firstContact, $0.hold) = (.unknown(.notReported), nil, nil) },
             carried(1200, at: 240).with { $0.subject = agent },
         ]
-        var ledger = ActorsLedger(dayStart: Clock.start)
+        var ledger = ActorsLedger(dayStart: Clock.start, treatedAsBrowsers: [])
         for record in given {
-            try ledger.apply([record.input], treatedAsBrowsers: [])
+            try ledger.apply([record.input])
         }
         let held = Self.records(of: agent, in: ledger)
         // The one at 150 says nothing that the next does not.
@@ -213,59 +212,13 @@ struct ActorsLedgerTests {
 
     // MARK: Browsers
 
-    /// A session can be known to be a browser's only after its connections were told of with their places. The ledger
-    /// that was kept is then the one that was never given a place of it, in everything it holds: so in the sum of what
-    /// has ended, in what is open, and in the records. Other sessions and apps keep theirs.
-    @Test func `a ledger kept while a session turns out to be a browser's holds no place of it`() throws {
-        let session = SessionID()
-        let agent = try Actors.agent(ActorID(), session: session)
-        let other = try Actors.agent(agent.id, session: SessionID())
-        let app = try Actors.app("app-a")
-        // One of its connections came under another number of its agent's.
-        let again = try Actors.agent(ActorID(), session: session)
-        let new = try ConnectionActivity.FirstContact(forActor: .known(true), forMac: .known(true))
-        let (service, address) = try (Places.service("svc-a"), Places.address(.ipv4(203, 0, 113, 7)))
-        func ended(_ who: Subject, _ place: Destination) -> Record {
-            Record(who, place).with { ($0.end, $0.firstContact) = (20, new) }
-        }
-        let open = Record(agent, service).with { $0.firstContact = new }
-        // Of another session and of an app at first: where they went is this session's place too.
-        let moved = [Record(other, address), Record(app, address)]
-        let given = try [
-            [ended(agent, service), ended(agent, address), ended(again, address), ended(other, service)]
-                + [ended(app, address)] + ([open] + moved).map { $0.open(at: 20) },
-            [open.with { $0.destination = address }.open(at: 40)]
-                + moved.map { $0.with { $0.subject = agent }.open(at: 40) },
-        ].map { try $0.map { try $0.input } }
-        var kept = Self.ledger(given)
-        var known = Self.ledger(given, treatedAsBrowsers: [session])
-        #expect(kept != known && Self.records(of: agent, in: kept).contains { $0.destination != .notKept })
-
-        kept.apply([Marks.watermark(60)], treatedAsBrowsers: [session])
-        known.apply([Marks.watermark(60)], treatedAsBrowsers: [])
-        #expect(kept == known)
-        #expect(kept.isTreatedAsBrowser(agent) && !kept.isTreatedAsBrowser(other))
-        let own = Self.records(of: agent, in: kept)
-        #expect(own.count == 8 && own.allSatisfy { $0.destination == .notKept && $0.remote == .unknown(.notReported) })
-        let totals = try #require(Self.today(kept, at: 60).actor(agent)?.totals)
-        #expect(totals.connections?.exact == 5 && totals.services.said == nil && totals.newServices.said == nil)
-        #expect(Self.today(kept, at: 60).actor(other)?.totals.services.exact == 1)
-        #expect(Self.records(of: other, in: kept).filter { $0.destination == service }.count == 1)
-
-        // What comes after it is held as it would have been too.
-        let later = try [open.with { $0.end = 80 }.input, Record(agent, service).open(at: 80).input]
-        kept.apply(later, treatedAsBrowsers: [])
-        known.apply(later, treatedAsBrowsers: [])
-        #expect(kept == known)
-    }
-
     /// A session stays a browser's for as long as its day does, also in an answer that says nothing of it.
     @Test func `a browser's session said once keeps no place from then on`() throws {
         let session = SessionID()
         let agent = try Actors.agent(ActorID(), session: session)
         var ledger = try Self.ledger([[Record(agent, Places.service("svc-a")).input]], treatedAsBrowsers: [session])
         let next = try Record(agent, Places.service("svc-b"))
-        try ledger.apply([next.input, Marks.watermark(30)], treatedAsBrowsers: [])
+        try ledger.apply([next.input, Marks.watermark(30)])
         #expect(Self.records(of: agent, in: ledger).count == 2)
         #expect(Self.records(of: agent, in: ledger).allSatisfy { $0.destination == .notKept })
         let totals = try #require(Self.today(ledger, at: 30).actor(agent)?.totals)

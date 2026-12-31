@@ -20,38 +20,23 @@ public struct TimelineBrowsers: Sendable, Equatable {
 
     public mutating func include(_ other: TimelineBrowsers) {
         programs.formUnion(other.programs)
-        sessions.formUnion(other.sessions)
     }
 
     /// No browser known yet.
-    public init(sessions: Set<SessionID> = []) {
-        self.sessions = sessions
-    }
+    public init() {}
 
     /// Counts the program of a connection that is known as a browser's. It is counted from the connections, since the
     /// ones of a burst may have been known as that only after the first. A session that Sight treats as a browser is
-    /// not counted here, so that the agent's other sessions keep their places: it is told by itself (`count(of:)`).
+    /// counted separately, so that the agent's other sessions keep their places.
     public mutating func count(_ connection: ConnectionActivity) {
         guard connection.destination == .ofBrowser else { return }
         programs.insert(LedgerProgram.Key(connection.subject))
-    }
-
-    /// Counts the sessions that the agents' day treats as a browser's. Their connections can still have places, until
-    /// the source has cleared them (`ActorsLedger.apply(_:treatedAsBrowsers:)`).
-    public mutating func count(of agents: ActorsLedger) {
-        sessions.formUnion(agents.browsers)
     }
 
     /// Counts the sessions that the day's own source treats as a browser's. It says them with each telling, so a page
     /// that is told its day and nothing else knows them from the first.
     public mutating func count(of day: DaySessions) {
         sessions.formUnion(day.browsers)
-    }
-
-    /// Forgets what was counted from the connections, which are to be counted from the first again. The sessions stay,
-    /// since no connection says them.
-    public mutating func beginAgain() {
-        programs = []
     }
 
     /// The bursts, those of a browser as if no place of theirs had been kept: with their own identity, times, line and

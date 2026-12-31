@@ -55,11 +55,6 @@ struct ActorShare: Equatable {
         }
     }
 
-    /// Lets go of where they went (`ConnectionSum.forgetPlaces()`).
-    mutating func forgetPlaces() {
-        sum.forgetPlaces()
-    }
-
     /// The actor, with where its connections go that are open now, or `nil` with none. `missed` says whether others may
     /// have been made in the day that Sight did not see, and `none` is the sum of no connection, which knows whether
     /// the day's sources have names.

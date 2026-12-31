@@ -241,13 +241,13 @@ struct ActivityFeedAgainTests {
         #expect(try Self.spoken(feed).count == 1 && source.marks == [nil, nil])
     }
 
-    @Test func `closed, or with no source, nothing begins again`() async throws {
+    @Test func `a closed page lets go without reading again and an absent source stays absent`() async throws {
         let feed = try Self.feed(of: NetworkFeedAgainTests.source())
         feed.setShown(true)
         await feed.settle()
         feed.close()
         feed.dayBeganAgain()
-        #expect(feed.started == 1 && feed.beginning == nil)
+        #expect(feed.started == 1 && feed.page == nil)
         let unavailable = ActivityFeed.unavailable()
         let page = unavailable.page
         unavailable.setShown(true)

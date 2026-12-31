@@ -55,12 +55,12 @@ struct ActorsLedgerCostTests {
             let inputs = try cast.connections(count, from: 0, to: 85000, open: Self.open)
             let minute = try cast.connections(60, from: 85000, to: 85060, open: 0)
             let before = DestinationLedgerCostTests.heapInUse()
-            var ledger = ActorsLedger(dayStart: Clock.start)
-            ledger.apply(inputs, treatedAsBrowsers: [])
+            var ledger = ActorsLedger(dayStart: Clock.start, treatedAsBrowsers: [])
+            ledger.apply(inputs)
             let heap = DestinationLedgerCostTests.heapInUse() - before
             // A page holds the last read while the next is made, so the first change copies what the two share.
             let last = ledger
-            let more = clock.measure { ledger.apply(minute, treatedAsBrowsers: []) }
+            let more = clock.measure { ledger.apply(minute) }
             var kept: [ActorToday] = []
             let read = clock.measure {
                 kept = ActorsToday(ledger, connections: AgentsReading.knowsAll, at: Clock.at(85060)).actors

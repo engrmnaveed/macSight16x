@@ -65,18 +65,15 @@ struct NowActivityTests {
         )
     }
 
-    /// An agents' day that treats no session as a browser's.
-    static let agents = ActorsLedger(dayStart: AgentsDay.at(0, 0))
-
     /// The lines since a look are told the day by `source`, or with none given by the feed's own, which here gives a
     /// day to any that ask.
     static func newest(
-        _ feed: ActivityFeed, at moment: Date = AgentsDay.now, lastLook: Date?, agents: ActorsLedger = agents,
+        _ feed: ActivityFeed, at moment: Date = AgentsDay.now, lastLook: Date?,
         since source: DaySource? = nil
     ) async throws -> NowActivity {
         let own = try #require(await feed.wording?.source)
         return try #require(
-            await feed.newestLines(through: moment, lastLook: lastLook, agents: agents, since: source ?? own)
+            await feed.newestLines(through: moment, lastLook: lastLook, since: source ?? own)
         )
     }
 
@@ -267,7 +264,7 @@ struct NowActivityTests {
         }
         #expect(try await Self.newest(Self.feed([]), lastLook: nil).lines == nil)
         let none = await ActivityFeed.unavailable().newestLines(
-            through: AgentsDay.now, lastLook: nil, agents: Self.agents, since: .changes { _ in [] }
+            through: AgentsDay.now, lastLook: nil, since: .changes { _ in [] }
         )
         #expect(none == nil)
     }

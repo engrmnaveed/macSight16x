@@ -57,11 +57,11 @@ struct ActorsLedgerPropertyTests {
     static func check(
         _ calls: [[BurstGrouper.Input]], from start: Date, lives: [LedgerScope.Life], reached: inout Reached
     ) -> String? {
-        var ledger = ActorsLedger(dayStart: start)
+        var ledger = ActorsLedger(dayStart: start, treatedAsBrowsers: [])
         var given: [BurstGrouper.Input] = []
         var moment = start
         for (number, call) in calls.enumerated() {
-            ledger.apply(call, treatedAsBrowsers: [])
+            ledger.apply(call)
             given += call
             moment = max(moment, call.compactMap(\.moment).max() ?? moment)
             let kept = ActorsToday(ledger, connections: AgentsReading.knowsAll, at: moment)
@@ -102,37 +102,6 @@ struct ActorsLedgerPropertyTests {
                 Issue.record("seed \(seed): \(failure)")
                 return
             }
-        }
-    }
-
-    /// A session can turn out to be a browser's at any moment of the day. From then on the ledger kept over it is the
-    /// one that was given no place of it from the start, in everything it holds and not only in what it says.
-    @Test func `a ledger kept while a session turns out to be a browser's is the one that always knew it`() throws {
-        var hadPlaces = 0
-        for offset in 0 ..< BurstGrouperPropertyTests.count {
-            let seed = BurstGrouperPropertyTests.firstSeed &+ UInt64(offset)
-            let day = try GeneratedDay(seed: seed)
-            var random = SplitMix(seed: ~seed)
-            guard let browser = Self.sessions(of: day.calls.flatMap(\.self)).randomElement(using: &random),
-                  let session = browser.session else { continue }
-            // After as many calls as this it is known. After the last one, an answer that brings nothing new says it.
-            let turn = Int.random(in: 0 ... day.calls.count, using: &random)
-            var kept = ActorsLedger(dayStart: Clock.at(day.start))
-            var known = kept
-            for (number, call) in (day.calls + [[]]).enumerated() {
-                hadPlaces += number == turn && kept.inputs(of: browser).contains { input in
-                    input.record.map { $0.subject == browser && $0.destination.naming != .notKept } ?? false
-                } ? 1 : 0
-                kept.apply(call, treatedAsBrowsers: number == turn ? [session] : [])
-                known.apply(call, treatedAsBrowsers: [session])
-                guard number < turn || kept == known else {
-                    Issue.record("seed \(seed): known after \(turn) calls, not the same after \(number)")
-                    return
-                }
-            }
-        }
-        if BurstGrouperPropertyTests.count >= 100 {
-            #expect(hadPlaces > 20)
         }
     }
 
@@ -182,9 +151,9 @@ struct ActorsLedgerPropertyTests {
     /// A generated day kept over its calls, with everything it was given.
     static func kept(_ day: GeneratedDay) throws -> (ledger: ActorsLedger, all: [BurstGrouper.Input]) {
         let calls = try day.calls.map { try $0 + $0.stretchesOfLooks() }
-        var ledger = ActorsLedger(dayStart: Clock.at(day.start))
+        var ledger = ActorsLedger(dayStart: Clock.at(day.start), treatedAsBrowsers: [])
         for call in calls {
-            ledger.apply(call, treatedAsBrowsers: [])
+            ledger.apply(call)
         }
         return (ledger, calls.flatMap(\.self))
     }

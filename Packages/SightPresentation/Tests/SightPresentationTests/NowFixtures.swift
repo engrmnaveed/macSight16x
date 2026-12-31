@@ -112,7 +112,11 @@ final class NowStage {
 
     /// Returns once what was asked for last was read or dropped, and a day that got too old was worded again.
     func settle() async {
-        await feed.reads.reading?.value
+        var waited: Task<Void, Never>?
+        while let reading = feed.reads.reading, reading != waited {
+            waited = reading
+            await reading.value
+        }
         await feed.reads.wordingAgain?.value
     }
 
@@ -147,9 +151,11 @@ final class NowStage {
     /// A day given whole, for the agents and for the lines alike.
     static func given(_ day: GivenDay) -> NowFeed.Source {
         let (reading, inputs) = (day.reading, day.inputs)
+        let activity = DaySource.changes { _ in inputs }
+        _ = activity.browsers.include(reading.ledger.browsers, of: activity.browsers.edition.day)
         return NowFeed.Source(
-            AgentsSource(browsers: .sampleDay) { _ in reading },
-            activity: ActivitySampledDayTests.feed(.changes { _ in inputs }),
+            AgentsSource(browsers: activity.browsers) { _ in reading },
+            activity: ActivitySampledDayTests.feed(activity),
             sinceLook: .changes { _ in inputs },
             context: Demo.context
         )

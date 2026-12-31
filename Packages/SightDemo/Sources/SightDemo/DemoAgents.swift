@@ -102,9 +102,9 @@ public struct DemoAgents: Sendable {
     /// demo mode's streams through it.
     public func reading(at moment: Date) -> AgentsReading {
         let inputs = activity.inputs(through: moment)
-        var ledger = ActorsLedger(dayStart: dayStart)
+        var ledger = ActorsLedger(dayStart: dayStart, treatedAsBrowsers: [])
         // The day keeps every place an agent or a bot reached: none of them is a browser.
-        ledger.apply(inputs, treatedAsBrowsers: [])
+        ledger.apply(inputs)
         let today = ActorsToday(ledger, connections: connections, at: moment)
         return AgentsReading(
             ledger: ledger,

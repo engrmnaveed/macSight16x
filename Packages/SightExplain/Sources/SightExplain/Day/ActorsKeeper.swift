@@ -18,16 +18,19 @@ actor ActorsKeeper: DayKeeping {
     private let running: RunningSessions
 
     // The day, as `DayKeeping` has it told.
-    var day = 0
+    var day: Int
     var standing: DayStanding?
     private(set) var ledger: ActorsLedger?
     private(set) var sessions = DaySessions.notRead
     private var coverage: DayCoverage
 
     private(set) var turns = DayTurns()
+    private var edition: BrowserSessions.Edition
 
     init(source: DaySource, running: RunningSessions) {
         self.source = source.separateCursor
+        edition = source.browsers.edition
+        day = edition.day
         self.running = running
         coverage = source.coverage
     }
@@ -36,7 +39,7 @@ actor ActorsKeeper: DayKeeping {
     /// told to stop, or its source gave what it was not asked for.
     func reading(at moment: Date) async -> AgentsReading? {
         guard let now = await now(at: moment) else { return nil }
-        return AgentsReading(
+        var answer = AgentsReading(
             ledger: now.ledger,
             connectionsCountedSince: now.countedSince,
             connections: now.connections,
@@ -46,6 +49,8 @@ actor ActorsKeeper: DayKeeping {
             recognizesBots: now.sessions.recognizesBots ?? true,
             notices: now.sessions.recognizesNone ? [.registryRefused] : [.listedOnly]
         )
+        answer.edition = now.edition
+        return answer
     }
 
     /// Everything the page of one session reads at a moment, or `nil` as well when that session does not go on then.
@@ -53,7 +58,7 @@ actor ActorsKeeper: DayKeeping {
         guard let now = await now(at: moment), case let .known(listed) = now.goingOn.sessions,
               let ongoing = listed.first(where: { $0.subject.session == session })
         else { return nil }
-        return AgentSessionReading(
+        var answer = AgentSessionReading(
             inputs: now.ledger.inputs(of: ongoing.subject),
             dayStart: now.ledger.dayStart,
             hasUnreadable: now.ledger.hasUnreadable,
@@ -66,11 +71,15 @@ actor ActorsKeeper: DayKeeping {
             files: .notWatched,
             unkeptPlaces: now.sessions.unkeptPlaces(of: session)
         )
+        answer.edition = now.edition
+        return answer
     }
 
     /// The day begins again: all that was kept of the one before goes at once.
-    func dayBeganAgain() {
-        begin(day + 1)
+    func discardOldDay() {
+        guard !edition.isCurrent else { return }
+        edition = source.browsers.edition
+        begin(edition.day)
         turns.forget()
     }
 
@@ -78,14 +87,14 @@ actor ActorsKeeper: DayKeeping {
 
     func open(_ book: LedgerBook) {
         letGo()
-        ledger = ActorsLedger(dayStart: book.start)
+        ledger = ActorsLedger(dayStart: book.start, treatedAsBrowsers: edition.ids)
     }
 
     func apply(_ told: DayTelling) {
         sessions = told.sessions
         coverage = told.coverage
         ledger?.hasUnreadable = told.unreadable > 0
-        ledger?.apply(told.inputs.inputs, treatedAsBrowsers: source.browsers.ids)
+        ledger?.apply(told.inputs.inputs)
     }
 
     func letGo() {
@@ -98,6 +107,7 @@ actor ActorsKeeper: DayKeeping {
 
     /// The day and who goes on, of one moment.
     private struct Now {
+        let edition: BrowserSessions.Edition
         let ledger: ActorsLedger
         let sessions: DaySessions
         let coverage: DayCoverage
@@ -117,6 +127,17 @@ actor ActorsKeeper: DayKeeping {
     }
 
     private func now(at moment: Date) async -> Now? {
+        discardOldDay()
+        let start = edition
+        let answer = await inTurn(at: moment)
+        // A direct reader has no feed to ask again when its own telling starts a new day.
+        guard !Task.isCancelled, !start.isCurrent else { return answer }
+        discardOldDay()
+        guard edition.day == start.day + 1, !edition.ids.isEmpty else { return nil }
+        return await inTurn(at: moment)
+    }
+
+    private func inTurn(at moment: Date) async -> Now? {
         let ask = turns.ask()
         let day = day
         return await withTaskCancellationHandler {
@@ -138,13 +159,12 @@ actor ActorsKeeper: DayKeeping {
 
     /// Has the day told, and then asks who goes on.
     private func told(at moment: Date) async -> Now? {
-        guard let standing = await catchUp(at: moment), let ledger else { return nil }
-        let (sessions, coverage) = (sessions, coverage)
+        guard let standing = await catchUp(at: moment) else { return nil }
         let goingOn = await running.now(in: sessions)
-        var current = ledger
-        current.apply([], treatedAsBrowsers: source.browsers.ids)
+        guard standing.edition.isCurrent, let ledger else { return nil }
         return Now(
-            ledger: current.withProcesses(readThrough: goingOn.observedThrough),
+            edition: standing.edition,
+            ledger: ledger.withProcesses(readThrough: goingOn.observedThrough),
             sessions: sessions,
             coverage: coverage,
             closed: standing.closed,

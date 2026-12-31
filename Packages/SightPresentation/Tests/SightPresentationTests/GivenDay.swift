@@ -43,9 +43,9 @@ struct GivenDay {
 
     /// What the list and Glance read of it.
     var reading: AgentsReading {
-        var ledger = ActorsLedger(dayStart: rest.dayStart)
+        var ledger = ActorsLedger(dayStart: rest.dayStart, treatedAsBrowsers: treatedAsBrowsers)
         ledger.hasUnreadable = hasUnreadable
-        ledger.apply(inputs, treatedAsBrowsers: treatedAsBrowsers)
+        ledger.apply(inputs)
         return AgentsReading(
             ledger: ledger,
             connectionsCountedSince: countedSince,

@@ -16,9 +16,8 @@ import SightNet
 /// (`LedgerInputs`): each change once, a connection's records in the order of their moments and none after the one that
 /// ends it, and a gap in the connections before what was seen after it.
 ///
-/// **No connection is ever taken out of it.** Whoever keeps one starts a new one with each new book of the day. Only
-/// the places of a session go that turns out to be a browser's: then it is what it would be had that been known from
-/// the start.
+/// **No connection is ever taken out of it.** Whoever keeps one starts a new one with each new book of the day.
+/// A session discovered to be a browser's starts a fresh book with its place omitted from every input.
 ///
 /// **What it holds** of the day besides the sums: the open connections, when Sight could have missed something, and
 /// the records of the connections of agents' and bots' sessions (`inputs(of:)`).
@@ -50,7 +49,7 @@ public struct ActorsLedger: Sendable, Equatable {
     private(set) var latestGap: StreamGap?
 
     /// The sessions that Sight treats as a browser's, whether they go on or have ended.
-    public private(set) var browsers: Set<SessionID> = []
+    public let browsers: Set<SessionID>
 
     /// The connections still open, and what those of the day that have ended add up to.
     private var open: [ConnectionID: FollowedConnection] = [:]
@@ -69,25 +68,14 @@ public struct ActorsLedger: Sendable, Equatable {
     }
 
     /// Makes one with nothing in it, for the day that began at `dayStart`.
-    public init(dayStart: Date) {
+    public init(dayStart: Date, treatedAsBrowsers: Set<SessionID>) {
+        browsers = treatedAsBrowsers
         self.dayStart = dayStart
         records = SessionRecords(dayStart: dayStart)
     }
 
-    /// Takes in what the day has gained.
-    ///
-    /// `treatedAsBrowsers` are the sessions of agents and bots whose program Sight treats as a browser
-    /// (`UnkeptPlaces.treatedAsBrowser`, `DaySessions.browsers`): every such session with a connection in the
-    /// day, also one that has ended. One that was given once stays one. **Of these it holds no place,** whatever is
-    /// given or was given before: that none is kept is a promise (`../decisions.md` #98), and the source may still have
-    /// some, until it has cleared the session. It has no default: a source that leaves it out would have the pages name
-    /// places that Sight says it does not keep.
-    ///
-    /// They are named by the session alone. Whoever its connections say made them, no place of one is held.
-    public mutating func apply(_ inputs: some Sequence<BurstGrouper.Input>, treatedAsBrowsers: Set<SessionID>) {
-        for browser in treatedAsBrowsers where browsers.insert(browser).inserted {
-            forgetPlaces(of: browser)
-        }
+    /// Takes in what the day has gained. The set is fixed for this ledger's lifetime.
+    public mutating func apply(_ inputs: some Sequence<BurstGrouper.Input>) {
         let inputs = inputs.map(withoutPlace)
         var arrivals: [BurstGrouper.Arrival] = []
         for (offset, input) in inputs.enumerated() {
@@ -126,8 +114,7 @@ public struct ActorsLedger: Sendable, Equatable {
     /// those that were told before then are not said either. How far the processes were read stays, and when Sight
     /// could not look.
     var withoutConnections: ActorsLedger {
-        var ledger = ActorsLedger(dayStart: dayStart)
-        ledger.browsers = browsers
+        var ledger = ActorsLedger(dayStart: dayStart, treatedAsBrowsers: browsers)
         for gap in gaps {
             ledger.note(.gap(gap))
         }
@@ -160,18 +147,6 @@ public struct ActorsLedger: Sendable, Equatable {
             return input
         }
         return input.placeNotKept
-    }
-
-    /// Lets go of every place a session was given with before it was known to be a browser's: in its records, in the
-    /// sum of what has ended, and in what is still open.
-    private mutating func forgetPlaces(of session: SessionID) {
-        records.forgetPlaces(of: session)
-        for key in ended.keys.filter({ $0.session == session }) {
-            ended[key]?.forgetPlaces()
-        }
-        for id in open.filter({ $0.value.record.subject.session == session }).keys {
-            open[id]?.forgetPlace()
-        }
     }
 
     /// Takes in what an input says of what Sight saw and could have missed.
@@ -273,12 +248,6 @@ private extension ShareKey {
     var isActor: Bool {
         guard case .actor = self else { return false }
         return true
-    }
-
-    /// The session of the actor, or `nil` where it is no session's.
-    var session: SessionID? {
-        guard case let .actor(subject) = self else { return nil }
-        return subject.session
     }
 }
 

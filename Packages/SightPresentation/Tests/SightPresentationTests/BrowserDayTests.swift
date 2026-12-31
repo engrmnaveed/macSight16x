@@ -13,24 +13,6 @@ import Testing
 struct BrowserDayTests {
     typealias Programs = NetworkProgramsTests
 
-    @Test func `a visible timeline rewords the same completed book when Now identifies a browser`() async throws {
-        let agent = try LookedDay.subject("Claude Code", isAgent: true)
-        let session = try #require(agent.session)
-        let plain = try ActivityBrowserSessionTests.source(of: agent, saying: [])
-        let hidden = try ActivityBrowserSessionTests.source(of: agent, saying: [session])
-        let asks = NowSinceLookTests.Asks()
-        let feed = NowSinceLookTests.feed(NowSinceLookTests.noted(plain, asks))
-        let first = try await ActivitySampledDayTests.read(feed)
-        #expect(first.lines.first?.spoken.contains("203.0.113.1") == true)
-        let asked = await asks.from.count
-        let now = try await NowActivityTests.newest(feed, lastLook: NowSinceLookTests.look, since: hidden)
-        #expect(now.lines?.entries.compactMap(\.line?.spoken) == ["Claude Code was online."])
-        #expect(feed.page == nil)
-        await feed.settle()
-        #expect(try ActivityFeedAgainTests.spoken(feed) == ["Claude Code was online."])
-        #expect(await asks.from.count == asked + 1)
-    }
-
     @Test func `a hidden timeline cannot repeat a place that Now has learned to leave out`() async throws {
         let agent = try LookedDay.subject("Claude Code", isAgent: true)
         let session = try #require(agent.session)
@@ -39,8 +21,13 @@ struct BrowserDayTests {
         let feed = NowSinceLookTests.feed(plain)
         let before = try await ActivityBrowserSessionTests.opened(feed, at: .glance)
         #expect(ActivityBrowserSessionTests.namesPlace(before))
-        let now = try await NowActivityTests.newest(feed, lastLook: NowSinceLookTests.look, since: hidden)
-        #expect(now.lines?.entries.compactMap(\.line?.spoken) == ["Claude Code was online."])
+        let sample = try NowStage.sample()
+        let stage = NowStage {
+            NowFeed.Source(sample.agents, activity: feed, sinceLook: hidden, context: sample.context)
+        }
+        await stage.show()
+        #expect(try stage.day().lines?.entries.compactMap(\.line?.spoken) == ["Claude Code was online."])
+        stage.feed.close()
         #expect(feed.page == nil)
         let after = try await ActivityBrowserSessionTests.opened(feed, at: .detail)
         #expect(!ActivityBrowserSessionTests.namesPlace(after))
@@ -98,32 +85,5 @@ struct BrowserDayTests {
             feed.refresh()
             await feed.settle()
         }
-    }
-
-    @Test func `a session learned while Now waits changes both readings, details and speech`() async throws {
-        let agent = try LookedDay.subject("Claude Code", isAgent: true)
-        let session = try #require(agent.session)
-        let plain = try ActivityBrowserSessionTests.source(of: agent, saying: [])
-        let hidden = try ActivityBrowserSessionTests.source(of: agent, saying: [session])
-        let source = DaySource.telling { position, moment in
-            try await (position == nil ? plain : hidden).tell(from: position, at: moment)
-        }
-        let feed = NowSinceLookTests.feed(source)
-        let wording = try #require(feed.wording)
-        let since = DaySource.telling { position, moment in
-            // Advance Activity during the suspended read without waiting for a turn on the main actor.
-            let current = await wording.read(at: moment, depth: .glance)
-            guard case let .timeline(timeline) = current?.page else {
-                Issue.record("Activity lost its timeline")
-                throw CancellationError()
-            }
-            #expect(timeline.lines.map(\.spoken) == ["Claude Code was online."])
-            return try await plain.tell(from: position, at: moment)
-        }
-        let now = try await NowActivityTests.newest(feed, lastLook: NowSinceLookTests.look, since: since)
-        #expect(now.lines?.unavailable == nil)
-        #expect(now.lines?.entries.compactMap(\.line?.spoken) == ["Claude Code was online."])
-        let details = try await ActivityBrowserSessionTests.opened(feed, at: .detail)
-        #expect(!ActivityBrowserSessionTests.namesPlace(details))
     }
 }

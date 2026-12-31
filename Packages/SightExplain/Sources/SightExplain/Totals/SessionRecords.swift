@@ -74,15 +74,6 @@ struct SessionRecords: Equatable {
         known.append(record)
     }
 
-    /// Lets go of every place in this session's records. Some may then say no more than those beside them, and go.
-    mutating func forgetPlaces(of session: SessionID) {
-        for id in Set(connections.filter { $0.key.session == session }.values.joined()) {
-            records[id] = records[id]?.reduce(into: []) { held, record in
-                Self.add(record.subject.session == session ? record.placeNotKept : record, to: &held)
-            }
-        }
-    }
-
     /// The records of the connections that were this session's by one of them. Those of one connection stand in the
     /// order they came.
     func all(of session: Subject) -> [ConnectionActivity] {

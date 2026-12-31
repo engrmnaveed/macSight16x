@@ -10,13 +10,12 @@ extension NowFeed: ActorsPage {
         guard let wording, recording?.keepsRuns != false else { return nil }
         let given = given(active ?? lastLook.budget)
         active = given.budget
-        let answer = LookBudget.Answer()
+        let browsers = wording.source.activity.browsers ?? wording.source.agents.browsers
+        let answer = LookBudget.Answer(browsers)
         answered = answer
         given.budget.watch(self)
         return { [weak answer] in
-            await wording.read(at: moment, given) { [weak answer] rows in
-                answer?.rows = rows
-            }
+            await wording.read(at: moment, given) { [weak answer] in answer }
         }
     }
 
@@ -47,10 +46,7 @@ extension NowFeed: ActorsPage {
     /// The numbers of the rows are kept for the next read, and the person has seen as far as this one goes.
     func finished(_ read: NowWording.Read) {
         answered = nil
-        guard read.edition.isCurrent else {
-            reads.dayBeganAgain()
-            return
-        }
+        guard read.edition.isCurrent else { return }
         identities = read.identities
         say(read)
         if read.budget === lastLook.budget {
@@ -60,21 +56,20 @@ extension NowFeed: ActorsPage {
 
     /// It is of a read that was shown already, so it is no look of its own.
     func wordedAgain(_ read: NowWording.Read) {
-        guard read.edition.isCurrent else {
-            reads.dayBeganAgain()
-            return
-        }
+        guard read.edition.isCurrent else { return }
         say(read)
     }
 
     func replaceLines(for budget: LookBudget) {
+        guard recording == nil, active === budget else { return }
         if let rows = answered?.rows, rows.budget === budget, rows.edition.isCurrent {
             reads.letGoOfDay()
             identities = rows.identities
             say(rows)
             return
         }
-        guard told.budget === budget, case let .listed(day) = told.content, day.lines != nil else { return }
+        guard told.validity?.isCurrent == true, told.budget === budget,
+              case let .listed(day) = told.content, day.lines != nil else { return }
         reads.letGoOfDay()
         told.content = .listed(NowDay(actors: day.actors, lines: .tooMuch(at: now()), notice: day.notice))
         say()
@@ -82,6 +77,7 @@ extension NowFeed: ActorsPage {
 
     func gaveUp() {
         defer { answered = nil }
+        guard answered?.edition.isCurrent != false else { return }
         if let recording {
             told = Told(content: .unavailable(recording.line))
             say()

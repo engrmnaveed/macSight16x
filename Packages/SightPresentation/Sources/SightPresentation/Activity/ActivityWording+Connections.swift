@@ -58,7 +58,6 @@ extension ActivityWording {
 
         /// Lets go of the bursts and of all that was worded of them. The numbers go on, so none is given twice.
         mutating func letGo() {
-            replay = false
             grouper = BurstGrouper(after: grouper)
             closed = []
             closedBytes = 0
@@ -68,31 +67,6 @@ extension ActivityWording {
         }
 
         /// Whether no burst and no word is kept. For tests.
-        private(set) var replay = false
-
-        /// Keep the already closed lines usable. Rebuild open groups and any groups that might
-        /// join under their new key from masked inputs before taking another increment.
-        mutating func hide(_ sessions: Set<SessionID>) {
-            let mask = TimelineBrowsers(sessions: sessions)
-            var seen: Set<SessionID> = []
-            for burst in bursts {
-                guard let id = burst.subject.session, sessions.contains(id), burst.destination != .ofBrowsersSession
-                else { continue }
-                if !burst.isClosed || !seen.insert(id).inserted {
-                    replay = true
-                }
-            }
-            if replay {
-                closed = [mask.withoutPlaces(bursts)]
-                grouper = BurstGrouper(after: grouper)
-            } else {
-                closed = closed.map(mask.withoutPlaces)
-            }
-            cache = [:]
-            sharedRows = [:]
-            cachedBytes = 0
-        }
-
         var isEmpty: Bool {
             closed.isEmpty && grouper.bursts.isEmpty && cache.isEmpty && sharedRows.isEmpty
         }

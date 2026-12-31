@@ -17,11 +17,10 @@ struct ActorsUnreadableTests {
     func `no total of the day is whole where some could not be read`(hasUnreadable: Bool) throws {
         let agent = try Sessions.claudeCode()
         let app = try Actors.app("app-a")
-        var ledger = ActorsLedger(dayStart: Clock.start)
+        var ledger = ActorsLedger(dayStart: Clock.start, treatedAsBrowsers: [])
         ledger.hasUnreadable = hasUnreadable
         try ledger.apply(
-            [Sessions.service("GitHub").input, Record(app, Places.service("svc-a")).input, Marks.watermark(3000)],
-            treatedAsBrowsers: []
+            [Sessions.service("GitHub").input, Record(app, Places.service("svc-a")).input, Marks.watermark(3000)]
         )
         let today = ActorsToday(ledger, connections: AgentsReading.knowsAll, at: Clock.at(3000))
         // A session that began in the day, was watched all along and is over before now is no exception.

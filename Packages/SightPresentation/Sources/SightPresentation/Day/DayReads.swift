@@ -35,7 +35,7 @@ final class DayReads {
     private(set) var limit: Task<Void, Never>?
     private var isLate: (@MainActor (Int) -> Void)?
 
-    /// How many times the day has begun again: which of the keeper's days is asked for.
+    /// The request that dropped this page's earlier work, including a local cancellation or a change of notice.
     private(set) var day = 0
     /// The date the day was last read on, as the calendar had it then, or `nil` while it was not read. It is not the
     /// moment, whose date changes when the Mac goes to another time zone.
@@ -127,7 +127,7 @@ final class DayReads {
     func beginAgain() {
         drop()
         dateRead = nil
-        day += 1
+        day = latest
     }
 
     /// The day has new data. Says whether to read it now, or, with a read out, notes that one more has to follow it.

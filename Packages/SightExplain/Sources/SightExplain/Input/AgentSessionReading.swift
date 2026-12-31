@@ -12,6 +12,9 @@ import SightNet
 /// a default, nor has what the source could not read: a source that leaves one out would otherwise be read as one that
 /// saw nothing. It is not `Codable`.
 public struct AgentSessionReading: Sendable {
+    /// A stored reply belongs to the day its reader began in.
+    public internal(set) var edition: BrowserSessions.Edition?
+
     /// What the day's sources can know of its connections, whether or not the session made any: a session with none
     /// has no connection to say it.
     public enum Connections: Sendable, Equatable {
