@@ -79,6 +79,10 @@ TOUCHED = "a keychain was touched or named"
 # to end, and then those that only a program or a limit sends. Not among them are the signals of a crash.
 SIGNALS = (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP, signal.SIGTERM, signal.SIGALRM, signal.SIGVTALRM, signal.SIGPROF,
            signal.SIGUSR1, signal.SIGUSR2, signal.SIGXCPU)
+# The signals that macOS writes a report of a crash for when a program dies of one, with a window that says so to whoever
+# sits at the Mac. Of the ones above that is Ctrl-\\'s. No script may die of one here, not even one that is broken on purpose.
+CRASHES = (signal.SIGQUIT, signal.SIGILL, signal.SIGTRAP, signal.SIGABRT, signal.SIGEMT, signal.SIGFPE, signal.SIGBUS,
+           signal.SIGSEGV, signal.SIGSYS)
 
 
 # The made-up archives and programs are made by the test of the app's own check, which has to read them.
@@ -746,6 +750,8 @@ class Sandbox:
         finally:
             for end in ends:
                 os.close(end)
+        if -result.returncode in CRASHES:
+            raise ValueError("the script died of {}, and macOS reports a crash".format(signal.Signals(-result.returncode).name))
         return result.returncode, result.stdout, result.stderr
 
     def calls(self):
@@ -2246,8 +2252,11 @@ def broken_signing():
          "a build without a signature, started to ignore Ctrl-C"),
         ("a closed window that ends the script at once", (ends, ends.replace(
             "!= signal.SIGINT", "not in (signal.SIGINT, signal.SIGHUP)")), "a release ended by SIGHUP at xcrun notarytool wait"),
-        ("a Ctrl-\\ that ends the script at once", (ends, ends.replace(
-            "!= signal.SIGINT", "not in (signal.SIGINT, signal.SIGQUIT)")), "a release ended by SIGQUIT at xcrun notarytool wait"),
+        # Left to itself, this signal would end the script as a crash does (CRASHES). So the broken script leaves at once by
+        # its own doing, with the status that a shell gives for it: nothing is ended or tidied up, as if it had been left.
+        ("a Ctrl-\\ that ends the script at once", (
+            ends, "        if number == signal.SIGQUIT:\n            signal.signal(number, lambda *_: os._exit(131))\n"
+            + ends.replace("if ", "elif ")), "a release ended by SIGQUIT at xcrun notarytool wait"),
         ("Ctrl-C alone waits while the disk image is closed", (holds, holds.replace("ENDING", "ENDING[:1]")),
          "a release ended by SIGHUP at hdiutil detach"),
         ("no signal waits while the disk image is closed", (holds, holds.replace("ENDING", "()")),
