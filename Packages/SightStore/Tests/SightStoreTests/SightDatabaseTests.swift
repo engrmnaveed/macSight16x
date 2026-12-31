@@ -38,6 +38,25 @@ struct SightDatabaseTests {
         #expect(try Self.mode(folder.file("nested/deeper").path(percentEncoded: false)) == 0o700)
     }
 
+    @Test(arguments: [0o755, 0o700, 0o355])
+    func `an existing data folder keeps only the rights its owner had`(mode: Int) async throws {
+        let folder = try TemporaryFolder()
+        let path = folder.url.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: path)
+        defer { _ = chmod(path, 0o700) }
+        #expect(try await SightDatabase.open(at: folder.file("Sight.sqlite")).close())
+        #expect(try Self.mode(path) == mode & 0o700)
+    }
+
+    @Test func `a data folder link leaves the permissions of its destination alone`() async throws {
+        let (outer, other) = try (TemporaryFolder(), TemporaryFolder())
+        let path = other.url.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+        try FileManager.default.createSymbolicLink(at: outer.file("Data"), withDestinationURL: other.url)
+        #expect(try await SightDatabase.open(at: outer.file("Data/Sight.sqlite")).close())
+        #expect(try Self.mode(path) == 0o755)
+    }
+
     @Test func `a file that is not a database is refused and left as it was`() async throws {
         let folder = try TemporaryFolder()
         let url = folder.file("Sight.sqlite")
@@ -60,7 +79,10 @@ struct SightDatabaseTests {
             bytes[offset] = 0xA5
         }
         try bytes.write(to: url)
+        let path = fixture.folder.url.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
         await #expect(throws: StoreError.failedIntegrityCheck) { try await SightDatabase.open(at: url) }
+        #expect(try Self.mode(path) == 0o755)
         #expect(try Data(contentsOf: url) == bytes)
     }
 
@@ -74,7 +96,10 @@ struct SightDatabaseTests {
         }
         try queue.close()
         let bytes = try Data(contentsOf: url)
+        let path = fixture.folder.url.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
         await #expect(throws: StoreError.newerSchema) { try await SightDatabase.open(at: url) }
+        #expect(try Self.mode(path) == 0o755)
         #expect(try Data(contentsOf: url) == bytes)
     }
 

@@ -83,7 +83,8 @@ public final class SightDatabase: Sendable {
         whileChecking: @Sendable () -> Void = {}
     ) async throws(StoreError) -> SightDatabase {
         let path = url.path(percentEncoded: false)
-        try createIfMissing(path: path, folder: url.deletingLastPathComponent())
+        let folder = url.deletingLastPathComponent()
+        try createIfMissing(path: path, folder: folder)
         try check(url: url, whileChecking)
         let pool: DatabasePool
         do {
@@ -101,6 +102,7 @@ public final class SightDatabase: Sendable {
         let compaction = await compactAtStart(pool, by: rebuild, room: room ?? DiskRoom(at: url))
         _ = await ProgramAnswerStore.payDebt(of: pool, by: truncateWAL)
         restrictPermissions(path: path)
+        restrictFolderPermissions(folder)
         return SightDatabase(url: url, pool: pool, compactionAtStart: compaction)
     }
 
@@ -237,6 +239,31 @@ public final class SightDatabase: Sendable {
         let files = [path] + StoreFiles.companions.map { path + $0 }
         for file in files where FileManager.default.fileExists(atPath: file) {
             _ = Darwin.chmod(file, 0o600)
+        }
+    }
+
+    /// A link may lead to a folder shared with other things. A slash at the end would follow it even with O_NOFOLLOW.
+    private static func restrictFolderPermissions(_ folder: URL) {
+        var path = folder.path(percentEncoded: false)
+        while path.hasSuffix("/") {
+            path.removeLast()
+        }
+        // Searching the folder suffices even where its owner can't list its contents.
+        let descriptor = Darwin.open(path, O_SEARCH | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else {
+            if errno != ELOOP {
+                log.error("Could not open the data folder to narrow its permissions")
+            }
+            return
+        }
+        defer { Darwin.close(descriptor) }
+        var status = stat()
+        guard fstat(descriptor, &status) == 0, status.st_uid == geteuid() else {
+            log.error("Could not confirm ownership of the data folder")
+            return
+        }
+        if status.st_mode & 0o077 != 0, fchmod(descriptor, status.st_mode & ~0o077) != 0 {
+            log.error("Could not narrow the permissions of the data folder")
         }
     }
 
