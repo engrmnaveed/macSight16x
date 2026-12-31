@@ -10,7 +10,7 @@ The first version, 1.0, is being built, and there has been no release. The repos
 
 - **Tell us what is wrong or unclear in the plan.** Start with [the vision](docs/product/VISION.md), then [the requirements](docs/product/PRD.md) and [the architecture](docs/engineering/architecture.md). An issue that points at a confusing sentence, a gap, or a claim that goes too far is useful.
 - **Check platform facts.** Statements marked **Verify** in the docs are hypotheses about how macOS behaves. If you know the answer, open an issue with a source or an observation someone else can repeat.
-- **Tell us which agents and services Sight should recognize.** Use the "Add or correct an agent" and "Add or correct a service" issue forms. The tool that collects agent fingerprints exists (`Scripts/probe`), and the bundled list holds its first eight entries, read on real installs. The way to contribute to the data files is planned (M2-19), so for now a request records what is needed and where it is documented.
+- **Tell us which agents and services Sight should recognize.** Use the "Add or correct an agent" and "Add or correct a service" issue forms. To propose a registry change yourself, follow [Add or correct an agent](docs/adding-an-agent.md). For a service, give a public source for who operates the domain.
 - **Review the design.** The screens and their notes are in [docs/design/](docs/design/). Interface wording follows [the copy guide](docs/design/copy-guide.md).
 - **Build the app** by following [the build guide](docs/building-from-source.md), and open an issue if a step does not work on your Mac.
 - **Propose an idea** with the idea form. Section 8 of the vision explains how close calls are decided.
@@ -50,7 +50,7 @@ Contributions fall into five lanes. They differ in how they are reviewed and in 
 
 | Lane | Examples | Review | Needs a paid Apple developer account |
 |---|---|---|---|
-| **Data** | A new agent fingerprint; a service for the knowledge base | One maintainer. Schema validation in CI is planned | No |
+| **Data** | An agent fingerprint or a service for the knowledge base | One maintainer. CI checks the agent registry. The service check is planned | No |
 | **Docs and translations** | Guides, corrections, localized strings | One maintainer | No |
 | **Logic packages** | Packet decoders, vitals sources, sentence templates, parsers | One maintainer. Tests required | No |
 | **Interface** | Screens and components, built against demo mode | One maintainer. Must match the approved design | No |
@@ -60,7 +60,7 @@ Contributions fall into five lanes. They differ in how they are reviewed and in 
 
 The agent registry and the service knowledge base decide how Sight describes software to the person at the Mac. That makes them the most valuable data in the project, and the easiest to poison.
 
-- An agent fingerprint comes from the output of the project's probe tool on a real installation, pasted into the pull request. Never from memory or guesswork. The probe tool is [`Scripts/probe`](Scripts/probe/README.md); its README says what to run and which lines to paste.
+- An agent fingerprint comes from [the probe](Scripts/probe/README.md) on a real installation. [Add or correct an agent](docs/adding-an-agent.md) covers how to run it, what to paste into the pull request, how to update the file and what a reviewer checks.
 - A service entry needs a public source for who operates the domain.
 - A label cannot be bought. No payment, sponsorship or request from a vendor changes how a service or agent is described.
 - Contributed data is untrusted input until a maintainer has reviewed it. Data files are to be signed only by the release process, never in a pull request.

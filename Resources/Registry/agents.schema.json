@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "16x Sight agent registry, schema 1",
+  "description": "The registry reader also checks the original bytes, Unicode, unique keys, names and rules across entries, excluded programs and folders, and the string pool budget. See docs/engineering/actors-and-agents.md section 3.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "kind", "sequence", "updated", "agents"],
+  "properties": {
+    "schema": { "type": "integer", "minimum": 1, "maximum": 1 },
+    "kind": { "type": "string", "enum": ["agents"] },
+    "sequence": { "type": "integer", "minimum": 1, "maximum": 999999999999999999 },
+    "updated": { "type": "string", "format": "date", "pattern": "^(?:19[789][0-9]|[2-9][0-9]{3})-[0-9]{2}-[0-9]{2}$" },
+    "agents": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "name", "vendor", "kind", "surface", "sessionRoot", "match", "modelHosts", "defaultScope"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^(?!told-)[a-z0-9-]{1,64}$" },
+          "name": { "type": "string", "pattern": "^(?!.*VERIFY)(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]{1,64}$" },
+          "vendor": { "type": "string", "pattern": "^(?!.*VERIFY)(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]{1,64}$" },
+          "kind": { "type": "string", "enum": ["agent", "bot", "app"] },
+          "surface": { "type": "string", "enum": ["cli", "desktop", "ide", "browser", "service"] },
+          "sessionRoot": { "type": "boolean" },
+          "match": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "teamId", "signingId"],
+                  "properties": {
+                    "kind": { "type": "string", "enum": ["codeSignature"] },
+                    "teamId": { "type": "string", "pattern": "^(?!.*VERIFY)[A-Z0-9]{10}$" },
+                    "signingId": { "type": "string", "pattern": "^(?!.*VERIFY)[A-Za-z0-9._-]{1,256}$" }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "directory", "name"],
+                  "properties": {
+                    "kind": { "type": "string", "enum": ["executablePath"] },
+                    "directory": { "type": "string", "pattern": "^(?!.*VERIFY)(?=.{2,256}$)(?!.* (?:/|$))(?:/(?!\\.{1,2}(?:/|$)| )[ -\\.0-~]+)+$" },
+                    "name": { "type": "string", "pattern": "^(?!.*VERIFY)(?!\\.{1,2}$| )(?!.* $)[ -\\.0-~]{1,256}$" }
+                  }
+                }
+              ]
+            }
+          },
+          "modelHosts": {
+            "type": "array",
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+            }
+          },
+          "defaultScope": { "type": "string", "enum": ["coding-agent", "model-only", "assistant-bot"] }
+        },
+        "oneOf": [
+          { "type": "object", "properties": { "sessionRoot": { "type": "boolean", "const": false } } },
+          {
+            "type": "object",
+            "properties": {
+              "sessionRoot": { "type": "boolean", "const": true },
+              "kind": { "type": "string", "enum": ["agent", "bot"] },
+              "surface": { "type": "string", "enum": ["cli", "desktop", "ide", "service"] }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

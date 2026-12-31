@@ -26,6 +26,7 @@ Statements about macOS behavior are sourced in [product/landscape.md](product/la
 | Know what has been decided, when and by whom | [decisions.md](decisions.md) |
 | Look at the final design | [design/handoff/design-outcome.md](design/handoff/design-outcome.md) |
 | Build the app and run it | [building-from-source.md](building-from-source.md) |
+| Add or correct an agent, bot or app | [adding-an-agent.md](adding-an-agent.md) |
 | Help | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 
 ## What is in here
@@ -44,6 +45,7 @@ In `docs/`:
 | File | What it is |
 |---|---|
 | [building-from-source.md](building-from-source.md) | The build guide, for somebody who has never seen the project: build the app, run it in demo mode and on your own Mac's figures, what to do when a step fails, how to remove it, and what works without an Apple developer account |
+| [adding-an-agent.md](adding-an-agent.md) | Read a signature, prepare a registry entry and check the evidence in review |
 | [decisions.md](decisions.md) | The record of decisions: date, decision, reason, who decided |
 | **product/** | |
 | [VISION.md](product/VISION.md) | Start here. Mission, the gap, the role, scope, why it is open |
