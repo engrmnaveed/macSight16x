@@ -7,7 +7,7 @@ import SightCore
 import Testing
 
 /// Programs that were read and are nobody's: one that nobody signed, and one of whose signature the check gave no
-/// answer (store.md §15.9). Neither hides in a browser's folder.
+/// answer (store.md §15.9). In a browser's folder either counts as one that nobody could read.
 struct NobodysProgramTests {
     typealias Place = BrowserPlaceRuleTests.Place
 
@@ -41,27 +41,61 @@ struct NobodysProgramTests {
         }
     }
 
-    /// From the look that finds it to what is stored. Nothing of it is waited for.
-    @Test(arguments: [
+    /// What is read of a browser too, whose file is written out of order while it runs.
+    private static let unconfirmed = [
         SigningIdentity.ofNobody, MadeProcess.signature("com.example.hidden", team: nil, validity: .notChecked),
-    ])
-    func `a planted program that is nobody's is stored under its own name at once`(signing: SigningIdentity) {
-        var planted = MadeProcess.planted(10, signedAt: 0)
-        planted.signing = signing
+        MadeProcess.signature("com.example.hidden", team: "EXAMPLETEAM", validity: .invalid),
+    ]
+
+    /// A bench with one connection of a program, reported at second 100 of the clock.
+    private static func bench(_ process: MadeProcess) -> (bench: CoreBench, flow: MadeFlow) {
         var bench = CoreBench(browsers: MadeProcess.signedBrowsers)
-        bench.add(planted)
+        bench.add(process)
         bench.pass(0)
         bench.subscribe()
         bench.subscribeToSessions()
         bench.pass(100)
-        let flow = MadeFlow(1, planted, at: 100)
+        let flow = MadeFlow(1, process, at: 100)
         bench.look(.appeared(flow.record()))
+        return (bench, flow)
+    }
+
+    /// From the look that finds it to what is stored: as of one that nobody could read, though its record has what was
+    /// read.
+    @Test(arguments: unconfirmed)
+    func `a planted program with no confirmed signature is held, and stored without where it went`(
+        signing: SigningIdentity
+    ) {
+        var planted = MadeProcess.planted(10)
+        planted.signing = signing
+        var (bench, flow) = Self.bench(planted)
+        bench.pass(14.9)
+        #expect(bench.core.waiting.count == 1)
+        #expect(bench.core.queue.items.isEmpty)
+        bench.pass(1.1)
+        #expect(bench.core.waiting.isEmpty)
+        bench.commit()
+        #expect(bench.isFarEndKept(flow) == false)
+        #expect(!bench.wasFarEndStored(flow))
+        #expect(bench.row(flow)?.attribution.actor.key == ActorKey(of: planted.actor), "under the browser's name")
+        #expect(bench.row(flow)?.attribution.process?.signing == .known(signing))
+        #expect(bench.core.counts.farEndsNotKept.timeLimit == 1)
+        #expect(bench.core.tail.farEnd(of: flow.id)?.remote == FlowFact(flow.remote), "shown while it is recent")
+        #expect(bench.sink.refusals.isEmpty)
+    }
+
+    /// Its signature says as little there as in the browser's folder, but that it is the browser's nothing says.
+    @Test(arguments: unconfirmed)
+    func `the same program elsewhere is stored under its own name at once`(signing: SigningIdentity) {
+        var started = MadeProcess.started(10)
+        started.signing = signing
+        var (bench, flow) = Self.bench(started)
         bench.pass(0.4)
         #expect(bench.core.waiting.isEmpty)
         bench.commit()
         #expect(bench.isFarEndKept(flow) == true)
         #expect(bench.row(flow)?.attribution.actor.key
-            == ActorKey(of: .program(path: ObservedString(planted.path))))
+            == ActorKey(of: .program(path: ObservedString(started.path))))
         #expect(bench.core.counts.farEndsKept.byPath == 1, "on the weaker evidence: nothing was verified")
         #expect(bench.sink.refusals.isEmpty)
     }

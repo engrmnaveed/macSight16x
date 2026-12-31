@@ -22,9 +22,10 @@ enum BrowserDecision: Sendable, Hashable {
     case browser
     /// It could be a listed browser's: a signature that would say so, or the program's path, is not known.
     case mayBeBrowser
-    /// Its program is in a listed browser's place, and nothing is known of who signed it. It is taken for the browser's
-    /// until its signature says that it is somebody else's. A real browser can stay so for days, as one that was
-    /// updated and not opened again (**Verify**, store.md §15.9).
+    /// Its program is in a listed browser's place, and nothing is known of who signed it, or nothing that was confirmed
+    /// (`BrowserList.countsAsUnread(_:)`). It is taken for the browser's until its signature says that it is somebody
+    /// else's. A real browser can stay so for days, as one that was updated and not opened again (**Verify**, store.md
+    /// §15.9).
     case unreadInPlace
     /// Nothing is known about who made it, so nothing says it is not a browser's.
     case actorNotKnown
@@ -99,6 +100,9 @@ enum BrowserRule {
     /// - The program is in a listed place, or its actor is, and it is signed by who signs the browser there: a
     ///   browser's. So is every such program where nobody can tell who that is. A program there that somebody else
     ///   signed is none for its place: anybody can put one into a copy of a browser, or have a browser start one.
+    /// - The program itself is in a listed place, and its signature doesn't name who signs there but was not confirmed
+    ///   either: it counts as unread, and is not settled. Of the browser's own file, while it is being written, the
+    ///   same can be read.
     /// - The program's signature names a listed browser: a browser's, though the signature was not checked or no longer
     ///   matches the file, since it could still be one. It is not one when the check showed that the signature does not
     ///   lead to Apple, or it is ad hoc: anyone can write any name in those. Of the signer of a place the same holds.
@@ -153,6 +157,7 @@ enum BrowserRule {
         switch program.signing {
         case let .known(signing):
             guard !isListed(signing, in: list) else { return .browser }
+            guard !list.countsAsUnread(program) else { return .unreadInPlace }
             return .kept(signing.validity == .anchoredToApple ? .signature : .path)
         case .unknown:
             guard !list.places.hold(path.untrusted.utf8) else { return .unreadInPlace }
@@ -242,6 +247,15 @@ enum BrowserRule {
     /// each such program that was tried as it started (macOS 27.2). **Verify** on macOS 26 (store.md §15.9).
     private static func mayBeTrue(_ signing: SigningIdentity) -> Bool {
         signing.validity != .validWithoutAppleAnchor && !signing.isAdHoc
+    }
+
+    /// Whether the check confirmed a signature: it is intact, and that of the program that runs. Whoever made it, and
+    /// whether it leads to Apple, is another question.
+    static func isConfirmed(_ signing: SigningIdentity) -> Bool {
+        switch signing.validity {
+        case .anchoredToApple, .validWithoutAppleAnchor: true
+        case .invalid, .notChecked: false
+        }
     }
 
     /// Whether a program whose signature is missing could be the one: its file has the name the probe read, or no name

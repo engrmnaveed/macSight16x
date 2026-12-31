@@ -300,6 +300,21 @@ extension SessionBrowserStandingTests {
             "one in the default browser that says its team and signed itself", inDefault,
             .known(MadeProcess.signature("com.example.any", team: "EXAMPLETM1", isAdHoc: true)), .notABrowser
         ),
+        Case("one there that nobody signed", inDefault, .known(.ofNobody), .notABrowser, told: .mayBeABrowser),
+        Case(
+            "one there of another team's whose signature is not valid", inDefault,
+            .known(MadeProcess.signature("com.example.any", team: "EXAMPLETM3", validity: .invalid)),
+            .notABrowser, told: .mayBeABrowser
+        ),
+        Case(
+            "one there of its team's whose signature is not valid", inDefault,
+            .known(MadeProcess.signature("com.example.any", team: "EXAMPLETM1", validity: .invalid)),
+            .notABrowser, told: .inDefaultBrowser
+        ),
+        Case(
+            "one elsewhere of another team's whose signature is not valid", elsewhere,
+            .known(MadeProcess.signature("com.example.any", team: "EXAMPLETM3", validity: .invalid)), .notABrowser
+        ),
         Case("one there whose signature is still to come", inDefault, notReported, .mayBeABrowser),
         Case("one there whose signature cannot be read", inDefault, notCovered, .notABrowser, told: .mayBeABrowser),
         Case("one elsewhere of the default browser's team", elsewhere, signed("EXAMPLETM1"), .notABrowser),
