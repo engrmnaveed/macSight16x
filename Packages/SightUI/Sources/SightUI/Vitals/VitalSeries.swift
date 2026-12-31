@@ -56,10 +56,20 @@ public struct VitalSeries: Sendable, Hashable {
     /// no regular interval. It sets how long the newest value is held (`lines(in:as:)`).
     public let readInterval: TimeInterval?
 
+    /// The slowest interval between raw readings, in seconds. A series already worked out from history buckets
+    /// carries its breaks in the points themselves and has no such interval.
+    private let slowestInterval: TimeInterval?
+
     /// Makes a series. Points and gaps are put in time order; points with the same time keep the order given. An
     /// interval that is not positive and finite is no interval.
-    public init(readInterval: TimeInterval?, points: [VitalPoint], gaps: [ObservationGap] = []) {
+    public init(
+        readInterval: TimeInterval?,
+        slowestInterval: TimeInterval? = nil,
+        points: [VitalPoint],
+        gaps: [ObservationGap] = []
+    ) {
         self.readInterval = readInterval.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        self.slowestInterval = slowestInterval.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         self.points = points.enumerated()
             .sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }
             .map(\.element)
@@ -89,21 +99,23 @@ public struct VitalSeries: Sendable, Hashable {
         return started.last { $0.from > current.time }
     }
 
-    /// The stretches a line may join: runs of known, valid readings with no unknown point and no gap start
-    /// between neighbors. A reading that cannot be right in the unit (`VitalUnit.value(of:)`: negative, not finite,
+    /// The stretches a line may join: runs of known, valid readings with no unknown point, gap start or stretch
+    /// of silence between neighbors. A reading that cannot be right in the unit (`VitalUnit.value(of:)`: not finite,
     /// or a share above 100 percent) breaks the line as an unknown one does; it is never drawn as zero or clamped.
     public func runs(as unit: VitalUnit) -> [[Reading]] {
         var runs: [[Reading]] = []
         var current: [Reading] = []
         var previousTime: Date?
         var gapIndex = 0
+        let silence = slowestInterval.map { 2 * $0 } ?? .infinity
         for point in points {
             // Skip the gaps that start at or before the previous point: a point ended them.
             if let previousTime {
                 while gapIndex < gaps.count, gaps[gapIndex].from <= previousTime {
                     gapIndex += 1
                 }
-                if gapIndex < gaps.count, gaps[gapIndex].from < point.time, !current.isEmpty {
+                let gap = gapIndex < gaps.count && gaps[gapIndex].from < point.time
+                if !current.isEmpty, gap || point.time.timeIntervalSince(previousTime) >= silence {
                     runs.append(current)
                     current = []
                 }
@@ -178,6 +190,7 @@ public struct VitalSeries: Sendable, Hashable {
 extension VitalSeries: Codable {
     private enum CodingKeys: String, CodingKey {
         case readInterval
+        case slowestInterval
         case points
         case gaps
     }
@@ -188,6 +201,7 @@ extension VitalSeries: Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(
             readInterval: container.decodeIfPresent(TimeInterval.self, forKey: .readInterval),
+            slowestInterval: container.decodeIfPresent(TimeInterval.self, forKey: .slowestInterval),
             points: container.decode([VitalPoint].self, forKey: .points),
             gaps: container.decode([ObservationGap].self, forKey: .gaps)
         )
@@ -197,6 +211,7 @@ extension VitalSeries: Codable {
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encodeIfPresent(readInterval, forKey: .readInterval)
+        try container.encodeIfPresent(slowestInterval, forKey: .slowestInterval)
         try container.encode(points, forKey: .points)
         try container.encode(gaps, forKey: .gaps)
     }

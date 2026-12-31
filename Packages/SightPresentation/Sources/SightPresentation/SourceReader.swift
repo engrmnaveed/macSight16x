@@ -61,7 +61,12 @@ struct SourceReader {
         return VitalMetric(
             unit: unit,
             availability: VitalsMapping.availability(of: name, in: capabilities),
-            series: VitalSeries(readInterval: interval, points: points.map(VitalsMapping.point), gaps: gaps)
+            series: VitalSeries(
+                readInterval: interval,
+                slowestInterval: capabilities.map(Self.slowest),
+                points: points.map(VitalsMapping.point),
+                gaps: gaps
+            )
         )
     }
 }

@@ -9,7 +9,7 @@ How the interface in `Packages/SightUI` takes its data, the rules its views keep
 | Type | Holds | From the sampler |
 |---|---|---|
 | `VitalPoint` | a time and an `Observed<Double>` | `MetricPoint`, field for field |
-| `VitalSeries` | points and `ObservationGap`s, both put in time order, and the interval the source is read at now | `points(of:since:)` and `gaps(of:since:)`, from a little before the window so a slow source still draws from the left edge; the interval from the source's `SamplingRule` in force (`interval(isWatched:)`), in seconds |
+| `VitalSeries` | points and `ObservationGap`s, both put in time order, the interval the newest reading stands for and, for raw readings, the source's slowest interval | `points(of:since:)` and `gaps(of:since:)`, from a little before the window so a slow source still draws from the left edge. Both intervals come from the source's `SamplingRule`, in seconds |
 | `VitalAvailability` | not answered yet, unavailable (with a `VitalUnavailableReason` when the source gives one), available | `capabilities(of:)`: `nil` is not answered yet; `hardwareAbsent` is `notOnThisMac`, `interfaceMissing` is `notSupportedBySystem` |
 | `VitalUnit` | fraction, bytes per second, bytes | the metric's name |
 | `VitalMetric` | unit, availability, series | |
@@ -22,6 +22,8 @@ How the interface in `Packages/SightUI` takes its data, the rules its views keep
 | `ProcessList` | up to five groups with the largest known figures (§6.7). The macOS subtotal competes for a place alongside apps and lone processes. Apps and macOS open to show up to four processes and count the rest. The list says whose processes it covers, how many processes could not be read, how many groups have no figure yet and, for CPU alone, the share no listed process accounts for (decision #33). It orders rows by descending figure, invalid figures last, breaking ties by shown name and then by ID | the per-process sampler's snapshot, ranked by `topGroups`. CPU in cores divided by the core count gives a share of the whole Mac's CPU |
 
 The model types are `Sendable`, `Codable` and `Hashable`. Decoding keeps the initializers' rules: points and gaps in time order, meter levels from 0 to 4, at most four tiles.
+
+Glance and its dropdowns break a line between readings **twice the source's slowest interval apart or more**, even when the sampler reported no gap (`store.md` §5). A watched CPU reads every second but can have read every five seconds earlier, so ten seconds break its line. For a source read only while watched, its watched interval is its slowest. System's charts apply this rule before combining readings with the store's buckets (§8.3). A series made from those buckets has no such limit on the distance between points.
 
 "Now" is passed in, never read from a clock in a view, so a preview, a test or demo mode shows exactly one moment.
 
