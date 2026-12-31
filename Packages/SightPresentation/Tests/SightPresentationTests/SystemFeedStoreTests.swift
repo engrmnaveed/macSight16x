@@ -51,6 +51,44 @@ struct SystemFeedStoreTests {
 
     // MARK: - The figures never wait
 
+    /// A full hour on the CPU detail needs no store. Dropping the day's late answer alone would leave both
+    /// its read and its deadline running.
+    @Test func `returning to a full hour cancels the day read and its deadline`() async {
+        let (world, store) = await Self.world(range: .day)
+        await store.hold()
+        await world.show(.cpu, awaitingHistory: false)
+        await store.waitUntilHeld()
+        let tasks = world.feed.charts.reader.tasks
+        world.feed.setRange(.hour)
+        await world.feed.settle(awaitingHistory: false)
+        #expect(tasks.count == 2)
+        #expect(tasks.allSatisfy { $0.isCancelled })
+        #expect(world.detail?.range == .lastHour)
+        await store.release()
+        await world.deadline.pass()
+        for task in tasks {
+            await task.value
+        }
+        await world.feed.settle()
+        #expect(world.feed.detailsBuilt == 1)
+    }
+
+    /// The first pass needs a model now, even in the same turn as the view's request for fresh charts.
+    @Test func `a first pass publishes while the same round asks the store`() async {
+        let (world, store) = await Self.world(range: .day, from: -60)
+        await world.show()
+        await store.hold()
+        world.feed.refresh()
+        world.feed.take(SystemFeedMergeTests.pass(at: 0, cores: 3))
+        await world.feed.settle(awaitingHistory: false)
+        await store.waitUntilHeld()
+        #expect(world.feed.isReadingStore)
+        #expect(world.feed.storeReads == 2)
+        #expect(SystemFeedMergeTests.coresShown(world) == 3)
+        await store.release()
+        await world.feed.settle()
+    }
+
     /// The ticket's check: the page shown with a store read that does not answer. Each wakeup publishes its own
     /// figures, from the first on; the chart draws the sampler's hour and says nothing of what lies before it, which
     /// nobody knows yet, and the page does not say it is collecting. Then the store answers, and one model has it all.
