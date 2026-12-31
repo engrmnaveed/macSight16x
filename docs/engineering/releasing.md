@@ -2,7 +2,7 @@
 
 Version 1.0 of 16x Sight is to be built and signed on the maintainer's Mac, not by GitHub ([decisions](../decisions.md) #172). So nobody but the maintainer sees it being made. What anybody can do instead is build the same commit with the same script, and compare the two builds file by file. This document says how both work.
 
-`Scripts/make-release` has two halves. The first needs no certificate. It builds the app from a commit on `main`, checks that the app is what a release must be, and lists its files. A workflow has GitHub do the same for a version's tag, to compare with (§2). The second signs the app, has Apple notarize it, and packs it into a disk image (§6). **No version has been released, and the second half has never run with a real certificate.** It was tested with stand-ins for Apple's tools. What only a first run can show is marked **Verify** in §6. Step 5 of §6.4 gives the text of the release page.
+`Scripts/make-release` has two halves. The first needs no certificate. It builds the app from a commit on `main`, checks that the app is what a release must be, and lists its files. A workflow has GitHub do the same for a version's tag, to compare with (§2). The second signs the app, has Apple notarize it, and packs it into a disk image (§6). **No version has been released, and the second half has never run with a real certificate.** It was tested with stand-ins for Apple's tools. What only a first run can show is marked **Verify** in §6.
 
 ## 1. The script
 
@@ -391,7 +391,9 @@ After the four steps, on the very app that they looked at:
 
 3. Compare `unsigned-files.txt` with that of GitHub's build of the same tag, and write the reason for every file that is different (§2). One's own `Assets.car` and `AppIcon.icns`, for the comparison on one Mac, are in the app of the work folder's archive, as they were before the signature.
 4. Open the disk image on a Mac that has never run Sight.
-5. Only then publish in the browser. Attach the disk image, `SHA256SUMS` and `unsigned-files.txt`. Fill in the page below, taking the image's digest from `SHA256SUMS` and linking the run in §2. A release that is out is never changed.
+5. Only then publish in the browser. Attach the disk image, `SHA256SUMS` and `unsigned-files.txt`. Take the image's digest from `SHA256SUMS` and link the run in §2. A release that is out is never changed.
+
+   **Draft release page. The owner has not approved this wording.**
 
    > ### 16x Sight [version] · build [number]
    >
