@@ -121,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isDemo = demo != nil
         let model = FirstRunModel(
             mode: isDemo ? .demo(isAskedFor: DemoMode.showsFirstRun(in: arguments)) : .live,
+            ready: { FirstRunModel.isTrueOfLiveMode },
             isInPlaceThatLasts: AppPlace.lasts,
             storage: isDemo ? nil : UserDefaults.standard,
             loginItem: shared.loginItem,
