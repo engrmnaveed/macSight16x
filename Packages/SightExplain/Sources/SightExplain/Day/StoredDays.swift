@@ -114,9 +114,20 @@ public actor StoredDays {
     public var retainedBytes: Int {
         kept.reduce(0) { sum, saved in
             let frame = saved.frame
-            return sum + saved.teller.retainedBytes + frame.runs.count * 1024
-                + frame.gaps.count * 256 + frame.sessions.sessions.count * 16384
+            let sessions = frame.sessions.sessions.reduce(0) { $0 + Self.bytes(of: $1.session) }
+            return sum + saved.teller.retainedBytes + frame.runs.count * 1024 + frame.gaps.count * 256 + sessions
         }
+    }
+
+    /// The session row, its root and identifiers, plus the lengths of the names actually held.
+    private static func bytes(of session: FlowSession) -> Int {
+        let root = session.rootProgram
+        let signing = root.signing.value
+        let names = [
+            session.project.value?.path, session.hostName.value, session.actor.fallbackName?.text,
+            root.path.value, signing?.signingIdentifier, signing?.teamIdentifier,
+        ]
+        return names.reduce(1024) { $0 + ($1?.untrusted.utf8.count ?? 0) }
     }
 }
 

@@ -19,15 +19,18 @@ actor ActivitySinceLook: DayKeeping {
     /// When the person last looked.
     let look: Date
     private let context: SentenceContext
+    private let budget: LookBudget
+    private var beforeWords = 0
 
     var day = 0
     var standing: DayStanding?
     private var newer: ActivityWording.Connections
     private var book: ActivityWording.Told?
 
-    init(_ look: Date, source: DaySource, context: SentenceContext) {
+    init(_ look: Date, source: DaySource, context: SentenceContext, budget: LookBudget) {
         self.look = look
-        self.source = source
+        self.budget = budget
+        self.source = source.limited(by: budget, after: look)
         self.context = context
         newer = ActivityWording.Connections(firstSeenAfter: look, context: context)
     }
@@ -48,12 +51,14 @@ actor ActivitySinceLook: DayKeeping {
     func word(
         at moment: Date, without browsers: TimelineBrowsers
     ) throws(DayNotTold) -> (ActivityWording.Worded, TimelineBrowsers) {
-        guard let book else { throw DayNotTold(notice: .notRead) }
+        guard !budget.exhausted, let book else { throw DayNotTold(notice: .notRead) }
         let worded = newer.word(
             browsers.withoutPlaces(book.browsers.withoutPlaces(newer.bursts)),
             gaps: book.gaps,
-            with: book.words(at: moment, depth: .glance)
+            with: book.words(at: moment, depth: .glance),
+            keep: { [budget, beforeWords] in budget.keep(bytes: beforeWords + $0) }
         )
+        guard !budget.exhausted else { throw DayNotTold(notice: .notRead) }
         return (worded, book.browsers)
     }
 
@@ -64,10 +69,15 @@ actor ActivitySinceLook: DayKeeping {
 
     func apply(_ told: DayTelling) {
         newer.apply(told.inputs.inputs)
-        book?.count(told)
+        book?.count(told, after: look)
+        let gaps = (book?.gaps.capacity ?? 0) * 256
+        let names = (book?.browsers.retainedBytes ?? 0) + told.begun.count * 1024
+        beforeWords = newer.groupedBytes + gaps + names
+        _ = budget.keep(bytes: beforeWords + newer.cachedBytes)
     }
 
     func letGo() {
+        beforeWords = 0
         newer.letGo()
         book = nil
     }

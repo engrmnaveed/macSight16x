@@ -111,7 +111,7 @@ extension ActivityWording {
         guard var browsers = book?.browsers else { throw DayNotTold(notice: .notRead) }
         let day = day
         let keeper = sinceLook ?? ActivitySinceLook(
-            look, source: source.limited(by: budget, after: look), context: context
+            look, source: source, context: context, budget: budget
         )
         sinceLook = keeper
         let first = browsers
