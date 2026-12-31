@@ -33,6 +33,11 @@ public final class NowLastLook {
 
     private let stays: Bool
 
+    init(_ budget: LookBudget) {
+        self.budget = budget
+        stays = false
+    }
+
     /// Makes one for a run of the app, with no look yet.
     public init() {
         stays = false

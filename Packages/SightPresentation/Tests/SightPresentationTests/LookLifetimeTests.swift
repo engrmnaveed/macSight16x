@@ -52,7 +52,7 @@ struct LookLifetimeTests {
         }.sharing(whole.browsers)
         let activity = NowSinceLookTests.feed(whole)
         let sample = try NowStage.sample()
-        let stage = NowStage {
+        let stage = NowStage(look: NowLastLook(NowSinceLookTests.paused())) {
             NowFeed.Source(sample.agents, activity: activity, sinceLook: since, context: sample.context)
         }
         stage.feed.setShown(true)
@@ -80,9 +80,7 @@ struct LookLifetimeTests {
 
     @Test(arguments: [false, true])
     func `the other window keeps its look until it closes`(closeSlow: Bool) async throws {
-        let last = NowLastLook()
-        last.showed(connectionsReadThrough: .known(NowSinceLookTests.look), at: AgentsDay.now)
-        last.ended()
+        let last = NowLastLook(NowSinceLookTests.paused())
         let budget = last.budget
         let (one, two) = try (NowStage.sample(), NowStage.sample())
         let ready = NowStage(look: last) { one }

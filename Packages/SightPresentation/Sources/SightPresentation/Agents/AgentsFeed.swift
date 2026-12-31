@@ -153,6 +153,7 @@ public final class AgentsFeed {
         self.now = now
         shown = Masked(source == nil ? .unavailable(AgentsUnavailable(.notVisibleYet)) : nil)
         source?.wording.source.browsers.watch(self) { feed in
+            guard feed.source?.reads.isOut == false, feed.visit?.reads.isOut != true else { return }
             feed.refresh()
         }
     }
@@ -190,9 +191,7 @@ public extension AgentsFeed {
         }
     }
 
-    /// The day has new data: it is read at once while Agents can be seen, and not at all otherwise, since coming into
-    /// sight reads. It may be called as often as there is new data. A read that is out is let finish, and one more
-    /// follows it.
+    /// Finish an outstanding read before asking once for all newer data.
     func dayHasNewData() {
         if visit != nil {
             return

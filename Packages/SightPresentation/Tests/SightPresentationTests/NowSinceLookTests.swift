@@ -19,20 +19,6 @@ struct NowSinceLookTests {
 
     static let look = Day.at(9, 43)
 
-    /// Where each ask of a source went on from.
-    actor Asks {
-        private(set) var from: [LedgerPosition?] = []
-
-        func note(_ position: LedgerPosition?) {
-            from.append(position)
-        }
-
-        /// Whether each asked for the day from its start.
-        var fromStart: [Bool] {
-            from.map { $0 == nil }
-        }
-    }
-
     /// The same source, with its asks noted.
     static func noted(_ source: DaySource, _ asks: Asks) -> DaySource {
         .telling(coverage: source.coverage) { position, moment in
@@ -116,7 +102,9 @@ struct NowSinceLookTests {
         }
         let feed = Self.feed(.sampleDay(activity, hasStarts: false))
         let dropped = Task {
-            await feed.newestLines(through: AgentsDay.now, lastLook: Self.look, agents: Day.agents, since: source)
+            await feed.newestLines(
+                through: AgentsDay.now, lastLook: Self.look, agents: Day.agents, since: source, budget: Self.paused()
+            )
         }
         await gate.waitForArrivals(1)
         if isStopped {
@@ -133,6 +121,7 @@ struct NowSinceLookTests {
         let asked = await asks.from.count
         let next = try await Day.newest(feed, lastLook: Self.look, since: source)
         let from = await asks.from
+        try #require(from.indices.contains(asked) && from.count >= 2)
         #expect(from[asked] == (goes ? nil : from[1]))
         #expect(try await Day.said(next.lines) == Self.atOnce(activity))
     }
@@ -214,7 +203,9 @@ struct NowSinceLookTests {
         }
         let feed = Self.feed(day)
         let read = Task {
-            await feed.newestLines(through: AgentsDay.now, lastLook: Self.look, agents: Day.agents, since: source)
+            await feed.newestLines(
+                through: AgentsDay.now, lastLook: Self.look, agents: Day.agents, since: source, budget: Self.paused()
+            )
         }
         await gate.waitForArrivals(1)
         feed.dayBeganAgain()
@@ -318,5 +309,28 @@ struct NowSinceLookTests {
         #expect(try stage.day().lines?.heading == .earlierToday)
         stage.feed.setShown(false)
         #expect(look.moment != nil)
+    }
+}
+
+extension NowSinceLookTests {
+    /// Tests that stop at a gate control when time passes. Queueing for the main actor
+    /// must not exhaust the look before the test can deliver its cancellation or reset.
+    static func paused() -> LookBudget {
+        let now = ContinuousClock.now
+        return LookBudget(look, clock: .init(now: { now }, wait: { _ in await AgentsDay.untilCancelled() }))
+    }
+
+    /// Where each ask of a source went on from.
+    actor Asks {
+        private(set) var from: [LedgerPosition?] = []
+
+        func note(_ position: LedgerPosition?) {
+            from.append(position)
+        }
+
+        /// Whether each asked for the day from its start.
+        var fromStart: [Bool] {
+            from.map { $0 == nil }
+        }
     }
 }

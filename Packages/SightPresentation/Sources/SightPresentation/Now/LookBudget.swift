@@ -15,10 +15,19 @@ final class LookBudget: Sendable {
     static let inputLimit = 80000
     static let byteLimit = 24 * 1024 * 1024
 
-    let moment: Date?
+    struct Clock: Sendable {
+        var now: @Sendable () -> ContinuousClock.Instant = { .now }
+        var wait: @Sendable (ContinuousClock.Instant) async -> Void = {
+            try? await Task.sleep(until: $0, clock: .continuous)
+        }
+    }
 
-    init(_ moment: Date? = nil) {
+    let moment: Date?
+    private let clock: Clock
+
+    init(_ moment: Date? = nil, clock: Clock = Clock()) {
         self.moment = moment
+        self.clock = clock
     }
 
     /// One reader's rows, ready for publication even if the whole day has yet to answer.
@@ -170,7 +179,7 @@ final class LookBudget: Sendable {
         _ work: @escaping @Sendable () async -> Value
     ) async -> Value? {
         let deadline = used.withLock {
-            let start = $0.start ?? ContinuousClock.now
+            let start = $0.start ?? clock.now()
             $0.start = start
             $0.running += 1
             return start + (Self.timeLimit - $0.time)
@@ -179,7 +188,7 @@ final class LookBudget: Sendable {
             used.withLock {
                 $0.running -= 1
                 if let start = $0.start {
-                    let now = ContinuousClock.now
+                    let now = clock.now()
                     $0.time += now - start
                     $0.start = $0.running == 0 ? nil : now
                     _ = $0.check()
@@ -193,7 +202,7 @@ final class LookBudget: Sendable {
             reply.finish()
         }
         let limit = Task {
-            try? await Task.sleep(until: deadline, clock: .continuous)
+            await clock.wait(deadline)
             guard !Task.isCancelled else { return }
             _ = self.stopIfRunning()
             reply.finish()
