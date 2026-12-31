@@ -154,8 +154,17 @@ public extension GlanceActorsFeed {
     /// ever shown. While the strip shows the day is read again. Made while an erase is still to come, the call would
     /// read again what is about to go.
     func dayBeganAgain() {
+        wanted = nil
+        identities.endRead()
         reads.dayBeganAgain()
         onRead?()
+    }
+
+    func stopDay() {
+        close()
+        dayBeganAgain()
+        source = nil
+        wording = nil
     }
 }
 

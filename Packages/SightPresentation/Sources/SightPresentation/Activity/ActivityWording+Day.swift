@@ -135,6 +135,7 @@ extension ActivityWording {
     func letGo() {
         whole.letGo()
         sinceLook = nil
+        allowance = nil
         book = nil
         gapLines = [:]
         gapWords = nil

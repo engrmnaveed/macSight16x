@@ -273,11 +273,31 @@ struct StoredDaysTests {
         let store = DayStore(day)
         let days = DayPage.days(over: store)
         await store.hold()
-        async let telling = days.tell(from: nil, at: Clock.at(100))
+        let telling = Task { try await days.tell(from: nil, at: Clock.at(100)) }
         try await Self.eventually { await store.waiting == 1 }
         await days.change(to: .made(agents: [entry]))
         await store.release()
-        #expect(try await telling.inputs.position.book.edition > 1)
+        await #expect(throws: CancellationError.self) { try await telling.value }
+        #expect(await days.room.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func `failed reads after a reset have no previous page to stand on`(namesChanged: Bool) async throws {
+        let store = try DayStore(Self.made().day)
+        var page = DayPage(over: store)
+        try await page.read(at: 100)
+        #expect(!page.records.isEmpty)
+        if namesChanged {
+            await page.days.change(to: .made(browsers: BrowserList(bundlePaths: [], signatures: [])))
+        } else {
+            await page.days.forget()
+        }
+        #expect(await page.days.room.isEmpty)
+        await store.fail(.readFailed)
+        let next = try await page.read(at: 160)
+        #expect(next.inputs.follows == nil && next.closed == .notReadable)
+        #expect(page.records.isEmpty && page.readThrough == nil)
+        #expect(await page.days.room.isEmpty)
     }
 }
 
