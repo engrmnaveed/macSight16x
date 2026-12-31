@@ -57,6 +57,7 @@ final class RecordingApps: InstalledApps {
         var named = DefaultBrowser.notNamed
         var checked: [DefaultBrowser] = []
         var copies = 0
+        var readings = 0
         var wait: RecordingWait?
         var catalog = true
         var registry = true
@@ -134,7 +135,8 @@ final class RecordingReads: ProcessReader, SocketReader, SigningPlanner, Samplin
 
     func readProcess(_ pid: Int32) -> ProcessReading {
         let facts = ProcessFacts(
-            key: key, parent: .unknown(.notReported), ownerUserID: .known(501), executablePath: .known(program),
+            key: key, parent: .known(ProcessKey(pid: 1, startMicroseconds: 1)),
+            ownerUserID: .known(501), executablePath: .known(program),
             name: .known(ObservedString("Reader")), workingDirectory: .unknown(.notReported)
         )
         return ProcessReading(pid: pid, facts: .success(facts))

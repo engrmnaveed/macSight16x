@@ -20,7 +20,7 @@ final class RecordingRig: Sendable {
     let time = RecordingTime()
     let apps = RecordingApps()
     let reads = RecordingReads()
-    let reports = Mutex<[LiveReport]>([])
+    private let report = Mutex<LiveReport?>(nil)
     let registry: [UInt8]
     let catalog: [UInt8]
     let home: ProjectRule
@@ -52,20 +52,23 @@ final class RecordingRig: Sendable {
             location: { [file] in file }, build: "1", home: home, person: 501,
             makeSampler: { [reads, time] in reads.make(at: time) },
             apps: apps, files: { [apps, registry, catalog] in
-                apps.answers.withLock { ($0.registry ? registry : [], $0.catalog ? catalog : []) }
+                apps.answers.withLock {
+                    $0.readings += 1
+                    return ($0.registry ? registry : [], $0.catalog ? catalog : [])
+                }
             },
             classifier: { DestinationClassifier(.listingNothing(suffixes: .notRead)) },
             vitals: vitals, history: VitalsHistoryHandle(), clock: time, storeClock: time
         )
         configure(&parts)
         let pages = LivePages(dayHasNewData: { _ in }, status: { [weak self] report in
-            self?.reports.withLock { $0.append(report) }
+            self?.report.withLock { $0 = report }
         })
         return LiveWiring(parts: parts, pages: pages)
     }
 
     var last: LiveReport? {
-        reports.withLock { $0.last }
+        report.withLock { $0 }
     }
 
     func running() async throws -> LiveWiring<RealParts> {
@@ -100,6 +103,15 @@ final class RecordingRig: Sendable {
         }
     }
 
+    /// The sampler can finish a look before the pipeline has read it. The first question about a process
+    /// is due 400 ms after that reading, and the time allowed for an answer also runs on this clock.
+    func advance(until reached: () async throws -> Bool) async throws {
+        while try await !reached() {
+            time.clock.pass(.seconds(1))
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
     func look(_ number: UInt8, by owner: LiveWiring<RealParts>, after seconds: Int = 5) async throws {
         let sampler = try #require(await owner.started.sampler)
         let before = await sampler.looksCompleted
@@ -110,8 +122,7 @@ final class RecordingRig: Sendable {
 
     func record(_ number: UInt8, by owner: LiveWiring<RealParts>, count: Int) async throws {
         try await look(number, by: owner)
-        try await look(number, by: owner, after: 20)
-        try await wait {
+        try await advance {
             await owner.glanceOpens()
             return try self.count("SELECT count(*) FROM flow") >= count
         }
