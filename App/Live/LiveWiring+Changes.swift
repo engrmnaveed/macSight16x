@@ -186,6 +186,7 @@ extension LiveWiring {
             guard await parts.goOnWriting(pipeline, by: lists) else { return noteFailedTry() }
         }
         changes.areInForce(upTo: number)
+        await noteOwnList()
     }
 
     /// A try to make the changes came to nothing. The pages are told as soon as there is something else to say.

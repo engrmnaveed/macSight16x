@@ -54,6 +54,7 @@ protocol LiveParts: Sendable {
     /// longer. A stop does not wait for it either, so the database can be closed under it: it then has nothing to give.
     func readLists(in store: Store, asking: @Sendable () async -> DefaultBrowser?) async -> Reading?
     func save(_ reading: Reading, in store: Store) async -> Lists?
+    func noteOwnList(in store: Store) async
     func defaultBrowser() async -> DefaultBrowser
     func differs(_ named: DefaultBrowser, in store: Store, refreshing: Bool) -> Bool
     func unavailable()

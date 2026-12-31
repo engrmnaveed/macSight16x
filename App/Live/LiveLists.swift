@@ -128,8 +128,7 @@ extension RealParts {
         let keeper = PersonsBrowserStore(database: store.flows.database, clock: storeClock, admitting: current)
         guard let count = await keepNoticed(in: store, by: keeper, reading: reading) else { return nil }
         let maker = BrowserListMaker(shipped: reading.shipped, persons: keeper, apps: reading)
-        guard let made = try? await maker.make(), made.list.canRecord, made.earlierOwnList == nil, current()
-        else { return nil }
+        guard let made = try? await maker.make(), made.list.canRecord, current() else { return nil }
         store.state.withLock {
             guard !$0.stopped, $0.pending == nil, store.flows.hold === reading.turn else { return }
             $0.noticed.removeFirst(count)
@@ -138,6 +137,16 @@ extension RealParts {
             $0.made = made
         }
         return LiveLists(store: store, answers: answers, made: made, turn: reading.turn)
+    }
+
+    /// The hold used for saving the list has ended. Check again inside the writer in case another began.
+    /// On failure the next change or start sees the earlier number and tries again.
+    func noteOwnList(in store: LiveStore) async {
+        guard let copies = store.state.withLock({ $0.made?.earlierOwnList == nil ? nil : $0.copies }) else { return }
+        let keeper = PersonsBrowserStore(database: store.flows.database, clock: storeClock) {
+            store.state.withLock { !$0.stopped && store.flows.givesFarEnds }
+        }
+        try? await BrowserListMaker(shipped: copies.shipped, persons: keeper, apps: copies).noteOwnListUsed()
     }
 
     /// A check has already seen these apps, even if its reading was superseded. Let the usual maker exclude

@@ -28,6 +28,7 @@ actor LiveWiring<Parts: LiveParts> {
     /// The wait for the lists. A stop ends it: what the reading still gives has not to be ended.
     private var waitForLists: Task<Parts.Reading?, Never>?
     var saving: Task<Parts.Lists?, Never>?
+    private var noting: Task<Void, Never>?
     var checking = false
     var questions = 0
     var retryWhenFree = false
@@ -188,8 +189,21 @@ actor LiveWiring<Parts: LiveParts> {
         let isOpen = await parts.waitUntilOpen(pipeline, atMost: Self.openingLimit)
         isOpeningRuns = false
         stand(isOpen ? .recording : .pipelineNotOpen)
+        await noteOwnList()
         // What the last start left is closed now, and a page may have been open all the while.
         await tellPages()
+    }
+
+    /// A start clears before it opens its runs. A change clears before it releases the hold.
+    func noteOwnList() async {
+        guard standing == .recording, !changes.isOwed, let store = started.store else { return }
+        let before = noting
+        let note = Task {
+            await before?.value
+            await parts.noteOwnList(in: store)
+        }
+        noting = note
+        await note.value
     }
 }
 
@@ -233,6 +247,7 @@ extension LiveWiring {
         guard standing == .pipelineNotOpen, let pipeline = started.pipeline else { return }
         if await parts.waitUntilOpen(pipeline, atMost: Self.writingLimit) {
             stand(.recording)
+            await noteOwnList()
         }
     }
 
@@ -295,6 +310,7 @@ extension LiveWiring {
         }
         await steps?.value
         _ = await saving?.value
+        await noting?.value
         _ = await edit?.value
         var isRebuildOwed: Bool?
         if let pipeline = started.pipeline {

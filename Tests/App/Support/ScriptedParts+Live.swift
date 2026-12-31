@@ -66,6 +66,7 @@ extension ScriptedParts: LiveParts {
     }
 
     func unavailable() {}
+    func noteOwnList(in _: Made) async {}
     func failedAttempt(in _: Made?) {}
     func stopChanges(in _: Made?) {}
 

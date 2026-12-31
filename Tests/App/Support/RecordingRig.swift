@@ -74,6 +74,11 @@ final class RecordingRig: Sendable {
     func running() async throws -> LiveWiring<RealParts> {
         let owner = make()
         let start = Task { await owner.start() }
+        try await finishStarting(owner, start)
+        return owner
+    }
+
+    func finishStarting(_ owner: LiveWiring<RealParts>, _ start: Task<Void, Never>) async throws {
         try await finishOpening(owner)
         await start.value
         // The initial pull can sum a connection made while its jobs are still running.
@@ -86,7 +91,6 @@ final class RecordingRig: Sendable {
             }
             return false
         }
-        return owner
     }
 
     func finishOpening(_ owner: LiveWiring<RealParts>) async throws {
