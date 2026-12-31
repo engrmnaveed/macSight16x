@@ -43,7 +43,6 @@ struct SettingsWindowSourceTests {
         ("AppSettings(", "WindowsShare.swift"),
         ("= .ofTheApp()", "WindowsShare.swift"),
         ("WindowsShare(", "AppDelegate.swift"),
-        ("volumeIsReadOnly", "AppPlace.swift"),
         ("setActivationPolicy(", "OpenWindows+Policy.swift"),
         ("NSApplication.shared.appearance", "AppAppearance.swift"),
     ])
@@ -88,6 +87,7 @@ struct SettingsWindowSourceTests {
             "}",
         ], in: "LoginItem.swift"))
         #expect(try Self.holds(["return values?.volumeIsReadOnly != true"], in: "AppPlace.swift"))
+        #expect(try Self.files(with: "volumeIsReadOnly") == ["AppPlace.swift", "Uninstall/UninstallBundle.swift"])
     }
 
     @Test func `the switch asks macOS for what it shows`() throws {

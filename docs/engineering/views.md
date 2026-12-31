@@ -4678,6 +4678,12 @@ Every copy of Sight carries two files in `Contents/Resources`, the repository's 
 - With one, two and three rows on, the meter is crisp on a 1× and a 2× display.
 - At 5 seconds the meter changes every five seconds with no window open, every second while Glance is open, and no row goes dark in between or on the change back.
 
+### 17.9 Advanced and the uninstall (E6, M6-03)
+
+The page has one row. It asks once, in a sheet over Settings. Neither choice about the record is made in advance. Return and Escape both cancel. In demo mode only Cancel works. The same sheet can show the wait for an update or an earlier deletion, and a notice while Sight still runs. The last window takes its words and buttons already made, so it can show them after the app moves. No frame draws these. `UninstallReferenceTests` has the page, the questions and two endings in light and dark.
+
+**Nothing opens it yet.** `App/Uninstall` has the parts for the running bundle and the Trash, login, updates, caches and settings. Only tests make them, with their own files and services (`UninstallSourceTests`). The tab, the windows' actions, stopping Sight, the lock on the record and keeping or deleting it wait for the live wiring (M6-14). **Verify** on the test Mac which volumes offer a Trash, what macOS asks when the app moves itself, and whether any settings or caches come back after quit.
+
 ## 18. The first run (M1-16, M6-15)
 
 Four screens in one small window, shown when Sight is first opened, and at each start after that until "Done": D1, D2, one of 1.0's own, and D6. **What stands:** all of it, the window with it. Demo mode shows it with `--demo --demo-first-run`. Live mode opens it from the day that Sight does there what the screens say (§18.4).

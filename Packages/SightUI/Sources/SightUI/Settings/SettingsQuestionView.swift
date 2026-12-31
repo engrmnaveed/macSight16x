@@ -50,18 +50,28 @@ struct SettingsQuestionView: View {
             }
             .buttonStyle(.sightPlain)
             .frameProbe("question.confirm")
-            Button(question.cancel, action: cancel)
-                .buttonStyle(.sightProminent)
-                .keyboardShortcut(.cancelAction)
-                .background { returnKey }
+            SettingsCancelAnswer(label: question.cancel, cancel: cancel)
                 .frameProbe("question.cancel")
         }
         .padding(SettingsLayout.sheetInset)
     }
+}
+
+/// In every question Return and Escape both cancel. No other answer gets a key.
+struct SettingsCancelAnswer: View {
+    let label: String
+    let cancel: @MainActor () -> Void
+
+    var body: some View {
+        Button(label, action: cancel)
+            .buttonStyle(.sightProminent)
+            .keyboardShortcut(.cancelAction)
+            .background { returnKey }
+    }
 
     /// A button has one key, so Return has a button of its own, which nobody sees, hears of or can reach otherwise.
     private var returnKey: some View {
-        Button(question.cancel, action: cancel)
+        Button(label, action: cancel)
             .buttonStyle(.plain)
             .keyboardShortcut(.defaultAction)
             .focusable(false)
@@ -73,7 +83,7 @@ struct SettingsQuestionView: View {
 
 /// What is asked. It is a heading, and asks for VoiceOver's focus as it appears: where the question takes the place of
 /// a list, nothing else would say that there is one.
-private struct SettingsQuestionTitle: View {
+struct SettingsQuestionTitle: View {
     let title: ActivityCellText
 
     @AccessibilityFocusState private var isRead: Bool
