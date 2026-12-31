@@ -86,9 +86,7 @@ struct DemoHoldSourceTests {
         func answer(_ answer: HoldPromptContent.Answer, changesPolicy: Bool) async throws {
             let before = source.policy
             try feed.actions.answer(answer, #require(prompt).id)
-            for _ in 0 ..< 10000 where prompt != nil || changesPolicy && source.policy == before {
-                await Task.yield()
-            }
+            await feed.answering?.value
             #expect(prompt == nil)
             #expect((source.policy != before) == changesPolicy)
         }
@@ -146,9 +144,7 @@ struct DemoHoldSourceTests {
         try bench.feed.actions.setAddingToScope(true, #require(bench.prompt).id)
         #expect(bench.prompt?.scopeStep != nil)
         try bench.feed.actions.answer(.addToScope, #require(bench.prompt).id)
-        for _ in 0 ..< 100 {
-            await Task.yield()
-        }
+        await bench.feed.answering?.value
         #expect(bench.source.policy.policy == before)
         bench.pass(.seconds(1))
         try await bench.answer(.addToScope, changesPolicy: true)

@@ -63,6 +63,8 @@ public final class HoldPromptFeed {
     /// The steady reading `shown` was made at.
     @ObservationIgnored private var lastDrawn: Int64 = 0
     @ObservationIgnored private var timer: Task<Void, Never>?
+    /// From the press that counted until the panel has taken in its result.
+    @ObservationIgnored private(set) var answering: Task<Void, Never>?
 
     private static var log: SightLog {
         SightLog(.presentation)
@@ -225,7 +227,10 @@ private extension HoldPromptFeed {
             return
         }
         settle(at: now)
-        Task { await carryOut(given, at: now) }
+        answering = Task {
+            await carryOut(given, at: now)
+            answering = nil
+        }
     }
 
     func carryOut(_ answer: PromptAnswer, at moment: HoldMoment) async {
