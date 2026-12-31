@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightActorsSessions
+import SightCore
+import SightNet
+import SightSampling
+import SightStore
+import Synchronization
+import Testing
+
+/// The two sides of a wait are explicit. A test can leave the answer pending right through a stop.
+final class RecordingWait: Sendable {
+    private struct State {
+        var arrived = false
+        var released = false
+        var waiting: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = Mutex(State())
+
+    func wait() async {
+        await withCheckedContinuation { call in
+            state.withLock {
+                $0.arrived = true
+                if $0.released {
+                    call.resume()
+                } else {
+                    $0.waiting.append(call)
+                }
+            }
+        }
+    }
+
+    func reached() async throws {
+        while !state.withLock({ $0.arrived }) {
+            try Task.checkCancellation()
+            await Task.yield()
+        }
+    }
+
+    func release() {
+        let waiting = state.withLock {
+            $0.released = true
+            defer { $0.waiting = [] }
+            return $0.waiting
+        }
+        for call in waiting {
+            call.resume()
+        }
+    }
+}
+
+final class RecordingApps: InstalledApps {
+    struct Answers {
+        var named = DefaultBrowser.notNamed
+        var checked: [DefaultBrowser] = []
+        var copies = 0
+        var wait: RecordingWait?
+        var catalog = true
+        var registry = true
+    }
+
+    let answers = Mutex(Answers())
+
+    static func app(_ name: String = "Reader") -> InstalledApp {
+        let place = "/Applications/\(name).app"
+        return InstalledApp(
+            place: ObservedString(place), name: ObservedString(name),
+            program: ObservedString("\(place)/Contents/MacOS/\(name)"), signing: nil
+        )
+    }
+
+    func defaultBrowser() async -> DefaultBrowser {
+        answers.withLock {
+            $0.checked.append($0.named)
+            return $0.named
+        }
+    }
+
+    func copies(of _: ObservedString) async -> [InstalledApp] {
+        let wait = answers.withLock {
+            $0.copies += 1
+            return $0.wait.take()
+        }
+        await wait?.wait()
+        return []
+    }
+
+    func currentApp(at _: ObservedString) async -> InstalledApp? {
+        nil
+    }
+}
+
+final class RecordingTime: SamplingClock, StoreClock {
+    let clock = ScriptedClock()
+
+    func now() -> ClockReading {
+        ClockReading(wall: wallTime(), monotonic: continuousTime() / .seconds(1))
+    }
+
+    func wallTime() -> Date {
+        Date(timeIntervalSince1970: 1_800_000_000 + continuousTime() / .seconds(1))
+    }
+
+    func continuousTime() -> Duration {
+        clock.now
+    }
+
+    func sleep(until deadline: Duration, tolerance _: Duration) async throws {
+        try await clock.sleep(until: deadline)
+    }
+}
+
+/// Each number is a new connection of the same program, to its own address. Zero means no socket.
+final class RecordingReads: ProcessReader, SocketReader, SigningPlanner, SamplingReadQueue {
+    let key = ProcessKey(pid: 100, startMicroseconds: 10)
+    let program = RecordingApps.app().program
+    let number = Mutex<UInt8>(0)
+    let starts = Mutex(0)
+
+    func make(at time: RecordingTime) -> SamplingProvider {
+        starts.withLock { $0 += 1 }
+        return SamplingProvider(
+            configuration: SamplingConfiguration(personUserID: 501, connectionIDBase: UUID()),
+            processes: self, sockets: self, signing: self, queue: self, clock: time
+        )
+    }
+
+    func perform<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
+        work()
+    }
+
+    func readProcess(_ pid: Int32) -> ProcessReading {
+        let facts = ProcessFacts(
+            key: key, parent: .unknown(.notReported), ownerUserID: .known(501), executablePath: .known(program),
+            name: .known(ObservedString("Reader")), workingDirectory: .unknown(.notReported)
+        )
+        return ProcessReading(pid: pid, facts: .success(facts))
+    }
+
+    func readProcessList() -> Result<ProcessList, ReadFailure> {
+        .success(ProcessList(processes: [readProcess(key.pid)], isComplete: true))
+    }
+
+    func scanProcesses(comparedWith _: ProcessBaseline?) -> Result<ProcessScan, ReadFailure> {
+        readProcessList().map { ProcessScan(list: $0, baseline: ProcessBaseline(), readWhole: 1, unchanged: 0) }
+    }
+
+    func readChildren(of _: ProcessKey) -> Result<[Int32], ReadFailure> {
+        .success([])
+    }
+
+    func readSockets(of _: ProcessKey, limit _: Int) -> SocketsRead {
+        let last = number.withLock { $0 }
+        guard last > 0 else { return SocketsRead(reading: .complete([]), socketsRead: 0) }
+        let socket = SocketReading(
+            handle: SocketHandle(UInt64(last)), transport: .tcp,
+            local: Endpoint(address: .ipv4(10, 0, 0, 1), port: 40000),
+            state: .connected(remote: Endpoint(address: .ipv4(203, 0, 113, last), port: 443))
+        )
+        return SocketsRead(reading: .complete([socket]), socketsRead: 1)
+    }
+
+    func plan(_: [SigningRequest], budget _: SigningBudget) -> SigningPlan {
+        SigningPlan(checks: [], deferred: 0)
+    }
+
+    func results() -> SigningResults {
+        SigningResults(signatures: [key: SignatureReading(identity: .ofNobody, path: program)])
+    }
+
+    func forget(_: [ProcessKey]) {}
+}

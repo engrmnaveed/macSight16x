@@ -149,7 +149,8 @@ struct LiveWiringStopTests {
             #expect(await stop.value == .outOfTime, "\(step)")
             // It goes on for as long as the process does, and is not begun again.
             parts.letGo(step)
-            #expect(await wiring.stop(why).isInTime, "\(step)")
+            #expect(await wiring.stop(.quit).isInTime, "\(step)")
+            #expect(await wiring.stop(.uninstallDeletingRecord) == .outOfTime, "\(step)")
             #expect(Self.stopping(parts) == Self.order, "\(step)")
         }
     }

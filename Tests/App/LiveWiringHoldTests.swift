@@ -29,7 +29,7 @@ struct LiveWiringHoldTests {
         await parts.reached(.writeWhatWaits)
         let order = parts.askedInMinutes.filter { $0 != .tellPages && $0 != .runJobs }
         #expect(order == [
-            .holdWriting, .readLists, .readLists, .readLists, .changeLists, .goOnWriting, .readDays, .writeWhatWaits,
+            .holdWriting, .readLists, .readLists, .readLists, .changeLists, .readDays, .goOnWriting, .writeWhatWaits,
         ])
         parts.letGo(.writeWhatWaits)
     }
@@ -117,7 +117,7 @@ struct LiveWiringHoldTests {
         await parts.reached(.changeLists)
         #expect(await wiring.stop(.quit).isInTime)
         parts.letGo(.changeLists)
-        #expect(await change.value)
+        #expect(await change.value == false)
         #expect(!parts.mayWrite)
     }
 }

@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import SightActorsCore
+import SightActorsSessions
+import SightNet
+import SightPresentation
+import SightSampling
+import SightStore
+import SightVitals
+import SQLite3
+import Synchronization
+import Testing
+
+/// Each rig owns its folder and can open several copies there, concurrently or one after another.
+/// All requests to the sampler, sessions and pipeline go through the app's real parts.
+final class RecordingRig: Sendable {
+    let folder: URL
+    let file: URL
+    let time = RecordingTime()
+    let apps = RecordingApps()
+    let reads = RecordingReads()
+    let reports = Mutex<[LiveReport]>([])
+    let registry: [UInt8]
+    let catalog: [UInt8]
+    let home: ProjectRule
+
+    init() throws {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources/Registry")
+        func bytes(_ name: String) throws -> [UInt8] {
+            let handle = try FileHandle(forReadingFrom: root.appending(path: name))
+            defer { try? handle.close() }
+            return try Array(#require(try handle.readToEnd()))
+        }
+        registry = try bytes("agents.json")
+        catalog = try bytes("browsers.json")
+        home = try #require(ProjectRule(home: "/Users/example"))
+        folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        file = folder.appending(path: "test.sqlite")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    deinit {
+        time.clock.giveUp()
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    func make(_ configure: (inout RealParts) -> Void = { _ in }) -> LiveWiring<RealParts> {
+        let vitals = VitalsSampler(sources: [], clock: ContinuousClock())
+        var parts = RealParts(
+            location: { [file] in file }, build: "1", home: home, person: 501,
+            makeSampler: { [reads, time] in reads.make(at: time) },
+            apps: apps, files: { [apps, registry, catalog] in
+                apps.answers.withLock { ($0.registry ? registry : [], $0.catalog ? catalog : []) }
+            },
+            classifier: { DestinationClassifier(.listingNothing(suffixes: .notRead)) },
+            vitals: vitals, history: VitalsHistoryHandle(), clock: time, storeClock: time
+        )
+        configure(&parts)
+        let pages = LivePages(dayHasNewData: { _ in }, status: { [weak self] report in
+            self?.reports.withLock { $0.append(report) }
+        })
+        return LiveWiring(parts: parts, pages: pages)
+    }
+
+    var last: LiveReport? {
+        reports.withLock { $0.last }
+    }
+
+    func running() async throws -> LiveWiring<RealParts> {
+        let checks = apps.answers.withLock { $0.checked.count }
+        let owner = make()
+        let start = Task { await owner.start() }
+        try await finishOpening(owner)
+        await start.value
+        // The vitals make their first pull immediately. Wait for its question too.
+        try await wait { self.apps.answers.withLock { $0.checked.count >= checks + 2 } }
+        try await wait { await owner.checking == nil }
+        return owner
+    }
+
+    func finishOpening(_ owner: LiveWiring<RealParts>) async throws {
+        try await wait {
+            let standing = await owner.standing
+            return standing == .opening || standing == .recording
+        }
+        while await owner.standing == .opening {
+            time.clock.pass(.seconds(1))
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(await owner.standing == .recording)
+        try await wait { self.last?.standing == .recording && self.last?.days != nil }
+    }
+
+    func wait(_ reached: () async throws -> Bool) async throws {
+        while try await !reached() {
+            try Task.checkCancellation()
+            await Task.yield()
+        }
+    }
+
+    func look(_ number: UInt8, by owner: LiveWiring<RealParts>, after seconds: Int = 5) async throws {
+        let sampler = try #require(await owner.started.sampler)
+        let before = await sampler.looksCompleted
+        reads.number.withLock { $0 = number }
+        time.clock.pass(.seconds(seconds))
+        try await wait { await sampler.looksCompleted > before }
+    }
+
+    func record(_ number: UInt8, by owner: LiveWiring<RealParts>, count: Int) async throws {
+        try await look(number, by: owner)
+        try await look(number, by: owner, after: 20)
+        try await wait {
+            await owner.glanceOpens()
+            return try self.count("SELECT count(*) FROM flow") >= count
+        }
+    }
+
+    /// A second connection reads the committed tables themselves, bypassing all masking by the day or store.
+    func count(_ sql: String) throws -> Int {
+        let connection = try openDatabase()
+        defer { sqlite3_close(connection) }
+        var statement: OpaquePointer?
+        try #require(sqlite3_prepare_v2(connection, sql, -1, &statement, nil) == SQLITE_OK)
+        defer { sqlite3_finalize(statement) }
+        try #require(sqlite3_step(statement) == SQLITE_ROW)
+        return Int(sqlite3_column_int64(statement, 0))
+    }
+
+    func execute(_ sql: String) throws {
+        let connection = try openDatabase()
+        defer { sqlite3_close(connection) }
+        try #require(sqlite3_exec(connection, sql, nil, nil, nil) == SQLITE_OK)
+    }
+
+    func whileWriterIsBusy(_ work: () async throws -> Void) async throws {
+        let other = try openDatabase()
+        defer { sqlite3_close(other) }
+        try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        defer { sqlite3_exec(other, "ROLLBACK", nil, nil, nil) }
+        try await work()
+    }
+
+    private func openDatabase() throws -> OpaquePointer {
+        var handle: OpaquePointer?
+        let path = file.path(percentEncoded: false)
+        try #require(sqlite3_open_v2(path, &handle, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK)
+        sqlite3_busy_timeout(handle, 5000)
+        return try #require(handle)
+    }
+
+    struct Places: Equatable {
+        let flows: Int
+        let destinations: Int
+        let contacts: Int
+        let minutes: Int
+
+        static let none = Places(flows: 0, destinations: 0, contacts: 0, minutes: 0)
+    }
+
+    func places() throws -> Places {
+        try Places(
+            flows: count("""
+            SELECT count(*) FROM flow WHERE remote_address IS NOT NULL OR local_address IS NOT NULL
+                OR host IS NOT NULL OR destination > 1 OR local_port IS NOT NULL OR remote_port IS NOT NULL
+            """),
+            destinations: count("SELECT count(*) FROM destination WHERE id > 1"),
+            contacts: count("SELECT count(*) FROM contact"),
+            minutes: count("SELECT count(*) FROM flow_minute WHERE destination > 1")
+        )
+    }
+}

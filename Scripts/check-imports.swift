@@ -29,8 +29,7 @@
 //   Scripts/fixtures/window-test-imports-violations.swift).
 //   `import SwiftUI` gives AppKit's types too, which this check cannot see: in SightUI's tests `ImageSourceTests`
 //   refuses their names in a file that does not say `import AppKit`.
-// The app may import every Sight module but SightFlows, the flow pipeline's, and that one not yet: nothing live may
-// store where a connection went before docs/decisions.md #164 (c) is met (`ImportRules.notYetInTheApp`). The rule is
+// Only App/Live may import SightFlows in the app (architecture §17, docs/decisions.md #164 c). The rule is
 // proved on a fixture of its own (`AppImportCheck`, Scripts/fixtures/app-imports-violations.swift). It keeps a pipeline
 // from being started by an oversight. Values of SightFlows still reach the app through SightStore, and there the
 // compiler goes on: project.yml has the app built so that a file may use a member only of a module it imports itself,
@@ -402,9 +401,7 @@ enum ImportRules {
         FolderRule(path: "Helper", sight: ownCode, interface: appFrameworks, runsAsRoot: true),
     ]
 
-    /// The Sight modules the app may not import yet, each with what has to come first. Without SightFlows it cannot
-    /// name the flow pipeline, so it cannot start one by an oversight. Whoever wires the pipeline into the app takes
-    /// the line out in the same pull request, and shows there that what the decision asks for is so.
+    /// Outside App/Live the app and its tests cannot name the pipeline. LiveWiringSourceTests guards its callers.
     static let notYetInTheApp: [String: String] = [
         "SightFlows": "nothing live may store where a connection went before docs/decisions.md #164 (c) is met",
     ]
@@ -667,7 +664,9 @@ enum ImportCheck {
                 || ImportRules.outsideModules.contains(imported) && !allowed.outside.contains(imported)
             {
                 violations.append(Violation(location: location, message: "\(owner) may not import \(imported)"))
-            } else if imported.hasPrefix("Sight"), !allowed.sight.contains(imported) {
+            } else if imported.hasPrefix("Sight"), !allowed.sight.contains(imported),
+                      !(owner == "App" && path.hasPrefix("App/Live/") && imported == "SightFlows")
+            {
                 let known = allowed.notYet[imported].map { " yet: \($0)" } ?? ""
                 let reason = knownModules.contains(imported) ? known : " (not a module under Packages/)"
                 violations.append(Violation(
