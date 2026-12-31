@@ -28,6 +28,8 @@ struct BurstSubject: Sendable, Equatable {
     mutating func note(_ subject: Subject) {
         if Self.rank(subject.basis.rule) < Self.rank(named.basis.rule) {
             named = subject
+        } else {
+            named = named.sharingAppName(with: subject)
         }
         strength = min(strength, subject.basis.strength)
         if let next = subject.basis.sessionRootRunning, root.map({ Self.rank(next) < Self.rank($0) }) ?? true {

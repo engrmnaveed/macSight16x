@@ -23,7 +23,7 @@ enum ShareKey: Hashable {
 
 /// What some connections of one actor add up to, whatever the order they are added in.
 struct ActorShare: Equatable {
-    /// The actor as the latest record names it, and where that record is among the day's.
+    /// The actor as the latest record names it, with an app's registry name only where all its connections agree.
     private var subject: Subject
     private var latest: BurstGrouper.Arrival
     /// Where the first record of any of them is.
@@ -48,7 +48,10 @@ struct ActorShare: Equatable {
         latestSeen = [latestSeen, connection.latestSeen].compactMap(\.self).max()
         movesUncounted = movesUncounted || connection.movesUncounted
         if latest.comesBefore(connection.latest) {
-            (subject, latest) = (connection.record.subject, connection.latest)
+            subject = connection.record.subject.sharingAppName(with: subject)
+            latest = connection.latest
+        } else {
+            subject = subject.sharingAppName(with: connection.record.subject)
         }
         if connection.first.comesBefore(first) {
             first = connection.first

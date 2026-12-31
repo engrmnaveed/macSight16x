@@ -236,6 +236,19 @@ struct AgentInsidePagesTests {
 
     // MARK: Glance and the Now page
 
+    @Test(arguments: [true, false])
+    func `the Now page keeps Activity's distinction between an app and a program of the same name`(
+        registered: Bool
+    ) async throws {
+        let app = try InsideDay.app("Cursor", isRegistered: registered)
+        let feed = try NowActivityTests.feed(InsideDay.connections(of: app, to: 1 ... 1, isOpen: true))
+        let activity = try await ActivitySampledDayTests.read(feed)
+        let now = try await NowActivityTests.newest(feed, lastLook: AgentsDay.at(9, 59))
+        let line = try #require(activity.lines.first)
+        #expect(line.spoken.hasPrefix(registered ? "Cursor " : "A program named Cursor "))
+        #expect(NowActivityTests.said(now.lines).map(\.words) == [line.spoken])
+    }
+
     /// Those lists are for agents and bots. Who is counted, in the header and so in the meter's cell, is the same.
     @Test func `a marked app has no row among those who run, and comes first in what else is online`() async throws {
         let day = try InsideDay().whole()

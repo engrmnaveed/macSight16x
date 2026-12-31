@@ -4,10 +4,7 @@
 package extension AgentMatcher {
     /// The entry with a signature rule for this signature, of any kind.
     func entry(signedBy signature: ProgramSignature) -> RegistryEntry? {
-        let key = SignatureKey(
-            team: ExactText(signature.team.untrusted),
-            signingIdentifier: ExactText(signature.signingIdentifier.untrusted)
-        )
+        let key = SignatureKey(signature.team, signature.signingIdentifier)
         return registry.index.bySignature[key].map { registry.entries[$0] }
     }
 

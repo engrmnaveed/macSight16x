@@ -5,14 +5,14 @@ import SightActorsSessions
 import SightCore
 
 extension AgentRun.Host {
-    /// What a session of the engine's runs inside: its host while that runs. One whose name cannot be read, or may have
-    /// been cut, is no more than not known (`HostApp.displayName`). A shell or an interpreter with no app above it is
-    /// said as nothing: "Inside zsh" is true, and tells a person nothing (`ScriptRunner`).
-    init(of session: AgentSession) {
+    /// While the host runs, its own signature can name it even where it made no connection. Otherwise the observed
+    /// name must be readable and whole (`HostApp.displayName`). A shell or interpreter with no app above it is left
+    /// out (`ScriptRunner`).
+    init(of session: AgentSession, apps: AgentMatcher.Apps) {
         let name = session.host.displayName.map { ObservedString($0) }
         self = switch session.host {
         case .app where session.hostHasExited, .program where session.hostHasExited, .launchd: .none
-        case .app: name.map(Self.app) ?? .notKnown
+        case let .app(host, _): apps.recognize(host.signing).map(Self.recognized) ?? name.map(Self.app) ?? .notKnown
         case let .program(host) where ScriptRunner(of: host) != nil: .none
         case .program: name.map(Self.program) ?? .notKnown
         case .notKnown: .notKnown

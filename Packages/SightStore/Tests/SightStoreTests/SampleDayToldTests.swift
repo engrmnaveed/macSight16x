@@ -11,13 +11,12 @@ import Testing
 /// demo mode states it for a Mac with the sampling provider alone (`DemoObserver.sampler`). Every page and picture is
 /// built on that day, so what is the same here is what live mode shows as the pictures do.
 ///
-/// Two things are not the same, and each has its test: a program that may be an agent is told as the program it is, and
-/// an app of the registry, Cursor, by the name of its bundle.
+/// One thing differs: a program that may be an agent is told as the program it is.
 @Suite(.timeLimit(.minutes(25)))
 struct SampleDayToldTests {
     let day: LivedSampleDay
     let sample: DemoActivity
-    /// What the sample tells a page, but that the registry's app is called as the store has it.
+    /// What the sample tells a page.
     let sampleInputs: [BurstGrouper.Input]
     let now = LivedSampleDay.scenario.now
 
@@ -29,7 +28,7 @@ struct SampleDayToldTests {
             registry: LivedSampleDay.registry,
             observer: .sampler
         )
-        sampleInputs = try sample.inputs(through: LivedSampleDay.scenario.now).map(Self.withStoredName)
+        sampleInputs = sample.inputs(through: LivedSampleDay.scenario.now)
     }
 
     /// What the pages say of the day.
@@ -172,6 +171,20 @@ struct SampleDayToldTests {
         #expect(Self.actors(day.along.inputs, at: now) == Self.actors(day.whole.inputs, at: now))
     }
 
+    /// Cursor's own agent is part of the app, even with nobody to say which sessions run inside it.
+    @Test func `the stored signature gives Cursor the same name and mark as the sample`() throws {
+        let sampled = Self.latest(sampleInputs).filter(\.value.subject.isRegisteredApp)
+        #expect(!sampled.isEmpty)
+        for inputs in [day.along.inputs, day.whole.inputs] {
+            let told = Self.latest(inputs)
+            for (id, record) in sampled {
+                let subject = try #require(told[id]).subject
+                #expect(subject.name == record.subject.name && subject.basis.rule == .codeSignature)
+                #expect(AgentsInside.none.mark(of: subject)?.hasOwn == true)
+            }
+        }
+    }
+
     // MARK: What is not the same
 
     /// Demo mode states that a program may be an agent. A stored connection says which program made it, and nothing of
@@ -183,19 +196,6 @@ struct SampleDayToldTests {
         for (id, sampled) in sampled {
             let subject = try #require(told[id]).subject
             #expect(subject.kind == .program && subject.name == sampled.subject.name)
-        }
-    }
-
-    /// Demo mode states that Cursor is the registry's app of that name, which has an agent inside. A stored connection
-    /// says which app made it, and its name is the bundle's: that the registry lists the app is not known there yet, so
-    /// a live day marks it only while an agent runs in it.
-    @Test func `the registry's app is told by its bundle's name`() throws {
-        let told = Self.latest(day.whole.inputs)
-        let sampled = Self.latest(sample.inputs(through: now)).filter(\.value.subject.isRegisteredApp)
-        #expect(!sampled.isEmpty)
-        for id in sampled.keys {
-            let subject = try #require(told[id]).subject
-            #expect(subject.kind == .app && subject.name == .observed(ObservedString("Cursor")))
         }
     }
 }
@@ -237,18 +237,6 @@ private extension SampleDayToldTests {
         return try looks.values.sorted { $0.from < $1.from }.map { stretch in
             try #require(LookedOnly(from: max(stretch.from, midnight), to: stretch.to, interval: stretch.interval))
         }
-    }
-
-    /// The same input, but that an app of the registry has the name of its bundle, as a stored connection's has.
-    static func withStoredName(_ input: BurstGrouper.Input) throws -> BurstGrouper.Input {
-        guard case let .connection(record) = input, record.subject.isRegisteredApp,
-              case let .registered(entry) = record.subject.name else { return input }
-        let subject = record.subject
-        let basis = Subject.Basis(strength: subject.basis.strength, rule: nil, sessionRootRunning: nil)
-        return try .connection(connection(record, by: Subject(
-            id: subject.id, session: nil, kind: .app, name: .observed(entry.name), basis: basis,
-            account: subject.account
-        )))
     }
 
     /// The same connection, made by another subject.

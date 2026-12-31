@@ -204,8 +204,9 @@ struct DayPartsTests {
 
     /// The registry's keys are compared as the store has them, byte for byte.
     @Test func `an agent is found by its key, and by nothing that only looks like it`() throws {
-        let entry = try #require(BundledRegistry.registry?.entries.first)
-        let names = DayNames.made(agents: [entry])
+        let entry = try #require(BundledRegistry.registry?.entries.first { $0.kind == .agent })
+        let app = try #require(BundledRegistry.registry?.entries.first { $0.kind == .app })
+        let names = DayNames.made(agents: [entry, app])
         let process = ProcessKey(pid: 1, startMicroseconds: 1)
         func key(_ agent: String) -> ActorKey {
             ActorKey(of: .session(SessionRoot(
@@ -213,6 +214,7 @@ struct DayPartsTests {
             )))
         }
         #expect(names.entry(of: key(entry.key.rawValue)) == entry)
+        #expect(names.entry(of: key(app.key.rawValue)) == nil)
         #expect(names.entry(of: key(entry.key.rawValue + " ")) == nil)
         #expect(names.entry(of: ActorKey(of: .program(path: ObservedString(entry.key.rawValue)))) == nil)
     }
