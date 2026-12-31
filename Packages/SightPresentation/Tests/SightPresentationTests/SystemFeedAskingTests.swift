@@ -16,6 +16,33 @@ struct SystemFeedAskingTests {
     typealias World = SystemWorld
     static let base = History.base
 
+    /// The memory source first answers while the store is reading the other lines. The store has said nothing
+    /// about memory yet. Draw the answer once, and ask about memory at the next wakeup.
+    @Test func `a line missing from the answer gets its history at the next wakeup`() async throws {
+        var table = SystemTable.laptop
+        let memory = MemoryFacts.source
+        let available = try #require(table[memory])
+        table[memory] = .unavailable(.interfaceMissing)
+        let store = FixtureHistory.known(0.4, through: Self.base)
+        let world = await World.make(table: table, history: .open(store), range: .day)
+        Self.endAsking(of: world)
+        await world.record(from: -60)
+        await store.hold()
+        await world.show(awaitingHistory: false)
+        await store.waitUntilHeld()
+        await world.provider.set(available, of: memory)
+        await store.release()
+        await world.feed.settle()
+        #expect(world.feed.storeReads == 1)
+        #expect(world.overview?.cpu?.usage.history.points.first?.reading == .known(0.4))
+        #expect(world.overview?.memory?.usage.note.recordedSince == nil)
+        await world.wakeup(at: 1)
+        #expect(world.feed.storeReads == 2)
+        #expect(world.overview?.memory?.usage.history.points.first?.reading == .known(0.4))
+        await world.wakeup(at: 2)
+        #expect(world.feed.storeReads == 2)
+    }
+
     /// Hides the page once the store has answered twenty reads: a feed that asks it at each answer would go on, and
     /// `settle()` would wait, without end.
     static func endAsking(of world: World) {
