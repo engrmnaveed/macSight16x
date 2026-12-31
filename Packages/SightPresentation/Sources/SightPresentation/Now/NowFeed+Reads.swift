@@ -4,12 +4,12 @@ import Foundation
 import SightCore
 import SightExplain
 import SightUI
-import Synchronization
 
 extension NowFeed: ActorsPage {
     /// Only this request can supply the rows if the extra read is still waiting at the deadline.
-    final class Answer: Sendable {
-        let day = Mutex<AgentsReading?>(nil)
+    @MainActor
+    final class Answer {
+        var day: AgentsReading?
     }
 
     func work(at moment: Date) -> (@Sendable () async -> NowWording.Read?)? {
@@ -22,7 +22,7 @@ extension NowFeed: ActorsPage {
         }
         return { [weak answer] in
             await wording.read(at: moment, given) { [weak answer] day in
-                answer?.day.withLock { $0 = day }
+                answer?.day = day
             }
         }
     }
@@ -86,7 +86,7 @@ extension NowFeed: ActorsPage {
             say()
             return
         }
-        if let day = answered?.day.withLock({ $0 }), let wording, lastLook.budget.stopIfRunning() {
+        if let day = answered?.day, let wording, lastLook.budget.stopIfRunning() {
             let moment = now()
             var activity = NowActivity(
                 lines: .tooMuch(at: moment), newestNotable: nil, looking: nil,

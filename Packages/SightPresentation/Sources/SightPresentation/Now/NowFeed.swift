@@ -269,9 +269,8 @@ extension NowFeed {
         guard let source else { return }
         self.source = nil
         wording = source().map { NowWording(source: $0, recording: recording) }
-        wording?.source.activity.wording?.source.browsers.watch(self) { feed in
+        wording?.source.activity.wording?.source.browsers.watch(self) { @MainActor feed in
             feed.reads.load()
-            return nil
         }
         if wording == nil {
             told = Told(content: recording.map { .unavailable($0.line) } ?? Self.notVisible)

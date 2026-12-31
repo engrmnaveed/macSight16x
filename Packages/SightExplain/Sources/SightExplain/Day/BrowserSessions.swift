@@ -7,12 +7,12 @@ import Synchronization
 /// even one that will be dropped. A reset also excludes answers still in flight.
 public final class BrowserSessions: Sendable {
     private let state = Mutex((day: 0, ids: Set<SessionID>()))
-    private struct Page {
-        weak var owner: AnyObject?
-        let withdraw: @MainActor () -> Task<Void, Never>?
+    private struct Page: Sendable {
+        let alive: @Sendable () -> Bool
+        let withdraw: @Sendable () async -> Void
     }
 
-    @MainActor private var pages: [ObjectIdentifier: Page] = [:]
+    private let pages = Mutex<[ObjectIdentifier: Page]>([:])
 
     public init() {}
 
@@ -31,12 +31,17 @@ public final class BrowserSessions: Sendable {
         }
     }
 
-    @MainActor
-    public func watch<Owner: AnyObject>(
-        _ owner: Owner, change: @escaping @MainActor (Owner) -> Task<Void, Never>?
+    public func watch<Owner: AnyObject & Sendable>(
+        _ owner: Owner, change: @escaping @Sendable (Owner) async -> Void
     ) {
-        pages = pages.filter { $0.value.owner != nil }
-        pages[ObjectIdentifier(owner)] = Page(owner: owner) { [weak owner] in owner.flatMap(change) }
+        let page = Page(alive: { [weak owner] in owner != nil }, withdraw: { [weak owner] in
+            guard let owner else { return }
+            await change(owner)
+        })
+        pages.withLock {
+            $0 = $0.filter { $0.value.alive() }
+            $0[ObjectIdentifier(owner)] = page
+        }
     }
 
     public func include(_ sessions: Set<SessionID>, of day: Int? = nil) async {
@@ -46,17 +51,12 @@ public final class BrowserSessions: Sendable {
             $0.ids.formUnion(sessions)
             return true
         }
-        if changed {
-            await withdraw()
-        }
-    }
-
-    /// Drop every published page in the same main-actor turn, then wait for caches to be cleared.
-    @MainActor
-    private func withdraw() async {
-        let work = pages.values.compactMap { $0.withdraw() }
-        for task in work {
-            await task.value
+        guard changed else { return }
+        // The shared set already bars publication. Clear independent caches concurrently.
+        await withTaskGroup(of: Void.self) { group in
+            for page in pages.withLock({ Array($0.values) }) {
+                group.addTask { await page.withdraw() }
+            }
         }
     }
 }

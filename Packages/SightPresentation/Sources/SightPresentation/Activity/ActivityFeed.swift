@@ -162,10 +162,14 @@ public final class ActivityFeed {
         self.connectivity = connectivity
         self.now = now
         shown = source == nil ? ActivityPage(.notVisibleYet) : nil
-        source?.wording.source.browsers.watch(self) { feed in
-            feed.shown = nil
-            let wording = feed.wording
-            return Task { await wording?.withdraw() }
+        source?.wording.source.browsers.watch(self) { [weak wording = source?.wording] feed in
+            // The getter already excludes an old page. Do not hold a timed read up behind drawing.
+            Task { @MainActor in
+                if feed.pageValidity?.isCurrent == false {
+                    feed.shown = nil
+                }
+            }
+            await wording?.withdraw()
         }
     }
 

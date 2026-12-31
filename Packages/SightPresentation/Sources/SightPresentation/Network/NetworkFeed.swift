@@ -178,12 +178,11 @@ public final class NetworkFeed {
         self.connectivity = connectivity
         self.now = now
         shown = source == nil ? .unavailable(NetworkUnavailable(.notVisibleYet)) : nil
-        source?.keeper.source.browsers.watch(self) { feed in
+        source?.keeper.source.browsers.watch(self) { @MainActor feed in
             if feed.page == nil {
                 feed.publish(nil)
             }
-            let keeper = feed.keeper
-            return Task { await keeper?.withdraw() }
+            await feed.keeper?.withdraw()
         }
     }
 

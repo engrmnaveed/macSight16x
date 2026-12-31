@@ -193,9 +193,8 @@ extension GlanceActorsFeed {
             wording = source().map {
                 GlanceActorsWording(source: $0.agents, context: $0.context, recording: recording)
             }
-            wording?.source.browsers?.watch(self) { feed in
+            wording?.source.browsers?.watch(self) { @MainActor feed in
                 feed.reads.dayBeganAgain()
-                return nil
             }
             if wording == nil {
                 actors = recording.map { .unavailable($0.line) } ?? Self.notVisible

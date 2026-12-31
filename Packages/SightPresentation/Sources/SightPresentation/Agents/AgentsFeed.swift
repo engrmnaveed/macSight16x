@@ -155,12 +155,11 @@ public final class AgentsFeed {
         self.connectivity = connectivity
         self.now = now
         page = source == nil ? .unavailable(AgentsUnavailable(.notVisibleYet)) : nil
-        source?.wording.source.browsers?.watch(self) { feed in
+        source?.wording.source.browsers?.watch(self) { @MainActor feed in
             feed.visit?.clear()
             feed.source?.reads.beginAgain()
             feed.publish(nil)
             feed.refresh()
-            return nil
         }
     }
 
