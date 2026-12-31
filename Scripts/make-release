@@ -114,8 +114,9 @@ expected and what to do. It never prints a word that a tool said, or a path outs
 that are printed come from the project itself: a line of the list of the app's files, the name of a tag that does not
 count or is in the way, and what main says of one that does not count, both in plain characters. What the tools said is in
 the work folder's log.txt, which only its owner can open, and which names folders of this Mac and, of a release, the team,
-the person's certificates and their notary profile. When a step with Apple's keys or servers fails, the script looks there
-for the reasons it knows and says each in words of its own.
+the certificate that signs it and the notary profile. Of the person's other certificates it has the number alone. When a
+step with Apple's keys or servers fails, the script looks at what the tool said for the reasons it knows, and says each in
+words of its own.
 
 What a tool is given. An environment that starts empty and is made here (tool_environment), with nothing of the caller's
 but four names that say who and where they are. No other is left out by its name, so none can be forgotten. It matters
@@ -450,15 +451,17 @@ def stop(process):
 
 class Tools:
     """Runs the tools: each with a fixed environment, no standard input, a session of its own and a limit, and with all
-    it says in the log."""
+    it says in the log, but for the one that lists the person's certificates (the_certificate)."""
 
     def __init__(self, env, log):
         self.env = env
         self.log = log
 
-    def run(self, command, minutes=SHORT, cwd=None, env=None, errors="replace", late=None):
+    def run(self, command, minutes=SHORT, cwd=None, env=None, errors="replace", late=None, noted=None):
         """The status of a command, what it wrote to standard output, and that with standard error. `errors` says what
-        becomes of bytes that are not UTF-8, and `late` is the sentence for one that did not end within its limit."""
+        becomes of bytes that are not UTF-8, and `late` is the sentence for one that did not end within its limit. `noted`
+        is for a tool whose words the log may not have: it gets what the tool wrote to standard output, and gives what
+        stands in the log in place of all that was said."""
         process = None
         started = time.monotonic()
         try:
@@ -481,7 +484,8 @@ class Tools:
                 stop(process)
             raise
         out, err = out.decode("utf-8", errors=errors), err.decode("utf-8", errors=errors)
-        self.note(command, "{}{}[exit {}, {:.0f} s]".format(out, err, process.returncode, time.monotonic() - started))
+        self.note(command, "{}[exit {}, {:.0f} s]".format(noted(out) if noted else out + err, process.returncode,
+                                                          time.monotonic() - started))
         return process.returncode, out, out + err
 
     def expect(self, command, sentence, **how):
@@ -1254,14 +1258,28 @@ def the_certificate(team, with_keys):
     """The SHA-1 of the one certificate that a release is signed with. macOS is asked for all that can sign and are valid,
     in the keychains that this account searches: codesign looks in the same ones. codesign is given the SHA-1 and not a name:
     a name can fit two, and would stand in the log more often than it must. One certificate that lies in two keychains is
-    listed twice, and is one: codesign takes it so too."""
-    listed = CERTIFICATE.findall(with_keys.must([SECURITY, "find-identity", "-v", "-p", "codesigning"],
-                                                "macOS did not say which certificates this account can sign with"))
-    if not listed:
+    listed twice, and is one: codesign takes it so too.
+
+    What macOS answers names every certificate that the person can sign with, for whomever. None of that goes into the log
+    but how many lines there were and how many certificates fit."""
+    def that_fit(said):
+        listed = CERTIFICATE.findall(said)
+        return {sha1 for sha1, _ in listed}, {sha1 for sha1, its in listed if its == team}
+
+    def numbers(said):
+        return ("{} lines, not kept here: they can name certificates that this script has nothing to do with. Developer ID "
+                "Application: {}. Of the team: {}.\n").format(len(said.splitlines()), *map(len, that_fit(said)))
+
+    status, out, _ = with_keys.run([SECURITY, "find-identity", "-v", "-p", "codesigning"], noted=numbers)
+    if status != 0:
+        raise Failed("macOS did not say which certificates this account can sign with. What it said is not in the log, since "
+                     "it can name others than the one that is looked for. This shows it, and changes nothing: security "
+                     "find-identity -v -p codesigning")
+    found, fit = that_fit(out)
+    if not found:
         raise Failed("this account's keychains have no Developer ID Application certificate that macOS takes for valid. There "
                      "is none, it has ended, its key is not beside it, or Apple's own certificate for it (Developer ID "
                      "Certification Authority, G2) is missing. docs/engineering/releasing.md §6.1 says how one is made")
-    fit = {sha1 for sha1, its in listed if its == team}
     if not fit:
         raise Failed("no valid Developer ID Application certificate in this account's keychains is of the team that {} names. "
                      "Look at the team there, or put the right certificate and its key into the login keychain".format(
@@ -1620,7 +1638,7 @@ def make(request, root):
         if log:
             say("What the tools said: {}/{}/log.txt. It names folders of this Mac{}, so do not post it whole.".format(
                 OUTPUT_PLACE, os.path.basename(work),
-                "" if request.unsigned else ", your team, your certificates and your notary profile"), sys.stderr)
+                "" if request.unsigned else ", your team, your certificate and your notary profile"), sys.stderr)
         return 1
     except Exception:
         keep_traceback(log)

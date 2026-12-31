@@ -70,7 +70,7 @@ What it leaves in `.build/releases/`:
 
 - **`unsigned-v1.0.0/`**, or `unsigned-` and the first 12 characters of the commit: the app, `unsigned-files.txt` with its files, and `facts.txt` with the tag, the commit and the versions of the tools. The folder gets this name as the script's last act. After a refusal, an interrupt or a power cut there is none.
 - **`release-v1.0.0/`**, or `trial-` and the first 12 characters of the commit: the disk image, `SHA256SUMS`, and the same two files. The list is of the app as it was before the signature, since only that can be compared with another build. `facts.txt` also has the disk image's name and SHA-256.
-- **`work-…/`**: the archive and `log.txt`, with all that the tools said. The log names folders of your Mac and, of a release, the team, every valid signing certificate of the account and the notary profile, so do not post it whole. Delete the folder when you do not need it. Keep a published version's archive: a crash report of that version can be read only with it.
+- **`work-…/`**: the archive and `log.txt`, with all that the tools said. The log names folders of your Mac and, of a release, the team, the certificate that signs it and the notary profile, so do not post it whole. Of the account's other certificates it has the number alone. Delete the folder when you do not need it. Keep a published version's archive: a crash report of that version can be read only with it.
 - **`unfinished-…/`** after a run that did not finish. Delete it.
 
 **An app built this way is not a release.** Nobody's name is on it: it has only the signature that the linker gives every program for Apple silicon. Give it to nobody as 16x Sight ([TRADEMARKS.md](../../TRADEMARKS.md)).
@@ -360,7 +360,7 @@ To stop a run, press Ctrl-C once and wait for the line "REFUSED: interrupted". T
 
 ### 6.3 What the second half does
 
-Before the four steps of §1, in step 0, the script asks macOS which certificates this account can sign with (`security find-identity -v -p codesigning`), in the keychains where `codesign` looks too. It takes the one valid Developer ID Application certificate of the team that `Config/Signing.local.xcconfig` names. With none, or with more than one, it stops before anything is fetched or built. It keeps that certificate's SHA-1 in memory, from before any code of the commit has run, and `codesign` is given that and no name.
+Before the four steps of §1, in step 0, the script asks macOS which certificates this account can sign with (`security find-identity -v -p codesigning`), in the keychains where `codesign` looks too. It takes the one valid Developer ID Application certificate of the team that `Config/Signing.local.xcconfig` names. With none, or with more than one, it stops before anything is fetched or built. It keeps that certificate's SHA-1 in memory, from before any code of the commit has run, and `codesign` is given that and no name. What macOS answers names every certificate that you can sign with, for whomever. The log gets none of that but how many lines there were and how many certificates fit.
 
 After the four steps, on the very app that they looked at:
 
@@ -371,7 +371,7 @@ After the four steps, on the very app that they looked at:
 | 7, the disk image | Makes an image with the app and a link to Applications, signs it, and has it notarized and stapled too | As above |
 | 8, the last look | Asks the finished image for its team, its notarization and its ticket. Opens it, read-only and where nobody sees it, and compares the app in it, file for file, with the one of step 6. Asks that app for its signatures and its notarization again. Writes `SHA256SUMS` | Any no; another file in the image |
 
-**What it does with the keychains.** It asks the one question of step 0, and has `codesign` and `notarytool` use what lies there. It opens none, locks none, changes no setting of one and names none to a tool, however a run ends. `Scripts/test-make-release` holds it to that in every case, those that fail or are interrupted among them. A keychain is after a run as it was before.
+**What it does with the keychains.** It asks the one question of step 0, and has `codesign` and `notarytool` use what lies there. It opens none, locks none, changes no setting of one and names none to a tool, however a run ends. `Scripts/test-make-release` holds it to that in every case, those that fail or are interrupted among them. So the script leaves every keychain as it was. What you answer macOS can change one: "Always Allow" changes who may use the key, and a password opens a keychain that was locked.
 
 **What is sent to Apple:** the app and the disk image, to the notary service; for each signature a digest, to the time stamp server, without which Apple notarizes nothing; and the question for each ticket. Nothing is published.
 
