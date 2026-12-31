@@ -16,6 +16,31 @@ import Testing
 struct DropdownProcessListTests {
     static let now = History.base
 
+    @Test func `only the system group gets the bare macOS title`() throws {
+        let app = SystemSnapshots.app("macOS")
+        let pass = SystemSnapshots.grouped([
+            SystemSnapshots.process(10, "macOS", app: nil, cpu: .known(3), path: "/usr/libexec/tool"),
+            SystemSnapshots.process(11, "ma\u{202E}cOS", app: nil, cpu: .known(2)),
+            SystemSnapshots.process(12, "macOS", app: app, cpu: .known(1)),
+        ])
+        let ids: [ProcessList.RowID] = [.macOS, .process(SystemSnapshots.key(11)), .app(app.path)]
+        let other = "A program named macOS"
+        let expected = ["macOS", other, other]
+        let lists = SystemProcessLists(snapshot: pass, cores: .known(12))
+        #expect(SystemProcessListsTests.names(lists.cpu) == expected)
+        guard case let .known(table) = lists.table else {
+            Issue.record("Missing table")
+            return
+        }
+        #expect(table.rows.map(\.id) == ids)
+        #expect(table.rows.map { SystemDemoTests.name($0.name) } == expected)
+        #expect(table.rows.flatMap(\.members).map { SystemDemoTests.name($0.name) } == [other, other])
+        let list = try #require(Self.list(.cpu, pass))
+        #expect(list.rows.map(\.id) == ids)
+        #expect(list.rows.map { SystemDemoTests.name($0.name) } == expected)
+        #expect(list.rows.flatMap(\.members).map { SystemDemoTests.name($0.name) } == [other, other])
+    }
+
     static func pass(
         _ groups: [[ProcessUsage]] = [],
         at time: Date = History.base,
