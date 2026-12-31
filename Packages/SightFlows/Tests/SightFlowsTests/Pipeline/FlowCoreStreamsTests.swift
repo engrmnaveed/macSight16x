@@ -182,8 +182,27 @@ struct FlowCoreStreamsTests {
         #expect(bench.row(flow)?.isOpen == true)
         #expect(try bench.sink.batches.flatMap(\.gaps) == [Self.stored(0, 20, .fellBehind)])
     }
+}
 
-    // MARK: - A stream that ends
+/// When a stream ends or breaks its contract.
+extension FlowCoreStreamsTests {
+    @Test func `falling behind during a new opening is covered by the opening gap`() throws {
+        var bench = Self.bench()
+        bench.subscribe()
+        bench.pass(5)
+        bench.look()
+        bench.core.streamEnded(.sampling)
+        bench.pass(1)
+        bench.core.subscribed(to: .sampling, .sampling, streamTime: CoreBench.streamTime(6), at: bench.moment)
+        bench.pass(3)
+        let loss = try Self.gap(6, 9, .subscriberFellBehind)
+        #expect(bench.core.loss(loss, from: .sampling, stream: .connections) == nil)
+        bench.core.take(.gap(loss), from: .sampling, at: bench.moment)
+        bench.core.take(.lookedAt(CoreBench.streamTime(9)), from: .sampling, at: bench.moment)
+        bench.core.take(.resynchronized, from: .sampling, at: bench.moment)
+        bench.commit()
+        #expect(try bench.sink.batches.flatMap(\.gaps) == [Self.stored(5, 9, .notRunning)])
+    }
 
     @Test func `an opening after a stream that ended is the same run with a gap`() throws {
         var bench = Self.bench()
