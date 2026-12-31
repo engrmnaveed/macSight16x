@@ -1273,8 +1273,8 @@ def the_certificate(team, with_keys):
     status, out, _ = with_keys.run([SECURITY, "find-identity", "-v", "-p", "codesigning"], noted=numbers)
     if status != 0:
         raise Failed("macOS did not say which certificates this account can sign with. What it said is not in the log, since "
-                     "it can name others than the one that is looked for. This shows it, and changes nothing: security "
-                     "find-identity -v -p codesigning")
+                     "it can name others than the one that is looked for. The command security find-identity -v -p "
+                     "codesigning shows it, and changes nothing")
     found, fit = that_fit(out)
     if not found:
         raise Failed("this account's keychains have no Developer ID Application certificate that macOS takes for valid. There "
