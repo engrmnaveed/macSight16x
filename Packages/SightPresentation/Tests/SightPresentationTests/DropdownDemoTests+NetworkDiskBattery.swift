@@ -69,6 +69,9 @@ extension DropdownDemoTests {
         #expect(list.measure == .disk && list.notInList == nil && list.notReadable == 214)
         let names = ["Xcode", "Claude Code", "Safari", "Cursor", "macOS"]
         #expect(list.rows.map { SystemDemoTests.name($0.name) } == names)
+        let services = try #require(list.rows.first { $0.id == .macOS })
+        #expect(services.members.map(\.id.pid) == [105, 101, 102, 103])
+        #expect(services.moreMembers == 208)
         await Self.end(shown)
     }
 
@@ -88,6 +91,9 @@ extension DropdownDemoTests {
         let list = try #require(Self.users(model.topUsers))
         #expect(list.measure == .power && list.notInList == nil && list.notReadable == 214)
         #expect(list.rows.map { SystemDemoTests.name($0.name) } == ["Claude Code", "Xcode", "Cursor", "macOS", "Slack"])
+        let services = try #require(list.rows.first { $0.id == .macOS })
+        #expect(services.members.map(\.id.pid) == [101, 102, 103, 104])
+        #expect(services.moreMembers == 208)
         await Self.end(shown)
     }
 }

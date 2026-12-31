@@ -18,8 +18,11 @@ struct SampleUsageTests {
         figure.knownValue ?? .nan
     }
 
-    /// The row's name: an app's, or a lone process's.
+    /// The row's name in the sample day's lists.
     static func name(of group: ProcessGroup, in snapshot: ProcessSnapshot = snapshot) -> String {
+        if group.id == .macOS {
+            return "macOS"
+        }
         if let app = group.app {
             return app.name.untrusted
         }
@@ -198,28 +201,24 @@ struct SampleUsageTests {
         #expect(Set(snapshot.groups.map(\.id)).count == snapshot.groups.count)
     }
 
-    @Test func `a group is its app bundle, which its processes' paths say, or one process of its own`() {
-        let macOS = AppBundle(path: ObservedString("/System/Library"), name: ObservedString("macOS"))
+    @Test func `the same rule groups sample and live processes from their paths`() throws {
+        let services = try #require(Self.snapshot.groups.first { $0.id == .macOS })
+        #expect(services.app == nil)
+        #expect(services.processes.map(\.pid) == Array(Int32(101) ... 312))
+        #expect(services.value(of: .disk) == .known(400_000))
+        #expect(ProcessGroup.groups(forCompleteInterval: Self.snapshot.processes.reversed()) == Self.snapshot.groups)
         for group in Self.snapshot.groups {
             let members = group.processes.compactMap { Self.snapshot.process($0) }
             #expect(members.count == group.processes.count)
-            if let app = group.app {
-                #expect(group.id == .app(app.path))
-                #expect(members.allSatisfy { $0.app == app })
-                if app == macOS {
-                    // The frames' one row for the system's services: made up, in no bundle on disk (see SampleUsage).
-                    #expect(members.count == 212)
-                } else {
-                    for member in members {
-                        let path = member.path.knownValue ?? ObservedString("")
-                        #expect(AppBundle.containing(executable: path) == app, "\(path.untrusted)")
-                    }
-                }
-            } else {
+            for member in members {
+                let path = try #require(member.path.knownValue)
+                #expect(AppBundle.containing(executable: path) == member.app)
+                #expect(member.app == group.app)
+            }
+            if case let .process(key) = group.id {
                 #expect(members.count == 1)
-                #expect(group.id == .process(group.processes[0]))
-                #expect(members[0].app == nil)
-                #expect(AppBundle.containing(executable: members[0].path.knownValue ?? ObservedString("")) == nil)
+                #expect(group.processes == [key])
+                #expect(group.app == nil)
             }
         }
     }

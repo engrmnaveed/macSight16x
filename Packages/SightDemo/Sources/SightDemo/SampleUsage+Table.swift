@@ -3,14 +3,14 @@
 /// The table's apps with processes of their own, one row each: pid, name, path, then
 /// [share of the Mac's CPU, memory in bytes, bytes read a second, bytes written a second, watts].
 extension SampleUsage {
-    static let claudeCode = SampleApp("Claude Code", in: "/Applications/Claude Code.app", [
+    static let claudeCode = SampleApp(in: "/Applications/Claude Code.app", [
         SampleUse(47102, "node", "Contents/Resources/node", [0.063, 1_020_000_000, 3_100_000, 1_900_000, 1.60]),
         SampleUse(47388, "node", "Contents/Resources/node", [0.018, 380_000_000, 1_200_000, 700_000, 0.50]),
         SampleUse(47533, "node", "Contents/Resources/node", [0.002, 80_000_000, 200_000, 0, 0.10]),
         SampleUse(47240, "git", "Contents/Resources/git", [0.007, 24_000_000, 100_000, 0, 0.20]),
     ])
 
-    static let xcode = SampleApp("Xcode", in: "/Applications/Xcode.app", [
+    static let xcode = SampleApp(in: "/Applications/Xcode.app", [
         SampleUse(944, "Xcode", "Contents/MacOS/Xcode", [0.030, 2_254_857_830, 5_700_000, 900_000, 0.90]),
         SampleUse(971, "SourceKitService", Self.xcodeTools + "SourceKitService", [
             0.011, 671_088_640, 1_900_000, 300_000, 0.30,
@@ -35,7 +35,7 @@ extension SampleUsage {
     /// Where Xcode keeps its command line tools, inside its bundle.
     private static let xcodeTools = "Contents/Developer/usr/bin/"
 
-    static let cursor = SampleApp("Cursor", in: "/Applications/Cursor.app", [
+    static let cursor = SampleApp(in: "/Applications/Cursor.app", [
         SampleUse(46010, "Cursor", "Contents/MacOS/Cursor", [0.010, 230_000_000, 0, 300_000, 0.25]),
         SampleUse(46011, "Cursor Helper (Renderer)", Self.cursorHelper, [0.012, 310_000_000, 0, 30000, 0.30]),
         SampleUse(46012, "Cursor Helper (GPU)", Self.cursorHelper, [0.004, 110_000_000, 0, 0, 0.10]),
@@ -50,7 +50,7 @@ extension SampleUsage {
     /// The helper program all of Cursor's renderers, plug-in hosts and GPU processes run.
     private static let cursorHelper = "Contents/Frameworks/Cursor Helper.app/Contents/MacOS/Cursor Helper"
 
-    static let slack = SampleApp("Slack", in: "/Applications/Slack.app", [
+    static let slack = SampleApp(in: "/Applications/Slack.app", [
         SampleUse(915, "Slack", "Contents/MacOS/Slack", [0.004, 150_000_000, 150_000, 50000, 0.08]),
         SampleUse(916, "Slack Helper (Renderer)", Self.slackHelper, [0.004, 280_000_000, 100_000, 30000, 0.10]),
         SampleUse(917, "Slack Helper (GPU)", Self.slackHelper, [0.001, 80_000_000, 20000, 10000, 0.05]),

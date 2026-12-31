@@ -117,6 +117,10 @@ struct SystemDemoTests {
             return
         }
         #expect(table.rows.map { Self.name($0.name) } == ["Claude Code", "Xcode", "Cursor", "macOS", "Slack"])
+        let services = try #require(table.rows.first { $0.id == .macOS })
+        #expect(services.processCount == 212)
+        #expect(services.members.map(\.id.pid) == [101, 102, 103, 104])
+        #expect(services.moreMembers == 208 && services.canOpen)
         #expect(table.moreApps == 33)
         #expect(table.scope == .yourProcesses)
         #expect(table.notReadable == 214)
