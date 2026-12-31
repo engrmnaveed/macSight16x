@@ -45,11 +45,12 @@ struct SystemCharts: Sendable {
         }
     }
 
-    /// What the store last gave a line for a question: what its chart was worked out from, or not answered when that
-    /// was for another question or nothing was asked for it then.
+    /// Keep the words of a failed read until this store answers, even for a new range. Only the same range
+    /// can reuse the actual readings.
     func lastAnswer(to question: SystemHistoryReader.Question, of line: SystemLine) -> StoredHistory {
-        guard question == self.question, let last = stored[line], last != .notRead else { return .notAnswered }
-        return last
+        guard question.generation == self.question?.generation,
+              let last = stored[line], last != .notRead else { return .notAnswered }
+        return question == self.question || last == .readFailed ? last : .notAnswered
     }
 
     /// The sampler's tail of each line whose source can read, as its chart takes it. Off the main actor: an hour is
