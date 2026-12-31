@@ -38,6 +38,36 @@ struct BrowserListMakerTests {
 
     // MARK: - Sight's own
 
+    /// A check left behind gives the app's place alone. This is also what a look tells of a program there whose
+    /// check ran out of time. No browser loses its place or has its connections' far ends kept for that.
+    @Test func `the list covers all three kinds of browser when only their places could be read`() async throws {
+        let mac = try Mac((Self.orbit, .added))
+        let known = try #require(Self.ownApps(mac.shipped).first { $0.signing?.teamIdentifier != nil })
+        let current = MadeApps.app("Default", nil)
+        func unread(_ app: InstalledApp) -> InstalledApp {
+            InstalledApp(place: app.place, name: app.name, program: app.place, signing: nil)
+        }
+        let copy = unread(known)
+        mac.apps.install(copy, unread(Self.orbit))
+        mac.apps.state.withLock { $0.claims[copy.place] = known.signing?.signingIdentifier }
+        mac.apps.setDefault(unread(current))
+        let made = try await mac.make()
+        #expect(made.apps.map(\.reason) == [.added, .isDefault])
+        #expect(made.apps.allSatisfy { !$0.isMissing })
+        for app in [copy, current, Self.orbit] {
+            var process = MadeProcess.app(40, app.place.untrusted)
+            process.signedAt = nil
+            let stored = try FlowProcess(process.record(at: 0), personUserID: 501)
+            #expect(stored.signing.value == nil && stored.signing.unknownCode == .notReported)
+            let decision = BrowserRule.decision(for: stored.program, of: nil, in: made.list)
+            #expect(decision == (app == current ? .browser : .unreadInPlace))
+            #expect(!Self.keepsHelper(of: app, signedBy: .notKnown, made.list))
+        }
+        #expect(!Self.keepsHelper(of: copy, signedBy: Self.signer(of: known), made.list))
+        #expect(!Self.keepsHelper(of: Self.orbit, made.list))
+        #expect(!Self.keepsHelper(of: current, made.list))
+    }
+
     @Test func `with nothing else the list is Sight's own, and its number is noted once`() async throws {
         let mac = try Mac()
         let made = try await mac.make()

@@ -5,7 +5,7 @@ import Foundation
 import SightActorsCore
 import SightCore
 import SightSampling
-import SightSamplingLive
+@testable import SightSamplingLive
 import Synchronization
 import Testing
 
@@ -84,7 +84,7 @@ struct SigningQueueTests {
     ) async {
         let reader = GatedSigningReader(readings)
         await withTaskCancellationHandler {
-            await test(reader, SigningQueue(reader: reader))
+            await test(reader, SigningQueue(reader: reader, checks: SignatureChecks(clock: SigningTestClock())))
         } onCancel: {
             reader.open()
         }
@@ -190,8 +190,7 @@ struct SigningQueueTests {
         }
     }
 
-    /// Nothing ends a check by time, and while one is held no signature is read and the first pass is not over: so it
-    /// is noted, once, to be found in the log.
+    /// A burst of plans during a check still counts once, independently of its deadline.
     @Test func `a check that does not come back is noted once, and one that does in time is not`() async {
         await Self.holdingReads(Self.readings([1, 2])) { reader, queue in
             let requests = [Self.request(1), Self.request(2)]

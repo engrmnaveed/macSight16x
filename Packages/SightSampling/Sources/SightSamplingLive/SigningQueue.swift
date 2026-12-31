@@ -5,18 +5,15 @@ import SightCore
 import SightSampling
 import Synchronization
 
-/// Reads signatures one at a time on a serial queue of its own, off the pass's actor and off the shared cooperative
-/// pool, and keeps what it read in a `SigningBook` (architecture §16.9).
+/// Reads signatures in order through `SignatureChecks`, off the pass's actor and off the shared cooperative pool,
+/// and keeps what it read in a `SigningBook` (architecture §16.9).
 ///
 /// - A look hands it the processes it wants checked, with the look's budget (`plan(_:budget:)`). That replaces
 ///   whatever was planned before and not yet begun, so at most one look's plan waits, ordered by `SigningPriority` and
 ///   cut to the budget.
 /// - The pass never waits for it: each look takes what was found so far (`results()`), and a signature read between
-///   two looks is reported at the next. So a check that never returns stops later checks and costs one thread, and
-///   nothing else waits behind it; that is why it needs no deadline of its own, as the vitals reader's does.
-/// - It does hold the first pass open for good (`FirstPass`), so it is noted in the log once `stuckAfter` looks have
-///   planned while it ran, with the program's path private. So does a process that every check finds gone and every
-///   look lists, and it is noted the same way once as many checks in a row have.
+///   two looks is reported at the next. A check left behind counts as unreadable. Its thread can return to use,
+///   but nothing it read is used. While every thread is held, only the latest plan waits for one.
 /// - Its owner forgets the processes the provider's table lets go of (`forget(_:)`).
 public final class SigningQueue: SigningPlanner {
     /// Counts since the queue was made, for the provider's own measurements.
@@ -27,8 +24,12 @@ public final class SigningQueue: SigningPlanner {
         public var signed = 0
         /// Checks that found the process gone, or its program changed while it was read.
         public var gone = 0
-        /// Checks that were refused, or not supported.
+        /// Checks that were refused, unsupported or timed out.
         public var unreadable = 0
+        /// Of those, checks that ran out of time.
+        public var timedOut = 0
+        /// Of those that timed out, answers that came back too late to use.
+        public var returnedLate = 0
         /// Wanted checks that a plan's budget left for a later look, summed over plans.
         public var deferred = 0
         /// Checks that had not come back `stuckAfter` plans after they began, whether or not they did later.
@@ -76,7 +77,11 @@ public final class SigningQueue: SigningPlanner {
                 guard goneInARow[key] == SigningQueue.stuckAfter else { return false }
                 counts.goneButListed += 1
                 return true
-            case .failure: counts.unreadable += 1
+            case let .failure(failure):
+                counts.unreadable += 1
+                if failure == .timedOut {
+                    counts.timedOut += 1
+                }
             }
             goneInARow[key] = nil
             return false
@@ -86,13 +91,18 @@ public final class SigningQueue: SigningPlanner {
     private static let log = SightLog(.sampling)
 
     private let reader: any SigningReader
-    private let queue: DispatchQueue
+    private let checks: SignatureChecks
+    private let draining = DispatchGroup()
     private let state = Mutex(State())
 
     /// Makes a queue that reads through `reader`.
-    public init(reader: any SigningReader) {
+    public convenience init(reader: any SigningReader) {
+        self.init(reader: reader, checks: .shared)
+    }
+
+    init(reader: any SigningReader, checks: SignatureChecks) {
         self.reader = reader
-        queue = DispatchQueue(label: SightProduct.bundleIdentifierPrefix + ".sampling.signing", qos: .utility)
+        self.checks = checks
     }
 
     /// Takes in what a look wants checked, in place of what was planned before and not yet begun, with at most
@@ -101,7 +111,10 @@ public final class SigningQueue: SigningPlanner {
     public func plan(_ requests: [SigningRequest], budget: SigningBudget) -> SigningPlan {
         noteStuckCheck()
         let (plan, start) = state.withLock { state -> (SigningPlan, Bool) in
-            var plan = state.book.plan(requests, budget: budget)
+            let out = checks.leftBehind
+            var plan = state.book.plan(requests, budget: budget) {
+                !out.isEmpty && out.contains(.process($0.key, $0.path))
+            }
             if let running = state.running {
                 plan.checks.removeAll { $0.key == running.key && $0.path == running.path }
             }
@@ -111,18 +124,23 @@ public final class SigningQueue: SigningPlanner {
             let start = !state.isDraining && !plan.checks.isEmpty
             if start {
                 state.isDraining = true
+                draining.enter()
             }
             return (plan, start)
         }
         if start {
-            queue.async { self.drain() }
+            scheduleNext()
         }
         return plan
     }
 
     /// Every signature read so far and every program whose signature could not be read, as of one moment.
     public func results() -> SigningResults {
-        state.withLock { SigningResults($0.book) }
+        state.withLock {
+            var results = SigningResults($0.book)
+            results.isPaused = checks.leftBehind.count == SignatureChecks.capacity
+            return results
+        }
     }
 
     /// Forgets processes nothing will ask about again, and drops any check still planned for them.
@@ -149,7 +167,7 @@ public final class SigningQueue: SigningPlanner {
     /// Returns once every check planned so far has run. For tests and measurements.
     public func idle() async {
         await withCheckedContinuation { continuation in
-            queue.async { continuation.resume() }
+            draining.notify(queue: .global(qos: .utility)) { continuation.resume() }
         }
     }
 
@@ -157,35 +175,55 @@ public final class SigningQueue: SigningPlanner {
     private func noteStuckCheck() {
         guard let stuck = state.withLock({ $0.stuckNow() }) else { return }
         Self.log.error("""
-        A signature check has not come back in \(Self.stuckAfter, privacy: .public) looks, and no other signature is \
-        read until it does. It reads the program at \(stuck.path)
+        A signature check has not come back in \(Self.stuckAfter, privacy: .public) looks. It reads \(stuck.path)
         """)
     }
 
-    /// Runs on the queue: reads each planned check in turn, outside the lock, until none is left.
-    private func drain() {
-        while let request = takeNext() {
-            let result = reader.readSigning(of: request.key)
-            let (plans, isGoneButListed) = state.withLock { state in
-                state.running = nil
-                let isGoneButListed = state.count(result, of: request.key)
-                if state.runningForgotten {
-                    state.runningForgotten = false
-                    state.goneInARow[request.key] = nil
-                } else {
-                    state.book.record(request, result)
-                }
-                return (state.plansWhileRunning, isGoneButListed)
+    private func scheduleNext() {
+        checks.schedule { [weak self] () -> SignatureChecks.Read<Result<SignatureReading, ReadFailure>>? in
+            guard let self, let request = takeNext() else { return nil }
+            return SignatureChecks.Read(
+                program: .process(request.key, request.path),
+                work: { [reader] in reader.readSigning(of: request.key) },
+                answer: { [weak self] in self?.finish(request, $0 ?? .failure(.timedOut)) },
+                returnedLate: { [weak self] in self?.state.withLock { $0.counts.returnedLate += 1 } }
+            )
+        }
+    }
+
+    /// Only the first answer, including a timeout, can change the book or start the next check.
+    private func finish(_ request: SigningRequest, _ result: Result<SignatureReading, ReadFailure>) {
+        let (plans, isGoneButListed, more) = state.withLock { state in
+            state.running = nil
+            let noted = state.count(result, of: request.key)
+            if state.runningForgotten {
+                state.runningForgotten = false
+                state.goneInARow[request.key] = nil
+            } else {
+                state.book.record(request, result)
             }
-            if plans >= Self.stuckAfter {
-                Self.log.notice("The signature check came back after \(plans, privacy: .public) looks")
+            state.isDraining = state.next < state.pending.count
+            if !state.isDraining {
+                state.pending = []
+                state.next = 0
             }
-            if isGoneButListed {
-                Self.log.error("""
-                \(Self.stuckAfter, privacy: .public) signature checks in a row found a process gone that the looks go \
-                on listing, and none knows who signed it. It runs the program at \(request.path)
-                """)
-            }
+            return (state.plansWhileRunning, noted, state.isDraining)
+        }
+        if result == .failure(.timedOut) {
+            Self.log.error("A signature check ran out of time for the program at \(request.path)")
+        } else if plans >= Self.stuckAfter {
+            Self.log.notice("The signature check came back after \(plans, privacy: .public) looks")
+        }
+        if isGoneButListed {
+            Self.log.error("""
+            \(Self.stuckAfter, privacy: .public) signature checks in a row found a process gone that the looks go \
+            on listing, and none knows who signed it. It runs the program at \(request.path)
+            """)
+        }
+        if more {
+            scheduleNext()
+        } else {
+            draining.leave()
         }
     }
 
@@ -196,6 +234,7 @@ public final class SigningQueue: SigningPlanner {
                 state.pending = []
                 state.next = 0
                 state.isDraining = false
+                draining.leave()
                 return nil
             }
             let request = state.pending[state.next]

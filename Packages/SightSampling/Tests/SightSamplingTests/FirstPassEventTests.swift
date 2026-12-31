@@ -45,6 +45,19 @@ struct FirstPassEventTests {
         #expect(reader.audit.violations.isEmpty)
     }
 
+    @Test func `a timeout ends the first pass without a change of signer`() {
+        var (mac, reader) = Self.read(running: 1)
+        mac.answers[AskedMac.key(0)] = .failed(.timedOut)
+        mac.look()
+        #expect(Self.summaries(&reader, &mac) == ["resynchronized", "appeared 100"])
+        mac.look()
+        #expect(Self.summaries(&reader, &mac) == ["first pass over"])
+        #expect(reader.firstPassEnded == Fixture.at(1))
+        mac.look()
+        #expect(Self.summaries(&reader, &mac).isEmpty)
+        #expect(reader.audit.violations.isEmpty)
+    }
+
     @Test(arguments: [1, 31, 870])
     func `no reader is told before the last signature is in its stream`(count: Int) {
         var (mac, reader) = Self.read(running: count)

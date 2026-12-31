@@ -122,19 +122,19 @@ struct BadCertificateTests {
     @Test(arguments: kinds)
     func `an app with such a program is read as nobody's too, but not where it names a team or macOS`(
         _ kind: Kind
-    ) throws {
+    ) async throws {
         let certificates = try MadeCertificates()
         defer { certificates.remove() }
         let made = try MadeBundle(signedAs: nil)
         defer { made.remove() }
-        func signing(team: String? = nil, saysMacOS: Bool = false) throws -> SigningIdentity? {
+        func signing(team: String? = nil, saysMacOS: Bool = false) async throws -> SigningIdentity? {
             try HandSigned(identifier: "com.example.hidden", team: team, saysMacOS: saysMacOS) {
                 try kind.part(certificates, $0)
             }.write(to: made.program)
-            return try #require(LiveAppReader().app(at: made.url)).signing
+            return try #require(await LiveAppReader().app(at: made.url)).signing
         }
-        #expect(try signing() == Self.nobodys)
-        #expect(try signing(team: "EXAMPLETM1") == nil)
-        #expect(try signing(saysMacOS: true) == nil)
+        #expect(try await signing() == Self.nobodys)
+        #expect(try await signing(team: "EXAMPLETM1") == nil)
+        #expect(try await signing(saysMacOS: true) == nil)
     }
 }

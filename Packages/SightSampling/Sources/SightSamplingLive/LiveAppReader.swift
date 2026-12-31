@@ -8,11 +8,25 @@ import SightCore
 /// signed it (architecture §16.9). For the list of browsers, which asks about the few apps that may be on it; nothing
 /// here looks for apps.
 ///
-/// Of an app it reads its own program and its `Info.plist`, and no other file in it. It is not behind a seam of the
-/// provider's and is not part of a look, and is not to be made on the main actor.
+/// Resolves the place off the caller's thread before asking who signed there. The check shares the time and
+/// thread limits of checks of running programs, even across successive lists.
 public struct LiveAppReader: Sendable {
+    private static let places = SerialReadQueue(label: "app-places")
+    private let checks: SignatureChecks
+    private let reading: @Sendable (URL, AppleAnchorCheck.Extent) -> AppleAnchorCheck.AppOnDisk?
+
     /// Makes a reader.
-    public init() {}
+    public init() {
+        self.init(checks: .shared) { AppleAnchorCheck.app(at: $0, checking: $1) }
+    }
+
+    init(
+        checks: SignatureChecks,
+        reading: @escaping @Sendable (URL, AppleAnchorCheck.Extent) -> AppleAnchorCheck.AppOnDisk?
+    ) {
+        self.checks = checks
+        self.reading = reading
+    }
 
     /// The app whose bundle is at `url`, or `nil` where there is none. A folder that is not called an app is none,
     /// however it is built: a place on the list of browsers stands for everything in it, so it may never be a folder
@@ -20,10 +34,16 @@ public struct LiveAppReader: Sendable {
     ///
     /// One that cannot be read as code is an app all the same, with a place and no signature: its program may be one
     /// that may be run and not read. So is one that lies where Sight may not look.
-    public func app(at url: URL) -> InstalledApp? {
-        guard let place = AppPlace(url), Self.isCalledAnApp(place.path) else { return nil }
-        return switch place {
-        case let .found(path): Self.read(at: path).map { Self.app($0, at: path) } ?? Self.unread(at: path)
+    public func app(at url: URL) async -> InstalledApp? {
+        guard let place = await Self.places.perform({ AppPlace(url) }), Self.isCalledAnApp(place.path) else {
+            return nil
+        }
+        return await app(at: place)
+    }
+
+    private func app(at place: AppPlace) async -> InstalledApp {
+        switch place {
+        case let .found(path): await read(at: path) ?? Self.unread(at: path)
         case let .closed(path): Self.unread(at: path)
         }
     }
@@ -38,26 +58,19 @@ public struct LiveAppReader: Sendable {
     /// that Apple issued. Anything else is not one app, as far as anyone can tell.
     ///
     /// Where nothing is, not even a link, the path is given as one that is gone: whoever asks may know it.
-    public func defaultBrowser(named url: URL?) -> DefaultBrowser {
-        defaultBrowser(named: url) { AppleAnchorCheck.app(at: $0, checking: .everything) }
-    }
-
-    /// `reading` reads a folder that is not called an app. It is there for tests, whose apps no team has signed.
-    func defaultBrowser(
-        named url: URL?,
-        reading: (URL) -> AppleAnchorCheck.AppOnDisk?
-    ) -> DefaultBrowser {
+    public func defaultBrowser(named url: URL?) async -> DefaultBrowser {
         guard let url else { return .notNamed }
-        let calledAnApp = app(at: url)
-        if let calledAnApp {
-            return .app(calledAnApp)
+        guard let there = await Self.places.perform({ AppPlace(url) }) else {
+            return await Self.places.perform {
+                AppPlace.gone(url).map { .gone(ObservedString($0)) } ?? .notOneApp
+            }
         }
-        guard let there = AppPlace(url) else {
-            return AppPlace.gone(url).map { .gone(ObservedString($0)) } ?? .notOneApp
+        if Self.isCalledAnApp(there.path) {
+            return await .app(app(at: there))
         }
-        guard case let .found(place) = there, let found = reading(URL(filePath: place)), found.passedStrictCheck
+        // A timeout cannot establish that the folder holds just one app (store.md §19.1).
+        guard case let .found(place) = there, let app = await read(at: place, checking: .everything)
         else { return .notOneApp }
-        let app = Self.app(found, at: place)
         return Self.hasContents(app) ? .app(app) : .notOneApp
     }
 
@@ -71,18 +84,34 @@ public struct LiveAppReader: Sendable {
     ///
     /// No more is read than that needs. Of an app at the place itself it is who signed its program, and where that is.
     /// Of one that a link leads to it is nothing but where. Its name is that of its folder.
-    public func currentApp(at place: ObservedString) -> InstalledApp? {
-        guard !place.isTruncated, let now = AppPlace(URL(filePath: place.untrusted)) else { return nil }
-        if now == .found(place.untrusted), let found = Self.read(at: now.path) {
-            return Self.app(found, at: now.path, isNamed: false)
+    public func currentApp(at place: ObservedString) async -> InstalledApp? {
+        guard !place.isTruncated, let now = await Self.places.perform({ AppPlace(URL(filePath: place.untrusted)) })
+        else { return nil }
+        if now == .found(place.untrusted), let found = await read(at: now.path, isNamed: false) {
+            return found
         }
         guard now.path == place.untrusted || Self.isCalledAnApp(now.path) else { return nil }
         return Self.unread(at: now.path)
     }
 
-    /// What is at a place in the kernel's spelling, or `nil` where it cannot be read as code.
-    private static func read(at place: String) -> AppleAnchorCheck.AppOnDisk? {
-        AppleAnchorCheck.app(at: URL(filePath: place))
+    /// Only the model leaves the worker. A check left behind has no say in this list or any later one.
+    private func read(
+        at place: String, checking extent: AppleAnchorCheck.Extent = .ownProgram, isNamed: Bool = true
+    ) async -> InstalledApp? {
+        await withCheckedContinuation { continuation in
+            checks.schedule(ifFull: { continuation.resume(returning: nil) }, next: {
+                SignatureChecks.Read<InstalledApp?>(
+                    program: .app(Array(place.utf8)),
+                    work: {
+                        guard let found = reading(URL(filePath: place), extent),
+                              extent == .ownProgram || found.passedStrictCheck else { return nil }
+                        return Self.app(found, at: place, isNamed: isNamed)
+                    },
+                    answer: { continuation.resume(returning: $0.flatMap(\.self)) },
+                    returnedLate: { checks.noteLateApp() }
+                )
+            })
+        }
     }
 
     private static func isCalledAnApp(_ place: String) -> Bool {

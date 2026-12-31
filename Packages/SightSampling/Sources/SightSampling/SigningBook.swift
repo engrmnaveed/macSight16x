@@ -124,9 +124,11 @@ public struct SigningBook: Sendable, Equatable {
     /// The signatures read, by process.
     public private(set) var signatures: [ProcessKey: SignatureReading] = [:]
 
-    /// A program whose signature could not be read: refused, or not supported, which covers a check that did not run
-    /// to an answer, such as a file on disk that no longer matches the running code.
+    /// A program whose signature could not be read, including a check that ran out of time.
     public struct Unreadable: Sendable, Hashable {
+        /// Why the most recent check failed.
+        public var failure: ReadFailure
+
         /// The path of the program it was tried for.
         public var path: ObservedString
 
@@ -164,6 +166,14 @@ public struct SigningBook: Sendable, Equatable {
     /// whose signature is known for the request's path needs no check, nor one whose check of that path failed until
     /// its retry is due; a retry ranks after the first checks of its priority.
     public mutating func plan(_ requests: [SigningRequest], budget: SigningBudget) -> SigningPlan {
+        plan(requests, budget: budget, skipping: { _ in false })
+    }
+
+    /// A check left behind cannot be tried again yet. Skip it before spending budget, but keep its link to any
+    /// ancestor that still needs a check.
+    package mutating func plan(
+        _ requests: [SigningRequest], budget: SigningBudget, skipping: (SigningRequest) -> Bool
+    ) -> SigningPlan {
         plans += 1
         var wanted: [Wanted] = []
         for request in requests {
@@ -182,7 +192,9 @@ public struct SigningBook: Sendable, Equatable {
                     unreadable[request.key] = nil
                 }
             }
-            wanted.append(Wanted(request: request, isRetry: isRetry))
+            if !skipping(request) {
+                wanted.append(Wanted(request: request, isRetry: isRetry))
+            }
         }
         let above = wanted.isEmpty ? [:] : requests.reduce(into: [ProcessKey: ProcessKey]()) { above, request in
             above[request.key] = request.above
@@ -290,11 +302,13 @@ public struct SigningBook: Sendable, Equatable {
             unreadable[request.key] = nil
         case .failure(.gone):
             break
-        case .failure(.refused), .failure(.notSupported):
+        case let .failure(failure):
             signatures[request.key] = nil
             let before = unreadable[request.key].flatMap { $0.path == request.path ? $0.failures : nil } ?? 0
             let delay = Self.retryDelays[min(before, Self.retryDelays.count - 1)]
-            unreadable[request.key] = Unreadable(path: request.path, retryAt: plans + delay, failures: before + 1)
+            unreadable[request.key] = Unreadable(
+                failure: failure, path: request.path, retryAt: plans + delay, failures: before + 1
+            )
         }
     }
 
