@@ -21,8 +21,9 @@ public enum FlowSinkError: Error, Sendable, Hashable {
 /// host then not reported until its facts come. One that is not to be kept (`FlowBatch.sessionsNotKept`) leaves nothing
 /// but what a connection made in it says of it.
 public protocol FlowSink: Sendable {
-    /// The current change, if batches are held, and whether recent places may be given.
+    /// The current change, if batches are held.
     var hold: FlowHold? { get }
+    /// Whether the pipeline may give recent destinations from memory.
     var givesFarEnds: Bool { get }
 
     /// Reopens only for the current change and the list that cleared both the store and the queue.
@@ -70,23 +71,28 @@ public protocol FlowSink: Sendable {
 
 /// A sink that only models writes in memory, as in the traffic lab, has no hold.
 public extension FlowSink {
+    /// A sink with no persistent store has no change in progress.
     var hold: FlowHold? {
         nil
     }
 
+    /// The traffic lab keeps its simulated connections available throughout a run.
     var givesFarEnds: Bool {
         true
     }
 
+    /// A sink without a hold has none to release.
     func resume(_: FlowClearance) -> Bool {
         false
     }
 
+    /// A sink without a hold takes every batch through its ordinary writer.
     func submit(_ batch: FlowBatch) async throws(FlowSinkError) -> Bool {
         try await write(batch)
         return true
     }
 
+    /// A sink without a hold takes losses only as part of a batch.
     func writeLosses(_: [FlowGap]) async throws(FlowSinkError) {
         throw .refused
     }
@@ -94,11 +100,14 @@ public extension FlowSink {
 
 /// One change of the lists, distinct even from another that names the very same browsers.
 public final class FlowHold: Sendable {
+    /// Makes a fresh identity for a change when the sink closes.
     public init() {}
 }
 
 /// Only the pipeline can give this, after it has rewritten what waited.
 public struct FlowClearance: Sendable {
+    /// The change whose final clearing finished.
     public let hold: FlowHold
+    /// The exact list used to clear the file and review the queue.
     public let browsers: BrowserList
 }
