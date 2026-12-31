@@ -180,8 +180,10 @@ public final class SightDatabase: Sendable {
     /// Checks a copy of the file and its WAL, so nothing of the real file changes, not even SQLite's shared-memory
     /// index of it: SQLite's quick check, whether a newer version has migrated it further than this one knows, and
     /// whether the row that every pull goes out from can be read (`StoreProgress.load(_:)`).
-    /// On APFS the copy is a clone that shares the file's blocks, so it costs neither time nor space. On a volume
-    /// without clones it is a full copy, which takes as much free space as the database for the length of the check.
+    /// If the database is a link, Sight copies the database and its WAL from their actual location into the check
+    /// folder beside the link. On the same APFS volume, the copy is a clone that shares the original files' blocks.
+    /// Across volumes (even on APFS) or on a volume without clones, the destination needs room for a full copy of
+    /// both files while the check runs.
     /// It is removed afterwards, and a copy left by a check that never finished is removed before the next. So is a
     /// link that stands in the folder's place, wherever it leads, and what it leads to stays.
     private static func check(path: String, in folder: URL, _ whileChecking: () -> Void) throws(StoreError) {
