@@ -42,6 +42,34 @@ public protocol SettingsStorage: AnyObject {
     func keep(_ value: SettingValue?, forKey key: String)
 }
 
+/// Shared by all of this run's writers, including update conversations which outlive their service.
+public final class ClosingSettings: SettingsStorage {
+    private var storage: (any SettingsStorage)?
+    private var writing = 0
+
+    public init(_ storage: any SettingsStorage) {
+        self.storage = storage
+    }
+
+    public func setting(forKey key: String) -> SettingValue? {
+        storage?.setting(forKey: key)
+    }
+
+    public func keep(_ value: SettingValue?, forKey key: String) {
+        writing += 1
+        defer { writing -= 1 }
+        storage?.keep(value, forKey: key)
+    }
+
+    public func close() {
+        storage = nil
+    }
+
+    public var canRemove: Bool {
+        storage == nil && writing == 0
+    }
+}
+
 extension UserDefaults: SettingsStorage {
     /// The value kept for a key, read from the user's defaults.
     public func setting(forKey key: String) -> SettingValue? {

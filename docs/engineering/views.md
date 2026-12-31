@@ -4703,9 +4703,15 @@ Every copy of Sight carries two files in `Contents/Resources`, the repository's 
 
 The page has one row. It asks once, in a sheet over Settings. Neither choice about the record is made in advance. Return and Escape both cancel. In demo mode only Cancel works. The same sheet can show the wait for an update or an earlier deletion, and a notice while Sight still runs. The last window takes its words and buttons already made, so it can show them after the app moves. In either window the words scroll when space runs short and the buttons stay in reach. E6 draws the row. No frame draws the question or the endings. `UninstallReferenceTests` has the page, the questions and two endings in light and dark.
 
-**Nothing opens it yet.** `App/Uninstall` has the parts for the running bundle and the Trash, login, updates, caches and settings. Only tests make them, with their own files and services (`UninstallSourceTests`). The tab, the windows' actions, stopping Sight, the lock on the record and keeping or deleting it wait for the live wiring (M6-14).
+**Nothing opens it yet.** Only tests make the uninstall parts, with their own folders, settings and services. They use the recording owner's existing lock, stop and database. The tab and the connections to the running app wait for the live wiring (M6-14).
 
-**Verify** on the test Mac that macOS correctly reports whether the app can go to the Trash on a removable disk, a network volume and a disk image. Check what macOS asks when the app moves itself, how the sheet fits on a small display and whether any settings or caches come back after quit.
+**Verify on the test Mac** once the app offers the row (M6-03, [updates §4.6](updates.md#46-what-is-tried-and-what-is-not)).
+
+- Try a personal and a shared copy, an account without permission, a read-only image and a disk without Trash. Check the warning for other accounts, no password request, the running copy moving itself and the app staying when refused.
+- Check whether macOS correctly reports that the app can go to the Trash on a removable disk, a network volume and a disk image. Check what macOS asks when the app moves itself.
+- With the signed build, uninstall during each update stage. Include a ready version left from an earlier run, a quit during unpacking and an installation under way. Check that an abandoned version never installs at quit.
+- Check login removal and restoration, both data choices and Finder selection of each leftover and the link itself. Check again after a delay, quit and login for returning preferences, downloads, caches, web storage, cookies or window state.
+- Check the sheet, the two prepared windows after the move or its refusal, the smallest screen, Return, Escape, focus and VoiceOver. Try reopening the app and quitting from the last window.
 
 ## 18. The first run (M1-16, M6-15)
 

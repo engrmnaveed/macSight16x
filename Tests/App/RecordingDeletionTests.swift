@@ -212,6 +212,38 @@ extension RecordingDeletionTests {
         #expect(owner.browserSessions.edition.day == 2)
     }
 
+    @Test func `a Keep inquiry joins an admitted erase even before the writer can commit`() async throws {
+        let run = try await Run()
+        try await run.start()
+        let (rig, owner, record) = (run.rig, run.owner, run.record)
+        try await rig.record(1, by: owner, count: 1)
+        let parts = try await UninstallRunTests.Example().make(owner)
+        var inquiry: Task<Observed<Bool>, Never>?
+        try await rig.whileWriterIsBusy {
+            let deletion = Task { await record.erase() }
+            try await rig.wait { await owner.deletion != nil }
+            inquiry = Task {
+                let answer = await parts.isEarlierDeletionOwed()
+                #expect(await owner.deletion == nil)
+                return answer
+            }
+            let cancelled = Task { await parts.isEarlierDeletionOwed() }
+            cancelled.cancel()
+            #expect(await cancelled.value == .known(true))
+            let other = try OpenCopy(beside: rig.file)
+            defer { withExtendedLifetime(other) {} }
+            #expect(await parts.isAnotherCopyOpen())
+            #expect(try rig.count("SELECT count(*) FROM flow") == 1)
+            #expect(!deletion.isCancelled)
+        }
+        let answer = await inquiry?.value
+        let store = try #require(await owner.started.store)
+        let owed = await store.flows.isClearingOwed()
+        #expect(answer == .known(owed))
+        #expect(try rig.count("SELECT count(*) FROM flow") == 0)
+        _ = await owner.stop(.quit)
+    }
+
     @Test func `a stop joins deletion and cancelling its caller cannot turn a commit into a refusal`() async throws {
         let run = try await Run()
         let (rig, owner, record) = (run.rig, run.owner, run.record)

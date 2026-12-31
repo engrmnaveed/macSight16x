@@ -21,9 +21,9 @@ struct UpdateConversationTests {
         var time = ContinuousClock.now
         private(set) var conversation: UpdateConversation! // Made at once, and it needs `self`.
 
-        init() {
+        init(storage: any SettingsStorage = MemoryStorage()) {
             conversation = UpdateConversation(
-                address: URL(filePath: "/"), storage: MemoryStorage(),
+                address: URL(filePath: "/"), storage: storage,
                 report: { [weak self] in self?.reports.append($0) },
                 isAutomatic: { [weak self] in self?.isAutomatic == true },
                 now: { [weak self] in self?.time ?? .now }
@@ -317,6 +317,24 @@ extension UpdateConversationTests {
         #expect(!accepts && talk.conversation.check == nil)
         #expect(talk.answers == [.dismiss, .skip])
         #expect(talk.reports == [.began])
+    }
+
+    @Test(arguments: [true, false])
+    func `a late end cleans on rollback and writes nothing after permanent shutdown`(removing: Bool) {
+        let memory = MemoryStorage()
+        let storage = ClosingSettings(memory)
+        let talk = Talk(storage: storage)
+        let updater = Self.updater(for: talk)
+        talk.conversation.close()
+        if removing {
+            storage.close()
+        } else {
+            memory.keep(.text("4"), forKey: "SUSkippedVersion")
+        }
+        talk.conversation.updater(updater, didFinishUpdateCycleFor: .updates, error: nil)
+        #expect(memory.own["SUSkippedVersion"] == nil)
+        #expect(memory.own.count == (removing ? 0 : 3))
+        #expect(talk.reports.isEmpty)
     }
 
     /// The library can go on for a moment with an updater that Sight has let go. Whatever it was about to do comes to

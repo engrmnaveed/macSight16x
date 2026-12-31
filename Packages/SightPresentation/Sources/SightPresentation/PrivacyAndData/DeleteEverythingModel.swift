@@ -45,10 +45,7 @@ public final class DeleteEverythingModel {
 
     /// An uninstall must also wait for a confirmed change still queued on the main actor.
     public var pendingChange: Task<Void, Never>? {
-        if stage == .deleting {
-            return task
-        }
-        return browsers?.stage == .changing ? browsers?.task : nil
+        stage == .deleting ? task : (browsers?.stage == .changing ? browsers?.task : nil)
     }
 
     /// Whether the row's button can be pressed.

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import Foundation
+import AppKit
 import SightCore
 import SightExplain
 import SightPresentation
 import SightStore
+import SightUI
+import SwiftUI
 import Synchronization
 
 struct UninstallActions {
@@ -13,10 +15,16 @@ struct UninstallActions {
     let login: UninstallLogin
     let updates: UninstallUpdates
     let pending: @MainActor () -> Task<Void, Never>?
-    let close: @MainActor () -> Void
+    let storage: ClosingSettings
+    let stopMeter: @MainActor () -> Void
+    let closeWindows: @MainActor () -> Void
+    let removeItem: @MainActor () -> Void
     let stopVitals: @MainActor (Duration) async -> Bool
-    let deleteSettings: @MainActor (UninstallFiles) -> Bool
-    let prepare: @MainActor (UninstallNotice, UninstallNotice) -> Void
+    let writersIdle: @MainActor () -> Bool
+    let synchronize: @MainActor (String) -> Bool
+    let removeDomain: @MainActor (String) -> Void
+    let isEmpty: @MainActor (String) -> Bool
+    let noticeAction: @MainActor (UninstallPress) -> Void
 }
 
 /// One attempt uses the recording owner's own place. No probe ever opens another copy.
@@ -29,6 +37,7 @@ final class UninstallRun: UninstallParts {
     private var stopping = false
     private var mayDelete = false
     private(set) var linkURL: URL?
+    private(set) var windows: (moved: SightWindow, notMoved: SightWindow)?
 
     init(_ owner: LiveWiring<RealParts>, actions: UninstallActions) async {
         self.owner = owner
@@ -127,7 +136,10 @@ final class UninstallRun: UninstallParts {
         stopping = true
         let clock = owner.parts
         let end = clock.elapsed() + min(limit, Uninstaller.stopLimit)
-        actions.close()
+        actions.storage.close()
+        actions.stopMeter()
+        actions.closeWindows()
+        actions.removeItem()
         let vitals = Task { await actions.stopVitals(max(.zero, end - clock.elapsed())) }
         let stop = Task { await Self.end(owner, keeping: keepsRecord, by: end) }
         guard let result = await clock.value(of: stop, until: end), result != .notStopped,
@@ -147,10 +159,7 @@ final class UninstallRun: UninstallParts {
         }
         let why: LiveStop = keeping ? .uninstallKeepingRecord : .uninstallDeletingRecord
         guard case .ended = await live.stop(why, by: end) else { return .notStopped }
-        if keeping, store?.state.withLock({ $0.keptClear }) != true {
-            return .stoppedStillOwing
-        }
-        return .stopped
+        return keeping && store?.state.withLock(\.keptClear) != true ? .stoppedStillOwing : .stopped
     }
 
     func deleteRecord() async -> UninstallRecordDeletion {
@@ -168,11 +177,27 @@ final class UninstallRun: UninstallParts {
     }
 
     func deleteSettings() async -> Bool {
-        actions.deleteSettings(actions.files)
+        guard actions.storage.canRemove, actions.writersIdle() else { return false }
+        return actions.files.deleteSettings(
+            synchronize: actions.synchronize, removeDomain: actions.removeDomain, isEmpty: actions.isEmpty
+        )
     }
 
     func prepareLastWindow(moved: UninstallNotice, notMoved: UninstallNotice) {
-        actions.prepare(moved, notMoved)
+        func make(_ notice: UninstallNotice) -> SightWindow {
+            let page = UninstallPage<UninstallPress>(notice)
+            let host = NSHostingController(rootView: UninstallContentView(page, press: actions.noticeAction))
+            let window = SightWindow(
+                contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true
+            )
+            window.title = notice.title
+            window.contentViewController = host
+            let height = window.contentRect(forFrameRect: window.screen?.visibleFrame ?? .infinite).height
+            window.setContentSize(host.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: height)))
+            host.view.layoutSubtreeIfNeeded()
+            return window
+        }
+        windows = (make(moved), make(notMoved))
     }
 
     func moveAppToTrash() async -> Bool {

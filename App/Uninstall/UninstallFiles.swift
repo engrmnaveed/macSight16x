@@ -22,7 +22,9 @@ struct UninstallFiles: Sendable {
     /// Remove the persistent domain, including the updater's keys, before removing any file still there.
     /// Never let a preferences service write through a link.
     @MainActor
-    func deleteSettings(removeDomain: (String) -> Void, isEmpty: (String) -> Bool) -> Bool {
+    func deleteSettings(
+        synchronize: (String) -> Bool, removeDomain: (String) -> Void, isEmpty: (String) -> Bool
+    ) -> Bool {
         switch entry(.settings) {
         case .link:
             guard remove(.settings) else { return false }
@@ -30,8 +32,9 @@ struct UninstallFiles: Sendable {
         case .folder, .unknown: return false
         }
         let name = SightProduct.appBundleIdentifier
+        guard synchronize(name) else { return false }
         removeDomain(name)
-        return remove(.settings) && isEmpty(name) && entry(.settings) == .missing
+        return synchronize(name) && remove(.settings) && isEmpty(name) && entry(.settings) == .missing
     }
 
     /// FileManager removes a tree without following its links. Only the cache folders may be trees.

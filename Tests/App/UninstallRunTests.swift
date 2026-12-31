@@ -46,7 +46,10 @@ struct UninstallRunTests {
         var pending: Task<Void, Never>?
         var updates: AppUpdates?
         var vitals: RecordingWait?
-        var settingsGone = true
+        let memory = UninstallShutdownTests.Memory()
+        lazy var storage = ClosingSettings(memory)
+        var writersIdle = true
+        var presses: [UninstallPress] = []
         var cache: URL {
             home.appending(path: UninstallLeftover.caches.pathInLibrary)
         }
@@ -67,22 +70,28 @@ struct UninstallRunTests {
                     self.events.append("pending")
                     return self.pending
                 },
-                close: { self.events.append("close") },
+                storage: storage,
+                stopMeter: { self.events.append("meter") },
+                closeWindows: {
+                    self.storage.keep(.number(1), forKey: "late frame")
+                    self.events.append("close")
+                },
+                removeItem: { self.events.append("item") },
                 stopVitals: { _ in
                     self.events.append("vitals")
                     await self.vitals?.wait()
                     return true
                 },
-                deleteSettings: { _ in
+                writersIdle: { self.writersIdle },
+                synchronize: { _ in
+                    self.events.append("flush")
+                    return true
+                },
+                removeDomain: { _ in
                     #expect(!FileManager.default.fileExists(atPath: self.cache.path))
                     self.events.append("settings")
-                    return self.settingsGone
                 },
-                prepare: { moved, stayed in
-                    #expect(moved != stayed)
-                    #expect(self.trash.calls.withLock { $0.isEmpty })
-                    self.events.append("prepared")
-                }
+                isEmpty: { _ in true }, noticeAction: { self.presses.append($0) }
             ))
         }
 
@@ -119,14 +128,17 @@ struct UninstallRunTests {
         let owner = try await rig.running()
         try await rig.record(1, by: owner, count: 1)
         let example = Example()
-        example.settingsGone = clean
+        example.writersIdle = clean
         let parts = try await example.make(owner)
         #expect(await parts.deleteRecord() == .failed)
         let model = try await answer(parts, keep: keep)
         #expect(try await end(model) == .finished(
             app: .inTrash, record: keep ? .kept : .deleted, leftovers: clean ? [] : [.settings]
         ))
-        #expect(example.events == ["pending", "close", "vitals", "settings", "prepared"])
+        let writes = clean ? ["flush", "settings", "flush"] : []
+        #expect(example.events == ["pending", "meter", "close", "item", "vitals"] + writes)
+        #expect(example.memory.calls == 0)
+        #expect(parts.windows != nil)
         #expect(example.trash.calls.withLock { $0.count } == 1)
         #expect(await !example.login.isOn)
         #expect(FileManager.default.fileExists(atPath: rig.file.path) == keep)
@@ -154,6 +166,27 @@ struct UninstallRunTests {
         let stop = await parts.stopEverything(keepsRecord: false, within: .seconds(10))
         #expect(stop == (closed ? .stopped : .notStopped))
         #expect(await parts.deleteRecord() == (closed ? .deleted : .failed))
+    }
+
+    @Test func `an absent parent and a dangling data folder are probed anew`() async throws {
+        let rig = try RecordingRig()
+        let outer = rig.folder.appending(path: "disk")
+        let folder = outer.appending(path: "data", directoryHint: .notDirectory)
+        let owner = rig.make {
+            $0.location = { folder.appending(path: "record.sqlite") }
+            $0.open = { _ in throw StoreError.cannotOpen }
+        }
+        await owner.start()
+        let parts = try await Example().make(owner)
+        #expect(parts.isRecordWithinReach())
+        try FileManager.default.moveItem(at: outer, to: rig.folder.appending(path: "away"))
+        #expect(!parts.isRecordWithinReach())
+        try FileManager.default.createDirectory(at: outer, withIntermediateDirectories: false)
+        try FileManager.default.createSymbolicLink(at: folder, withDestinationURL: rig.folder.appending(path: "gone"))
+        #expect(parts.recordLink() == .folder)
+        #expect(parts.linkURL?.path == folder.path)
+        #expect(parts.isAnotherCopyOpen())
+        _ = await owner.stop(.quit)
     }
 
     @Test func `a late link names the exact companion and prevents every deletion`() async throws {

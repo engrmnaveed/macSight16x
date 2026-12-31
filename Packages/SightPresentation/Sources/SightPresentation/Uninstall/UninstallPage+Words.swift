@@ -14,7 +14,10 @@ public enum UninstallPress: Sendable, Hashable {
 public extension UninstallRow {
     /// The row's words for this release.
     init() {
-        self.init(title: UninstallText.rowTitle, caption: UninstallText.rowCaption, button: UninstallText.rowButton)
+        self.init(
+            heading: UninstallText.heading, title: UninstallText.rowTitle,
+            caption: UninstallText.rowCaption, button: UninstallText.rowButton
+        )
     }
 }
 

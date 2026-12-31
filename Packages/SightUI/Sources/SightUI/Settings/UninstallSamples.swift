@@ -8,6 +8,7 @@ import SightCore
         typealias Page = UninstallPage<String>
 
         static let row = UninstallRow(
+            heading: "Uninstall",
             title: "Remove \(SightProduct.name) from this Mac",
             caption: """
             Removes the app and its settings, and stops it opening at login. You choose whether what Sight recorded \

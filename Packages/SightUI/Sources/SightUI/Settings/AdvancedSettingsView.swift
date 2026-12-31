@@ -22,14 +22,15 @@ public struct AdvancedSettingsView<Action: Sendable & Hashable>: View {
 
     public var body: some View {
         SettingsPage {
-            SettingsRow(title: row.title, caption: row.caption, probe: "uninstall.row") {
-                Button(row.button, action: ask)
-                    .buttonStyle(.sightPlain)
-                    .fixedSize()
-                    .accessibilityHint(row.caption)
-                    .frameProbe("uninstall.ask")
+            SettingsSection(title: row.heading, probe: "uninstall") {
+                SettingsRow(title: row.title, caption: row.caption, probe: "uninstall.row") {
+                    Button(row.button, action: ask)
+                        .buttonStyle(.sightPlain)
+                        .fixedSize()
+                        .accessibilityHint(row.caption)
+                        .frameProbe("uninstall.ask")
+                }
             }
-            .systemCard()
         }
         .sheet(isPresented: presented) {
             if let sheet {

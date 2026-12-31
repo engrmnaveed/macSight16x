@@ -9,8 +9,12 @@ import Synchronization
 import Testing
 
 extension UninstallRunTests {
-    @Test(arguments: [true, false])
-    func `a quit joins the held writer and a late close never authorizes removal`(late: Bool) async throws {
+    enum WhileWriting: CaseIterable {
+        case timely, late, secondCopy
+    }
+
+    @Test(arguments: WhileWriting.allCases)
+    func `a quit joins the held writer and a late close never authorizes removal`(ending: WhileWriting) async throws {
         let rig = try RecordingRig()
         let owner = try await rig.running()
         let example = Example()
@@ -33,9 +37,11 @@ extension UninstallRunTests {
         try await wait { clock.isWaiting(until: clock.now + .seconds(2)) }
         clock.pass(.seconds(2))
         #expect(await quit.value == .outOfTime)
-        #expect(example.events == ["pending", "close", "vitals"])
+        #expect(example.events == ["pending", "meter", "close", "item", "vitals"])
         #expect(!store.flows.database.isClosed)
-        if late {
+        let other = ending == .secondCopy ? try OpenCopy(beside: rig.file) : nil
+        defer { withExtendedLifetime(other) {} }
+        if ending == .late {
             clock.pass(.seconds(8))
             #expect(try await end(model) == .didNotStop(loginItemLeftOff: false))
             #expect(await example.login.isOn)
@@ -45,11 +51,15 @@ extension UninstallRunTests {
         await flush.value
         _ = await owner.stop(.quit)
         #expect(store.flows.database.isClosed)
-        if late {
+        if ending == .secondCopy {
+            #expect(try await end(model) == .anotherCopyOpened(loginItemLeftOff: false))
+            #expect(await example.login.isOn)
+        }
+        if ending != .timely {
             #expect(try rig.count("SELECT count(*) FROM flow") == 2)
             #expect(await parts.deleteRecord() == .failed)
             #expect(await parts.stopEverything(keepsRecord: false, within: .seconds(10)) == .notStopped)
-            #expect(example.events == ["pending", "close", "vitals"])
+            #expect(example.events == ["pending", "meter", "close", "item", "vitals"])
             #expect(try !OpenCopy(beside: rig.file).mayRecord)
             #expect(example.trash.calls.withLock { $0.isEmpty })
         } else {
@@ -80,7 +90,7 @@ extension UninstallRunTests {
         rig.time.clock.pass(.milliseconds(late ? 10000 : 9999))
         if late {
             #expect(try await end(model) == .didNotStop(loginItemLeftOff: false))
-            #expect(example.events == ["pending", "close", "vitals"])
+            #expect(example.events == ["pending", "meter", "close", "item", "vitals"])
         } else {
             pause.release()
             #expect(try await end(model) == .finished(app: .inTrash, record: .kept, leftovers: []))
