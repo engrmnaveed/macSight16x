@@ -325,6 +325,24 @@ struct SamplingProviderForkWatchTests {
         await setup.provider.switchOff()
     }
 
+    @Test func `stopping joins a fork watch round already reading`() async throws {
+        let setup = Setup()
+        let events: AsyncStream<ProcessEvent> = setup.provider.events()
+        var iterator = events.makeAsyncIterator()
+        try #require(await setup.start(&iterator))
+        setup.clock.advance(to: Self.origin + .milliseconds(300))
+        setup.reads.holdNext()
+        setup.watch.post(.forked(Self.shell))
+        try #require(await setup.reads.waitUntilHolding())
+        let stopped = Task { await setup.provider.roundAtStop() }
+        while await setup.provider.status.isOn, !Task.isCancelled {
+            await Task.yield()
+        }
+        #expect(await setup.provider.roundInFlight)
+        setup.reads.release()
+        #expect(await stopped.value == false)
+    }
+
     @Test func `turned off, the provider stops watching everything and sets no poll timer`() async {
         let setup = Setup()
         let events: AsyncStream<ProcessEvent> = setup.provider.events()
@@ -347,5 +365,13 @@ struct SamplingProviderForkWatchTests {
         #expect(setup.watch.waiting == 1)
         #expect(await setup.provider.forkWatchCounts.rounds == 2)
         #expect(await setup.provider.pollDeadline == nil)
+    }
+}
+
+private extension SamplingProvider {
+    /// Read on the provider's actor before the released round can run again.
+    func roundAtStop() async -> Bool {
+        await stopAndWait()
+        return roundInFlight
     }
 }

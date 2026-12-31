@@ -927,6 +927,14 @@ enum AppImportCheck {
         for module in ImportRules.sightImports.keys.sorted() where !named.contains(module) {
             problems.append(Violation(location: fixture, message: "\(module) has no line of its own"))
         }
+        for path in ["App/Live/Fixture.swift", "App/Lively/Fixture.swift", "App/Other/Live/Fixture.swift"] {
+            let allowed = ImportCheck.checkImports(
+                in: "import SightFlows", readAs: path, owner: folder, allowed: rule.allowed
+            ).isEmpty
+            if allowed != (path == "App/Live/Fixture.swift") {
+                problems.append(Violation(location: path, message: "Only App/Live/ may import SightFlows"))
+            }
+        }
         problems += readAsTheTests(text, refusedInTheApp: marked)
         if problems.isEmpty {
             print("Refused what the app and its tests may not import in \(fixture), and no other Sight module.")

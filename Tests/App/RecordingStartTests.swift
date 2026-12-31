@@ -11,6 +11,13 @@ import Testing
 
 @Suite(.timeLimit(.minutes(5)))
 struct RecordingStartTests {
+    private func historyClosed(_ owner: LiveWiring<RealParts>) -> Bool {
+        if case .closed = owner.parts.history.current.state {
+            return true
+        }
+        return false
+    }
+
     @MainActor @Test func `a demo refuses even to assemble the parts`() {
         let vitals = VitalsSampler(sources: [], clock: ContinuousClock())
         let wiring = VitalsWiring(
@@ -50,6 +57,7 @@ struct RecordingStartTests {
         }
         await second.start()
         #expect(await second.standing == .secondCopy)
+        #expect(historyClosed(second))
         #expect(!FileManager.default.fileExists(atPath: rig.file.path(percentEncoded: false)))
         #expect(await second.stop(.quit) == .ended(isRebuildOwed: nil))
         let stop = Task { await first.stop(.quit) }
@@ -57,6 +65,7 @@ struct RecordingStartTests {
         blocked.release()
         await start.value
         #expect(await stop.value == .ended(isRebuildOwed: nil))
+        #expect(historyClosed(first))
         #expect(rig.reads.starts.withLock { $0 } == 0)
         #expect(try rig.count("SELECT count(*) FROM flow_run") == 0)
         #expect(try OpenCopy(beside: rig.file).mayRecord)
@@ -85,10 +94,48 @@ struct RecordingStartTests {
         await owner.start()
         try await rig.wait { rig.last?.standing == .storeNotOpen }
         #expect(rig.last?.failure == failure)
+        #expect(historyClosed(owner))
         #expect(rig.last?.days == nil)
         #expect(rig.apps.answers.withLock { $0.checked.isEmpty })
         #expect(rig.reads.starts.withLock { $0 } == 0)
         #expect(await owner.stop(.quit) == .ended(isRebuildOwed: nil))
+    }
+
+    @Test func `a change during opening is held and in force before recording`() async throws {
+        let rig = try RecordingRig()
+        let opening = RecordingWait()
+        defer { opening.release() }
+        let owner = rig.make { parts in
+            parts.open = { url in
+                await opening.wait()
+                return try await SightDatabase.open(at: url)
+            }
+        }
+        let start = Task { await owner.start() }
+        try await opening.reached()
+        let change = Task { await owner.listsChanged() }
+        try await rig.wait { await owner.changes.isOwed }
+        let copies = RecordingWait()
+        defer { copies.release() }
+        rig.apps.answers.withLock { $0.wait = copies }
+        opening.release()
+        try await copies.reached()
+        let store = try #require(await owner.started.store)
+        try #require(store.flows.hold != nil)
+        copies.release()
+        try await rig.finishOpening(owner)
+        await start.value
+        #expect(await change.value)
+        #expect(store.flows.givesFarEnds)
+        _ = await owner.stop(.quit)
+    }
+
+    @Test func `a failed opening that could not close refuses removal`() async throws {
+        let rig = try RecordingRig()
+        let owner = rig.make { $0.open = { _ in throw LiveCloseFailure() } }
+        await owner.start()
+        #expect(await owner.standing == .storeNotOpen)
+        #expect(await owner.stop(.uninstallDeletingRecord) == .databaseStaysOpen)
     }
 
     @Test(arguments: [true, false])
