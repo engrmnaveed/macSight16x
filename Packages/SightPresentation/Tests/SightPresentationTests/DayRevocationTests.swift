@@ -92,7 +92,8 @@ struct DayRevocationTests {
         let wording = try #require(feed.wording)
         let pending = Task {
             await feed.newestLines(
-                through: AgentsDay.now, lastLook: NetworkDay.midnight, agents: NowActivityTests.agents, since: source
+                through: AgentsDay.now, lastLook: NetworkDay.midnight, agents: NowActivityTests.agents, since: source,
+                budget: end == .timeout ? LookBudget() : NowSinceLookTests.paused()
             )
         }
         await gate.waitForArrivals(1)
@@ -133,7 +134,7 @@ struct DayRevocationTests {
     }
 
     @Test func `one reader finishing cannot end the other window's wait`() async {
-        let (budget, waiting) = (LookBudget(), Gate())
+        let (budget, waiting) = (NowSinceLookTests.paused(), Gate())
         let first = Task {
             await budget.read { await waiting.pass() }
         }
@@ -157,7 +158,7 @@ struct DayRevocationTests {
             await hold.pass()
             throw CancellationError()
         }
-        let stage = NowStage(limit: end) {
+        let stage = NowStage(look: NowLastLook(NowSinceLookTests.paused()), limit: end) {
             NowFeed.Source(sample.agents, activity: sample.activity, sinceLook: paused, context: sample.context)
         }
         stage.feed.setShown(true)

@@ -82,6 +82,7 @@ struct ActorsKeeperTests {
         let engine = try MadeEngine(KeptDay.word([5]))
         let reader = AgentsReader(
             source: .notOpened(
+                browsers: .sampleDay,
                 sources: [.sampling], names: { .made }, dayStart: { _ in Clock.start },
                 state: { ObserverState(.observing, since: nil, processesNotRead: .known(0)) }
             ),
