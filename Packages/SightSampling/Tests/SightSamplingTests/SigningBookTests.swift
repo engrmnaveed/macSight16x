@@ -53,8 +53,8 @@ struct SigningBookTests {
         #expect(book.unreadable[tool.key] == nil)
     }
 
-    @Test func `a refused or unsupported check is tried again at the twelfth plan after the one that made it`() {
-        for failure in [ReadFailure.refused, .notSupported] {
+    @Test func `an unreadable check is tried again at the twelfth plan after the one that made it`() {
+        for failure in [ReadFailure.refused, .notSupported, .timedOut] {
             var book = SigningBook()
             let tool = Self.request(10)
             #expect(book.plan([tool], budget: Self.unlimited).checks == [tool])

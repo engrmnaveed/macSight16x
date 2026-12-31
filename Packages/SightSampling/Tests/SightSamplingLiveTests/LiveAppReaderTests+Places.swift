@@ -24,7 +24,7 @@ extension LiveAppReaderTests {
     @Test(arguments: Program.allCases)
     func `an app whose program has no signature to read has its place, and counts as unread`(
         program: Program
-    ) throws {
+    ) async throws {
         let made = try MadeBundle()
         defer { made.remove() }
         let whole = try Data(contentsOf: made.program)
@@ -41,7 +41,7 @@ extension LiveAppReaderTests {
             }
         }
         let place = try #require(AppPlace(made.url)?.path)
-        for app in [Self.reader.app(at: made.url), Self.reader.currentApp(at: ObservedString(place))] {
+        for app in await [Self.reader.app(at: made.url), Self.reader.currentApp(at: ObservedString(place))] {
             #expect(app?.place == ObservedString(place))
             #expect(app != nil && app?.signing == nil)
         }
@@ -49,14 +49,14 @@ extension LiveAppReaderTests {
 
     /// The system says nothing of its signature then (100062 on macOS 27.2), and anybody can make such a link. The
     /// signature is there to be read, and names no team.
-    @Test func `an app whose Info.plist is a link is no app that cannot be read`() throws {
+    @Test func `an app whose Info.plist is a link is no app that cannot be read`() async throws {
         let made = try MadeBundle()
         defer { made.remove() }
         let properties = made.url.appending(path: "Contents/Info.plist")
         let moved = made.folder.appending(path: "Moved")
         try FileManager.default.moveItem(at: properties, to: moved)
         try FileManager.default.createSymbolicLink(at: properties, withDestinationURL: moved)
-        let signing = try #require(Self.reader.app(at: made.url)?.signing)
+        let signing = try #require(await Self.reader.app(at: made.url)?.signing)
         #expect(signing.signingIdentifier == ObservedString("com.example.app") && signing.teamIdentifier == nil)
         #expect(signing.validity != .anchoredToApple && signing.validity != .validWithoutAppleAnchor)
     }
@@ -65,7 +65,7 @@ extension LiveAppReaderTests {
     /// browser would leave the person with no list, and a copy of one would be left off it. What runs there runs under
     /// the path that a link leads to.
     @Test(arguments: ["the app itself", "a link to it", "a link to a folder above it"])
-    func `an app where Sight may not look has its place, and no signature`(named: String) throws {
+    func `an app where Sight may not look has its place, and no signature`(named: String) async throws {
         let made = try MadeBundle()
         defer { made.remove() }
         let files = FileManager.default
@@ -92,15 +92,15 @@ extension LiveAppReaderTests {
             place: ObservedString(place), name: ObservedString("Example App"), program: ObservedString(place),
             signing: nil
         )
-        #expect(Self.reader.defaultBrowser(named: url) == .app(expected))
-        #expect(Self.reader.app(at: url) == expected)
-        #expect(Self.reader.currentApp(at: ObservedString(url.path)) == expected)
+        #expect(await Self.reader.defaultBrowser(named: url) == .app(expected))
+        #expect(await Self.reader.app(at: url) == expected)
+        #expect(await Self.reader.currentApp(at: ObservedString(url.path)) == expected)
         // A folder that is not called an app cannot be shown to be one, and nobody can say that it is gone.
-        #expect(Self.reader.defaultBrowser(named: app.deletingPathExtension()) == .notOneApp)
+        #expect(await Self.reader.defaultBrowser(named: app.deletingPathExtension()) == .notOneApp)
     }
 
     /// Everything in such a folder is sealed as the app's own, another app too, and the strict check passes it so.
-    @Test func `a folder with no Contents that is not called an app is no browser, though it passes`() throws {
+    @Test func `a folder with no Contents that is not called an app is no browser, though it passes`() async throws {
         let made = try MadeBundle()
         defer { made.remove() }
         let flat = made.folder.appending(path: "Example Web")
@@ -114,6 +114,6 @@ extension LiveAppReaderTests {
         }
         let read = AppleAnchorCheck.app(at: flat, checking: .everything) { _, _, _ in errSecSuccess }
         #expect(read?.passedStrictCheck == true)
-        #expect(Self.answer(flat, checked: errSecSuccess) == .notOneApp)
+        #expect(await Self.answer(flat, checked: errSecSuccess) == .notOneApp)
     }
 }

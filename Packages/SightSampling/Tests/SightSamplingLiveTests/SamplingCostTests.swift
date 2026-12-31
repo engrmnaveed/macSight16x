@@ -287,6 +287,7 @@ struct ScanCounts {
     var gone = 0
     var refused = 0
     var notSupported = 0
+    var timedOut = 0
     var pathNotReported = 0
     var nameNotReported = 0
     var folderRead = 0
@@ -303,25 +304,20 @@ struct ScanCounts {
                 person += facts.ownerUserID == .known(user) ? 1 : 0
                 pathNotReported += facts.executablePath == .unknown(.notReported) ? 1 : 0
                 nameNotReported += facts.name == .unknown(.notReported) ? 1 : 0
-                folderRead += {
-                    if case .known = facts.workingDirectory {
-                        1
-                    } else {
-                        0
-                    }
-                }()
+                folderRead += facts.workingDirectory.isKnown ? 1 : 0
                 parentNotReported += facts.parent == .unknown(.notReported) ? 1 : 0
             case .failure(.gone): gone += 1
             case .failure(.refused): refused += 1
             case .failure(.notSupported): notSupported += 1
+            case .failure(.timedOut): timedOut += 1
             }
         }
     }
 
     var line: String {
         "listed \(listed) (whole: \(isComplete)), identified \(identified) (the person's \(person)), gone \(gone), "
-            + "refused \(refused), not supported \(notSupported); of those identified: path not reported "
-            + "\(pathNotReported), short name not reported \(nameNotReported), parent not reported "
+            + "refused \(refused), not supported \(notSupported), timed out \(timedOut); of those identified: "
+            + "path not reported \(pathNotReported), short name not reported \(nameNotReported), parent not reported "
             + "\(parentNotReported), working folder read \(folderRead)"
     }
 }

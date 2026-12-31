@@ -14,4 +14,7 @@ public enum ReadFailure: String, Error, Sendable, Hashable, CaseIterable {
 
     /// The system has no such call, or the call does not apply to this thing, on this Mac.
     case notSupported
+
+    /// The check did not answer in time. Nothing was learned about the signature.
+    case timedOut
 }

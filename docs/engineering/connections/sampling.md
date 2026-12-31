@@ -21,7 +21,7 @@ Figures here were measured on one Apple silicon development Mac running macOS 27
 
 A **look** reads all of that but the children: every five seconds, and every second while either seam is watched (a connections or processes view is open). Between looks, the **fork watch** runs small looks of its own, **rounds**, at the few processes it reads (architecture §16.9).
 
-It never reads arguments, environment values, the audit token (`task_name_for_pid`) or the system's undocumented responsible-process call. It opens no file itself (the signature check, through the Security framework, reads the program's signature from its file on disk) and makes no connection. Everything it reads from another process is untrusted text, kept as `ObservedString` and compared for equality only (hard rule 4). It logs nothing; what it counts it gives as numbers (§5).
+It never reads arguments, environment values, the audit token (`task_name_for_pid`) or the system's undocumented responsible-process call. It opens no file itself (the signature check, through the Security framework, reads the program's signature from its file on disk) and makes no connection. Everything it reads from another process is untrusted text, kept as `ObservedString` and compared for equality only (hard rule 4). The signing queue notes a timeout, a check that takes many looks and repeated reports of a process gone, with the path private. Its status gives no paths (§5).
 
 ## 2. What it gives
 
@@ -87,6 +87,7 @@ Said plainly, because the interface must never imply more (hard rule 12):
   - *Another account's process:* its identifier is refused, so once the file is gone its path is not known, as a program put in its place could not be told from it.
 - **Another program at the same path.** One that is put at the same path and run there by the same process goes by the signature of the one before, whatever it was built with. Its file need not be gone: a signature that was read is kept for as long as the process's path stays the same.
 - **Where the program came from.** A signature is the file on disk that the running program matches, not a reading of its memory, and a short process that exits before the next look reads its signature as not reported.
+- **Signature checks.** After ten seconds awake the check counts as unreadable and later answers are discarded. Three checks still out, including those of apps on disk, pause new checks until one returns. Looks continue.
 
 ## 5. Gaps, and what "stuck" means
 
@@ -115,6 +116,7 @@ Sampling between two looks is not a gap: it is what "sampled" means. A look is o
 | `latestCompletedLook`, `looksCompleted` | The latest look that completed, and how many have |
 | `latestLookFailed` | The latest look could not read the process list |
 | `latestLookHitCap` | The latest completed look stopped at a cap (the process list or the sockets) |
+| `signingPaused` | Every thread allowed for signature checks is held by a check that ran out of time |
 | `turnedOnSince` | When the provider was turned on, while no look begun since then has completed |
 | `unreadableProcesses`, `unidentifiedProcesses`, `socketsPassedOver` | The latest completed look's counts: the person's processes it could not use, processes whose key it could not read, socket records passed over; not reported before the first look |
 | `exitsDropped` | Exited processes the table let go at its limit, since the provider started |
@@ -132,7 +134,7 @@ A reader shows the first of these that holds:
 | **Stuck** | `overdueSince` is set, and a look (`lookUnderWaySince`) or a round (`roundUnderWaySince`) is under way: stuck in its reads, a look that came due waiting behind a round | A gap once a look completes, from the latest moment the stream reported, or from the stuck look's begin if that look returns and completes. Before the first look ever completes, no gap: nothing came before |
 | **Behind** | `overdueSince` is set, and nothing is under way: the look before overran and the next waits for its slot, or the provider was not woken in time. Or the look under way began late (`lookUnderWayIsLate`). The provider is not stuck, but the span is lost | A gap (`fellBehind` after an overrun or a round that held the look, `notRunning` after a late wake) when the late look completes |
 | **Not observing** | `latestLookFailed` is set | A gap (`sourceFailed`) at the next look that completes |
-| **Behind a cap** | Sight is at one of its two limits, or was less than a minute ago. A look read the most it reads (`latestLookHitCap`, `lookLimited`), or more short-lived programs started between two looks than the fork watch follows (`watchLimited`) | No event, since the looks went on: whoever stores the day stores `lookLimited` and `watchLimited` as gaps of the process stream, each with its reason ([`../store.md`](../store.md) §15.9). Only where a look's list of processes was cut, a gap (`fellBehind`) at the next look on both streams |
+| **Behind a cap** | Signature checks are paused (`signingPaused`), or Sight is at a look or watch limit or was less than a minute ago. A look read the most it reads (`latestLookHitCap`, `lookLimited`), or more short-lived programs started between two looks than the fork watch follows (`watchLimited`) | A pause in signing sends no event and makes no gap. For the two spans, whoever stores the day stores `lookLimited` and `watchLimited` as gaps of the process stream, each with its reason ([`../store.md`](../store.md) §15.9). Only where a look's list of processes was cut, a gap (`fellBehind`) at the next look on both streams |
 | **Starting** | `turnedOnSince` is set: no look begun since the provider was turned on has completed yet | After being turned on again, a gap (`switchedOff`) at the next look; after the first switch-on, none |
 | **Quiet** | None of the above | Nothing: no look has been lost. What sampling cannot see (§4) still goes unseen |
 

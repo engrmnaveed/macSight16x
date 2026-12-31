@@ -43,12 +43,15 @@ struct FirstPassTests {
         #expect(mac.budgets.last == .proposed(for: interval))
     }
 
-    @Test(arguments: [ReadFailure.refused, .notSupported])
+    @Test(arguments: [ReadFailure.refused, .notSupported, .timedOut])
     func `a program whose signature cannot be read has been asked for`(failure: ReadFailure) {
         var mac = AskedMac(running: 2)
         mac.answers[AskedMac.key(0)] = .failed(failure)
         #expect(mac.lookThatEndsIt() == 2)
         #expect(mac.signed == 1)
+        let key = AskedMac.key(0)
+        #expect(mac.book.unreadable[key]?.failure == failure)
+        #expect(mac.driver.core.state.runningProcesses.first { $0.key == key }?.signing == .unknown(.notReported))
     }
 
     @Test func `a program that was gone or changed while it was asked for is asked again`() {
@@ -62,7 +65,7 @@ struct FirstPassTests {
         #expect(mac.lookThatEndsIt() == 7)
     }
 
-    @Test func `a check that never returns holds it open for good, and those behind it with it`() {
+    @Test func `a planner that stops giving answers holds the pass open while programs still wait`() {
         var mac = AskedMac(running: 40)
         mac.answers[AskedMac.key(3)] = .neverReturns
         #expect(mac.lookThatEndsIt(most: 300) == nil)

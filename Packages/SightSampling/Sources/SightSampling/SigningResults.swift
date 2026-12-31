@@ -5,6 +5,9 @@ import SightCore
 /// What the signing queue has found, as of one moment: a look takes both parts together, so that what it reports and
 /// what it says is still to be asked never disagree.
 public struct SigningResults: Sendable, Equatable {
+    /// Whether every thread allowed for signatures is held by a check left behind.
+    public var isPaused = false
+
     /// Every signature read so far, by process, each with the path it was read for.
     public var signatures: [ProcessKey: SignatureReading]
 

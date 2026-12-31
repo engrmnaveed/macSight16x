@@ -64,29 +64,29 @@ struct MadeBundle {
 struct LiveAppReaderTests {
     static let reader = LiveAppReader()
 
-    @Test func `an app is read with its name, its own program and its signature`() throws {
+    @Test func `an app is read with its name, its own program and its signature`() async throws {
         let made = try MadeBundle()
         defer { made.remove() }
-        let app = try #require(Self.reader.app(at: made.url))
+        let app = try #require(await Self.reader.app(at: made.url))
         #expect(app.name == ObservedString("Made Up"))
         #expect(app.program.untrusted == app.place.untrusted + "/Contents/MacOS/Example App")
         let signing = try #require(app.signing)
         #expect(signing.signingIdentifier == ObservedString("com.example.app"))
         #expect(signing.validity == .validWithoutAppleAnchor)
         #expect(signing.isAdHoc && !signing.isPlatformBinary && signing.teamIdentifier == nil)
-        #expect(Self.reader.defaultBrowser(named: made.url) == .app(app))
-        let now = try #require(Self.reader.currentApp(at: app.place))
+        #expect(await Self.reader.defaultBrowser(named: made.url) == .app(app))
+        let now = try #require(await Self.reader.currentApp(at: app.place))
         #expect(now.place == app.place && now.program == app.program && now.signing == app.signing)
         #expect(now.name == ObservedString("Example App"), "the folder's: what it calls itself is not asked for")
         made.remove()
-        #expect(Self.reader.currentApp(at: app.place) == nil)
-        #expect(Self.reader.app(at: made.url) == nil)
+        #expect(await Self.reader.currentApp(at: app.place) == nil)
+        #expect(await Self.reader.app(at: made.url) == nil)
     }
 
     /// The person's default browser is on the list wherever macOS says it is. Were there no app in place of one that
     /// cannot be read, it would be taken for macOS having named none, and where the browser connects would be stored.
     @Test(arguments: ["its program may be run and not read", "nothing is in it"])
-    func `an app that cannot be read has its place, and no signature`(state: String) throws {
+    func `an app that cannot be read has its place, and no signature`(state: String) async throws {
         let made = try MadeBundle()
         defer { made.remove() }
         let place = try #require(AppPlace(made.url)?.path)
@@ -95,12 +95,12 @@ struct LiveAppReaderTests {
         } else {
             try FileManager.default.setAttributes([.posixPermissions: 0o111], ofItemAtPath: made.program.path)
         }
-        let app = try #require(Self.reader.app(at: made.url))
+        let app = try #require(await Self.reader.app(at: made.url))
         #expect(app.place == ObservedString(place))
         #expect(app.name == ObservedString("Example App"))
         #expect(app.signing == nil)
-        #expect(Self.reader.defaultBrowser(named: made.url) == .app(app))
-        #expect(Self.reader.currentApp(at: app.place) == app)
+        #expect(await Self.reader.defaultBrowser(named: made.url) == .app(app))
+        #expect(await Self.reader.currentApp(at: app.place) == app)
     }
 
     // MARK: - The default browser
@@ -115,68 +115,71 @@ struct LiveAppReaderTests {
     }
 
     /// What the reader says where the system's answer to the check comes from the test, whose apps no team has signed.
-    static func answer(_ url: URL, checked status: OSStatus) -> DefaultBrowser {
-        reader.defaultBrowser(named: url) { AppleAnchorCheck.app(at: $0, checking: .everything) { _, _, _ in status } }
+    static func answer(_ url: URL, checked status: OSStatus) async -> DefaultBrowser {
+        let reader = LiveAppReader(checks: .shared) { url, extent in
+            AppleAnchorCheck.app(at: url, checking: extent) { _, _, _ in status }
+        }
+        return await reader.defaultBrowser(named: url)
     }
 
     /// Its place is spelled as it was while the app was there, so that whoever keeps places can find it.
-    @Test func `macOS names no default browser, or one that was deleted`() throws {
+    @Test func `macOS names no default browser, or one that was deleted`() async throws {
         let made = try MadeBundle()
         defer { made.remove() }
-        #expect(Self.reader.defaultBrowser(named: nil) == .notNamed)
-        let place = try #require(Self.reader.app(at: made.url)).place
+        #expect(await Self.reader.defaultBrowser(named: nil) == .notNamed)
+        let place = try #require(await Self.reader.app(at: made.url)).place
         let above = made.folder.appending(path: "Above")
         try FileManager.default.createSymbolicLink(at: above, withDestinationURL: made.folder)
         try FileManager.default.removeItem(at: made.url)
         for url in [made.url, made.url.appending(path: "/"), above.appending(path: "Example App.app")] {
-            #expect(Self.reader.defaultBrowser(named: url) == .gone(place))
+            #expect(await Self.reader.defaultBrowser(named: url) == .gone(place))
         }
         made.remove()
-        #expect(Self.reader.defaultBrowser(named: made.url) == .gone(place), "the folder that it was in is gone too")
+        #expect(await Self.reader.defaultBrowser(named: made.url) == .gone(place), "its parent folder is gone too")
     }
 
     /// Nobody can say what ran there: under a link's own path nothing does.
-    @Test func `a link that leads to no app is no browser that was deleted`() throws {
+    @Test func `a link that leads to no app is no browser that was deleted`() async throws {
         let made = try MadeBundle()
         defer { made.remove() }
         let gone = made.folder.appending(path: "Gone.app")
         let (link, round) = (made.folder.appending(path: "Named.app"), made.folder.appending(path: "Round.app"))
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: gone)
-        #expect(Self.reader.defaultBrowser(named: link) == .notOneApp, "a link that leads to nothing")
-        #expect(Self.reader.defaultBrowser(named: link.appending(path: "Inner.app")) == .notOneApp, "one above it")
+        #expect(await Self.reader.defaultBrowser(named: link) == .notOneApp, "a link that leads to nothing")
+        #expect(await Self.reader.defaultBrowser(named: link.appending(path: "Inner.app")) == .notOneApp)
         try FileManager.default.createSymbolicLink(at: round, withDestinationURL: round)
-        #expect(Self.reader.defaultBrowser(named: round) == .notOneApp, "one that leads to itself")
+        #expect(await Self.reader.defaultBrowser(named: round) == .notOneApp, "one that leads to itself")
     }
 
     /// Its programs run under the path of the app, and nothing runs under the link's.
-    @Test func `a default browser that is reached by a link is where the link leads`() throws {
+    @Test func `a default browser that is reached by a link is where the link leads`() async throws {
         let made = try MadeBundle()
         defer { made.remove() }
         let link = made.folder.appending(path: "Named.app")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: made.url)
-        let app = try #require(Self.reader.app(at: made.url))
-        #expect(Self.reader.defaultBrowser(named: link) == .app(app))
+        let app = try #require(await Self.reader.app(at: made.url))
+        #expect(await Self.reader.defaultBrowser(named: link) == .app(app))
     }
 
     /// The folder's place would stand for the app that lies in it, and for any other that comes to lie there. The
     /// link's would stand for nothing that runs, and nobody would be told that the browser is off the list.
-    @Test func `a folder with another app in it is no default browser, nor is a link to one`() throws {
+    @Test func `a folder with another app in it is no default browser, nor is a link to one`() async throws {
         let made = try MadeBundle()
         defer { made.remove() }
-        #expect(Self.reader.defaultBrowser(named: made.folder) == .notOneApp)
+        #expect(await Self.reader.defaultBrowser(named: made.folder) == .notOneApp)
         let link = FileManager.default.temporaryDirectory.appending(path: "sight-named-\(UUID().uuidString).app")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: made.folder)
         defer { try? FileManager.default.removeItem(at: link) }
-        #expect(Self.reader.defaultBrowser(named: link) == .notOneApp)
+        #expect(await Self.reader.defaultBrowser(named: link) == .notOneApp)
     }
 
-    @Test func `a folder that is not called an app is the browser where it passes the check, by a link too`() throws {
+    @Test func `a folder that passes the strict check is the browser, by a link too`() async throws {
         let made = try MadeBundle()
         defer { made.remove() }
         let (folder, link) = try Self.linked(made)
         let place = try #require(AppPlace(folder)?.path)
         for url in [folder, link] {
-            guard case let .app(app) = Self.answer(url, checked: errSecSuccess) else {
+            guard case let .app(app) = await Self.answer(url, checked: errSecSuccess) else {
                 Issue.record("It was not taken for an app")
                 return
             }
@@ -186,11 +189,11 @@ struct LiveAppReaderTests {
             #expect(app.signing?.validity == .anchoredToApple)
         }
         // Such a place stays on the list, and who signs there is asked again each time: here nobody Sight can tell.
-        let now = try #require(Self.reader.currentApp(at: ObservedString(place)))
+        let now = try #require(await Self.reader.currentApp(at: ObservedString(place)))
         #expect(now.place == ObservedString(place) && now.signing?.isAdHoc == true)
     }
 
-    @Test func `a folder that is not called an app is no browser where it does not pass, by a link neither`() throws {
+    @Test func `a folder that fails the strict check is no browser, by a link neither`() async throws {
         let made = try MadeBundle()
         defer { made.remove() }
         let (folder, link) = try Self.linked(made)
@@ -198,26 +201,26 @@ struct LiveAppReaderTests {
             // Something lies beside it; a file was changed; the check gave no answer; no team signed it, and then the
             // check says nothing of what lies beside it.
             for status in [errSecCSUnsealedAppRoot, errSecCSBadResource, errSecCSInternalError, errSecCSReqFailed] {
-                #expect(Self.answer(url, checked: status) == .notOneApp)
+                #expect(await Self.answer(url, checked: status) == .notOneApp)
             }
-            #expect(Self.reader.defaultBrowser(named: url) == .notOneApp, "as the system itself answers")
+            #expect(await Self.reader.defaultBrowser(named: url) == .notOneApp, "as the system itself answers")
         }
     }
 
     /// Its programs would be covered by macOS's signature, and only macOS can say where those are.
-    @Test func `a folder that says it is part of macOS is no default browser`() throws {
+    @Test func `a folder that says it is part of macOS is no default browser`() async throws {
         let made = try MadeBundle(signedAs: nil)
         defer { made.remove() }
         let folder = made.folder.appending(path: "Example Web")
         try FileManager.default.moveItem(at: made.url, to: folder)
-        #expect(Self.answer(folder, checked: errSecSuccess) == .notOneApp)
+        #expect(await Self.answer(folder, checked: errSecSuccess) == .notOneApp)
     }
 
     // MARK: - Where an app is now
 
     /// What runs there runs under the path that the link leads to.
     @Test(arguments: ["the app", "a folder above it"])
-    func `the place of an app is followed through a link that stands there now`(link: String) throws {
+    func `the place of an app is followed through a link that stands there now`(link: String) async throws {
         let made = try MadeBundle()
         defer { made.remove() }
         let files = FileManager.default
@@ -225,7 +228,7 @@ struct LiveAppReaderTests {
         try files.createDirectory(at: old, withIntermediateDirectories: true)
         let app = old.appending(path: "Example App.app")
         try files.moveItem(at: made.url, to: app)
-        let kept = try #require(Self.reader.app(at: app)).place
+        let kept = try #require(await Self.reader.app(at: app)).place
         if link == "the app" {
             try files.createDirectory(at: new, withIntermediateDirectories: true)
             try files.moveItem(at: app, to: new.appending(path: "Example App.app"))
@@ -234,26 +237,26 @@ struct LiveAppReaderTests {
             try files.moveItem(at: old, to: new)
             try files.createSymbolicLink(at: old, withDestinationURL: new)
         }
-        let now = try #require(Self.reader.currentApp(at: kept))
+        let now = try #require(await Self.reader.currentApp(at: kept))
         #expect(now.place != kept)
-        let there = try #require(Self.reader.app(at: new.appending(path: "Example App.app")))
+        let there = try #require(await Self.reader.app(at: new.appending(path: "Example App.app")))
         #expect(now.place == there.place && there.signing != nil)
         #expect(now.signing == nil && now.program == now.place, "of what a link leads to, nothing is read but where")
     }
 
     /// Its place on the list would stand for every app in it.
-    @Test func `a link to a folder that is no app leads nowhere`() throws {
+    @Test func `a link to a folder that is no app leads nowhere`() async throws {
         let made = try MadeBundle()
         defer { made.remove() }
-        let kept = try #require(Self.reader.app(at: made.url)).place
+        let kept = try #require(await Self.reader.app(at: made.url)).place
         let folder = made.folder.appending(path: "Apps")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: made.url, to: folder.appending(path: "Example App.app"))
         try FileManager.default.createSymbolicLink(at: made.url, withDestinationURL: folder)
-        #expect(Self.reader.currentApp(at: kept) == nil)
+        #expect(await Self.reader.currentApp(at: kept) == nil)
         try FileManager.default.removeItem(at: folder)
-        #expect(Self.reader.currentApp(at: kept) == nil, "nor does one that leads to nothing any more")
-        #expect(Self.reader.app(at: made.url) == nil)
+        #expect(await Self.reader.currentApp(at: kept) == nil, "nor does one that leads to nothing any more")
+        #expect(await Self.reader.app(at: made.url) == nil)
     }
 
     /// A list of browsers compares the two byte for byte. Were they spelled in two ways, no helper would be found in
@@ -263,9 +266,9 @@ struct LiveAppReaderTests {
         defer { made.remove() }
         let link = made.folder.appending(path: "Link.app")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: made.url)
-        let app = try #require(Self.reader.app(at: made.url))
-        #expect(Self.reader.app(at: link) == app)
-        #expect(Self.reader.app(at: made.url.appending(path: "/")) == app)
+        let app = try #require(await Self.reader.app(at: made.url))
+        #expect(await Self.reader.app(at: link) == app)
+        #expect(await Self.reader.app(at: made.url.appending(path: "/")) == app)
 
         let child = try ChildProcess(link.path + "/Contents/MacOS/Example App", [ChildProcess.outlastingTheTest])
         defer { child.stop() }
@@ -273,32 +276,32 @@ struct LiveAppReaderTests {
     }
 
     /// The name comes from there, so it is looked at beside the app's own program.
-    @Test func `an app that says something else of itself than what was signed is not valid`() throws {
+    @Test func `an app that says something else of itself than what was signed is not valid`() async throws {
         let made = try MadeBundle()
         defer { made.remove() }
         let path = made.url.appending(path: "Contents/Info.plist")
         let text = try String(contentsOf: path, encoding: .utf8).replacing("Made Up", with: "Another")
         try made.write("Contents/Info.plist", text)
-        #expect(Self.reader.app(at: made.url)?.signing?.validity == .invalid)
+        #expect(await Self.reader.app(at: made.url)?.signing?.validity == .invalid)
     }
 
     /// Anyone can put somebody else's signed program into an app of their own. The answer is about that program, and
     /// says nothing of who made the app or of what else is in it. The system answers here by itself: with the app's
     /// other files looked at, this one is not valid.
-    @Test func `an app is read with the signature of its own program, whoever put that there`() throws {
+    @Test func `an app is read with the signature of its own program, whoever put that there`() async throws {
         let made = try MadeBundle(signedAs: nil)
         defer { made.remove() }
-        let signing = try #require(Self.reader.app(at: made.url)?.signing)
+        let signing = try #require(await Self.reader.app(at: made.url)?.signing)
         #expect(signing.isPartOfMacOS && signing.signingIdentifier != ObservedString("com.example.app"))
     }
 
-    @Test func `a folder that is not called an app is none, whatever is in it`() throws {
+    @Test func `a folder that is not called an app is none, whatever is in it`() async throws {
         let made = try MadeBundle()
         defer { made.remove() }
-        #expect(Self.reader.app(at: made.folder) == nil)
+        #expect(await Self.reader.app(at: made.folder) == nil)
         let plain = made.folder.appending(path: "Example App")
         try FileManager.default.moveItem(at: made.url, to: plain)
-        #expect(Self.reader.app(at: plain) == nil)
+        #expect(await Self.reader.app(at: plain) == nil)
     }
 
     /// Without the first flag, validation may check revocation and notarization online (hard rule 6). With the second,

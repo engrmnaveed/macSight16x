@@ -19,18 +19,23 @@ struct MacApps: InstalledApps {
     @concurrent
     func defaultBrowser() async -> DefaultBrowser {
         let link = URL(string: "https://example.com")
-        return reader.defaultBrowser(named: link.flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) })
+        return await reader.defaultBrowser(named: link.flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) })
     }
 
     @concurrent
     func copies(of identifier: ObservedString) async -> [InstalledApp] {
         guard !identifier.isTruncated else { return [] }
-        return NSWorkspace.shared.urlsForApplications(withBundleIdentifier: identifier.untrusted)
-            .compactMap(reader.app(at:))
+        var copies: [InstalledApp] = []
+        for url in NSWorkspace.shared.urlsForApplications(withBundleIdentifier: identifier.untrusted) {
+            if let app = await reader.app(at: url) {
+                copies.append(app)
+            }
+        }
+        return copies
     }
 
     @concurrent
     func currentApp(at place: ObservedString) async -> InstalledApp? {
-        reader.currentApp(at: place)
+        await reader.currentApp(at: place)
     }
 }

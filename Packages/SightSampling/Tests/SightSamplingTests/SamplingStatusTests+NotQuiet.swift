@@ -190,6 +190,8 @@ extension SamplingStatusTests {
             return status.reading
         }
         #expect(reading { $0.turnedOnSince = Fixture.at(0) } == .starting)
+        #expect(reading { $0.signingPaused = true } == .behindCap)
+        #expect(reading { $0.signingPaused = true; $0.latestLookFailed = true } == .notObserving)
         #expect(reading { $0.latestLookHitCap = true; $0.turnedOnSince = Fixture.at(0) } == .behindCap)
         #expect(reading { $0.latestLookFailed = true; $0.latestLookHitCap = true } == .notObserving)
         // A late look under way is not overdue by its own time, and is behind.
