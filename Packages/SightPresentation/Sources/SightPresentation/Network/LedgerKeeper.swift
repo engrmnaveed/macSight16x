@@ -142,7 +142,8 @@ actor LedgerKeeper: DayKeeping {
         pages += 1
         if let closed = standing.closed {
             let notice = LedgerNotice(closed, formatter: context.formatter)
-            return Read(page: .unavailable(NetworkUnavailable(notice)), isOpen: isOpen, number: pages, worded: 0)
+            let reason = recording.map { NetworkUnavailable(title: $0.title, detail: $0.detail) }
+            return Read(page: .unavailable(reason ?? NetworkUnavailable(notice)), isOpen: isOpen, number: pages, worded: 0)
         }
         guard let day = ledger?.day(at: standing.moment, recordingHeld: recording != nil) else { return nil }
         let made = words.card(of: day, agentsInside: agentsInside, isOpen: isOpen, context: context)

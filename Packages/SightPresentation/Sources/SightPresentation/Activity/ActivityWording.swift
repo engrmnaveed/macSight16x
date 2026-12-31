@@ -202,7 +202,8 @@ actor ActivityWording: DayKeeping {
         let latest = reword && standing?.isWhole == true ? standing : await catchUp(at: moment, moved: moved)
         guard let standing = latest, let book else { return nil }
         if let closed = standing.closed {
-            let page = ActivityPage(LedgerNotice(closed, formatter: context.formatter))
+            let page = recording.map { ActivityPage.unavailable($0.line) }
+                ?? ActivityPage(LedgerNotice(closed, formatter: context.formatter))
             return Read(page: page, worded: 0, eventsWorded: 0)
         }
         return read(standing, of: book, depth: depth, showing: showing, status: (isOffline, recording))
@@ -241,6 +242,9 @@ actor ActivityWording: DayKeeping {
             programs: depth == .glance ? programs(of: told, at: moment) : [:],
             forms: depth == .glance ? forms : ActivityDayForms()
         )
+        if let recording, timeline.isEmpty {
+            return Read(page: .unavailable(recording.line), worded: 0, eventsWorded: 0)
+        }
         let isWatched = standing.existence != nil || !timeline.isEmpty
         return Read(
             validity: validity,
