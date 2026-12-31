@@ -137,7 +137,7 @@ struct ActivityBrowserSessionTests {
         )
         let moment = NetworkDay.at(10, 5)
         let sample = try NowStage.sample()
-        let stage = NowStage(clock: Clock(moment), look: NowLastLook(staysAt: NetworkDay.at(9, 0))) {
+        let stage = NowStage(clock: Clock(moment), look: NowLastLook.controlled(staysAt: NetworkDay.at(9, 0))) {
             NowFeed.Source(
                 sample.agents,
                 activity: Sampled.feed(day, Clock(moment)),

@@ -17,7 +17,7 @@ struct NowFeedLookTests {
     /// The first showing of a run has no look to go by. After it the lines go by it, in this window and in the next.
     @Test(arguments: [false, true])
     func `what came since the last look is told, in this window and in the next`(closes: Bool) async throws {
-        let (look, clock) = (NowLastLook(), Stage.Clock(AgentsDay.at(9, 43)))
+        let (look, clock) = (NowLastLook.controlled(), Stage.Clock(AgentsDay.at(9, 43)))
         let source = try Stage.sample()
         let first = Stage(clock: clock, look: look, source: { source })
         await first.show()
@@ -48,7 +48,7 @@ struct NowFeedLookTests {
         await stage.show()
         func worded() async -> Int? {
             await source.activity.newestLines(
-                through: AgentsDay.now, lastLook: AgentsDay.at(9, 43), since: source.sinceLook
+                through: AgentsDay.now, lastLook: AgentsDay.at(9, 43), since: source.sinceLook, clock: .held()
             )?.worded
         }
         #expect(await worded() == 0, "in sight it is kept")
@@ -66,7 +66,7 @@ struct NowFeedLookTests {
     @Test func `the look is how far the connections had been read, and what came after that is told as new`()
         async throws
     {
-        let look = NowLastLook()
+        let look = NowLastLook.controlled()
         let behind = try GlanceDay.reading(
             GlanceDay.reading(), connectionsThrough: .known(AgentsDay.at(9, 50))
         )
@@ -82,7 +82,7 @@ struct NowFeedLookTests {
 
     /// A day worded again is of a read that was shown already.
     @Test func `a day worded again is no look of its own`() async throws {
-        let look = NowLastLook()
+        let look = NowLastLook.controlled()
         let source = try Stage.source(seenBy: .everything)
         let stage = Stage(look: look, refresh: .whenTold, callLimit: Gate(), source: source)
         await stage.show()
@@ -98,7 +98,7 @@ struct NowFeedLookTests {
     /// alone would not say since when.
     @Test func `since when nothing was new goes by the whole day, and not by the lines since the look`() async throws {
         let stage = try Stage(
-            look: NowLastLook(staysAt: AgentsDay.at(9, 55)), source: Stage.source(seenBy: .everything)
+            look: NowLastLook.controlled(staysAt: AgentsDay.at(9, 55)), source: Stage.source(seenBy: .everything)
         )
         await stage.connect(.connected)
         await stage.show()
@@ -110,7 +110,7 @@ struct NowFeedLookTests {
     /// The clock set back an hour between two looks: the later one counts, though it is of an earlier moment. A look
     /// that never went back would leave the page with nothing new for an hour.
     @Test func `a look goes back with the clock`() async throws {
-        let (look, clock) = (NowLastLook(), Stage.Clock(AgentsDay.now))
+        let (look, clock) = (NowLastLook.controlled(), Stage.Clock(AgentsDay.now))
         let stage = try Stage(clock: clock, look: look, source: Stage.source(seenBy: .everything))
         await stage.show()
         stage.feed.setShown(false)

@@ -33,7 +33,7 @@ struct VitalsWiringNowTests {
         )
         let board = AttentionBoard(provider: wiring.provider, processes: wiring.processes, now: wiring.now)
         let source = try NowStage.sample()
-        let look = NowLastLook(staysAt: AgentsDay.at(9, 43))
+        let look = NowLastLook.controlled(staysAt: AgentsDay.at(9, 43))
         let feed = wiring.makeNowFeed(
             board: board, lastLook: look, isOfLooks: false, refresh: .everyMinute,
             waitForLimit: { await AgentsDay.untilCancelled() }, source: { source }

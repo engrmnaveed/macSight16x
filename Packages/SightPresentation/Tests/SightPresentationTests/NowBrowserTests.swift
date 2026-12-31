@@ -35,7 +35,7 @@ struct NowBrowserTests {
     /// With no look the day's own lines stand on the page, and after one those of what came since it: each is worded
     /// by itself, so each has to leave the place out.
     static func shown(_ day: GivenDay, isLooked: Bool, hasLook: Bool) async throws -> [String] {
-        let look = hasLook ? NowLastLook(staysAt: AgentsDay.at(0, 1)) : NowLastLook()
+        let look = hasLook ? NowLastLook.controlled(staysAt: AgentsDay.at(0, 1)) : NowLastLook.controlled()
         let stage = NowStage(look: look, isOfLooks: isLooked, source: { NowStage.given(day) })
         await stage.connect(.connected)
         await stage.show()

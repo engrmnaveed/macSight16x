@@ -11,7 +11,7 @@ extension ActivityFeed {
     /// It is the one place where the Now page asks for them, and it changes nothing else of what Activity shows.
     func newestLines(
         through moment: Date, lastLook: Date?, since source: DaySource, budget: LookBudget? = nil,
-        browserDay: Int? = nil
+        browserDay: Int? = nil, clock: LookBudget.Clock = .init()
     ) async -> NowActivity? {
         guard let browsers, !Task.isCancelled else { return nil }
         let edition = browsers.edition
@@ -24,7 +24,7 @@ extension ActivityFeed {
         }
         guard edition.isCurrent, !Task.isCancelled else { return nil }
         let reply = await wording?.forNow(
-            through: moment, lastLook: lastLook, since: source, of: day, budget: budget
+            through: moment, lastLook: lastLook, since: source, of: day, budget: budget, clock: clock
         )
         return edition.isCurrent ? reply : nil
     }

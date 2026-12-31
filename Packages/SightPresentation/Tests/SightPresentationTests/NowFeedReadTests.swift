@@ -204,7 +204,7 @@ struct NowFeedReadTests {
 
     /// The source did not answer in time. What was shown goes, and it is no look.
     @Test func `a read that is given up says that the connections could not be read`() async throws {
-        let (gate, limit, look) = (Gate(), Gate(), NowLastLook())
+        let (gate, limit, look) = (Gate(), Gate(), NowLastLook.controlled())
         let stage = try Stage(look: look, limit: limit, source: Stage.source(seenBy: .everything, gate: gate))
         stage.feed.setShown(true)
         await gate.waitForArrivals(1)

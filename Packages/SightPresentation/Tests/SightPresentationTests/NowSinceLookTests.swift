@@ -220,7 +220,7 @@ struct NowSinceLookTests {
         let lines = try DaySource.giving(Self.books(agent).inputs)
         let feed = try Self.feed(.giving(Self.books(agent).inputs))
         let wording = try #require(feed.wording)
-        let budget = LookBudget()
+        let budget = Self.paused()
         let source = DaySource.telling { position, moment in
             // Open the second book during the first read without waiting for a turn on the main actor.
             let second = await wording.forNow(through: moment, lastLook: nil, since: lines)
@@ -261,7 +261,7 @@ struct NowSinceLookTests {
     }
 
     private static func expect(_ words: String, of source: DaySource, isSinceLook: Bool) async throws {
-        let (whole, look) = try (NowStage.sample(), NowLastLook(staysAt: look))
+        let (whole, look) = try (NowStage.sample(), NowLastLook.controlled(staysAt: look))
         let stage = NowStage(look: look, source: {
             NowFeed.Source(
                 whole.agents,
@@ -281,7 +281,7 @@ struct NowSinceLookTests {
 
     /// Such a page is no look, and as the day can be told again it is told at the next read.
     @Test func `a day that could not be told is no look, and its lines are there once it can be`() async throws {
-        let (sample, calls, look) = try (NowStage.sample(), Counter(), NowLastLook())
+        let (sample, calls, look) = try (NowStage.sample(), Counter(), NowLastLook.controlled())
         let activity = try ActivityDemoTests.activity()
         let day = DaySource.sampleDay(activity)
         let failing = DaySource.telling { position, moment in
@@ -312,8 +312,7 @@ extension NowSinceLookTests {
     /// Tests that stop at a gate control when time passes. Queueing for the main actor
     /// must not exhaust the look before the test can deliver its cancellation or reset.
     static func paused() -> LookBudget {
-        let now = ContinuousClock.now
-        return LookBudget(look, clock: .init(now: { now }, wait: { _ in await AgentsDay.untilCancelled() }))
+        LookBudget(look, clock: .held())
     }
 
     /// Where each ask of a source went on from.

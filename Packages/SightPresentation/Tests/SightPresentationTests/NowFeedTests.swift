@@ -121,7 +121,7 @@ struct NowFeedTests {
 
     /// It is told of every connection, and there was none. The person saw as much, so it is a look.
     @Test func `with nothing online yet it says so`() async {
-        let look = NowLastLook()
+        let look = NowLastLook.controlled()
         let stage = Stage(look: look, source: { Stage.given(AgentsDay.given()) })
         await stage.connect(.connected)
         await stage.show()
@@ -170,7 +170,7 @@ struct NowFeedTests {
         (.notCovered, "Connections aren't being watched right now."),
     ])
     func `connections that were never read are said to be so`(reason: UnknownReason, words: String) async throws {
-        let look = NowLastLook()
+        let look = NowLastLook.controlled()
         let never = try GlanceDay.reading(GlanceDay.reading(), connectionsThrough: .unknown(reason)).reading
         let whole = try Stage.sample()
         let stage = Stage(look: look, source: {
@@ -197,7 +197,7 @@ struct NowFeedTests {
     func `in live mode there are the vitals, and that connections aren't visible yet`(
         _ connectivity: NetworkConnectivity
     ) async {
-        let look = NowLastLook()
+        let look = NowLastLook.controlled()
         let stage = Stage(look: look, refresh: .whenTold, source: nil)
         let card = NowPage.Content.unavailable("Connections aren't visible yet.")
         #expect(stage.feed.page == NowPage(status: Self.live, content: card), "from the first frame on")

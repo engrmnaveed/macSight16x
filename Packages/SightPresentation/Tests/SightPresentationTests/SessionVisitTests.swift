@@ -23,16 +23,11 @@ struct SessionVisitTests {
 
         init(gate: Gate? = nil, limit: Gate? = nil, ended: Bool = false) async throws {
             let agents = try AgentsDay.agents()
-            let clock = clock
             let source = AgentsSource(browsers: .sampleDay, session: { session, moment in
                 await gate?.pass()
                 return ended ? nil : agents.sessionReading(of: session, at: moment)
             }, reading: { agents.reading(at: $0) })
-            feed = AgentsFeed(
-                source: source, context: ActivityDemoTests.context, refresh: .whenTold,
-                connectivity: nil, now: { clock.now },
-                waits: .init(session: { await GlanceActorsFeedTests.pass(limit) })
-            )
+            feed = AgentsDay.visiting(source, clock: clock, limit: limit)
             feed.setShown(true)
             await feed.settle()
             row = try #require(AgentsDay.list(feed.page).agents.first).id
@@ -115,6 +110,20 @@ struct SessionVisitTests {
                 #expect(visit.page == frozen && list.window.agentsRoute == .session(list.id))
             }
         }
+    }
+
+    @Test(arguments: [9, 10])
+    func `an answer arriving before the timer runs still respects the session deadline`(_ seconds: Int) async throws {
+        let gate = Gate()
+        let list = try await List(gate: gate)
+        let visit = try list.open()
+        await gate.waitForArrivals(1)
+        list.clock.set(AgentsDay.now.addingTimeInterval(Double(seconds)))
+        await gate.letOneThrough()
+        await visit.reads.reading?.value
+        #expect((visit.page != nil) == (seconds < 10))
+        #expect((visit.unavailable == .unavailable(.notRead)) == (seconds == 10))
+        list.feed.stopDay()
     }
 
     enum End: CaseIterable { case back, date, reset, stop, section }

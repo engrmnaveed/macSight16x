@@ -61,7 +61,7 @@ struct ForgetDayTests {
             return agents.reading(at: moment)
         }
         let day = try NowStage.sample(gate: gate)
-        let stage = NowStage(look: NowLastLook(), source: { day })
+        let stage = NowStage(look: NowLastLook.controlled(), source: { day })
         await stage.connect(.connected)
         feed.setShown(true)
         glance.show(.connected)
@@ -93,7 +93,7 @@ struct ForgetDayTests {
     }
 
     @Test func `a last look can be forgotten without a window`() {
-        let look = NowLastLook()
+        let look = NowLastLook.controlled()
         look.showed(connectionsReadThrough: .known(AgentsDay.now), at: AgentsDay.now)
         look.ended()
         let previous = look.budget

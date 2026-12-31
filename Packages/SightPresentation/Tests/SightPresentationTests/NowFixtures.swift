@@ -47,6 +47,21 @@ actor Turns {
     }
 }
 
+extension LookBudget.Clock {
+    /// Time stands still across all parts and readers. A test can fire the requested deadline.
+    static func held(_ timer: Pauses? = nil) -> Self {
+        let start = ContinuousClock.now
+        let wait = Pauses.given(timer)
+        return Self(now: { start }, wait: { await wait($0 - start) })
+    }
+}
+
+extension NowLastLook {
+    static func controlled(staysAt moment: Date? = nil) -> NowLastLook {
+        NowLastLook(LookBudget(moment, clock: .held()), stays: moment != nil)
+    }
+}
+
 /// The Now section's feed over made-up vitals and a day a test gives, with its clock, its turns and its claims in the
 /// test's hands. Nothing in it goes by time that passes.
 @MainActor
@@ -68,7 +83,7 @@ final class NowStage {
 
     init(
         clock: Clock = Clock(AgentsDay.now),
-        look: NowLastLook = NowLastLook(staysAt: AgentsDay.at(9, 43)),
+        look: NowLastLook = NowLastLook.controlled(staysAt: AgentsDay.at(9, 43)),
         table: [MetricSourceID: SourceCapabilities] = GlanceTable.laptop,
         isOfLooks: Bool = false,
         refresh: DayRefresh = .everyMinute,

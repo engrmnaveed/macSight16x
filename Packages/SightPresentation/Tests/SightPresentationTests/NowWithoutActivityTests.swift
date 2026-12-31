@@ -29,7 +29,7 @@ struct NowWithoutActivityTests {
         let agents = AgentsSource(AgentsReader(source: source, running: RunningSessions { [run] _ in
             SessionsGoingOn(all: [run], at: moment)
         }))
-        stage = NowStage(look: NowLastLook(), refresh: .whenTold) {
+        stage = NowStage(look: NowLastLook.controlled(), refresh: .whenTold) {
             NowFeed.Source(
                 agents, activity: .unavailable(), sinceLook: sinceLook, context: ActivityDemoTests.context
             )

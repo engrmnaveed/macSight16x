@@ -47,6 +47,33 @@ enum AgentsDay {
         )
     }
 
+    /// Visits have two ways to run out of time. The test can release the timer, or advance the
+    /// clock before the answer arrives while the timer is still waiting for its turn.
+    static func visiting(
+        _ source: AgentsSource, clock: ActivityFeedTests.Clock = .init(now), limit: Gate? = nil
+    ) -> AgentsFeed {
+        let start = ContinuousClock.now
+        let date = clock.now
+        return AgentsFeed(
+            source: source, context: ActivityDemoTests.context, refresh: .whenTold,
+            connectivity: nil, now: { clock.now }, waits: .init(
+                limit: untilCancelled,
+                session: { await GlanceActorsFeedTests.pass(limit) },
+                sessionTime: { start + .seconds(clock.now.timeIntervalSince(date)) },
+                soon: Pauses.given(nil)
+            )
+        )
+    }
+
+    static func glance(_ source: AgentsSource) -> GlanceActorsFeed {
+        let now = now
+        return GlanceActorsFeed(
+            isOfLooks: true, refresh: .everyMinute, now: { now },
+            waitForLimit: untilCancelled, waitForCall: untilCancelled, waitForSoon: Pauses.given(nil),
+            source: { GlanceActorsFeed.Source(source, context: ActivityDemoTests.context) }
+        )
+    }
+
     /// Returns when its task is cancelled.
     nonisolated static func untilCancelled() async {
         let (stream, continuation) = AsyncStream<Void>.makeStream()

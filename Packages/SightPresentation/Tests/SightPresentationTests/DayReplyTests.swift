@@ -65,12 +65,12 @@ struct DayReplyTests {
             connectionsCountedSince: original.connectionsCountedSince, connections: original.connections,
             closed: nil, session: replacement, commands: .notWatched, files: .notWatched, unkeptPlaces: .noReasonNow
         )
-        let (calls, list, now) = (Counter(), AgentsDay.reading([run]), AgentsDay.now)
+        let (calls, list) = (Counter(), AgentsDay.reading([run]))
         let source = AgentsSource(browsers: .sampleDay, session: { _, _ in
             calls.add()
             return refresh && calls.value == 1 ? original : changed
         }, reading: { _ in list })
-        let feed = AgentsFeed(source: source, context: ActivityDemoTests.context, refresh: .whenTold, now: { now })
+        let feed = AgentsDay.visiting(source)
         let window = MainWindowState(section: .agents, day: .seenInFull)
         feed.setShown(true)
         await feed.settle()

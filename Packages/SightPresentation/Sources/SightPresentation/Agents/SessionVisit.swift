@@ -50,9 +50,12 @@ final class SessionVisit {
         }
     }
 
-    func ask(now: @escaping @Sendable () -> Date, recording: RecordingNotice?, context: SentenceContext) {
+    func ask(
+        now: @escaping @Sendable () -> Date, time: @escaping @Sendable () -> ContinuousClock.Instant,
+        recording: RecordingNotice?, context: SentenceContext
+    ) {
         let moment = now()
-        let start = ContinuousClock.now
+        let start = time()
         let edition = browsers.edition
         let identities = last.current?.identities ?? NetworkIdentities()
         reads.ask(at: moment) { [weak self, reads, read, origin, row, browsers] request in
@@ -70,7 +73,7 @@ final class SessionVisit {
             guard let self, reads.finish(request) else { return }
             if reads.isAnotherDate(now()) {
                 leave()
-            } else if ContinuousClock.now - start >= AgentsFeed.readLimit {
+            } else if time() - start >= AgentsFeed.readLimit {
                 late(request, at: now(), recording)
             } else if !edition.isCurrent {
                 leave()

@@ -25,17 +25,14 @@ struct BrowserEditionTests {
         let reader = AgentsSource(AgentsReader(source: cursor, running: RunningSessions { _ in
             SessionsGoingOn(all: [run], at: moment)
         }))
-        let list = AgentsFeed(source: reader, context: ActivityDemoTests.context, refresh: .whenTold, now: { moment })
+        let list = AgentsDay.visiting(reader)
         let window = MainWindowState(section: .agents, day: .seenInFull)
         list.setShown(true)
         await list.settle()
         try list.open(#require(AgentsDay.list(list.page).agents.first?.id), in: window)
         let visit = try #require(list.visit)
         await visit.reads.reading?.value
-        let glance = GlanceActorsFeed(
-            isOfLooks: true, refresh: .everyMinute, now: { moment },
-            source: { GlanceActorsFeed.Source(reader, context: ActivityDemoTests.context) }
-        )
+        let glance = AgentsDay.glance(reader)
         glance.show(.connected)
         await glance.settle()
         try glance.toggle(.row(#require(GlanceDay.list(glance.actors).rows.first?.id)))
@@ -100,7 +97,7 @@ struct BrowserEditionTests {
             await gate.pass()
             return old
         }
-        let stage = NowStage(look: NowLastLook()) {
+        let stage = NowStage(look: NowLastLook.controlled()) {
             NowFeed.Source(agents, activity: activity, sinceLook: cursor, context: ActivityDemoTests.context)
         }
         stage.feed.setShown(true)
