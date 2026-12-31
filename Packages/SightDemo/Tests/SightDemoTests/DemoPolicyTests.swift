@@ -86,7 +86,7 @@ struct DemoPolicyTests {
         }
     }
 
-    /// The two agents the bundled registry lists are named by its keys, Claude Code in both its scopes. OpenClaw is not
+    /// The sample day's two registered agents use their registry keys, Claude Code in both its scopes. OpenClaw is not
     /// in it, so its key is the sample data's own and must stay one no registry entry has. Cursor, an app, has none.
     @Test func `an agent the registry lists has its key, and the sample key is no entry's`() throws {
         let registry = try #require(Bundled.registry)
