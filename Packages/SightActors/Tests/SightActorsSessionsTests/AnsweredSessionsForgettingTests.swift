@@ -55,6 +55,20 @@ struct AnsweredSessionsForgettingTests {
         await harness.sessions.service.stop()
     }
 
+    /// This agent is in the registry. Removing the person's answers alone would leave its session intact.
+    @Test func `a committed deletion forgets even sessions that need no answer`() async throws {
+        var harness = await AnsweredHarness()
+        let root = harness.world.start(710, .agent)
+        await harness.settle([.resynchronized])
+        let service = harness.sessions.service
+        try #require(await harness.session(root) != nil)
+
+        try await harness.sessions.forgetEverything {}
+        #expect(await service.snapshot().sessions.isEmpty)
+        #expect(await service.records(along: root).isEmpty)
+        await service.stop()
+    }
+
     @Test func `deletion joins an answer in flight, and the next answer brings none back`() async throws {
         let harness = await AnsweredHarness()
         let (kept, sessions) = (harness.kept, harness.sessions)

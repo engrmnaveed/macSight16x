@@ -7,6 +7,7 @@ import SightCore
 import SightExplain
 import SightPresentation
 import SightStore
+import SightVitals
 import Synchronization
 import Testing
 
@@ -16,11 +17,15 @@ struct RecordingDeletionTests {
         let rig: RecordingRig
         let owner: LiveWiring<RealParts>
         let record: LiveRecord
+        let wiring: VitalsWiring
 
-        @MainActor init(_ configure: @Sendable (inout RealParts) -> Void = { _ in }) throws {
+        @MainActor init(
+            sources: [any MetricSource] = [],
+            _ configure: @Sendable (inout RealParts) -> Void = { _ in }
+        ) throws {
             rig = try RecordingRig()
-            let wiring = VitalsWiring(
-                demo: nil, makeLiveSources: { [] }, makeLiveProcesses: { nil }, storeSession: { _, _ in }
+            wiring = VitalsWiring(
+                demo: nil, makeLiveSources: { sources }, makeLiveProcesses: { nil }, storeSession: { _, _ in }
             )
             owner = rig.make(provider: wiring.provider, history: wiring.history, configure)
             record = LiveRecord(owner, wiring: wiring)
@@ -32,6 +37,43 @@ struct RecordingDeletionTests {
             await record.refresh()
             #expect(await record.standing == .open(deleted: nil, leftovers: nil))
         }
+    }
+
+    private final class CPU: MetricSource {
+        let id = CPUFacts.source
+        let usage = Mutex(0.25)
+        let stopped = RecordingWait()
+
+        func capabilities() async -> SourceCapabilities {
+            SourceCapabilities(coverage: [CPUMetric.usage: .sampled])
+        }
+
+        func sample(context _: SampleContext) async throws(SampleFailure) -> MetricReadings {
+            [MetricID(CPUMetric.usage): .known(usage.withLock(\.self))]
+        }
+
+        func letGo() async {
+            stopped.release()
+        }
+    }
+
+    @Test func `deletion forgets the sampler's hour even as it goes on reading`() async throws {
+        let cpu = CPU()
+        let run = try await Run(sources: [cpu])
+        try await run.start()
+        let provider = await run.wiring.provider
+        let metric = MetricID(CPUMetric.usage)
+        await run.wiring.start()
+        try await run.rig.wait { await provider.latest(of: metric)?.value == .known(0.25) }
+
+        // Any number of fresh readings may arrive before we look again.
+        cpu.usage.withLock { $0 = 0.75 }
+        #expect(await run.record.erase() == nil)
+        let hour = await provider.points(of: metric, since: .distantPast)
+        #expect(!hour.contains { $0.value == .known(0.25) })
+        _ = await run.owner.stop(.quit)
+        await run.wiring.stop(within: .zero)
+        await cpu.stopped.wait()
     }
 
     /// Keep an answer already read from the file on its way to a page through both attempts.

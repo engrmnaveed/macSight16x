@@ -79,6 +79,30 @@ struct EraseCoverageTests {
         #expect(try await fixture.store.answers() == [new: .agent])
     }
 
+    @Test func `deleting everything clears the vitals job marks and retention reference`() async throws {
+        let fixture = try await AnswerFixture.make()
+        let database = fixture.flows.database
+        let store = FlowStore(database: database, classifier: MadeServices.classifier, clock: HandClock())
+        let metrics = MetricsStore(database: database, clock: fixture.clock)
+        let prior = StoreProgress(
+            pulledThrough: 194_460, movedThrough: 194_400, downsampledThrough: 86400,
+            retainedOn: 172_800, retentionReference: 194_455
+        )
+        try await database.pool.write { try prior.save($0) }
+        try #require(try await metrics.loadedProgress() == prior)
+
+        try await store.eraseEverything(with: metrics)
+        await store.finishErasing(with: metrics)
+        let saved = try await database.pool.read(StoreProgress.load)
+        #expect(saved.pulledThrough == Made.minute)
+        #expect(saved.movedThrough == nil)
+        #expect(saved.downsampledThrough == nil)
+        #expect(saved.retainedOn == nil)
+        #expect(saved.retentionReference == nil)
+        let cached = try await metrics.loadedProgress()
+        #expect(try await database.pool.read { try cached.isStored($0) })
+    }
+
     @Test func `the files and the answers are tried again and only known lack of room is named`() async throws {
         let fixture = try await AnswerFixture.make()
         let database = fixture.flows.database

@@ -77,6 +77,24 @@ struct RecordingListTests {
         _ = await owner.stop(.quit)
     }
 
+    @Test func `an app replaced at the same path after choosing is not saved`() async throws {
+        func reader(_ identifier: String) -> InstalledApp {
+            Self.app(SigningIdentity(
+                signingIdentifier: ObservedString(identifier), teamIdentifier: ObservedString("EXAMPLETM1"),
+                isPlatformBinary: false, isAdHoc: false, validity: .anchoredToApple
+            ))
+        }
+        let rig = try RecordingRig()
+        let owner = try await rig.running()
+        let found = Mutex(reader("com.example.first"))
+        let list = await LiveBrowsers(owner, choose: { Self.url }, read: { _ in found.withLock(\.self) })
+        let chosen = try await Self.choose(list)
+        found.withLock { $0 = reader("com.example.second") }
+        #expect(await list.add(chosen) == .notSaved)
+        #expect(try rig.count("SELECT count(*) FROM persons_browser") == 0)
+        _ = await owner.stop(.quit)
+    }
+
     @Test func `a changed choice and a new default are checked at the answer`() async throws {
         let rig = try RecordingRig()
         let owner = try await rig.running()
