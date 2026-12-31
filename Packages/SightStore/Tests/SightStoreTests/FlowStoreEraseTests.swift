@@ -46,6 +46,30 @@ struct FlowStoreEraseTests {
 
     // MARK: - What goes
 
+    @Test func `swapping a link after opening cannot redirect an erase to another record`() async throws {
+        let folder = try TemporaryFolder()
+        defer { withExtendedLifetime(folder) {} }
+        let original = folder.file("original.sqlite")
+        let link = folder.file("record.sqlite")
+        let other = try await SightDatabase.open(at: folder.file("other.sqlite"))
+        defer { other.close() }
+        try Data().write(to: original)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: original)
+        let opened = try await SightDatabase.open(at: link)
+        defer { opened.close() }
+        for database in [opened, other] {
+            try await database.pool.write { try FlowRows.insertGraph(in: $0) }
+        }
+
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: other.url)
+        let store = FlowStore(database: opened)
+        try await store.eraseActivity(at: Made.time(500))
+        let count = "SELECT count(*) FROM flow"
+        #expect(try await other.pool.read { try Int.fetchOne($0, sql: count) } == 1)
+        #expect(try await opened.pool.read { try Int.fetchOne($0, sql: count) } == 0)
+    }
+
     @Test func `it empties every table of the history, and none of the vitals`() async throws {
         let fixture = try await Self.filled()
         let tables = try await Set(fixture.rows(Self.tables).compactMap(\.first)).subtracting(Self.erasedElsewhere)
