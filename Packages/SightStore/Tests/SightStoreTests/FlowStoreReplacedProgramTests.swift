@@ -153,7 +153,7 @@ struct FlowStoreReplacedProgramTests {
         let flows = try await FlowsDatabase.make(withGraph: false)
         let store = FlowStore(database: flows.database, clock: HandClock())
         let first = PipelineProgram(pid: 20, path: "/opt/example/bin/fetch")
-        var bench = StoreBench(store, [first], browsers: BrowserList(bundlePaths: [], signatures: []))
+        var bench = StoreBench(store, [first], browsers: Made.unrelated)
         await bench.subscribe()
         let before = PipelineFlow(1, first)
         await bench.appear(before)

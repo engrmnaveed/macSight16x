@@ -99,7 +99,7 @@ struct FlowRollUpTests {
             classifier: MadeServices.laterClassifier,
             clock: ContinuousClock()
         )
-        try await later.scrubFarEnds(of: [])
+        try await later.scrubFarEnds(of: Made.unrelated)
         try await later.runJobs(at: Made.time(1800))
         let keys = "SELECT service_key FROM flow_hour"
         #expect(try await fixture.rows(keys) == [[MadeServices.service]])

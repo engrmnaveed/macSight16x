@@ -66,6 +66,7 @@ struct FlowRetentionJobTests {
         #expect(try await fixture.rows(Self.marks) == [[today, "50000.0"]], "the work of an idle day is one call")
         try await fixture.store.runJobs(at: Made.time(80000))
         let again = FlowStore(database: fixture.flows.database)
+        try await again.scrubFarEnds(of: Made.unrelated)
         try await again.runJobs(at: Made.time(85000))
         #expect(try await fixture.rows(Self.marks) == [[today, "50000.0"]])
         try await fixture.store.runJobs(at: Made.time(86399))

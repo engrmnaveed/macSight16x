@@ -66,7 +66,7 @@ struct FlowWriter {
             try store(exit)
         }
         for gap in batch.gaps {
-            try store(gap)
+            try Self.store(gap, in: connection)
         }
         for reading in batch.coverage {
             _ = try run(reading.run)
@@ -153,7 +153,7 @@ struct FlowWriter {
         guard connection.changesCount == 1 else { throw FlowRefusal.unknownRun }
     }
 
-    private func store(_ gap: FlowGap) throws {
+    static func store(_ gap: FlowGap, in connection: Database) throws {
         guard gap.source != .demo else { throw FlowRefusal.demoSource }
         try connection.cachedStatement(sql: StoreSQL.flowGapStore).execute(arguments: [
             "source": gap.source.code, "stream": gap.stream.code, "start": gap.gap.from.stored,

@@ -11,6 +11,9 @@ import Testing
 
 /// Made-up values for the store's tests: documentation addresses, invented programs and keys.
 enum Made {
+    /// A valid list that names none of the programs in the fixture.
+    static let unrelated = BrowserList(bundlePaths: [ObservedString("/Applications/Unmet.app")], signatures: [])
+
     /// A store time, some seconds after a whole hour.
     static func time(_ seconds: Double) -> Date {
         Date(timeIntervalSince1970: FlowRows.start + seconds)

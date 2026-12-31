@@ -129,6 +129,7 @@ struct AnotherOpenerTests {
             try SightDatabase.rebuild(connection)
             try other.erase()
         })
+        try await store.scrubFarEnds(of: Made.unrelated)
         #expect(await store.compactIfOwed() == .owed)
         try await Self.expectLeftAndThenDone(world)
     }
@@ -164,7 +165,7 @@ struct AnotherOpenerTests {
         #expect(try world.copiesOfTheHosts() > 0)
         let store = FlowStore(database: database, clock: HandClock())
         #expect(await store.compaction == .failed(.busy), "it is tried again as one for something cleared")
-        try await store.scrubFarEnds(of: [])
+        try await store.scrubFarEnds(of: Made.unrelated)
         #expect(await store.isClearingOwed())
         #expect(await store.finishClearing())
         #expect(try world.copiesOfTheHosts() == 0)

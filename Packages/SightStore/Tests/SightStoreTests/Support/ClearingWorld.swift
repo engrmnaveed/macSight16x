@@ -60,13 +60,13 @@ struct ClearingWorld {
         var hasHelper: Bool
 
         var list: BrowserList {
-            BrowserList(
+            Made.unrelated.union(BrowserList(
                 bundlePaths: apps.compactMap(\.app).map { ObservedString($0) },
                 signatures: hasHelper ? [BrowserSignature(
                     teamIdentifier: "BROWSERTEAM", signingIdentifier: "com.example.browser.helper",
                     programName: "browser-helper"
                 )] : []
-            )
+            ))
         }
 
         /// Whether the writer is handed no far end of it. An unread copy is told by its path alone, once one that was
@@ -144,7 +144,17 @@ struct ClearingWorld {
         var flow = try MadeFlow.seen(1, at: now, to: program.place, program.attribution(number))
         flow.identifier = Made.id(number)
         let isRefused = named.isRefused(program)
-        try await store.write(FlowBatch(changes: [flow.opened(fixture.looks, farEndNotKept: isRefused)]))
+        let batch = try FlowBatch(changes: [flow.opened(fixture.looks, farEndNotKept: isRefused)])
+        if store.database.farEnds.withLock(\.isListOwed) {
+            do {
+                try await store.write(batch)
+                Issue.record("A write passed the closed gate")
+            } catch {
+                #expect(error == .browsersNotNamed)
+            }
+            return
+        }
+        try await store.write(batch)
         connections[number] = Connection(program: program, hasFarEnd: !isRefused)
     }
 
@@ -159,7 +169,7 @@ struct ClearingWorld {
     /// The next day's work, which looks for programs the writer could not tell. It does not while a list is owed.
     private mutating func work() async throws {
         now += 86400
-        let wasListOwed = store.farEnds.withLock(\.isListOwed)
+        let wasListOwed = store.database.farEnds.withLock(\.isListOwed)
         let hasFailed = await Self.isFailed { [store, now] in try await store.runJobs(at: Made.time(now)) }
         if let named, !wasListOwed {
             search(named, hasFailed: hasFailed)
@@ -183,14 +193,17 @@ struct ClearingWorld {
     }
 
     private mutating func begin() async throws {
-        let begun = try? store.farEnds.withLock { gate throws(FlowReadError) in try gate.begin() }
+        let begun = try? store.database.farEnds.withLock { gate throws(FlowReadError) in try gate.begin() }
         guard let begun else { return }
         try await reads.append(Read(begun: begun, met: stored()))
     }
 
     private mutating func end() {
         guard let read = reads.popLast() else { return }
-        let isGiven = (try? store.farEnds.withLock { gate throws(FlowReadError) in try gate.end(read.begun) }) != nil
+        let isGiven = (
+            try? store.database.farEnds.withLock { gate throws(FlowReadError) in try gate.end(read.begun) }
+        ) !=
+            nil
         #expect(!isGiven || read.met.isDisjoint(with: browsers), "a read that met them gave them")
     }
 

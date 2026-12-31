@@ -146,7 +146,7 @@ struct EraseFilesTests {
         let answers = try #require(ProgramAnswerStore(database: database, build: "1", clock: clock))
         let vitals = MetricsStore(database: database, clock: clock)
         let flows = FlowStore(database: database)
-        try await flows.scrubFarEnds(of: [])
+        try await flows.scrubFarEnds(of: Made.unrelated)
         return try await [
             vitals.metrics(named: "generated.share").count,
             flows.changes(after: 0, limit: 10).records.count,

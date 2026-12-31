@@ -81,14 +81,14 @@ private extension FlowStore {
         let isCleared = await clearWhereBrowsersConnected()
         let isRebuilt = await rebuildForWhatWasCleared()
         let answers = await ProgramAnswerStore.payDebt(of: database.pool, by: SightDatabase.truncateWAL)
-        return isCleared && isRebuilt && (answers == .done || answers == .notOwed)
+        return isCleared && isRebuilt && (answers == .done || answers == .notOwed) && clearing == nil
     }
 
     /// Does the clearing that is under way or failed once more, by the whole list. Where there is none it looks for
     /// what the daily search would find, and clears that.
     func clearWhereBrowsersConnected() async -> Bool {
-        guard memory.withLock({ $0.browsers != nil }) else { return false }
-        if let turn = farEnds.withLock({ $0.tryAgain() }) {
+        guard database.farEnds.withLock({ $0.memory.browsers != nil && $0.hold == nil }) else { return false }
+        if let turn = database.farEnds.withLock({ $0.tryAgain() }) {
             return await (try? clearByTheList(turn)) != nil
         }
         var transactions = Self.transactionsPerRun

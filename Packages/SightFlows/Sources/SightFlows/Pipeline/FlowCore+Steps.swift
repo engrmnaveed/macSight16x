@@ -23,6 +23,7 @@ enum FlowStepResult: Sendable {
     case leftovers(FlowLeftovers)
     case opened(FlowRunID)
     case failed(FlowSinkError)
+    case held
 }
 
 /// What the store is asked, and when.
@@ -42,7 +43,7 @@ extension FlowCore {
     /// Whether there may be a step to take now.
     var hasStep: Bool {
         guard !isStepUnderWay, retryAt == nil else { return false }
-        return owesScrub || leftovers == nil || queue.isBatchFull || isCommitDue
+        return owesScrub || leftovers == nil || (!isBatchHeld && (queue.isBatchFull || isCommitDue))
             || (!isQuitting && lanes.values.contains { $0.phase == .awaitingRun })
     }
 
@@ -78,17 +79,15 @@ extension FlowCore {
             lanes[source]?.phase = .givenUp
         case let (.write(batch), .done):
             wrote(batch, at: moment)
+        case (.write, .held):
+            queue.finishFailed()
+            takeBackWhatWaits()
+            isBatchHeld = true
         case let (.write(batch), .failed(.refused)):
             refused(batch)
             takeBackWhatWaits()
-        case let (.scrub(list), .failed):
-            owesScrub = true
-            // A list that was named meanwhile is not the one that failed, and does not wait.
-            scrubsFailed = list == browsers ? scrubsFailed + 1 : 0
-            fail(at: moment, for: limits.scrubWait(after: scrubsFailed))
         case let (_, .failed(error)):
-            owesScrub = owesScrub || error == .browsersNotNamed
-            fail(at: moment, for: limits.commitEvery)
+            fail(step, error, at: moment)
         default:
             break
         }
@@ -101,11 +100,19 @@ extension FlowCore {
 
     /// What was being written waits again, and no step is taken for a while. An answer may have come meanwhile that a
     /// program is a browser's.
-    private mutating func fail(at moment: FlowMoment, for wait: Duration) {
+    private mutating func fail(_ step: FlowStep, _ error: FlowSinkError, at moment: FlowMoment) {
         queue.finishFailed()
         takeBackWhatWaits()
         counts.writesFailed += 1
-        retryAt = moment.elapsed + wait
+        if case let .scrub(list) = step {
+            // A list named meanwhile gets its own try at once, even if it names the same browsers.
+            scrubsFailed = !owesScrub && list == browsers ? scrubsFailed + 1 : 0
+            owesScrub = true
+            retryAt = moment.elapsed + limits.scrubWait(after: scrubsFailed)
+        } else {
+            owesScrub = owesScrub || error == .browsersNotNamed
+            retryAt = moment.elapsed + limits.commitEvery
+        }
     }
 
     /// Takes in what the last run of Sight left. A provider that is no longer read has no opening to end its runs, so
@@ -165,6 +172,11 @@ extension FlowCore {
 
     private mutating func wrote(_ batch: FlowBatch, at moment: FlowMoment) {
         queue.finishWritten()
+        for source in sources {
+            if let progress = batch.runs.first(where: { $0.run == lanes[source]?.run?.id }) {
+                lanes[source]?.committed = progress.readThrough
+            }
+        }
         for reading in batch.coverage {
             forget(reading)
         }

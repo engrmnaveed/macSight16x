@@ -19,11 +19,7 @@ public actor FlowStore: FlowSink, FlowDayReads {
     /// The database the store writes to.
     public nonisolated let database: SightDatabase
 
-    /// What one write leaves the next. A batch that is refused leaves nothing.
-    nonisolated let memory: Mutex<FlowMemory>
-
-    /// Whether what is stored of where things connected may be read.
-    nonisolated let farEnds = Mutex(FarEndGate())
+    let logHold: @Sendable (Int) -> Void
 
     /// Says what kind of destination the hours' connections went to.
     nonisolated let classifier: DestinationClassifier
@@ -63,14 +59,18 @@ public actor FlowStore: FlowSink, FlowDayReads {
         classifier: DestinationClassifier,
         clock: any Clock<Duration>,
         rebuild: @escaping SightDatabase.Rebuild = SightDatabase.rebuild,
-        room: DiskRoom? = nil
+        room: DiskRoom? = nil,
+        logHold: @escaping @Sendable (Int) -> Void = { count in
+            FlowStore.log.notice("Writing held after \(count, privacy: .public) unsuccessful attempts")
+        }
     ) {
         self.database = database
         self.classifier = classifier
         self.clock = clock
         self.rebuild = rebuild
         self.room = room ?? DiskRoom(at: database.url)
-        memory = Mutex(FlowMemory())
+        self.logHold = logHold
+        database.farEnds.withLock { $0.start() }
         // One that was owed and did not run when the database was opened runs an interval after the first write.
         if case let .failed(failure) = database.compactionAtStart {
             compactionWait.failed(failure, owedFor: .cleared)
@@ -83,10 +83,10 @@ public actor FlowStore: FlowSink, FlowDayReads {
 
     /// Records a run the pipeline has begun reading, and returns the identifier the store minted for it.
     public func openRun(_ run: FlowRun) async throws(FlowSinkError) -> FlowRunID {
-        try await transaction("open a run") { [self] connection in
-            try memory.withLock { $0 }.checkBrowsersNamed()
+        try await transaction(nil) { [self] connection in
+            guard !database.farEnds.withLock(\.isListOwed) else { throw FlowRefusal.browsersNotNamed }
             let opened = try FlowWriter.open(database.time.life?.stored(run) ?? run, in: connection)
-            memory.withLock { $0.history.beginsEarlier() }
+            database.farEnds.withLock { $0.memory.history.beginsEarlier() }
             database.time.opened(opened, in: connection)
             return opened
         }
@@ -95,28 +95,39 @@ public actor FlowStore: FlowSink, FlowDayReads {
     /// Writes one batch in one transaction, all or nothing. After one that cleared a far end, or that took back what
     /// was stored of a session, the database's log is emptied, and a compaction is owed.
     public func write(_ batch: FlowBatch) async throws(FlowSinkError) {
-        guard !batch.isEmpty else { return }
-        let hasCleared = try await transaction("write a batch") { [self] connection in
-            let memory = memory.withLock { $0 }
-            try memory.checkBrowsersNamed()
+        guard try await submit(batch) else { throw .writeFailed }
+    }
+
+    public func submit(_ batch: FlowBatch) async throws(FlowSinkError) -> Bool {
+        guard hold == nil else { return false }
+        let result: Bool? = try await transaction(nil) { [self] connection in
+            let memory = try database.farEnds.withLock { gate throws(FlowRefusal) -> FlowMemory? in
+                guard gate.hold == nil else { return nil }
+                guard !gate.isListOwed else { throw .browsersNotNamed }
+                return gate.memory
+            }
+            guard let memory else { return nil }
+            guard !batch.isEmpty else { return false }
             var writer = try FlowWriter(connection, memory: memory, classifier: classifier)
             let stored = try database.time.life?.stored(batch) { try writer.runToEnd($0) }
             try writer.write(stored ?? batch)
-            self.memory.withLock { $0.take(writer) }
+            database.farEnds.withLock { $0.memory.take(writer) }
             if writer.hasCleared {
                 database.debt.withLock { $0.owe(.cleared) }
             }
             return writer.hasCleared
         }
+        guard let hasCleared = result else { return false }
         if hasCleared {
             await followClearing()
         }
+        return true
     }
 
     /// Runs one write transaction and says why it kept nothing, if it did not. A caller that needs to know more than
     /// the pipeline does is told the error itself.
     func transaction<Value: Sendable>(
-        _ job: StaticString,
+        _ job: StaticString?,
         failing: (any Error) -> Void = { _ in },
         _ work: @escaping @Sendable (Database) throws -> Value
     ) async throws(FlowSinkError) -> Value {
@@ -133,21 +144,32 @@ public actor FlowStore: FlowSink, FlowDayReads {
     /// What a failed transaction means to the pipeline. A constraint of the tables, a rule of the writer's and a value
     /// that makes no sense are refusals; anything else SQLite reports, such as a full disk, is a failed write. The log
     /// has the rule's own name or SQLite's number, never a message, which can carry values.
-    static func sinkError(_ error: any Error, _ job: StaticString) -> FlowSinkError {
+    static func sinkError(_ error: any Error, _ job: StaticString?) -> FlowSinkError {
+        if let error = error as? FlowSinkError {
+            return error
+        }
         if let refusal = error as? FlowRefusal {
-            log.error("Refused to \(job, privacy: .public): \(refusal, privacy: .public)")
+            if let job {
+                log.error("Refused to \(job, privacy: .public): \(refusal, privacy: .public)")
+            }
             return refusal == .browsersNotNamed ? .browsersNotNamed : .refused
         }
         if error is NoRoom {
-            log.error("There is too little room on the disk to \(job, privacy: .public)")
+            if let job {
+                log.error("There is too little room on the disk to \(job, privacy: .public)")
+            }
             return .writeFailed
         }
         let code = (error as? DatabaseError)?.extendedResultCode.rawValue ?? -1
         if error is FlowValueRefusal || SightDatabase.resultCode(error) == ResultCode.SQLITE_CONSTRAINT.rawValue {
-            log.error("Refused to \(job, privacy: .public) (code \(code, privacy: .public))")
+            if let job {
+                log.error("Refused to \(job, privacy: .public) (code \(code, privacy: .public))")
+            }
             return .refused
         }
-        log.error("Could not \(job, privacy: .public) (code \(code, privacy: .public))")
+        if let job {
+            log.error("Could not \(job, privacy: .public) (code \(code, privacy: .public))")
+        }
         return .writeFailed
     }
 }

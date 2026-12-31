@@ -156,7 +156,7 @@ struct FlowStoreClearingReadTests {
     @Test func `one that finds nothing empties the log all the same`() async throws {
         let fixture = try await Self.stored()
         #expect(try !Self.log(of: fixture).isEmpty)
-        #expect(try await fixture.store.scrubFarEnds(of: []).connections == 0)
+        #expect(try await fixture.store.scrubFarEnds(of: Made.unrelated).connections == 0)
         #expect(try Self.log(of: fixture).isEmpty)
     }
 

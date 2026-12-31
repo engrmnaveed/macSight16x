@@ -58,7 +58,7 @@ struct SessionUncoveredSignatureTests {
         isListed: Bool
     ) async throws {
         let flows = try await FlowsDatabase.make(withGraph: false)
-        let list = isListed ? Self.listed : BrowserList(bundlePaths: [], signatures: [])
+        let list = isListed ? Self.listed : Made.unrelated
         var before = try await Self.life(over: flows, list, readsSignatures: false)
         let old = PipelineFlow(1, of: ToldLife.tool, host: PipelineFlow.browsersHost)
         await before.appear(old)
@@ -89,7 +89,7 @@ struct SessionUncoveredSignatureTests {
     @Test(arguments: [true, false])
     func `a run that cannot read what the row knows loses no connection by it`(isListed: Bool) async throws {
         let flows = try await FlowsDatabase.make(withGraph: false)
-        let list = isListed ? Self.listed : BrowserList(bundlePaths: [], signatures: [])
+        let list = isListed ? Self.listed : Made.unrelated
         var before = try await Self.life(over: flows, list, readsSignatures: true)
         await before.appear(PipelineFlow(1, of: ToldLife.tool))
         await before.pass(20)

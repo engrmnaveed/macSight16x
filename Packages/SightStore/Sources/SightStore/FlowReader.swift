@@ -124,16 +124,26 @@ struct FlowReader {
             guard !session.hasUnknownCode else { throw FlowValueRefusal.unknownCode }
             return session
         }
+        let runs = try unfinishedRuns()
         return try FlowLeftovers(
-            runs: unfinishedRuns(),
+            runs: runs,
             connections: open.map { row in
                 try FlowLeftovers.Connection(
                     id: ConnectionID(rawValue: row.value("connection")),
                     run: FlowRunID(rawValue: row.value("run"))
                 )
             },
-            sessions: sessions.values.map(\.session)
+            sessions: sessions.values.map(\.session),
+            losses: runs.map(\.progress.readThrough).min().map { try losses(since: $0) } ?? []
         )
+    }
+
+    func losses(since time: Date) throws -> [FlowGapRecord] {
+        let range: FlowColumns = ["from": time.stored, "to": Int64.max]
+        let rows = try FlowRow.fetchAll(connection.cachedStatement(sql: StoreSQL.gapsDuring), range)
+        return try safelyReadable(rows, "gaps") { try $0.flowGaps() }.values.flatMap(\.self).filter {
+            $0.reason == .known(.subscriberFellBehind) || $0.reason == .known(.fellBehind)
+        }
     }
 
     // MARK: - Reading what may not be readable

@@ -74,7 +74,7 @@ struct StoreFilesTests {
             try SightDatabase.rebuild(connection)
             look()
         })
-        try await flows.scrubFarEnds(of: [])
+        try await flows.scrubFarEnds(of: Made.unrelated)
         _ = try await flows.openRun(FlowStoreFixture.looksRun)
         let answers = try #require(ProgramAnswerStore(database: store.database, build: "1", clock: fixture.clock))
         try await answers.keep(.agent, for: AnswerFixture.program())

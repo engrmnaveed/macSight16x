@@ -47,6 +47,9 @@ public struct BrowserSignature: Sendable, Hashable {
 /// list gives each path in the form a provider reports it. A browser that is not on the list is stored like any app
 /// until the list is fixed (store.md §15.8).
 public struct BrowserList: Sendable, Hashable {
+    /// A missing catalog cannot be made good by a default browser or by additions.
+    public private(set) var canRecord: Bool
+
     /// Where the apps are, the default browser among them.
     let places: BrowserPlaces
 
@@ -98,6 +101,7 @@ public struct BrowserList: Sendable, Hashable {
                 ofDefault: Set(defaultBrowser.compactMap(\.signature)), ofAdded: Set(added.compactMap(\.signature))
             )
         )
+        canRecord = pair.hasCatalog
     }
 
     /// Makes a list. A path that cannot name a bundle is left out: a relative one, `/` itself, or one that was cut.
@@ -130,6 +134,7 @@ public struct BrowserList: Sendable, Hashable {
         personsSignatures: PersonsSignatures
     ) {
         self.places = places
+        canRecord = !signatures.isEmpty || places != BrowserPlaces([])
         self.defaultBrowsers = defaultBrowsers
         self.signatures = signatures
         self.personsSignatures = personsSignatures
@@ -138,7 +143,7 @@ public struct BrowserList: Sendable, Hashable {
     /// Everything that either of two lists names. It is in use only while one takes the other's place
     /// (`FlowPipeline.change(to:agents:recognizing:)`).
     func union(_ other: BrowserList) -> BrowserList {
-        BrowserList(
+        var combined = BrowserList(
             places: places.union(other.places),
             defaultBrowsers: defaultBrowsers.union(other.defaultBrowsers),
             signatures: signatures.union(other.signatures),
@@ -147,6 +152,8 @@ public struct BrowserList: Sendable, Hashable {
                 ofAdded: personsSignatures.ofAdded.union(other.personsSignatures.ofAdded)
             )
         )
+        combined.canRecord = canRecord || other.canRecord
+        return combined
     }
 
     /// Whether a signature on the list, whoever put it there, is as asked.

@@ -61,6 +61,13 @@ struct PipelineStage {
             .empty
         }
 
+        func missed(_ gap: ObservationGap) {
+            feed.withLock {
+                $0?.send(.gap(gap))
+                $0?.send(.resynchronized)
+            }
+        }
+
         func attribution(of process: ProcessKey) async -> SessionAttribution {
             answer(for: process).answer.map { .answered($0) } ?? .notYetSeen
         }
@@ -92,12 +99,15 @@ struct PipelineStage {
         over store: any FlowSink,
         in flows: FlowsDatabase,
         browsers: BrowserList = PipelineProgram.browsers,
-        limits: FlowLimits = FlowLimits()
+        limits: FlowLimits = FlowLimits(),
+        start: Duration = .zero,
+        sessionSource: ConnectionProviderID = .sampling
     ) {
         self.flows = flows
         watched = WatchedStore(store)
         held = store as? HeldStore
         let clock = clock
+        clock.advance(by: start)
         let seconds = { @Sendable in clock.now.offset / .seconds(1) }
         let streamTime = { @Sendable in StoreBench.streamTime(seconds()) }
         let flowClock = FlowClock(
@@ -111,13 +121,13 @@ struct PipelineStage {
                 FlowSourceStatus(state: .looking, processesOverLimit: .known(0), watchLimited: nil, lookLimited: nil)
             }],
             sessions: FlowSessionFeed(
-                id: .sampling, sessions: sessions, processes: sessions, streamTime: streamTime
+                id: sessionSource, sessions: sessions, processes: sessions, streamTime: streamTime
             ),
             sink: watched,
             clock: flowClock,
             core: FlowCore(
                 sources: [.contentFilter],
-                sessions: .sampling,
+                sessions: sessionSource,
                 personUserID: 501,
                 browsers: browsers,
                 agents: .none,
@@ -144,6 +154,10 @@ struct PipelineStage {
 
     func send(_ event: ConnectionEvent) {
         provider.send(event)
+    }
+
+    func missedSessions(_ gap: ObservationGap) {
+        sessions.missed(gap)
     }
 
     /// Whether the pipeline has done all it can until the clock moves or the test does something: every event is taken

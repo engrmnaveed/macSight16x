@@ -26,8 +26,8 @@ struct ListedLife {
     )!
     private static let app = "/Applications/Example Web.app"
 
-    /// The list before, which holds nothing, and as it comes to be.
-    static let list = BrowserList(bundlePaths: [], signatures: [])
+    /// The list before, which holds neither agent, and as it comes to be.
+    static let list = Made.unrelated
     static let longerList = BrowserList(
         bundlePaths: [ObservedString(app)],
         signatures: [BrowserSignature(

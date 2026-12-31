@@ -29,7 +29,7 @@ struct FlowStoreFixture: Sendable {
         offsetSettled: false
     )
 
-    /// Makes one, told that there are no browsers. A test of the compactions gives the clock an owed one waits by, and
+    /// Makes one with an unrelated browser. A test of the compactions gives the clock an owed one waits by, and
     /// how the files are rebuilt. One of those or of the clearing says how much room there is.
     static func make(
         clock: any Clock<Duration> = ContinuousClock(),
@@ -38,7 +38,7 @@ struct FlowStoreFixture: Sendable {
     ) async throws -> FlowStoreFixture {
         let flows = try await FlowsDatabase.make(withGraph: false)
         let store = FlowStore(database: flows.database, clock: clock, rebuild: rebuild, room: room)
-        try await store.scrubFarEnds(of: [])
+        try await store.scrubFarEnds(of: Made.unrelated)
         return try await FlowStoreFixture(
             flows: flows,
             store: store,

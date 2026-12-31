@@ -26,7 +26,7 @@ struct QuitCompactionTests {
         try await fixture.simulate(provider, for: 3600)
         #expect(try copies(in: fixture) > 0)
         let flows = FlowStore(database: fixture.store.database, clock: HandClock())
-        try await flows.scrubFarEnds(of: [])
+        try await flows.scrubFarEnds(of: Made.unrelated)
         return (fixture, flows)
     }
 

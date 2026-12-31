@@ -37,6 +37,7 @@ struct FlowRetentionCrashTests {
             let again = FlowStoreFixture(
                 flows: fixture.flows, store: FlowStore(database: database), looks: fixture.looks, exact: fixture.exact
             )
+            try await again.store.scrubFarEnds(of: Made.unrelated)
             try await again.runDay(at: time)
             try await Self.compare(database, with: whole, "part \(part)")
             database.close()
@@ -89,6 +90,7 @@ struct FlowRetentionCrashTests {
         let again = FlowStoreFixture(
             flows: fixture.flows, store: FlowStore(database: database), looks: fixture.looks, exact: fixture.exact
         )
+        try await again.store.scrubFarEnds(of: Made.unrelated)
         for day in next ... Int64(last) {
             try await again.runDay(at: Double(day) * Self.day)
         }

@@ -22,7 +22,8 @@ public extension FlowStore {
     /// of what browsers' programs left holds nothing else back when it fails: the call does the rest first, and that
     /// clearing alone is tried again later.
     func runJobs(at time: Date) async throws(FlowSinkError) {
-        guard database.storeTime?.isSettled ?? true, jobs.mayRun(at: time), !Task.isCancelled else { return }
+        guard database.farEnds.withLock(\.hasCleared), database.storeTime?.isSettled ?? true,
+              jobs.mayRun(at: time), !Task.isCancelled else { return }
         let isRollUpDue = jobs.isRollUpDue(at: time)
         jobs.isRunning = true
         defer { jobs.isRunning = false }
@@ -57,7 +58,8 @@ public extension FlowStore {
     /// failed, if it did.
     private func clearProgramsIfDue(at time: Date, within transactions: inout Int) async -> FlowSinkError? {
         // While a list is still to be cleared by, or none was named, there is nothing to look for yet.
-        guard jobs.clearing.isDue(at: time), farEnds.withLock({ !$0.isListOwed }) else { return nil }
+        guard jobs.clearing.isDue(at: time), database.farEnds.withLock({ !$0.isListOwed && $0.hold == nil })
+        else { return nil }
         do {
             if let cleared = try await clearPrograms(within: &transactions), cleared.isAnything {
                 await followClearing()

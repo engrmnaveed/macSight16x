@@ -66,6 +66,8 @@ struct FlowCore: Sendable {
     var isStepUnderWay = false
     /// No step is taken before this, after one that failed.
     var retryAt: Duration?
+    /// Held batches keep their place while openings and clearings can still go through.
+    var isBatchHeld = false
     var nextCommit: Duration
     var isCommitDue = false
     /// Whether a commit was asked for while a batch was written that had not all that waited, so that the rest is not

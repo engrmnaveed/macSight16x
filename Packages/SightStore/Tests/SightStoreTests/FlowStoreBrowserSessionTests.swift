@@ -63,11 +63,9 @@ struct FlowStoreBrowserSessionTests {
         #expect(try await fixture.number("SELECT count(*) FROM contact") == kept + 2)
     }
 
-    /// The store is told that there are no browsers, and a session of whose program nothing is known is cleared all
-    /// the same.
-    @Test func `an empty list clears the sessions in doubt`() async throws {
+    @Test func `a list naming an unrelated app clears the sessions in doubt`() async throws {
         let (fixture, _) = try await Self.each()
-        try await fixture.store.scrubFarEnds(of: [])
+        try await fixture.store.scrubFarEnds(of: Made.unrelated)
         let doubtful = [MadeRoot.unsigned, .notKnown].map { $0.session as SessionRoot? }
         #expect(try await Self.cleared(fixture) == Set(doubtful))
     }

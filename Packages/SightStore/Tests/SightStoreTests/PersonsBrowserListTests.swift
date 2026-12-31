@@ -200,7 +200,10 @@ struct PersonsBrowserListTests {
             let apps = OneApp(app: found, isDefault: isDefault)
             let made = try await BrowserListMaker(shipped: Self.shipped(), persons: table, apps: apps).make()
             #expect(made.apps.map(\.app.place) == [ObservedString(folder)])
-            let result = try await fixture.store.scrubFarEnds(of: made.list)
+            await #expect(throws: FlowSinkError.browsersNotNamed) {
+                try await fixture.store.scrubFarEnds(of: made.list)
+            }
+            let result = try await fixture.store.scrubFarEnds(of: made.list.union(Made.unrelated))
             #expect(result.connections == (isDefault ? 3 : 0))
             for (number, flow) in flows.enumerated() {
                 let record = try await fixture.record(flow)

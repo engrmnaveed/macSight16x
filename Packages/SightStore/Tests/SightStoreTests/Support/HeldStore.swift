@@ -14,13 +14,34 @@ actor HeldStore: FlowSink {
         self.store = store
     }
 
+    nonisolated var hold: FlowHold? {
+        store.hold
+    }
+
+    nonisolated var givesFarEnds: Bool {
+        store.givesFarEnds
+    }
+
+    nonisolated func resume(_ clearance: FlowClearance) -> Bool {
+        store.resume(clearance)
+    }
+
+    func submit(_ batch: FlowBatch) async throws(FlowSinkError) -> Bool {
+        try await write(batch)
+        return true
+    }
+
+    func writeLosses(_ gaps: [FlowGap]) async throws(FlowSinkError) {
+        try await store.writeLosses(gaps)
+    }
+
     /// Whether a write is held now.
     var isWriting: Bool {
         !waiting.isEmpty
     }
 
     /// The next write is held, and every other until `release()`.
-    func hold() {
+    func holdBatch() {
         isHeld = true
     }
 

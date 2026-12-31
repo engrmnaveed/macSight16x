@@ -34,6 +34,9 @@ public final class SightDatabase: Sendable {
     /// Store time, which everything that is stored goes by, whichever store writes it.
     let time = StoreTimeKeeper()
 
+    /// All flow writers and readers over this open file share one browser list and one closing.
+    let farEnds = Mutex(FarEndGate())
+
     /// Store time now, or `nil` until the metrics store has read the clocks once since the start.
     public var storeTime: StoreMoment? {
         time.moment

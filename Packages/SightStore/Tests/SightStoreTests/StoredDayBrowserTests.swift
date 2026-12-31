@@ -71,7 +71,7 @@ struct StoredDayBrowserTests {
         }
     }
 
-    private static let nobody = BrowserList(bundlePaths: [], signatures: [])
+    private static let nobody = Made.unrelated
 
     // MARK: - The three ways
 

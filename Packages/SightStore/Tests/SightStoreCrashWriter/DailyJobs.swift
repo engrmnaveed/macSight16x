@@ -13,6 +13,12 @@ struct DailyJobs {
             database: SightDatabase.open(at: url),
             classifier: DestinationClassifier(.listingNothing(suffixes: .notRead))
         )
+        try await store.scrubFarEnds(of: .init(
+            own: [], defaultBrowser: [], added: [],
+            signaturesOf: .init(bundledBytes: [], accepted: .init(), bundledBrowsers: [
+                .init(teamIdentifier: nil, signingIdentifier: "test.unrelated", programName: "Unrelated"),
+            ])
+        ))
     }
 
     /// Runs the jobs as the app does, once a minute, for the first minutes of each day. The last day's go on until the
